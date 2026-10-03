@@ -8,8 +8,10 @@
 #   2. The console types ONE build command: `scenario sandbox ship <id> 0 -60 0` (mode sandbox) or
 #      `ship spawn <id> 0 -60 0` (mode spawn; only the Tempest can be spawned). The time from the command to
 #      the ship being the player's is the setup time.
-#   3. Windows of server ticks, each closed by a `say MARKER-<name>`: the build, then the ship idle, then a
-#      dev-Helm UP, FORWARD and YAW LEFT each held, then an Emergency Stop, then the stop. The probe
+#   3. Windows of server ticks, each closed by a `say MARKER-<name>`: the build, then the ship idle (the clean
+#      steady-state comparison), then a dev-Helm UP, FORWARD and YAW LEFT, each held a few seconds and then
+#      brought to rest with an Emergency Stop, then the stop. A ship in flight leaves her arena, so the flight
+#      windows include whatever chunk loading that costs; the idle window does not. The probe
 #      (CombatTickProbe, the same one scripts/combat-scenario-smoke.sh uses) logs ticks, mean, p50, p95, p99 and
 #      the longest tick of each window - the whole server tick, vanilla, Valkyrien Skies and Voidcraft together.
 #   4. jstat samples the heap every 5 s; /proc gives the process' peak resident set; Java Flight Recorder
@@ -23,7 +25,7 @@
 # Environment:
 #   CAPITAL_HEAP          server -Xmx (default 6G for the Cosco, 4G for the Tempest; recorded with the numbers)
 #   CAPITAL_IDLE_SECONDS  how long the built ship idles in its window (default 90)
-#   CAPITAL_FLY_SECONDS   how long each dev-Helm maneuver is held (default 15)
+#   CAPITAL_FLY_SECONDS   how long each dev-Helm maneuver is held before its Emergency Stop (default 4)
 #   CAPITAL_BUILD_LIMIT   seconds to wait for the build (default 1800)
 #   CAPITAL_OUT           output directory (default build/reports/capital-compare/<id>-<mode>)
 # Needs: JDK 17, python3. Exit: 0 when the ship was built, flown and stopped cleanly; 1 otherwise.
@@ -48,7 +50,7 @@ cd "${repository_root}"
 
 heap="${CAPITAL_HEAP:-${default_heap}}"
 idle_seconds="${CAPITAL_IDLE_SECONDS:-90}"
-fly_seconds="${CAPITAL_FLY_SECONDS:-15}"
+fly_seconds="${CAPITAL_FLY_SECONDS:-4}"
 build_limit="${CAPITAL_BUILD_LIMIT:-1800}"
 out="${CAPITAL_OUT:-${repository_root}/build/reports/capital-compare/${ship}-${mode}}"
 run_dir="run"
@@ -127,7 +129,7 @@ echo "==> compiling once, so the launch below does not race the compiler"
 wrote_properties=1
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 rm -rf "${run_dir:?}/${level_name}" "${run_dir}/crash-reports"
-: > "${server_log}"; : > "${state_file}"; : > "${jstat_file}"; rm -f "${jfr_file}" "${summary}"
+: > "${server_log}"; : > "${state_file}"; : > "${jstat_file}"; rm -f "${jfr_file}" "${summary}" "${out}/live-set.txt" "${out}/gc-request"
 server_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 cat > "${run_dir}/server.properties" <<PROPERTIES
 level-name=${level_name}
@@ -188,26 +190,30 @@ drive_console() {
     echo "SHIP_KEY=${key}" >> "${state_file}"
     echo "say MARKER-build"
     sleep "${idle_seconds}"
+    touch "${out}/gc-request"
     echo "say MARKER-idle"
     echo "voidcraftdev inspect power ${key}"
+    sleep 6
     for maneuver in up forward yawleft; do
         echo "T_FLY_${maneuver}=$(now)" >> "${state_file}"
         echo "voidcraftdev helm ${key} ${maneuver}"
         sleep "${fly_seconds}"
         echo "voidcraftdev inspect flight ${key}"
-        sleep 2
+        echo "voidcraftdev helm ${key} estop"
+        sleep 8
+        echo "voidcraftdev inspect flight ${key}"
+        sleep 1
         echo "say MARKER-fly-${maneuver}"
     done
-    echo "voidcraftdev helm ${key} estop"
-    sleep "$((fly_seconds * 2))"
-    echo "say MARKER-after-estop"
     if [ "${mode}" = "spawn" ]; then
         echo "voidcraftdev ship despawn all"
+        stopped_pattern="given back"
     else
         echo "voidcraftdev scenario stop"
+        stopped_pattern="Cleanup complete"
     fi
     echo "T_STOP=$(now)" >> "${state_file}"
-    wait_for_line 'given back' 600 || wait_for_line 'Cleanup complete' 60 || true
+    wait_for_line "${stopped_pattern}" 300 || echo "STOP_TIMEOUT=1" >> "${state_file}"
     echo "T_STOPPED=$(now)" >> "${state_file}"
     echo "say MARKER-stop"
     sleep 3
@@ -228,7 +234,13 @@ sample_server() {
     local jstat_pid=$!
     while kill -0 "${pid}" 2>/dev/null; do
         awk '/VmHWM/ {print "VMHWM_KB=" $2}' "/proc/${pid}/status" > "${out}/vmhwm.txt" 2>/dev/null || true
-        sleep 5
+        if [ -e "${out}/gc-request" ]; then
+            # The live set: what is still reachable after a full collection, once the ship has idled.
+            rm -f "${out}/gc-request"
+            jcmd "${pid}" GC.run > /dev/null 2>&1 || true
+            jstat -gc "${pid}" | tail -1 >> "${out}/live-set.txt" 2>/dev/null || true
+        fi
+        sleep 2
     done
     kill "${jstat_pid}" 2>/dev/null || true
 }
@@ -322,28 +334,44 @@ except (OSError, ValueError, IndexError):
 say(f"heap: peak used {heap_used / 1024:.0f} MB, peak committed {heap_cap / 1024:.0f} MB of -Xmx{heap}; "
     f"{gc_count} collections, {gc_time:.1f} s total GC time (jstat, 5 s samples)")
 say(f"process: peak resident set {vmhwm / 1024:.0f} MB")
+try:
+    live = open(os.path.join(out, "live-set.txt")).read().split()
+    live_used = sum(float(live[i]) for i in (2, 3, 5, 7)) / 1024
+    say(f"live set: {live_used:.0f} MB reachable after a full collection, with the ship idle")
+except (OSError, ValueError, IndexError):
+    say("(no live-set sample)")
 
+def seconds_of(window):
+    # The probe logs "[HH:MM:SS] ... COMBATTICK window=<name>" when a window closes.
+    m = re.search(r"\[(\d\d):(\d\d):(\d\d)\][^\n]*COMBATTICK window=" + window + r" ", log)
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
+
+
+idle_from, idle_to = seconds_of("build"), seconds_of("idle")
 jfr = os.path.join(out, "server.jfr")
-if os.path.exists(jfr):
+if os.path.exists(jfr) and idle_from is not None and idle_to is not None:
     try:
         text = subprocess.run(["jfr", "print", "--events", "jdk.ThreadCPULoad", jfr], capture_output=True, text=True,
                               errors="replace").stdout
         loads = {}
         for block in text.split("jdk.ThreadCPULoad")[1:]:
             thread = re.search(r'eventThread = "([^"]*)"', block)
-            user = re.search(r"user = ([\d.]+) %", block)
-            system = re.search(r"system = ([\d.]+) %", block)
-            if thread and user and system:
-                loads.setdefault(thread.group(1), []).append(float(user.group(1)) + float(system.group(1)))
+            user = re.search(r"user = ([\d.]+)\s*%", block)
+            system = re.search(r"system = ([\d.]+)\s*%", block)
+            when = re.search(r"startTime = (\d\d):(\d\d):(\d\d)", block)
+            if thread and user and system and when:
+                seconds = int(when.group(1)) * 3600 + int(when.group(2)) * 60 + int(when.group(3))
+                if idle_from <= seconds <= idle_to:
+                    loads.setdefault(thread.group(1), []).append(float(user.group(1)) + float(system.group(1)))
         say("")
-        say("thread CPU over the run (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 8):")
-        top = sorted(loads.items(), key=lambda kv: -sum(kv[1]) / len(kv[1]))[:8]
+        say("thread CPU in the idle window (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):")
+        top = sorted(loads.items(), key=lambda kv: -sum(kv[1]) / len(kv[1]))[:10]
         for name, values in top:
             say(f"  {name:48s} mean {sum(values) / len(values):6.1f} %  max {max(values):6.1f} %  ({len(values)} samples)")
     except OSError as error:
         say(f"(JFR summary unavailable: {error})")
 else:
-    say("(no JFR recording was written)")
+    say("(no JFR recording was written, or the idle window was not closed)")
 
 for reject in (r"unexpected error:", r"Exception in server tick loop", r"NoClassDefFoundError", r"Failed to start the minecraft server"):
     check(re.search(reject, log) is None, f"no '{reject}' in the server log")

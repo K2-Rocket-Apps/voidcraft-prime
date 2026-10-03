@@ -142,7 +142,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W) or its shielded target drone. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|drone\|tempest>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, or the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` made; a scenario's ships go with `scenario stop`. |
@@ -1011,13 +1011,18 @@ hull is touched while every face is up.
 `scenario sandbox ship endeavour` builds her with, but on its own. Each spawn is a run of its own
 (`ShipSpawnService`, numbered from 500,000 so its plans, seats and setup crew never meet a scenario's
 or a hangar's), and nothing in it reads or changes the scenario manager. `drone` builds the sandbox's
-shielded target drone instead, one beam turret and all.
+shielded target drone instead, one beam turret and all. `tempest` builds the USS Tempest ([Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337),
+[`uss-tempest.md`](uss-tempest.md)) by the sandbox's own steps (her plan off the server thread, her streamed
+build, her topology settled, her interior doors put on automatic and her buses split) in an arena that holds her
+alone. Which builder a kind gets is an exhaustive `switch` over `ShipSpawnService.Kind`, so a kind added without a
+build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` names the steps each kind is built by.
 
 - **Where.** The sandbox's arena survey, with candidate sites 24, 96 and 320 blocks from you (ahead,
   either side, then behind, at each distance in turn). A site is refused if anything or any ship is in
   it. The farthest ring clears the USS Cosco abeam from anywhere aboard her, so a spawn from her
   bridge lands beside her, not in her. The pad goes one block above the highest ground under the site,
-  as a scenario's does.
+  as a scenario's does. The Tempest's arena is her silhouette's bounds with a 24-block margin (a spawn needs
+  no line off her bow for a drone), so a Tempest spawn needs about 180 × 310 blocks of clear ground.
 - **What she is.** Every bridge console bound and free, her warp cores capped at 450 W by a setup
   engineer who then stands down (#241), and her starboard airlock cycled for whoever typed the command
   as they walk up to it, as the sandbox's keeper does.
