@@ -152,6 +152,13 @@ same VM, which took the build to 100 s where the previous run took 52 s.
 
 - `scenario stop` reported "Cleanup complete" and no ship was left within 800 m.
 
+**The control, `TEMPEST_TOUR_CLAMP=off`** (same code and VM, run right after, on the branch merged with #339's head;
+49 of 57 checks, exit 1): the harness sees what it used to hide. The first maneuver started with her pitched −1.43° and
+rolled −1.60° (the numbers #337's tour found), the server's pose had moved 5.89 m and tilted to 2.75°, the engine had not
+pinned her, this client drew her 5.51 m and 2.3° from where the briefing put her, and the Tactical console step timed out
+because the console was not where the briefing said (the failure `rebase` used to mask). Those are the checks that fail
+there by design; the other 49 pass.
+
 The previous run (50 of 50, before Issue #340) is in the history of this file. Earlier passes of this harness failed or
 were reverted, and said why: the first read stale coordinates, and an earlier attempt at a wider drydock base left her
 stuck on her pylons with several axes dead and was taken out again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0106

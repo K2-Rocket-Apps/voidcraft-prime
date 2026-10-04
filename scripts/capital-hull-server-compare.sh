@@ -27,6 +27,8 @@
 #   CAPITAL_IDLE_SECONDS  how long the built ship idles in its window (default 90)
 #   CAPITAL_FLY_SECONDS   how long each dev-Helm maneuver is held before its Emergency Stop (default 4)
 #   CAPITAL_BUILD_LIMIT   seconds to wait for the build (default 1800)
+#   CAPITAL_CLAMP         on (default), or off to start the server with -Dvoidcraft.scenario.drydockClamp=off, so the
+#                         Tempest is let go as before Issue #340 (the held-against-free comparison of her tick cost)
 #   CAPITAL_OUT           output directory (default build/reports/capital-compare/<id>-<mode>)
 # Needs: JDK 17, python3. Exit: 0 when the server exited cleanly, the ship was built within the limit, the idle and
 # three maneuver windows were measured, the scenario stopped within five minutes and the log holds none of the four
@@ -55,6 +57,10 @@ heap="${CAPITAL_HEAP:-${default_heap}}"
 idle_seconds="${CAPITAL_IDLE_SECONDS:-90}"
 fly_seconds="${CAPITAL_FLY_SECONDS:-4}"
 build_limit="${CAPITAL_BUILD_LIMIT:-1800}"
+clamp="${CAPITAL_CLAMP:-on}"
+[[ "${clamp}" =~ ^(on|off)$ ]] || { echo "CAPITAL_CLAMP must be on or off" >&2; exit 2; }
+clamp_arg=""
+[ "${clamp}" = "off" ] && clamp_arg="-Dvoidcraft.scenario.drydockClamp=off"
 out="${CAPITAL_OUT:-${repository_root}/build/reports/capital-compare/${ship}-${mode}}"
 run_dir="run"
 level_name="voidcraft-capital-compare"
@@ -263,7 +269,7 @@ sample_server &
 sampler_pid=$!
 set +e
 drive_console | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" "-Dvoidcraft.runJfr=${jfr_file}" 2>&1 | tee -a "${server_log}" > /dev/null
+    "-Dvoidcraft.runHeap=${heap}" "-Dvoidcraft.runJfr=${jfr_file}" ${clamp_arg} 2>&1 | tee -a "${server_log}" > /dev/null
 gradle_status="${PIPESTATUS[1]}"
 set -e
 wait "${sampler_pid}" 2>/dev/null || true

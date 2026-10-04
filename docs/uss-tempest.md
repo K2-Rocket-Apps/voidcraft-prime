@@ -277,8 +277,8 @@ Fourteen runs: two batches of six (A, B), then two with four busy processes besi
 
 - **Level, and held, in every run.** Pitch and roll read 0.00° in every sample of every run (tolerance 1.0°), static was
   true in every sample, and speed and spin were 0 in every sample. Fourteen of fourteen, which is what acceptance
-  criterion (a) asks for in terms of her pose; she has no rest time, because she is not let go ("none" in the rest
-  column of the free table below).
+  criterion (a) asks for in terms of her pose; she has no rest time to report, because she is not let go (the scenario's
+  "at rest on her drydock after" beat is never logged for her).
 - **She stands in the same place every time.** The last window sample of all fourteen runs is the same pose to the
   centimetre: (−0.10, −7.79, 192.99).
 - **`up` frees her and lifts her clear.** Every run's `up` raised her 223 to 228 m in 24 s with no roll, and the engine
@@ -551,7 +551,9 @@ test assertion). Every run below is on `9dfbcb4`'s code except the first dedicat
 which ran on `d25c16f`'s: the difference between them is a javadoc comment and a test assertion, no behaviour. Commits after
 `9dfbcb4` change documents and move the script's summary into `scripts/capital-rest-pose-summary.py`, which re-read every
 series' logs for the tables here. The branch was then merged with `claude/serene-rubin-axc368` (#339's head, which renumbered
-the Tempest ADR to 0106); the runs predate that merge.
+the Tempest ADR to 0106). The build, the capital tests, the dedicated-server batches, the first tour and the first fleet
+run predate that merge; the clamp-off controls, the second fleet pair, the held-against-free tick comparison and the
+two smokes ran on the merged branch (after it, `checkFormat` and the new tests were run again).
 
 | What | Command | Result |
 |---|---|---|
@@ -561,9 +563,9 @@ the Tempest ADR to 0106); the runs predate that merge.
 | The Cosco, dedicated server, 6 runs | `CAPITAL_GRADLE_OPTS=--offline CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh cosco 6` | All six inside: rest 16.6 to 19.3 s, level to 0.07°, 3 to 4 cm, `up` 223 to 228 m. Heap `-Xmx6G`, peak 2.7 to 3.9 GB |
 | The free Tempest, the control, 3 runs | `CAPITAL_REST_CLAMP=off CAPITAL_GRADLE_OPTS=--offline CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh tempest 3` | Exit 1 by design: rest after 28.5, 4.8 and 5.1 s, then 0.69 m of slide each, and `up` 0.2 m. Heap `-Xmx4G`, peak 1.4 to 1.5 GB |
 | Real client, the whole tour | `TEMPEST_TOUR_DISPLAY=:96 verification/uss-tempest/capture.sh` | **57 of 57 checks**, exit 0, with no rest wait and no `rebase`: she was pinned static and did not move at 27 server samples over 130 s, and the first maneuver freed her; all twelve maneuvers measured (the table in "Flying her"). Launch to briefing 100 s (the VM was busy; 52 s in the previous run). Client `-Xmx4G`, heap not sampled. Film: `uss-tempest.mp4` (not committed) |
-| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 FLEET_TEMPEST_DISPLAY=:96 verification/fleet-tempest/capture.sh` | **22 of 22 checks**, exit 0; her box's floor read -59.0 at all 35 samples; setup 114 s, staged p50 46.3 ms, firing p50 40.9 ms (slower than the previous run's 29.6 and 27.6 ms on a VM that was busier; two samples, no attribution). Client `-Xmx4G`, heap not sampled. Film not committed |
-| The same two harnesses with the clamps off | `FLEET_TEMPEST_CLAMP_OFF=1 ...` and `TEMPEST_TOUR_CLAMP=off ...` | @@CONTROLS@@ |
-| Dedicated server boots; development client starts | `scripts/dedicated-server-smoke.sh`; `scripts/client-smoke.sh` | @@SMOKES@@ |
+| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 FLEET_TEMPEST_DISPLAY=:96 verification/fleet-tempest/capture.sh` | **22 of 22 checks**, exit 0; her box's floor read -59.0 at all 35 samples; setup 114 s, staged p50 46.3 ms, firing p50 40.9 ms; a second held run also 22 of 22 (setup 94 s, p50 130 ms on a visibly contended VM); the two clamp-off controls below ran at 85 and 88 s and 44.0 and 40.0 ms. Slower than #337's 29.6 and 27.6 ms on a busier VM; four runs, not interleaved, no attribution (`verification/fleet-tempest/README.md`). Client `-Xmx4G`, heap not sampled. Film not committed |
+| The same two harnesses with the clamps off | `FLEET_TEMPEST_CLAMP_OFF=1 ...` and `TEMPEST_TOUR_CLAMP=off ...` | Fleet **21 of 22** twice (exit 1): the new floor check fails, her box's floor moving from -59.0 to -65.2 and ending at -63.7, and to -65.4 and -64.1 (#337's run read -65.5 and -63.9). Tour **49 of 57** (exit 1): the first maneuver started with her pitched -1.43° and rolled -1.60° (the numbers #337's tour found), the server's pose had moved 5.89 m and tilted 2.75°, the engine had not pinned her, this client drew her 5.51 m and 2.3° from the briefing, and the Tactical step timed out because the console was not where the briefing said (the failure `rebase` used to mask). Those eight are the checks that fail there by design. Both on the branch merged with #339's head |
+| Dedicated server boots; development client starts | `scripts/dedicated-server-smoke.sh`; `scripts/client-smoke.sh` | `PASS: dedicated server booted and shut down cleanly`; `PASS: development client started, rendered, and was stopped without errors` (audio unavailable on this host; Minecraft disabled sound and went on). Both on the branch merged with #339's head |
 
 **Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` (nothing here touches either);
 `verification/uss-cosco/capture.sh` and `verification/fleet-cosco/capture.sh` (the Cosco's behaviour is unchanged and was
