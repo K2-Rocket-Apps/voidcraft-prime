@@ -1,12 +1,15 @@
-# ADR-0102: Capital hull profiles, and the USS Tempest as the Cosco's smaller sister
+# ADR-0106: Capital hull profiles, and the USS Tempest as the Cosco's smaller sister
 
 - **Status:** **Accepted**
 - **Decision date:** 2026-10-03
 - **Owning issue:** #337 (the USS Tempest), under #269
 - **Amends:** [ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) (the capital cutoff, in its
   own Amendment 1) and [ADR-0074](0074-scenario-ship-picker.md) (the picker offers a third ship).
-- **Number:** 0100 is reserved by #311 and 0101 by #321; this is the next number no open issue, pull request or branch
-  had claimed when it was written (re-checked at pull-request time; see the pull request).
+- **Number:** 0106. It was first written as 0102 when `main` ended at 0099 and 0100 and 0101 were claimed by open
+  issues. Since then `main` took 0100 and 0101 (#341), and the open pull request #362 (the cluster architecture
+  proposal) claims 0102 to 0105, so this record moved to the next number no pull request, branch or issue claimed
+  when the check was repeated on 2026-10-03 (remote branches scanned for `docs/decisions/01xx`; open pull requests
+  and issue titles read). Re-check at merge: if another record lands first, renumber this one.
 - **Verification:**
   - `CapitalFamilyInvariantsTest`, `CoscoOutputPinTest`, `ReservationLedgerTest` and the `cosco` package's static
     tests, run over both hulls (`./gradlew build`).

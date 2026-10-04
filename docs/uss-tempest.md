@@ -1,14 +1,14 @@
 # The USS Tempest
 
-The USS Tempest (NCC-1803, [Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337), under
-[#269](https://github.com/CrazyMan28/voidcraft-prime/issues/269)) is the [USS Cosco](uss-cosco.md)'s smaller
+The USS Tempest (NCC-1803, [Issue #337](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/337), under
+[#269](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/269)) is the [USS Cosco](uss-cosco.md)'s smaller
 sister: the same saucer, neck, secondary hull and two nacelles on pylons, the same kinds of capital-class systems
 and weapons, at about a fifth of the blocks. The Cosco takes about three minutes and 6 GB of heap to set up
 (ADR-0069, ADR-0097); the public-alpha roadmap (#311, #335) recommends keeping her off a first public server.
 The Tempest is the capital ship that fits there.
 
 She is the same generator at another length. `HullProfile.TEMPEST` is `CoscoHull` drawn at length 256 with a
-few human-scale floors ([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)); what a smaller
+few human-scale floors ([ADR-0106](decisions/0106-capital-hull-profiles-and-the-uss-tempest.md)); what a smaller
 hull needs that the Cosco does not is gated, so that `CoscoOutputPinTest` can prove the Cosco's blocks did not
 move.
 
@@ -32,7 +32,7 @@ The Cosco's numbers are beside them.
 
 She sits inside the owner's 200,000–250,000 window with a 2.5% margin to the top. The length was chosen from
 generated counts: the shipped generator builds the Tempest at 252 (240,542 blocks), 254 (241,202), 256 (243,707),
-258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0102 D5).
+258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0106 D5).
 
 ## Decks
 
@@ -124,7 +124,7 @@ The holds differ, so the distances do not compare between maneuvers; they show e
 A 256-long hull cannot keep everything a 520-long one does, and says so. Every request the plan cannot satisfy is
 *placed*, *relocated* (a named adaptation), or *named*; `HullExpectations` asserts the exact set, so one cannot
 appear or go away unseen. The first version of this claim was not true: a review found a lot that had been lost
-without a trace (see ADR-0102 D3), and what it found was placed or named.
+without a trace (see ADR-0106 D3), and what it found was placed or named.
 
 **Omissions (5):**
 - Secondary-hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames either side
@@ -168,7 +168,7 @@ Cosco's, over a base a fifth as wide. With the saucer pylons at 0.28 of the sauc
 cells either side of the centre line, four dedicated-server runs and a client tour ended in four different ways: rocking
 by ±3° of pitch at up to a metre a second; resting pitched −5.7° and rolled +9.2°; resting pitched −11.7° ; resting level
 (once); and, in two of four, still moving when the rest wait ran out. Her saucer pylons now stand at 0.45 of the radius
-and her keel pylons twelve cells out (ADR-0102 D9, `DrydockSupportsTest`), and:
+and her keel pylons twelve cells out (ADR-0106 D9, `DrydockSupportsTest`), and:
 
 | Run (dedicated server unless said) | Rest after the release | Pose it rested in |
 |---|---|---|
@@ -206,7 +206,7 @@ setup follows it (the table of costs below). What was tried, and what is known:
   of 0.02 and stone 0.6) did not help on the narrow base: all three stone runs left her tilted, one rocking by about 3°
   between samples. It was taken out. Neither was tried on the wide one.
 - Eight runs are eight runs, and Valkyrien Skies' contact solver is not deterministic from run to run:
-  [#340](https://github.com/CrazyMan28/voidcraft-prime/issues/340) stays open until it is measured over more.
+  [#340](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/340) stays open until it is measured over more.
 
 ## What she costs to run
 
@@ -501,7 +501,7 @@ All of these ran on this VM, on the code below, not on a newer one.
 
 Every command, the result it gave, and what was **not** run. The build, the capital tests, the smokes, the tour and
 the fleet runs were made on `b37d925`'s code; the dedicated-server runs were made at `e8ecbdc` (the first commit with
-the wide base). The commits after those change documents, ADR-0102 and the tour harness, and one player-facing string:
+the wide base). The commits after those change documents, ADR-0106 and the tour harness, and one player-facing string:
 `40a4ce7` changes the picker card's "242,000 blocks" to "244,000" (the build is 243,707) and the same figure in
 `AGENTS.md`, ADR-0082 and `docs/quick-combat-scenarios.md`. That commit was checked by the picker's tests
 (`ScenarioShipChoiceTest`) and `checkFormat` here, and by GitHub's full CI (below), not by a second local run of the

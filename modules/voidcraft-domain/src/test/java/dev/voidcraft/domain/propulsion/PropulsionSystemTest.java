@@ -90,18 +90,24 @@ class PropulsionSystemTest {
     }
 
     private ComponentRecord addThruster(long unused, ModelPoint cellBase, ModelVector forward, double thrust) {
+        return addActuator(ThrusterTypes.MANEUVERING_THRUSTER, cellBase, forward, thrust);
+    }
+
+    private ComponentRecord addActuator(
+            dev.voidcraft.model.component.ComponentTypeId type, ModelPoint cellBase, ModelVector forward,
+            double thrust) {
         BlockCell cell = new BlockCell(
                 (int) Math.floor(cellBase.x()),
                 (int) Math.floor(cellBase.y()),
                 (int) Math.floor(cellBase.z()));
         return registry.register(
                 key,
-                ThrusterTypes.MANEUVERING_THRUSTER,
+                type,
                 new ComponentPlacement(cell, forward),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new ThrusterExtension(
-                        ThrusterTypes.MANEUVERING_THRUSTER,
+                        type,
                         thrust,
                         ActuatorControlState.ENABLED,
                         1.0,
@@ -127,8 +133,27 @@ class PropulsionSystemTest {
         assertTrue(system.generationOf(key).isAfter(balanced), "a new rating is a new actuator set");
         held[0] = new dev.voidcraft.model.power.PowerDistribution(2, 8, 2);
         bindAndSolve(nextTick());
-        assertEquals(100.0, system.readOnlySamplesOf(key).get(0).descriptor().maxThrustNewtons(), 1e-9,
-                "below balanced the rating is untouched: the Helm scales the stick instead");
+        assertEquals(50.0, system.readOnlySamplesOf(key).get(0).descriptor().maxThrustNewtons(), 1e-9,
+                "two pips: half the rating, so taking power from the engines slows her at every lever");
+    }
+
+    @Test
+    @DisplayName("ADR-0098: below a balanced engine share every actuator but a lift engine is rated down")
+    void enginesBelowBalancedLeaveLiftEnginesAtTheirFullRating() {
+        ComponentRecord thruster = addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+        ComponentRecord main = addActuator(ThrusterTypes.MAIN_ENGINE, new ModelPoint(8, 8, 8), PLUS_Z, 400.0);
+        ComponentRecord lift = addActuator(
+                ThrusterTypes.LIFT_ENGINE, new ModelPoint(10, 8, 8), new ModelVector(0, 1, 0), 900.0);
+        system.useDistribution(any -> new dev.voidcraft.model.power.PowerDistribution(2, 5, 5));
+        bindAndSolve(nextTick());
+
+        java.util.Map<dev.voidcraft.model.component.ComponentKey, Double> rated = new java.util.HashMap<>();
+        for (var sample : system.readOnlySamplesOf(key)) {
+            rated.put(sample.descriptor().key(), sample.descriptor().maxThrustNewtons());
+        }
+        assertEquals(50.0, rated.get(thruster.key()), 1e-9, "a maneuvering thruster at half");
+        assertEquals(200.0, rated.get(main.key()), 1e-9, "a main engine at half");
+        assertEquals(900.0, rated.get(lift.key()), 1e-9, "a lift engine is untouched, so she never sinks");
     }
 
     @Nested

@@ -6,7 +6,7 @@ and two nacelles on pylons — at about a million blocks. The owner's brief was 
 not downscale because it is difficult"; her size is the measured result of
 [ADR-0069](decisions/0069-streamed-capital-hulls-and-the-cosco-size.md) D6, not a guess.
 
-Her smaller sister, the [USS Tempest](uss-tempest.md) (NCC-1803, 242,485 blocks, Issue #337), is the same
+Her smaller sister, the [USS Tempest](uss-tempest.md) (NCC-1803, 243,707 blocks, Issue #337), is the same
 generator at length 256 and is offered beside her in the ship picker; `docs/uss-tempest.md` sets the two side
 by side, including what each costs to run.
 
@@ -104,7 +104,11 @@ bus A and bus B, through her structure to every one of them.
 - **Life.** 60 capital life-support units across her 30 zones, and 60 capital artificial-gravity
   generators (ADR-0079; the capital class reaches twice as far for four times the watts).
 - **Bridges.** Two, each with all seven consoles — Helm, Tactical, Captain, Science, Damage Control,
-  Engineering and the viewscreen console — and a main viewscreen; seven hull cameras.
+  Engineering and the viewscreen console — and a main viewscreen; seven hull cameras. With two Helm and two
+  Tactical consoles, she is the ship the console rules for ENGAGE ALL and a kept course are written for
+  ([ADR-0100](decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md)): the automation holds her Helm and
+  Tactical *roles*, so either bridge's console watches it, takes it back and presses DISENGAGE, and the Helm's one
+  flight token goes to whichever Helm console a pilot takes.
 - **Doors.** 3,069 doors: 3,037 blast doors — 2,749 wherever a corridor crosses a pressure-zone
   bulkhead, and the leaves of the shuttle bay's and hangars' great doors — and the 32 pressure doors of
   her eight airlocks. A blast door is placed only where the corridor carries on through it inside the

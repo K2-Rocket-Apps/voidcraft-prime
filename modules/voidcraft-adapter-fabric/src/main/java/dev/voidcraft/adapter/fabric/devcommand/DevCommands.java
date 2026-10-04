@@ -379,6 +379,23 @@ public final class DevCommands {
                             return gateway.helmThrottle(
                                     handle, actorFor(ctx), IntegerArgumentType.getInteger(ctx, "percent"));
                         })));
+        // ADR-0098: the Helm's power distribution, with the same grant and nothing more.
+        LiteralArgumentBuilder<CommandSourceStack> power = Commands.literal("power");
+        for (String family : List.of("engines", "shields", "weapons")) {
+            power.then(Commands.literal(family)
+                    .then(Commands.argument("pips", IntegerArgumentType.integer(2, 8))
+                            .executes(ctx -> runReporting(ctx, () -> {
+                                DevCommandGateway gateway = requireGateway();
+                                ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                                return gateway.helmPower(handle, actorFor(ctx), family,
+                                        IntegerArgumentType.getInteger(ctx, "pips"));
+                            }))));
+        }
+        power.then(Commands.literal("balance").executes(ctx -> runReporting(ctx, () -> {
+            DevCommandGateway gateway = requireGateway();
+            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+            return gateway.helmPower(handle, actorFor(ctx), "balance", 4);
+        })));
         LiteralArgumentBuilder<CommandSourceStack> autopilot = Commands.literal("autopilot");
         for (String mode : List.of("off", "hold", "approach", "follow", "cruise")) {
             autopilot.then(Commands.literal(mode).executes(ctx -> runReporting(ctx, () -> {
@@ -402,6 +419,7 @@ public final class DevCommands {
                                         }))))));
         return Commands.literal("helm").then(Commands.argument("ship", StringArgumentType.word())
                 .then(throttle)
+                .then(power)
                 .then(autopilot)
                 .then(maneuverArg));
     }

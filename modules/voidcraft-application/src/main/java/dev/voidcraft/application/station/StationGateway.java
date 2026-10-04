@@ -23,7 +23,6 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationBinding;
 import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationDescriptor;
-import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationRole;
@@ -319,9 +318,10 @@ public final class StationGateway {
     /**
      * Acquires the control lease for the session's station.
      *
-     * <p>When the station is held by a server seat that yields to the crew — ENGAGE ALL's (ADR-0087) —
-     * that seat stands down and the lease is taken: a crew member who sits down at the console takes
-     * its controls. A station held by anybody else is refused exactly as the protocol refuses it.
+     * <p>When the station's role on its ship is held by a server seat that yields to the crew — ENGAGE ALL's
+     * (ADR-0087) or a kept course's (ADR-0091) — that seat stands down first and the lease is taken: a crew member
+     * who sits down at the console takes its controls. A station held by anybody else is refused exactly as the
+     * protocol refuses it.
      *
      * @param key the session
      * @param tick the acquiring tick
@@ -336,6 +336,20 @@ public final class StationGateway {
      * claims it to stand ENGAGE ALL down, which the automation records as a disengagement rather than
      * as a crew member taking the controls.
      *
+     * <p><b>The yielding seat is asked first, whichever console of the role it sits at (ADR-0100).</b> A ship's Helm
+     * flight token is one per ship while a lease is one per console, so a crew member's lease at a second Helm
+     * console is no use to them while a server seat at the first holds the token: every key they press is refused.
+     * Asking before the protocol is asked means the lease they take is the one flight control then binds to. At the
+     * same station the order is immaterial: the protocol would have refused with {@code NO_CONTROL_LEASE}, and the
+     * yield been asked then.
+     *
+     * <p>It is asked only when the claimant could then have the console: when the claimant's session is open and its
+     * operator still in the context the console needs (stage 7, which {@code acquire} runs before it looks at who
+     * holds the lease), and nobody but the claimant and the yielding seats holds the console's lease. A claim at a
+     * console another crew member holds, or from a seat whose player has walked out of reach, is refused as the
+     * protocol refuses it and stands nothing down, so a seat that cannot have a console never costs the crew their
+     * automation.
+     *
      * @param key the session
      * @param tick the acquiring tick
      * @param claim why
@@ -343,26 +357,40 @@ public final class StationGateway {
      */
     public StationResult<ControlLease> reclaim(SessionKey key, TickStamp tick, LeaseYield.Claim claim) {
         Objects.requireNonNull(claim, "claim");
-        StationResult<ControlLease> lease = protocol.acquire(key, tick);
-        if (lease.isAvailable() || lease.fault().orElseThrow().code() != StationFaultCode.NO_CONTROL_LEASE) {
-            return lease;
-        }
         Optional<StationId> station = stationOfSession(key);
-        if (station.isEmpty() || !yielding.yieldStation(station.orElseThrow(), key, claim, tick)) {
-            return lease;
+        if (station.isPresent() && protocol.requireContext(key).isAvailable()
+                && heldOnlyByYieldingSeats(station.orElseThrow(), key)) {
+            yielding.yieldStation(station.orElseThrow(), key, claim, tick);
         }
         return protocol.acquire(key, tick);
     }
 
     /**
+     * Whether every live lease on a station is the claimant's own or a yielding seat's, so that the claimant could
+     * hold it once those seats had stood down. Vacuously true for a free station.
+     */
+    private boolean heldOnlyByYieldingSeats(StationId station, SessionKey claimant) {
+        for (ControlLease lease : protocol.leasesAt(station)) {
+            if (!lease.holder().equals(claimant) && !yielding.ownsSession(lease.holder())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Whether a crew member sitting down at a station should watch rather than take its controls: a seat that
-     * yields only to a deliberate claim holds it, as ENGAGE ALL holds the Helm and Tactical (ADR-0096 D5).
+     * yields only to a deliberate claim holds its role on the ship, as ENGAGE ALL holds the Helm and Tactical
+     * (ADR-0096 D5) — at every console of those roles, not only the two it seated at (ADR-0100). A console another
+     * crew member holds is not one: a seat there is refused as it always was, rather than left to watch a console
+     * it cannot take.
      *
      * @param station the station
      * @return true when sitting down there should not take the lease
      */
     public boolean watchedOnSit(StationId station) {
-        return yielding.watchedOnSit(Objects.requireNonNull(station, "station"));
+        return yielding.watchedOnSit(Objects.requireNonNull(station, "station"))
+                && heldOnlyByYieldingSeats(station, null);
     }
 
     /**

@@ -430,12 +430,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         List<PowerAttachedLoad> loads = new ArrayList<>();
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
-        // ADR-0098: engines given more than a balanced share are rated for more thrust, and draw for it.
-        double boost = Math.max(1.0, distribution.distributionOf(ship).factor(PowerFamily.ENGINES));
+        // ADR-0098: engines given more than a balanced share are rated for more thrust and draw for it; given less,
+        // every actuator but a lift engine is rated for less and draws less (ThrusterTypes.enginePipScale).
+        double factor = distribution.distributionOf(ship).factor(PowerFamily.ENGINES);
         for (ComponentRecord record : actuators.drawing()) {
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
             int rated = ThrusterTypes.demandWatts(record);
-            int demand = (boost == 1.0 ? rated : (int) Math.round(rated * boost)) + extra.getOrDefault(node, 0);
+            double scale = ThrusterTypes.enginePipScale(record.typeId(), factor);
+            int demand = (scale == 1.0 ? rated : (int) Math.round(rated * scale)) + extra.getOrDefault(node, 0);
             loads.add(new PowerAttachedLoad(
                     record.key(),
                     record.placement().cell(),

@@ -9,6 +9,7 @@ import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
@@ -300,6 +301,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
         }
         ShipFrame live = frame.orElseThrow();
         WorldPoint world = live.toWorld(anchor.point());
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship);
         ShieldImpactBroadcast.broadcast(
                 server,
                 live.dimension().namespace(),
@@ -307,6 +309,33 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 world.x(),
                 world.y(),
                 world.z(),
-                payloadFor(engineId.get(), anchor, shown));
+                payloadFor(engineId.get(), anchor, shown),
+                bank.isAvailable()
+                        ? viewerInterest(bank.orElseThrow().geometry(), live)
+                        : ShieldImpactBroadcast.ViewerInterest.NONE);
+    }
+
+    /**
+     * Who is told about an impact besides those standing near it: whoever stands within
+     * {@link ShieldImpactBroadcast#INTEREST_RADIUS_METRES} of the struck ship's field box, which includes
+     * everyone aboard her. A pure function of the box and the ship's frame, so it is tested without a
+     * server.
+     *
+     * @param geometry the struck ship's field box, ship-local
+     * @param frame her live frame
+     * @return the rule
+     */
+    static ShieldImpactBroadcast.ViewerInterest viewerInterest(ShieldFieldGeometry geometry, ShipFrame frame) {
+        Objects.requireNonNull(geometry, "geometry");
+        Objects.requireNonNull(frame, "frame");
+        return (x, y, z) -> {
+            try {
+                return geometry.distanceFromBox(frame.toModel(new WorldPoint(x, y, z)))
+                        <= ShieldImpactBroadcast.INTEREST_RADIUS_METRES;
+            } catch (IllegalArgumentException outOfRange) {
+                // A viewer whose coordinates are not finite (a corrupt position) is not near her.
+                return false;
+            }
+        };
     }
 }

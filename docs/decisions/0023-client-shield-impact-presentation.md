@@ -139,6 +139,10 @@ not.
 
 ## Decision D5 — One event packet per visible impact, gated by visibility, carrying nothing hidden
 
+> **Amended by [ADR-0101](0101-shield-effects-reach-a-capital-hulls-crew.md):** the interest rule below is a 192 m
+> sphere *or* within 192 m of the struck ship's field box, so a capital hull's own crew are told of every hit on her.
+> What it says about occlusion and what a hidden receiver learns is unchanged.
+
 `voidcraft:shield_impact` is a fixed 47-byte server-to-client event: the Valkyrien Skies ship id,
 the region and severity ordinals, a collapse flag, the anchor's three model-space doubles, and the
 cap plus two face half-extents as floats. It is sent once, to players within 192 m in the struck
@@ -287,7 +291,8 @@ new mechanism: the classifier, the tie order, and every policy are untouched.
   `/voidcraftdev shield hit` remain the privileged stimulus, exactly as ADR-0022 recorded; Issues
   #24/#25 are expected to replace them with a real caller, at which point this renderer needs no
   change at all.
-- **The broadcast interest rule is a distance sphere with no occlusion or tracking test** (D5).
+- **The broadcast interest rule is a distance sphere with no occlusion or tracking test** (D5; widened to the
+  struck ship's field box by ADR-0101).
   A hidden receiver within 192 m learns which face was struck, where on it, and that face's
   field-box size — strictly more than a player who can actually see the exchange, though nothing
   a modified client could turn into frequency knowledge now that `NONE` is refused. Tightening it

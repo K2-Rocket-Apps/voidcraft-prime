@@ -110,7 +110,7 @@ existing live run therefore still measures what it measured before.
 
 ## Amendment 1 (Issue #337): the cutoff is 2,000,000 cells, and it is global
 
-The USS Tempest (Issue #337, `docs/uss-tempest.md`) is the Cosco's sister at 242,485 blocks, with a voxel bound of
+The USS Tempest (Issue #337, `docs/uss-tempest.md`) is the Cosco's sister at 243,707 blocks, with a voxel bound of
 134 × 85 × 259 = 2.95 million cells. Under the original 4,000,000-cell cutoff she would have kept Valkyrien
 Skies' aerodynamics, whose cost grows with a hull's blocks and exposed faces, not with its bound. The cutoff
 therefore moves to **2,000,000 cells (about 126³)**.

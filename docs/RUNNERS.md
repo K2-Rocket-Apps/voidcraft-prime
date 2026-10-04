@@ -115,6 +115,15 @@ consolidated the Phase 0 `Planning smoke` workflow and the new build gates into 
 single `CI` workflow. Splitting them across files would have made them queue
 behind one another for no benefit and made `gh pr checks` racy.
 
+The internal-PR Minecraft jobs — and the same jobs when an authorized
+collaborator manually dispatches the workflow — form one deliberate serial
+chain on that VM: the dedicated-server smoke, client/hull evidence, then Issue
+#267's two-ship shield-boundary TNT acceptance. The last job starts its own
+server and Xvfb client, so it waits for the ordinary client capture to release
+graphics, ports, and the workspace. Its evidence is retained under the
+`issue-267-shield-boundary-tnt` artifact; no parallel workflow or runner group
+is introduced for it.
+
 ## Release publishing
 
 `.github/workflows/release.yml` publishes a playable mod jar as a GitHub Release on

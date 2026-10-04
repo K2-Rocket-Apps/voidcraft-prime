@@ -37,6 +37,13 @@ public final class ShieldBoundaryObserver {
     private static long highestExecuted;
     private static Path controlFile;
     private static ArmorStand camera;
+    /** A capture armed by {@code capture-live}: taken once the shield renderer has drawn the impact disc. */
+    private static String liveCapture;
+    private static long liveFlareBaseline;
+    private static long liveDeadlineMillis;
+    /** Frames that must have drawn the impact disc since arming: the ripple is on screen, not merely decoded. */
+    private static final int LIVE_FRAMES = 3;
+    private static final long LIVE_TIMEOUT_MILLIS = 20_000L;
 
     private ShieldBoundaryObserver() {
     }
@@ -83,6 +90,27 @@ public final class ShieldBoundaryObserver {
             }
             highestExecuted = sequence;
         }
+        pollLiveCapture(client);
+    }
+
+    /**
+     * Takes the armed capture when the renderer has drawn the impact disc in {@link #LIVE_FRAMES} frames since it
+     * was armed, so the frame grabbed is one with the ripple in it whatever the machine's speed (a fixed delay
+     * after the TNT captured a frame without it on a slower runner). If it never draws, it captures at the
+     * deadline anyway and says so, and the pixel oracle then fails on what the framebuffer really shows.
+     */
+    private static void pollLiveCapture(Minecraft client) {
+        if (liveCapture == null) {
+            return;
+        }
+        boolean drawn = ShieldBoundaryRenderProbe.flareDraws() >= liveFlareBaseline + LIVE_FRAMES;
+        if (drawn || System.currentTimeMillis() >= liveDeadlineMillis) {
+            String name = liveCapture;
+            liveCapture = null;
+            LOGGER.info("{} LIVE-CAPTURE {} after {} impact-disc draws{}", TAG, name,
+                    ShieldBoundaryRenderProbe.flareDraws() - liveFlareBaseline, drawn ? "" : " (TIMED OUT)");
+            capture(client, name);
+        }
     }
 
     private static void readControlFile() {
@@ -110,6 +138,11 @@ public final class ShieldBoundaryObserver {
         switch (parts[1]) {
             case "camera" -> camera(client, parts);
             case "capture" -> capture(client, parts[2]);
+            case "capture-live" -> {
+                liveCapture = parts[2];
+                liveFlareBaseline = ShieldBoundaryRenderProbe.flareDraws();
+                liveDeadlineMillis = System.currentTimeMillis() + LIVE_TIMEOUT_MILLIS;
+            }
             case "effects" -> LOGGER.info("{} EFFECTS {}", TAG, effects(client));
             case "rendered" -> LOGGER.info("{} RENDERED dorsal={} draws={} flareDraws={}", TAG,
                     effects(client).contains("region=DORSAL"), ShieldBoundaryRenderProbe.draws(),
@@ -140,6 +173,11 @@ public final class ShieldBoundaryObserver {
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         camera.moveTo(x, y, z, yaw, pitch);
         camera.setYHeadRot(yaw);
+        // A living entity's view yaw is its head yaw interpolated from the previous tick's, so a camera entity that is
+        // never ticked must have both set or it renders at a yaw between zero and the one asked for.
+        camera.yHeadRotO = yaw;
+        camera.yBodyRot = yaw;
+        camera.yBodyRotO = yaw;
         camera.xo = x;
         camera.yo = y;
         camera.zo = z;
@@ -153,6 +191,10 @@ public final class ShieldBoundaryObserver {
 
     private static void capture(Minecraft client, String name) {
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        var view = client.gameRenderer.getMainCamera();
+        LOGGER.info("{} VIEW at=({},{},{}) yaw={} pitch={} entity={}", TAG,
+                view.getPosition().x, view.getPosition().y, view.getPosition().z, view.getYRot(), view.getXRot(),
+                client.getCameraEntity() == camera ? "observer camera" : String.valueOf(client.getCameraEntity()));
         LOGGER.info("{} CAPTURE {} {}", TAG, name, effects(client));
     }
 

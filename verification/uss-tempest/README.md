@@ -1,7 +1,7 @@
 # USS Tempest tour — real-client capture harness
 
-This is the filmed, live check of the USS Tempest ([Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337),
-[`docs/uss-tempest.md`](../../docs/uss-tempest.md), [ADR-0102](../../docs/decisions/0102-capital-hull-profiles-and-the-uss-tempest.md))
+This is the filmed, live check of the USS Tempest ([Issue #337](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/337),
+[`docs/uss-tempest.md`](../../docs/uss-tempest.md), [ADR-0106](../../docs/decisions/0106-capital-hull-profiles-and-the-uss-tempest.md))
 in `/voidcraftdev scenario sandbox ship tempest`. It is [`../uss-cosco/`](../uss-cosco/README.md) with the
 Tempest's name, size and places, and it has the same shape and the same limits.
 
@@ -139,4 +139,4 @@ ends at. The console output is the script's own; the client's `tour.txt` carries
 
 Earlier passes of this harness failed or were reverted, and said why: the first read stale coordinates, and an
 earlier attempt at a wider drydock base left her stuck on her pylons with several axes dead and was taken out
-again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0102 D9 record what was tried and what settled her.
+again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0106 D9 record what was tried and what settled her.
