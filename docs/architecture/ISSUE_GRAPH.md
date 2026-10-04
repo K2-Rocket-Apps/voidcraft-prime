@@ -1,8 +1,8 @@
 # Voidcraft dependency-ordered issue graph
 
-**Status:** the initial 2026-10-03 filing created 46 issues across four K2-Rocket-Apps repositories and reused mod issue #333 for VC-23. A further 25 distinct mod implementation and verification issues are indexed in the expansion below; other repository expansions may follow. IDs VC-01…VC-38 and VC-M01…VC-M25 are planning IDs, not GitHub issue numbers. Filing does not approve implementation or supersede the mod repository's approved-issue rule. [Architecture proposal](VOIDCRAFT_ARCHITECTURE_PROPOSAL.md). The actual issue URLs are indexed below.
+**Status:** the 2026-10-03 planning filing created 146 new issues across four K2-Rocket-Apps repositories: the initial 46, then 25 mod, 29 Laravel, 24 gateway, and 22 infrastructure expansion issues. Existing mod issue #333 remains the VC-23 owner. IDs VC-01…VC-38, VC-M01…VC-M25, VCW-01…VCW-29, GW-01…GW-24, and INF-01…INF-22 are planning IDs, not GitHub issue numbers. Filing does not approve implementation or supersede the mod repository's approved-issue rule. [Architecture proposal](VOIDCRAFT_ARCHITECTURE_PROPOSAL.md). The actual issue URLs are indexed below.
 
-**GitHub reconciliation:** The mod's existing [#37 space architecture](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#331 profiles](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/331), [#332 economy](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/332), [#333 concurrent Battle topology](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333), [#334 persistent sector](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/334), [#335 alpha tracker](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335), [#313 match runtime](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/313), [#315 arena/reset](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/315), [#322 lobby](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/322), [#324 operator kit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324), [#326 match baseline](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/326), [#329 soak](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/329), and [#330 runbook](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/330) retain their acceptance criteria. We commented on #332, #333, #334 and #335 to align the new plan without replacing their work. The confirmed Laravel repo has 15 new planning issues. Gateway and infrastructure issues were filed only after their repositories were created.
+**GitHub reconciliation:** The mod's existing [#37 space architecture](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#331 profiles](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/331), [#332 economy](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/332), [#333 concurrent Battle topology](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333), [#334 persistent sector](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/334), [#335 alpha tracker](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335), [#313 match runtime](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/313), [#315 arena/reset](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/315), [#322 lobby](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/322), [#324 operator kit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324), [#326 match baseline](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/326), [#329 soak](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/329), and [#330 runbook](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/330) retain their acceptance criteria. We commented on #332, #333, #334 and #335 to align the new plan without replacing their work. The confirmed Laravel repo has 15 initial and 29 expanded planning issues. Gateway and infrastructure issues were filed only after their repositories were created, and their expansion indices are below.
 
 ### Dependency spine
 
@@ -778,7 +778,7 @@ Independent branches can run in parallel once their listed prerequisites are met
 
 ## Mod implementation and verification expansion
 
-The 25 issues below split large mod roll-ups into independently reviewable contracts, adapters and live gates. Their native parent links and 66 native prerequisite links are recorded in GitHub. The original VC-01…VC-38 outcomes and existing issue criteria remain in force. VC-M23…VC-M25 require a **positive** supported-API result from [VC-19](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/352); closure with an unsupported finding stops those implementation paths.
+The 25 issues below split large mod roll-ups into independently reviewable contracts, adapters and live gates. Their native parent links and 65 native prerequisite links are recorded in GitHub. The original VC-01…VC-38 outcomes and existing issue criteria remain in force. VC-M23…VC-M25 require a **positive** supported-API result from [VC-19](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/352); closure with an unsupported finding stops those implementation paths.
 
 | Expansion ID | Mod issue | Parent roll-up | Milestone |
 |---|---|---|---|
@@ -807,3 +807,102 @@ The 25 issues below split large mod roll-ups into independently reviewable contr
 | VC-M23 | [#385 — Conditional cluster-global ShipKey migration and quarantine](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/385) | [#353](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/353) | Ship handoff research |
 | VC-M24 | [#386 — Conditional canonical ship snapshot codec and field matrix](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/386) | [#353](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/353) | Ship handoff |
 | VC-M25 | [#387 — Conditional inert destination import and epoch-committed ship activation](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/387) | [#353](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/353) | Ship handoff |
+
+
+<!-- cross-repo-expansion-start -->
+
+## Companion repository delivery expansion
+
+The initial VC issues remain integration/research gates. Each issue below has its own 13-section agent-ready body, milestone, labels, hard-prerequisite prose and native blocked-by links. Parent links group streams but do not turn a parent into a hard blocker. The [dependency audit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/345) covers the filed graph; conditional ship work remains research-gated.
+
+### Laravel platform — 29 additional issues
+
+| ID | Issue | Milestone |
+|---|---|---|
+| VCW-01 | [#17 — Publish v1 schema artifacts and consumer compatibility CI](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/17) | Architecture and contracts |
+| VCW-02 | [#18 — Isolate cluster, account and commerce PostgreSQL roles and migrations](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/18) | Platform foundation |
+| VCW-03 | [#19 — Implement scoped private service authentication and key rotation](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/19) | Platform foundation |
+| VCW-04 | [#20 — Serve epoch-aware backend directory and truthful health projection](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/20) | Cluster foundation |
+| VCW-05 | [#21 — Coordinate fenced shard recovery from sealed world generations](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/21) | Shard ownership |
+| VCW-06 | [#22 — Stage bounded realm-scoped player snapshots with digest and retention](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/22) | Player handoff |
+| VCW-07 | [#23 — Commit player route authority with one CAS and reconnect query](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/23) | Player handoff |
+| VCW-08 | [#24 — Reconcile stuck player transfers and expose operator diagnosis](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/24) | Player handoff |
+| VCW-09 | [#25 — Reserve Battle match instances with roster and queue policy](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/25) | Battle Alpha |
+| VCW-10 | [#26 — Validate and persist idempotent server-authenticated Battle results](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/26) | Battle Alpha |
+| VCW-11 | [#27 — Handle Battle instance crash, timeout and reusable template cleanup](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/27) | Battle Alpha |
+| VCW-12 | [#28 — Issue one-use web account link codes with abuse controls](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/28) | Platform foundation |
+| VCW-13 | [#29 — Claim account link from server-observed UUID with atomic collision policy](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/29) | Platform foundation |
+| VCW-14 | [#30 — Enforce tenant-scoped commerce schema and authorization policies](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/30) | Commerce Core |
+| VCW-15 | [#31 — Verify raw provider webhooks and deduplicate event ledger](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/31) | Commerce Core |
+| VCW-16 | [#32 — Reconcile payment state and out-of-order provider events](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/32) | Commerce Core |
+| VCW-17 | [#33 — Create entitlement and delivery outbox atomically on verified payment](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/33) | Commerce Core |
+| VCW-18 | [#34 — Issue and rotate tenant-server connector credentials](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/34) | Commerce Core |
+| VCW-19 | [#35 — Serve bounded delivery batches and idempotent applied ACK](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/35) | Commerce Core |
+| VCW-20 | [#36 — Process refunds, revocations and irreversible reward exceptions](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/36) | Commerce Core |
+| VCW-21 | [#37 — Build Official tenant catalog and hosted-checkout storefront](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/37) | Commerce SaaS/Official Store |
+| VCW-22 | [#38 — Build merchant onboarding and tenant purchase-support views](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/38) | Commerce SaaS/Official Store |
+| VCW-23 | [#39 — Project backend status with freshness and unavailable states](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/39) | Website |
+| VCW-24 | [#40 — Build private player profile, purchase and entitlement views](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/40) | Website |
+| VCW-25 | [#41 — Publish downloads and information pages with pinned build integrity](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/41) | Website |
+| VCW-26 | [#42 — Correlate cluster, transfer, match and commerce operations for operators](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/42) | Production deployment |
+| VCW-27 | [#43 — Restore isolated platform PostgreSQL state and reconcile outboxes](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/43) | Production deployment |
+| VCW-28 | [#44 — Automate Official commerce sandbox end-to-end failure matrix](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/44) | Commerce Core |
+| VCW-29 | [#45 — Canary and roll back Laravel platform release without losing authority](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/45) | Production deployment |
+
+### Velocity gateway — 24 additional issues
+
+| ID | Issue |
+|---|---|
+| GW-01 | [#7 — Pin gateway build and protocol compatibility fixture](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/7) |
+| GW-02 | [#8 — Authenticate and rotate Velocity-to-Fabric forwarded identity](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/8) |
+| GW-03 | [#9 — Validate gateway configuration and immutable backend identities at startup](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/9) |
+| GW-04 | [#10 — Consume authenticated BackendDirectoryV1 with revisioned bounded cache](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/10) |
+| GW-05 | [#11 — Implement backend health and drain state machine](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/11) |
+| GW-06 | [#12 — Resolve Survival realm and shard routes without gameplay authority](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/12) |
+| GW-07 | [#13 — Integrate Simple Voice Chat proxy and measure backend switches](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/13) |
+| GW-08 | [#14 — Reject incompatible backend builds and content generations at admission](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/14) |
+| GW-09 | [#15 — Bound control-plane retries and route cache failure behavior](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/15) |
+| GW-10 | [#16 — Guard public connection ingress against abuse and identity confusion](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/16) |
+| GW-11 | [#17 — Publish gateway contract and security conformance test suite](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/17) |
+| GW-12 | [#18 — Validate staged player connection readiness before route commit](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/18) |
+| GW-13 | [#19 — Switch and reconnect only to journal-committed player route](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/19) |
+| GW-14 | [#20 — Fault-test player handoff across gateway and voice restarts](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/20) |
+| GW-15 | [#21 — Validate Battle roster ticket and instance generation at gateway](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/21) |
+| GW-16 | [#22 — Gate Battle joins on backend readiness and drain lifecycle](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/22) |
+| GW-17 | [#23 — Recover Battle reconnect and terminal return to lobby](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/23) |
+| GW-18 | [#24 — Trace routes, health, switches and voice with bounded metrics](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/24) |
+| GW-19 | [#25 — Define maintenance, drain and player-safe failure UX](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/25) |
+| GW-20 | [#26 — Rehearse gateway artifact rollout, restart and rollback](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/26) |
+| GW-21 | [#27 — Run real-client gateway switch and voice performance profile](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/27) |
+| GW-22 | [#28 — Verify gateway protocol and private-boundary security before launch](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/28) |
+| GW-23 | [#29 — Research multi-edge TCP and UDP voice affinity before gateway scaling](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/29) |
+| GW-24 | [#30 — Prove portable backend directory when adding a second compute host](https://github.com/K2-Rocket-Apps/voidcraft-gateway/issues/30) |
+
+### Infrastructure — 22 additional issues
+
+| ID | Issue | Milestone |
+|---|---|---|
+| INF-01 | [#13 — Define IaC modules, environment inputs, and remote-state isolation](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/13) | Gateway/network foundation |
+| INF-02 | [#14 — Constrain public edge ingress and DNS-to-gateway exposure](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/14) | Gateway/network foundation |
+| INF-03 | [#15 — Provision WireGuard peers and stable private address plan](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/15) | Gateway/network foundation |
+| INF-04 | [#16 — Isolate R710 backend JVMs, ports, and world directories](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/16) | Gateway/network foundation |
+| INF-05 | [#17 — Pin artifact manifests and verify backend/gateway provenance](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/17) | Gateway/network foundation |
+| INF-06 | [#18 — Inventory gateway, tunnel, and agent secrets with rotation contracts](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/18) | Gateway/network foundation |
+| INF-07 | [#19 — Make external port exposure an automated regression gate](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/19) | Gateway/network foundation |
+| INF-08 | [#20 — Rotate WireGuard peers and recover from tunnel partitions](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/20) | Gateway/network foundation |
+| INF-09 | [#21 — Specify and test Node Agent privilege confinement](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/21) | Battle Alpha |
+| INF-10 | [#22 — Allocate Node Agent ports, directories, and process generations safely](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/22) | Battle Alpha |
+| INF-11 | [#23 — Standardize private telemetry and cross-component correlation](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/23) | Performance |
+| INF-12 | [#24 — Define actionable alerts and incident runbooks](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/24) | Performance |
+| INF-13 | [#25 — Approve consistency barriers and measured recovery objectives](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/25) | Production deployment |
+| INF-14 | [#26 — Implement PostgreSQL point-in-time backup and isolated restore](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/26) | Production deployment |
+| INF-15 | [#27 — Back up and restore sealed world generations with fencing proof](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/27) | Production deployment |
+| INF-16 | [#28 — Verify optional object/blob backups against metadata manifests](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/28) | Production deployment |
+| INF-17 | [#29 — Build deterministic infrastructure fault-injection scenarios](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/29) | Performance |
+| INF-18 | [#30 — Measure R710 capacity envelope and placement limits](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/30) | Performance |
+| INF-19 | [#31 — Prove second-host backend placement without changing game contracts](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/31) | Performance |
+| INF-20 | [#32 — Promote immutable artifacts through a reversible release pipeline](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/32) | Production deployment |
+| INF-21 | [#33 — Rehearse host maintenance, safe drain, and patch/reboot recovery](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/33) | Production deployment |
+| INF-22 | [#34 — Run a public-launch rehearsal and collect go/no-go evidence](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/34) | Production deployment |
+
+<!-- cross-repo-expansion-end -->
