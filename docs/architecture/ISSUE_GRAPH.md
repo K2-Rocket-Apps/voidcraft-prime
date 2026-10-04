@@ -1,8 +1,8 @@
 # Voidcraft dependency-ordered issue graph
 
-**Status:** the 2026-10-03 planning filing created 147 new issues across four K2-Rocket-Apps repositories: the initial 46, then 25 mod, 30 Laravel, 24 gateway, and 22 infrastructure expansion issues. Existing mod issue #333 remains the VC-23 owner. IDs VC-01…VC-38, VC-M01…VC-M25, VCW-01…VCW-30, GW-01…GW-24, and INF-01…INF-22 are planning IDs, not GitHub issue numbers. Filing does not approve implementation or supersede the mod repository's approved-issue rule. [Architecture proposal](VOIDCRAFT_ARCHITECTURE_PROPOSAL.md). The actual issue URLs are indexed below.
+**Status:** the 2026-10-03 planning filing created 166 new architecture issues across four K2-Rocket-Apps repositories: the initial 46, then 25 mod, 30 Laravel, 24 gateway, and 22 infrastructure expansion issues, followed by 9 more Survival, 9 more commerce, and 1 private-administration issue. Existing mod issue #333 remains the VC-23 owner. IDs VC-01…VC-38, VC-M01…VC-M34, VCW-01…VCW-39, GW-01…GW-24, and INF-01…INF-23 are planning IDs, not GitHub issue numbers. Filing does not approve implementation or supersede the mod repository's approved-issue rule. [Architecture proposal](VOIDCRAFT_ARCHITECTURE_PROPOSAL.md). The actual issue URLs are indexed below.
 
-**GitHub reconciliation:** The mod's existing [#37 space architecture](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#331 profiles](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/331), [#332 economy](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/332), [#333 concurrent Battle topology](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333), [#334 persistent sector](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/334), [#335 alpha tracker](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335), [#313 match runtime](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/313), [#315 arena/reset](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/315), [#322 lobby](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/322), [#324 operator kit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324), [#326 match baseline](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/326), [#329 soak](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/329), and [#330 runbook](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/330) retain their acceptance criteria. We commented on #332, #333, #334 and #335 to align the new plan without replacing their work. The confirmed Laravel repo has 15 initial and 30 expanded planning issues. Gateway and infrastructure issues were filed only after their repositories were created, and their expansion indices are below.
+**GitHub reconciliation:** The mod's existing [#37 space architecture](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#331 profiles](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/331), [#332 economy](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/332), [#333 concurrent Battle topology](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333), [#334 persistent sector](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/334), [#335 alpha tracker](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335), [#313 match runtime](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/313), [#315 arena/reset](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/315), [#322 lobby](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/322), [#324 operator kit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324), [#326 match baseline](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/326), [#329 soak](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/329), and [#330 runbook](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/330) retain their acceptance criteria. We commented on #332, #333, #334 and #335 to align the new plan without replacing their work. The confirmed Laravel repo has 15 initial and 39 expanded planning issues. Gateway and infrastructure issues were filed only after their repositories were created, and their expansion indices are below.
 
 ### Dependency spine
 
@@ -815,7 +815,7 @@ The 25 issues below split large mod roll-ups into independently reviewable contr
 
 The initial VC issues remain integration/research gates. Each issue below has its own 13-section agent-ready body, milestone, labels, hard-prerequisite prose and native blocked-by links. Parent links group streams but do not turn a parent into a hard blocker. The [dependency audit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/345) covers the filed graph; conditional ship work remains research-gated.
 
-### Laravel platform — 29 additional issues
+### Laravel platform — 30 additional issues
 
 | ID | Issue | Milestone |
 |---|---|---|
@@ -907,3 +907,45 @@ The initial VC issues remain integration/research gates. Each issue below has it
 | INF-22 | [#34 — Run a public-launch rehearsal and collect go/no-go evidence](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/34) | Production deployment |
 
 <!-- cross-repo-expansion-end -->
+
+## Longer-horizon delivery issues
+
+These issues keep the far-horizon Survival and commerce product goals reviewable as separate work. They are proposed, carry their own 13-section bodies and native prerequisites, and do not pre-approve implementation. Subscription and billing work remains conditional on the decision issue.
+
+### Survival progression — 9 additional mod issues
+
+| ID | Issue | Milestone |
+|---|---|---|
+| VC-M26 | [#395 — Authoritative Survival mining and material extraction](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/395) | Survival progression |
+| VC-M27 | [#396 — Power-bound refining and manufacturing with material conservation](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/396) | Survival progression |
+| VC-M28 | [#397 — Persist wreck salvage claims and recoverable material yields](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/397) | Survival progression |
+| VC-M29 | [#398 — Board and capture disabled ships through explicit authority transfer](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/398) | Survival progression |
+| VC-M30 | [#399 — Build shipyard fabrication and new, used, and bare-hull sales](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/399) | Survival progression |
+| VC-M31 | [#400 — Station markets, cargo trade, and bounded supply-demand pricing](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/400) | Survival progression |
+| VC-M32 | [#401 — Faction membership and reputation with realm-scoped permissions](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/401) | Survival progression |
+| VC-M33 | [#402 — Survival contracts and bounties with verifiable completion](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/402) | Survival progression |
+| VC-M34 | [#403 — NPC miners, traders, convoys, smugglers, and salvagers in the shared ship simulation](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/403) | Survival progression |
+
+### Commerce and SaaS — 9 additional Laravel issues
+
+| ID | Issue | Milestone |
+|---|---|---|
+| VCW-31 | [#51 — Apply tenant-scoped coupons with atomic redemption and price snapshots](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/51) | Commerce Core |
+| VCW-32 | [#52 — Publish immutable customer receipts and adjustment history](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/52) | Commerce Core |
+| VCW-33 | [#53 — Build tenant-safe commerce analytics from reconciled events](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/53) | Commerce SaaS/Official Store |
+| VCW-34 | [#54 — Onboard merchant payment-provider accounts with scoped capability states](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/54) | Commerce SaaS/Official Store |
+| VCW-35 | [#55 — Quarantine checkout after provider disconnect or tenant disablement](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/55) | Commerce SaaS/Official Store |
+| VCW-36 | [#56 — Reconcile disputes, chargebacks and partial reversals without duplicate fulfillment](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/56) | Commerce Core |
+| VCW-37 | [#57 — Decide SaaS billing plans, metering authority and optional subscriptions](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/57) | Commerce SaaS/Official Store |
+| VCW-38 | [#58 — Implement tenant SaaS usage metering and invoice reconciliation conditionally](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/58) | Commerce SaaS/Official Store |
+| VCW-39 | [#59 — Add optional recurring customer products with period-bound entitlements](https://github.com/K2-Rocket-Apps/voidcraft-prime-website/issues/59) | Commerce SaaS/Official Store |
+
+### Private administration — 1 additional infrastructure issue
+
+| ID | Issue | Milestone |
+|---|---|---|
+| INF-23 | [#35 — Gate private MCP and AI administration with scoped access and audit](https://github.com/K2-Rocket-Apps/voidcraft-infrastructure/issues/35) | Production deployment |
+
+### Separate CI integrity follow-ups
+
+These targeted CI issues are outside the 166 architecture issue count: [Fabric/Gradle Java security gate #394](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/394), [org CI autowire stack guard #82](https://github.com/K2-Rocket-Apps/ci-workflows/issues/82), and [fail-closed npm audit gate #83](https://github.com/K2-Rocket-Apps/ci-workflows/issues/83).
