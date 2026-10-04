@@ -29,7 +29,9 @@ The USS Cosco (ADR-0069, 1,180,202 blocks) was built live three times in a real 
 apart, on the third run.
 - **The physics thread**, in 8 of the 9, was inside Valkyrien Skies' own drag controller. That is `org.valkyrienskies.core.impl.shadow.Eh.physTick`, the implementation of
   `DragController` that `LoadedServerShip.getDragController()` returns. It walks `HashMap`s of the
-  ship's blocks and their exposed faces on every physics step, three a game tick.
+  ship's blocks and their exposed faces on every physics step, three a game tick. (Amendment 2 refines this: a step
+  with nothing queued and the hull at rest returns early; the work that scales with block changes is applying each
+  queued event.)
 - **The size of that work.** It is proportional to the hull. The Cosco is a ship of rooms and
   corridors, so she has a great many exposed faces.
 - **The 1M-block probe hull** of ADR-0069 is a solid body. It showed no such warning.
@@ -81,13 +83,14 @@ existing live run therefore still measures what it measured before.
   record does not make.
 - **Stated limit: the event queue (bounded by Amendment 2).** A disabled controller still queues an event for
   every block change on its ship, and removes events only while enabled. Left alone, its queue gains one event
-  per block changed, for as long as the ship lives (measured in Amendment 2: exactly one, 72 bytes each), and
-  holds besides whatever part of the hull streamed in after the controller was disabled and was not already
-  taken by a physics step in flight. This record first expected that to be the whole hull once ("the Cosco's
-  1.18 million events, tens of megabytes"); the runs in Amendment 2 found none of it on the Cosco and 7,000 to
-  21,000 events on the Tempest, and found where it went instead. The limit was acceptable only because every
-  capital hull was deleted with the scenario that built her. Amendment 2 empties the queue a tick at a time, so
-  a hull that lives for days no longer grows it.
+  per block changed, for as long as the ship is loaded (measured in Amendment 2: exactly one, 72 bytes each), and
+  holds besides whatever part of the hull streamed in after the controller was disabled and the step in flight did
+  not take. This record first expected that to be the whole hull once ("the Cosco's 1.18 million events, tens of
+  megabytes"); the runs in Amendment 2 found none of it on the Cosco and none to 63,928 events on the Tempest, and
+  found where it went instead. The limit was acceptable only because every capital hull was deleted with the
+  scenario that built her. Amendment 2 empties the queue a tick at a time once the step in flight has returned, so
+  that a hull that is damaged and repaired for as long as she is loaded no longer grows it: bounded by argument,
+  and measured over 829,440 block changes (about eleven minutes), not over days.
 - **Not solved here.** Valkyrien Skies' physics thread was one cost, and the server thread had
   others. The dumps also show:
   - Voidcraft's P5 power allocation re-solving the Cosco's single 49,508-node network every tick
@@ -155,12 +158,12 @@ block change and removes events only while enabled. That holds for the Tempest a
 acceptable only while every capital hull was ephemeral. A persistent capital ship needed its own answer: Issue
 #338, below.
 
-## Amendment 2 (Issue #338): the disabled controller's queue is drained, a tick at a time
+## Amendment 2 (Issue #338): the disabled controller's queue is drained, a tick at a time, once the engine's own step cannot be taking it
 
 Amendment 1 left one limit standing: a capital hull's disabled controller keeps a queue of block changes that nothing
-empties, so a hull that lives for days and is damaged and repaired grows it without bound. Every capital hull was
-ephemeral, so that was acceptable. A persistent flagship is not ephemeral. This amendment removes the limit, and
-records what it cost to do so, including the one rule it breaks.
+empties, so a hull that is damaged and repaired grows it for as long as she is loaded. Every capital hull was
+ephemeral, so that was acceptable. A persistent flagship is not ephemeral. This amendment bounds the limit, and
+records what it cost to do so, including the one rule it breaks and the crash its first design had.
 
 ### What the pinned jar does
 
@@ -170,13 +173,29 @@ found `physTick` in D1):
 - **The queue is filled unconditionally.** The engine's world adds one event (a position, a block state, a flag)
   to the controller's queue for every block set on a loaded ship, and for every solid block of a chunk the ship
   loads. Nothing asks whether the controller is enabled.
-- **It is emptied in one place: `physTick`, after the check that drag is on.** `disableDrag()` therefore leaves the
-  queue growing for the life of the ship. Nothing in the engine calls `enableDrag()` again.
-- **Emptying and computing are one step.** The drain applies each event to the controller's block and exposed-face
-  maps, scanning the face sets as it goes, and the same `physTick` then computes drag and lift from those maps.
-- **The controller cannot be swapped.** The world casts `getDragController()` to the controller's class, which is
-  final, with no fallback on the path that adds events; `LoadedServerShip` has a getter for it and no setter,
-  only the generic `setAttachment`.
+- **It is emptied in one place: `physTick`, after the check that drag is on.** The flag is read once, when the step
+  begins. `disableDrag()` therefore leaves the queue growing for the life of the ship. Nothing in the engine, or in
+  the pinned jars of Valkyrien Skies, calls `enableDrag()` again; a mod that did is D10's case.
+- **Emptying and computing are one step, and D1's sentence is incomplete.** D1 says the controller "walks `HashMap`s
+  of the ship's blocks and their exposed faces on every physics step". What `physTick` does is: apply each queued
+  event to the controller's block and exposed-face maps, scanning the face sets as it goes, then compute drag and lift
+  from those maps. With drag on and nothing queued, a step at rest in still air returns early; a step with the hull
+  moving at 10 m/s is 7 to 8.5 ms over the Tempest's blocks (in-process harness, below). The cost that scales with
+  block changes is the per-event application, which is why a queue that is emptied by re-enabling the controller is
+  expensive and why this amendment empties it without enabling the controller.
+- **A step that began with the controller on empties the queue with no further check, and no null test.** The loop
+  is `while (!queue.isEmpty()) { event = queue.poll(); event.position ... }`. A second consumer that takes the last
+  event between those two calls makes `poll()` return null, and the step throws a `NullPointerException`. The engine
+  logs "VS PHYSICS THREAD CRASHED" and its physics pipeline ends: every ship in the level stops. That is the hazard
+  of this whole amendment, and D8 is what holds it off.
+- **The engine's step order.** One thread runs the physics steps one after another. Each step fires the physics
+  callback of each level first (the event the adapter's `onPhysicsTick` listens to), then runs every ship's physics
+  listeners, a ship's drag controller among them.
+- **The controller cannot be swapped by Voidcraft, but the engine can give a ship a new one.** The world casts
+  `getDragController()` to the controller's class, which is final, with no fallback on the path that adds events;
+  `LoadedServerShip` has a getter for it and no setter, only the generic `setAttachment`. The engine builds a new
+  controller, enabled and with an empty queue, whenever it makes a new ship object, which it does for a ship that
+  left the loaded set and came back (D9).
 
 ### Options, against that
 
@@ -186,97 +205,183 @@ found `physTick` in D1):
 | **Replace the controller** | Rejected | It is a final class the world casts to, so the only replacement is another instance of that same class set as the ship's attachment: the same implementation coupling as draining, plus a mutation of a running ship's attachments. |
 | **A patch of the pinned jar** (a mixin on the controller's add method, skipping it while drag is off) | Not taken | It stops the growth, but not the hull-sized flood queued before the controller is disabled; it names the same obfuscated members; and a mixin whose target moved fails the game's start (`required: true`), where a drain that cannot find its queue fails soft. |
 | **An upstream change** (gate the add on the flag, or a supported way to empty the queue) | The right long-term fix; **not filed** | Neither is in 2.4.11, which ADR-0001 pins. It would let `VsDisabledDragQueue` go. |
-| **Drain the queue the controller keeps, leaving it disabled** | **Taken** | Below. |
+| **Drain on the engine's physics thread**, from the adapter's own physics callback, which runs before any ship's `physTick` in the same step | Not taken | It is the only place the drain could never meet the engine's own step. But it puts the work on the one thread every ship's physics shares, and a throw there ends the pipeline for every ship (the hazard above, for any bug in our code); and it would still need the shape lookup's reflection on that thread. The server thread, where a failure is one ship's skipped drain and a log line, is the better place for code that cannot be proven against an obfuscated engine. |
+| **Drain on the server thread, every tick** (the first design, in commit `fcf64c8`) | **Rejected: it crashes the physics thread** | Two independent reviewers of the first design found it, and a harness around the real controller reproduced it: with a step in flight, the server thread's drain takes the last event between `isEmpty()` and `poll()` in 16 of 200, 18 of 100 and 56 of 200 trials. A hull that streams in while the step that was running when the controller was disabled is still draining is the case where the window is open for longest. |
+| **Drain on the server thread, once the engine's step cannot be taking the queue** | **Taken** | D8. |
 
 ### Decision
 
-**D4. The VS adapter empties the disabled controller's queue each tick.** `VsCapitalDragState` (one per ship, in
-the adapter) turns the aerodynamics off once, as D1 says, and from then on `VsDisabledDragQueue` removes events
-from the controller's queue on the server thread during phase P0: up to 32,768 events and 2 ms a tick. The
-controller stays disabled, so no aerodynamic term is ever computed, which is the invariant. Nothing in Voidcraft
-reads the queue, so no Voidcraft semantics move to Valkyrien Skies; no flight, drag or damping is emulated; the
-capital threshold is unchanged. A hull below it keeps its controller on and the engine empties its queue, as
-always.
+**D4. The VS adapter empties the disabled controller's queue each tick, per ship, within a bound.**
+`VsCapitalDragState` (one per ship, in the adapter) turns the aerodynamics off, as D1 says, and from then on
+`VsDisabledDragQueue` removes events from the controller's queue on the server thread during phase P0, in
+`reconcileLifecycle`: up to 32,768 events and 2 ms a tick, per ship. The budget is per ship, not global: N capital
+hulls flooding at once can spend N times 2 ms in one tick, and nothing here caps the sum. The measured scenarios hold
+one capital hull; a fleet of them is not measured. Because P0 runs only on the ticks `/voidcraftdev timescale`
+(ADR-0059) admits, a drain at 0.1 runs on one server tick in ten; the gate (D8) counts the engine's physics steps, which
+that timescale does not slow, so it opens on schedule. The controller stays disabled, so no aerodynamic term is ever
+computed, which is the invariant. Nothing in Voidcraft reads the queue, so no Voidcraft semantics move to Valkyrien
+Skies; no flight, drag or damping is emulated; the capital threshold is unchanged. A hull below it keeps its
+controller on and the engine empties its queue, as always.
 
 **D5. The queue is found by shape, on the live controller, not by name.** The adapter's code names no Valkyrien
 Skies implementation class and no obfuscated member. It takes the controller's one non-static
-`ConcurrentLinkedQueue` field whose element is a plain class (the other, of wind impulses, has a parameterized
-element). A controller without exactly one such field is reported unavailable, with the reason, in a `WARN`, and
-nothing is removed from anything: the failure is the behaviour before this amendment, not a crash and not a guess.
+`ConcurrentLinkedQueue` field whose element is a plain class holding a `Vector3ic` and a `boolean` (the other queue,
+of wind impulses, has a parameterized element, and a queue of plain elements that lack either is not taken for it). A
+controller without exactly one such field, or one whose fields cannot be inspected, is reported unavailable with the
+reason, in a `WARN`, and nothing is removed from anything: the failure is the behaviour before this amendment, not a
+crash and not a guess. `attach` never throws: it catches `ReflectiveOperationException`, `RuntimeException` and
+`LinkageError`, so a controller built differently by a later pin cannot take the lifecycle reconciliation, which also
+runs every other ship's per-tick work, down with it.
 
 **D6. This breaks one rule, deliberately and narrowly.** ADR-0001 and `module-rules.txt` prohibit Valkyrien Skies
 implementation packages everywhere, adapters included ("not permission for gameplay or adapter source to call their
 symbols"). Reading a private field of an implementation class by reflection is that, whether or not the class is
-named. The exception is recorded here, with its containment:
+named. The exception is recorded here, with its containment, **and it is the repository owner's to confirm** (ADR-0001
+and ADR-0002 each carry a note that points here):
 - the supported surface cannot do the job (the table), and the job is not cosmetic: it is a leak that grows with
   every block a persistent flagship loses and regains;
-- it reads one field of one object and removes elements from a thread-safe queue that nothing reads once the
-  controller is off (a physics step that was already running when it was switched off still does, and shares the
-  queue safely);
+- it reads one field of one object and removes elements from a thread-safe queue. That nothing else reads the queue
+  once the controller is off is true only of steps that begin after the switch-off; a step already running does,
+  which is why the drain waits for it (D8). An earlier version of this record said the queue was shared "safely";
+  it was not, and that is the crash above;
 - it is inside `adapter-vs` and package-private (`VsDisabledDragQueue`, `VsCapitalDragState`), and no type crosses
   the Ship API;
 - it fails soft and says so;
 - `VsCapitalDragRealControllerTest` builds the pinned release's real controller and proves, in a build, that the
-  queue the shape finds is the one the engine's own add method fills. That one test names the controller's class;
-  `module-rules.txt` permits that class for `voidcraft-adapter-vs` and nothing else (the longest prefix wins), and
-  the source gate fails without the line (checked: `VS_IMPLEMENTATION_PACKAGE`, `STRING_LITERAL`);
+  queue the shape finds is the one the engine's own add method fills, that a disabled controller's `physTick` leaves
+  the queue alone, and that a step in flight is not raced. That one test names the controller's class;
+  `module-rules.txt` carries one `permit voidcraft-adapter-vs org.valkyrienskies.core.impl.shadow.Eh`. The gate holds
+  exactly this much: the longest prefix wins, so it permits that one class and nothing around it (its sibling event
+  class in production, and the controller in any other module, still fail). It does **not** hold that the class is
+  used only by a test: the permit is module-wide, and a throwaway production class in `voidcraft-adapter-vs` that
+  imported the controller passed both `checkArchitectureSources` and `checkArchitectureBytecode` while the line was
+  present (tried while fixing this review). "A test's, not production code's" is a convention held by review;
 - `verifySelectedPins` holds the release the test was written against: a pin change reruns the test.
 
-**D7. A pass is bounded by time as well as count.** The first live run (the Tempest) removed 75,541 events in five
-passes, 29 ms in all, the longest pass 10.8 ms: 385 ns an event, because the queue's nodes are old and scattered,
-against 130 to 170 ns when they are fresh. A count alone would have let one tick pay several milliseconds to some
-tens for a hull-sized flood, so a pass also stops after 2 ms (the clock is read once in 256 removals) and the next
-tick resumes.
+**D7. A pass is bounded by time as well as count.** A count alone would let one tick pay some tens of milliseconds
+for a hull-sized flood, so a pass stops after 32,768 events or 2 ms, whichever comes first (the clock is read once in
+256 removals, so a pass can overrun its slice by that many removals and by a collector pause inside it), and the next
+tick resumes. An event cost 126 to 154 ns in the steady passes of the final runs and 172 to 180 ns in the one flood
+they took (`docs/uss-tempest.md`); the first design's runs saw 130 to 385 ns, a spread I have no cause for. At that
+cost 2 ms is 11,000 to 15,900 events, so the time is the tighter bound (the ceiling, below).
 
-`-Dvoidcraft.capitalDragQueue=off` leaves the queue alone, which is the behaviour before this amendment. It is
-for measuring one build with and without the drain; a server has no reason to set it.
+**D8. The drain waits for the engine's own step to have returned.** No drain runs until the adapter's physics
+callback has fired four times since the controller was switched off, counted from a reading taken after
+`disableDrag()` returned (`VsCapitalDragState.PHYSICS_FIRINGS_BEFORE_DRAIN`, `VsShipAdapter.onPhysicsTick` increments
+the count first thing). The argument: steps run on one thread, and a step fires its callback before any ship's
+`physTick`. Every firing of the step that was in flight when the flag was written is therefore already in the reading
+(it fired before that step's `physTick` began, which is before the write the reading follows); a step whose
+`physTick` began after the write reads the flag, finds it off and does not drain. So one firing after the reading
+belongs to a later step, which started after the in-flight `physTick` returned, and the in-flight step is done. That
+holds for any number of physics levels, and the other three are margin (VS runs three physics steps to a game tick, so four firings are about 67 ms). The flag is
+`volatile`, so the physics thread reads the write on its next step. What the gate does not do is drain the flood
+the in-flight step leaves: that step empties the queue itself (it did for all of the Cosco's, below) and the drain
+meets a queue that is already empty. The gate closes again, with the same count, whenever a ship's controller is
+replaced.
+  - **Why a count of firings and not a wait of some milliseconds:** a stalled physics thread would let a timer expire
+    while the step was still inside its loop. The count moves only when the engine has actually started a later
+    step.
+  - **If the callback stops firing** (a level with no physics, an engine that stops stepping), the gate stays shut
+    and the queue is not drained; a warning is logged after 1,200 gated ticks. That is the behaviour before this
+    amendment, not a crash.
+  - **Held by tests:** `VsCapitalDragStateTest.anEngineStepInFlightIsNeverRaced` (a double that stops between
+    `isEmpty()` and `poll()`) and `VsCapitalDragRealControllerTest.aStepInFlightWhenTheControllerIsDisabledIsNeverRaced`
+    (the pinned controller on a physics thread, 40 trials); the mutations that bypass or shorten the gate fail them
+    (Verification).
+
+**D9. The controller is looked up every tick and compared with the one that was switched off.** The engine gives a
+ship a new controller, enabled, with an empty queue, when it makes a new ship object. For a capital hull that is a
+dimension change or a return from the unloaded set. Without the comparison the new controller would keep its
+aerodynamics, build the maps and cost a physics thread what D1 removed, and its queue would be drained by nobody.
+When the controller is not the one switched off, it is switched off again, its queue is attached, and its gate is shut
+again, with a `WARN` that names the cause. The lookup is one call a tick per capital ship.
+
+**D10. A controller that is turned back on after a drain has stale maps.** The drain removes events without applying
+them to the controller's block and exposed-face maps, so the maps stop describing the hull from the moment the
+controller is disabled. Nothing in the adapter, or in the pinned Valkyrien Skies jars, re-enables a controller. A mod
+that calls `enableDrag()` on a capital ship would get a controller whose maps are the ones it built before the
+switch-off, drawing drag from blocks that are no longer the ship's, with nothing queued to correct them; I did not
+check the addon mods that ship with the game. This is the price of D4, and it is why the invariant in D1
+(a capital hull is drag-free) is the thing to hold, not the controller's state.
+
+**D11. `-Dvoidcraft.capitalDragQueue=off` leaves the queue alone**, which is the behaviour before this amendment. It
+is for measuring one build with and without the drain; a server has no reason to set it. `off` and `false` switch it
+off, `on`, `true` and an empty value leave it on, case and surrounding space are ignored, and any other value is
+logged as a warning and leaves it on, because a typo should not silently turn a safety off.
 
 ### The ceiling
 
-The queue holds at most the events added since the last pass plus whatever one pass could not remove. A pass
-removes 32,768 events or 2 ms, whichever comes first. With fresh events (130 to 170 ns each) the time is the
-tighter bound, 12,000 to 15,000 events, which is four times a soak cycle's 3,456 changes and most of the 16,384 a
-tick the streamed scenario build can make; with old ones (385 ns each and up) it is about 5,000. A burst larger
-than that is taken over several ticks (the Cosco's 855,693-event flood took 52 passes), and the queue grows only
-if block changes outrun the drain tick after tick, and then by the difference. It does not grow with the age of
-the ship or the number of cycles.
+The queue holds at most the events added since the last pass plus whatever one pass could not remove. A pass removes
+32,768 events or 2 ms, whichever comes first. At the 126 to 180 ns an event the live runs measured, 2 ms is 11,000 to
+15,900 events (the 32,768 would bind only below 61 ns), so the time is the tighter bound: three to four times a soak
+cycle's 3,456 changes. A burst larger than that is taken over several ticks, and the queue grows only if block
+changes outrun the drain tick after tick, and then by the difference. By this argument it does not grow with the age
+of the ship or the number of cycles. The argument was checked over 829,440 block changes in about eleven minutes (the
+most any pass removed in the soak was 1,728 events, and the queue was empty at every sample); it was not checked over
+days. A pass can overrun its slice by the 256 removals between two clock reads and by a collector pause inside it,
+and the budget is per ship (D4).
 
 ### Measured
 
-`scripts/capital-hull-server-compare.sh` with `CAPITAL_SOAK_CYCLES` on a dedicated server (4 CPUs, 15 GB, JDK 17,
-JFR on): after the ship idles, the console places and breaks a 12-cell cube of hull plating in the empty corner of her
-voxel bound, 1,728 block changes each way, with the drain on and with it off (`-Dvoidcraft.capitalDragQueue=off`).
-`docs/uss-tempest.md` ("The disabled controller's queue") has the tables, the method and the limits.
+Re-measured after the review, on the final adapter code. `scripts/capital-hull-server-compare.sh` with
+`CAPITAL_SOAK_CYCLES` on a dedicated server (a 4-CPU, 15 GB VM that other work shared, JDK 17, JFR on, every run under
+the shared lock): after the ship idles, the console places and breaks a 12-cell cube of hull plating in the empty
+corner of her voxel bound, 1,728 block changes each way, with the drain on and with it off
+(`-Dvoidcraft.capitalDragQueue=off`). The raw outputs of every run are in
+`verification/issue-338-drag-queue/evidence/soak/`; `docs/uss-tempest.md` ("The disabled controller's queue") has the
+tables, the method, the load each run saw, and the limits.
 
 | | Drain off | Drain on |
 |---|---|---|
-| **Tempest**, 829,440 block changes, `-Xmx4G`, two runs each: events queued at the end | 850,701 and 836,843 (58.4 and 57.5 MB) | 0 and 0, at every one of seven samples |
+| **Tempest**, 829,440 block changes, `-Xmx4G`, two runs each: events queued at the end | 893,368 and 846,946 (61.3 and 58.2 MB) | 0 and 0, at every one of seven samples |
 | Events added per block changed | 1.000, in every 40-cycle segment | |
-| Live set after a full collection, first to last sample | 489 to 560 MB and 488 to 537 MB | 483 to 497 MB and 476 to 478 MB |
-| Young-collection time over the soak | 1.84 s and 1.83 s | 0.29 s and 0.35 s |
-| Physics thread: CPU over the soak; samples inside the drag controller's `physTick` | 13.4 and 12.6 %; 758 and 685 | 13.2 and 12.6 %; 726 and 631 (another ship's controller: the sandbox drone's) |
-| Server tick in the 40-cycle windows, p50 / p95 / p99 | 13.5–23.0 / 24.6–49.4 / 34.8–73.3 ms | 13.3–16.7 / 24.4–39.5 / 32.0–63.3 ms |
+| Young-collection time over the soak (jstat `YGCT`) | 1.59 s and 1.62 s | 0.29 s and 0.30 s |
+| Physics thread: CPU over the soak | 12.9 and 12.7 % | 12.4 and 12.4 % |
+| Server tick in the 40-cycle windows, p50 / p95 | 14.0–22.6 / 25.6–48.6 ms and 15.4–16.2 / 26.9–29.3 ms | 12.7–14.6 / 23.2–29.7 ms and 14.0–14.3 / 25.4–27.0 ms |
 | **Cosco**, 276,480 block changes, `-Xmx6G`, one run each: events queued at the end | 276,480 (19.0 MB) | 0 |
-| Cosco: the physics thread inside `physTick`, from 30 s before the controller was disabled to the end of the idle window | 53.0 s; one "Too many game frames" | 8.9 s; none |
 
-- **What the leak is:** one queued event per block changed, exactly, 72 bytes each. It is the heap difference
-  (57 and 47 MB of live set against a 58 MB queue) and five to six times the young-collection time. It is not
-  physics-thread time on the Tempest, and not server-tick time at all within the run-to-run spread (idle p50
-  swung 14.6 to 17.5 ms between runs); I claim no tick effect either way.
-- **What the first expectation got wrong.** This record said a hull disabled as it streams in holds about the
-  whole hull once. After the build the queue held 21,261 and 7,403 events on the Tempest and **none** on the
-  Cosco. A physics step that had already begun when the controller was disabled has no further check of the drag
-  flag, and drains until the queue is empty; on the Cosco it kept the physics thread inside it, in every sample the
-  thread gave, for about 80 s (5,114 samples, 51 s of running Java; the table's 53 s adds the drone's; one "Too many
-  game frames"), took the whole flood as the stream filled it, and ended when the queue was empty, which it stayed. With the drain on, the server thread's drain takes that flood (855,693 events in the
-  first minute, 52 passes of 2.1 ms on average) and the physics thread spends 8.9 s in the controller over that
-  window against 53 s. So on the Cosco the drain also takes most of the stall at the disable out of the physics
-  thread. One pair of runs; I would quote the direction, not the ratio. On the Tempest the four runs spent 5.9 to
-  8.9 s there with or without the drain (her in-flight step presumably ended while her stream still had events to
-  come, which would be why 7,403 and 21,261 events were left; I did not look at when).
-- **What the drain costs:** passes of 1,728 events at 0.22 to 0.29 ms (130 to 170 ns an event), about 58 a minute,
-  0.02 to 0.03 % of the server thread; the flood after the disable at up to 32,768 events or 2 ms a tick, the
-  longest pass 6.8 ms.
+- **What the leak is:** one queued event per block changed, exactly: the undrained queue held the events of the
+  829,440 changes plus what the build left (63,928 and 17,506). The histogram counts the event object itself at 24
+  bytes; its queue node and its position are 24 bytes each by object layout, which is the 72 bytes an event I use for
+  the sizes above (not measured separately). It is also young-collection time: 5.3 to 5.6 times as much over the
+  soak, and I did not profile the collector to say why. It is not a heap claim I can make from the live set: the
+  live set after a full collection moved 499 → 541 and 505 → 542 MB undrained against 492 → 516 and 483 → 471 MB
+  drained, inside the run-to-run noise on a 450 to 550 MB live set. It is not server-tick time or physics-thread CPU
+  either: the idle windows, which come before the soak and are the same in both arms, ran p50 15.0 to 17.7 ms
+  between runs, as wide as any difference in the soak windows, so I claim no tick effect in either direction.
+- **What the drain costs:** passes of 1,728 events at 217 to 266 µs (126 to 154 ns an event), 48 to 60 a minute,
+  about 13 ms of server-thread time a minute (0.02 %), the longest steady pass 0.85 ms. The one flood the final code
+  was seen taking live (a Tempest run that left 47,707 events after her build): six passes, four stopped by the 2 ms
+  slice, the most in one tick 11,776 events, the longest pass 2.03 ms (180 ns an event on average).
+- **What the first expectation got wrong.** This record said a hull disabled as it streams in holds about the whole
+  hull once. After her build the queue held none (Cosco, both arms; the Tempest's five drained runs) or 17,506 to
+  63,928 events (the two undrained Tempest runs that were not stalled, below). The step that was running when the
+  controller was disabled takes what it finds.
+
+### The step already running when the controller is switched off (a finding, not caused by this amendment)
+
+`physTick` reads the drag flag once, so a step that began with the controller enabled keeps applying queued events
+after the adapter has switched it off, until it sees an empty queue. While the hull is still streaming in, the
+queue is refilled as fast as the step empties it, and in 8 of 11 runs of this branch the step went on until the stream
+ended (and in 2 of 3 runs of `b4de350`, the code this branch is based on, with no part of this change: the Tempest
+for 162.6 s once and 2.0 s once, the Cosco for 52.4 s; `evidence/soak/base-*`):
+
+| | Runs | The physics thread stayed inside the controller's `physTick` | "Too many game frames" | Setup (command to the ship being the player's) |
+|---|---|---|---|---|
+| The step went on after the disable | 8 (Tempest: 5 drained, 1 undrained with no soak, 1 smoke; Cosco: 1 each way) | 53.7 to 121.2 s after the disable (Cosco 53.8 and 118.3) | 0 to 84 | 76.5 to 233.2 s |
+| The step ended within two seconds of it | 3 (Tempest: 2 undrained, 1 drained) | 0.2, 0.6 and 1.6 s | 0 | 46.3 to 47.3 s |
+
+Both arms did this, by construction (the gate means the adapter touches nothing during it), and the control run with
+no soak and the drain off did it for 121 s. It is the part of D1's invariant that does not hold: "a capital hull
+never pays the aerodynamic walk" is true from the moment the step in flight returns, not from the moment the
+controller is switched off. The Tempest's setup times line up with it (46 to 47 s in the three runs where it did not
+go on, 76 to 175 s in the six where it did, which is the spread `docs/uss-tempest.md`'s 43 to 125 s also shows), and
+both Cosco runs had it. This amendment does not shorten it and does not claim to; the drain cannot run during it (D8).
+The fix is to switch the controller off before the hull streams in, which needs the builder to say a ship is
+capital before she exists, and that is a Ship API change; I propose it as a follow-up and have not made it. The first
+version of this record reported the opposite, that its drain removed the stall (53.0 s against 8.9 s on the Cosco); a
+drain that raced the engine's own step could shorten it, and could also end the physics pipeline, which is why
+that measurement does not stand.
 
 ### What this does not do
 
@@ -284,24 +389,72 @@ voxel bound, 1,728 block changes each way, with the drain on and with it off (`-
   first, so its controller is on, and builds its block and face maps, until the bound reaches the cutoff. Those
   maps stay in the heap, as large as the part of the hull that had streamed in. They are bounded by the hull, they
   do not grow afterwards, and clearing them from the server thread while a physics step may be inside them is not
-  safe, so they are left alone. They are the `Vector3i` the soak's table counts beyond the queue's.
+  safe, so they are left alone. They are the `Vector3i` the soak's table counts beyond the queue's (53,934 to
+  163,876 at the end of a run, 900,496 and 946,894 with the queue's own). After the drain they are also stale (D10).
+- **It does not shorten the step in flight** (above), and cannot while the drain waits for it (D8).
 - **The wind-impulse queue** (`applyWindImpulse`) has the same shape and is not drained; only a weather mod adds to it.
+- **The budget is per ship** (D4). A fleet of capital hulls each taking a flood at once is not measured.
 - **Persistence of ships** is #269's. This bounds a persistent capital hull's memory while she is loaded; it does
-  not make her persistent.
+  not make her persistent. Nothing here ran for days: the bound is an argument, checked over 829,440 block changes
+  in one eleven-minute run.
 - **It is not a fix in Valkyrien Skies.** The queue would not exist if the engine did not fill it for a controller
   that is off. When the pin moves, the first question is whether it still does.
+- **Addon mods are unchecked** for anything that calls `enableDrag()` on a capital ship (D10).
+
+### Review of this amendment
+
+Two same-family reviewers with different briefs read the first version of this amendment (commit `fcf64c8`) and
+found, between them, what its author had not: the threading race below, mutations the tests let survive, and
+figures and wording the evidence did not support. Their findings, and what was done, are in the pull request
+([#343](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/343)); the ones that changed this record are:
+
+- **A drain on the server thread could race the engine's own step and end the physics pipeline** (the blocker): D8
+  and the options table. The first version's claim that the queue was shared "safely" was wrong, and the
+  measurement it was built on (the server thread's drain taking the Cosco's early flood) did not survive the fix.
+- The controller was only ever checked once (D9); the shape lookup could throw into the lifecycle (D5); the
+  `permit` line was described as a test's exception and is module-wide (D6); the switch accepted only `off` (D11).
+- Several mutations of the drain survived the first tests (the slice, the budget, the property, the wiring); each now
+  has a test that fails without the code (Verification).
+- The first measurements were rewritten from new runs rather than amended: `docs/uss-tempest.md` says which of the
+  first figures it no longer stands behind.
+
+This is a same-family review. AGENTS.md's review bar is met when the reviewers found issues and those were fixed
+and re-verified by execution: they did, and the re-runs are in Verification below. ADR-0002 D8's text still asks for
+a cross-model review, which was not made. The exception in D6 is the repository owner's to confirm, and nobody with
+that authority has.
 
 ### Verification
 
-- `VsDisabledDragQueueTest` (8 tests): the queue is found by shape, and not the wind queue or a static one; a pass
-  removes at most its budget and its time slice, oldest first; an ambiguous or queueless controller is reported
-  unavailable with its reason and left untouched; a producer on another thread loses nothing.
-- `VsCapitalDragStateTest` (6): below the capital size nothing is done and the controller is never asked for; at it
-  the three switches are thrown once and every later tick only drains; the pass that disables also drains; with the
-  drain off the queue is left to grow; an unfindable queue still leaves the aerodynamics off; repeated damage and
-  repair keep the queue at one tick's changes.
-- `VsCapitalDragRealControllerTest` (5), against the pinned controller itself: the shape finds the queue the
-  engine's add method fills; a disabled controller leaves its queue to grow; 200 cycles of 2,000 blocks broken and
-  2,000 placed leave the queue empty at the end of every tick, **and the same sequence with the drain off ends with
-  800,000 entries, so the test is a test of the drain**; a 250,000-event flood is taken in eight passes.
+- `VsDisabledDragQueueTest` (13 tests): the queue is found by shape, and neither the wind queue nor a static one is
+  taken for it, nor a queue whose element has a position but no flag, nor one whose position and flag are statics; a
+  pass removes at most its budget and its time slice, oldest first, and says when more may remain; an ambiguous or
+  queueless controller, or one whose types cannot be loaded, is reported unavailable with its reason, untouched, and
+  nothing throws; a producer on another thread loses nothing.
+- `VsCapitalDragStateTest` (18): below the capital size nothing is done and the controller is never asked for; at it
+  the three switches are thrown once; the gate holds the drain back until the physics callback has fired four times
+  after the switch-off, counted from a reading taken after it, and a double that stops between `isEmpty()` and
+  `poll()` is never raced; a replaced controller is switched off again with its gate shut; with the drain off the
+  queue is left to grow; an unfindable queue still leaves the aerodynamics off; repeated damage and repair keep the
+  queue at one tick's changes; a second flood is announced again; the production slice (2 ms) and budget (32,768),
+  `forShip`'s reading of the property, and a typo that must not mean `off`, are held by name.
+- `VsShipAdapterCapitalDragWiringTest` (3): the adapter's own `disableCapitalAerodynamics` switches a capital hull off
+  through its record and drains once the gate opens, leaves a small hull alone, and switches a replaced controller
+  off again.
+- `VsCapitalDragRealControllerTest` (7), against the pinned controller itself: the shape finds the queue the
+  engine's add method fills; a disabled controller's `physTick` leaves its queue alone and an enabled one's empties it
+  (the premise of the whole amendment, through stubs for the physics body and level); a disabled controller leaves its
+  queue to grow; 200 cycles of 2,000 blocks broken and 2,000 placed leave the queue empty at the end of every tick,
+  **and the same sequence with the drain off ends with 800,000 entries, so the test is a test of the drain**; a
+  250,000-event flood is taken in eight passes; a physics step already running when the controller is disabled is never
+  raced (40 trials, a second thread running the real `physTick`).
+- **Mutations.** Thirty-three mutations of the drain, the gate, the property, the shape detector and the adapter's
+  wiring, each run against the package's tests: 31 are killed by them, and the two that need a running server (the
+  adapter never counts a physics firing; its lifecycle never reconciles) are killed by the soak script's own checks,
+  run live. The gate bypassed, shortened, read before the flag is written, or left open for a replaced controller
+  each fails a named test. One more mutation was an unreachable check, which was removed. Every mutation, and the
+  tests that failed for it, is in `verification/issue-338-drag-queue/evidence/mutations.txt`.
+- **The race.** `verification/issue-338-drag-queue/drain-race.sh` runs the pinned controller's real `physTick` on a
+  second thread against the first design's drain and against `VsCapitalDragState`: the first design threw in 33 of
+  200, 9 of 100 and 12 of 200 trials, the gated drain in 0 of 200, 0 of 100 and 0 of 200
+  (`evidence/drain-race.txt`).
 - The soak and the in-process drain cost, above and in `docs/uss-tempest.md`.
