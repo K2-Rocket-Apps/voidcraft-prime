@@ -9,7 +9,7 @@
 
 ## Context and decision boundary
 
-Voidcraft Prime already owns a deep, authoritative single-backend game simulation. The confirmed Laravel repository is currently a CI-only stub. The gateway and infrastructure repositories contain planning material. A cluster design must preserve that simulation rather than quietly make the gateway or website a second game authority. The first public Battle alpha has an existing single-server path in #335. Issue #333 retains its requirement to measure multiple arenas in one JVM against separate Battle JVMs; this record does not pick the winner of that experiment.
+Voidcraft Prime already owns a deep, authoritative single-backend game simulation. At the branch audit, the confirmed Laravel repository's `main` was CI-only, while `develop` contained a Laravel scaffold at commit `2d7ecb5` whose tests were failing and which had not been integrated into `main`. The gateway and infrastructure repositories contain planning material. A cluster design must preserve that simulation rather than quietly make the gateway or website a second game authority. The first public Battle alpha has an existing single-server path in #335. Issue #333 retains its requirement to measure multiple arenas in one JVM against separate Battle JVMs; this record does not pick the winner of that experiment.
 
 ## Proposed decision
 

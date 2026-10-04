@@ -55,7 +55,7 @@ Independent branches can run in parallel once their listed prerequisites are met
 
 ### VC-01 — ARCHITECTURE — Accept cluster scope and repository boundary (voidcraft-prime; Architecture and contracts)
 
-- **Context:** The mod is mature; the website is a CI-only stub; [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335) and [#333](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333) already own parts of Battle planning.
+- **Context:** The mod is mature; the website's `main` was CI-only at inspection, while `develop` held an unverified Laravel scaffold; [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335) and [#333](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333) already own parts of Battle planning.
 - **Goal:** One owner-approved decision on cluster scope, repo homes, initial single-gateway design, and relation to the existing public-alpha track.
 - **Scope:** Record alternatives (single JVM, multi-arena, modular multi-JVM), selection, staged limitations, owner decisions and cross-repo issue links.
 - **Non-goals:** Code, cloud resources, new product promises, or rewriting existing issue acceptance.
@@ -72,7 +72,7 @@ Independent branches can run in parallel once their listed prerequisites are met
 
 ### VC-02 — ARCHITECTURE — Versioned cross-repository contracts and data authority (website; Architecture and contracts)
 
-- **Context:** The platform repo has no app or API; integration will otherwise drift across languages/releases.
+- **Context:** The inspected default branch had no app or API, and the later `develop` scaffold had not passed CI or been integrated into `main`; contracts could otherwise drift across languages and releases.
 - **Goal:** Define v1 DTO schemas and one authority for each durable entity.
 - **Scope:** Gateway/control, backend/control, backend/gateway, agent/control, connector/Laravel and provider/Laravel operations; auth, IDs, epochs, errors, compatibility fixtures.
 - **Non-goals:** Database schema exposed as API, payment implementation or live service.
@@ -140,9 +140,9 @@ Independent branches can run in parallel once their listed prerequisites are met
 
 ### VC-06 — IMPLEMENTATION — Bootstrap the separate Laravel platform (voidcraft-prime-website; Platform foundation)
 
-- **Context:** Repo contains only three reusable CI workflows and no develop/qa/main branches or app.
-- **Goal:** Build a minimal deployable Laravel app and align CI/default branches before control or commerce code.
-- **Scope:** App skeleton, health endpoint, PostgreSQL migrations/test setup, auth baseline, environment/secrets documentation and branch/CI wiring.
+- **Context:** The initially inspected default branch contained only three reusable CI workflows. A later branch audit found a Laravel scaffold on `develop` at commit `2d7ecb5`; its tests were failing and it was not yet merged to CI-only `main`. Bootstrap work must bring that scaffold to green and align branches before adding cluster or commerce features.
+- **Goal:** Bring the existing Laravel scaffold to a tested, deployable baseline on aligned `main` and `develop` branches before control or commerce code.
+- **Scope:** Audit and reuse the `develop` scaffold, repair failing tests, verify health endpoint, PostgreSQL migrations/test setup and auth baseline, then align environment/secrets documentation and branch/CI wiring. Fill actual gaps rather than regenerate existing code.
 - **Non-goals:** Checkout, Minecraft simulation or speculative SaaS UI.
 - **Prerequisites:** VC-02; repository identity confirmed; protected default branch and bootstrap policy remain to be chosen.
 - **Invariants:** Separate repo, no secrets committed, auth/tenant boundary designed before data access.
@@ -652,7 +652,7 @@ Independent branches can run in parallel once their listed prerequisites are met
 
 ### VC-36 — IMPLEMENTATION — Public Voidcraft website and status/profile surface (voidcraft-prime-website; Website)
 
-- **Context:** The platform repository is a CI-only stub, and the brief requires a public site beyond account linking and store.
+- **Context:** The platform repository's `main` was CI-only at inspection, and the unverified `develop` scaffold did not yet establish a public site beyond account linking and store.
 - **Goal:** Launch the public information and player account surface with truthful server status.
 - **Scope:** Landing/info, screenshots/video, downloads, server details/status, docs/support/Discord links, login/profile, purchase and entitlement views.
 - **Non-goals:** New payment engine, fabricated live status, or gameplay simulation in Laravel.
