@@ -1,0 +1,5 @@
+name=t-ctl ship=tempest heap=4G cycles=0 drag=off
+started 2026-10-03T23:47:32Z load 3.31 2.66 3.38 1/118 21718
+head 8a399d6
+exit 0
+finished 2026-10-03T23:53:43Z load 1.87 2.18 2.95 1/114 23263

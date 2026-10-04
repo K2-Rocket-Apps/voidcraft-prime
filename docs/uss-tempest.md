@@ -540,6 +540,228 @@ The fleet clients' figure is the heap in use at a collection, which G1 lets clim
 read 4.1 GB there, which says the collector waited, not that the live set grew (the dedicated server's live set for her
 is 626–633 MB in every run). It is not a peak.
 
+### The disabled controller's queue
+
+[Issue #338](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/338), [ADR-0082](decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md)
+Amendment 2. A capital hull's Valkyrien Skies drag controller is switched off, but the engine still adds one queued
+event to it for every block changed on the ship and removes events only while the controller is on. A ship that is
+damaged and repaired for as long as she is loaded would grow that queue for as long as she is loaded. The VS adapter
+now empties it a tick at a time (up to 32,768 events or 2 ms a tick, for each ship) with the controller still off, and
+only once the engine's own physics step cannot still be taking it (the adapter's physics callback has fired four
+times since the switch-off).
+
+**This section was re-measured after review.** Two reviewers found that the first version's drain, which ran straight
+after the switch-off, could take the last queued event from under the engine's own step and end its physics
+pipeline (ADR-0082 Amendment 2, "Review"). The gate is the fix, and it removed the measurements that depended on the
+race. Four figures of the first version no longer stand and are not repeated here: that on the Cosco "the drain takes
+the flood" and the physics thread's 8.9 s against 53.0 s inside the controller; that the Tempest spent 5.9 to 8.9 s there
+with or without the drain; that "young-collection time" was five to six times lower (it was jstat's total GC time;
+the young-collection figure is `YGCT`, below); and that a drain pass costs 385 ns an event "because the queue's nodes
+are old and scattered" (later runs took 129 to 254 ns, and I have no cause for either). The first version's "the heap
+difference is the queue" compared first and last samples across runs and is not repeated either. Everything below
+was measured on the adapter code of `8a399d6` (nothing under `modules/` has changed since) and the script of the
+same commit, with `ba6da90a`'s fix to its midnight handling (one run crossed midnight; its summary was regenerated
+from its raw output). Every run's raw output is in
+`verification/issue-338-drag-queue/evidence/soak/<run>/`. Nothing here is from a machine that was quiet: see "The
+machine" below.
+
+**The method.** `CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_SOAK_SEGMENT=40
+CAPITAL_DRAG_QUEUE=<off|on> scripts/capital-hull-server-compare.sh tempest sandbox`, one server boot each, `-Xmx4G`,
+JFR on, each run holding the shared lock file with `flock` and writing to its own `CAPITAL_OUT`. After the ship has
+idled the console places and breaks a 12-cell cube of `voidcraft:capital_hull_plate` in the empty corner of her voxel
+bound with `/fill`, 240 times (1,728 blocks placed and 1,728 broken a cycle, 829,440 block changes in all, read back
+from the server's own "Successfully filled" replies). The ship is the Tempest at 243,707 blocks; the cube is outside
+her hull but inside the chunks she owns, so each changed block is one block change on her, which is what damage and
+repair are to Valkyrien Skies. Every 40 cycles the sampler runs `jcmd GC.class_histogram`, which collects the heap
+first and then counts the live `Ef` objects, one per queued event, and `jstat` reads the collectors. Each 40-cycle
+segment is its own tick window. `CAPITAL_DRAG_QUEUE=off` is `-Dvoidcraft.capitalDragQueue=off`: the same build with the
+drain switched off, which is the behaviour before Amendment 2. The script fails a run whose histogram came back
+short, whose `Ef` objects do not account for the queue's nodes, whose undrained queue did not grow by the blocks
+changed, whose drained queue ever held more than one pass's budget, whose engine physics thread crashed, or in which the
+adapter did not switch the capital hull's aerodynamics off (the last because with the controller left on the engine
+empties the queue itself, and a drained arm would prove nothing).
+
+| Run | Drain | Setup | Queued after the build | Queued after 829,440 changes | Queue size¹ | Live set after a full GC, first → last sample | Young-GC time during the soak² |
+|---|---|---:|---:|---:|---:|---|---:|
+| t-off-1 | off | 47.3 s | 63,928 | **893,368** | 61.3 MB | 505 → 542 MB | 1.59 s |
+| t-off-2 | off | 47.3 s | 17,506 | **846,946** | 58.2 MB | 499 → 541 MB | 1.62 s |
+| t-on-1 | on | 76.5 s | 0 | **0** | 0 | 483 → 471 MB | 0.29 s |
+| t-on-2 | on | 128.7 s | 0 | **0** | 0 | 492 → 516 MB | 0.30 s |
+
+¹ 72 bytes an event: the histogram counts the event object itself at 24 bytes; its queue node and its position are 24
+bytes each by object layout (the histogram counted 893,567 nodes for 893,368 events, and does not give their size).
+² jstat's `YGCT` read before each sampler collection and summed over the six segments, so the sampler's own forced full
+collections are not counted. Concurrent-cycle time is counted apart by jstat and is not in it: 0.02 s and 0.00 s
+undrained, 0.39 s and 0.02 s drained (42 cycles in the first drained run, 2 in the others).
+
+- **Growth is one entry per block changed, exactly.** In every 40-cycle segment of both undrained runs the queue gained
+  138,240 events for 138,240 blocks changed (1.000). With the drain it was empty at all fourteen samples.
+- **Young-collection time is 5.3 to 5.6 times lower drained** (1.6 s against 0.3 s over the soak). I did not profile
+  the collector to say why.
+- **What I cannot claim is a heap difference from the live set.** It rose 37 and 42 MB undrained and moved -12 and
+  +24 MB drained, against a queue of 58 to 61 MB, but a 450 to 550 MB live set read once at each sample varies by more
+  than that between runs. The queue's own size above (the histogram's count, at the layout's bytes an event) is the
+  evidence. It is a leak of about 70 bytes a block changed, so a flagship repaired a million times carries 70 MB,
+  and ten million, 700 MB.
+- **The peak heap `jstat` saw is not evidence either.** It was 1,342 and 1,472 MB undrained and 2,064 and 1,787 MB
+  drained: the collector's pacing (G1 lets floating garbage accumulate between cycles), not live data.
+
+**The server tick.** The whole server tick (vanilla, Valkyrien Skies' server-thread work and Voidcraft), per 40-cycle
+window, p50 / p95 / p99 in milliseconds, with the idle window that comes before the soak and is the same in both arms:
+
+| Run | Drain | Idle p50 / p95 | Soak p50 | Soak p95 | Soak p99 | Load average at its start (1, 5, 15 min) |
+|---|---|---|---:|---:|---:|---|
+| t-off-1 | off | 16.3 / 28.5 | 14.0–22.6 | 25.6–48.6 | 34.1–71.6 | 2.85, 2.24, 2.34 |
+| t-off-2 | off | 17.7 / 29.7 | 15.4–16.2 | 26.9–29.3 | 37.1–42.5 | 4.70, 4.99, 3.62 |
+| t-on-1 | on | 15.0 / 22.7 | 12.7–14.6 | 23.2–29.7 | 30.3–48.4 | 4.73, 5.79, 4.68 |
+| t-on-2 | on | 15.3 / 22.3 | 14.0–14.3 | 25.4–27.0 | 35.6–37.5 | 3.17, 2.66, 3.02 |
+
+The drained arm's ticks are lower in both pairs, and the idle windows, where the arms are identical, differ by as much
+between runs (15.0 to 17.7 ms p50). **I claim no tick-time effect of the drain in either direction.** The worst tick of
+two or three of the six windows in each run is 0.64 to 1.16 s, drained and undrained alike; I did not find the cause of
+the long ones (the sampler's own forced full collection, which falls in the window it ends, and the world's autosave are
+the candidates).
+
+**The physics thread.** Over the whole soak its CPU was 12.9 and 12.7 % of a core undrained and 12.4 and 12.4 %
+drained; the Java samples inside the pinned controller's `physTick` over the soak were 776 and 724 undrained and 661 and 676
+drained. They are the same in both arms, and they are not the stall described next (that ends before the idle window
+that precedes the soak). Whose controller they are I did not establish: the likely one is the sandbox drone's, a small
+hull whose controller is on, which is an inference and not something the recordings show. The server thread's own CPU
+was 10.7 and 11.1 % undrained, 10.0 and 10.4 % drained. The queue costs the server memory and collector time, not
+physics-thread time: the Tempest's controller is off in all four runs, and returns at once (0.035 ms a step in the
+in-process harness below).
+
+**The step already running when the controller is switched off.** This is the part of the controller's cost that
+this change does not touch and the first version appeared to remove. `physTick` reads the drag flag once, so a step
+that began with the controller on goes on applying events after the adapter switches it off, until it finds the queue
+empty. While the hull is still streaming in the queue is refilled as fast as the step empties it. The reader
+`verification/issue-338-drag-queue/physics-thread-in-phystick.py` finds, in each run's flight recording, the longest
+unbroken stretch of the physics thread's Java samples inside the controller's `physTick` around the switch-off (the
+switch-off is the log line's second, so offsets are good to a second):
+
+| Run | Drain | Setup | The physics thread stayed inside `physTick` until | "Too many game frames" |
+|---|---|---:|---:|---:|
+| t-ctl (no soak) | off | 174.9 s | 121.2 s after the switch-off | 84 |
+| t-on-1 | on | 76.5 s | 53.7 s after | 18 |
+| t-on-2 | on | 128.7 s | 74.7 s after | 38 |
+| t-on-4 (40 cycles) | on | 100.6 s | 79.1 s after | 43 |
+| t-on-5 (40 cycles) | on | 103.6 s | 81.3 s after | 45 |
+| smoke (4 cycles) | on | 110.7 s | 88.4 s after | 52 |
+| Cosco, c-off | off | 233.2 s | 118.3 s after | 62 |
+| Cosco, c-on | on | 185.0 s | 53.8 s after | 0 |
+| t-off-1 | off | 47.3 s | 0.2 s after | 0 |
+| t-off-2 | off | 47.3 s | 1.6 s after | 0 |
+| t-on-3 (40 cycles) | on | 46.3 s | 0.6 s after | 0 |
+| `b4de350`, Tempest, no soak | none | 185.0 s | 162.6 s after | 123 |
+| `b4de350`, Tempest, no soak | none | 46.3 s | 2.0 s after | 0 |
+| `b4de350`, Cosco, no soak | none | 186.0 s | 52.4 s after | 0 |
+
+Eight of the eleven runs of this branch stalled for 54 to 121 s, drained and undrained, the control with no soak among
+them; three did not, and those are the three whose setup took 46 to 47 s. The three runs of `b4de350`, which has none of
+this change, did the same (two stalled, 52 and 163 s; one did not). It is not the drain (the adapter touches nothing
+until the step has returned), not the soak (the control had none) and not this branch. It lines up with the
+Tempest's setup time (46 to 47 s in the three runs without it, 76 to 175 s in the six Tempest runs with it, as the 43 to 45
+s and 125 s of "On a dedicated server" above), and it is the part of ADR-0082 D1's invariant ("a capital hull never pays the
+aerodynamic walk") that does not hold: it holds from the moment the step in flight returns, not from the moment
+the controller is switched off. The follow-up that would remove it is to switch the controller off before the hull
+streams in, which needs the builder to say a ship is capital before she exists (a Ship API change); I have not made it
+and have not filed it.
+
+**What the drain costs.** Logged by the adapter once a minute while it removes anything:
+
+| | Events | Passes with events | Mean per pass | Longest pass |
+|---|---:|---:|---:|---:|
+| A minute of the soak (1,728 events a pass), the Tempest's five drained soak runs | 95,040–103,680 | 55–60 | 217–266 µs | 0.31–0.85 ms |
+| The post-disable flood, the one run that had one (t-on-3, after the step returned 0.6 s after the switch-off) | 47,707 | 6 | 1.43 ms | **2.03 ms** |
+| A minute of the Cosco's soak, c-on | 84,672–98,496 | 49–57 | 233–253 µs | 0.51–0.54 ms |
+
+A steady pass is 126 to 154 ns an event, 48 to 60 passes a minute, about 13 ms of the server thread a minute
+(0.02 %). The flood was six passes of the budget and the slice, four of them stopped by the 2 ms slice, the most
+removed in one tick 11,776 events (172 ns an event); the budget of 32,768 events would bind only below 61 ns an
+event. A pass can overrun its slice by the 256 removals between clock reads and by a collector pause that falls
+inside it. In the first version's runs a flood pass was seen at 130 to 385 ns an event; I have no cause for the spread.
+The flood is the case the gate waits for: it was seen live once, because in the other runs the step in flight took the
+stream (above) and the queue was empty when the gate opened. Its 250,000-event version is
+`VsCapitalDragRealControllerTest.aHullSizedFloodDrainsOverBoundedPasses`.
+
+**The Cosco, one run each way** (`CAPITAL_HEAP=6G CAPITAL_SOAK_CYCLES=80 CAPITAL_SOAK_SEGMENT=40 ...
+scripts/capital-hull-server-compare.sh cosco sandbox`, 276,480 block changes in two 40-cycle windows):
+
+| Run | Drain | Queued after the build | Queued after the soak | Live set, first → last sample | Young-GC time | Idle p50 / p95 | Soak p50 / p95 | Setup |
+|---|---|---:|---:|---|---:|---|---|---:|
+| c-off | off | 0 | **276,480** (19.0 MB) | 674 → 684 MB | 0.49 s | 26.1 / 38.6 ms | 24.7–25.7 / 56.7–64.4 ms | 233 s |
+| c-on | on | 0 | **0** | 692 → 667 MB | 0.21 s | 25.5 / 38.7 ms | 26.9–27.3 / 60.7–62.6 ms | 185 s |
+
+The queue was empty after the build in both arms, which is not what ADR-0082 first expected (the whole hull, 1.18
+million events): the step in flight took the stream, for 118 s and 54 s (above). The soak that follows is the
+Tempest's: 1.000 events per change undrained, 0 drained. The Cosco's ticks are the same in both arms.
+
+**The machine.** All of these runs held the shared lock and none ran alone. Other jobs on the VM that did not hold the lock
+ran during these hours (other agents' builds and tests), and I did not record which: the load average over the last
+minute when the console sent the build command was 2.3 to 5.2 (part of that is the run's own Gradle build and server
+boot) and 1.4 to 2.6 when the run ended. The runs are slower than the Tempest and Cosco
+tables of "On a dedicated server" above, which were measured earlier on the same VM: idle p50 15.0 to 17.7 ms against
+11.0 to 12.1 on the Tempest, 25.5 to 26.1 against 18.3 to 18.6 on the Cosco, the physics thread 11.6 to 12.8 % against
+9.2 to 9.9 %, the server thread 10.0 to 11.6 % against 8.1 to 8.7 %. The run with no soak and the drain off shows the same
+(idle p50 15.2 ms, physics thread 12.5 %, server thread 10.7 %), and so does the code this branch is based on,
+`b4de350`, with none of this change, run the same way (no soak) on the same day, in the runs
+`evidence/soak/base-*`: Tempest idle p50 15.4 and 14.8 ms, physics thread 11.9 % both times, server thread 10.8 and
+10.3 %; Cosco idle p50 25.8 ms, physics thread 12.1 %, server thread 15.1 %. So today's VM is 30 to 40 % slower than
+when the earlier tables were taken, for a reason I cannot establish (other jobs, the host), and neither the adapter
+change nor the soak adds anything to the idle tick that these runs can see. The runs of `b4de350` also show the
+stall below (one Tempest run, 162.6 s; the Cosco, 52.4 s; the other Tempest run, 2.0 s). The comparisons in this section are between runs of the same day, with the load each saw recorded beside it.
+
+**Why the controller is not turned back on to drain.** The one option that needs no implementation class was
+measured against the real pinned controller, in process (`verification/issue-338-drag-queue/`; two runs, 2026-10-03,
+on this VM, `-Xmx2G`). The Tempest's 243,707 blocks are fed to it as block-change events in the order the scenario
+streams them, and its own `physTick` is called as the physics thread calls it, with a stub physics body, every block a
+full cube and one thread, so it is the controller's own work and not the engine's:
+
+| Phase | Run 1 | Run 2 |
+|---|---|---|
+| Controller on while the hull streams in, a physics step per 5,461 changes, until her bound reaches 2,000,000 cells (69% of the hull): 31 steps | 231.8 s; the worst, 15.9 s | 202.6 s; the worst, 12.7 s |
+| Controller off, the other 74,416 events queued: one physics step | 0.035 ms | 0.042 ms |
+| **Controller back on, that backlog: one physics step** | **160.5 s** | **167.8 s** |
+| Then, nothing queued, the ship moving at 10 m/s: a step | 7.0 ms on average, 28.7 ms at most | 8.5 ms on average, 31.4 ms at most |
+| A backlog of 1,000 events on the finished hull | 3.9 s | 4.4 s |
+| 3,456 events (a cycle of the soak) | 4.7 s | 5.7 s |
+| 10,000 events | 8.4 s | 11.7 s |
+
+The drain applies each event to the controller's maps with a scan of the face sets, so it costs in proportion to the
+hull as well as to the backlog, and a periodic re-enable would stall the physics thread for seconds a cycle and pay
+the walk the capital rule exists to avoid, three steps a tick. With nothing queued and the ship at rest in still air a
+step returns early; the walk is what a moving hull pays. These are not live-server numbers (a live server's
+physics thread shares the machine, its blocks are not all cubes, and the harness has no engine), and I did not run a
+periodic re-enable on a live server: the harness is an order-of-magnitude argument, and it is a large one. The live
+runs agree on the direction: with the controller on, the Tempest's physics thread ran at 24% of a core against 9%
+(above), and the stall after the switch-off, in which the controller is on for a step, is the live example of what a
+controller applying a backlog does to the physics thread.
+
+**What this does not show.** Two runs an arm on a shared VM. 240 cycles are 829,440 block changes in eleven minutes;
+the days a flagship would live are an extrapolation at 70 bytes a block changed, and nothing here ran for hours. The
+drain leaves alone the maps the controller built while it was still on (below the capital size, while the hull streamed
+in), which show in the soak's `Vector3i` count as the 54,000 to 164,000 the heap holds beyond the queue's, and which are
+stale afterwards (ADR-0082 D10); and the queue of wind impulses, which only a weather mod fills. The flood was seen
+live once. The client is not involved. The budget is per ship, and a fleet of capital hulls is not measured.
+
+**What was run for Issue #338**, with the result and what was not run:
+
+| What | Command | Result |
+|---|---|---|
+| The drain's tests | `./gradlew --offline :test --tests 'dev.voidcraft.adapter.vs.*'` (202 tests in the package) | the drag-queue classes are `VsDisabledDragQueueTest` (13), `VsCapitalDragStateTest` (18), `VsCapitalDragRealControllerTest` (7, the real pinned controller) and `VsShipAdapterCapitalDragWiringTest` (3) |
+| Mutation check of the drain | `verification/issue-338-drag-queue/mutate.py` (33 one-line changes to the drain, the gate, the property, the shape detector and the wiring, each run against that package's tests, then restored) | Every result is in `verification/issue-338-drag-queue/evidence/mutations.txt`. The five mutations the first review's runs left alive (a 1 ns and an unbounded slice, the off switch ignored, the slice dropped, the adapter never calling the reconcile) are KILLED; one mutation (the shape detector's generic-arity check) was an equivalent mutant and was removed from the code instead; two mutations that need a running server were run live |
+| The race the first review found | `verification/issue-338-drag-queue/drain-race.sh` (a real second thread runs the pinned controller's real `physTick`) | Recorded in `evidence/drain-race.txt`: with the drain ungated, 33 of 200, 9 of 100 and 12 of 200 trials throw the `NullPointerException` in `Eh.physTick`; with the gate, **0 of 200, 0 of 100 and 0 of 200**. A race, so the ungated counts show that the harness can see the failure, not a rate; the gated zero is not a proof |
+| What re-enabling costs | `verification/issue-338-drag-queue/drain-cost.sh 10`, twice (`-Xmx2G`) | `evidence/drain-cost-run-1.txt` and `-2.txt`; the figures are the table above |
+| The live soak | `CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=<on or off> scripts/capital-hull-server-compare.sh tempest sandbox`, and the Cosco at `-Xmx6G` with 80 cycles | 13 live runs on the final adapter code and 3 of `b4de350` (the code this work was based on), raw outputs under `verification/issue-338-drag-queue/evidence/soak/`; the tables above are read from them |
+
+**Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh`; a soak of hours; a periodic
+re-enable on a live server. **Review:** two independent same-family reviewers with different briefs read the first
+version of this change; they found the race above and the gaps in the tests and the documents, and the second round of
+this change fixed them and re-ran the harnesses and mutations above. **No reviewer has read the second round.** The
+work was stopped by the user before its author's last step, a full build of the change on its own, and its results
+were folded into the pull request that carries the Tempest: the build and the capital tests of the tree that contains
+both this change and Issue #340's are recorded in that pull request's thread, not here.
+
 ## Live runs
 
 ### Issue #340's runs

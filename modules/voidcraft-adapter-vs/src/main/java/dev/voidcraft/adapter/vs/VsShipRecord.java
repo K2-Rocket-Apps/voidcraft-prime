@@ -36,7 +36,7 @@ final class VsShipRecord {
     private boolean seenThisReconciliation;
     private TickStamp stateEnteredAt;
     private LifecycleReason lastTransitionReason;
-    private boolean aerodynamicsDisabled;
+    private final VsCapitalDragState capitalDrag;
     private int activeChunkCount = -1;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintRefused;
@@ -46,6 +46,7 @@ final class VsShipRecord {
         this.engineId = engineId;
         this.dimension = Objects.requireNonNull(dimension, "dimension");
         this.handle = new ShipHandle(key, ShipEpoch.INITIAL);
+        this.capitalDrag = VsCapitalDragState.forShip(key.toString());
         // The adapter publishes the real UNTRACKED -> DISCOVERED transition only after this record
         // is visible through both indexes. That event is what schedules the initial index build;
         // constructing the record directly in DISCOVERED would let a no-job publication gate pass.
@@ -79,7 +80,6 @@ final class VsShipRecord {
         return bridge;
     }
 
-    /** @return whether ADR-0082 has turned this ship's Valkyrien Skies aerodynamics off */
     /** @return how many shipyard chunks the engine last reported her blocks in, -1 before the first */
     int activeChunkCount() {
         return activeChunkCount;
@@ -107,12 +107,9 @@ final class VsShipRecord {
         worldFootprintRefused = true;
     }
 
-    boolean aerodynamicsDisabled() {
-        return aerodynamicsDisabled;
-    }
-
-    void markAerodynamicsDisabled() {
-        aerodynamicsDisabled = true;
+    /** @return ADR-0082's state for this ship: her aerodynamics, and the drain of the queue they leave behind */
+    VsCapitalDragState capitalDrag() {
+        return capitalDrag;
     }
 
 

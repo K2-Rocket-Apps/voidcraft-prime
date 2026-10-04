@@ -256,6 +256,11 @@ rejects a rule set that makes it cyclic.
 The rules live in a machine-readable file, not only in this table:
 [`verification/issue-2-architecture/rules/module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt).
 
+> **One recorded exception to the `VS_IMPLEMENTATION_PACKAGE` row** (ADR-0082 Amendment 2 D6, Issue #338): the file
+> carries a single `permit voidcraft-adapter-vs org.valkyrienskies.core.impl.shadow.Eh`, for the one test that builds
+> the pinned drag controller. It is one class, but it is module-wide, so that it is a test's and not production
+> code's is held by review and not by either gate. Everything else in the row stands.
+
 `VS_IN_PUBLIC_SIGNATURE` deserves its own note. A package-only rule cannot see
 the most likely real leak: the adapter exposes `public ServerShip rawShip()`, a
 caller in another module writes `var ship = adapter.rawShip()` and operates on VS

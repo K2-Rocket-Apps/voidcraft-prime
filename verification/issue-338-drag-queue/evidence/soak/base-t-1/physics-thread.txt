@@ -1,0 +1,4 @@
+r2-base-t-1
+  disabled at 01:39:35.000 (-30 s from the build window closing); idle window closed at 01:41:35.000
+  physics-thread samples from 30 s before the disable to the end of idle: 965, inside physTick 649 (6.5 s of running Java)
+  longest continuous span inside physTick: 01:39:28.940 to 01:39:36.996 = 8.1 s wall, 485 samples; the disable is +6.1 s from its start, its end +2.0 s from the disable

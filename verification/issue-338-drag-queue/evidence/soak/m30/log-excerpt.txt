@@ -1,0 +1,10 @@
+[01:06:08] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: draining the disabled drag controller's block-change queue for ship#1, up to 32768 events and 2.0 ms a tick, once 4 physics steps have passed
+[01:06:08] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 134 x 73 x 259 voxels
+[01:06:39] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=961 meanms=32.173 p50ms=16.585 p95ms=97.728 p99ms=393.934 maxms=1372.172
+[01:07:04] [Server thread/WARN] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: the drag queue drain for ship#1 has waited 1200 ticks for the physics callback to fire 4 more times and the engine's own step to return; until it does the queue is not drained
+[01:08:11] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1891 meanms=18.074 p50ms=15.616 p95ms=26.567 p99ms=40.259 maxms=774.367
+[01:09:42] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-1 ticks=1805 meanms=17.227 p50ms=14.836 p95ms=27.296 p99ms=39.849 maxms=744.623
+[01:09:55] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=261 meanms=17.256 p50ms=16.279 p95ms=24.165 p99ms=29.647 maxms=48.397
+[01:10:08] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=260 meanms=15.186 p50ms=14.446 p95ms=20.767 p99ms=23.700 maxms=24.388
+[01:10:21] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=260 meanms=14.927 p50ms=14.115 p95ms=21.019 p99ms=26.352 maxms=53.293
+[01:10:22] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=20 meanms=33.479 p50ms=22.998 p95ms=59.800 p99ms=79.922 maxms=79.922

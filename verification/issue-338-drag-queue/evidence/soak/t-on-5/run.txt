@@ -1,0 +1,5 @@
+name=t-on-5 ship=tempest heap=4G cycles=40 drag=on
+started 2026-10-04T00:54:07Z load 2.39 2.25 2.81 1/113 5925
+head 8a399d6
+exit 0
+finished 2026-10-04T01:00:38Z load 2.42 2.23 2.63 2/116 7671

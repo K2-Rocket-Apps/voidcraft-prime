@@ -86,7 +86,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -322,6 +324,10 @@ public final class VsShipAdapter {
     private final AtomicReference<DiagnosticForceAt> diagnosticForceAt = new AtomicReference<>();
     private final AtomicReference<Double> lastPhysTickDeltaSeconds =
             new AtomicReference<>(Double.NaN);
+    // ADR-0082 Amendment 2: how many times the physics callback below has fired, for the gate that holds a
+    // capital hull's queue drain back until the engine's own step has returned (VsCapitalDragState). The
+    // engine fires the callback at the start of every physics step, before any ship's physTick.
+    private final AtomicLong physicsFirings = new AtomicLong();
 
     private final Directory directory = new Directory();
     private final State state = new State();
@@ -751,7 +757,7 @@ public final class VsShipAdapter {
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
             keepPhysicsResident(ship, record);
-            disableCapitalAerodynamics(ship, record);
+            disableCapitalAerodynamics(ship, record, physicsFirings::get);
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -784,20 +790,30 @@ public final class VsShipAdapter {
 
     /**
      * ADR-0082: once a ship's voxel bound reaches the capital size, turns its Valkyrien Skies drag
-     * controller off, whose per-physics-step walk over the hull's blocks a capital hull cannot
+     * controller off, whose per-physics-step work over the hull's blocks a capital hull cannot
      * afford. Checked each reconciliation until done, so a hull that streams in is caught as its
-     * bound grows; one bound read per ship per tick until then, nothing after.
+     * bound grows; one bound read per ship per tick until then.
+     *
+     * <p>Amendment 2 (Issue #338): after that, each reconciliation looks the controller up again, switches
+     * it off again if the engine has replaced it, and empties up to one pass's budget of its block-change
+     * queue, which Valkyrien Skies fills for every block change and never empties while the controller is
+     * off, once the engine's own in-flight step has returned ({@link VsCapitalDragState}).
+     *
+     * @param ship the engine's ship
+     * @param record Voidcraft's record of it
+     * @param physicsFirings how many times the physics callback has fired in all
+     * @return whether this call switched a controller off
      */
-    private void disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record) {
-        if (record.aerodynamicsDisabled() || !VsCapitalAerodynamics.applies(ship.getShipAABB())) {
-            return;
+    static boolean disableCapitalAerodynamics(
+            LoadedServerShip ship, VsShipRecord record, LongSupplier physicsFirings) {
+        if (!record.capitalDrag().reconcile(ship.getShipAABB(), ship::getDragController, physicsFirings)) {
+            return false;
         }
-        VsCapitalAerodynamics.disable(ship.getDragController());
-        record.markAerodynamicsDisabled();
         AABBic voxels = ship.getShipAABB();
         LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
                 + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
                 voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
+        return true;
     }
 
     /**
@@ -1205,6 +1221,7 @@ public final class VsShipAdapter {
      * writes is one immutable result frame into a bounded ring.
      */
     private void onPhysicsTick(PhysLevel level, double delta) {
+        physicsFirings.incrementAndGet();
         lastPhysTickDeltaSeconds.set(delta);
         List<PhysicsShipView> views = physicsViews.get();
         DiagnosticForceAt diagnostic = diagnosticForceAt.get();

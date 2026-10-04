@@ -54,6 +54,15 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (buildBudget != null && buildBudget.matches("[0-9]{1,9}")) {
             it.jvmArgs("-Dvoidcraft.scenario.buildMutationsPerTick=" + buildBudget)
         }
+        // ADR-0082 Amendment 2 (Issue #338): the switch that leaves a disabled capital drag controller's
+        // block-change queue undrained, as it was before the amendment, so one build can be soaked with and
+        // without the drain (scripts/capital-hull-server-compare.sh, CAPITAL_DRAG_QUEUE). Forwarded by name,
+        // as a short word; the adapter reads on/true and off/false, logs anything else, and leaves the drain on
+        // for it (VsCapitalDragState.drainEnabledBy).
+        String capitalDragQueue = System.getProperty("voidcraft.capitalDragQueue")
+        if (capitalDragQueue != null && capitalDragQueue.matches("[A-Za-z0-9 ]{1,8}")) {
+            it.jvmArgs("-Dvoidcraft.capitalDragQueue=" + capitalDragQueue.trim())
+        }
         // ADR-0063: the shield balance profile (`standard`, or `issue21` for Issue #21's original 96
         // watt-ticks), forwarded by name for the same reason as the flags above. The canonical cascade
         // smokes pass `-Dvoidcraft.shieldTuning=issue21`, which until it was forwarded landed on the Gradle

@@ -19,6 +19,22 @@
 #      thread shows apart from the server thread.
 #   5. `scenario stop`, timed, then the server stops.
 #
+# Issue #338, an optional soak between the idle window and the flight (CAPITAL_SOAK_CYCLES, off by default): the
+# console places and breaks a cube of `voidcraft:capital_hull_plate` with `/fill`, in the empty corner of the
+# hull's voxel bound, CAPITAL_SOAK_CYCLES times. Every block the cube changes is one block change on the ship,
+# which is what damage and repair are to Valkyrien Skies. The server is sampled at the start and after every
+# CAPITAL_SOAK_SEGMENT cycles: `jcmd GC.class_histogram` counts the block-change events the disabled drag
+# controller still holds (the live `Ef` objects), and the heap that survives the collection it forces is the live
+# set. Each segment is its own tick window. CAPITAL_DRAG_QUEUE=off runs the same build with the drain of ADR-0082
+# Amendment 2 switched off, which is the behaviour before it. The samples fail closed: a histogram that came back
+# short, one with no queue nodes or no Vector3i, or Ef objects that do not account for the queue's nodes (a
+# renamed class) fails the run, and so does an `off` arm whose queue did not grow by the blocks changed or an `on`
+# arm whose queue ever held more than one pass's budget.
+#
+# A run without CAPITAL_SOAK_CYCLES is the run described above and prints what it printed before Issue #338
+# (CAPITAL_GRADLE_OPTS and the drag-queue property are the only other inputs the script gained, and the property
+# is forwarded as `on` by default, which is what the adapter does with it unset).
+#
 # The numbers are in ${out}/summary.txt. Run it for each hull on the same machine, one after the other.
 #
 # Usage: scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]
@@ -30,6 +46,11 @@
 #   CAPITAL_CLAMP         on (default), or off to start the server with -Dvoidcraft.scenario.drydockClamp=off, so the
 #                         Tempest is let go as before Issue #340 (the held-against-free comparison of her tick cost)
 #   CAPITAL_OUT           output directory (default build/reports/capital-compare/<id>-<mode>)
+#   CAPITAL_GRADLE_OPTS   extra options for both Gradle invocations, e.g. --offline (default none)
+#   CAPITAL_SOAK_CYCLES   place-and-break cycles of the soak (default 0: no soak)
+#   CAPITAL_SOAK_SEGMENT  cycles between two samples, each its own tick window (default 40)
+#   CAPITAL_SOAK_PAUSE    seconds the console waits after each fill (default 1)
+#   CAPITAL_DRAG_QUEUE    on (default) or off: the drain of the disabled drag controller's queue
 # Needs: JDK 17, python3. Exit: 0 when the server exited cleanly, the ship was built within the limit, the idle and
 # three maneuver windows were measured, the scenario stopped within five minutes and the log holds none of the four
 # error patterns; 1 otherwise. It does not check that the hull moved: the flight windows are tick costs, and the
@@ -62,6 +83,26 @@ clamp="${CAPITAL_CLAMP:-on}"
 clamp_arg=""
 [ "${clamp}" = "off" ] && clamp_arg="-Dvoidcraft.scenario.drydockClamp=off"
 out="${CAPITAL_OUT:-${repository_root}/build/reports/capital-compare/${ship}-${mode}}"
+gradle_opts="${CAPITAL_GRADLE_OPTS:-}"
+soak_cycles="${CAPITAL_SOAK_CYCLES:-0}"
+soak_segment="${CAPITAL_SOAK_SEGMENT:-40}"
+soak_pause="${CAPITAL_SOAK_PAUSE:-1}"
+drag_queue="${CAPITAL_DRAG_QUEUE:-on}"
+[[ "${soak_cycles}" =~ ^[0-9]{1,5}$ && "${soak_segment}" =~ ^[0-9]{1,5}$ && "${soak_segment}" -ge 1 ]] \
+    || { echo "CAPITAL_SOAK_CYCLES and CAPITAL_SOAK_SEGMENT must be whole numbers (segment at least 1)" >&2; exit 2; }
+[[ "${soak_pause}" =~ ^[0-9]{1,3}$ ]] || { echo "CAPITAL_SOAK_PAUSE must be whole seconds" >&2; exit 2; }
+case "${drag_queue}" in
+    on|off) ;;
+    *) echo "CAPITAL_DRAG_QUEUE must be on or off" >&2; exit 2 ;;
+esac
+# The empty corner of the hull's voxel bound the soak builds in, in hull-relative (plan) coordinates: a 12-cell
+# cube three cells inside the bound's low x, low y and low z corner, which the generator leaves empty (checked
+# against the plan: zero blocks). com is the plan's centre of mass, which the engine's frame reports as the
+# model anchor, so (anchor - com) is where the plan's origin sits in the shipyard.
+case "${ship}" in
+    tempest) soak_com="-0.10231938727650694 51.232871558223195 58.83361883180688"; soak_box="-64 4 -81 -53 15 -70" ;;
+    cosco) soak_com="-0.053408956863960785 101.4325892057734 120.808294980942"; soak_box="-128 5 -167 -117 16 -156" ;;
+esac
 run_dir="run"
 level_name="voidcraft-capital-compare"
 server_log="${out}/server.log"
@@ -132,13 +173,17 @@ PY
 grep -q "CombatTickProbe.register()" "${server_bootstrap}" || { echo "could not register the probe" >&2; exit 2; }
 
 echo "==> compiling once, so the launch below does not race the compiler"
-./gradlew classes --no-daemon --console=plain -q
+# shellcheck disable=SC2086
+./gradlew ${gradle_opts} classes --no-daemon --console=plain -q
 
 [ -f "${run_dir}/server.properties" ] && cp "${run_dir}/server.properties" "${backup_dir}/server.properties"
 wrote_properties=1
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 rm -rf "${run_dir:?}/${level_name}" "${run_dir}/crash-reports"
 : > "${server_log}"; : > "${state_file}"; : > "${jstat_file}"; rm -f "${jfr_file}" "${summary}" "${out}/live-set.txt" "${out}/gc-request"
+# The soak's own files too: the default CAPITAL_OUT is shared between runs, and a second soak would otherwise
+# append to the first one's rows and print them.
+rm -f "${out}/queue-samples.txt" "${out}/sample-request" "${out}/vmhwm.txt"
 server_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 cat > "${run_dir}/server.properties" <<PROPERTIES
 level-name=${level_name}
@@ -172,9 +217,79 @@ wait_for_line() {
 
 now() { date +%s.%N; }
 
+# Issue #338. The soak's two helpers write console commands to stdout, like drive_console itself, and everything
+# else to files: whatever they print is typed into the server.
+#
+# Asks the sampler for the drag controller's queue and the live set, and waits for it. The `say` puts the sample's
+# place in the server log, so the summary can say how many blocks had been changed when it was taken.
+request_sample() {
+    local label="$1" waited=0
+    echo "say SOAKSAMPLE-${label}"
+    printf '%s\n' "${label}" > "${out}/sample-request"
+    while [ -e "${out}/sample-request" ] && [ "${waited}" -lt 180 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Places and breaks a cube of hull plating in the empty corner of the hull's voxel bound, soak_cycles times.
+# Where the corner is in the shipyard comes from the frame the engine reports: the plan's origin sits at the
+# model anchor minus the plan's centre of mass, rounded to the block (the unrounded figure is recorded).
+soak() {
+    local key="$1" cycle=0 segment=1 placed box_cells
+    echo "voidcraftdev inspect ship ${key}"
+    if ! wait_for_line 'frame: ShipFrame[' 60; then
+        echo "SOAK_NO_FRAME=1" >> "${state_file}"
+        return 0
+    fi
+    placed="$(python3 - "${server_log}" "${soak_com}" "${soak_box}" <<'PY'
+import re
+import sys
+
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+frames = re.findall(r"frame: ShipFrame\[.*?modelAnchor=ModelPoint\[x=(-?[0-9.eE+]+), "
+                    r"y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]", log)
+if not frames:
+    print("NONE")
+    raise SystemExit(0)
+anchor = [float(v) for v in frames[-1]]
+com = [float(v) for v in sys.argv[2].split()]
+box = [int(v) for v in sys.argv[3].split()]
+exact = [a - c for a, c in zip(anchor, com)]
+origin = [round(v) for v in exact]
+cells = [box[i] + origin[i % 3] for i in range(6)]
+print(*cells, "|", *("%.3f" % v for v in exact))
+PY
+)"
+    if [ "${placed}" = "NONE" ]; then
+        echo "SOAK_NO_ANCHOR=1" >> "${state_file}"
+        return 0
+    fi
+    box_cells="${placed%% |*}"
+    echo "SOAK_BOX=${box_cells}" >> "${state_file}"
+    echo "SOAK_ORIGIN_EXACT=${placed##*| }" >> "${state_file}"
+    while [ "${cycle}" -lt "${soak_cycles}" ]; do
+        cycle=$((cycle + 1))
+        echo "fill ${box_cells} voidcraft:capital_hull_plate"
+        sleep "${soak_pause}"
+        echo "fill ${box_cells} minecraft:air"
+        sleep "${soak_pause}"
+        if [ $((cycle % soak_segment)) -eq 0 ] || [ "${cycle}" -eq "${soak_cycles}" ]; then
+            # The sample's collection falls in the window it ends, so every window carries one.
+            request_sample "soak-${segment}"
+            echo "say MARKER-soak-${segment}"
+            echo "SOAK_SEGMENT_${segment}=${cycle}" >> "${state_file}"
+            segment=$((segment + 1))
+        fi
+    done
+}
+
 drive_console() {
     wait_for_line 'For help, type' 600 || { echo "stop"; return 0; }
     sleep 5
+    # How busy the machine was when the run began and ended (the 1, 5 and 15 minute load averages): the runs
+    # share a VM, and a number is hard to read without knowing what else was running.
+    echo "LOADAVG_START=$(cut -d' ' -f1-3 /proc/loadavg)" >> "${state_file}"
     echo "T_COMMAND=$(now)" >> "${state_file}"
     if [ "${mode}" = "spawn" ]; then
         echo "voidcraftdev ship spawn ${ship} 0 -60 0"
@@ -209,10 +324,12 @@ drive_console() {
     done
     [ "${idle_seconds}" -gt "${sampled}" ] && sleep "$((idle_seconds - sampled))"
     touch "${out}/gc-request"
+    [ "${soak_cycles}" -gt 0 ] && request_sample "idle"
     echo "say MARKER-idle"
     echo "voidcraftdev inspect power ${key}"
     echo "voidcraftdev inspect flight ${key}"
     sleep 6
+    [ "${soak_cycles}" -gt 0 ] && soak "${key}"
     for maneuver in up forward yawleft; do
         echo "T_FLY_${maneuver}=$(now)" >> "${state_file}"
         echo "voidcraftdev helm ${key} ${maneuver}"
@@ -234,6 +351,7 @@ drive_console() {
     echo "T_STOP=$(now)" >> "${state_file}"
     wait_for_line "${stopped_pattern}" 300 || echo "STOP_TIMEOUT=1" >> "${state_file}"
     echo "T_STOPPED=$(now)" >> "${state_file}"
+    echo "LOADAVG_END=$(cut -d' ' -f1-3 /proc/loadavg)" >> "${state_file}"
     echo "say MARKER-stop"
     sleep 3
     echo "stop"
@@ -259,6 +377,29 @@ sample_server() {
             jcmd "${pid}" GC.run > /dev/null 2>&1 || true
             jstat -gc "${pid}" | tail -1 >> "${out}/live-set.txt" 2>/dev/null || true
         fi
+        if [ -e "${out}/sample-request" ]; then
+            # Issue #338: how many block-change events the drag controller holds. The class histogram counts
+            # only reachable objects, so it runs a full collection first; `Ef` is the one object the engine
+            # allocates per queued event (one position, one shared block state, one flag). The collector
+            # counters are read before it, so the time the soak spent collecting is not the sampler's own.
+            label="$(cat "${out}/sample-request")"
+            before="$(jstat -gc "${pid}" | tail -1 | awk '{print $13, $14, $15, $16, $17, $18, $19}')"
+            histogram="$(jcmd "${pid}" GC.class_histogram 2>/dev/null || true)"
+            after="$(jstat -gc "${pid}" | tail -1 | awk '{printf "%.0f %s", $3 + $4 + $6 + $8, $19}')"
+            events="$(printf '%s\n' "${histogram}" | awk '$4 ~ /\.shadow\.Ef$/ {print $2, $3}' | head -1)"
+            nodes="$(printf '%s\n' "${histogram}" | awk '$4 == "java.util.concurrent.ConcurrentLinkedQueue$Node" {print $2}' | head -1)"
+            vectors="$(printf '%s\n' "${histogram}" | awk '$4 == "org.joml.Vector3i" {print $2}' | head -1)"
+            # Fail closed. The `Ef` row is absent when nothing is queued, so an empty queue is a sample; but a
+            # histogram that did not come back whole (no `Total` row), or has no queue nodes or no Vector3i in it
+            # (a running server always has both), is not a sample of an empty queue, it is no sample at all.
+            if printf '%s\n' "${histogram}" | grep -q '^Total' && [ "${nodes:-0}" -gt 0 ] \
+                    && [ "${vectors:-0}" -gt 0 ] && [ -n "${before}" ] && [ -n "${after}" ]; then
+                echo "${label} ${events:-0 0} ${nodes} ${vectors} ${after} ${before}" >> "${out}/queue-samples.txt"
+            else
+                echo "${label} FAILED" >> "${out}/queue-samples.txt"
+            fi
+            rm -f "${out}/sample-request"
+        fi
         sleep 2
     done
     kill "${jstat_pid}" 2>/dev/null || true
@@ -268,17 +409,21 @@ echo "==> ${ship} (${mode}) on a dedicated server, -Xmx${heap}, JFR to ${jfr_fil
 sample_server &
 sampler_pid=$!
 set +e
-drive_console | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" "-Dvoidcraft.runJfr=${jfr_file}" ${clamp_arg} 2>&1 | tee -a "${server_log}" > /dev/null
+# shellcheck disable=SC2086
+drive_console | ./gradlew ${gradle_opts} runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
+    "-Dvoidcraft.runHeap=${heap}" "-Dvoidcraft.runJfr=${jfr_file}" "-Dvoidcraft.capitalDragQueue=${drag_queue}" \
+    ${clamp_arg} 2>&1 | tee -a "${server_log}" > /dev/null
 gradle_status="${PIPESTATUS[1]}"
 set -e
 wait "${sampler_pid}" 2>/dev/null || true
 sampler_pid=""
 
-python3 - "${out}" "${ship}" "${mode}" "${heap}" "${gradle_status}" "${idle_seconds}" "${fly_seconds}" <<'PY'
+python3 - "${out}" "${ship}" "${mode}" "${heap}" "${gradle_status}" "${idle_seconds}" "${fly_seconds}" \
+    "${soak_cycles}" "${soak_segment}" "${soak_pause}" "${drag_queue}" <<'PY'
 import os, re, subprocess, sys
 
 out, ship, mode, heap, gradle_status, idle, fly = sys.argv[1:8]
+soak_cycles, soak_segment, soak_pause, drag_queue = int(sys.argv[8]), int(sys.argv[9]), sys.argv[10], sys.argv[11]
 log = open(os.path.join(out, "server.log"), errors="replace").read()
 state = dict(line.strip().split("=", 1) for line in open(os.path.join(out, "state.txt")) if "=" in line)
 lines = []
@@ -300,6 +445,9 @@ say(f"# capital hull on a dedicated server: {ship} ({mode})")
 say(f"# host: {os.cpu_count()} CPUs, {os.popen('free -g').read().split()[7]} GB RAM, {os.popen('uname -r').read().strip()}")
 say(f"# java: {os.popen('java -version 2>&1').read().splitlines()[0]}")
 say(f"# server heap -Xmx{heap}; idle window {idle} s; each maneuver held {fly} s")
+if soak_cycles > 0:
+    say(f"# machine load average (1, 5, 15 min) at the start of the run: {state.get('LOADAVG_START', '?')}; "
+        f"at its end: {state.get('LOADAVG_END', '?')}")
 
 check(gradle_status == "0", f"the server exited cleanly (gradle status {gradle_status})")
 check("BUILD_TIMEOUT" not in state, "the ship was built within the limit")
@@ -370,31 +518,203 @@ def seconds_of(window):
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
 
 
-idle_from, idle_to = seconds_of("build"), seconds_of("idle")
+def in_window(seconds, window_from, window_to):
+    """Whether a time of day falls in a window, for a run that crosses midnight too (the stamps are times of day)."""
+    if window_to < window_from:
+        window_to += 86400
+    middle = (window_from + window_to) / 2
+    seconds += 86400 * round((middle - seconds) / 86400)
+    return window_from <= seconds <= window_to
+
+
 jfr = os.path.join(out, "server.jfr")
-if os.path.exists(jfr) and idle_from is not None and idle_to is not None:
+jfr_text = None
+
+
+def thread_cpu(window_from, window_to, title):
+    """Per-thread CPU of the samples that fall in a window, from the recording's jdk.ThreadCPULoad events."""
+    global jfr_text
+    if not os.path.exists(jfr) or window_from is None or window_to is None:
+        say(f"(no JFR recording was written, or {title} was not closed)")
+        return
     try:
-        text = subprocess.run(["jfr", "print", "--events", "jdk.ThreadCPULoad", jfr], capture_output=True, text=True,
-                              errors="replace").stdout
+        if jfr_text is None:
+            jfr_text = subprocess.run(["jfr", "print", "--events", "jdk.ThreadCPULoad", jfr], capture_output=True,
+                                      text=True, errors="replace").stdout
         loads = {}
-        for block in text.split("jdk.ThreadCPULoad")[1:]:
+        for block in jfr_text.split("jdk.ThreadCPULoad")[1:]:
             thread = re.search(r'eventThread = "([^"]*)"', block)
             user = re.search(r"user = ([\d.]+)\s*%", block)
             system = re.search(r"system = ([\d.]+)\s*%", block)
             when = re.search(r"startTime = (\d\d):(\d\d):(\d\d)", block)
             if thread and user and system and when:
                 seconds = int(when.group(1)) * 3600 + int(when.group(2)) * 60 + int(when.group(3))
-                if idle_from <= seconds <= idle_to:
+                if in_window(seconds, window_from, window_to):
                     loads.setdefault(thread.group(1), []).append(float(user.group(1)) + float(system.group(1)))
         say("")
-        say("thread CPU in the idle window (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):")
+        say(f"thread CPU in {title} (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):")
         top = sorted(loads.items(), key=lambda kv: -sum(kv[1]) / len(kv[1]))[:10]
         for name, values in top:
-            say(f"  {name:48s} mean {sum(values) / len(values):6.1f} %  max {max(values):6.1f} %  ({len(values)} samples)")
+            if soak_cycles == 0:
+                # What a run without the soak has always printed.
+                say(f"  {name:48s} mean {sum(values) / len(values):6.1f} %  max {max(values):6.1f} %  "
+                    f"({len(values)} samples)")
+                continue
+            ordered = sorted(values)
+            p50 = ordered[len(ordered) // 2]
+            p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
+            say(f"  {name:48s} mean {sum(values) / len(values):6.1f} %  p50 {p50:6.1f} %  p95 {p95:6.1f} %  "
+                f"max {max(values):6.1f} %  ({len(values)} samples)")
     except OSError as error:
         say(f"(JFR summary unavailable: {error})")
-else:
-    say("(no JFR recording was written, or the idle window was not closed)")
+
+
+thread_cpu(seconds_of("build"), seconds_of("idle"), "the idle window")
+
+exec_text = None
+
+
+def controller_samples(window_from, window_to, title):
+    """Java execution samples in a window: how many sit inside the drag controller's physTick, by thread."""
+    global exec_text
+    if not os.path.exists(jfr) or window_from is None or window_to is None:
+        return
+    try:
+        if exec_text is None:
+            exec_text = subprocess.run(["jfr", "print", "--events", "jdk.ExecutionSample", "--stack-depth", "24", jfr],
+                                       capture_output=True, text=True, errors="replace").stdout
+        per_thread = {}
+        inside = {}
+        for block in exec_text.split("jdk.ExecutionSample")[1:]:
+            when = re.search(r"startTime = (\d\d):(\d\d):(\d\d)", block)
+            thread = re.search(r'sampledThread = "([^"]*)"', block)
+            if not (when and thread):
+                continue
+            seconds = int(when.group(1)) * 3600 + int(when.group(2)) * 60 + int(when.group(3))
+            if not in_window(seconds, window_from, window_to):
+                continue
+            name = thread.group(1)
+            per_thread[name] = per_thread.get(name, 0) + 1
+            if "shadow.Eh.physTick" in block:
+                inside[name] = inside.get(name, 0) + 1
+        total_inside = sum(inside.values())
+        say("")
+        say(f"execution samples in {title} (JFR profile settings, one every 10 ms of running Java; top 6 threads):")
+        for name, count in sorted(per_thread.items(), key=lambda kv: -kv[1])[:6]:
+            say(f"  {name:48s} {count:7d} samples ({count * 10 / 1000:7.1f} s), {inside.get(name, 0)} inside the"
+                f" drag controller's physTick")
+        say(f"  samples inside the drag controller's physTick, all threads: {total_inside}")
+    except OSError as error:
+        say(f"(JFR execution samples unavailable: {error})")
+
+
+if soak_cycles > 0:
+    controller_samples(seconds_of("build"), seconds_of("idle"), "the idle window")
+
+if soak_cycles > 0:
+    say("")
+    say(f"# soak (Issue #338): {soak_cycles} place-and-break cycles of a 12-cell cube of voidcraft:capital_hull_plate, "
+        f"a sample every {soak_segment} cycles, {soak_pause} s after each fill; the drag queue drain is {drag_queue}")
+    if "SOAK_NO_FRAME" in state or "SOAK_NO_ANCHOR" in state:
+        check(False, "the soak found the ship's frame and anchor")
+    else:
+        say(f"soak box (shipyard cells): {state.get('SOAK_BOX', '?')}; plan origin before rounding: "
+            f"{state.get('SOAK_ORIGIN_EXACT', '?')}")
+    # Blocks changed so far at each sample: the sum of every "Successfully filled N block(s)" reply above the
+    # sample's `say SOAKSAMPLE-<label>` line. A fill that changed nothing says so and adds nothing.
+    changed_at = {}
+    changed = 0
+    for line in log.splitlines():
+        filled = re.search(r"Successfully filled (\d+) block", line)
+        if filled:
+            changed += int(filled.group(1))
+        sample = re.search(r"SOAKSAMPLE-(\S+)", line)
+        if sample and sample.group(1) not in changed_at:
+            changed_at[sample.group(1)] = changed
+    fills = re.findall(r"Successfully filled (\d+) block", log)
+    refused = len(re.findall(r"No blocks were filled|That position is not loaded|out of the world", log))
+    check(len(fills) > 0 and refused == 0,
+          f"every fill reached the ship ({len(fills)} replies with blocks changed, {refused} refused or empty)")
+    rows = []
+    sample_failures = 0
+    for line in open(os.path.join(out, "queue-samples.txt"), errors="replace") if os.path.exists(
+            os.path.join(out, "queue-samples.txt")) else []:
+        fields = line.split()
+        if len(fields) == 14:
+            rows.append(fields)
+        else:
+            sample_failures += 1
+    say(f"{'sample':10s} {'blocks changed':>15s} {'queued events':>14s} {'queue MB':>9s} {'added/change':>13s} "
+        f"{'live set MB':>12s} {'young GCs':>10s} {'young s':>8s} {'GC s':>6s}")
+    say("  (queued events: live `Ef` objects after a forced full collection; queue MB: 72 bytes an event, the `Ef`, its"
+        " queue node and its position at 24 bytes each; added/change: events added since the first sample per block"
+        " changed since it; young GCs, young s (jstat YGCT) and GC s (all collectors, GCT): since the previous"
+        " sample, not counting the forced collection)")
+    previous = None
+    first = None
+    for label, events, event_bytes, nodes, vectors, used_kb, gct_after, ygc, ygct, fgc, fgct, cgc, cgct, gct in rows[:40]:
+        total = changed_at.get(label, 0)
+        first = (int(events), total) if first is None else first
+        per = "" if total <= first[1] else f"{(int(events) - first[0]) / (total - first[1]):.3f}"
+        young = "" if previous is None else f"{int(ygc) - previous[0]}"
+        young_s = "" if previous is None else f"{float(ygct) - previous[2]:.2f}"
+        gc_s = "" if previous is None else f"{float(gct) - previous[1]:.2f}"
+        say(f"{label:10s} {total:>15,d} {int(events):>14,d} {int(events) * 72 / 1048576:>9.1f} {per:>13s} "
+            f"{int(used_kb) / 1024:>12.0f} {young:>10s} {young_s:>8s} {gc_s:>6s}")
+        previous = (int(ygc), float(gct_after), float(ygct))
+    if len(rows) >= 2:
+        # jstat's counters at the first and last sample: the full collections are the ones the sampler forces (one
+        # per histogram, and one GC.run for the live set); the young collections and the concurrent cycles (G1's
+        # remark and cleanup pauses, counted apart) are the run's own.
+        f0, f1 = rows[0], rows[-1]
+        say(f"collectors over the soak (jstat, first to last sample): young {int(f1[7]) - int(f0[7])} collections, "
+            f"{float(f1[8]) - float(f0[8]):.2f} s; concurrent {int(f1[11]) - int(f0[11])} cycles, "
+            f"{float(f1[12]) - float(f0[12]):.2f} s; full {int(f1[9]) - int(f0[9])} (the sampler forces one per "
+            f"sample), {float(f1[10]) - float(f0[10]):.2f} s")
+    if rows:
+        last = rows[-1]
+        say(f"queue at the end: {int(last[1]):,} events ({int(last[1]) * 72 / 1048576:.1f} MB; "
+            f"{int(last[3]):,} queue nodes, {int(last[4]):,} Vector3i in the heap)")
+    check(len(rows) == 1 + (soak_cycles + soak_segment - 1) // soak_segment and sample_failures == 0,
+          f"a sample was taken at the start and after each of the {(soak_cycles + soak_segment - 1) // soak_segment}"
+          f" segments, and each came back whole (got {len(rows)}, {sample_failures} failed)")
+    # Fail closed, so an undrained arm cannot look drained because the sampler saw nothing: the `Ef` objects must
+    # account for the queue's own nodes (a renamed event class shows as nodes with no events), the `off` arm's
+    # queue must have grown by the blocks changed, and the `on` arm's must never have held more than one pass.
+    unaccounted = [r[0] for r in rows if int(r[3]) - int(r[1]) > 10_000]
+    check(not unaccounted, "the live `Ef` objects account for the queue's nodes in every sample"
+          + (f" (not at {', '.join(unaccounted)}: a renamed event class?)" if unaccounted else ""))
+    if drag_queue == "off" and len(rows) >= 2:
+        grown = int(rows[-1][1]) - int(rows[0][1])
+        blocks = changed_at.get(rows[-1][0], 0) - changed_at.get(rows[0][0], 0)
+        check(blocks > 0 and grown >= 0.99 * blocks,
+              f"with the drain off the queue grew by the blocks changed ({grown:,} events for {blocks:,} blocks)")
+    if drag_queue == "on":
+        over = [r[0] for r in rows if int(r[1]) > 32768]
+        check(not over, "with the drain on no sample held more than one pass's budget (32,768 events)"
+              + (f" (over at {', '.join(over)})" if over else ""))
+    check(re.search(r"VS PHYSICS THREAD CRASHED", log) is None, "the engine's physics thread did not crash")
+    # The soak means something only if the controller was switched off: with it on, the engine empties the queue
+    # itself, and an `on` arm that "drained" would be the engine's drain, not the adapter's.
+    switched_off = len(re.findall(r"ADR-0082: Valkyrien Skies aerodynamics off for", log))
+    check(switched_off >= 1, f"the adapter switched a capital hull's aerodynamics off ({switched_off} time(s))")
+    if drag_queue == "on":
+        check("draining the disabled drag controller's block-change queue" in log,
+              "the adapter attached to the disabled controller's queue")
+    last_segment = (soak_cycles + soak_segment - 1) // soak_segment
+    thread_cpu(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")
+    controller_samples(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")
+    drains = re.findall(r"ADR-0082 Amendment 2: \S+ drained (\d+) block-change events in the last (\d+) ticks "
+                        r"\(most in one tick (\d+), limit reached (\d+) times, (\d+) drained in all\); the (\d+) "
+                        r"ticks that removed any took (\d+) us on average and (\d+) us at most", log)
+    if drains:
+        say("")
+        say("the drain's own lines (one a minute while it removes anything): events / ticks / most in one tick / "
+            "budget hit / total / ticks with events / mean us / max us")
+        for d in drains[:12]:
+            say("  " + " / ".join(d))
+    elif drag_queue == "on":
+        say("(no drain summary line in the log: it logs one a minute while the queue has events to remove)")
 
 for reject in (r"unexpected error:", r"Exception in server tick loop", r"NoClassDefFoundError", r"Failed to start the minecraft server"):
     check(re.search(reject, log) is None, f"no '{reject}' in the server log")

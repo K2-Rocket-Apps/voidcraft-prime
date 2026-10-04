@@ -1,0 +1,61 @@
+[23:56:26] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: draining the disabled drag controller's block-change queue for ship#1, up to 32768 events and 2.0 ms a tick, once 4 physics steps have passed
+[23:56:26] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 134 x 73 x 259 voxels
+[23:57:02] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:03] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:04] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:05] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:06] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:07] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:08] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:09] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:11] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:12] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:13] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:14] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:15] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:16] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:17] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:18] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:19] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:20] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:21] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:22] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:23] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:24] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:25] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:26] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:27] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:28] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:29] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:30] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:31] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:32] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:33] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:34] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:35] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:36] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:37] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:38] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:39] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:57:40] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[23:58:19] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=2108 meanms=40.959 p50ms=13.858 p95ms=68.963 p99ms=1014.757 maxms=1660.591
+[23:59:54] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1915 meanms=16.690 p50ms=15.341 p95ms=22.263 p99ms=32.413 maxms=736.701
+[00:00:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 53568 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 53568 drained in all); the 31 ticks that removed any took 240 us on average and 454 us at most
+[00:01:24] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-1 ticks=1806 meanms=16.282 p50ms=14.296 p95ms=26.966 p99ms=37.477 maxms=77.239
+[00:01:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 98496 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 152064 drained in all); the 57 ticks that removed any took 233 us on average and 490 us at most
+[00:02:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 103680 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 255744 drained in all); the 60 ticks that removed any took 234 us on average and 471 us at most
+[00:02:49] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-2 ticks=1684 meanms=16.321 p50ms=14.161 p95ms=25.384 p99ms=35.569 maxms=637.115
+[00:03:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 96768 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 352512 drained in all); the 56 ticks that removed any took 217 us on average and 339 us at most
+[00:04:13] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-3 ticks=1685 meanms=15.975 p50ms=14.086 p95ms=25.760 p99ms=36.994 maxms=49.790
+[00:04:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 96768 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 449280 drained in all); the 56 ticks that removed any took 229 us on average and 386 us at most
+[00:05:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 103680 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 552960 drained in all); the 60 ticks that removed any took 239 us on average and 420 us at most
+[00:05:36] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-4 ticks=1664 meanms=16.163 p50ms=14.244 p95ms=25.737 p99ms=35.811 maxms=51.464
+[00:06:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 96768 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 649728 drained in all); the 56 ticks that removed any took 224 us on average and 360 us at most
+[00:07:00] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-5 ticks=1684 meanms=15.808 p50ms=14.018 p95ms=25.384 p99ms=35.566 maxms=56.938
+[00:07:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 96768 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 746496 drained in all); the 56 ticks that removed any took 225 us on average and 364 us at most
+[00:08:25] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-6 ticks=1685 meanms=16.524 p50ms=14.101 p95ms=26.008 p99ms=35.650 maxms=841.440
+[00:08:32] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 82944 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 829440 drained in all); the 48 ticks that removed any took 226 us on average and 434 us at most
+[00:08:38] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=260 meanms=16.713 p50ms=15.550 p95ms=23.024 p99ms=34.277 maxms=47.998
+[00:08:51] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=260 meanms=15.979 p50ms=15.181 p95ms=21.473 p99ms=25.434 maxms=31.546
+[00:09:04] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=260 meanms=16.210 p50ms=15.183 p95ms=22.191 p99ms=23.737 maxms=51.324
+[00:09:05] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=21 meanms=30.854 p50ms=24.454 p95ms=50.775 p99ms=70.886 maxms=70.886

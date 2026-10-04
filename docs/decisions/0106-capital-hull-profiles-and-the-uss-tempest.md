@@ -240,7 +240,9 @@ clamp holds whatever pose her assembly produced, and says so in a beat if that i
 
 - Whether a *free* Tempest can be made to rest still on a six-column base, and why the contact solver pins a level hull
   against thrust (D9's amendment, below, avoids both for the one case the scenarios need: it does not let her go).
-- Persisting a capital hull between scenarios (the disabled drag controller's event queue grows with block changes
-  on a long-lived ship: #338).
+- Persisting a capital hull between scenarios (#269). What a long-lived capital hull did to the heap, the disabled
+  drag controller's event queue growing with every block changed, is bounded by #338
+  ([ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) Amendment 2); keeping her between
+  scenarios is still not decided here.
 - Hangar bays, missile racks and EWAR for either hull (#303, #304).
 - A faster Tempest setup (#297 is the Cosco's).
