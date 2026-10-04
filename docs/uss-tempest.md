@@ -338,7 +338,7 @@ is 626–633 MB in every run). It is not a peak.
 
 ### The disabled controller's queue
 
-[Issue #338](https://github.com/CrazyMan28/voidcraft-prime/issues/338), [ADR-0082](decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md)
+[Issue #338](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/338), [ADR-0082](decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md)
 Amendment 2. A capital hull's Valkyrien Skies drag controller is switched off, but the engine still adds one queued
 event to it for every block changed on the ship and removes events only while the controller is on. A ship that lives
 for days and is damaged and repaired would grow that queue for as long as she lives. The VS adapter now empties it

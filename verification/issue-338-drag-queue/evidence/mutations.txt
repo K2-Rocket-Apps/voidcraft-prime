@@ -1,0 +1,173 @@
+Mutations of the drag-queue drain (Issue #338 review). Each line of main code below was changed, one change at a
+time, and `./gradlew --offline :test --tests 'dev.voidcraft.adapter.vs.*'` run (202 tests in the package; the
+drag-queue classes are VsDisabledDragQueueTest 13, VsCapitalDragStateTest 18, VsCapitalDragRealControllerTest 7 and
+VsShipAdapterCapitalDragWiringTest 3); the file was restored after each. KILLED means at least one test failed.
+M0 changes nothing and must survive. M5a-M7 and M15 are the first reviewers' surviving mutations; M30 and M31 cannot
+be reached by a unit test (they need a running Minecraft server) and were run live instead, see the end.
+M24d (the generic-arity check of the shape detector) was an equivalent mutant: its code could not be reached, so it
+was removed rather than killed. The first full run was stopped by a test that spun for ever under M1 (it is now
+bounded); the results below are from the second full run on the final tests, plus a re-run of M0, M24, M24b, M24c and
+M34 after the two tests that killed M24b and M34 were added.
+
+M0    SURVIVED  baseline, nothing mutated
+M5a   KILLED    DRAIN_SLICE_NANOS 2ms->1ns
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+        fails: VsCapitalDragStateTest.the production slice takes a whole soak cycle (3,456 changes) in one pass, even at the slowest cost measured
+M5b   KILLED    DRAIN_SLICE_NANOS 2ms->unbounded
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+M6    KILLED    forShip ignores the off property
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+M7    KILLED    forShip drops the time slice
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+M15   KILLED    adapter never calls capitalDrag().reconcile
+        fails: VsShipAdapterCapitalDragWiringTest.a controller the engine replaces is switched off again through the same path
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+M1    KILLED    drain removes nothing (peek instead of poll)
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsDisabledDragQueueTest.one pass removes at most the budget, oldest first, and says when more may remain
+        fails: VsDisabledDragQueueTest.a pass also stops when its time slice is spent, however many events remain, and the next resumes
+        fails: VsDisabledDragQueueTest.a producer on another thread and the drain lose nothing and need no coordination
+        fails: VsDisabledDragQueueTest.it finds the block-change queue by shape and leaves the wind queue and the static one alone
+        fails: VsDisabledDragQueueTest.a pass that empties the queue inside its time slice reports itself unlimited
+        fails: VsCapitalDragRealControllerTest.a disabled controller leaves its queue to grow; the drain is what empties it
+        fails: VsCapitalDragRealControllerTest.repeated damage and repair leave the pinned controller's queue empty at the end of every tick
+        fails: VsCapitalDragRealControllerTest.the shape finds the queue the engine fills, and draining it empties exactly that
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+        fails: VsCapitalDragStateTest.repeated damage and repair keep the queue at one tick's changes, not the life of the ship
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a second flood after the queue has emptied is announced again
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+        fails: VsCapitalDragStateTest.the production slice takes a whole soak cycle (3,456 changes) in one pass, even at the slowest cost measured
+M2    KILLED    per-tick drain call dropped
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsCapitalDragRealControllerTest.repeated damage and repair leave the pinned controller's queue empty at the end of every tick
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+        fails: VsCapitalDragStateTest.repeated damage and repair keep the queue at one tick's changes, not the life of the ship
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a second flood after the queue has emptied is announced again
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+        fails: VsCapitalDragStateTest.the production slice takes a whole soak cycle (3,456 changes) in one pass, even at the slowest cost measured
+M4a   KILLED    DRAIN_BUDGET 32768->16384
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+M4b   KILLED    DRAIN_BUDGET 32768->65536
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+M9    KILLED    shape: statics not excluded
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsDisabledDragQueueTest.one pass removes at most the budget, oldest first, and says when more may remain
+        fails: VsDisabledDragQueueTest.a pass also stops when its time slice is spent, however many events remain, and the next resumes
+        fails: VsDisabledDragQueueTest.a producer on another thread and the drain lose nothing and need no coordination
+        fails: VsDisabledDragQueueTest.it finds the block-change queue by shape and leaves the wind queue and the static one alone
+        fails: VsDisabledDragQueueTest.a pass that empties the queue inside its time slice reports itself unlimited
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+        fails: VsCapitalDragStateTest.repeated damage and repair keep the queue at one tick's changes, not the life of the ship
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a second flood after the queue has emptied is announced again
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+        fails: VsCapitalDragStateTest.the production slice takes a whole soak cycle (3,456 changes) in one pass, even at the slowest cost measured
+M10   KILLED    removedTotal never counted
+        fails: VsDisabledDragQueueTest.one pass removes at most the budget, oldest first, and says when more may remain
+        fails: VsDisabledDragQueueTest.a producer on another thread and the drain lose nothing and need no coordination
+        fails: VsDisabledDragQueueTest.it finds the block-change queue by shape and leaves the wind queue and the static one alone
+        fails: VsCapitalDragRealControllerTest.repeated damage and repair leave the pinned controller's queue empty at the end of every tick
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.repeated damage and repair keep the queue at one tick's changes, not the life of the ship
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+M11   KILLED    limited never set
+        fails: VsDisabledDragQueueTest.one pass removes at most the budget, oldest first, and says when more may remain
+        fails: VsDisabledDragQueueTest.a pass also stops when its time slice is spent, however many events remain, and the next resumes
+        fails: VsCapitalDragStateTest.a second flood after the queue has emptied is announced again
+M12   KILLED    CLOCK_CHECK_EVERY 256->512
+        fails: VsDisabledDragQueueTest.a pass also stops when its time slice is spent, however many events remain, and the next resumes
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+M13   KILLED    aerodynamics never disabled
+        fails: VsShipAdapterCapitalDragWiringTest.a controller the engine replaces is switched off again through the same path
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsCapitalDragStateTest.with the drain switched off the aerodynamics still go off and the queue is left to grow
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a controller whose queue cannot be found still has its aerodynamics turned off, and nothing throws
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.a capital hull's aerodynamics go off once, and the same controller is not switched again
+M14   KILLED    drain off-by-one (removed < budget -> <=)
+        fails: VsDisabledDragQueueTest.one pass removes at most the budget, oldest first, and says when more may remain
+        fails: VsCapitalDragRealControllerTest.a hull-sized flood is taken a budget at a time and then the queue stays empty
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+M16   KILLED    drainEnabled flag ignored
+        fails: VsCapitalDragRealControllerTest.the same damage and repair with the drain off grows the queue by one entry per change, so the test above is a test of the drain
+        fails: VsCapitalDragStateTest.with the drain switched off the aerodynamics still go off and the queue is left to grow
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+M20   KILLED    gate bypassed (drain whenever asked)
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsCapitalDragRealControllerTest.a physics step already running when the controller is disabled is never raced by the drain
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+M21   KILLED    gate threshold 4->1
+        fails: VsCapitalDragStateTest.the gate is at least two physics firings: one is the engine's step returning, the rest is margin
+M22   KILLED    controller identity never compared
+        fails: VsShipAdapterCapitalDragWiringTest.a controller the engine replaces is switched off again through the same path
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+M23   KILLED    attach does not catch what the scan throws
+        fails: VsDisabledDragQueueTest.a controller with a field of a class that cannot be loaded is reported unavailable, not thrown
+        fails: VsDisabledDragQueueTest.a controller whose queue's element type cannot be loaded is reported unavailable, not thrown
+M24   KILLED    element shape not required
+        fails: VsDisabledDragQueueTest.when the block queue's element becomes generic and the wind queue's becomes plain, the wind queue is not taken for it
+        fails: VsDisabledDragQueueTest.a plain queue whose element has a position and a flag only as static fields is not one either
+        fails: VsDisabledDragQueueTest.a plain queue whose element has a position but no flag is not a block-change queue
+M25   KILLED    'false' not an off value
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a value that is not on, off, true or false leaves the drain on, and is not mistaken for off
+M26   KILLED    announcement never reset
+        fails: VsCapitalDragStateTest.a second flood after the queue has emptied is announced again
+M27   KILLED    gate not shut again for a replaced controller
+        fails: VsShipAdapterCapitalDragWiringTest.a capital hull's controller is switched off through the record, and drained once the gate opens
+        fails: VsCapitalDragRealControllerTest.a physics step already running when the controller is disabled is never raced by the drain
+        fails: VsCapitalDragStateTest.no drain runs until the physics callback has fired enough times since the disable, then each tick takes a pass
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+        fails: VsCapitalDragStateTest.the engine's own step, between isEmpty() and poll() of the last event, is never raced by the drain
+M24b  KILLED    shape: static fields not skipped
+        fails: VsDisabledDragQueueTest.a plain queue whose element has a position and a flag only as static fields is not one either
+M24c  KILLED    shape: position OR flag
+        fails: VsDisabledDragQueueTest.a plain queue whose element has a position but no flag is not a block-change queue
+M24d  EQUIVALENT (check removed)   shape: generic arity not checked
+M29   KILLED    gate baseline read before the flag write
+        fails: VsCapitalDragStateTest.the gate is counted from after the switches are thrown, not from a reading taken before them
+M30   SURVIVED  (unit tests; killed live, below) adapter never counts a physics firing
+M31   SURVIVED  (unit tests; killed live, below) reconcileLifecycle never calls disableCapitalAerodynamics
+M32   KILLED    switch value not trimmed
+        fails: VsCapitalDragStateTest.the property switches the production drain off for off and false, in any case and with space
+        fails: VsCapitalDragStateTest.a value that is not on, off, true or false leaves the drain on, and is not mistaken for off
+M33   KILLED    time slice compares > instead of <
+        fails: VsDisabledDragQueueTest.a pass also stops when its time slice is spent, however many events remain, and the next resumes
+        fails: VsDisabledDragQueueTest.a pass that empties the queue inside its time slice reports itself unlimited
+        fails: VsCapitalDragStateTest.the production slice is 2 ms: at 100 us for each 256 removals a pass takes exactly 5,120
+        fails: VsCapitalDragStateTest.the production budget is 32,768 events a pass when the clock never reaches the slice
+        fails: VsCapitalDragStateTest.the production slice takes a whole soak cycle (3,456 changes) in one pass, even at the slowest cost measured
+M34   KILLED    replaced controller gate is open at once
+        fails: VsCapitalDragStateTest.a controller the engine replaces is switched off again, its queue taken over, and its gate shut
+M28   KILLED    typo treated as off
+        fails: VsCapitalDragStateTest.a value that is not on, off, true or false leaves the drain on, and is not mistaken for off
+
+M30 and M31 live (scripts/capital-hull-server-compare.sh, Tempest, 40 cycles, drain on, exit status 1 each):
+M30  KILLED    adapter never counts a physics firing   evidence/soak/m30: FAIL "with the drain on no sample held more
+               than one pass's budget" (45,727 events left by the build at the idle sample, 183,967 at the end)
+M31  KILLED    reconcileLifecycle never calls disableCapitalAerodynamics   evidence/soak/m31: FAIL "the adapter switched a
+               capital hull's aerodynamics off (0 time(s))" and FAIL "the adapter attached to the disabled controller's queue"

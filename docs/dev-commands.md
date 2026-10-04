@@ -1040,7 +1040,7 @@ chunks given back, a lost drone cleaned up, and a failed survey leaving nothing 
 ## Soaking a capital hull's block-change queue (`CAPITAL_SOAK_CYCLES`)
 
 Valkyrien Skies keeps a queue of block changes on every ship's drag controller and empties it only while the
-controller is enabled, which ADR-0082 turns off for a capital hull. Since [Issue #338](https://github.com/CrazyMan28/voidcraft-prime/issues/338)
+controller is enabled, which ADR-0082 turns off for a capital hull. Since [Issue #338](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/338)
 (ADR-0082 Amendment 2) the VS adapter empties it itself, up to 32,768 events or 2 ms a tick per ship, and only once
 the engine's own step has returned (the physics callback has fired four times since the disable). Nothing here is a
 `/voidcraftdev` command; it is a mode of the script that measures a capital hull on a headless dedicated server:
