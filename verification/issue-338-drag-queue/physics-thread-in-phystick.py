@@ -31,7 +31,13 @@ def seconds(text):
 
 
 def clock(value):
+    value = value % 86400
     return "%02d:%02d:%06.3f" % (value // 3600, (value % 3600) // 60, value % 60)
+
+
+def unwrap(value, reference):
+    """The same time of day, on the day that puts it nearest the reference time."""
+    return value + 86400 * round((reference - value) / 86400)
 
 
 def analyse(run):
@@ -55,7 +61,9 @@ def analyse(run):
         thread = re.search(r'sampledThread = "([^"]*)"', block)
         if when and thread and thread.group(1) == "Physics thread":
             samples.append((seconds(when.group(1)), PHYSTICK in block))
-    samples.sort()
+    # The stamps are times of day, and a run can cross midnight: put every time on the day nearest the disable.
+    idle = unwrap(idle, disabled)
+    samples = sorted((unwrap(stamp, disabled), flagged) for stamp, flagged in samples)
     window = [s for s in samples if disabled - 30 <= s[0] <= idle]
     inside = [s for s in window if s[1]]
     print(run)

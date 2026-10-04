@@ -512,6 +512,15 @@ def seconds_of(window):
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
 
 
+def in_window(seconds, window_from, window_to):
+    """Whether a time of day falls in a window, for a run that crosses midnight too (the stamps are times of day)."""
+    if window_to < window_from:
+        window_to += 86400
+    middle = (window_from + window_to) / 2
+    seconds += 86400 * round((middle - seconds) / 86400)
+    return window_from <= seconds <= window_to
+
+
 jfr = os.path.join(out, "server.jfr")
 jfr_text = None
 
@@ -534,7 +543,7 @@ def thread_cpu(window_from, window_to, title):
             when = re.search(r"startTime = (\d\d):(\d\d):(\d\d)", block)
             if thread and user and system and when:
                 seconds = int(when.group(1)) * 3600 + int(when.group(2)) * 60 + int(when.group(3))
-                if window_from <= seconds <= window_to:
+                if in_window(seconds, window_from, window_to):
                     loads.setdefault(thread.group(1), []).append(float(user.group(1)) + float(system.group(1)))
         say("")
         say(f"thread CPU in {title} (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):")
@@ -576,7 +585,7 @@ def controller_samples(window_from, window_to, title):
             if not (when and thread):
                 continue
             seconds = int(when.group(1)) * 3600 + int(when.group(2)) * 60 + int(when.group(3))
-            if not window_from <= seconds <= window_to:
+            if not in_window(seconds, window_from, window_to):
                 continue
             name = thread.group(1)
             per_thread[name] = per_thread.get(name, 0) + 1
