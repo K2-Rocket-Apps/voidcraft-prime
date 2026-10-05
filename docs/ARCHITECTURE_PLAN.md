@@ -2,6 +2,8 @@
 
 Status: planning baseline, not an implemented API. Consequential names and contracts must be validated by the Phase 0 issues before code treats them as stable.
 
+The [cluster and platform architecture proposal](architecture/VOIDCRAFT_ARCHITECTURE_PROPOSAL.md) and [filed cross-repository issue graph](architecture/ISSUE_GRAPH.md) describe a later, **Proposed** multi-backend direction. [ADR-0102](decisions/0102-cluster-topology-and-repository-authority.md) through [ADR-0105](decisions/0105-cluster-ship-identity-and-conditional-handoff.md) capture its mod-side decisions for review; they do not supersede accepted single-backend contracts or prove VS cross-process ship relocation.
+
 Issue #2 accepted [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) at revision 7, which turns the module boundaries, dependency rule, server tick phases, thread ownership, ship lifecycle, command surface, and causal journal described below into approved contracts with executable verification. Six earlier revisions were rejected across nine independent reviews; the accepted text is the one that survived them. Where this plan and ADR-0002 differ, **ADR-0002 is authoritative**; the sections here are kept as the surrounding rationale.
 
 Issue #3 then accepted [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md), which sets the numbers those contracts attach to: reference hardware and what may be asserted on it, the S/L/M/Fleet scale tiers, per-phase tick budgets, memory, queue, journal, network, save and soak budgets, the canonical benchmark fixtures, the six-class replication contract, and the profiling and regression policy. See [Performance Targets](PERFORMANCE_TARGETS.md) and the [Networking Plan](NETWORKING_PLAN.md).
