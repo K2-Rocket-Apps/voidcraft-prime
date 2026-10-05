@@ -168,9 +168,11 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
             // evenly over them. EVERY_HOSTILE's others are the hostiles this seat's sensors hold; TRACKED's are the
             // contacts the seat tracks, and a tube is offered any of those its own lock guides.
             List<WeaponBankPlanner.SpreadTarget> targets = new ArrayList<>();
+            boolean tracked = payload.aim() == AimMode.TRACKED;
             if (target.isPresent()) {
-                targets.add(new WeaponBankPlanner.SpreadTarget(target.orElseThrow().aim(), true));
-                boolean tracked = payload.aim() == AimMode.TRACKED;
+                // A TRACKED press offers a tube only a target past a torpedo's arming run: one nearer is a dud.
+                targets.add(new WeaponBankPlanner.SpreadTarget(target.orElseThrow().aim(),
+                        !tracked || pastArmingRun(target.orElseThrow(), frame)));
                 List<SeatAim.Target> others = tracked
                         ? aim.tracked(command.session(), ship, command.tick())
                         : aim.hostiles(command.session(), ship, command.tick());
@@ -180,10 +182,11 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                     }
                     targetShips.add(other.ship());
                     targets.add(new WeaponBankPlanner.SpreadTarget(other.aim(),
-                            tracked && aim.guiding(command.session(), other.ship())));
+                            tracked && aim.guiding(command.session(), other.ship()) && pastArmingRun(other, frame)));
                 }
             }
-            plan = WeaponBankPlanner.planSpread(candidates, targets, line);
+            // The press's own sequence turns the ties, so lone shots go round every target (ADR-0106).
+            plan = WeaponBankPlanner.planSpread(candidates, targets, line, sequence);
         } else {
             // ADR-0095: a mount whose shot cannot reach the target's nearest skin is refused, not fired.
             plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), payload.aim(), line);
@@ -221,6 +224,12 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                 ? Optional.empty()
                 : Optional.of(StationFault.of(StationFaultCode.COMPONENT_UNAVAILABLE,
                         command.session().ship(), command.session().station()));
+    }
+
+    /** Whether a target lies past a torpedo's arming run from this ship, by the seat's belief (ADR-0106). */
+    private static boolean pastArmingRun(SeatAim.Target target, ShipResult<ShipFrame> frame) {
+        return frame.isAvailable() && target.believedModel().minus(frame.orElseThrow().modelAnchor()).length()
+                >= dev.voidcraft.model.automation.EngagementDoctrine.torpedoMinimumMetres();
     }
 
     /** The mounts a selector names on one ship, in the order they are considered: slot order. */

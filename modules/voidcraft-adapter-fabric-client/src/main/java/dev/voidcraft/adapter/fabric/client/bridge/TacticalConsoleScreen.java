@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.model.automation.EngagementEnd;
+import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
@@ -356,6 +357,12 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** Its tooltip then. */
     static final String DISENGAGE_TOOLTIP_KEY = "voidcraft.tactical.disengage.tooltip";
     private static final String VIEW_HIDE_KEY = "voidcraft.tactical.view.hide";
+    /** The PURSUE &amp; DESTROY key's label while no pursuit runs (ADR-0106). */
+    static final String PURSUE_KEY = "voidcraft.tactical.pursue";
+    /** Its tooltip then. */
+    static final String PURSUE_TOOLTIP_KEY = "voidcraft.tactical.pursue.tooltip";
+    /** Its tooltip while a pursuit holds the console; its label is DISENGAGE. */
+    static final String PURSUE_DISENGAGE_TOOLTIP_KEY = "voidcraft.tactical.pursue.disengage.tooltip";
 
     /**
      * Shows one page over the section boxes: which buttons are live follows what is drawn under them. The
@@ -502,6 +509,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         engageButton.setMessage(Component.translatable(status.active() ? DISENGAGE_KEY : ENGAGE_KEY));
         engageButton.setTooltip(Tooltip.create(Component.translatable(
                 status.active() ? DISENGAGE_TOOLTIP_KEY : ENGAGE_TOOLTIP_KEY)));
+        banks.pursuing(status.active() && status.rules() == EngagementRules.PURSUIT);
     }
 
     /**
@@ -522,10 +530,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     Component.translatable("voidcraft.tactical.engage.starting"), ConsoleState.WARNING));
             case SEARCHING -> Optional.of(new TacticalConsolePanel.EngageLine(
                     Component.translatable("voidcraft.tactical.engage.searching", held), ConsoleState.WARNING));
-            case ENGAGING -> Optional.of(new TacticalConsolePanel.EngageLine(status.rangeMetres().isPresent()
-                    ? Component.translatable("voidcraft.tactical.engage.engaging",
-                            Integer.toString(status.rangeMetres().getAsInt()), done, held)
-                    : Component.translatable("voidcraft.tactical.engage.engaging_unknown", done, held),
+            case ENGAGING -> Optional.of(new TacticalConsolePanel.EngageLine(engagingText(status, done, held),
                     ConsoleState.CRITICAL));
             case COMPLETE -> Optional.of(new TacticalConsolePanel.EngageLine(
                     Component.translatable("voidcraft.tactical.engage.complete", done), ConsoleState.NORMAL));
@@ -538,6 +543,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      * @param end why
      * @return the key
      */
+    /** What the automation says while it is on a target: a pursuit names only the chase (ADR-0106). */
+    private static Component engagingText(EngageAllWords.Status status, String done, String held) {
+        if (status.rules() == EngagementRules.PURSUIT) {
+            return status.rangeMetres().isPresent()
+                    ? Component.translatable("voidcraft.tactical.engage.pursuing",
+                            Integer.toString(status.rangeMetres().getAsInt()))
+                    : Component.translatable("voidcraft.tactical.engage.pursuing_unknown");
+        }
+        return status.rangeMetres().isPresent()
+                ? Component.translatable("voidcraft.tactical.engage.engaging",
+                        Integer.toString(status.rangeMetres().getAsInt()), done, held)
+                : Component.translatable("voidcraft.tactical.engage.engaging_unknown", done, held);
+    }
+
     static String endKey(EngagementEnd end) {
         return keyOf("voidcraft.engage.end", end.name());
     }

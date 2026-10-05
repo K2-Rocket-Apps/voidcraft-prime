@@ -127,25 +127,31 @@ class EngageAllIntegrationTest {
         assertTrue(harness.world.placedBlocks(near).size() < nearBlocks, "its phaser array is taking the hull"
                 + " apart: " + inspect(harness, hunter));
         assertEquals(0, harness.engageAll.view(hunter).targetsEngaged());
-        assertTrue(inspect(harness, hunter).contains("and 0 torpedo salvo presses"),
+        // ADR-0106: a salvo may go at the far hostile she also tracks and locks, but never a round at the near
+        // one, inside a torpedo's arming run.
+        assertTrue(harness.projectileRegistry.ownedByShip(hunter).stream()
+                .noneMatch(round -> round.target().filter(held -> held.ship().equals(near)).isPresent()),
                 "no torpedo inside the arming run: " + inspect(harness, hunter));
 
-        // Its hull is deleted, as Valkyrien Skies deletes a wreck: her sensors lose it, and she takes the
-        // other hostile, far off, with her torpedoes, because a lock that good is worth a salvo out there.
+        // Its hull is deleted, as Valkyrien Skies deletes a wreck: her sensors lose it. The far hostile she has
+        // tracked and locked all along (ADR-0106) is past the arming run, so her torpedoes have been going at it
+        // since the lock came good; it is either destroyed already or the next target, and torpedoes reach it.
         delete(harness, near);
-        run(harness, hostiles, 1_200, () -> targets(harness, hunter, far));
-        assertTrue(targets(harness, hunter, far), "on to the next: " + inspect(harness, hunter));
-        assertEquals(1, harness.engageAll.view(hunter).targetsEngaged(), inspect(harness, hunter));
-        run(harness, hostiles, 1_200, () -> SALVOS.matcher(inspect(harness, hunter)).find());
+        run(harness, hostiles, 1_200, () -> retired.contains(far) || targets(harness, hunter, far));
+        boolean farFought = targets(harness, hunter, far);
+        assertTrue(retired.contains(far) || farFought, "on to the next: " + inspect(harness, hunter));
         assertTrue(SALVOS.matcher(inspect(harness, hunter)).find(),
                 "torpedoes past the arming run, on a good lock: " + inspect(harness, hunter));
 
         // Gone too: nothing her rules allow is left, so she holds station and says so.
-        delete(harness, far);
+        if (!retired.contains(far)) {
+            delete(harness, far);
+        }
         run(harness, hostiles, 600, () -> harness.engageAll.view(hunter).phase() == EngagementPhase.COMPLETE);
         EngageAllAutomation.View done = harness.engageAll.view(hunter);
         assertEquals(EngagementPhase.COMPLETE, done.phase(), inspect(harness, hunter));
-        assertEquals(2, done.targetsEngaged(), inspect(harness, hunter));
+        assertEquals(farFought ? 2 : 1, done.targetsEngaged(), "each one she chose, fought until her sensors"
+                + " lost it: " + inspect(harness, hunter));
         assertEquals(0, done.hostilesHeld(), "no hostile is held");
         run(harness, hostiles, 60, () -> false);
         assertEquals(AutopilotMode.HOLD, harness.helm.autopilotOf(hunter).mode(), "she holds station");
@@ -1018,6 +1024,257 @@ class EngageAllIntegrationTest {
 
     private static String inspect(ScenarioHarness harness, ShipKey ship) {
         return "\n" + String.join("\n", harness.engageAll.inspect(ship, harness.tick()));
+    }
+
+
+    // ------------------------------------------------------------------------------ ADR-0106
+
+    @Test
+    void firesAtEveryHostileInReachAtOnceNotOneAtATime() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        // Three hostiles off her bow, all inside every array's arc and reach, too big to wear away in this test.
+        ShipKey port = block(harness, new WorldPoint(-10.5, DECK + 1, 30.5), 2);
+        ShipKey ahead = block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2);
+        ShipKey starboard = block(harness, new WorldPoint(12.5, DECK + 1, 32.5), 2);
+        List<ShipKey> hostiles = List.of(port, ahead, starboard);
+        Map<ShipKey, Integer> whole = new LinkedHashMap<>();
+        for (ShipKey ship : hostiles) {
+            whole.put(ship, harness.world.placedBlocks(ship).size());
+        }
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        assertEquals(CommandStatus.ACCEPTED, engage(harness, hunter, seat, true).status());
+        run(harness, hostiles, 600, () -> harness.engageAll.view(hunter).phase() == EngagementPhase.ENGAGING);
+
+        // Every hostile is tracked and locked, not only the designation.
+        run(harness, hostiles, 400, () -> inspect(harness, hunter).contains("tracks: 3"));
+        assertTrue(inspect(harness, hunter).contains("tracks: 3"), "all three tracked: " + inspect(harness, hunter));
+        run(harness, hostiles, 200, () -> false);
+        assertTrue(harness.lockRegistry.all().stream().filter(lock -> lock.guiding()).count() >= 3,
+                "and locked: " + harness.lockRegistry.all());
+
+        // Her three arrays spread over all three, so every hull is being taken apart at once.
+        run(harness, hostiles, 1_600, () -> hostiles.stream()
+                .allMatch(ship -> harness.world.placedBlocks(ship).size() < whole.get(ship)));
+        for (ShipKey ship : hostiles) {
+            assertTrue(harness.world.placedBlocks(ship).size() < whole.get(ship),
+                    "ship#" + ship.value() + " is under fire too: " + inspect(harness, hunter));
+        }
+    }
+
+    @Test
+    void launchesTorpedoesAtMoreThanOneLockedHostile() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        // Two hostiles past a torpedo's arming run, either side of her bow, inside both tubes' bearing.
+        ShipKey left = block(harness, new WorldPoint(-12.5, DECK + 1, 42.5), 2);
+        ShipKey right = block(harness, new WorldPoint(12.5, DECK + 1, 43.5), 2);
+        List<ShipKey> hostiles = List.of(left, right);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        assertEquals(CommandStatus.ACCEPTED, engage(harness, hunter, seat, true).status());
+        java.util.Set<ShipKey> launchedAt = new java.util.HashSet<>();
+        for (int window = 0; window < 40 && launchedAt.size() < 2; window++) {
+            run(harness, hostiles, 60, () -> false);
+            harness.projectileRegistry.ownedByShip(hunter)
+                    .forEach(round -> round.target().ifPresent(target -> launchedAt.add(target.ship())));
+        }
+        assertEquals(java.util.Set.of(left, right), launchedAt,
+                "a round in flight at each locked hostile: " + inspect(harness, hunter));
+    }
+
+    @Test
+    void pursuesTheDesignatedShipFiringOnlyAtItThenHoldsWhenItIsDestroyed() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey port = block(harness, new WorldPoint(-10.5, DECK + 1, 30.5), 2);
+        ShipKey chosen = block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2);
+        ShipKey starboard = block(harness, new WorldPoint(12.5, DECK + 1, 32.5), 2);
+        List<ShipKey> hostiles = List.of(port, chosen, starboard);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+
+        // Nothing designated: PURSUE is refused, and says why.
+        assertEquals(CommandStatus.ACCEPTED, pursue(harness, hunter, seat).status());
+        run(harness, hostiles, 3, () -> false);
+        assertEquals(Optional.of(EngagementEnd.NO_TARGET), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+
+        // The player designates the middle one and presses PURSUE.
+        run(harness, hostiles, 200, () -> designatable(harness, seat, chosen));
+        long token = harness.knowledge.knowledgeOf(new dev.voidcraft.model.sensor.ObserverId(seat.session()))
+                .orElseThrow().of(chosen).orElseThrow().token().value();
+        harness.stationGateway.submit(new CommandEnvelope(seat, ++sequence, StationCommandKinds.TARGETING_SELECT,
+                harness.world.handleOf(hunter), station(harness, hunter, StationRoles.TACTICAL).id(),
+                CommandTarget.NONE, new CommandPayload.TargetSelectionPayload(token, java.util.OptionalInt.empty())),
+                harness.tick());
+        run(harness, hostiles, 3, () -> false);
+        Map<ShipKey, Integer> whole = new LinkedHashMap<>();
+        for (ShipKey ship : hostiles) {
+            whole.put(ship, harness.world.placedBlocks(ship).size());
+        }
+        assertEquals(CommandStatus.ACCEPTED, pursue(harness, hunter, seat).status());
+        run(harness, hostiles, 600, () -> targets(harness, hunter, chosen));
+        assertTrue(targets(harness, hunter, chosen), "chasing the one designated: " + inspect(harness, hunter));
+        assertEquals(EngagementRules.PURSUIT, harness.engageAll.view(hunter).rules());
+        run(harness, hostiles, 1_600, () -> harness.world.placedBlocks(chosen).size() < whole.get(chosen));
+        assertTrue(harness.world.placedBlocks(chosen).size() < whole.get(chosen), "firing on it: "
+                + inspect(harness, hunter));
+        assertEquals(whole.get(port), harness.world.placedBlocks(port).size(), "not on the others");
+        assertEquals(whole.get(starboard), harness.world.placedBlocks(starboard).size(), "not on the others");
+        assertTrue(inspect(harness, hunter).contains("tracks: 0"), "it tracks no other: " + inspect(harness, hunter));
+
+        // Its hull is gone: TARGET DESTROYED, and she holds station rather than going on to the others.
+        delete(harness, chosen);
+        run(harness, hostiles, 400, () -> !harness.engageAll.view(hunter).phase().active());
+        EngageAllAutomation.View done = harness.engageAll.view(hunter);
+        assertEquals(Optional.of(EngagementEnd.TARGET_DESTROYED), done.lastEnd(), inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("TARGET DESTROYED"), inspect(harness, hunter));
+        run(harness, hostiles, 60, () -> false);
+        assertNotEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), "no longer flying at it");
+        assertTrue(harness.stationGateway.leaseOf(seat).isEmpty() || harness.stationGateway.sessionInContext(seat),
+                "the player's seat is still open");
+    }
+
+    @Test
+    void returnsFireOnAShipThatShootsHerUntilItStopsThenStandsDown() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        ShipKey bystander = block(harness, new WorldPoint(10.5, DECK + 1, 34.5), 2);
+        int attackerWhole = harness.world.placedBlocks(attacker).size();
+        int bystanderWhole = harness.world.placedBlocks(bystander).size();
+        // Nobody aboard her, and no ENGAGE ALL. Only the attacker shoots at her.
+        List<ShipKey> shooting = List.of(attacker);
+        run(harness, shooting, 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), "she answers on her own: "
+                + harness.returnFire.describe(hunter));
+        assertFalse(harness.engageAll.view(hunter).phase().active(), "without ENGAGE ALL");
+        run(harness, shooting, 1_600, () -> harness.world.placedBlocks(attacker).size() < attackerWhole);
+        assertTrue(harness.world.placedBlocks(attacker).size() < attackerWhole, "her fire is hitting the attacker: "
+                + harness.returnFire.describe(hunter));
+        assertEquals(bystanderWhole, harness.world.placedBlocks(bystander).size(), "the ship that never fired is"
+                + " left alone");
+        assertEquals(AutopilotMode.OFF, harness.helm.autopilotOf(hunter).mode(), "and she does not fly");
+
+        // It stops shooting: once it has been quiet for CEASE_TICKS she stands down.
+        run(harness, List.of(), dev.voidcraft.application.automation.ReturnFireAutomation.CEASE_TICKS + 400,
+                () -> !harness.returnFire.answering(hunter));
+        assertFalse(harness.returnFire.answering(hunter), "stood down: " + harness.returnFire.describe(hunter));
+        assertTrue(harness.returnFire.describe(hunter).orElseThrow().contains("stopped or is destroyed")
+                || harness.returnFire.describe(hunter).orElseThrow().contains("stood down"),
+                harness.returnFire.describe(hunter).toString());
+    }
+
+    @Test
+    void aCrewMemberSittingAtTacticalTakesTheConsoleFromReturnFire() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        List<ShipKey> shooting = List.of(attacker);
+        run(harness, shooting, 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), String.valueOf(harness.returnFire.describe(hunter)));
+
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        assertTrue(harness.stationGateway.leaseOf(seat).isPresent(), "the crew member holds the console");
+        assertFalse(harness.returnFire.answering(hunter), "and return fire gave it up");
+        run(harness, shooting, 400, () -> false);
+        assertFalse(harness.returnFire.answering(hunter), "nor takes it back while they hold it");
+    }
+
+    @Test
+    void aPursuedShipThatFliesOutOfHerSensorsIsLostNotDestroyed() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2);
+        List<ShipKey> hostiles = List.of(quarry);
+        run(harness, hostiles, 200, () -> false);
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.PURSUIT, CREW,
+                harness.tick(), Optional.of(quarry)));
+        run(harness, hostiles, 600, () -> targets(harness, hunter, quarry));
+        assertTrue(targets(harness, hunter, quarry), inspect(harness, hunter));
+
+        // It runs far beyond her sensors, still whole: she gives up the chase, and does not call it a kill.
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 5_000.5), Rotation.IDENTITY);
+        run(harness, hostiles, 1_200, () -> !harness.engageAll.view(hunter).phase().active());
+        assertEquals(Optional.of(EngagementEnd.TARGET_LOST), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+
+        // Her own hull is never a pursuit's target.
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.PURSUIT, CREW,
+                harness.tick(), Optional.of(hunter)));
+        run(harness, hostiles, 3, () -> false);
+        assertEquals(Optional.of(EngagementEnd.NO_TARGET), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+    }
+
+    @Test
+    void returnFireDoesNotSitDownAgainOnceItsAttackerIsDestroyed() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        run(harness, List.of(attacker), 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), String.valueOf(harness.returnFire.describe(hunter)));
+
+        // Destroyed: its last hits are still in the attack memory, but there is nobody left to answer.
+        delete(harness, attacker);
+        int seated = 0;
+        boolean was = true;
+        for (int tick = 0; tick < dev.voidcraft.application.automation.ReturnFireAutomation.CEASE_TICKS + 100;
+                tick++) {
+            run(harness, List.of(), 1, () -> false);
+            boolean now = harness.returnFire.answering(hunter);
+            if (now && !was) {
+                seated++;
+            }
+            was = now;
+        }
+        assertFalse(harness.returnFire.answering(hunter), String.valueOf(harness.returnFire.describe(hunter)));
+        assertEquals(0, seated, "it never sat down again for hits it had already answered");
+    }
+
+    private boolean designatable(ScenarioHarness harness, SessionKey seat, ShipKey ship) {
+        return harness.knowledge.knowledgeOf(new dev.voidcraft.model.sensor.ObserverId(seat.session()))
+                .flatMap(held -> held.of(ship)).isPresent();
+    }
+
+    /** The Tactical console's PURSUE key, pressed at a seat (ADR-0106). */
+    private CommandAcknowledgement pursue(ScenarioHarness harness, ShipKey ship, SessionKey seat) {
+        return harness.stationGateway.submit(new CommandEnvelope(seat, ++sequence,
+                StationCommandKinds.WEAPON_SET_ENGAGE_ALL, harness.world.handleOf(ship),
+                station(harness, ship, StationRoles.TACTICAL).id(), new CommandTarget.OnShip(ship),
+                new CommandPayload.EngageAllPayload(true, EngagementRules.PURSUIT)), harness.tick());
+    }
+
+    /**
+     * The hunter with three phaser arrays across her bow, far enough apart to be three guns rather than one strip,
+     * a torpedo tube at either end of the row with its magazine under it, and four cores to feed them (ADR-0106).
+     */
+    private ShipKey gunship(ScenarioHarness harness, WorldPoint at) {
+        ShipKey ship = plate(harness, at);
+        BlockCell centre = centres.get(ship);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = 0; z <= 2; z++) {
+                place(harness, ship, centre, new BlockCell(x, 1, z), PowerTypes.CONDUIT_BLOCK, BlockFacing.NORTH);
+            }
+        }
+        for (int x : new int[] {-3, -1, 1, 3}) {
+            place(harness, ship, centre, new BlockCell(x, 1, -1), ScenarioHulls.CORVETTE_CORE, BlockFacing.NORTH);
+        }
+        // The bow row: tube, array, -, array, search array, array, tube.
+        for (int x : new int[] {-2, 0, 2}) {
+            place(harness, ship, centre, new BlockCell(x, 1, 3), WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
+        }
+        for (int x : new int[] {-3, 3}) {
+            place(harness, ship, centre, new BlockCell(x, 1, 3), LauncherTypes.LAUNCHER_MOUNT_BLOCK,
+                    BlockFacing.SOUTH);
+            place(harness, ship, centre, new BlockCell(x, 0, 3), LauncherTypes.MAGAZINE_BLOCK, BlockFacing.NORTH);
+        }
+        place(harness, ship, centre, new BlockCell(1, 1, 3), SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
+        place(harness, ship, centre, new BlockCell(-1, 1, -3), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.SOUTH);
+        place(harness, ship, centre, new BlockCell(1, 1, -3), ScenarioHulls.HELM_CONSOLE, BlockFacing.SOUTH);
+        return ship;
     }
 
 }

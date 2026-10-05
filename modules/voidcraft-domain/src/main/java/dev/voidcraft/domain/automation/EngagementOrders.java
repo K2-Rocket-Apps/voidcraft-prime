@@ -44,6 +44,8 @@ public final class EngagementOrders {
      *     developer order, which comes from no seat
      * @param station the station the order was given at, empty for a developer order
      * @param tick when it was applied
+     * @param pursue a pursuit's ship, named by a developer order (ADR-0106); empty for a seat's order, whose
+     *     pursuit is the seat's own designation, and for every other rule
      */
     public record EngagementOrder(
             ShipHandle ship,
@@ -52,9 +54,27 @@ public final class EngagementOrders {
             ActorKey actor,
             Optional<SessionKey> requester,
             Optional<StationId> station,
-            TickStamp tick) {
+            TickStamp tick,
+            Optional<ShipKey> pursue) {
+
+        /**
+         * An order naming no pursuit ship.
+         *
+         * @param ship the ship's incarnation the order names
+         * @param engage true to engage, false to stand down
+         * @param rules which contacts it may choose
+         * @param actor who ordered it
+         * @param requester the seat that ordered it
+         * @param station the station the order was given at
+         * @param tick when it was applied
+         */
+        public EngagementOrder(ShipHandle ship, boolean engage, EngagementRules rules, ActorKey actor,
+                Optional<SessionKey> requester, Optional<StationId> station, TickStamp tick) {
+            this(ship, engage, rules, actor, requester, station, tick, Optional.empty());
+        }
 
         public EngagementOrder {
+            Objects.requireNonNull(pursue, "pursue");
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(rules, "rules");
             Objects.requireNonNull(actor, "actor");

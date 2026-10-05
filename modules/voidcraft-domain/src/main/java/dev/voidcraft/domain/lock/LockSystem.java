@@ -187,10 +187,17 @@ public final class LockSystem {
             if (locks.of(observer, target).isPresent()) {
                 continue;
             }
-            // A tracked contact never evicts a lock to make room; the designation may, as it always could.
+            // A tracked contact evicts only a lock nothing feeds and that guides nothing (a broken one kept for a
+            // cheap reacquisition); the designation may evict any, as it always could.
             boolean isDesignation = designated.filter(target::equals).isPresent();
             if (!isDesignation && locks.allOf(observer).size() >= tuning.maxLocksPerObserver()) {
-                continue;
+                Optional<LockRecord> spent = locks.allOf(observer).stream()
+                        .filter(held -> !fed.containsKey(held.target()) && !held.guiding())
+                        .findFirst();
+                if (spent.isEmpty()) {
+                    continue;
+                }
+                release(spent.orElseThrow(), LockCause.RELEASED_BY_CREW, now);
             }
             if (open(observer, knowledge, target, each.getValue(), now)) {
                 // Opening and advancing in one tick would spend two steps on one tick of simulation,

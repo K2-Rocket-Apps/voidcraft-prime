@@ -420,6 +420,23 @@ class WeaponBankPlannerTest {
         assertEquals(2, salvo.shots().stream().filter(shot -> shot.target() == 0).count(), "two at each");
     }
 
+    @Test
+    @DisplayName("ADR-0106: one gun that bears on three targets takes each in turn over three presses, not the"
+            + " designation every time")
+    void aLoneGunTakesEachTargetInTurn() {
+        WeaponBankPlanner.Candidate gun = beamAt(0, BOW);
+        List<WeaponBankPlanner.SpreadTarget> three = List.of(
+                new WeaponBankPlanner.SpreadTarget(WeaponBankPlanner.Aim.unmeasured(targetAt(0).orElseThrow()), true),
+                new WeaponBankPlanner.SpreadTarget(WeaponBankPlanner.Aim.unmeasured(targetAt(20).orElseThrow()), false),
+                new WeaponBankPlanner.SpreadTarget(WeaponBankPlanner.Aim.unmeasured(targetAt(-20).orElseThrow()),
+                        false));
+        List<Integer> taken = new ArrayList<>();
+        for (long press = 0; press < 3; press++) {
+            taken.add(WeaponBankPlanner.planSpread(List.of(gun), three, CLEAR, press).shots().get(0).target());
+        }
+        assertEquals(List.of(0, 1, 2), taken);
+    }
+
     private WeaponBankPlanner.Candidate beamAt(int index, ModelVector facing) {
         // A wide-arc beam mount: no phaser strips, so each is one gun, and 1 km of reach.
         return new WeaponBankPlanner.Candidate(new ComponentKey(3000 + index), FireMount.WEAPON, index + 1,

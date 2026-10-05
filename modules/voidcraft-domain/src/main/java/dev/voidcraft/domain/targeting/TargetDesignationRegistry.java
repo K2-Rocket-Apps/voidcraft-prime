@@ -30,7 +30,7 @@ import java.util.Set;
 public final class TargetDesignationRegistry {
 
     /** The most contacts one seat tracks beside its designation (ADR-0106). */
-    public static final int MAX_TRACKS = 8;
+    public static final int MAX_TRACKS = dev.voidcraft.model.station.CommandPayload.TargetTracksPayload.MAX_TRACKS;
 
     private final Map<ObserverId, TargetDesignation> designations = new LinkedHashMap<>();
     private final Map<ObserverId, List<ContactToken>> tracks = new LinkedHashMap<>();

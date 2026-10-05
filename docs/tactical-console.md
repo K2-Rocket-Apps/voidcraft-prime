@@ -444,6 +444,17 @@ firing line answers that seat's presses only (ADR-0096 D3).
   watch it, with `ENGAGE ALL has the controls: press DISENGAGE, or any control, to take them back` on the action
   bar; it does not stand it down (ADR-0096 D5, ADR-0100). A seat that already held a second Tactical console when it
   was ordered keeps it, and turns it off with DISENGAGE.
+- **Fire at everything (ADR-0106).** It tracks every contact its rules allow, so each is locked, and every press is
+  spread: the guns are shared evenly over every target in reach, and each tube launches at a locked target on its
+  own side. It still designates, flies round and counts one target at a time.
+- **PURSUE (ADR-0106).** Button id `123`, left of ENGAGE ALL: designate a ship with Next target, then press PURSUE.
+  It is ENGAGE ALL under `PURSUIT` rules: it chases that one ship and fires only at it, keeps fighting when you click
+  out, and when the ship is destroyed (or gone from her sensors for 10 s) it stands down `TARGET DESTROYED, holding
+  station`. It reads `DISENGAGE` while a pursuit runs; with nothing designated it is refused (`no target designated
+  to pursue`). Pressed while ENGAGE ALL fights everything, it takes the console back and orders the pursuit instead.
+- **Return fire (ADR-0106).** A ship nobody is fighting from, shot at by another, answers it on her own from her
+  first Tactical console until it has stopped shooting for 10 s or is gone. Sitting down here, or ordering ENGAGE
+  ALL, takes the console from it.
 - **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
   `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 target(s) held`, `ENGAGE ALL: engaging at 62 m, 1
   done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the

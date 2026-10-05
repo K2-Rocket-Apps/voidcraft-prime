@@ -43,13 +43,18 @@ class LockSystemTest {
 
         final SweepFixtures.World fixture = new SweepFixtures.World();
         final TargetDesignationRegistry designations = new TargetDesignationRegistry();
-        final LockRegistry locks = new LockRegistry(LockTuning.DEFAULT);
+        final LockRegistry locks;
         final List<LockChangeEvent> events = new ArrayList<>();
         final ObserverContext observer;
         final LockSystem system;
         long tick = SWEEP_START + SWEEP_TICKS;
 
         Scene() {
+            this(LockTuning.DEFAULT);
+        }
+
+        Scene(LockTuning tuning) {
+            locks = new LockRegistry(tuning);
             SweepFixtures.surveyArray(
                     fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
             SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
@@ -68,7 +73,7 @@ class LockSystemTest {
                     new TargetSolutionService(
                             fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT),
                     locks,
-                    LockTuning.DEFAULT);
+                    tuning);
             system.useEventHook(new LockEventHook() {
 
                 @Override
@@ -205,6 +210,21 @@ class LockSystemTest {
             Scene scene = new Scene().designate().track().advance(LockTuning.DEFAULT.acquireTicks() + 2);
             assertEquals(LockState.LOCKED, scene.state());
             assertEquals(1, scene.locks.size());
+        }
+
+        @Test
+        @DisplayName("a full seat gives up a lock nothing feeds and that guides nothing to lock a tracked contact")
+        void aTrackedContactTakesASpentSlot() {
+            LockTuning one = new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 1);
+            Scene scene = new Scene(one);
+            // The seat's one slot holds an acquisition on a ship it no longer feeds.
+            ShipKey gone = new ShipKey(999L);
+            scene.locks.put(new LockRecord(scene.observer.id(), gone, new ContactToken(999L),
+                    dev.voidcraft.model.lock.LockProgression.begin(one).cycle(), 0, 0, Optional.empty(),
+                    LockCause.DESIGNATED, new TickStamp(scene.tick), new TickStamp(scene.tick), 0L));
+            scene.track().advance(one.acquireTicks() + 2);
+            assertEquals(LockState.LOCKED, scene.state(), "the tracked contact is locked");
+            assertTrue(scene.locks.of(scene.observer.id(), gone).isEmpty(), "in the spent lock's slot");
         }
 
         @Test

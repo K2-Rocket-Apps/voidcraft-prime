@@ -90,6 +90,9 @@ public final class WeaponBankPlanner {
      */
     public static final double LAUNCH_LINE_METRES = 96.0;
 
+    /** How many targets a spread press tries one gun at before refusing it (ADR-0106). */
+    static final int MAX_TRIES_PER_GUN = 2;
+
     private WeaponBankPlanner() {
     }
 
@@ -470,6 +473,24 @@ public final class WeaponBankPlanner {
      * @return the plan
      */
     public static Plan planSpread(List<Candidate> candidates, List<SpreadTarget> targets, LineOfFire line) {
+        return planSpread(candidates, targets, line, 0);
+    }
+
+    /**
+     * {@link #planSpread} with its ties turned (ADR-0106): of the targets fewest guns are on, a gun takes the first at
+     * or after {@code rotation}, counting round the list. A press finds only the guns that have cycled since the
+     * last one, often a single gun; were ties always to go to the designation, a hull whose guns cycle out of step
+     * would put almost every shot on it. Turning the ties with each press shares those lone shots round every
+     * target in reach.
+     *
+     * @param candidates the mounts a selector named, in slot order
+     * @param targets the designation first, then the others
+     * @param line the own-hull trace
+     * @param rotation which target ties go to first; any value, taken modulo the number of targets
+     * @return the plan
+     */
+    public static Plan planSpread(List<Candidate> candidates, List<SpreadTarget> targets, LineOfFire line,
+            long rotation) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(targets, "targets");
         Objects.requireNonNull(line, "line");
@@ -525,11 +546,18 @@ public final class WeaponBankPlanner {
             List<Candidate> members = guns.get(gun);
             int[] on = members.get(0).guided() ? tubesOn : energyOn;
             List<Integer> ranked = new ArrayList<>(choices.get(gun));
+            int first = (int) Math.floorMod(rotation, (long) targets.size());
             ranked.sort(java.util.Comparator.comparingInt((Integer target) -> on[target])
-                    .thenComparingInt(target -> target));
+                    .thenComparingInt(target -> Math.floorMod(target - first, targets.size())));
             FireRefusal why = null;
             boolean fired = false;
+            int tries = 0;
             for (int target : ranked) {
+                // A gun whose own hull is in the way tries one other target, not every one: the fan-out is shared
+                // by every gun of the press, and a strip traces each of its segments per target.
+                if (tries++ >= MAX_TRIES_PER_GUN) {
+                    break;
+                }
                 if (traces >= MAXIMUM_FAN_OUT) {
                     why = FireRefusal.FAN_OUT_LIMIT;
                     break;
@@ -553,6 +581,16 @@ public final class WeaponBankPlanner {
             }
             if (!fired) {
                 refusals.add(new Refusal(members.get(0), why == null ? FireRefusal.FAN_OUT_LIMIT : why));
+            }
+        }
+        if (!targets.get(0).tubes()) {
+            // A tube the designation is not offered to (a TRACKED press's designation inside the arming run) and
+            // that bears on nothing else is refused as not bearing, as a tube with no lock on a target is.
+            for (Candidate candidate : List.copyOf(unchosen)) {
+                if (candidate.guided() && candidate.blocked().isEmpty()) {
+                    unchosen.remove(candidate);
+                    refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
+                }
             }
         }
         if (!unchosen.isEmpty()) {
