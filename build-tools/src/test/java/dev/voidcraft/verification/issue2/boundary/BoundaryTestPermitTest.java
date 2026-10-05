@@ -41,4 +41,41 @@ final class BoundaryTestPermitTest {
                 .filter(violation -> violation.relativePath().endsWith("ControllerTest.java"))
                 .toList());
     }
+
+    @Test
+    void controllerExceptionRejectsUnusedImportInNestedProductionTestPath(@TempDir Path work)
+            throws IOException {
+        ModuleRules rules = ModuleRules.parse(Path.of(System.getProperty("voidcraft.moduleRules")));
+        Path root = work.resolve("modules");
+        Path production = root.resolve(
+                "voidcraft-adapter-vs/src/main/java/src/test/ProductionPeek.java");
+        Files.createDirectories(production.getParent());
+        Files.writeString(production, "package dev.voidcraft.adapter.vs;\n"
+                + "import org.valkyrienskies.core.impl.shadow.Eh;\n"
+                + "final class ProductionPeek {}\n", StandardCharsets.UTF_8);
+
+        List<BoundaryRuleCheck.Violation> violations = BoundaryRuleCheck.analyse(rules,
+                BoundaryRuleCheck.collectSources(root, rules.referenceRoots()));
+
+        assertEquals(List.of("VS_IMPLEMENTATION_PACKAGE"),
+                violations.stream().map(BoundaryRuleCheck.Violation::code).toList());
+    }
+
+    @Test
+    void controllerExceptionRejectsNestedProductionResourcePath(@TempDir Path work)
+            throws IOException {
+        ModuleRules rules = ModuleRules.parse(Path.of(System.getProperty("voidcraft.moduleRules")));
+        Path root = work.resolve("modules");
+        Path production = root.resolve(
+                "voidcraft-adapter-vs/src/main/resources/src/test/drag-controller.json");
+        Files.createDirectories(production.getParent());
+        Files.writeString(production, "{\"controller\":\"org.valkyrienskies.core.impl.shadow.Eh\"}\n",
+                StandardCharsets.UTF_8);
+
+        List<BoundaryRuleCheck.Violation> violations = BoundaryRuleCheck.analyseResources(rules, root,
+                BoundaryRuleCheck.collectResources(root));
+
+        assertEquals(List.of("VS_IMPLEMENTATION_PACKAGE"),
+                violations.stream().map(BoundaryRuleCheck.Violation::code).toList());
+    }
 }
