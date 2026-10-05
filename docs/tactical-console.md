@@ -447,11 +447,12 @@ firing line answers that seat's presses only (ADR-0096 D3).
 - **Fire at everything (ADR-0106).** It tracks every contact its rules allow, so each is locked, and every press is
   spread: the guns are shared evenly over every target in reach, and each tube launches at a locked target on its
   own side. It still designates, flies round and counts one target at a time.
-- **PURSUE (ADR-0106).** Button id `123`, left of ENGAGE ALL: designate a ship with Next target, then press PURSUE.
+- **PURSUE & DESTROY (ADR-0106).** Button id `39`, on the weapon-banks page under the target header: designate a
+  ship with Next target, then open the banks page and press PURSUE & DESTROY.
   It is ENGAGE ALL under `PURSUIT` rules: it chases that one ship and fires only at it, keeps fighting when you click
-  out, and when the ship is destroyed (or gone from her sensors for 10 s) it stands down `TARGET DESTROYED, holding
-  station`. It reads `DISENGAGE` while a pursuit runs; with nothing designated it is refused (`no target designated
-  to pursue`). Pressed while ENGAGE ALL fights everything, it takes the console back and orders the pursuit instead.
+  out. When the ship is destroyed it stands down `TARGET DESTROYED, holding station`; when it is only gone from her
+  sensors for 10 s, `target lost from her sensors`. It reads `DISENGAGE` while a pursuit runs. With nothing
+  designated it submits nothing and says `Nothing to pursue: designate a target with Next target first`. Pressed while ENGAGE ALL fights everything, it takes the console back and orders the pursuit instead.
 - **Return fire (ADR-0106).** A ship nobody is fighting from, shot at by another, answers it on her own from her
   first Tactical console until it has stopped shooting for 10 s or is gone. Sitting down here, or ordering ENGAGE
   ALL, takes the console from it.
