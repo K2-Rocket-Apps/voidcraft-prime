@@ -24,20 +24,19 @@ import java.util.function.Function;
  * scenario stops asking the contact solver to hold a hull it holds badly: it does not let her go.
  *
  * <p><b>What it does.</b> {@link #engage} keeps the hold her streamed build gave her ({@link ScenarioStage#holdStill}),
- * so she stays where she was assembled: level, on her pylons, with the pose the briefing names. {@link #observe},
- * which the run calls every tick as a monitor, lets her go on the first actuator frame Voidcraft publishes for her
- * that carries a force or a torque. That frame is what every push on a ship goes through (the Helm, an autopilot,
- * a course the keeper flies on, ENGAGE ALL, a tractor's pull: each reaches the engine as one wrench per ship per
- * tick, and a held body discards it), so "commanded" has no second definition that could drift from the first, and a
- * pilot's first key is at most a tick from freeing her. Nothing else lets her go until the run is stopped, when its
+ * so she stays where she was assembled: level, on her pylons, with the pose the briefing names.
+ * {@link #beforeActuatorFrame} lets her go before the first P10 frame for her that carries a force or torque reaches
+ * the physics bridge; {@link #observe} is a later backstop. Helm, autopilot, ENGAGE ALL and tractor pulls publish such
+ * frames. Direct collisions and weapon damage do not pass through this observer. An ended run still observes P10
+ * frames while its battlefield stands; without an actuator push, the hold lasts until the run is stopped and its
  * resources release every hold.
  *
  * <p><b>What it is not.</b> It is not applied to the Cosco, whose pylons hold her level without it (her rest pose is
  * pinned and unchanged). It changes no flight, hover or Helm behaviour: once she is let go she is the free body she
  * always was. It does not claim the contact solver was fixed: with {@code -Dvoidcraft.scenario.drydockClamp=off} the
  * Tempest is let go and left to rest as she was before, which is how the free rest is measured
- * ({@code scripts/capital-rest-pose.sh}). It does not cover a run that failed and was left standing for inspection (no
- * monitor ticks then), which keeps the hold her build gave her until {@code scenario stop}, as it always did.
+ * ({@code scripts/capital-rest-pose.sh}). A failed run left standing for inspection has no monitor ticks, but its
+ * P10 observer still frees her on an actuator push.
  */
 final class DrydockClamp {
 

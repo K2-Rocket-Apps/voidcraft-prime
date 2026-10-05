@@ -163,11 +163,12 @@ real dedicated server (packed-ice pylons, the wide base, the rest watch; `-Xmx4G
 
 **Decision.** A hull whose profile says so (`HullProfile.clampedOnDrydock()`, the Tempest) is not let go after her build.
 `DrydockClamp` keeps the hold her streamed build gave her (`ScenarioStage.holdStill`, Valkyrien Skies' public
-`ServerShip.setStatic`), so she stays level where she was assembled, and a per-tick monitor lets her go on the first
-actuator frame Voidcraft publishes for her with a force of 1 N or a torque of 1 N·m. That frame is what every push on a ship
-goes through, so "commanded" has one definition. The Cosco is unchanged (her profile does not ask; her rest and her
-generator output are pinned by the tests below). `-Dvoidcraft.scenario.drydockClamp=off` restores the free release, which is how
-the free rest is measured and how the claim can be shown wrong again.
+`ServerShip.setStatic`), so she stays level where she was assembled. A P10 observer lets her go before the first
+actuator frame Voidcraft publishes for her with a force of 1 N or a torque of 1 N·m reaches the physics bridge. Helm,
+autopilot, ENGAGE ALL and tractor pulls publish such frames. Direct collisions and weapon damage do not pass through
+this observer. The Cosco is unchanged (her profile does not ask; her rest and her generator output are pinned by the
+tests below). `-Dvoidcraft.scenario.drydockClamp=off` restores the free release, which is how the free rest is measured
+and how the claim can be shown wrong again.
 
 **The pylons stop short of her.** A level Tempest resting on pylons that touch her plating does not respond to the Helm
 on a dedicated server: the engine was given a force of 1.8 times her weight, reported her neither static nor asleep, and she
@@ -210,16 +211,17 @@ after she has rested (release, wait, hold again) was the first design and was dr
 pose to hold is itself tilted. Waiting longer, or a tighter rest watch, only moves the call: she is still while the watch
 says so and slides afterwards. A pad shaped to her keel was not tried.
 
-**Consequences.** While she is held she is immovable: another ship that collides with her bounces off, and Voidcraft
-applies no actuator frame for a weapon hit, so no impulse a hit gives is lost. The rest wait, `RestWatch` and its 60 s bound
-are kept for the Cosco and for a clamp-off Tempest. The client tour no longer carries its briefed positions with a creeping
-hull (`rebase` is gone): it measures drift, and fails if she moved.
+**Consequences.** While she is held she is immovable: another ship that collides with her bounces off. Weapon damage
+currently applies no physical impulse, so a hit can damage her without releasing the clamp. The rest wait, `RestWatch`
+and its 60 s bound are kept for the Cosco and for a clamp-off Tempest. The client tour no longer carries its briefed
+positions with a creeping hull (`rebase` is gone): it measures drift, and fails if she moved.
 
 **What the amendment does not do.** It does not make a *free* Tempest rest still, and does not claim the contact solver was
-fixed. It does not explain why contact pins a level Tempest against thrust and does not pin the Cosco. It does not cover a
-run that failed and was left standing for inspection (no monitor ticks then): that hull keeps the hold her build gave her
-until `scenario stop`, as it always did. A hull handed to a pilot is level only as far as her build left her: the
-clamp holds whatever pose her assembly produced, and says so in a beat if that is over the tolerance.
+fixed. It does not explain why contact pins a level Tempest against thrust and does not pin the Cosco. An ended run left
+standing for inspection has no monitor ticks, but its P10 observer still releases her on the first actuator push.
+Without one, she keeps the hold her build gave her until `scenario stop`. A hull handed to a pilot is level only as far
+as her build left her: the clamp holds whatever pose her assembly produced, and says so in a beat if that is over the
+tolerance.
 
 ## Consequences
 
