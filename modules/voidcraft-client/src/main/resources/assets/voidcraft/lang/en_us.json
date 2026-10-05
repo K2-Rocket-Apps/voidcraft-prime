@@ -1141,6 +1141,7 @@
   "voidcraft.systems.type.viewscreen.hull_camera": "Hull camera",
   "voidcraft.systems.type.weapon.beam_mount": "Beam mount",
   "voidcraft.systems.type.weapon.spinal_mount": "Spinal mount",
+  "voidcraft.systems.type.weapon.phaser_array": "Phaser array",
   "voidcraft.systems.type.tractor.emitter": "Tractor emitter",
   "voidcraft.systems.shed.none": "fed",
   "voidcraft.systems.shed.priority": "shed for priority",
