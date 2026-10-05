@@ -452,6 +452,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
+    private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
@@ -513,6 +515,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (gravityHook != null) {
                 gravityHook.disconnect(handler.getPlayer());
             }
+            dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+            if (spaceRuntime != null) {
+                spaceRuntime.disconnect(handler.getPlayer());
+            }
             dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
             if (doorHook != null) {
                 doorHook.disconnect(handler.getPlayer());
@@ -552,6 +558,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
+                            () -> space == null ? List.of() : space.stats(),
+                            () -> space == null ? List.of() : space.resetStats()));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
                     + "players other than developers can reach.", DEV_COMMANDS_PROPERTY);
@@ -1272,6 +1282,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
+        space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server);
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
@@ -1828,6 +1839,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (gravityHook != null) {
             gravityHook.tick(server);
         }
+        // Issue #37, ADR-0025 D6: every player in voidcraft:space is sent the sky they are owed,
+        // from the positions the server holds. Every server tick, like crew gravity: a sky
+        // follows the player, not the slow-motion gate.
+        dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+        if (spaceRuntime != null) {
+            spaceRuntime.tick(active.ships().directory(), active.ships().state());
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -1995,6 +2013,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
+            dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
+            space = null;
+            if (stoppingSpace != null) {
+                stoppingSpace.saveIfChanged();
+            }
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             return;
@@ -2092,6 +2115,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
+            dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
+            space = null;
+            if (stoppingSpace != null) {
+                stoppingSpace.saveIfChanged();
+            }
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             simulationClock = null;
