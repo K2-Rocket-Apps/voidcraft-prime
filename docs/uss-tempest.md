@@ -226,10 +226,10 @@ the call and not of what followed it, and not of a server that fell behind.
 **`DrydockClamp`** (`CoscoSandbox.letGo`). A hull whose profile asks for it (`HullProfile.clampedOnDrydock()`, the
 Tempest) is not released after her build. The hold her streamed build gave her (`ScenarioStage.holdStill`, Valkyrien
 Skies' public `ServerShip.setStatic`) is kept, so she stays at the pose she was assembled in: level, above her pylons, with
-the places the briefing names exactly where it says. The P10 frame observer lets her go before the first actuator frame Voidcraft publishes
-for her that carries a force or a torque (at least 1 N or 1 N·m; she weighs 2.5 × 10⁹ N). That frame is what every push
-on a ship goes through, the Helm, an autopilot, a course the keeper flies on, ENGAGE ALL and a tractor's pull alike, so
-"commanded" has no second definition that could drift from the first. Nothing else lets her go until `scenario stop`.
+the places the briefing names exactly where it says. The P10 frame observer lets her go before the first actuator frame
+Voidcraft publishes for her that carries a force or a torque (at least 1 N or 1 N·m; she weighs 2.5 × 10⁹ N). Helm,
+autopilot, ENGAGE ALL and tractor pulls use that frame. Weapon damage does not apply a physical impulse, so a fleet shot
+can damage her while the clamp still holds her. Nothing else lets her go until `scenario stop`.
 
 **Her pylons stop short of her.** Holding her level was not enough. A level Tempest resting on pylons that touch her
 plating does not answer the Helm on a dedicated server: the engine is given a force of 1.8 times her weight, reports her

@@ -188,7 +188,7 @@ public final class ScenarioRun {
 
     /** Gives the active scenario its frame before the physics bridge receives it. */
     void observeActuatorFrame(ActuatorFrame frame) {
-        if (lifecycle.advancing()) {
+        if (lifecycle.advancing() || lifecycle.ended()) {
             for (var observer : List.copyOf(actuatorObservers)) {
                 observer.accept(frame);
             }

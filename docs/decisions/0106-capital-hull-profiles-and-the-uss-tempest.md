@@ -191,7 +191,7 @@ free Tempest failed outright in one run of eight, so six runs of a defect that f
 bound no failure rate; what makes the held pose trustworthy is that it is a rigid body's static flag, held by
 `DrydockClampTest` and the capital integration tests, and the runs show the flag working on a real engine.
 
-**Results on the final code.** The held Tempest, fourteen dedicated-server runs (two batches of six and two under four
+**Results on Issue #340's code.** The held Tempest, fourteen dedicated-server runs (two batches of six and two under four
 busy processes): pitch and roll 0.00° in every sample of every run, static in every sample, speed and spin 0, the same
 final pose to the centimetre in all fourteen, setup 42 to 70 s, no rest time because she is not released, `up` raising
 her 223 to 228 m. Ten runs are inside every limit on the strict reading. Four are **inconclusive**: runs in which
@@ -200,8 +200,8 @@ up (the script as first run read them as drifts of 0.11, 0.11, 28.66 and 9.51 m 
 original output are kept). I changed the script to mark them inconclusive (exit 3) after seeing them, for that reason; a
 held body that moved would still show a speed, a spin or a cleared static flag in some sample, and fails. The Cosco, six
 runs: called at rest after 16.6 to 19.3 s, pitch −0.05° to +0.01°, 3 to 4 cm of slide, `up` 223 to 228 m: unchanged. The
-free Tempest on the final code, three runs, control: called at rest after 28.5, 4.8 and 5.1 s, then the same 0.69 m
-slide, and `up` raised her 0.2 m. Real client, on the final code: the tour 57 of 57 checks, the fleet 22 of 22, with no
+free Tempest on that code, three runs, control: called at rest after 28.5, 4.8 and 5.1 s, then the same 0.69 m
+slide, and `up` raised her 0.2 m. Real client, on that code: the tour 57 of 57 checks, the fleet 22 of 22, with no
 drift workaround and no rest wait. Tables: `docs/uss-tempest.md` ("Her rest pose").
 
 **Alternatives.** More support geometry: D9 already did that and the evidence is that nothing tried holds a free Tempest

@@ -234,6 +234,22 @@ class DrydockClampTest {
     }
 
     @Test
+    void firstPushStillReleasesAfterTheScenarioEndsButLeavesItsBattlefield() {
+        ScenarioRun run = run(HullProfile.TEMPEST, true, Rotation.IDENTITY);
+        untilSetupIsOver(run);
+        run.cancel("the battlefield is standing for inspection");
+        assertTrue(stage.heldStill().contains(ship));
+        ShipHandle handle = harness.world.directory().activeShips().stream()
+                .filter(active -> active.ship().equals(ship)).findFirst().orElseThrow();
+        ActuatorFrame frame = new ActuatorFrame(handle, 1L, run.context().now(), ActuatorGeneration.INITIAL,
+                new Wrench(new ModelVector(0, 2.5e9, 0), ModelVector.ZERO));
+
+        manager.beforeActuatorFrame(frame);
+
+        assertFalse(stage.heldStill().contains(ship), "an ended run keeps its hull and it must still answer a push");
+    }
+
+    @Test
     void theCoscoIsLetGoAndLeftAloneHoweverLevelSheRests() {
         ScenarioRun run = run(HullProfile.COSCO, false, Rotation.IDENTITY);
         untilSetupIsOver(run);
