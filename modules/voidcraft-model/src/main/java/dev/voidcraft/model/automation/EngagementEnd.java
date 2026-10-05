@@ -46,7 +46,19 @@ public enum EngagementEnd {
     NO_WEAPONS,
 
     /** It could not start: the station protocol refused one of its seats. */
-    SEAT_REFUSED;
+    SEAT_REFUSED,
+
+    /** A pursuit's one target was destroyed, or left her sensors for good (ADR-0106): it holds station. */
+    TARGET_DESTROYED,
+
+    /** It could not start: a pursuit was ordered with no target designated, or a friendly one (ADR-0106). */
+    NO_TARGET,
+
+    /**
+     * A pursuit's one target left her sensors, and stayed out of them, while it still exists, or came to read
+     * friendly (ADR-0106): it holds station. Never reported as destroyed.
+     */
+    TARGET_LOST;
 
     /**
      * The end an autopilot release means, when the automation had engaged that autopilot itself.
@@ -69,9 +81,10 @@ public enum EngagementEnd {
     /**
      * Whether the automation never started, rather than started and stood down.
      *
-     * @return true for the four refusals
+     * @return true for the five refusals
      */
     public boolean refusedStart() {
-        return this == NO_STATIONS || this == STATION_CREWED || this == NO_WEAPONS || this == SEAT_REFUSED;
+        return this == NO_STATIONS || this == STATION_CREWED || this == NO_WEAPONS || this == SEAT_REFUSED
+                || this == NO_TARGET;
     }
 }

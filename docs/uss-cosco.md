@@ -280,7 +280,7 @@ blocks):
 
 | Test | What it holds her to |
 |---|---|
-| `CoscoHullDimensionsTest` | 900k–1.2M blocks, her extents, deck count, palette, skin and liner layers |
+| `CoscoHullDimensionsTest` | 900k–1.2M blocks, her extents, deck count, palette, and her shell: skin over capital armour everywhere, with a liner inside a belt |
 | `CoscoSilhouetteTest` | her silhouette: saucer, neck, secondary hull, nacelles, pylons |
 | `CoscoLetteringTest` | her name and registry on the hull |
 | `CoscoZonesTest` | every pressure zone has life support standing in its air |

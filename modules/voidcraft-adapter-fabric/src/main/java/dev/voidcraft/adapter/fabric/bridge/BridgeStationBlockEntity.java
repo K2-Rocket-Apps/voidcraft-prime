@@ -369,6 +369,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_ENGAGE_ALL = 108;
 
+    /**
+     * Tactical: PURSUE &amp; DESTROY, or DISENGAGE while a pursuit runs, button id 39 (ADR-0106), beside the
+     * designate (37) and release (38) keys whose target it chases. The same order as
+     * ENGAGE ALL under {@code PURSUIT} rules: the automation chases the ship this seat has designated and fires only
+     * at it until it is destroyed, then holds station. Like ENGAGE ALL it keeps fighting when the crew member
+     * closes the console.
+     */
+    public static final int BUTTON_TACTICAL_PURSUE = 39;
+
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
     /** {@code voidcraft:sensor.set_mode} ACTIVE on the ship's primary array. */
@@ -696,6 +705,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return true;
     }
 
+    /** Whether this seat has designated a ship it can still see: what PURSUE &amp; DESTROY chases (ADR-0106). */
+    private boolean designatesSomething(SessionKey session, ShipHandle ship) {
+        return BridgeStationBridge.statusSource()
+                .flatMap(source -> source.designatedTarget(session, ship.ship(), StationRoles.TACTICAL))
+                .isPresent();
+    }
+
+    /** The rules this ship's ENGAGE ALL runs, or last ran, under, as this console's status source says. */
+    private Optional<dev.voidcraft.model.automation.EngagementRules> engageRules() {
+        return host.ship()
+                .flatMap(ship -> BridgeStationBridge.statusSource().map(source -> source.engageStatus(ship).rules()));
+    }
+
     /** Whether this ship's ENGAGE ALL holds its Helm and Tactical, as this console's status source says. */
     private boolean engageActive() {
         return host.ship()
@@ -786,9 +808,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
         // Helm or Tactical role, not only the two the automation sits at.
         boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        boolean pursueKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
-        if (viewerRequest.isEmpty() && !engageKey) {
+        // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
+        // everything, it takes the console back and orders the pursuit instead.
+        boolean pursuitRunning = pursueKey && engageActive() && engageRules()
+                .filter(rules -> rules == dev.voidcraft.model.automation.EngagementRules.PURSUIT).isPresent();
+        if (viewerRequest.isEmpty() && !engageKey && !pursueKey) {
             host.takeControls(gateway, session.get(), false, now);
         }
         if (viewerRequest.isPresent()) {
@@ -809,6 +836,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (role.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+        } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
+            // Nothing to pursue: say so, and take nothing from ENGAGE ALL by pressing it.
+            player.displayClientMessage(Component.translatable("message.voidcraft.console.pursue_no_target"), true);
+            acknowledgement = Optional.empty();
+        } else if (pursueKey) {
+            // The seat's own designation is the ship pursued; the automation reads it when the order drains.
+            acknowledgement = Optional.of(host.pressEngageAll(gateway, session.get(), handle.get(), pursuitRunning,
+                    dev.voidcraft.model.automation.EngagementRules.PURSUIT, NEXT_SEQUENCE.incrementAndGet(), now));
         } else if (engageKey) {
             // ENGAGE ALL while it is off; Disengage while it runs, which takes the console first and stands it
             // down, and whose off order is still sent so the seat's intent is on the record either way. The

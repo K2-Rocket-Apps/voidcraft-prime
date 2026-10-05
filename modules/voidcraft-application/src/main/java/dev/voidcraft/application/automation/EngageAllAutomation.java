@@ -170,6 +170,12 @@ public final class EngageAllAutomation implements LeaseYield {
      * process, about seven), and calling ENGAGEMENT COMPLETE before they have is a false report.
      */
     public static final int FIRST_LOOK_TICKS = 200;
+    /**
+     * How long a pursuit's one target may be gone from her sensors before it is counted destroyed (ADR-0106): long
+     * enough that a flicker at the edge of her sensors' reach is not a kill, short enough that a hull blown apart
+     * ends the chase.
+     */
+    public static final int PURSUIT_LOST_TICKS = 200;
 
     /**
      * Where the automation's session ids start: below the scripted scenario crews' band
@@ -294,8 +300,25 @@ public final class EngageAllAutomation implements LeaseYield {
      * @return true when it was recorded
      */
     public boolean order(ShipHandle ship, boolean engage, EngagementRules rules, ActorKey actor, TickStamp tick) {
+        return order(ship, engage, rules, actor, tick, Optional.empty());
+    }
+
+    /**
+     * A developer's order that may name a pursuit's ship (ADR-0106): {@code /voidcraftdev engage <ship> on
+     * pursue-<id>}.
+     *
+     * @param ship the ship
+     * @param engage true to engage
+     * @param rules which contacts it may choose
+     * @param actor whose name its seats act in
+     * @param tick the ordering tick
+     * @param pursue the one ship a {@link EngagementRules#PURSUIT} order chases
+     * @return true when it was recorded
+     */
+    public boolean order(ShipHandle ship, boolean engage, EngagementRules rules, ActorKey actor, TickStamp tick,
+            Optional<ShipKey> pursue) {
         return ports.orders().submit(new EngagementOrders.EngagementOrder(
-                ship, engage, rules, actor, Optional.empty(), Optional.empty(), tick));
+                ship, engage, rules, actor, Optional.empty(), Optional.empty(), tick, pursue));
     }
 
     // -----------------------------------------------------------------
@@ -471,6 +494,14 @@ public final class EngageAllAutomation implements LeaseYield {
                 running.helmStation, running.helm.session(),
                 ports.gateway().leaseOf(running.helm).isPresent() ? "held" : "NOT HELD"));
         lines.add("  doctrine: " + (running.doctrine == null ? "not yet read" : running.doctrine.describe()));
+        if (running.pursued != null) {
+            lines.add("  PURSUE & DESTROY: ship#" + running.pursued.value() + ", last held by her sensors at tick "
+                    + running.pursuedSeenAt);
+        }
+        List<ContactToken> tracks = ports.designations().tracks(observerOf(running.tactical));
+        lines.add(String.format(Locale.ROOT, "  tracks: %d (%s); locks %d", tracks.size(),
+                tracks.stream().map(token -> "#" + token.value()).collect(java.util.stream.Collectors.joining(" ")),
+                ports.locks().allOf(observerOf(running.tactical)).size()));
         if (running.target != null) {
             Target target = running.target;
             Optional<ContactRecord> record = tacticalKnowledge(running).flatMap(held -> held.of(target.ship));
@@ -520,9 +551,29 @@ public final class EngageAllAutomation implements LeaseYield {
     private void start(EngagementOrders.EngagementOrder order, TickStamp now) {
         ShipKey ship = order.ship().ship();
         Engagement running = engagements.get(ship);
+        // ADR-0106: a pursuit's one ship, the developer's or the ordering seat's own designation.
+        Optional<ShipKey> pursued = order.rules() == EngagementRules.PURSUIT
+                ? order.pursue().or(() -> designatedShip(order.requester())).filter(target -> !target.equals(ship))
+                : Optional.empty();
+        if (order.rules() == EngagementRules.PURSUIT && pursued.isEmpty()) {
+            if (running != null) {
+                running.decide(now, "PURSUE & DESTROY refused: nothing designated; still under " + running.rules
+                        + " rules");
+                return;
+            }
+            refuse(ship, order, EngagementEnd.NO_TARGET, now, "nothing designated to pursue: select a target first");
+            return;
+        }
         if (running != null) {
             running.rules = order.rules();
-            running.decide(now, "ordered again: " + order.rules() + " rules");
+            running.pursued = pursued.orElse(null);
+            running.pursuedSeenAt = now.tick();
+            if (running.target != null && running.pursued != null && !running.target.ship.equals(running.pursued)) {
+                dropTarget(running, now);
+            }
+            running.lastEvaluated = Long.MIN_VALUE / 2;
+            running.decide(now, "ordered again: " + order.rules() + " rules"
+                    + pursued.map(target -> ", pursuing ship#" + target.value()).orElse(""));
             return;
         }
         List<String> why = new ArrayList<>();
@@ -555,6 +606,8 @@ public final class EngageAllAutomation implements LeaseYield {
         SessionKey helm = new SessionKey(SESSION_BASE + 2L * slot + 1L, incarnation);
         Engagement engagement = new Engagement(order.ship(), order.rules(), order.actor(), tactical, helm,
                 tacticalStation.orElseThrow().id(), helmStation.orElseThrow().id(), now);
+        engagement.pursued = pursued.orElse(null);
+        engagement.pursuedSeenAt = now.tick();
         StationResult<StationSession> openedTactical = ports.gateway().openSession(
                 tactical, order.actor(), order.ship(), engagement.tacticalStation, StationAccessMode.SERVER, now);
         StationResult<StationSession> openedHelm = openedTactical.isAvailable()
@@ -609,8 +662,23 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         ended.remove(ship);
-        engagement.decide(now, "ENGAGE ALL under " + order.rules() + " rules"
+        engagement.decide(now, (pursued.isPresent()
+                ? "PURSUE & DESTROY ship#" + pursued.orElseThrow().value()
+                : "ENGAGE ALL under " + order.rules() + " rules")
                 + (why.isEmpty() ? "" : ": " + String.join("; ", why)));
+    }
+
+    /** The ship a seat has designated, as its own sensors hold it: what a seat's PURSUE & DESTROY chases. */
+    private Optional<ShipKey> designatedShip(Optional<SessionKey> seat) {
+        if (seat.isEmpty()) {
+            return Optional.empty();
+        }
+        ObserverId observer = observerOf(seat.orElseThrow());
+        // A friendly is never a pursuit's target, as it is never ENGAGE ALL's.
+        return ports.designations().of(observer)
+                .flatMap(designation -> ports.knowledge().resolve(observer, designation.contact()))
+                .filter(record -> relationOf(record).filter(relation -> relation == IffRelation.FRIENDLY).isEmpty())
+                .map(ContactRecord::target);
     }
 
     private void refuse(ShipKey ship, EngagementOrders.EngagementOrder order, EngagementEnd end, TickStamp now,
@@ -713,14 +781,33 @@ public final class EngageAllAutomation implements LeaseYield {
     private void holdOrDrop(Engagement engagement, ObserverKnowledge tactical, ShipFrame frame, TickStamp now) {
         Target target = engagement.target;
         Optional<ContactRecord> record = tactical.of(target.ship);
+        if (engagement.pursued != null && !ports.directory().resolve(target.ship).isAvailable()) {
+            // ADR-0106: the one ship she was chasing no longer exists.
+            targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
+                    + ") is destroyed");
+            return;
+        }
         if (record.isPresent() && SEEN.contains(record.orElseThrow().state())) {
+            engagement.pursuedSeenAt = now.tick();
             if (relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY).isPresent()) {
+                if (engagement.pursued != null) {
+                    targetLost(engagement, now, "#" + target.token.value() + " now reads FRIENDLY");
+                    return;
+                }
                 engagement.decide(now, "ceased fire on #" + target.token.value() + ": it now reads FRIENDLY");
                 dropTarget(engagement, now);
                 return;
             }
             engagement.targetRange = OptionalDouble.of(
                     record.orElseThrow().estimate().position().distanceTo(WaypointGeometry.shipPosition(frame)));
+            return;
+        }
+        if (engagement.pursued != null) {
+            // A pursuit waits for its one target to come back into her sensors; evaluate() counts it destroyed if
+            // it does not within PURSUIT_LOST_TICKS.
+            engagement.decide(now, "#" + target.token.value() + " is no longer held by her sensors: searching for it");
+            dropTarget(engagement, now);
+            engagement.lastEvaluated = Long.MIN_VALUE / 2;
             return;
         }
         engagement.targetsEngaged++;
@@ -731,6 +818,21 @@ public final class EngageAllAutomation implements LeaseYield {
         dropTarget(engagement, now);
         // Choose the next one now rather than at the next evaluation.
         engagement.lastEvaluated = Long.MIN_VALUE / 2;
+    }
+
+    /** A pursuit's one target is gone (ADR-0106): the chase is over, and she holds station. */
+    private void targetDestroyed(Engagement engagement, TickStamp now, String why) {
+        engagement.targetsEngaged++;
+        engagement.decide(now, "TARGET DESTROYED: " + why + "; holding station");
+        // The Helm seat's lease ends with the engagement, and an autopilot whose token ends lets go and leaves her
+        // holding station (ADR-0077 D3), so nothing is left flying her toward where the target was.
+        standDown(engagement, EngagementEnd.TARGET_DESTROYED, now, why);
+    }
+
+    /** A pursuit's one target is out of her reach, alive, or reads friendly (ADR-0106): never called destroyed. */
+    private void targetLost(Engagement engagement, TickStamp now, String why) {
+        engagement.decide(now, "TARGET LOST: " + why + "; holding station");
+        standDown(engagement, EngagementEnd.TARGET_LOST, now, why);
     }
 
     private void dropTarget(Engagement engagement, TickStamp now) {
@@ -753,20 +855,33 @@ public final class EngageAllAutomation implements LeaseYield {
         int allowed = 0;
         int unclassified = 0;
         int visited = 0;
-        for (ContactRecord record : tactical.contacts()) {
+        boolean pursuit = engagement.pursued != null;
+        // ADR-0106: every contact the rules allow, nearest first, becomes the Tactical seat's track list, so each is
+        // locked and a TRACKED press spreads her fire over all of them.
+        List<ContactRecord> tracked = new ArrayList<>();
+        // A pursuit looks only at its one ship, by name, however many other contacts her sensors hold.
+        Iterable<ContactRecord> candidates = pursuit
+                ? tactical.of(engagement.pursued).map(List::of).orElse(List.of())
+                : tactical.contacts();
+        for (ContactRecord record : candidates) {
             if (visited++ >= MAX_CANDIDATES) {
                 break;
             }
             if (!SEEN.contains(record.state())) {
                 continue;
             }
+            if (pursuit && !record.target().equals(engagement.pursued)) {
+                continue;
+            }
             Optional<IffRelation> relation = relationOf(record);
-            if (relation.isEmpty()) {
+            if (relation.isEmpty() && !pursuit) {
                 // Held but not yet classified: it may still turn out hostile.
                 unclassified++;
                 continue;
             }
-            if (!engagement.rules.allows(relation)) {
+            // A pursuit's target is the crew's own choice: anything but a friendly, classified or not.
+            if (pursuit ? relation.filter(held -> held == IffRelation.FRIENDLY).isPresent()
+                    : !engagement.rules.allows(relation)) {
                 continue;
             }
             Set<KnowledgeField> disclosed = DisclosureMatrix.INSTANCE.disclosedAt(record.tier(), grants);
@@ -774,6 +889,9 @@ public final class EngageAllAutomation implements LeaseYield {
                 continue;
             }
             allowed++;
+            if (!pursuit) {
+                tracked.add(record);
+            }
             if (engagement.passedOver.containsKey(record.target())) {
                 continue;
             }
@@ -788,7 +906,7 @@ public final class EngageAllAutomation implements LeaseYield {
                     .map(bucket -> OptionalDouble.of((bucket.index() + 0.5) / bucket.bucketCount()))
                     .orElse(OptionalDouble.empty());
             boolean armed = field(record, KnowledgeField.WEAPON_PRESENCE).isPresent();
-            TargetScore score = TargetScore.of(new TargetScore.Inputs(relation.orElseThrow(), armed,
+            TargetScore score = TargetScore.of(new TargetScore.Inputs(relation.orElse(IffRelation.HOSTILE), armed,
                     count(record, KnowledgeField.WEAPON_CLASS), believed.distanceTo(here), shieldsDown, strength, off));
             if (best == null || score.total() > bestScore.total()
                     || (score.total() == bestScore.total() && record.token().value() < best.token().value())) {
@@ -807,8 +925,22 @@ public final class EngageAllAutomation implements LeaseYield {
             }
         }
         engagement.hostilesHeld = allowed;
+        tracked.sort(java.util.Comparator.comparingDouble((ContactRecord record) ->
+                record.estimate().position().distanceTo(here)).thenComparingLong(record -> record.token().value()));
+        track(engagement, tracked, now);
+        if (pursuit && best == null) {
+            if (!ports.directory().resolve(engagement.pursued).isAvailable()) {
+                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is destroyed");
+            } else if (now.tick() - engagement.observingSince >= FIRST_LOOK_TICKS
+                    && now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
+                targetLost(engagement, now, "ship#" + engagement.pursued.value() + " has been out of her sensors"
+                        + " for " + PURSUIT_LOST_TICKS / 20 + " s");
+            }
+            return;
+        }
         if (engagement.target != null) {
-            if (!currentDisarmed || bestArmed == null) {
+            // A pursuit never sets its one target aside (ADR-0106).
+            if (pursuit || !currentDisarmed || bestArmed == null) {
                 return;
             }
             // ADR-0096 D2: a target that no longer shows a weapon is set aside while another still fights. She
@@ -843,6 +975,9 @@ public final class EngageAllAutomation implements LeaseYield {
             }
             return;
         }
+        if (pursuit) {
+            engagement.pursuedSeenAt = now.tick();
+        }
         Target chosen = new Target(best.target(), best.token(), bestScore, now.tick());
         engagement.target = chosen;
         engagement.targetRange = OptionalDouble.of(best.estimate().position().distanceTo(here));
@@ -850,9 +985,32 @@ public final class EngageAllAutomation implements LeaseYield {
         engagement.lastDesignated = Long.MIN_VALUE / 2;
         engagement.lastNavSelected = Long.MIN_VALUE / 2;
         engagement.navFor = null;
-        engagement.decide(now, String.format(Locale.ROOT, "target #%d, %.0f m, %s: score %s, best of %d",
-                best.token().value(), engagement.targetRange.getAsDouble(),
+        engagement.decide(now, String.format(Locale.ROOT, "%s #%d, %.0f m, %s: score %s, best of %d",
+                pursuit ? "pursuing" : "target", best.token().value(), engagement.targetRange.getAsDouble(),
                 relationOf(best).map(Enum::name).orElse("?"), bestScore.describe(), allowed));
+    }
+
+    /**
+     * Sets the Tactical seat's track list (ADR-0106) to the contacts the rules allow, nearest first, when it has
+     * changed or a press of it went unanswered.
+     */
+    private void track(Engagement engagement, List<ContactRecord> nearestFirst, TickStamp now) {
+        List<Long> tokens = new ArrayList<>(CommandPayload.TargetTracksPayload.MAX_TRACKS);
+        for (ContactRecord record : nearestFirst) {
+            if (tokens.size() >= CommandPayload.TargetTracksPayload.MAX_TRACKS) {
+                break;
+            }
+            tokens.add(record.token().value());
+        }
+        boolean held = ports.designations().tracks(observerOf(engagement.tactical)).stream()
+                .map(ContactToken::value).toList().equals(tokens);
+        if (held || (tokens.equals(engagement.tracksSent) && now.tick() - engagement.lastTracked < RETRY_TICKS)) {
+            return;
+        }
+        engagement.tracksSent = List.copyOf(tokens);
+        engagement.lastTracked = now.tick();
+        submit(engagement, engagement.tactical, engagement.tacticalStation, StationCommandKinds.TARGETING_SET_TRACKS,
+                CommandTarget.NONE, new CommandPayload.TargetTracksPayload(tokens), Purpose.TRACKS, now);
     }
 
     /** Designates, steers and fires on the target it holds. */
@@ -884,27 +1042,52 @@ public final class EngageAllAutomation implements LeaseYield {
             // One press per energy family she carries, at the designation and every other hostile her seat
             // holds (ADR-0093): the planner fires the mounts that bear on the target at it, the mounts that
             // bear on another hostile at that one, and answers for the rest.
+            // ADR-0106: TRACKED spreads every press over the designation and every contact the seat tracks; a
+            // pursuit fires at its one target only.
+            AimMode spread = engagement.pursued != null ? AimMode.DESIGNATION : AimMode.TRACKED;
             for (BankFamily family : engagement.energyFamilies) {
                 engagement.pressed.put(family, submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
-                        new CommandPayload.BankFirePayload(new BankSelector.Family(family), AimMode.EVERY_HOSTILE),
+                        new CommandPayload.BankFirePayload(new BankSelector.Family(family), spread),
                         Purpose.FIRE, now));
             }
         }
+        // A pursuit waits for its one target to lie past a torpedo's arming run; a TRACKED salvo does not, because
+        // the bank fire offers a tube only the targets past it (ADR-0106).
+        boolean armingRun = engagement.pursued == null || (engagement.targetRange.isPresent()
+                && engagement.targetRange.getAsDouble() >= EngagementDoctrine.torpedoMinimumMetres());
         if (doctrine != null && doctrine.launchers() > 0 && now.tick() - engagement.lastSalvo >= SALVO_EVERY_TICKS
-                && engagement.targetRange.isPresent()
-                && engagement.targetRange.getAsDouble() >= EngagementDoctrine.torpedoMinimumMetres()) {
-            Optional<LockRecord> lock = ports.locks().of(tacticalObserver, target.ship);
-            if (lock.filter(LockRecord::guiding)
-                    .filter(held -> held.deliveredQualityPermille() >= GOOD_LOCK_PERMILLE).isPresent()) {
+                && armingRun) {
+            // ADR-0106: a salvo goes whenever any ship she has locked is locked well; each tube launches at the
+            // locked target on its own side. A pursuit's salvo waits on its one target's lock.
+            boolean pursuit = engagement.pursued != null;
+            WorldPoint here = WaypointGeometry.shipPosition(frame);
+            boolean good = false;
+            for (LockRecord lock : ports.locks().allOf(tacticalObserver)) {
+                if ((!pursuit || lock.target().equals(target.ship)) && goodLockPastArmingRun(lock, here)) {
+                    good = true;
+                    break;
+                }
+            }
+            if (good) {
                 engagement.lastSalvo = now.tick();
                 engagement.salvoPresses++;
                 engagement.pressed.put(BankFamily.LAUNCHER, submit(engagement, engagement.tactical,
                         engagement.tacticalStation, StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(BankFamily.LAUNCHER),
-                                AimMode.DESIGNATION), Purpose.SALVO, now));
+                                pursuit ? AimMode.DESIGNATION : AimMode.TRACKED), Purpose.SALVO, now));
             }
         }
+    }
+
+    /**
+     * Whether a lock guides well enough for a torpedo, on a ship its solution puts past a torpedo's arming run
+     * (ADR-0106): a salvo is pressed only when some tube could launch a round that arms.
+     */
+    static boolean goodLockPastArmingRun(LockRecord lock, WorldPoint here) {
+        return lock.guiding() && lock.deliveredQualityPermille() >= GOOD_LOCK_PERMILLE
+                && lock.solution().filter(solution -> solution.aimPoint().distanceTo(here)
+                        >= EngagementDoctrine.torpedoMinimumMetres()).isPresent();
     }
 
     /**
@@ -1085,7 +1268,7 @@ public final class EngageAllAutomation implements LeaseYield {
 
     // -----------------------------------------------------------------
 
-    private enum Purpose { POINT_DEFENSE, DESIGNATE, RELEASE, NAV_TARGET, AUTOPILOT, FIRE, SALVO }
+    private enum Purpose { POINT_DEFENSE, DESIGNATE, RELEASE, NAV_TARGET, AUTOPILOT, FIRE, SALVO, TRACKS }
 
     private record Pending(SessionKey seat, long sequence) {
     }
@@ -1134,6 +1317,13 @@ public final class EngageAllAutomation implements LeaseYield {
         long lastSalvo = Long.MIN_VALUE / 2;
         AutopilotOrder orderedAutopilot;
         ContactToken navFor;
+        /** A pursuit's one ship (ADR-0106); null for every other rule. */
+        ShipKey pursued;
+        /** When her sensors last held the pursued ship. */
+        long pursuedSeenAt;
+        /** The track list last pressed, and when (ADR-0106). */
+        List<Long> tracksSent = List.of();
+        long lastTracked = Long.MIN_VALUE / 2;
         boolean autopilotFlying;
         long observingSince;
 

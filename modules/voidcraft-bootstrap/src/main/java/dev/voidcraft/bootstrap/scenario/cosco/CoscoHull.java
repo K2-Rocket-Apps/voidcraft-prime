@@ -517,7 +517,12 @@ public final class CoscoHull implements HullSource {
         if (depth == 1) {
             return skinDetail(c, x, y, z, region);
         }
-        if (depth < layers) {
+        // Her whole pressure hull is capital armour behind the skin. An unbelted two-layer shell was once skin
+        // and spall liner alone: the skin (212) is cut by one standard beam with 38 to spare, the liner (12) took
+        // that, and the rest walked on through cost-2 catwalks, so one turret holed her straight through in a
+        // handful of shots. The 38 now bounces off the armour's class of 64, and the armour takes 14 shots a cell.
+        // A belt (three layers) keeps its liner, and its ceiling lights, behind the armour.
+        if (depth < layers || layers < 3) {
             return CoscoBlocks.Block.ARMOUR;
         }
         if (c.interior(x, y - 1, z) && Math.floorMod(x, 6) == 3 && Math.floorMod(z, 6) == 3) {

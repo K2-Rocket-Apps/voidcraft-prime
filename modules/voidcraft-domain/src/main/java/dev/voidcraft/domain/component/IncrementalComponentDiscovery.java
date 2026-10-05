@@ -302,12 +302,8 @@ public final class IncrementalComponentDiscovery
                 examined += progress.units();
                 mutations += progress.mutations();
                 if (progress.finished()) {
-                    discoveryJobs.remove(job.ship());
-                    if (!overflowDiscoveryJobs.containsKey(job.ship())) {
-                        discoveryDegraded.remove(job.ship());
-                    }
+                    finish(job);
                     completed++;
-                    promoteOverflow();
                 } else {
                     rotate(job.ship());
                 }
@@ -336,12 +332,8 @@ public final class IncrementalComponentDiscovery
             }
             examined += batchSize;
             if (job.advance(batchSize)) {
-                discoveryJobs.remove(job.ship());
-                if (!overflowDiscoveryJobs.containsKey(job.ship())) {
-                    discoveryDegraded.remove(job.ship());
-                }
+                finish(job);
                 completed++;
-                promoteOverflow();
             } else {
                 rotate(job.ship());
             }
@@ -650,6 +642,9 @@ public final class IncrementalComponentDiscovery
             existing.merge(
                     handle,
                     mergedRegion,
+                    existing.followUpRegion().isPresent()
+                            ? mergeRegion(existing.followUpRegion().orElseThrow(), region, collapseToWholeShipCells)
+                            : normalizeRegion(region, collapseToWholeShipCells),
                     source,
                     coalescedRoot.sequence(),
                     causeCount);
@@ -1104,6 +1099,22 @@ public final class IncrementalComponentDiscovery
         return record.origin() == dev.voidcraft.model.component.ComponentOrigin.PHYSICAL;
     }
 
+    /**
+     * A walk that reached the end of its region: done, unless structure changes arrived while it walked, which
+     * become the region of a fresh walk at the back of the queue.
+     */
+    private void finish(DiscoveryJob job) {
+        if (job.startFollowUp()) {
+            rotate(job.ship());
+            return;
+        }
+        discoveryJobs.remove(job.ship());
+        if (!overflowDiscoveryJobs.containsKey(job.ship())) {
+            discoveryDegraded.remove(job.ship());
+        }
+        promoteOverflow();
+    }
+
     private DiscoveryJob firstDiscoveryJob() {
         return discoveryJobs.values().iterator().next();
     }
@@ -1165,6 +1176,8 @@ public final class IncrementalComponentDiscovery
         private boolean cleanupPending;
         private Optional<ComponentKey> cleanupAfter = Optional.empty();
         private boolean initialized;
+        /** What changed after this walk began, to walk next; an empty region is the whole ship. */
+        private Optional<Optional<BlockRegion>> followUp = Optional.empty();
         private int nextX;
         private int nextY;
         private int nextZ;
@@ -1185,9 +1198,22 @@ public final class IncrementalComponentDiscovery
             this.cleanupPending = region.isEmpty();
         }
 
+        /**
+         * Folds a later structure change into this job.
+         *
+         * <p>A walk already under way keeps its place, and the change waits as the next walk's region. It used
+         * to restart the walk from the start of the merged region, so a ship whose structure changed more often
+         * than one walk could finish — a hull under sustained fire, every hit an edit — was walked from the
+         * start forever, and a block placed on her was never reached. The cells already walked are in the
+         * follow-up if they changed; the cells ahead are read afresh, so the section cache is dropped.
+         *
+         * @param mergedRegion the whole job's region, for a walk not yet begun
+         * @param mergedFollowUp the pending changes with this one, for a walk under way
+         */
         void merge(
                 ShipHandle newHandle,
                 Optional<BlockRegion> mergedRegion,
+                Optional<BlockRegion> mergedFollowUp,
                 InvalidationSource newSource,
                 long newParentSequence,
                 long additionalCauses) {
@@ -1195,12 +1221,42 @@ public final class IncrementalComponentDiscovery
             source = source == newSource ? source : InvalidationSource.COALESCED;
             parentSequence = newParentSequence;
             causeCount = Math.addExact(causeCount, additionalCauses);
+            if (initialized) {
+                followUp = Optional.of(mergedFollowUp);
+                slab.clear();
+                slabSectionX = Integer.MIN_VALUE;
+                return;
+            }
             region = mergedRegion;
             if (mergedRegion.isEmpty()) {
                 cleanupPending = true;
                 cleanupAfter = Optional.empty();
             }
             initialized = false;
+        }
+
+        /** @return the region queued behind this walk, when one is; an empty inner region is the whole ship */
+        Optional<Optional<BlockRegion>> followUpRegion() {
+            return followUp;
+        }
+
+        /**
+         * Starts the queued follow-up walk in place of this finished one.
+         *
+         * @return false when nothing was queued and the job is done
+         */
+        boolean startFollowUp() {
+            if (followUp.isEmpty()) {
+                return false;
+            }
+            region = followUp.orElseThrow();
+            followUp = Optional.empty();
+            cleanupPending = region.isEmpty();
+            cleanupAfter = Optional.empty();
+            initialized = false;
+            slab.clear();
+            slabSectionX = Integer.MIN_VALUE;
+            return true;
         }
 
         SectionCache section(int x, int y, int z) {

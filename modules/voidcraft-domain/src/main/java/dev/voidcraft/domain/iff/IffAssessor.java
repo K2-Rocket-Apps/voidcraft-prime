@@ -19,10 +19,12 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -142,6 +144,37 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
             oldest.next();
             oldest.remove();
         }
+    }
+
+    /**
+     * One ship's last hit on another, as the attack memory holds it (ADR-0106).
+     *
+     * @param attacker the ship whose crew fired
+     * @param victim the ship it hit
+     * @param tick the last tick it hit
+     */
+    public record Attack(ShipKey attacker, ShipKey victim, long tick) {
+        public Attack {
+            Objects.requireNonNull(attacker, "attacker");
+            Objects.requireNonNull(victim, "victim");
+        }
+    }
+
+    /**
+     * Every remembered hit at or after a tick, oldest first: what return fire answers (ADR-0106). Bounded by
+     * {@link IffTuning#maxRememberedAttacks}.
+     *
+     * @param sinceTick the earliest tick to report
+     * @return the hits
+     */
+    public List<Attack> attacksSince(long sinceTick) {
+        List<Attack> recent = new ArrayList<>();
+        for (Map.Entry<ShipPair, Long> attack : attacks.entrySet()) {
+            if (attack.getValue() >= sinceTick) {
+                recent.add(new Attack(attack.getKey().from(), attack.getKey().to(), attack.getValue()));
+            }
+        }
+        return List.copyOf(recent);
     }
 
     /**

@@ -266,6 +266,7 @@ class StationIntegrationTest {
         // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SET_TRACKS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         bus.start();

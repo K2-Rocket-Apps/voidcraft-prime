@@ -24,13 +24,20 @@ public enum AimMode {
      */
     DESIGNATION_OR_BORESIGHT,
     /**
-     * {@link #DESIGNATION} first, then every other hostile at once (ADR-0093): the mounts that bear on the
-     * pressing seat's designation fire at it, and each energy mount that does not bear on it fires at the
-     * nearest other contact that same seat's own sensors hold and rate hostile, if it bears on that. Tubes
-     * fire only at the designation, because a round steers by the seat's lock. With nothing designated,
-     * nothing fires. Appended, so every earlier mode keeps its ordinal on the wire.
+     * The designation and every other hostile at once (ADR-0093, spread by ADR-0106): the pressing seat's
+     * designation and the other contacts that same seat's own sensors hold and rate hostile share the press,
+     * every gun that bears on one of them fires at one, spread evenly. Tubes fire only at the designation,
+     * because a round steers by a lock. With nothing designated, nothing fires. Appended, so every earlier mode
+     * keeps its ordinal on the wire.
      */
-    EVERY_HOSTILE;
+    EVERY_HOSTILE,
+    /**
+     * The designation and every contact the pressing seat tracks (ADR-0106): the seat's own track list, which
+     * ENGAGE ALL fills with every contact its rules allow and return fire with the ships shooting at her. Every
+     * gun that bears on one of them fires at one, spread evenly; a tube launches at any of them the ship holds a
+     * guiding lock on. With nothing designated, nothing fires. Appended.
+     */
+    TRACKED;
 
     /**
      * The mode a command is actually planned under.

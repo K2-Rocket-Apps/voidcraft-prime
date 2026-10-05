@@ -17,6 +17,11 @@
   - `EngageAllIntegrationTest`: ENGAGE ALL now flies ORBIT.
   - `CourseKeeperIntegrationTest`, `FleetScenarioIntegrationTest` and the Helm suites, unchanged.
 
+> **Amended by [ADR-0106](0106-fire-at-everything-pursue-and-destroy-and-return-fire.md) (2026-10-05).** D1's
+> designation-first rule focus-fired: every mount that bore on the designation fired at it. A spread press now shares
+> its guns evenly over every target in reach, names up to seven beside the designation, and ENGAGE ALL presses the
+> new `TRACKED` mode over every contact its rules allow, each locked, its tubes launching at locked targets too.
+
 ## Context
 
 The owner ran ENGAGE ALL on the Endeavour against a corvette fleet and said: "it needs to fly around it fast

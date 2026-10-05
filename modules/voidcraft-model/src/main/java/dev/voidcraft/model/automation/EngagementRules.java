@@ -28,7 +28,15 @@ public enum EngagementRules {
      * console's ENGAGE ALL key orders (ADR-0096 D1): one press fights everything her sensors hold and
      * can classify, until nothing is left.
      */
-    WEAPONS_FREE;
+    WEAPONS_FREE,
+
+    /**
+     * PURSUE &amp; DESTROY (ADR-0106): one ship, the one the ordering seat had designated, and no other. The
+     * automation chases it and fires only at it until it is destroyed, then stands down and holds station. Which
+     * ship is the order's, not the relation's: {@link #allows} answers for the relation alone, so a pursuit's
+     * target is never a contact that reads friendly.
+     */
+    PURSUIT;
 
     /**
      * Whether a contact the seat believes to be {@code relation} may be chosen.
@@ -43,7 +51,7 @@ public enum EngagementRules {
         }
         return switch (this) {
             case HOSTILE -> relation.orElseThrow() == IffRelation.HOSTILE;
-            case WEAPONS_FREE -> relation.orElseThrow() != IffRelation.FRIENDLY;
+            case WEAPONS_FREE, PURSUIT -> relation.orElseThrow() != IffRelation.FRIENDLY;
         };
     }
 }

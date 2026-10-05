@@ -106,6 +106,7 @@ import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import dev.voidcraft.model.station.StationSession;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -150,6 +151,8 @@ class WeaponBankFireHandlerAuthorityTest {
     private ShipKey ship;
     private Ports ports;
     private final Recording observed = new Recording();
+    /** What the first gunner tracks beside its designation (ADR-0106). */
+    private List<SeatAim.Target> tracks = List.of();
     private long tick = 1L;
     private long sequence;
 
@@ -185,9 +188,19 @@ class WeaponBankFireHandlerAuthorityTest {
         components.addCommitListener(banks);
         // The first gunner has designated a target; nobody else has. The fake answers by the session
         // it is handed, which is the admitted one, so it proves the handler asks for exactly that.
-        SeatAim aim = (session, seatShip, now) -> session.key().equals(GUNNER_SESSION)
-                ? Optional.of(new SeatAim.Target(TARGET, OTHER_SHIP, new ContactToken(7L)))
-                : Optional.empty();
+        SeatAim aim = new SeatAim() {
+            @Override
+            public Optional<Target> designated(StationSession session, ShipHandle seatShip, TickStamp now) {
+                return session.key().equals(GUNNER_SESSION)
+                        ? Optional.of(new SeatAim.Target(TARGET, OTHER_SHIP, new ContactToken(7L)))
+                        : Optional.empty();
+            }
+
+            @Override
+            public List<Target> tracked(StationSession session, ShipHandle seatShip, TickStamp now) {
+                return session.key().equals(GUNNER_SESSION) ? tracks : List.of();
+            }
+        };
 
         crew = new StationTestSupport.MovableCrew();
         stations = new StationRegistry();
@@ -229,6 +242,29 @@ class WeaponBankFireHandlerAuthorityTest {
         assertEquals(List.of(FireRefusal.NOT_BEARING, FireRefusal.NOT_BEARING), observed.refusals());
         assertFalse(charged(bow.key()), "the bearing array spent its shot");
         assertTrue(charged(port.key()) && charged(aft.key()), "the others were never asked to fire");
+    }
+
+    @Test
+    @DisplayName("ADR-0106: a TRACKED press fires at the designation and at the contact the seat tracks to port")
+    void aTrackedPressFiresAtEveryTrackedContact() {
+        ComponentRecord bow = readyPhaser(new BlockCell(0, 5, 0), BOW);
+        ComponentRecord port = readyPhaser(new BlockCell(2, 5, 0), PORT);
+        ComponentRecord aft = readyPhaser(new BlockCell(4, 5, 0), AFT);
+        tracks = List.of(new SeatAim.Target(new ModelPoint(100.5, 5.5, 0.5), new ShipKey(3), new ContactToken(8L)));
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+
+        CommandAcknowledgement designationOnly = bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING,
+                AimMode.DESIGNATION);
+        assertEquals(CommandStatus.APPLIED, designationOnly.status(), designationOnly.toString());
+        assertEquals(List.of(bow.key()), observed.fired(), "before: only the gun on the designation");
+
+        // The bow gun is cycling now; the port gun, which had nothing to bear on, has not fired.
+        observed.fired().clear();
+        CommandAcknowledgement ack = bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING,
+                AimMode.TRACKED);
+        assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString());
+        assertEquals(List.of(port.key()), observed.fired(), "the port gun fires at the tracked contact to port");
+        assertTrue(charged(aft.key()), "nothing is astern");
     }
 
     @Test

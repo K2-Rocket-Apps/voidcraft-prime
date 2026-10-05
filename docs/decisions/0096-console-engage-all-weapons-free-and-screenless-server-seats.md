@@ -26,6 +26,10 @@
 > not only the two ENGAGE ALL's seats sit at, and the key's order follows the ship's ENGAGE ALL state rather than the
 > pressing seat's lease. Both were found on the USS Cosco, which has two of each.
 
+> **Amended by [ADR-0106](0106-fire-at-everything-pursue-and-destroy-and-return-fire.md) (2026-10-05).** D1's WEAPONS
+> FREE now reaches the spread too: ENGAGE ALL tracks and locks every non-friendly contact and fires at all of them at
+> once. The PURSUE key orders it under `PURSUIT` rules against one designated ship.
+
 ## Context
 
 The owner sat at the Endeavour's Tactical console with the sandbox drone locked and pressed ENGAGE ALL.
