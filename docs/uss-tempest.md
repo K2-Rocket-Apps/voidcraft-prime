@@ -526,9 +526,9 @@ The Tempest was started at `-Xmx4G`. In the historical free-release comparison, 
 (1.5 GB with the aerodynamics on), with a live set of 395–450 MB. The later held-pose runs above peaked at 2.8 GB
 of the same 4 GB heap. A free-release sandbox at `-Xmx3G` built, flew and stopped cleanly (peak used 1,368 MB);
 I did not try less, and did not run `ship spawn`, the fleet, or the held-pose runs at 3 GB. **4 GB is the measured-safe
-setting; 3 GB was demonstrated only for that one historical free-release sandbox run.** The Cosco's 6 GB is measured
-at 2.2–3.0 GB peak used.
-The heap of each live run:
+setting; 3 GB was demonstrated only for that one historical free-release sandbox run.** The historical #337 Cosco
+comparison at `-Xmx6G` peaked at 2.2–3.0 GB; the six later Cosco rest-pose runs above peaked at 2.7–3.9 GB.
+The heap of each historical #337 comparison run:
 
 | Run | `-Xmx` | Measured |
 |---|---|---|

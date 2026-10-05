@@ -122,11 +122,12 @@ performance cutoff, taken from an inventory of every generated hull, in one shar
 the part about being let go is superseded by Issue #340's amendment below; what is measured here stands as what #337 knew.)*
 The scenarios
 raise six drydock pylons under a capital hull (two under the saucer, four down the keel), build her held still, and
-let her go (ADR-0069, ADR-0097). The Cosco settles level in 15 to 16 seconds, every time. The Tempest's centre of
-mass is as high over her keel as the Cosco's (51 blocks) over a base a fifth as wide, and on the Cosco's arrangement
-(saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of the centre line) she did one of
-three things after the release: rocked by ±3° of pitch at up to a metre a second, rested pitched by up to 12° and
-rolled by up to 10°, or (once) rested level. That made her setup wait out the full rest bound in two runs of four.
+let her go (ADR-0069, ADR-0097). The Cosco settled level after 15.9 and 15.0 seconds in the two #337 comparison runs.
+The Tempest's centre of mass is as high over her keel as the Cosco's (51 blocks) over a base a fifth as wide,
+and on the Cosco's arrangement (saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of
+the centre line) she did one of three things after the release: rocked by ±3° of pitch at up to a metre a second,
+rested pitched by up to 12° and rolled by up to 10°, or (once) rested level. That made her setup wait out the full rest
+bound in two runs of four.
 Her saucer pylons now stand at 0.45 of the radius and her keel pylons twelve cells out (compact plans only), and she
 rested level, to a third of a degree and 2 cm/s, in each of three dedicated-server runs (after 4.5, 4.4 and 28.9 s).
 Two other fixes were tried and taken out on evidence: a base of fourteen columns left her stuck on her pylons with
