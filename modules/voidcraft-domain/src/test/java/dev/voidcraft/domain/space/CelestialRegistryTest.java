@@ -2,6 +2,7 @@ package dev.voidcraft.domain.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialBody;
@@ -57,6 +58,38 @@ class CelestialRegistryTest {
     @BeforeEach
     void setUp() {
         registry = new CelestialRegistry(RegistryLimits.standard());
+    }
+
+    @Nested
+    @DisplayName("export")
+    class Export {
+
+        @Test
+        @DisplayName("systems() and bodies() return what was admitted, in admission order, for a save")
+        void exportsAdmittedContent() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            registry.addBody(earth());
+            assertEquals(List.of(solSystem()), registry.systems());
+            assertEquals(List.of(star(), earth()), registry.bodies());
+        }
+
+        @Test
+        @DisplayName("a quarantined body is not in bodies(), so a save adds quarantinedBodies() itself")
+        void quarantineIsSeparate() {
+            registry.load(List.of(solSystem()), List.of(star(), luna()));
+            assertEquals(List.of(star()), registry.bodies());
+            assertEquals(List.of(luna()), registry.quarantinedBodies());
+        }
+
+        @Test
+        @DisplayName("the exports are copies: mutating one cannot reach the registry")
+        void exportsAreCopies() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            assertThrows(UnsupportedOperationException.class, () -> registry.bodies().clear());
+            assertThrows(UnsupportedOperationException.class, () -> registry.systems().clear());
+        }
     }
 
     @Nested

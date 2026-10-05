@@ -1,0 +1,188 @@
+package dev.voidcraft.contract.space;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The sky's wire format (ADR-0025 D6, D8): a version, whether the observer has a sky, and a
+ * bounded list of directions and apparent sizes.
+ *
+ * <p><b>Nothing positional is on the wire.</b> Each body is a key, a kind, a unit direction, an
+ * angular radius and a level of detail — exactly {@link CelestialProjection}'s components — so a
+ * client can draw the sky and cannot recover where anything is. The format has no field a later
+ * change could quietly fill with a coordinate.
+ *
+ * <p><b>Directions travel as floats.</b> A float unit vector is good to about 6e-8 rad, far below
+ * a pixel, and it saves twelve bytes a body; the decoder renormalises in double so the result
+ * satisfies {@link CelestialProjection#UNIT_TOLERANCE}. Angular radii stay double, because LOD
+ * thresholds compare them exactly and a client must reach the level the server chose.
+ *
+ * <p>Decoding is strict: an unknown version, a count over {@link LodPolicy#MAX_PROJECTED_BODIES},
+ * an over-long key, an unknown ordinal, a direction that is not near unit length, truncation, and
+ * trailing bytes are all refused.
+ */
+public final class SkyProjectionCodec {
+
+    /** The format version this build writes, and the only one it reads. */
+    public static final int VERSION = 1;
+
+    /** The longest namespace or path, in characters. Keys are ASCII resource ids. */
+    public static final int MAX_KEY_PART_CHARS = 64;
+
+    /** version, available, revision, truncated, count. */
+    public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2;
+
+    /** The largest a body can encode to: two capped key parts, kind, direction, angle, level. */
+    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 8 + 1;
+
+    /** The largest payload this codec writes or reads: the absolute body cap at the longest keys. */
+    public static final int MAX_ENCODED_BYTES = HEADER_BYTES + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES;
+
+    /** How far a decoded float direction may be from unit length before it is refused. */
+    private static final double DECODED_UNIT_SLACK = 1.0e-5;
+
+    private static final CelestialKind[] KINDS = CelestialKind.values();
+    private static final SpaceLod[] LODS = SpaceLod.values();
+
+    /**
+     * @param body one projected body
+     * @return how many bytes it occupies on the wire
+     */
+    public static int bodyBytes(CelestialProjection body) {
+        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 8 + 1;
+    }
+
+    /**
+     * @param sky the projection
+     * @return its bytes
+     * @throws IllegalArgumentException when the sky has more bodies than the absolute cap, or a key
+     *     part is longer than {@link #MAX_KEY_PART_CHARS} or not ASCII
+     */
+    public byte[] encode(SkyProjection sky) {
+        Objects.requireNonNull(sky, "sky");
+        if (sky.bodies().size() > LodPolicy.MAX_PROJECTED_BODIES) {
+            throw new IllegalArgumentException("sky carries more bodies than the projection cap");
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(
+                sky.available() ? HEADER_BYTES + sky.bodies().size() * 48 : 2);
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeByte(VERSION);
+            out.writeBoolean(sky.available());
+            if (!sky.available()) {
+                return bytes.toByteArray();
+            }
+            out.writeLong(sky.revision());
+            out.writeInt(sky.truncated());
+            out.writeShort(sky.bodies().size());
+            for (CelestialProjection body : sky.bodies()) {
+                writeKeyPart(out, body.key().namespace());
+                writeKeyPart(out, body.key().path());
+                out.writeByte(body.kind().ordinal());
+                out.writeFloat((float) body.direction().x());
+                out.writeFloat((float) body.direction().y());
+                out.writeFloat((float) body.direction().z());
+                out.writeDouble(body.angularRadiusRadians());
+                out.writeByte(body.lod().ordinal());
+            }
+        } catch (IOException cannotHappen) {
+            throw new UncheckedIOException(cannotHappen);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * @param data bytes from {@link #encode}
+     * @return the projection
+     * @throws MalformedSkyProjectionException the bytes are not a valid sky
+     */
+    public SkyProjection decode(byte[] data) {
+        Objects.requireNonNull(data, "data");
+        if (data.length > MAX_ENCODED_BYTES) {
+            throw new MalformedSkyProjectionException("sky payload exceeds its byte ceiling");
+        }
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
+            int version = in.readUnsignedByte();
+            if (version != VERSION) {
+                throw new MalformedSkyProjectionException("unsupported sky version");
+            }
+            if (!in.readBoolean()) {
+                requireEnd(in);
+                return SkyProjection.omitted();
+            }
+            long revision = in.readLong();
+            int truncated = in.readInt();
+            int count = in.readUnsignedShort();
+            if (count > LodPolicy.MAX_PROJECTED_BODIES) {
+                throw new MalformedSkyProjectionException("sky body count is over the projection cap");
+            }
+            List<CelestialProjection> bodies = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                CelestialKey key = new CelestialKey(readKeyPart(in), readKeyPart(in));
+                int kind = in.readUnsignedByte();
+                if (kind >= KINDS.length) {
+                    throw new MalformedSkyProjectionException("unknown celestial kind ordinal");
+                }
+                double x = in.readFloat();
+                double y = in.readFloat();
+                double z = in.readFloat();
+                double length = Math.sqrt(x * x + y * y + z * z);
+                if (!(Math.abs(length - 1.0) <= DECODED_UNIT_SLACK)) {
+                    throw new MalformedSkyProjectionException("sky direction is not a unit vector");
+                }
+                double angle = in.readDouble();
+                int lod = in.readUnsignedByte();
+                if (lod >= LODS.length) {
+                    throw new MalformedSkyProjectionException("unknown level-of-detail ordinal");
+                }
+                bodies.add(new CelestialProjection(key, KINDS[kind],
+                        new WorldVector(x / length, y / length, z / length), angle, LODS[lod]));
+            }
+            requireEnd(in);
+            return new SkyProjection(true, revision, bodies, truncated);
+        } catch (IOException | IllegalArgumentException failure) {
+            throw new MalformedSkyProjectionException("sky projection is not decodable", failure);
+        }
+    }
+
+    private static void writeKeyPart(DataOutputStream out, String part) throws IOException {
+        byte[] ascii = part.getBytes(StandardCharsets.US_ASCII);
+        if (part.length() > MAX_KEY_PART_CHARS
+                || !new String(ascii, StandardCharsets.US_ASCII).equals(part)) {
+            throw new IllegalArgumentException("celestial key part is too long or not ASCII");
+        }
+        out.writeShort(ascii.length);
+        out.write(ascii);
+    }
+
+    private static String readKeyPart(DataInputStream in) throws IOException {
+        int length = in.readUnsignedShort();
+        if (length > MAX_KEY_PART_CHARS) {
+            throw new MalformedSkyProjectionException("celestial key part is over its length cap");
+        }
+        byte[] ascii = in.readNBytes(length);
+        if (ascii.length != length) {
+            throw new MalformedSkyProjectionException("celestial key part is truncated");
+        }
+        return new String(ascii, StandardCharsets.US_ASCII);
+    }
+
+    private static void requireEnd(DataInputStream in) throws IOException {
+        if (in.read() != -1) {
+            throw new MalformedSkyProjectionException("sky payload has trailing bytes");
+        }
+    }
+}

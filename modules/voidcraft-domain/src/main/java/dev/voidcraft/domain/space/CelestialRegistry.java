@@ -301,6 +301,25 @@ public final class CelestialRegistry {
         return quarantine.values().stream().map(QuarantinedBody::body).toList();
     }
 
+    /**
+     * The admitted systems, so a save can write them back.
+     *
+     * @return a copy, in admission order
+     */
+    public List<SystemDescriptor> systems() {
+        return List.copyOf(systems.values());
+    }
+
+    /**
+     * The admitted bodies, so a save can write them back. Quarantined bodies are not among them; a
+     * save adds {@link #quarantinedBodies()} itself, which is what keeps them in the file.
+     *
+     * @return a copy, in admission order
+     */
+    public List<CelestialBody> bodies() {
+        return List.copyOf(bodies.values());
+    }
+
     /** @return how many bodies are admitted */
     public int bodyCount() {
         return bodies.size();
