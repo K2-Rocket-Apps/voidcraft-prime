@@ -259,7 +259,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
   records the server with JFR.
 - `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
-  build the USS Tempest (Issue #337, [ADR-0106](docs/decisions/0106-capital-hull-profiles-and-the-uss-tempest.md)):
+  build the USS Tempest (Issue #337, [ADR-0107](docs/decisions/0107-capital-hull-profiles-and-the-uss-tempest.md)):
   the Cosco's smaller sister, 243,707 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
   offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
   scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
@@ -267,7 +267,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
   `verification/uss-tempest/capture.sh` (57 checks, all twelve flight axes) and
   `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She is not let go after her
-  build (Issue #340, ADR-0106 D9 as amended): her drydock clamps (`DrydockClamp`) hold her level until the first thrust
+  build (Issue #340, ADR-0107 D9 as amended): her drydock clamps (`DrydockClamp`) hold her level until the first thrust
   is published for her, and her pylons stop four blocks short of her plating so she lifts clear of them.
   `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` reads either hull's rest pose from a real dedicated server over
   N boots and fails outside a 1.0 degree tolerance; `-Dvoidcraft.scenario.drydockClamp=off` (`CAPITAL_REST_CLAMP=off`)

@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * The drydock's clamps (Issue #340, ADR-0106 D9): a capital hull that a scenario built held still on her pylons stays
+ * The drydock's clamps (Issue #340, ADR-0107 D9): a capital hull that a scenario built held still on her pylons stays
  * held, exactly as her build left her, until something pushes her.
  *
  * <p><b>Why.</b> The USS Tempest has a fifth of the Cosco's mass on the same six columns of packed ice, and a
