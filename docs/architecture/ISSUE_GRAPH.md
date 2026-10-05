@@ -2,6 +2,8 @@
 
 **Status:** the 2026-10-03 planning filing created 166 new architecture issues across four K2-Rocket-Apps repositories: the initial 46, then 25 mod, 30 Laravel, 24 gateway, and 22 infrastructure expansion issues, followed by 9 more Survival, 9 more commerce, and 1 private-administration issue. Existing mod issue #333 remains the VC-23 owner. IDs VC-01…VC-38, VC-M01…VC-M34, VCW-01…VCW-39, GW-01…GW-24, and INF-01…INF-23 are planning IDs, not GitHub issue numbers. Filing does not approve implementation or supersede the mod repository's approved-issue rule. [Architecture proposal](VOIDCRAFT_ARCHITECTURE_PROPOSAL.md). The actual issue URLs are indexed below.
 
+**VC-01 decision:** [ADR-0102](../decisions/0102-cluster-topology-and-repository-authority.md) accepted the repository boundary, one initial gateway, and #335-first sequencing on 2026-10-04. Other proposed ADRs and filed implementation issues retain their own approval gates.
+
 **GitHub reconciliation:** The mod's existing [#37 space architecture](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#331 profiles](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/331), [#332 economy](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/332), [#333 concurrent Battle topology](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333), [#334 persistent sector](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/334), [#335 alpha tracker](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335), [#313 match runtime](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/313), [#315 arena/reset](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/315), [#322 lobby](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/322), [#324 operator kit](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324), [#326 match baseline](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/326), [#329 soak](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/329), and [#330 runbook](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/330) retain their acceptance criteria. We commented on #332, #333, #334 and #335 to align the new plan without replacing their work. The confirmed Laravel repo has 15 initial and 39 expanded planning issues. Gateway and infrastructure issues were filed only after their repositories were created, and their expansion indices are below.
 
 ### Dependency spine
@@ -51,10 +53,11 @@ flowchart LR
 
 Independent branches can run in parallel once their listed prerequisites are met. VC-20 and VC-21 **do not exist as implementation approvals** if VC-19 concludes the VS contract is unavailable; that outcome instead produces a blocker ADR and a revised product scope.
 
-## First ten proposed issues
+## First ten filed issues
 
 ### VC-01 — ARCHITECTURE — Accept cluster scope and repository boundary (voidcraft-prime; Architecture and contracts)
 
+- **Decision:** [ADR-0102](../decisions/0102-cluster-topology-and-repository-authority.md) accepted the bounded scope; #333's A/B topology choice remains open.
 - **Context:** The mod is mature; the website's `main` was CI-only at inspection, while `develop` held an unverified Laravel scaffold; [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335) and [#333](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/333) already own parts of Battle planning.
 - **Goal:** One owner-approved decision on cluster scope, repo homes, initial single-gateway design, and relation to the existing public-alpha track.
 - **Scope:** Record alternatives (single JVM, multi-arena, modular multi-JVM), selection, staged limitations, owner decisions and cross-repo issue links.
