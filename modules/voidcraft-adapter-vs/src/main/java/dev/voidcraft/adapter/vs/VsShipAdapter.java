@@ -79,6 +79,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -2225,15 +2226,35 @@ public final class VsShipAdapter {
                     VsBlockFacings.facingOf(state));
         }
 
+        // A Ship API commit is not a player's edit. Its writes go through Level.setBlock like anyone's, and
+        // LevelBlockChangeMixin used to queue every one of them as an authored change for the next tick: a
+        // damage plan, committed here without a structure event so a transaction that may still roll back
+        // publishes nothing (ShipBlockPort), published one anyway, a tick late. A hull under fire then had its
+        // component discovery restarted by every hit, and a phaser placed on it was never registered. A
+        // commit that notifies publishes its own event below, so the echo was only ever a duplicate.
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
-            return commit(plan, true);
+            return unobserved(() -> commit(plan, true));
         }
 
         @Override
         public ShipResult<CommittedPlan> commitWithoutStructureNotification(
                 BlockMutationPlan plan) {
-            return commit(plan, false);
+            return unobserved(() -> commit(plan, false));
+        }
+
+        private ShipResult<CommittedPlan> unobserved(Supplier<ShipResult<CommittedPlan>> commit) {
+            int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
+            PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
+            try {
+                return commit.get();
+            } finally {
+                if (depth == 0) {
+                    PROJECTED_STATE_MUTATION_DEPTH.remove();
+                } else {
+                    PROJECTED_STATE_MUTATION_DEPTH.set(depth);
+                }
+            }
         }
 
         private ShipResult<CommittedPlan> commit(
