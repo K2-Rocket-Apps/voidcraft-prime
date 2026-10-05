@@ -10,6 +10,7 @@
 #   external        <module-id|*> <package-prefix>
 #   forbid          <module-id|*> <package-prefix> <code>
 #   permit          <module-id|*> <package-prefix>
+#   permit-test     <module-id|*> <package-prefix>
 #   signature-forbid <module-id|*> <package-prefix> <code>
 #
 # * "allowlist" modules may reference only their own package prefix, the
@@ -25,7 +26,9 @@
 #   or protected declaration, even when the module is permitted to use the type
 #   internally. This is what stops the VS adapter from handing a raw Valkyrien
 #   Skies object to a caller that is not allowed to name one.
-# * For one reference the longest matching "permit"/"forbid" prefix wins; at
+# * "permit-test" applies only under a module's own <source-root>/src/test/
+#   tree. A nested src/test/ under src/main/ does not grant the exception.
+# * For one reference the longest matching "permit"/"permit-test"/"forbid" prefix wins; at
 #   equal length a module-specific rule beats a "*" rule. Prefix matching is
 #   package-boundary aware, so "org.valkyrienskies" never matches
 #   "org.valkyrienskiesfoo".
@@ -180,7 +183,7 @@ forbid * org.valkyrienskies.mod.api_impl    VS_IMPLEMENTATION_PACKAGE
 # a disabled controller's physTick leaves it alone. The adapter's own code names no implementation class: it
 # finds that queue by shape on the live controller. A pin change that renames the class fails that test by name,
 # which is the point.
-# The longest prefix wins only for source under this module's src/test tree. Production source and bytecode naming
+# The longest prefix wins only for source under this module's own src/test tree. Production source and bytecode naming
 # Eh fail both architecture gates; test source can name that one class, but its sibling ...shadow.Ef and other modules
 # remain forbidden. Issue #390 tightened the original module-wide permit after the owner confirmed the exception.
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Eh
