@@ -98,6 +98,16 @@ public final class TacticalBanksPanel {
     }
 
     /**
+     * PURSUE &amp; DESTROY, or DISENGAGE while a pursuit runs (ADR-0106): on the whole-ship row, across the mount pane,
+     * under the target it chases.
+     *
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot pursueSlot() {
+        return new TacticalConsolePanel.Slot(MOUNTS_X, GLOBAL_Y, MOUNTS_WIDTH);
+    }
+
+    /**
      * @param row the bank row on the page, from 0
      * @return that row's FIRE key
      */

@@ -351,6 +351,7 @@ public final class TacticalConsolePanel {
         return new Slot(shieldColourSlot().x() - CELL_GAP / 2 - ENGAGE_BUTTON_WIDTH, TITLE_Y, ENGAGE_BUTTON_WIDTH);
     }
 
+
     /**
      * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it
      * last stood down, in words, and the state they are drawn in. Words carry it, never colour alone.

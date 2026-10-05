@@ -417,7 +417,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * How many locks one developer-console read reports before it caps. Eight seated crew at
      * {@code LockTuning.DEFAULT.maxLocksPerObserver()} apiece, so a fully crewed bridge fits.
      */
-    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 32;
+    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 64;
 
     /** How many lock reads one principal may make in a tick. */
     private static final int LOCK_INSPECTION_READS_PER_TICK = 4;
@@ -455,6 +455,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
+    /** ADR-0106: ships shot at answer their attackers. */
+    private volatile dev.voidcraft.application.automation.ReturnFireAutomation returnFires;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -1115,7 +1117,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state(),
                 // ADR-0095 D7: a mount lays on the part of a designated hull nearest its bore.
-                dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf));
+                dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf),
+                // ADR-0106: a tube is offered each tracked contact its seat's own lock guides.
+                java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
         // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
         // and the readiness report never walk a hull's components to find the port phasers.
@@ -1133,6 +1137,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        // ADR-0106: the contacts a Tactical seat tracks beside its designation, each fed a lock.
+        stationBus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
@@ -1184,8 +1191,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.automation.CourseKeeper(
                         new dev.voidcraft.application.automation.CourseKeeper.Ports(
                                 stationGateway, ships.directory(), knowledge, navigableContacts, helm));
-        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
+        // ADR-0106: a ship shot at answers her attackers from her own Tactical console while nobody else fights her;
+        // the crew, ENGAGE ALL and a kept course all outrank it.
+        dev.voidcraft.application.automation.ReturnFireAutomation returnFire =
+                new dev.voidcraft.application.automation.ReturnFireAutomation(
+                        new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(
+                                stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
+                                targetDesignations, weaponBanks, iff, engageAll));
+        stationGateway.useLeaseYield(
+                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire));
         courseKeepers = courseKeeper;
+        returnFires = returnFire;
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
@@ -1757,6 +1773,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0091: every kept course's seat renewed, a lost target selected again.
             keeper.tick(active.ships().tick());
         }
+        dev.voidcraft.application.automation.ReturnFireAutomation answering = returnFires;
+        if (answering != null) {
+            // ADR-0106: after ENGAGE ALL, so a ship it has just taken is not also answered.
+            answering.tick(active.ships().tick());
+        }
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
             // P3, before the door motors declare below: a crew member's hand on a door, queued since the
@@ -1973,6 +1994,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewGravity = null;
             crewDoors = null;
             courseKeepers = null;
+            returnFires = null;
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             return;
@@ -2069,6 +2091,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewGravity = null;
             crewDoors = null;
             courseKeepers = null;
+            returnFires = null;
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             simulationClock = null;

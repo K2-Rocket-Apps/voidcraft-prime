@@ -353,6 +353,7 @@ final class ScenarioHarness {
             new dev.voidcraft.domain.automation.EngagementOrders();
     final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
     final dev.voidcraft.application.automation.CourseKeeper courseKeeper;
+    final dev.voidcraft.application.automation.ReturnFireAutomation returnFire;
 
     /**
      * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
@@ -678,7 +679,7 @@ final class ScenarioHarness {
         // pressing seat's own designation, and the banks are kept by the registry's commit events.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
-                hullBoxes);
+                hullBoxes, java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
@@ -693,6 +694,8 @@ final class ScenarioHarness {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations));
         tractors.useDesignations(dev.voidcraft.domain.tractor.TractorDesignations.of(
                 knowledge, targetDesignations, targetSolutions, lockRegistry));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
@@ -724,7 +727,12 @@ final class ScenarioHarness {
         courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
                 new dev.voidcraft.application.automation.CourseKeeper.Ports(
                         stationGateway, world.directory(), knowledge, navigableContacts, helm));
-        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
+        returnFire = new dev.voidcraft.application.automation.ReturnFireAutomation(
+                new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(stationGateway, stations,
+                        world.directory(), world.state(), knowledge, lockRegistry, targetDesignations, weaponBanks,
+                        iff, engageAll));
+        stationGateway.useLeaseYield(
+                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire));
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
@@ -844,6 +852,7 @@ final class ScenarioHarness {
         }
         time("P3 engageAll.tick", () -> engageAll.tick(answers, tick));
         time("P3 courseKeeper.tick", () -> courseKeeper.tick(tick));
+        time("P3 returnFire.tick", () -> returnFire.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P3 crewDoors.observe", () -> {
                 doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));

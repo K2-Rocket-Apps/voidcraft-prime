@@ -317,6 +317,8 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        bus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
         // ADR-0071's two whole-armament kinds, composed as the live server composes them; the cascade
         // itself fires single mounts, as it always has.
         dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =

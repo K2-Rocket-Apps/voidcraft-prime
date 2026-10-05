@@ -459,14 +459,16 @@ public final class DevCommands {
     }
 
     /**
-     * {@code engage <ship> on|off [hostile|all]} (ADR-0087): ENGAGE ALL, as the Tactical console's key
-     * orders it but from no seat. The automation seats itself at the ship's own Helm and Tactical consoles
-     * on the next tick and fights through the station pipeline; {@code inspect combat <ship>} reads it.
+     * {@code engage <ship> on|off [hostile|all|pursue-<ship id>]} (ADR-0087, ADR-0106): ENGAGE ALL, or PURSUE &amp;
+     * DESTROY one ship, as the Tactical console's keys order them but from no seat. The automation seats itself at
+     * the ship's own Helm and Tactical consoles on the next tick and fights through the station pipeline;
+     * {@code inspect combat <ship>} reads it.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> engageCommands() {
         RequiredArgumentBuilder<CommandSourceStack, String> rulesArg =
                 Commands.argument("rules", StringArgumentType.word())
-                        .suggests((ctx, builder) -> builder.suggest("hostile").suggest("all").buildFuture())
+                        .suggests((ctx, builder) -> builder.suggest("hostile").suggest("all").suggest("pursue-")
+                                .buildFuture())
                         .executes(ctx -> runReporting(ctx, () -> {
                             DevCommandGateway gateway = requireGateway();
                             ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");

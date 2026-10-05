@@ -278,6 +278,15 @@ public final class StationCommandKinds {
     public static final StationCommandKind WEAPON_SET_ENGAGE_ALL = new StationCommandKind(
             "voidcraft", "weapon.set_engage_all", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * The contacts a Tactical seat tracks beside its designation (ADR-0106): every one is fed a fire-control lock,
+     * and a {@code TRACKED} bank fire spreads over all of them. WEAPONS, beside the designation it widens, and
+     * desired state: the last list stands. ENGAGE ALL sets it to every contact its rules allow, and return fire to
+     * the ships shooting at her.
+     */
+    public static final StationCommandKind TARGETING_SET_TRACKS = new StationCommandKind(
+            "voidcraft", "targeting.set_tracks", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -321,6 +330,7 @@ public final class StationCommandKinds {
                 NAV_SET_TARGET,
                 TRACTOR_SET_LENGTH,
                 WEAPON_SET_ENGAGE_ALL,
-                HELM_SET_POWER_DISTRIBUTION);
+                HELM_SET_POWER_DISTRIBUTION,
+                TARGETING_SET_TRACKS);
     }
 }

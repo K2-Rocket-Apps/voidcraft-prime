@@ -350,6 +350,34 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The contacts a Tactical seat tracks beside its designation (ADR-0106), most important first.
+     *
+     * <p>Each is the raw value of the observer's own opaque {@code ContactToken}, as a designation is. The handler
+     * stores them for the submitting seat only, and one that seat does not hold solves to nothing, so a token
+     * belonging to somebody else names nothing.
+     *
+     * @param contactTokens the tokens, each positive, at most {@link #MAX_TRACKS}; empty to track none
+     */
+    record TargetTracksPayload(java.util.List<Long> contactTokens) implements CommandPayload {
+
+        /** The most contacts one seat tracks beside its designation. */
+        public static final int MAX_TRACKS = 8;
+
+        public TargetTracksPayload {
+            contactTokens = java.util.List.copyOf(Objects.requireNonNull(contactTokens, "contactTokens"));
+            if (contactTokens.size() > MAX_TRACKS) {
+                throw new IllegalArgumentException(
+                        "at most " + MAX_TRACKS + " tracks, got " + contactTokens.size());
+            }
+            for (long token : contactTokens) {
+                if (token <= 0L) {
+                    throw new IllegalArgumentException("contact token must be positive, got " + token);
+                }
+            }
+        }
+    }
+
+    /**
      * The Helm's throttle lever, set outright or stepped (Issue #283).
      *
      * <p>A console key is a step, and a step is only meaningful against where the lever is, which
