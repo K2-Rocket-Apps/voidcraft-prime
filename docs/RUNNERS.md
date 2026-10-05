@@ -158,7 +158,7 @@ Two properties are worth keeping when this workflow changes:
   `scripts/fresh-clone-build.sh` performs on demand, and a checksum missing from
   the metadata fails the release rather than hiding behind a warm cache.
 
-A fork guard (`if: github.repository == 'CrazyMan28/voidcraft-prime'`) stops a
+A fork guard (`if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'`) stops a
 copy of this repository attempting to publish from itself.
 
 ## Workspace, cache, and cleanup policy

@@ -34,7 +34,7 @@ jobs:
   release:
     name: Build and publish the mod jar
     # A fork that copies this repository must not try to publish from it.
-    if: github.repository == 'CrazyMan28/voidcraft-prime'
+    if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'
 
     # GitHub-hosted, NOT the self-hosted pool. docs/RUNNERS.md is explicit that
     # the shared runners hold no secret and that "any future job that needs a
