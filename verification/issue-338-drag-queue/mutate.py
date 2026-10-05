@@ -97,18 +97,19 @@ only = sys.argv[1:]
 
 
 def results():
-    total = failed_count = 0
+    total = skipped = failed_count = 0
     failed = []
     for path in glob.glob(WT + "/build/test-results/test/TEST-dev.voidcraft.adapter.vs.*.xml"):
         text = open(path, errors="replace").read()
         m = re.search(r'<testsuite name="([^"]+)" tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', text)
         total += int(m.group(2))
+        skipped += int(m.group(3))
         failed_count += int(m.group(4)) + int(m.group(5))
         suite = m.group(1).split(".")[-1]
         for tc in re.finditer(r'<testcase name="([^"]+)" classname="[^"]+"[^>]*?(/>|>(.*?)</testcase>)', text, re.S):
             if tc.group(3) and ("<failure" in tc.group(3) or "<error" in tc.group(3)):
                 failed.append(suite + "." + tc.group(1))
-    return total, failed_count, failed
+    return total, skipped, failed_count, failed
 
 
 def run(name, path, old, new):
@@ -137,9 +138,18 @@ def run(name, path, old, new):
                     except OSError:
                         pass
             return {"status": "HUNG (a test spun for ten minutes)"}
-        total, failed_count, failed = results()
-        compile_error = "error:" in proc.stdout and "FAILED" in proc.stdout and total == 0
-        return {"status": "COMPILE-ERROR" if compile_error else ("KILLED" if failed_count else "SURVIVED"),
+        total, skipped, failed_count, failed = results()
+        output = proc.stdout + proc.stderr
+        if failed_count:
+            status = "KILLED"
+        elif proc.returncode != 0:
+            status = "COMPILE-ERROR" if total == 0 and "error:" in output and "FAILED" in output \
+                else "GRADLE-ERROR"
+        elif total == skipped:
+            status = "NO-TESTS"
+        else:
+            status = "SURVIVED"
+        return {"status": status,
                 "rc": proc.returncode, "tests": total, "failed": failed_count, "failing": failed}
     finally:
         open(path, "w").write(original)

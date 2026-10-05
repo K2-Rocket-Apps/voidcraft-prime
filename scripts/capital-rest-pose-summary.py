@@ -100,7 +100,8 @@ for n in range(1, runs + 1):
         continue
     first = window_samples[0]
     worst_tilt = max(max(abs(s["pitch"]), abs(s["roll"])) for s in window_samples)
-    drift = max(math.hypot(s["x"] - first["x"], s["z"] - first["z"]) for s in window_samples)
+    drift = max(math.dist((s["x"], s["y"], s["z"]), (first["x"], first["y"], first["z"]))
+                for s in window_samples)
     dhead = max(abs(((s["heading"] - first["heading"] + 180) % 360) - 180) for s in window_samples)
     vmax = max(s["speed"] for s in window_samples[1:])
     statics = {s["static"] for s in window_samples}
@@ -173,7 +174,7 @@ for n in range(1, runs + 1):
 say("")
 say("columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks"
     " after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;")
-say("drift = largest horizontal displacement of her anchor from the first sample; dHead = largest heading change (deg);"
+say("drift = largest displacement of her anchor from the first sample; dHead = largest heading change (deg);"
     " vmax = fastest speed (m/s) the engine reports after the first sample; held = static in every sample;")
 say("rose = how far her anchor rose by the sample taken while `up` was held; heap = peak used (jstat, 5 s samples);")
 say("lag = Valkyrien Skies' \"Too many game frames in the game frame queue\" warnings in the run (its physics thread behind the server).")

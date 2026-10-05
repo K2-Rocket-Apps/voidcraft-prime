@@ -9,7 +9,7 @@ setup: 186.0 s from the build command to the ship being the player's
 plan: USS Cosco planned in 24.6 s (off the server thread): 1,180,242 blocks, 266 x 156 x 523 bounds = 21,702,408 cells, 29 decks, 41,250 components
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
-beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 6 ticks after; /voidcraftdev power breaker 1 <tie> 
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 6 ticks after; /voidcraftdev power breaker 1 <tie>
 
 server ticks by window (whole server tick: vanilla + Valkyrien Skies' server-thread work + Voidcraft):
 window             ticks     mean      p50      p95      p99       max  (ms)

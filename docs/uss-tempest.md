@@ -225,8 +225,8 @@ the call and not of what followed it, and not of a server that fell behind.
 
 **`DrydockClamp`** (`CoscoSandbox.letGo`). A hull whose profile asks for it (`HullProfile.clampedOnDrydock()`, the
 Tempest) is not released after her build. The hold her streamed build gave her (`ScenarioStage.holdStill`, Valkyrien
-Skies' public `ServerShip.setStatic`) is kept, so she stays at the pose she was assembled in: level, on her pylons, with
-the places the briefing names exactly where it says. A monitor lets her go on the first actuator frame Voidcraft publishes
+Skies' public `ServerShip.setStatic`) is kept, so she stays at the pose she was assembled in: level, above her pylons, with
+the places the briefing names exactly where it says. The P10 frame observer lets her go before the first actuator frame Voidcraft publishes
 for her that carries a force or a torque (at least 1 N or 1 N·m; she weighs 2.5 × 10⁹ N). That frame is what every push
 on a ship goes through, the Helm, an autopilot, a course the keeper flies on, ENGAGE ALL and a tractor's pull alike, so
 "commanded" has no second definition that could drift from the first. Nothing else lets her go until `scenario stop`.
@@ -275,10 +275,10 @@ Fourteen runs: two batches of six (A, B), then two with four busy processes besi
 | L1 (four busy processes) | 59.9s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.9 m | 2,163 MB | 0 | inside |
 | L2 (four busy processes) | 60.0s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.3 m | 1,946 MB | 0 | inside |
 
-- **Level, and held, in every run.** Pitch and roll read 0.00° in every sample of every run (tolerance 1.0°), static was
-  true in every sample, and speed and spin were 0 in every sample. Fourteen of fourteen, which is what acceptance
-  criterion (a) asks for in terms of her pose; she has no rest time to report, because she is not let go (the scenario's
-  "at rest on her drydock after" beat is never logged for her).
+- **Level, and held, in every sampled run.** Pitch and roll read 0.00° in every sample of every run (tolerance 1.0°),
+  static was true in every sample, and speed and spin were 0 in every sample. That is fourteen of fourteen for the
+  sampled static and level state; only ten position series are conclusive on the strict reading below. She has no rest
+  time to report, because she is not let go (the scenario's "at rest on her drydock after" beat is never logged for her).
 - **She stands in the same place every time.** The last window sample of all fourteen runs is the same pose to the
   centimetre: (−0.10, −7.79, 192.99).
 - **`up` frees her and lifts her clear.** Every run's `up` raised her 223 to 228 m in 24 s with no roll, and the engine
@@ -337,10 +337,11 @@ a Helm `up` then moves her 0.2 m. Anything that lets her go on her pylons by ano
 measured above was inside 0.4° at the call, and the worst tilt seen at all was 2.2°, so a bound between them separates a
 hull that rests level from one that does not. `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` (default six) boots
 a dedicated server per run, builds the hull with the one command, samples her pose for 120 s, flies her with `up`, and fails
-(exit 1) on any run that is outside: more than 1° of pitch or roll, her anchor more than 0.1 m from its first sample or
+(exit 1) on any conclusive run that is outside: more than 1° of pitch or roll, her anchor more than 0.1 m from its first sample or
 faster than 0.05 m/s, a Tempest that is not held (or a Cosco that is), a Tempest that was let go with her clamps on, a Cosco
 that does not come to rest in 60 s, or an `up` that does not lift her 5 m. It prints the tolerance it used and, per run,
-how many "Too many game frames" warnings the engine's physics thread gave.
+how many "Too many game frames" warnings the engine's physics thread gave. A held run whose pose comparison is unreadable
+because the physics reader lagged is reported as INCONCLUSIVE and exits 3, not as a pass.
 
 ### Both hulls, over N dedicated-server runs
 
@@ -409,8 +410,9 @@ a sliding hull at rest, because 10 mm/s is not still.
 
 ## What she costs to run
 
-Measured, not predicted. All numbers are from this VM (4 CPUs, 15 GB, no GPU, JDK 17); both hulls were run on it,
-one after the other, with the same scripts, on the commit this pull request ends at.
+Measured, not predicted. The comparison below is a historical #337 baseline from this VM (4 CPUs, 15 GB, no GPU,
+JDK 17), with both hulls run one after the other using the same scripts. The later #340 held-pose runs are reported
+above; the comparison measurements were not repeated on this pull request's combined head.
 
 ### On a dedicated server
 
@@ -421,7 +423,7 @@ of the Cosco; the Tempest's heap was `-Xmx4G`, the Cosco's `-Xmx6G`.
 
 **These were measured on #337's code, with the Tempest let go and waited for.** Since Issue #340 she is held on her drydock
 clamps and the rest wait does not exist for her, so the "of which she took to rest" row (4.4 to 28.9 s) is gone from her
-setup; "Her rest pose" has the setup and heap of the runs on the code as it is now. Her idle tick, her flying ticks and the
+setup; "Her rest pose" has setup and heap from the earlier #340 held-pose runs. Her idle tick, her flying ticks and the
 fleet ticks below were not re-measured on it.
 
 | | Tempest 1 | Tempest 2 | Tempest 3 | Cosco 1 | Cosco 2 |
@@ -487,7 +489,7 @@ for a 244,000-block hull. The Cosco's case (1.18 million blocks, a server held a
 
 `CoscoTickCostTest` (`./gradlew capitalScenarioTest`, fake Ship API adapter, no Valkyrien Skies, no world) times every
 stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks, and writes
-`build/reports/<profile id>/tick-cost.csv`. Measured on the commit this pull request ends at:
+`build/reports/<profile id>/tick-cost.csv`. These timings were measured on #337's code before #338 and #340:
 
 | | Whole Voidcraft tick, idle (p50 / p95) | P5 power solve (p50 / p95) |
 |---|---|---|
@@ -503,11 +505,11 @@ seconds from the fleet command to the fleet being staged.
 
 | | Setup | Staged, p50 / p95 | Firing, p50 / p95 | Staged ticks over 50 ms | Firing ticks over 50 ms |
 |---|---:|---|---|---|---|
-| **USS Tempest**, final code | 69 s | 29.6 / 52.9 ms | 27.6 / 46.3 ms | 69 of 1,132 | 73 of 2,406 |
+| **USS Tempest**, #337 free-release baseline | 69 s | 29.6 / 52.9 ms | 27.6 / 46.3 ms | 69 of 1,132 | 73 of 2,406 |
 | USS Cosco, earlier the same day | 193 s | 36.7 / 64.6 ms | 35.0 / 60.7 ms | 223 of 1,215 | 358 of 2,580 |
-| USS Cosco, final code, run 3 | 192 s | 35.4 / 59.7 ms | 35.2 / 60.5 ms | 172 of 1,243 | 358 of 2,581 |
-| USS Cosco, final code, run 1 (slow) | 280 s | 114.0 / 212.0 ms | 113.7 / 186.5 ms | 436 of 436 | 978 of 978 |
-| USS Cosco, final code, run 2 (slow) | 229 s | 130.7 / 222.2 ms | 124.0 / 191.3 ms | 389 of 389 | 907 of 907 |
+| USS Cosco, #337 code, run 3 | 192 s | 35.4 / 59.7 ms | 35.2 / 60.5 ms | 172 of 1,243 | 358 of 2,581 |
+| USS Cosco, #337 code, run 1 (slow) | 280 s | 114.0 / 212.0 ms | 113.7 / 186.5 ms | 436 of 436 | 978 of 978 |
+| USS Cosco, #337 code, run 2 (slow) | 229 s | 130.7 / 222.2 ms | 124.0 / 191.3 ms | 389 of 389 | 907 of 907 |
 
 On the fast runs the Tempest's staged and firing ticks are 17–19% lower at p50 and 11–24% lower at p95, and far fewer
 of them are slow. **The two slow Cosco runs are the same code as the fast one and I do not know why they were three
@@ -520,10 +522,12 @@ a software renderer sees.
 
 ### Heap
 
-The Tempest was started at `-Xmx4G`. Measured on the dedicated server, the most it used was 1.2–1.5 GB (1.5 GB with the
-aerodynamics on), with a live set of 395–450 MB, so 4 GB leaves a wide margin; a sandbox at `-Xmx3G` built, flew and
-stopped her cleanly (peak used 1,368 MB). I did not try less, and did not run `ship spawn` or the fleet at 3 GB, so
-**4 GB is the measured-safe setting and 3 GB is a probable one**. The Cosco's 6 GB is measured at 2.2–3.0 GB peak used.
+The Tempest was started at `-Xmx4G`. In the historical free-release comparison, the most it used was 1.2–1.5 GB
+(1.5 GB with the aerodynamics on), with a live set of 395–450 MB. The later held-pose runs above peaked at 2.8 GB
+of the same 4 GB heap. A free-release sandbox at `-Xmx3G` built, flew and stopped cleanly (peak used 1,368 MB);
+I did not try less, and did not run `ship spawn`, the fleet, or the held-pose runs at 3 GB. **4 GB is the measured-safe
+setting; 3 GB was demonstrated only for that one historical free-release sandbox run.** The Cosco's 6 GB is measured
+at 2.2–3.0 GB peak used.
 The heap of each live run:
 
 | Run | `-Xmx` | Measured |
@@ -583,20 +587,20 @@ empties the queue itself, and a drained arm would prove nothing).
 
 | Run | Drain | Setup | Queued after the build | Queued after 829,440 changes | Queue size¹ | Live set after a full GC, first → last sample | Young-GC time during the soak² |
 |---|---|---:|---:|---:|---:|---|---:|
-| t-off-1 | off | 47.3 s | 63,928 | **893,368** | 61.3 MB | 505 → 542 MB | 1.59 s |
-| t-off-2 | off | 47.3 s | 17,506 | **846,946** | 58.2 MB | 499 → 541 MB | 1.62 s |
-| t-on-1 | on | 76.5 s | 0 | **0** | 0 | 483 → 471 MB | 0.29 s |
-| t-on-2 | on | 128.7 s | 0 | **0** | 0 | 492 → 516 MB | 0.30 s |
+| t-off-1 | off | 47.3 s | 63,928 | **893,368** | 61.3 MB | 505 → 542 MB | 1.595 s |
+| t-off-2 | off | 47.3 s | 17,506 | **846,946** | 58.2 MB | 499 → 541 MB | 1.630 s |
+| t-on-1 | on | 76.5 s | 0 | **0** | 0 | 483 → 471 MB | 0.305 s |
+| t-on-2 | on | 128.7 s | 0 | **0** | 0 | 492 → 516 MB | 0.305 s |
 
 ¹ 72 bytes an event: the histogram counts the event object itself at 24 bytes; its queue node and its position are 24
 bytes each by object layout (the histogram counted 893,567 nodes for 893,368 events, and does not give their size).
-² jstat's `YGCT` read before each sampler collection and summed over the six segments, so the sampler's own forced full
-collections are not counted. Concurrent-cycle time is counted apart by jstat and is not in it: 0.02 s and 0.00 s
+² Difference between jstat's first and last `YGCT` reads, before each sampler collection. Concurrent-cycle time is
+counted apart by jstat and is not in it: 0.02 s and 0.00 s
 undrained, 0.39 s and 0.02 s drained (42 cycles in the first drained run, 2 in the others).
 
 - **Growth is one entry per block changed, exactly.** In every 40-cycle segment of both undrained runs the queue gained
   138,240 events for 138,240 blocks changed (1.000). With the drain it was empty at all fourteen samples.
-- **Young-collection time is 5.3 to 5.6 times lower drained** (1.6 s against 0.3 s over the soak). I did not profile
+- **Young-collection time is 5.2 to 5.3 times lower drained** (about 1.6 s against 0.3 s over the soak). I did not profile
   the collector to say why.
 - **What I cannot claim is a heap difference from the live set.** It rose 37 and 42 MB undrained and moved -12 and
   +24 MB drained, against a queue of 58 to 61 MB, but a 450 to 550 MB live set read once at each sample varies by more
@@ -815,8 +819,8 @@ chain.
 | Dedicated server boots | `scripts/dedicated-server-smoke.sh` | `PASS: dedicated server booted and shut down cleanly` |
 | Development client starts | `scripts/client-smoke.sh` | `PASS: development client started, rendered, and was stopped without errors` (audio unavailable on this host; Minecraft disabled sound and went on) |
 | Her cost on a dedicated server, no client | `CAPITAL_HEAP=4G scripts/capital-hull-server-compare.sh tempest sandbox` (3 runs), `... tempest spawn`, the same at `3G`, the same with aerodynamics on; `CAPITAL_HEAP=6G scripts/capital-hull-server-compare.sh cosco sandbox` (2 runs) | The tables above. Exit 0 means the script's own checks held: the scenario built, settled, flew and stopped cleanly |
-| Real client, the whole tour | `verification/uss-tempest/capture.sh` | **50 of 50 checks**, exit 0: picker, build, 44 frames, Tactical Banks, the Master Systems Display, and all twelve maneuvers measured (the flight table above). Launch to briefing 52 s; at rest after 4.5 s. Film: `uss-tempest.mp4` |
-| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture.sh` | **21 of 21 checks**, exit 0; setup 69 s; at rest after 4.3 s; ticks in the fleet table above. Film: `fleet-tempest.mp4` |
+| Real client, the whole tour | `verification/uss-tempest/capture.sh` | **50 of 50 checks**, exit 0 on the earlier free-release code: picker, build, 44 frames, Tactical Banks, the Master Systems Display, and all twelve maneuvers measured (see `verification/uss-tempest/README.md`; the flight table above is the later clamped run). Launch to briefing 52 s; at rest after 4.5 s. Film: `uss-tempest.mp4` |
+| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture.sh` | **21 of 21 checks**, exit 0 on the earlier free-release code; setup 69 s; at rest after 4.3 s; ticks in the historical fleet table above. Film: `fleet-tempest.mp4` |
 | Real client, the Cosco's fleet, for the comparison | `FLEET_COSCO_COUNT=8 FLEET_COSCO_RENDER=12 verification/fleet-cosco/capture.sh` (three runs) | Exit 0 each time; the three rows in the fleet table above, two of them slow for a reason I could not find |
 
 The first `./gradlew --offline build` of the final check exited 1 with "Could not write XML test results": the

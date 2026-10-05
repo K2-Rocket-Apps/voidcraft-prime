@@ -9,6 +9,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
@@ -100,6 +101,13 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
     private int nextRun = 1;
     private long ticks;
+
+    /** Dispatches a P10 frame to spawned runs before the physics bridge can consume it. */
+    public void beforeActuatorFrame(ActuatorFrame frame) {
+        for (Spawned each : List.copyOf(spawned.values())) {
+            each.run.observeActuatorFrame(frame);
+        }
+    }
 
     /**
      * @param systems the production systems

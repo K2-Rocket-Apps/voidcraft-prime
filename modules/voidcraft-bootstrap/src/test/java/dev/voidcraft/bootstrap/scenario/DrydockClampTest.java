@@ -6,10 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.scenario.ScenarioStage.PlateTicket;
+import dev.voidcraft.domain.ship.PhysicsDrainSummary;
+import dev.voidcraft.domain.ship.PhysicsResultConsumer;
+import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -40,6 +46,7 @@ class DrydockClampTest {
     private FakeScenarioStage stage;
     private ScenarioManager manager;
     private final Map<ShipKey, Wrench> published = new HashMap<>();
+    private DrydockClamp clamp;
     private ShipKey ship;
 
     @BeforeEach
@@ -54,7 +61,7 @@ class DrydockClampTest {
      * run alive to be pushed.
      */
     private ScenarioRun run(HullProfile profile, boolean clamped, Rotation attitude) {
-        DrydockClamp clamp = new DrydockClamp(profile.shipKey(), key -> Optional.ofNullable(published.get(key)));
+        clamp = new DrydockClamp(profile.shipKey(), key -> Optional.ofNullable(published.get(key)));
         manager = new ScenarioManager(new ScenarioRegistry().register(new ScenarioDefinition() {
             @Override
             public String id() {
@@ -79,6 +86,7 @@ class DrydockClampTest {
             @Override
             public List<ScenarioStep> script(ScenarioRun run) {
                 run.monitor(clamp::observe);
+                run.beforeActuatorFrame(frame -> clamp.beforeActuatorFrame(run, frame));
                 PlateTicket[] ticket = new PlateTicket[1];
                 return List.of(
                         ScenarioStep.of(ScenarioLifecycle.SETUP, "ship", "a ship held still, as her build leaves her",
@@ -169,6 +177,60 @@ class DrydockClampTest {
         assertTrue(stage.heldStill().contains(ship), "held, so the places the briefing names stay true");
         assertTrue(stage.announcements().stream().anyMatch(line -> line.contains("TILTED by 7.18 deg")),
                 "and nobody is told she is level: " + stage.announcements());
+    }
+
+    @Test
+    void anUnavailablePoseIsNotReportedAsLevel() {
+        ScenarioRun run = run(HullProfile.TEMPEST, true, Rotation.IDENTITY);
+        untilSetupIsOver(run);
+
+        String beat = clamp.engage(run, run.context().ships().get(0), Optional.empty());
+
+        assertTrue(beat.contains("pose unavailable"), beat);
+        assertFalse(beat.contains("held level"), beat);
+    }
+
+    @Test
+    void oneTickActuatorFrameReleasesBeforeTheFrameIsPublished() {
+        ScenarioRun run = run(HullProfile.TEMPEST, true, Rotation.IDENTITY);
+        untilSetupIsOver(run);
+        ShipHandle handle = harness.world.directory().activeShips().stream()
+                .filter(active -> active.ship().equals(ship)).findFirst().orElseThrow();
+        ActuatorFrame frame = new ActuatorFrame(handle, 1L, run.context().now(), ActuatorGeneration.INITIAL,
+                new Wrench(new ModelVector(0, 2.5e9, 0), ModelVector.ZERO));
+
+        manager.beforeActuatorFrame(frame);
+
+        assertFalse(stage.heldStill().contains(ship), "the first frame frees the hull before a physics port sees it");
+        assertEquals(1L, run.beats().stream().filter(beat -> beat.contains("let go by her drydock clamps")).count());
+    }
+
+    @Test
+    void physicsPortReceivesTheOneTickFrameOnlyAfterTheHullIsFreed() {
+        ScenarioRun run = run(HullProfile.TEMPEST, true, Rotation.IDENTITY);
+        untilSetupIsOver(run);
+        ShipHandle handle = harness.world.directory().activeShips().stream()
+                .filter(active -> active.ship().equals(ship)).findFirst().orElseThrow();
+        ActuatorFrame frame = new ActuatorFrame(handle, 1L, run.context().now(), ActuatorGeneration.INITIAL,
+                new Wrench(new ModelVector(0, 2.5e9, 0), ModelVector.ZERO));
+        boolean[] delivered = {false};
+        ShipPhysicsPort delegate = new ShipPhysicsPort() {
+            @Override
+            public void publish(ActuatorFrame received) {
+                assertFalse(stage.heldStill().contains(ship), "release must precede the physics mailbox write");
+                assertEquals(frame, received);
+                delivered[0] = true;
+            }
+
+            @Override
+            public PhysicsDrainSummary drainResults(ShipHandle ignored, PhysicsResultConsumer consumer) {
+                return PhysicsDrainSummary.EMPTY;
+            }
+        };
+
+        new ScenarioPhysicsPort(delegate, manager::beforeActuatorFrame).publish(frame);
+
+        assertTrue(delivered[0], "a one-tick frame reaches the physics port");
     }
 
     @Test

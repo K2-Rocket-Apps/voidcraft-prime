@@ -418,6 +418,7 @@ final class CoscoSandbox {
         // Issue #340: the drydock clamps keep a hull held on her pylons until the first push is published for her.
         DrydockClamp clamp = DrydockClamp.of(name, run.context().systems());
         run.monitor(clamp::observe);
+        run.beforeActuatorFrame(frame -> clamp.beforeActuatorFrame(run, frame));
         List<ScenarioStep> steps = new ArrayList<>();
         long[] planStarted = new long[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-plan-start", "start planning the " + name,

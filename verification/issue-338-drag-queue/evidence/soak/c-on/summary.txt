@@ -10,7 +10,7 @@ setup: 185.0 s from the build command to the ship being the player's
 plan: USS Cosco planned in 25.6 s (off the server thread): 1,180,242 blocks, 266 x 156 x 523 bounds = 21,702,408 cells, 29 decks, 41,250 components
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
-beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 6 ticks after; /voidcraftdev power breaker 1 <tie> 
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 6 ticks after; /voidcraftdev power breaker 1 <tie>
 
 server ticks by window (whole server tick: vanilla + Valkyrien Skies' server-thread work + Voidcraft):
 window             ticks     mean      p50      p95      p99       max  (ms)
@@ -69,7 +69,7 @@ soak box (shipyard cells): -28670080 133 12289880 -28670069 144 12289891; plan o
 ok   every fill reached the ship (160 replies with blocks changed, 0 refused or empty)
 sample      blocks changed  queued events  queue MB  added/change  live set MB  young GCs  young s   GC s
   (queued events: live `Ef` objects after a forced full collection; queue MB: 72 bytes an event, the `Ef`, its queue node and its position at 24 bytes each; added/change: events added since the first sample per block changed since it; young GCs, young s (jstat YGCT) and GC s (all collectors, GCT): since the previous sample, not counting the forced collection)
-idle                     0              0       0.0                        692                           
+idle                     0              0       0.0                        692
 soak-1             138,240              0       0.0         0.000          663         11     0.12   0.21
 soak-2             276,480              0       0.0         0.000          667         10     0.09   0.17
 collectors over the soak (jstat, first to last sample): young 21 collections, 0.21 s; concurrent 22 cycles, 0.17 s; full 2 (the sampler forces one per sample), 0.96 s

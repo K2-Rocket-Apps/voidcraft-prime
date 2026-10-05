@@ -114,6 +114,9 @@ final class DrydockClamp {
         }
         held = ship.key();
         engagedTick = run.context().now().tick();
+        if (pose.isEmpty()) {
+            return "held on her drydock clamps, pose unavailable; the first thrust published for her lets her go";
+        }
         String where = pose.map(p -> " (" + p + ")").orElse("");
         if (pose.isPresent() && !pose.get().isLevel()) {
             return String.format(Locale.ROOT, "held on her drydock clamps, but TILTED by %.2f deg%s, over the %.1f"
@@ -129,7 +132,7 @@ final class DrydockClamp {
     }
 
     /**
-     * One tick: lets her go on the first push. A monitor, so it only acts when she is held.
+     * Backstop for a published push observed after P10. Normal release precedes the P10 physics publish.
      *
      * @param run the run
      */
@@ -141,6 +144,17 @@ final class DrydockClamp {
         if (wrench.isEmpty() || !pushes(wrench.get())) {
             return;
         }
+        release(run);
+    }
+
+    /** Frees the hull before this P10 frame reaches the physics bridge, including a one-tick push. */
+    void beforeActuatorFrame(ScenarioRun run, ActuatorFrame frame) {
+        if (held != null && held.equals(frame.ship().ship()) && pushes(frame.wrench())) {
+            release(run);
+        }
+    }
+
+    private void release(ScenarioRun run) {
         ShipKey ship = held;
         held = null;
         boolean released = run.context().stage().holdStill(ship, false);

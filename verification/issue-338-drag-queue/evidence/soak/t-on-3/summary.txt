@@ -10,7 +10,7 @@ setup: 46.3 s from the build command to the ship being the player's
 plan: USS Tempest planned in 6.9 s (off the server thread): 243,707 blocks, 134 x 85 x 259 bounds = 2,950,010 cells, 15 decks, 16,466 components
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest settled: compartments Topology[published=true, dirty=false, size=1538, maxInput=8192], power Topology[published=true, dirty=false, size=
 beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: 1009 of 1009 interior doors automatic (1506 presses, 0 ticks waiting for her compartments)
-beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: bus A and bus B run apart, 91 of 91 cross-ties open (347 throws); her power settled 5 ticks after; /voidcraftdev power breaker 1 <tie> 
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: bus A and bus B run apart, 91 of 91 cross-ties open (347 throws); her power settled 5 ticks after; /voidcraftdev power breaker 1 <tie>
 
 server ticks by window (whole server tick: vanilla + Valkyrien Skies' server-thread work + Voidcraft):
 window             ticks     mean      p50      p95      p99       max  (ms)
@@ -72,7 +72,7 @@ soak box (shipyard cells): -28670016 132 12289966 -28670005 143 12289977; plan o
 ok   every fill reached the ship (80 replies with blocks changed, 0 refused or empty)
 sample      blocks changed  queued events  queue MB  added/change  live set MB  young GCs  young s   GC s
   (queued events: live `Ef` objects after a forced full collection; queue MB: 72 bytes an event, the `Ef`, its queue node and its position at 24 bytes each; added/change: events added since the first sample per block changed since it; young GCs, young s (jstat YGCT) and GC s (all collectors, GCT): since the previous sample, not counting the forced collection)
-idle                     0              0       0.0                        466                           
+idle                     0              0       0.0                        466
 soak-1             138,240              0       0.0         0.000          498          9     0.06   0.11
 collectors over the soak (jstat, first to last sample): young 9 collections, 0.06 s; concurrent 8 cycles, 0.05 s; full 1 (the sampler forces one per sample), 0.33 s
 queue at the end: 0 events (0.0 MB; 260 queue nodes, 53,934 Vector3i in the heap)

@@ -236,7 +236,7 @@ runs every other ship's per-tick work, down with it.
 **D6. This breaks one rule, deliberately and narrowly.** ADR-0001 and `module-rules.txt` prohibit Valkyrien Skies
 implementation packages everywhere, adapters included ("not permission for gameplay or adapter source to call their
 symbols"). Reading a private field of an implementation class by reflection is that, whether or not the class is
-named. The exception is recorded here, with its containment, **and it is the repository owner's to confirm** (ADR-0001
+named. The exception is recorded here, with its containment, and the requester confirmed it for Issue #390 (ADR-0001
 and ADR-0002 each carry a note that points here):
 - the supported surface cannot do the job (the table), and the job is not cosmetic: it is a leak that grows with
   every block a persistent flagship loses and regains;
@@ -250,12 +250,11 @@ and ADR-0002 each carry a note that points here):
 - `VsCapitalDragRealControllerTest` builds the pinned release's real controller and proves, in a build, that the
   queue the shape finds is the one the engine's own add method fills, that a disabled controller's `physTick` leaves
   the queue alone, and that a step in flight is not raced. That one test names the controller's class;
-  `module-rules.txt` carries one `permit voidcraft-adapter-vs org.valkyrienskies.core.impl.shadow.Eh`. The gate holds
-  exactly this much: the longest prefix wins, so it permits that one class and nothing around it (its sibling event
-  class in production, and the controller in any other module, still fail). It does **not** hold that the class is
-  used only by a test: the permit is module-wide, and a throwaway production class in `voidcraft-adapter-vs` that
-  imported the controller passed both `checkArchitectureSources` and `checkArchitectureBytecode` while the line was
-  present (tried while fixing this review). "A test's, not production code's" is a convention held by review;
+  `module-rules.txt` carries one `permit-test voidcraft-adapter-vs org.valkyrienskies.core.impl.shadow.Eh`. The
+  longest prefix still permits only that class and nothing around it. The permit applies only to test source; a
+  production class that names the controller fails both `checkArchitectureSources` and
+  `checkArchitectureBytecode`. Issue #390 added regression tests for that scope after the requester confirmed
+  the narrow reflection exception;
 - `verifySelectedPins` holds the release the test was written against: a pin change reruns the test.
 
 **D7. A pass is bounded by time as well as count.** A count alone would let one tick pay some tens of milliseconds
@@ -335,7 +334,7 @@ tables, the method, the load each run saw, and the limits.
 |---|---|---|
 | **Tempest**, 829,440 block changes, `-Xmx4G`, two runs each: events queued at the end | 893,368 and 846,946 (61.3 and 58.2 MB) | 0 and 0, at every one of seven samples |
 | Events added per block changed | 1.000, in every 40-cycle segment | |
-| Young-collection time over the soak (jstat `YGCT`) | 1.59 s and 1.62 s | 0.29 s and 0.30 s |
+| Young-collection time over the soak (jstat `YGCT`, first to last read) | 1.595 s and 1.630 s | 0.305 s and 0.305 s |
 | Physics thread: CPU over the soak | 12.9 and 12.7 % | 12.4 and 12.4 % |
 | Server tick in the 40-cycle windows, p50 / p95 | 14.0–22.6 / 25.6–48.6 ms and 15.4–16.2 / 26.9–29.3 ms | 12.7–14.6 / 23.2–29.7 ms and 14.0–14.3 / 25.4–27.0 ms |
 | **Cosco**, 276,480 block changes, `-Xmx6G`, one run each: events queued at the end | 276,480 (19.0 MB) | 0 |
@@ -343,7 +342,7 @@ tables, the method, the load each run saw, and the limits.
 - **What the leak is:** one queued event per block changed, exactly: the undrained queue held the events of the
   829,440 changes plus what the build left (63,928 and 17,506). The histogram counts the event object itself at 24
   bytes; its queue node and its position are 24 bytes each by object layout, which is the 72 bytes an event I use for
-  the sizes above (not measured separately). It is also young-collection time: 5.3 to 5.6 times as much over the
+  the sizes above (not measured separately). It is also young-collection time: 5.2 to 5.3 times as much over the
   soak, and I did not profile the collector to say why. It is not a heap claim I can make from the live set: the
   live set after a full collection moved 499 → 541 and 505 → 542 MB undrained against 492 → 516 and 483 → 471 MB
   drained, inside the run-to-run noise on a 450 to 550 MB live set. It is not server-tick time or physics-thread CPU
@@ -368,7 +367,7 @@ for 162.6 s once and 2.0 s once, the Cosco for 52.4 s; `evidence/soak/base-*`):
 
 | | Runs | The physics thread stayed inside the controller's `physTick` | "Too many game frames" | Setup (command to the ship being the player's) |
 |---|---|---|---|---|
-| The step went on after the disable | 8 (Tempest: 5 drained, 1 undrained with no soak, 1 smoke; Cosco: 1 each way) | 53.7 to 121.2 s after the disable (Cosco 53.8 and 118.3) | 0 to 84 | 76.5 to 233.2 s |
+| The step went on after the disable | 8 (Tempest: 4 drained, 1 undrained with no soak, 1 smoke; Cosco: 1 each way) | 53.7 to 121.2 s after the disable (Cosco 53.8 and 118.3) | 0 to 84 | 76.5 to 233.2 s |
 | The step ended within two seconds of it | 3 (Tempest: 2 undrained, 1 drained) | 0.2, 0.6 and 1.6 s | 0 | 46.3 to 47.3 s |
 
 Both arms did this, by construction (the gate means the adapter touches nothing during it), and the control run with
@@ -420,8 +419,8 @@ figures and wording the evidence did not support. Their findings, and what was d
 
 This is a same-family review. AGENTS.md's review bar is met when the reviewers found issues and those were fixed
 and re-verified by execution: they did, and the re-runs are in Verification below. ADR-0002 D8's text still asks for
-a cross-model review, which was not made. The exception in D6 is the repository owner's to confirm, and nobody with
-that authority has.
+a cross-model review, which was not made. The requester confirmed the D6 exception while landing Issue #390, and
+the architecture rule was tightened to test source only.
 
 ### Verification
 
