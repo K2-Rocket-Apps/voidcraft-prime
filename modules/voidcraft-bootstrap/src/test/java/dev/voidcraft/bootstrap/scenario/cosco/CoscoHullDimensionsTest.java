@@ -118,7 +118,7 @@ class CoscoHullDimensionsTest {
     }
 
     @Test
-    void theShellIsPlateOverArmourOverLinerWhereItIsBelted() {
+    void theShellIsPlateOverArmourEverywhereWithALinerInsideABelt() {
         CoscoRaster raster = raster();
         CoscoShape shape = raster.hull.shape();
         // Straight down through the bridge dome's crown: skin, the armour belt, the liner, then the bridge.
@@ -130,7 +130,9 @@ class CoscoHullDimensionsTest {
                 "the bridge is plated, not bare armour: " + down);
         assertEquals(CoscoBlocks.Block.ARMOUR, down.get(1), "the belt under the bridge's plate: " + down);
         assertEquals(CoscoBlocks.Block.SPALL_LINER, down.get(2), "the liner inside the belt: " + down);
-        // Up through the keel wherever no belt runs: plate, then liner — and armour wherever one does.
+        // Up through the keel: capital armour straight behind the plate whether or not a belt runs there. A
+        // plain stretch once had only a spall liner behind its plate, and a standard beam's 38 left over from
+        // the plate walked through the liner into her decks.
         CoscoLayout layout = raster.hull.layout();
         int plain = 0;
         int armoured = 0;
@@ -146,9 +148,8 @@ class CoscoHullDimensionsTest {
                         "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it: " + second);
                 armoured++;
             } else if (layout.interiorAt(0, skin + 2, z)) {
-                assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP
-                        || second == CoscoBlocks.Block.CONDUIT, "liner straight behind the plate at z=" + z + ": "
-                        + second);
+                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT,
+                        "armour straight behind the plate on a plain stretch at z=" + z + ": " + second);
                 plain++;
             }
         }
