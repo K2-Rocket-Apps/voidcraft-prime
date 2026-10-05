@@ -160,18 +160,30 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                         candidate.rangeMetres())
                 : OwnHullLine.Verdict.UNREADABLE;
         WeaponBankPlanner.Plan plan;
-        if (payload.aim() == AimMode.EVERY_HOSTILE) {
-            // ADR-0093: the designation first, then the other hostiles this same seat's sensors hold.
-            List<WeaponBankPlanner.Aim> targets = new ArrayList<>();
+        // Which ship each of a spread press's targets is, by its index in the plan: the designation first.
+        List<ShipKey> targetShips = new ArrayList<>();
+        target.ifPresent(designated -> targetShips.add(designated.ship()));
+        if (payload.aim() == AimMode.EVERY_HOSTILE || payload.aim() == AimMode.TRACKED) {
+            // ADR-0106 (amending ADR-0093): the designation and every other target share the press, its guns spread
+            // evenly over them. EVERY_HOSTILE's others are the hostiles this seat's sensors hold; TRACKED's are the
+            // contacts the seat tracks, and a tube is offered any of those its own lock guides.
+            List<WeaponBankPlanner.SpreadTarget> targets = new ArrayList<>();
             if (target.isPresent()) {
-                targets.add(target.orElseThrow().aim());
-                for (SeatAim.Target other : aim.hostiles(command.session(), ship, command.tick())) {
-                    if (!other.ship().equals(target.orElseThrow().ship())) {
-                        targets.add(other.aim());
+                targets.add(new WeaponBankPlanner.SpreadTarget(target.orElseThrow().aim(), true));
+                boolean tracked = payload.aim() == AimMode.TRACKED;
+                List<SeatAim.Target> others = tracked
+                        ? aim.tracked(command.session(), ship, command.tick())
+                        : aim.hostiles(command.session(), ship, command.tick());
+                for (SeatAim.Target other : others) {
+                    if (targetShips.contains(other.ship())) {
+                        continue;
                     }
+                    targetShips.add(other.ship());
+                    targets.add(new WeaponBankPlanner.SpreadTarget(other.aim(),
+                            tracked && aim.guiding(command.session(), other.ship())));
                 }
             }
-            plan = WeaponBankPlanner.planAtEachAim(candidates, targets, line);
+            plan = WeaponBankPlanner.planSpread(candidates, targets, line);
         } else {
             // ADR-0095: a mount whose shot cannot reach the target's nearest skin is refused, not fired.
             plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), payload.aim(), line);
@@ -194,8 +206,10 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                         candidate.bank(), result.fault(), command.tick());
                 fired += result.isAvailable() ? 1 : 0;
             } else {
-                // The planner fires a tube only with a target in hand; its round steers to that ship.
-                Optional<TargetRef> round = target.map(designated -> new TargetRef(designated.ship()));
+                // The planner fires a tube only with a target in hand; its round steers to the ship it was laid on.
+                Optional<TargetRef> round = shot.target() < targetShips.size()
+                        ? Optional.of(new TargetRef(targetShips.get(shot.target())))
+                        : target.map(designated -> new TargetRef(designated.ship()));
                 LauncherResult<Void> result = launchers.requestLaunch(LauncherCommandOrigin.SERVER, ship,
                         candidate.key(), round, shot.aim(), principal, sequence, command.tick());
                 observer.onBankLaunch(command.session().key(), sequence, ship.ship(), candidate.key(),

@@ -319,11 +319,25 @@ public final class WeaponBankPlanner {
      *
      * @param candidate the mount
      * @param aim the line it fires along, ship-local
+     * @param target which of a spread press's targets it is laid on (ADR-0106); 0, the designation, otherwise
      */
-    public record Shot(Candidate candidate, ModelVector aim) {
+    public record Shot(Candidate candidate, ModelVector aim, int target) {
         public Shot {
             Objects.requireNonNull(candidate, "candidate");
             Objects.requireNonNull(aim, "aim");
+            if (target < 0) {
+                throw new IllegalArgumentException("a target index is not negative, got " + target);
+            }
+        }
+
+        /**
+         * A shot at the designation.
+         *
+         * @param candidate the mount
+         * @param aim the line it fires along, ship-local
+         */
+        public Shot(Candidate candidate, ModelVector aim) {
+            this(candidate, aim, 0);
         }
     }
 
@@ -384,17 +398,26 @@ public final class WeaponBankPlanner {
     }
 
     /**
-     * ADR-0093's {@link AimMode#EVERY_HOSTILE}: one press at a designation and at every other hostile
-     * beside it. The mounts are planned at the first target exactly as {@link AimMode#DESIGNATION} plans
-     * them. Every energy mount, and every whole phaser strip, refused only because it did not bear on it
-     * is then planned at the next target, and so on down the list; a mount fires at most once, at the first
-     * target it bears on. Tubes fire only at the first, because a round steers by the seat's own lock.
-     * Every target shares one {@link #MAXIMUM_FAN_OUT} of traces, so a press still traces at most that
-     * many lines, however many targets it names.
+     * One target of a spread press (ADR-0106): where it is, and whether a tube may launch at it.
+     *
+     * @param aim where the seat believes it is, ship-local, with its reach
+     * @param tubes whether a tube may launch at it: a round steers by a lock, so a target is offered to the tubes
+     *     only when the ship holds one that can guide a round onto it (the designation always is)
+     */
+    public record SpreadTarget(Aim aim, boolean tubes) {
+        public SpreadTarget {
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
+     * {@link AimMode#EVERY_HOSTILE} and {@link AimMode#TRACKED}: one press at a designation and every other target
+     * beside it, its fire spread evenly over all of them (ADR-0106, amending ADR-0093). The tubes stay on the
+     * designation, as {@link #planSpread} with the designation alone offered to them.
      *
      * @param candidates the mounts a selector named, in slot order
      * @param targets where the seat believes each target is, ship-local: its designation first, then the
-     *     other hostiles nearest first; empty plans as a designation press with nothing designated
+     *     others nearest first; empty plans as a designation press with nothing designated
      * @param line the own-hull trace
      * @return the shots at every target together, and each unfired mount's refusal at the first target
      */
@@ -405,7 +428,7 @@ public final class WeaponBankPlanner {
 
     /**
      * {@link #planAtEach} at targets whose hulls' reach is known (ADR-0095): a mount out of range of one target
-     * is free to fire at the next, as one that does not bear on it is.
+     * is free to fire at another, as one that does not bear on it is.
      *
      * @param candidates the mounts a selector named, in slot order
      * @param targets each target, ship-local, with its reach: the designation first
@@ -413,59 +436,193 @@ public final class WeaponBankPlanner {
      * @return the plan
      */
     public static Plan planAtEachAim(List<Candidate> candidates, List<Aim> targets, LineOfFire line) {
+        Objects.requireNonNull(targets, "targets");
+        List<SpreadTarget> spread = new ArrayList<>(targets.size());
+        for (int index = 0; index < targets.size(); index++) {
+            spread.add(new SpreadTarget(targets.get(index), index == 0));
+        }
+        return planSpread(candidates, spread, line);
+    }
+
+    /**
+     * Spreads one press over several targets (ADR-0106): every target in reach is under fire, and the guns are
+     * shared out as evenly as their arcs allow.
+     *
+     * <ul>
+     *   <li>A <b>gun</b> is an energy mount, a whole phaser strip, or a tube. Each fires at most once.</li>
+     *   <li>A gun's <b>choices</b> are the targets it bears on and reaches, with a segment ready to fire; a tube's
+     *       are the targets it bears on that are offered to the tubes ({@link SpreadTarget#tubes()}).</li>
+     *   <li>The guns with the fewest choices are given a target first, so a gun that can reach only one target
+     *       takes it and leaves the guns that reach everything to cover the rest.</li>
+     *   <li>Each gun takes, of its choices, the target fewest guns of its kind (energy or tube) are on so far, the
+     *       earlier-listed on a tie; a line through its own hull tries its next choice.</li>
+     *   <li>Every target shares one {@link #MAXIMUM_FAN_OUT} of traces, so a press still traces at most that
+     *       many lines, however many targets it names.</li>
+     * </ul>
+     *
+     * A gun with no choice at all is answered as a designation press at the first target answers it. Each
+     * {@link Shot#target()} is the index of the target it was laid on.
+     *
+     * @param candidates the mounts a selector named, in slot order
+     * @param targets the designation first, then the others; empty plans as a designation press with nothing
+     *     designated, and one target as a designation press at it
+     * @param line the own-hull trace
+     * @return the plan
+     */
+    public static Plan planSpread(List<Candidate> candidates, List<SpreadTarget> targets, LineOfFire line) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(targets, "targets");
         Objects.requireNonNull(line, "line");
         if (targets.isEmpty()) {
             return plan(candidates, Optional.empty(), AimMode.DESIGNATION, line, 0);
         }
-        Plan first = plan(candidates, Optional.of(targets.get(0)), AimMode.DESIGNATION, line, 0);
-        List<Shot> shots = new ArrayList<>(first.shots());
-        int traces = first.traces();
-        Map<Integer, List<Candidate>> strips = strips(candidates);
-        Map<Candidate, Integer> indexOf = new IdentityHashMap<>();
-        for (int index = 0; index < candidates.size(); index++) {
-            indexOf.put(candidates.get(index), index);
+        if (targets.size() == 1) {
+            return plan(candidates, Optional.of(targets.get(0).aim()), AimMode.DESIGNATION, line, 0);
         }
-        // What is still free to fire at another target: an energy mount, or a whole strip, that did not bear.
-        Set<Candidate> free = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Refusal refusal : first.refusals()) {
-            Candidate candidate = refusal.candidate();
-            if ((refusal.reason() != FireRefusal.NOT_BEARING && refusal.reason() != FireRefusal.OUT_OF_RANGE)
-                    || candidate.mount() != FireMount.WEAPON) {
+        Map<Integer, List<Candidate>> strips = strips(candidates);
+        Map<Candidate, Integer> slotOf = new IdentityHashMap<>();
+        for (int index = 0; index < candidates.size(); index++) {
+            slotOf.put(candidates.get(index), index);
+        }
+        // The guns: each lone mount, and each whole strip once.
+        List<List<Candidate>> guns = new ArrayList<>();
+        Set<Candidate> grouped = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int index = 0; index < candidates.size(); index++) {
+            Candidate candidate = candidates.get(index);
+            if (grouped.contains(candidate)) {
                 continue;
             }
-            List<Candidate> strip = strips.get(indexOf.get(candidate));
-            free.addAll(strip == null ? List.of(candidate) : strip);
+            List<Candidate> strip = strips.get(index);
+            List<Candidate> gun = strip == null ? List.of(candidate) : strip;
+            grouped.addAll(gun);
+            guns.add(gun);
         }
-        Set<Candidate> firedLater = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int next = 1; next < targets.size() && !free.isEmpty() && traces < MAXIMUM_FAN_OUT; next++) {
-            List<Candidate> remaining = new ArrayList<>();
-            for (Candidate candidate : candidates) {
-                if (free.contains(candidate)) {
-                    remaining.add(candidate);
+        List<List<Integer>> choices = new ArrayList<>(guns.size());
+        List<Integer> order = new ArrayList<>();
+        List<Candidate> unchosen = new ArrayList<>();
+        for (int gun = 0; gun < guns.size(); gun++) {
+            List<Integer> open = new ArrayList<>();
+            for (int target = 0; target < targets.size(); target++) {
+                if (canTake(guns.get(gun), targets.get(target))) {
+                    open.add(target);
                 }
             }
-            Plan at = plan(remaining, Optional.of(targets.get(next)), AimMode.DESIGNATION, line, traces);
-            traces = at.traces();
-            Map<Integer, List<Candidate>> remainingStrips = strips(remaining);
-            for (Shot shot : at.shots()) {
-                shots.add(shot);
-                int index = remaining.indexOf(shot.candidate());
-                List<Candidate> strip = remainingStrips.get(index);
-                for (Candidate fired : strip == null ? List.of(shot.candidate()) : strip) {
-                    free.remove(fired);
-                    firedLater.add(fired);
+            choices.add(open);
+            if (open.isEmpty()) {
+                unchosen.addAll(guns.get(gun));
+            } else {
+                order.add(gun);
+            }
+        }
+        order.sort(java.util.Comparator.comparingInt((Integer gun) -> choices.get(gun).size())
+                .thenComparingInt(gun -> slotOf.get(guns.get(gun).get(0))));
+        int[] energyOn = new int[targets.size()];
+        int[] tubesOn = new int[targets.size()];
+        List<Shot> shots = new ArrayList<>();
+        List<Refusal> refusals = new ArrayList<>();
+        int traces = 0;
+        for (int gun : order) {
+            List<Candidate> members = guns.get(gun);
+            int[] on = members.get(0).guided() ? tubesOn : energyOn;
+            List<Integer> ranked = new ArrayList<>(choices.get(gun));
+            ranked.sort(java.util.Comparator.comparingInt((Integer target) -> on[target])
+                    .thenComparingInt(target -> target));
+            FireRefusal why = null;
+            boolean fired = false;
+            for (int target : ranked) {
+                if (traces >= MAXIMUM_FAN_OUT) {
+                    why = FireRefusal.FAN_OUT_LIMIT;
+                    break;
                 }
+                Aim aim = targets.get(target).aim();
+                List<Shot> tried = new ArrayList<>(1);
+                List<Refusal> refused = new ArrayList<>(1);
+                if (members.size() > 1) {
+                    traces = fireStrip(members, aim, line, traces, tried, refused);
+                } else {
+                    traces = fireOne(members.get(0), aim, line, traces, tried, refused);
+                }
+                if (!tried.isEmpty()) {
+                    Shot shot = tried.get(0);
+                    shots.add(new Shot(shot.candidate(), shot.aim(), target));
+                    on[target]++;
+                    fired = true;
+                    break;
+                }
+                why = refused.isEmpty() ? FireRefusal.OWN_HULL_IN_LINE : refused.get(0).reason();
+            }
+            if (!fired) {
+                refusals.add(new Refusal(members.get(0), why == null ? FireRefusal.FAN_OUT_LIMIT : why));
             }
         }
-        List<Refusal> refusals = new ArrayList<>(first.refusals().size());
-        for (Refusal refusal : first.refusals()) {
-            if (!firedLater.contains(refusal.candidate())) {
-                refusals.add(refusal);
-            }
+        if (!unchosen.isEmpty()) {
+            // No target it can fire at: answered as a designation press at the first target answers it. None of
+            // these bears on and reaches it with a mount ready, so this traces nothing.
+            Plan rest = plan(unchosen, Optional.of(targets.get(0).aim()), AimMode.DESIGNATION, line, traces);
+            refusals.addAll(rest.refusals());
+            traces = rest.traces();
         }
+        shots.sort(java.util.Comparator.comparingInt(Shot::target)
+                .thenComparingInt(shot -> slotOf.get(shot.candidate())));
+        refusals.sort(java.util.Comparator.comparingInt(refusal -> slotOf.get(refusal.candidate())));
         return new Plan(shots, refusals, traces);
+    }
+
+    /** Whether any mount of one gun is ready, bears on a target and reaches it: whether the target is its choice. */
+    private static boolean canTake(List<Candidate> gun, SpreadTarget target) {
+        for (Candidate member : gun) {
+            if (member.blocked().isPresent()) {
+                continue;
+            }
+            if (member.guided() && !target.tubes()) {
+                continue;
+            }
+            Aim aim = target.aim();
+            if (!bears(member.muzzle(), member.forward(), member.arcMilliDegrees(), aim.pointFor(member))) {
+                continue;
+            }
+            if (member.guided() || aim.reaches(member)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Fires one lone mount at a target exactly as a designation press would: bearing, reach, fan-out and its own
+     * hull checked in that order.
+     *
+     * @return the traces spent so far, this mount's included
+     */
+    private static int fireOne(Candidate candidate, Aim aimed, LineOfFire line, int traces, List<Shot> shots,
+            List<Refusal> refusals) {
+        if (candidate.blocked().isPresent()) {
+            refusals.add(new Refusal(candidate, candidate.blocked().orElseThrow()));
+            return traces;
+        }
+        ModelPoint aimPoint = aimed.pointFor(candidate);
+        if (!bears(candidate.muzzle(), candidate.forward(), candidate.arcMilliDegrees(), aimPoint)) {
+            refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
+            return traces;
+        }
+        if (!candidate.guided() && !aimed.reaches(candidate)) {
+            refusals.add(new Refusal(candidate, FireRefusal.OUT_OF_RANGE));
+            return traces;
+        }
+        ModelVector direction = !candidate.guided() && candidate.arcMilliDegrees() > 0
+                ? aimPoint.minus(candidate.muzzle())
+                : candidate.forward();
+        if (traces >= MAXIMUM_FAN_OUT) {
+            refusals.add(new Refusal(candidate, FireRefusal.FAN_OUT_LIMIT));
+            return traces;
+        }
+        traces++;
+        if (!line.trace(candidate, direction).clear()) {
+            refusals.add(new Refusal(candidate, FireRefusal.OWN_HULL_IN_LINE));
+            return traces;
+        }
+        shots.add(new Shot(candidate, direction));
+        return traces;
     }
 
     private static Plan plan(List<Candidate> candidates, Optional<Aim> target, AimMode requested,
@@ -474,8 +631,8 @@ public final class WeaponBankPlanner {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(line, "line");
-        if (requested == AimMode.EVERY_HOSTILE) {
-            throw new IllegalArgumentException("an EVERY_HOSTILE press is planned with planAtEach");
+        if (requested == AimMode.EVERY_HOSTILE || requested == AimMode.TRACKED) {
+            throw new IllegalArgumentException("a " + requested + " press is planned with planSpread");
         }
         AimMode aim = requested.resolve(target.isPresent());
         List<Shot> shots = new ArrayList<>();

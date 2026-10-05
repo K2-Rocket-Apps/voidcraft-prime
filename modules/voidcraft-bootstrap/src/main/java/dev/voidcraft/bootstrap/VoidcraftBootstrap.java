@@ -417,7 +417,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * How many locks one developer-console read reports before it caps. Eight seated crew at
      * {@code LockTuning.DEFAULT.maxLocksPerObserver()} apiece, so a fully crewed bridge fits.
      */
-    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 32;
+    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 64;
 
     /** How many lock reads one principal may make in a tick. */
     private static final int LOCK_INSPECTION_READS_PER_TICK = 4;

@@ -89,6 +89,16 @@ class LockSystemTest {
             return this;
         }
 
+        Scene track() {
+            designations.track(observer.id(), List.of(contact().token()));
+            return this;
+        }
+
+        Scene untrack() {
+            designations.track(observer.id(), List.of());
+            return this;
+        }
+
         Scene jamming(int permille) {
             system.useInterference(new InterferenceIndex() {
 
@@ -165,6 +175,51 @@ class LockSystemTest {
             assertEquals(1, scene.events.size());
             assertEquals(LockState.UNLOCKED, scene.events.get(0).from());
             assertEquals(LockState.ACQUIRING, scene.events.get(0).to());
+        }
+    }
+
+    @Nested
+    @DisplayName("ADR-0106: a seat locks every contact it tracks, not only its designation")
+    class Tracks {
+
+        @Test
+        @DisplayName("a tracked contact is acquired and locked without being designated")
+        void aTrackedContactIsLocked() {
+            Scene scene = new Scene().track().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertEquals(LockState.LOCKED, scene.state());
+            assertTrue(scene.lock().orElseThrow().deliveredQualityPermille() > 0, "a tracked lock guides");
+        }
+
+        @Test
+        @DisplayName("a contact no longer tracked stops being fed, and its lock breaks")
+        void anUntrackedContactsLockBreaks() {
+            Scene scene = new Scene().track().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            scene.untrack().advance(LockTuning.DEFAULT.graceTicks() + 2);
+            assertTrue(scene.state() == LockState.BROKEN || scene.state() == LockState.UNLOCKED,
+                    "no longer fed: " + scene.state());
+        }
+
+        @Test
+        @DisplayName("tracking and designating the same contact holds one lock on it")
+        void trackingTheDesignationHoldsOneLock() {
+            Scene scene = new Scene().designate().track().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertEquals(LockState.LOCKED, scene.state());
+            assertEquals(1, scene.locks.size());
+        }
+
+        @Test
+        @DisplayName("the track list is bounded")
+        void theTrackListIsBounded() {
+            TargetDesignationRegistry registry = new TargetDesignationRegistry();
+            List<ContactToken> many = new ArrayList<>();
+            for (long token = 1; token <= TargetDesignationRegistry.MAX_TRACKS + 5; token++) {
+                many.add(new ContactToken(token));
+            }
+            ObserverId seat = new ObserverId(7L);
+            registry.track(seat, many);
+            assertEquals(TargetDesignationRegistry.MAX_TRACKS, registry.tracks(seat).size());
+            registry.clear(seat);
+            assertTrue(registry.tracks(seat).isEmpty(), "giving the seat up drops its tracks");
         }
     }
 

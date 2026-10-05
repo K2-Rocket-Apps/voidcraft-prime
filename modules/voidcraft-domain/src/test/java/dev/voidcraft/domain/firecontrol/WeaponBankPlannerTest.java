@@ -331,6 +331,102 @@ class WeaponBankPlannerTest {
                 "both ways fired: " + each.shots().size());
     }
 
+    @Test
+    @DisplayName("ADR-0106: two mounts that both bear on two targets fire one at each, not both at the designation")
+    void twoMountsThatBearOnBothSplitBetweenThem() {
+        WeaponBankPlanner.Candidate first = beamAt(0, BOW);
+        WeaponBankPlanner.Candidate second = beamAt(1, BOW);
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(List.of(first, second),
+                List.of(targetAt(-10).orElseThrow(), targetAt(10).orElseThrow()), CLEAR);
+        assertEquals(2, each.shots().size(), reasons(each).toString());
+        assertEquals(java.util.Set.of(0, 1),
+                each.shots().stream().map(WeaponBankPlanner.Shot::target).collect(java.util.stream.Collectors.toSet()),
+                "one gun on each target");
+    }
+
+    @Test
+    @DisplayName("ADR-0106: fifteen guns that bear on five targets put three on each, every target under fire")
+    void fifteenGunsSpreadEvenlyOverFiveTargets() {
+        List<WeaponBankPlanner.Candidate> guns = new ArrayList<>();
+        for (int index = 0; index < 15; index++) {
+            guns.add(beamAt(index, BOW));
+        }
+        List<ModelPoint> five = List.of(targetAt(0).orElseThrow(), targetAt(-30).orElseThrow(),
+                targetAt(30).orElseThrow(), targetAt(-60).orElseThrow(), targetAt(60).orElseThrow());
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(guns, five, CLEAR);
+        assertEquals(15, each.shots().size(), reasons(each).toString());
+        int[] onEach = new int[five.size()];
+        for (WeaponBankPlanner.Shot shot : each.shots()) {
+            onEach[shot.target()]++;
+            ModelVector toTarget = five.get(shot.target()).minus(shot.candidate().muzzle());
+            assertEquals(0.0, WeaponBankPlanner.angleMilliDegrees(shot.aim(), toTarget), 1.0,
+                    "laid on the target it was given");
+        }
+        assertEquals(List.of(3, 3, 3, 3, 3), java.util.Arrays.stream(onEach).boxed().toList());
+    }
+
+    @Test
+    @DisplayName("ADR-0106: a gun that bears on only one target takes it, so the guns that bear on all cover the rest")
+    void aGunWithOneChoiceTakesItFirst() {
+        // The narrow gun bears only on the target 40 degrees to port; the wide one bears on both.
+        WeaponBankPlanner.Candidate wide = beamAt(0, BOW);
+        WeaponBankPlanner.Candidate narrow = new WeaponBankPlanner.Candidate(new ComponentKey(3999), FireMount.WEAPON,
+                2, new WeaponBank(BankFamily.BEAM, BankSector.BOW), new ModelPoint(3.5, 0.5, 0.5),
+                new ModelVector(Math.sin(Math.toRadians(40)), 0, Math.cos(Math.toRadians(40))), 10_000, 1000.0,
+                Optional.empty());
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(List.of(wide, narrow),
+                List.of(targetAt(40).orElseThrow(), targetAt(-20).orElseThrow()), CLEAR);
+        assertEquals(2, each.shots().size(), reasons(each).toString());
+        for (WeaponBankPlanner.Shot shot : each.shots()) {
+            assertEquals(shot.candidate() == narrow ? 0 : 1, shot.target(), "narrow on its one, wide on the other");
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0106: with a lock on each, the port tube launches at the port target and the starboard tube at"
+            + " the starboard one")
+    void eachSidesTubeLaunchesAtTheLockedTargetOnItsSide() {
+        WeaponBankPlanner.Candidate portTube = launcher(new ModelVector(1, 0, 0), 4);
+        WeaponBankPlanner.Candidate starboardTube = launcher(new ModelVector(-1, 0, 0), 4);
+        WeaponBankPlanner.Aim port = WeaponBankPlanner.Aim.unmeasured(targetAt(90).orElseThrow());
+        WeaponBankPlanner.Aim starboard = WeaponBankPlanner.Aim.unmeasured(targetAt(-90).orElseThrow());
+        WeaponBankPlanner.Plan locked = WeaponBankPlanner.planSpread(List.of(portTube, starboardTube),
+                List.of(new WeaponBankPlanner.SpreadTarget(port, true),
+                        new WeaponBankPlanner.SpreadTarget(starboard, true)), CLEAR);
+        assertEquals(2, locked.shots().size(), reasons(locked).toString());
+        for (WeaponBankPlanner.Shot shot : locked.shots()) {
+            assertEquals(shot.candidate() == portTube ? 0 : 1, shot.target());
+        }
+        // Without a lock on the starboard target, that tube holds: a round steers by a lock.
+        WeaponBankPlanner.Plan unlocked = WeaponBankPlanner.planSpread(List.of(portTube, starboardTube),
+                List.of(new WeaponBankPlanner.SpreadTarget(port, true),
+                        new WeaponBankPlanner.SpreadTarget(starboard, false)), CLEAR);
+        assertEquals(List.of(portTube.key()), keys(unlocked));
+        assertEquals(List.of(FireRefusal.NOT_BEARING), reasons(unlocked));
+    }
+
+    @Test
+    @DisplayName("ADR-0106: tubes spread over the locked targets they bear on, as the guns do")
+    void tubesSpreadOverLockedTargets() {
+        List<WeaponBankPlanner.Candidate> tubes = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            tubes.add(launcher(BOW, 4));
+        }
+        List<WeaponBankPlanner.SpreadTarget> two = List.of(
+                new WeaponBankPlanner.SpreadTarget(WeaponBankPlanner.Aim.unmeasured(targetAt(-15).orElseThrow()), true),
+                new WeaponBankPlanner.SpreadTarget(WeaponBankPlanner.Aim.unmeasured(targetAt(15).orElseThrow()), true));
+        WeaponBankPlanner.Plan salvo = WeaponBankPlanner.planSpread(tubes, two, CLEAR);
+        assertEquals(4, salvo.shots().size());
+        assertEquals(2, salvo.shots().stream().filter(shot -> shot.target() == 0).count(), "two at each");
+    }
+
+    private WeaponBankPlanner.Candidate beamAt(int index, ModelVector facing) {
+        // A wide-arc beam mount: no phaser strips, so each is one gun, and 1 km of reach.
+        return new WeaponBankPlanner.Candidate(new ComponentKey(3000 + index), FireMount.WEAPON, index + 1,
+                new WeaponBank(BankFamily.BEAM, BankSector.BOW), new ModelPoint(0.5 + index * 3, 0.5, 0.5), facing,
+                89_000, 1000.0, Optional.empty());
+    }
+
     private static List<ComponentKey> keys(WeaponBankPlanner.Plan plan) {
         return plan.shots().stream().map(shot -> shot.candidate().key()).toList();
     }

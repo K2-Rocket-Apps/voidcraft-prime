@@ -17,6 +17,7 @@ import dev.voidcraft.model.lock.LockProgression;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.LockStep;
 import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
@@ -24,18 +25,23 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 
 /**
  * Advances every lock once a tick, from what the crew knows and what is being done to them.
  *
  * <p>The scheduling is the issue's "schedule locks by active relationships" requirement, and it
  * falls out of the design rather than being imposed on it: a lock exists only where a seat has a
- * standing designation, so the per-tick cost is bounded by seats rather than by ships, contacts, or
- * the product of the two. A server with a hundred hulls and four crew does four locks' worth of
- * work.
+ * standing designation or tracks the contact (ADR-0106), so the per-tick cost is bounded by seats, each
+ * at most {@link LockTuning#maxLocksPerObserver()}, rather than by ships, contacts, or the product of
+ * the two.
  *
  * <p>A lock the seat has stopped designating is not released — it stops being fed. Nothing is
  * illuminating it any more, so its quality is zero and it breaks, reported as
@@ -159,34 +165,63 @@ public final class LockSystem {
     private int tickObserver(ObserverKnowledge knowledge, TickStamp now) {
         ObserverContext context = knowledge.context();
         ObserverId observer = context.id();
-        Optional<TargetSolution> solution = Optional.empty();
-        Optional<ShipKey> designated = Optional.empty();
+        // Every ship this seat is feeding a fire-control channel: its designation first, then each contact it
+        // tracks (ADR-0106), each with the solution it is fed this tick.
+        Map<ShipKey, Optional<TargetSolution>> fed = new LinkedHashMap<>();
         Optional<TargetDesignation> designation = designations.of(observer);
+        Optional<ShipKey> designated = Optional.empty();
         if (designation.isPresent()) {
-            TargetSelection selection = solutions.solve(context, designation.get(), now);
-            solution = selection.solution();
-            designated = solution.map(TargetSolution::target)
-                    .or(() -> ledger.resolve(observer, designation.get().contact())
-                            .map(ContactRecord::target));
+            designated = feed(observer, context, designation.get(), now, fed);
+        }
+        for (ContactToken contact : designations.tracks(observer)) {
+            if (designation.filter(held -> held.contact().equals(contact)).isPresent()) {
+                continue;
+            }
+            feed(observer, context, new TargetDesignation(contact, OptionalInt.empty(), now), now, fed);
         }
 
         int advanced = 0;
-        Optional<ShipKey> opened = Optional.empty();
-        if (designated.isPresent() && locks.of(observer, designated.get()).isEmpty()
-                && open(observer, knowledge, designated.get(), solution, now)) {
-            // Opening and advancing in one tick would spend two steps on one tick of simulation,
-            // so a lock opened this tick is not also advanced this tick. The opening is its step.
-            opened = designated;
-            advanced++;
-        }
-        for (LockRecord record : locks.allOf(observer)) {
-            if (opened.isPresent() && opened.get().equals(record.target())) {
+        Set<ShipKey> opened = new HashSet<>();
+        for (Map.Entry<ShipKey, Optional<TargetSolution>> each : fed.entrySet()) {
+            ShipKey target = each.getKey();
+            if (locks.of(observer, target).isPresent()) {
                 continue;
             }
-            advance(knowledge, record, designated, solution, now);
+            // A tracked contact never evicts a lock to make room; the designation may, as it always could.
+            boolean isDesignation = designated.filter(target::equals).isPresent();
+            if (!isDesignation && locks.allOf(observer).size() >= tuning.maxLocksPerObserver()) {
+                continue;
+            }
+            if (open(observer, knowledge, target, each.getValue(), now)) {
+                // Opening and advancing in one tick would spend two steps on one tick of simulation,
+                // so a lock opened this tick is not also advanced this tick. The opening is its step.
+                opened.add(target);
+                advanced++;
+            }
+        }
+        for (LockRecord record : locks.allOf(observer)) {
+            if (opened.contains(record.target())) {
+                continue;
+            }
+            advance(knowledge, record, fed, now);
             advanced++;
         }
         return advanced;
+    }
+
+    /**
+     * Solves one designation or tracked contact and records the ship it names as fed.
+     *
+     * @return the ship it names, when the seat still holds it
+     */
+    private Optional<ShipKey> feed(ObserverId observer, ObserverContext context, TargetDesignation designation,
+            TickStamp now, Map<ShipKey, Optional<TargetSolution>> fed) {
+        TargetSelection selection = solutions.solve(context, designation, now);
+        Optional<TargetSolution> solution = selection.solution();
+        Optional<ShipKey> target = solution.map(TargetSolution::target)
+                .or(() -> ledger.resolve(observer, designation.contact()).map(ContactRecord::target));
+        target.ifPresent(ship -> fed.putIfAbsent(ship, solution));
+        return target;
     }
 
     private boolean open(
@@ -227,11 +262,11 @@ public final class LockSystem {
     private void advance(
             ObserverKnowledge knowledge,
             LockRecord record,
-            Optional<ShipKey> designated,
-            Optional<TargetSolution> solution,
+            Map<ShipKey, Optional<TargetSolution>> feeding,
             TickStamp now) {
-        boolean isDesignated = designated.isPresent() && designated.get().equals(record.target());
-        Optional<TargetSolution> fed = isDesignated ? solution : Optional.empty();
+        // Designated or tracked (ADR-0106): either way a channel is pointed at it and fed this tick.
+        boolean isDesignated = feeding.containsKey(record.target());
+        Optional<TargetSolution> fed = isDesignated ? feeding.get(record.target()) : Optional.empty();
         int raw = fed.map(found -> found.quality().partsPerThousand()).orElse(0);
         int jamming = isDesignated
                 ? interference.againstLock(record.observer(), record.target(), now)
