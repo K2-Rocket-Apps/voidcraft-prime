@@ -3,6 +3,12 @@ package dev.voidcraft.replication.space;
 import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.ObjectPlanner;
+import dev.voidcraft.domain.content.PlannedCells;
+import dev.voidcraft.domain.content.RegistryMerge;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.RegistryLimits;
 import dev.voidcraft.domain.space.RegistryLoadReport;
@@ -15,17 +21,22 @@ import dev.voidcraft.domain.space.SpaceTransitionPipeline;
 import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SystemDescriptor;
+import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.model.space.SpaceFaultCode;
+import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -67,6 +78,12 @@ public final class SpaceSkyService {
     private final SkyProjector projector;
     private final SpaceTransitionPipeline transitions;
     private final int radiusSectors;
+    private final RegistryLimits registryLimits;
+    private final ContentInterest contentInterest;
+    private final AppearanceTable appearances = new AppearanceTable();
+    private Optional<ContentCatalog> catalog = Optional.empty();
+    private Optional<PlannedCells> plannedCells = Optional.empty();
+    private ObjectsPin pin;
     private final Set<ActorKey> observers = new LinkedHashSet<>();
     private final Set<ActorKey> omitted = new HashSet<>();
     private final Set<ShipKey> ships = new LinkedHashSet<>();
@@ -115,11 +132,13 @@ public final class SpaceSkyService {
             int radiusSectors,
             ShipRelocationPort relocation) {
         this.layout = Objects.requireNonNull(layout, "layout");
-        this.registry = new CelestialRegistry(Objects.requireNonNull(limits, "limits"));
+        this.registryLimits = Objects.requireNonNull(limits, "limits");
+        this.registry = new CelestialRegistry(limits);
         this.activity = new SectorActivity(layout, Objects.requireNonNull(sectors, "sectors"));
+        this.contentInterest = new ContentInterest(layout, Objects.requireNonNull(lod, "lod"));
         this.projector = new SkyProjector(registry, activity,
-                new SpaceInterestManager(registry, layout, Objects.requireNonNull(lod, "lod")),
-                refreshIntervalTicks);
+                new SpaceInterestManager(registry, layout, lod, contentInterest, appearances),
+                refreshIntervalTicks, contentInterest::revision);
         this.transitions = new SpaceTransitionPipeline(layout, activity,
                 Objects.requireNonNull(relocation, "relocation"),
                 new BoundedCausalJournal(CausalJournalLimits.patrol()));
@@ -167,6 +186,196 @@ public final class SpaceSkyService {
         TransitionRecoveryReport recovery = transitions.recover(tick);
         transitions.pruneTerminal();
         return new BootReport(saved.isEmpty(), load, recovery);
+    }
+
+    /**
+     * The seed and generation a world is pinned to (ADR-0108 D2). Procedural identity is a pure
+     * function of these, so they are fixed when a world first runs content and never recomputed.
+     *
+     * @param spaceSeed the world's space seed
+     * @param generation the placement generation; 0 or one this build lacks disables procedural
+     *     placement, and curated content continues
+     */
+    public record ObjectsPin(long spaceSeed, int generation) {
+
+        public ObjectsPin {
+            if (generation < 0) {
+                throw new IllegalArgumentException("generation must not be negative, got " + generation);
+            }
+        }
+    }
+
+    /**
+     * What applying or reloading content did.
+     *
+     * @param applied whether the content was swapped in; false means nothing changed
+     * @param refusals every element that was not admitted, and a refusal for an unusable generation
+     * @param registry what the registry admitted and quarantined
+     * @param addressableObjects the objects the admitted distributions are expected to place
+     * @param fingerprint the admitted content's digest
+     * @param proceduralEnabled whether procedural objects can be planned
+     * @param generation the pinned generation
+     */
+    public record ContentReport(
+            boolean applied,
+            List<ContentCatalog.Refusal> refusals,
+            RegistryLoadReport registry,
+            long addressableObjects,
+            long fingerprint,
+            boolean proceduralEnabled,
+            int generation) {
+
+        public ContentReport {
+            refusals = List.copyOf(refusals);
+            Objects.requireNonNull(registry, "registry");
+        }
+    }
+
+    /**
+     * What diagnostics report about content: what is admitted, what the planner and its cache have
+     * done, and what the last interest query cost.
+     *
+     * @param types admitted types
+     * @param regions admitted regions
+     * @param distributions admitted distributions
+     * @param curated admitted curated objects
+     * @param addressableObjects the objects the distributions are expected to place
+     * @param fingerprint the admitted content's digest
+     * @param generation the pinned generation
+     * @param proceduralEnabled whether procedural objects can be planned
+     * @param cachedCells how many planned cells are held
+     * @param cacheCapacity the most that will be held, 0 when there is no planner
+     * @param cacheHits asks answered from the cache
+     * @param cacheMisses asks that planned a cell
+     * @param lastCellsVisited cells the last interest query visited
+     * @param cellCapHits queries that stopped at the cell cap
+     * @param contentRevision how many times content has been installed
+     */
+    public record ContentStats(
+            int types,
+            int regions,
+            int distributions,
+            int curated,
+            long addressableObjects,
+            long fingerprint,
+            int generation,
+            boolean proceduralEnabled,
+            int cachedCells,
+            int cacheCapacity,
+            long cacheHits,
+            long cacheMisses,
+            int lastCellsVisited,
+            long cellCapHits,
+            long contentRevision) {
+    }
+
+    /**
+     * Apply a content pack over what boot loaded (ADR-0108 D3). The pack is applied on every boot, so
+     * a world that saved its space data gains new content: keys the pack declares win, and what exists
+     * only in the save is kept.
+     *
+     * @param contents what the pack and operator file declare, overlaid
+     * @param newPin the world's pinned seed and generation
+     * @param tick the server tick
+     * @return what was admitted, refused and quarantined
+     * @throws IllegalStateException when called before {@link #boot} or twice
+     */
+    public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, TickStamp tick) {
+        Objects.requireNonNull(contents, "contents");
+        Objects.requireNonNull(newPin, "newPin");
+        Objects.requireNonNull(tick, "tick");
+        requireBooted();
+        if (pin != null) {
+            throw new IllegalStateException("content is already applied; reload it instead");
+        }
+        this.pin = newPin;
+        return install(contents, false);
+    }
+
+    /**
+     * Replace the content, validated whole before anything live changes.
+     *
+     * <p>The catalog, the planner and a trial load of the registry are all built first. If the new
+     * content declares something and admits none of it, the previous content stays, so a mistake in an
+     * operator file cannot wipe the sky. Otherwise it is swapped in at once, and the content revision
+     * and registry revision both grow, so the next {@link #observe} for every observer sends.
+     *
+     * @param contents what the pack and operator file declare, overlaid
+     * @param tick the server tick
+     * @return what was admitted and refused, with {@code applied} false when nothing changed
+     * @throws IllegalStateException when content has not been applied yet
+     */
+    public ContentReport reloadContent(ContentContents contents, TickStamp tick) {
+        Objects.requireNonNull(contents, "contents");
+        Objects.requireNonNull(tick, "tick");
+        requireBooted();
+        if (pin == null) {
+            throw new IllegalStateException("content has not been applied; apply it before reloading");
+        }
+        return install(contents, true);
+    }
+
+    private ContentReport install(ContentContents contents, boolean keepPreviousWhenNothingAdmitted) {
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout);
+        ContentCatalog newCatalog = admission.catalog();
+        List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
+        SpaceResult<ObjectPlanner> planner = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
+        if (!planner.isAvailable()) {
+            refusals.add(new ContentCatalog.Refusal("generation", new CelestialKey("voidcraft", "g" + pin.generation()),
+                    SpaceFaultCode.GENERATION_UNSUPPORTED, "procedural placement is off: "
+                            + planner.fault().orElseThrow().detail().orElse("unsupported generation")));
+        }
+        SpaceContents current = contents();
+        RegistryMerge.Merged merged = RegistryMerge.merge(
+                current.systems(), current.bodies(), contents.systems(), contents.bodies());
+        CelestialRegistry trial = new CelestialRegistry(registryLimits);
+        RegistryLoadReport trialReport = trial.load(merged.systems(), merged.bodies());
+        if (keepPreviousWhenNothingAdmitted) {
+            long declared = (long) contents.systems().size() + contents.bodies().size() + contents.types().size()
+                    + contents.regions().size() + contents.distributions().size() + contents.curated().size();
+            long admitted = contents.systems().stream().filter(system -> trial.system(system.key()).isPresent()).count()
+                    + contents.bodies().stream().filter(body -> trial.body(body.key()).isPresent()).count()
+                    + newCatalog.types().size() + newCatalog.regions().size() + newCatalog.distributions().size()
+                    + newCatalog.curated().size();
+            if (declared > 0 && admitted == 0) {
+                return new ContentReport(false, refusals, trialReport, 0L, 0L,
+                        plannedCells.isPresent(), pin.generation());
+            }
+        }
+        RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
+        appearances.replace(contents.appearances());
+        Optional<PlannedCells> cells = planner.isAvailable()
+                ? Optional.of(new PlannedCells(planner.orElseThrow(), newCatalog.limits().plannedCellCache()))
+                : Optional.empty();
+        contentInterest.install(newCatalog, cells);
+        this.catalog = Optional.of(newCatalog);
+        this.plannedCells = cells;
+        return new ContentReport(true, refusals, loaded, newCatalog.addressableObjects(), newCatalog.fingerprint(),
+                cells.isPresent(), pin.generation());
+    }
+
+    /** @return the admitted content, empty until {@link #applyContent} */
+    public Optional<ContentCatalog> catalog() {
+        return catalog;
+    }
+
+    /** @return how many times content has been installed: a component of every sky's coalescing key */
+    public long contentRevision() {
+        return contentInterest.revision();
+    }
+
+    /** @return what diagnostics report about content, empty until {@link #applyContent} */
+    public Optional<ContentStats> contentStats() {
+        if (catalog.isEmpty()) {
+            return Optional.empty();
+        }
+        ContentCatalog admitted = catalog.get();
+        return Optional.of(new ContentStats(admitted.types().size(), admitted.regions().size(),
+                admitted.distributions().size(), admitted.curated().size(), admitted.addressableObjects(),
+                admitted.fingerprint(), pin.generation(), plannedCells.isPresent(),
+                plannedCells.map(PlannedCells::size).orElse(0), plannedCells.map(PlannedCells::capacity).orElse(0),
+                plannedCells.map(PlannedCells::hits).orElse(0L), plannedCells.map(PlannedCells::misses).orElse(0L),
+                contentInterest.lastCellsVisited(), contentInterest.cellCapHits(), contentInterest.revision()));
     }
 
     /**

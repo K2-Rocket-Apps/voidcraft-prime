@@ -13,17 +13,25 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /**
  * Builds one observer's sky projection, and sends nothing when nothing changed (ADR-0025 D8).
  *
  * <p>Two things bound what this costs. The interest manager already caps how many objects an
  * observer is told about; this class additionally coalesces on
- * {@code (registry revision, observer sector, interest radius, refresh bucket)}, so an observer
- * sitting still in an unchanged system is sent one projection and then nothing until either the
- * registry changes or their refresh interval elapses. Orbits keep moving, so a projection is never
- * permanently suppressed — but a sky whose fastest object crosses a pixel in several seconds does
- * not need one update a tick either.
+ * {@code (registry revision, content revision, observer sector, interest radius, refresh bucket)},
+ * so an observer sitting still in an unchanged system is sent one projection and then nothing until
+ * the registry or the content changes or their refresh interval elapses. Orbits keep moving, so a
+ * projection is never permanently suppressed — but a sky whose fastest object crosses a pixel in
+ * several seconds does not need one update a tick either.
+ *
+ * <p><b>Movement also causes a resend</b> (ADR-0108 D5): a rock a kilometre away changes direction
+ * visibly while the refresh interval is still counting, so an observer who has moved
+ * {@link #MOVE_RESEND_METRES} since their <i>last send</i> is sent a new sky, subject to the minimum
+ * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
+ * the gap and the refresh interval are provisional values until slice 4 measures them against
+ * ADR-0003's network budget.
  *
  * <p><b>The observer's sector and radius are part of the key, and a review is why.</b> An earlier
  * revision keyed on revision and bucket alone, so a ship that crossed five sectors mid-bucket kept
@@ -40,6 +48,7 @@ public final class SkyProjector {
     private final SectorActivity activity;
     private final SpaceInterestManager interest;
     private final long refreshIntervalTicks;
+    private final LongSupplier contentRevision;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
 
     /**
@@ -49,11 +58,22 @@ public final class SkyProjector {
      */
     public static final long MIN_RESEND_GAP_TICKS = 10L;
 
-    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket, long tick) {
+    /**
+     * How far an observer must have moved since their last sky for another to be sent: 32 m. A
+     * provisional value (ADR-0108 D5), to be measured against the network budget in slice 4.
+     */
+    public static final double MOVE_RESEND_METRES = 32.0;
+
+    private record Sent(long revision, long contentRevision, SectorIndex sector, int radiusSectors, long bucket,
+            long tick, WorldPoint at) {
 
         boolean sameKey(Sent other) {
-            return other != null && revision == other.revision && sector.equals(other.sector)
-                    && radiusSectors == other.radiusSectors && bucket == other.bucket;
+            return other != null && revision == other.revision && contentRevision == other.contentRevision
+                    && sector.equals(other.sector) && radiusSectors == other.radiusSectors && bucket == other.bucket;
+        }
+
+        boolean movedSince(Sent other) {
+            return at.distanceTo(other.at) >= MOVE_RESEND_METRES;
         }
     }
 
@@ -70,6 +90,26 @@ public final class SkyProjector {
             SectorActivity activity,
             SpaceInterestManager interest,
             long refreshIntervalTicks) {
+        this(registry, activity, interest, refreshIntervalTicks, () -> 0L);
+    }
+
+    /**
+     * A projector that also resends when content changes.
+     *
+     * @param registry the authoritative registry
+     * @param activity the sector residency record, which is what places an observer
+     * @param interest the per-observer interest manager
+     * @param refreshIntervalTicks how many ticks between refreshes of an unchanged sky; positive
+     * @param contentRevision the content's revision, which joins the coalescing key so a reload is
+     *     sent at once
+     */
+    public SkyProjector(
+            CelestialRegistry registry,
+            SectorActivity activity,
+            SpaceInterestManager interest,
+            long refreshIntervalTicks,
+            LongSupplier contentRevision) {
+        this.contentRevision = Objects.requireNonNull(contentRevision, "contentRevision");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.activity = Objects.requireNonNull(activity, "activity");
         this.interest = Objects.requireNonNull(interest, "interest");
@@ -99,12 +139,14 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
-        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket, tick);
+        Sent current = new Sent(registry.revision(), contentRevision.getAsLong(), sector.get(), radiusSectors,
+                bucket, tick, at);
         Sent previous = lastSent.get(observer);
-        if (current.sameKey(previous)) {
+        if (current.sameKey(previous) && !current.movedSince(previous)) {
             return Optional.empty();
         }
-        if (previous != null && previous.revision == current.revision && previous.bucket == current.bucket
+        if (previous != null && previous.revision == current.revision
+                && previous.contentRevision == current.contentRevision && previous.bucket == current.bucket
                 && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
             return Optional.empty();
         }
