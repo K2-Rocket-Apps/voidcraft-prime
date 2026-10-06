@@ -83,8 +83,9 @@ additional and is not budgeted here.
 
 A tier's burst rate may not exceed its own per-tick ceiling times 20, and
 aggregate egress — observers times p95 — may not exceed half the reference
-server's 250 Mbit/s uplink. At the fleet tier that is 8,192 KiB/s against an
-allowance of 15,258 KiB/s.
+server's uplink. At the fleet tier that is 8,192 KiB/s against an allowance of
+61,035 KiB/s at the registered reference server's 1,000 Mbit/s (ADR-0003 D1,
+amended 2026-10-06; 15,258 KiB/s at the 250 Mbit/s assumed before it).
 
 ## Interest management
 

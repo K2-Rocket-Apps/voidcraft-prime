@@ -1,8 +1,8 @@
 # ADR-0107: Crew in space — weightless drift, death in vacuum, the space suit, and breathing
 
-- **Status:** **Proposed** — rules and their composition are built and tested on every build, and
-  three independent reviews' findings are fixed; the live two-client run on the reference server is
-  pending (see Verification).
+- **Status:** **Accepted** (2026-10-06) — rules and their composition are built and tested on every
+  build, three independent reviews' findings are fixed, and the live two-client run on the R710
+  reference server passed (see Verification).
 - **Decision date:** 2026-10-05
 - **Owning request:** the repository owner, while [Issue #37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37)
   made [ADR-0025](0025-space-dimension-sectors-celestial-registry-and-transitions.md)'s
@@ -25,9 +25,17 @@
   - **Local join, 2026-10-05:** a real client joined a local dedicated server, so every join-time
     mixin applied, and teleported into `voidcraft:space` in survival with no suit died of
     `death.attack.voidcraft.vacuum` about two seconds later.
-  - **Live: pending.** `scripts/space-live-run.sh` on the R710 reference server, held until the
-    owner releases the host (2026-10-05: the host was saturated by CI and the measurements taken then
-    were discarded).
+  - **Live, 2026-10-06:** `scripts/space-live-run.sh` run 8 on the R710 reference server, two real
+    clients ([evidence](../../verification/issue-37-space-architecture/README.md#live-run-on-the-r710-reference-server)).
+    Both players rode a hull flown 300 m at 100 km, 500 km and 6,500 km holding on with sneak, and
+    their cameras moved against the deck by a p95 of 17–19 nm a frame in flight. At 6,500 km Pilot, in
+    survival in all four suit pieces, pushed off the deck: health stayed 20, the tank drained, the
+    drift held at exactly 0.15 m a tick straight up, and the drift check rewound nothing. The runs
+    before it found three defects no in-process test could see, all fixed: a plate in space fell
+    under Valkyrien Skies' own gravity (now `vs_dimension_parameters`, ADR-0025 D9); the Helm's
+    weight support climbed a hull at 9.3 m/s in zero gravity (`DimensionGravity`); and a teleport's
+    impulse took the player's stale velocity on every axis, so the drift check rewound an honest
+    spacewalk (it now keeps only the axes the teleport leaves relative, D6).
 
 ---
 
@@ -188,7 +196,10 @@ harmless.
   probed server-side the same way as on the client — or being aboard, remembered for ten ticks so
   bunched packets do not hide a push-off), and a velocity **the server itself sent**: knockback, an
   explosion, ADR-0035's decompression gust, the check's own rewind, or a teleport. These are
-  captured where the server sends them (`ServerEntityImpulseMixin`, the teleport hook). A second
+  captured where the server sends them (`ServerEntityImpulseMixin`, the teleport hook). A teleport's
+  line keeps the player's velocity only on the axes the teleport is relative on and zeroes the rest,
+  as the client does; the first version kept every axis, and the live run's first spacewalk was
+  rewound for it. A second
   review found the first design re-settling on whatever line a player was on after a strike, and
   treating any damage as a push — a client could set any velocity twice in ten seconds, or keep
   Poison and Regeneration running to switch the check off.
@@ -222,4 +233,8 @@ harmless.
   vanilla does.
 - **No EVA thrust.** Control is contact only, by the owner's choice.
 - **The suit has no pressure-loss or puncture model**: damage to it is durability only.
-- **Live verification is pending** on the reference server, as the Status says.
+- **Ships are weightless in space, but nothing else is** (see the first gap): Valkyrien Skies reads
+  zero gravity for `voidcraft:space` from Issue #37's `vs_dimension_parameters` file, and the Helm
+  stops carrying a weight there (ADR-0025 D9).
+- **One live run.** The spacewalk was about 15 seconds of one player on one host; long spacewalks, many
+  players, and a breached room in combat were not run live.

@@ -1,3 +1,7 @@
+budget voidcraft.tick.p0 tier-s-patrol 0.2ms
+budget voidcraft.tick.p0 tier-l-capital 0.5ms
+budget voidcraft.tick.p0 tier-m-mega 0.8ms
+budget voidcraft.tick.p0 tier-fleet 0.8ms
 budget voidcraft.tick.p1 tier-s-patrol 0.15ms
 budget voidcraft.tick.p1 tier-l-capital 0.4ms
 budget voidcraft.tick.p1 tier-m-mega 0.6ms
@@ -38,7 +42,3 @@ budget voidcraft.tick.p10 tier-s-patrol 0.3ms
 budget voidcraft.tick.p10 tier-l-capital 0.7ms
 budget voidcraft.tick.p10 tier-m-mega 0.9ms
 budget voidcraft.tick.p10 tier-fleet 1.0ms
-budget voidcraft.tick.p0 tier-s-patrol 0.2ms
-budget voidcraft.tick.p0 tier-l-capital 0.5ms
-budget voidcraft.tick.p0 tier-m-mega 0.8ms
-budget voidcraft.tick.p0 tier-fleet 0.8ms

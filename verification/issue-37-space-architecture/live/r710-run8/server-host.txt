@@ -1,0 +1,6 @@
+host: Voidcraft
+CPU(s):                                  8
+Model name:                              Intel(R) Xeon(R) CPU           X5690  @ 3.47GHz
+Mem:              32           0          29           0           2          31
+openjdk version "17.0.20.1" 2026-08-18
+os: Ubuntu 24.04.5 LTS

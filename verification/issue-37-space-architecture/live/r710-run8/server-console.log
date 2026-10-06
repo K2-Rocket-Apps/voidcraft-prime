@@ -1,0 +1,868 @@
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[16:28:43] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[16:28:43] [main/INFO]: Loading 60 mods:
+	- fabric-api 0.92.6+1.20.1
+	   |-- fabric-api-base 0.4.32+1802ada577
+	   |-- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	   |-- fabric-biome-api-v1 13.0.14+1802ada577
+	   |-- fabric-block-api-v1 1.0.12+1802ada577
+	   |-- fabric-block-view-api-v2 1.0.3+924f046a77
+	   |-- fabric-blockrenderlayer-v1 1.1.42+1802ada577
+	   |-- fabric-client-tags-api-v1 1.1.3+1802ada577
+	   |-- fabric-command-api-v1 1.2.35+f71b366f77
+	   |-- fabric-command-api-v2 2.2.14+1802ada577
+	   |-- fabric-commands-v0 0.2.52+df3654b377
+	   |-- fabric-containers-v0 0.1.67+df3654b377
+	   |-- fabric-content-registries-v0 4.0.13+1802ada577
+	   |-- fabric-convention-tags-v1 1.5.6+1802ada577
+	   |-- fabric-crash-report-info-v1 0.2.20+1802ada577
+	   |-- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	   |-- fabric-data-generation-api-v1 12.3.7+1802ada577
+	   |-- fabric-dimensions-v1 2.1.55+1802ada577
+	   |-- fabric-entity-events-v1 1.6.1+1c78457f77
+	   |-- fabric-events-interaction-v0 0.6.5+13a40c6677
+	   |-- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	   |-- fabric-game-rule-api-v1 1.0.41+1802ada577
+	   |-- fabric-item-api-v1 2.1.29+1802ada577
+	   |-- fabric-item-group-api-v1 4.0.14+1802ada577
+	   |-- fabric-key-binding-api-v1 1.0.38+1802ada577
+	   |-- fabric-keybindings-v0 0.2.36+df3654b377
+	   |-- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	   |-- fabric-loot-api-v2 1.2.3+1802ada577
+	   |-- fabric-loot-tables-v1 1.1.47+9e7660c677
+	   |-- fabric-message-api-v1 5.1.10+1802ada577
+	   |-- fabric-mining-level-api-v1 2.1.52+1802ada577
+	   |-- fabric-model-loading-api-v1 1.0.4+1802ada577
+	   |-- fabric-models-v0 0.4.3+9386d8a777
+	   |-- fabric-networking-api-v1 1.3.14+a158aa0477
+	   |-- fabric-networking-v0 0.3.54+df3654b377
+	   |-- fabric-object-builder-api-v1 11.1.5+e35120df77
+	   |-- fabric-particles-v1 1.1.3+1802ada577
+	   |-- fabric-recipe-api-v1 1.0.24+1802ada577
+	   |-- fabric-registry-sync-v0 2.3.6+1802ada577
+	   |-- fabric-renderer-api-v1 3.2.2+1802ada577
+	   |-- fabric-renderer-indigo 1.5.3+85287f9f77
+	   |-- fabric-renderer-registries-v1 3.2.47+df3654b377
+	   |-- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	   |-- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	   |-- fabric-rendering-v0 1.1.50+df3654b377
+	   |-- fabric-rendering-v1 3.0.9+1802ada577
+	   |-- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	   |-- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	   |-- fabric-screen-api-v1 2.0.9+1802ada577
+	   |-- fabric-screen-handler-api-v1 1.3.33+1802ada577
+	   |-- fabric-sound-api-v1 1.0.14+1802ada577
+	   |-- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	   \-- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.17.2
+	   \-- mixinextras 0.5.0
+	- java 17
+	- minecraft 1.20.1
+	- valkyrienskies 2.4.11
+	   |-- com_fasterxml_classmate 1.5.1
+	   |-- fabric-language-kotlin 1.11.0+kotlin.2.0.0
+	   |    |-- org_jetbrains_kotlin_kotlin-reflect 2.0.0
+	   |    |-- org_jetbrains_kotlin_kotlin-stdlib 2.0.0
+	   |    |-- org_jetbrains_kotlin_kotlin-stdlib-jdk7 2.0.0
+	   |    |-- org_jetbrains_kotlin_kotlin-stdlib-jdk8 2.0.0
+	   |    |-- org_jetbrains_kotlinx_atomicfu-jvm 0.24.0
+	   |    |-- org_jetbrains_kotlinx_kotlinx-coroutines-core-jvm 1.8.1
+	   |    |-- org_jetbrains_kotlinx_kotlinx-coroutines-jdk8 1.8.1
+	   |    |-- org_jetbrains_kotlinx_kotlinx-datetime-jvm 0.6.0
+	   |    |-- org_jetbrains_kotlinx_kotlinx-serialization-cbor-jvm 1.6.3
+	   |    |-- org_jetbrains_kotlinx_kotlinx-serialization-core-jvm 1.6.3
+	   |    \-- org_jetbrains_kotlinx_kotlinx-serialization-json-jvm 1.6.3
+	   |-- forgeconfigapiport 8.0.3
+	   \-- mixinextras 0.5.0
+	- voidcraft 0.1.0
+[16:28:43] [main/INFO]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/kihi2024/voidcraft-live/libraries/net/fabricmc/sponge-mixin/0.16.3+mixin.0.8.7/sponge-mixin-0.16.3+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[16:28:43] [main/INFO]: Compatibility level set to JAVA_16
+[16:28:43] [main/INFO]: Compatibility level set to JAVA_17
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+[16:28:44] [main/WARN]: Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+[16:28:44] [main/WARN]: Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+[16:28:44] [main/WARN]: Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+[16:28:44] [main/WARN]: Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+[16:28:44] [main/WARN]: Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+[16:28:44] [main/WARN]: Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+[16:28:44] [main/WARN]: Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+[16:28:44] [main/WARN]: @Mixin target at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+[16:28:44] [main/WARN]: @Mixin target at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport$Spell was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport$Spell from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+[16:28:44] [main/WARN]: Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+[16:28:44] [main/WARN]: Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+[16:28:44] [main/WARN]: Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+[16:28:44] [main/WARN]: Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+[16:28:44] [main/WARN]: Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+[16:28:44] [main/WARN]: @Mixin target net.mehvahdjukaar.moonlight.core.misc.FakeServerLevel was not found valkyrienskies-common.mixins.json:mod_compat.moonlight.MixinFakeServerLevel from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+[16:28:44] [main/WARN]: Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+[16:28:44] [main/WARN]: Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+[16:28:44] [main/WARN]: @Mixin target com.github.legoatoom.connectiblechains.entity.Chainable was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainable from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+[16:28:44] [main/WARN]: @Mixin target com.github.legoatoom.connectiblechains.entity.ChainCollisionEntity was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainCollisionEntity from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+[16:28:44] [main/WARN]: @Mixin target com.simibubi.create.content.kinetics.base.BlockBreakingKineticBlockEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinBlockBreakingKineticTileEntity from mod valkyrienskies
+[16:28:44] [main/WARN]: Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+[16:28:44] [main/WARN]: @Mixin target com.simibubi.create.content.contraptions.ControlledContraptionEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinControlledContraptionEntity from mod valkyrienskies
+[16:28:45] [main/INFO]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
+[16:28:54] [main/INFO]: Initialized VSCore on Fabric!
+[16:28:54] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity
+[16:28:54] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity
+[16:28:54] [main/WARN]: Voidcraft developer commands are ENABLED (-Dvoidcraft.devCommands=true): /voidcraftdev is registered for permission-level-4 operators. Never set this on a server players other than developers can reach.
+[16:28:54] [main/INFO]: Voidcraft Prime baseline initialised on the common entry point. Shield emitter type and physical bridge stations are registered.
+[16:28:54] [main/INFO]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[16:28:57] [main/INFO]: Loaded 7 recipes
+[16:28:57] [main/INFO]: Loaded 1271 advancements
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/aluminum' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/annealed_copper' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/beryllium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/charcoal' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/cobalt' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/constantan' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/electrum' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/gallium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/iridium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/lead' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/lithium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/magnetic_iron' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/neodymium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/neutronium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/nickel' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/opal' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/osmium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/polyethylene' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/silver' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/tantalum' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/tin' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/titanium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/uranium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/vanadium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/zinc' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_aluminum' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_beryllium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_cobalt' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_iridium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_lead' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_lithium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_magnetite' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_neodymium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_nickel' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_opal' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_osmium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_silver' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_tantalite' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_tin' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_titanium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_uranium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_vanadium' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'forge:storage_blocks/raw_zinc' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'minecraft:carpets' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'hexcasting:slate_blocks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'hexcasting:amethyst_blocks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'immersive_weathering:leaf_piles' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'woodworks:leaf_piles' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'create:windmill_sails' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'create_vibrant_vaults:item_vaults' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'create_vibrant_vaults:shipping_containers' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:cobbled_travertine' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:cobbled_travertine_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:cobbled_travertine_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_cobbled_travertine' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_cobbled_travertine_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_cobbled_travertine_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:chiseled_travertine' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:polished_travertine' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:polished_travertine_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:polished_travertine_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:polished_travertine_wall' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_bricks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:cracked_travertine_bricks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_brick_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_brick_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_brick_wall' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_travertine_bricks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_travertine_brick_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_travertine_brick_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:mossy_travertine_brick_wall' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_tiles' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:cracked_travertine_tiles' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_tile_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_tile_slab' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:travertine_tile_wall' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin_slabs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin_bricks' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin_brick_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:kaolin_brick_slabs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:chalk' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:chalk_stairs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'natures_spirit:chalk_slabs' doesn't exist!
+[16:28:57] [main/WARN]: No specified tag 'simplest_compression:compressed_sand' doesn't exist!
+[16:28:57] [main/INFO]: Applied 0 biome modifications to 0 of 64 new biomes in 2.694 ms
+[16:28:57] [Server thread/INFO]: Starting minecraft server version 1.20.1
+[16:28:57] [Server thread/INFO]: Loading properties
+[16:28:57] [Server thread/INFO]: Default game type: SURVIVAL
+[16:28:57] [Server thread/INFO]: Generating keypair
+[16:28:58] [Server thread/INFO]: Starting Minecraft server on *:25565
+[16:28:58] [Server thread/INFO]: Using epoll channel type
+[16:28:58] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[16:28:58] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[16:28:58] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[16:28:58] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[16:28:58] [Server thread/INFO]: Preparing level "issue37-live"
+[16:28:58] [Server thread/WARN]: Method overwrite conflict for getLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[16:28:58] [Server thread/WARN]: Method overwrite conflict for setLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[16:28:59] [Server thread/INFO]: [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+[16:28:59] [Server thread/INFO]: We are not using UDP, falling back to TCP
+[16:28:59] [Server thread/INFO]: Preparing start region for dimension minecraft:overworld
+[16:29:02] [Worker-Main-5/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-5/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-1/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-6/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-7/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-7/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-5/INFO]: Preparing spawn area: 0%
+[16:29:02] [Worker-Main-1/INFO]: Preparing spawn area: 34%
+[16:29:03] [Worker-Main-3/INFO]: Preparing spawn area: 92%
+[16:29:03] [Server thread/INFO]: Time elapsed: 4047 ms
+[16:29:03] [Server thread/INFO]: Done (5.162s)! For help, type "help"
+[16:29:03] [Server thread/INFO]: Shield tuning profile 'standard': 1000 watt-ticks and 4 W of recharge per emitter
+[16:29:03] [Server thread/INFO]: Voidcraft damage protection: unclaimed ships are open to any attributed attacker (voidcraft.damage.unclaimed=open)
+[16:29:03] [Server thread/INFO]: Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=false, transitions rolled back=0 settled=0
+[16:29:06] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2728ms or 54 ticks behind
+[16:29:20] [Server thread/INFO]: Pilot[/192.168.0.212:43932] logged in with entity id 1 at (6499000.5, 101.0, 6499000.5)
+[16:29:20] [Server thread/INFO]: Pilot joined the game
+[16:29:25] [Netty Epoll Server IO #1/INFO]: Valkyrien Skies packets are handed to the server thread (ADR-0080)
+[16:29:40] [Server thread/INFO]: Watcher[/192.168.0.212:39578] logged in with entity id 2 at (6499002.5, 101.0, 6499000.5)
+[16:29:40] [Server thread/INFO]: Watcher joined the game
+[16:29:58] [Server thread/INFO]: 1 helm: status=IDLE token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false
+[16:29:58] [Server thread/INFO]: 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4
+[16:29:58] [Server thread/INFO]: 2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 1035)
+[16:29:58] [Server thread/INFO]: 3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0
+[16:29:58] [Server thread/INFO]: 4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)
+[16:29:58] [Server thread/INFO]: 4b external: none
+[16:29:58] [Server thread/INFO]: 5 published:v977:tick=1035:generation=1:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)
+[16:29:58] [Server thread/INFO]: 6 physics consumed: engineShip=6 at=ModelPoint[x=-2.8661759499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v977 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=2930 delta=0.01667s
+[16:29:58] [Server thread/INFO]: 7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)
+[16:29:58] [Server thread/INFO]: 8 kinematicsOf: 0.0000 m/s
+[16:29:58] [Server thread/INFO]: 9 pose: at (6499300.00, 100.00, 6499000.00) heading -88.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg
+[16:30:01] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:30:01] [Server thread/INFO]: space cost: samples=1111 p50Us=63.7 p95Us=174.7 maxUs=4829.9
+[16:30:01] [Server thread/INFO]: space sky: windowTicks=1112 sent=34 bytes=578 bytesPerTick=0.52 maxSkyBytes=17 aggregateMaxTickBytes=17
+[16:30:01] [Server thread/INFO]: server: last100Ticks msptP50=10.28 msptP95=13.26 msptMax=70.93 heapUsedMiB=5299 heapMaxMiB=12288
+[16:30:01] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499000.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+[16:30:01] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=6499002.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+[16:30:03] [Server thread/INFO]: active ships: ship#3@3 ship#2@3 ship#1@3
+[16:30:08] [Server thread/INFO]: Marked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] to be force loaded
+[16:30:08] [Server thread/INFO]: Marked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] to be force loaded
+[16:30:08] [Server thread/INFO]: Marked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] to be force loaded
+[16:30:09] [Server thread/INFO]: Marked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] to be force loaded
+[16:30:09] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2162ms or 43 ticks behind
+[16:30:12] [Server thread/INFO]: [Not Secure] [Server] PREGEN-READY
+[16:30:15] [Server thread/INFO]: Teleported Pilot to 20000.500000, -20.000000, 20000.500000
+[16:30:15] [Server thread/INFO]: Teleported Watcher to 20004.500000, -20.000000, 20000.500000
+[16:30:24] [Server thread/INFO]: SPAWN 1 endeavour requested at WorldPoint[x=20090.5, y=-60.0, z=20000.5] by the console
+[16:30:24] [Server thread/INFO]: Spawning the Endeavour as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:30:24] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:30:24] [Server thread/INFO]: [SPAWN] Arena: x=20090 y=-59 z=20048 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:30:24] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:30:24] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:30:24] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 11 from a 7x7 minecraft:stone plate at 20090 -59 20048 in minecraft:overworld
+[16:30:25] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#4, plate centre cell(-28657664, 128, 12290047)
+[16:30:25] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28657664, 128, 12290047)
+[16:30:26] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:30:26] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:30:26] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:30:26] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:30:26] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:30:26] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:30:26] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:30:26] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#4 at cell(20090, -59, 20048): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 1 takes her away.
+[16:30:26] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:30:26] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 1 takes her away
+[16:30:28] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:30:28] [Server thread/INFO]: space cost: samples=1200 p50Us=56.9 p95Us=138.1 maxUs=802.3
+[16:30:28] [Server thread/INFO]: space sky: windowTicks=1601 sent=45 bytes=765 bytesPerTick=0.48 maxSkyBytes=17 aggregateMaxTickBytes=17
+[16:30:28] [Server thread/INFO]: server: last100Ticks msptP50=13.21 msptP95=54.49 msptMax=518.77 heapUsedMiB=3468 heapMaxMiB=12288
+[16:30:28] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:30:28] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:30:29] [Server thread/INFO]: space stats window reset at tick 1624
+[16:30:31] [Server thread/INFO]: ok, autopilot GOTO on ship#4 to (20300.0, -40.0, 20000.0); any maneuver releases it. This bypasses the station lease a console would hold — see 'inspect flight' line 1a for what it is doing.
+[16:31:06] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:31:06] [Server thread/INFO]: space cost: samples=746 p50Us=21.2 p95Us=62.6 maxUs=284.6
+[16:31:06] [Server thread/INFO]: space sky: windowTicks=746 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:31:06] [Server thread/INFO]: server: last100Ticks msptP50=13.70 msptP95=17.83 msptMax=25.12 heapUsedMiB=8100 heapMaxMiB=12288
+[16:31:06] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:31:06] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:31:42] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:31:42] [Server thread/INFO]: space cost: samples=1200 p50Us=19.2 p95Us=59.8 maxUs=194.3
+[16:31:42] [Server thread/INFO]: space sky: windowTicks=1462 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:31:42] [Server thread/INFO]: server: last100Ticks msptP50=12.69 msptP95=15.95 msptMax=22.37 heapUsedMiB=2209 heapMaxMiB=12288
+[16:31:42] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:31:42] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:32:18] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:32:18] [Server thread/INFO]: space cost: samples=1200 p50Us=18.0 p95Us=58.4 maxUs=201.9
+[16:32:18] [Server thread/INFO]: space sky: windowTicks=2177 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:32:18] [Server thread/INFO]: server: last100Ticks msptP50=12.07 msptP95=14.49 msptMax=15.60 heapUsedMiB=2600 heapMaxMiB=12288
+[16:32:18] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:32:18] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:32:20] [Server thread/INFO]: combat ship#4: OFF, never engaged
+[16:32:25] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#4; it acts on the next tick. Read it with /voidcraftdev inspect combat 4
+[16:32:25] [Server thread/INFO]: Voidcraft developer test ship 11 delete requested: deleted
+[16:32:25] [Server thread/INFO]: SPAWN spawned ship 1 (Endeavour) despawned; everything its build held was given back
+[16:32:25] [Server thread/INFO]: spawned ship 1 (Endeavour) despawned; everything its build held was given back
+[16:32:25] [Server thread/WARN]: Received physics frame update for ship with ShipId: 11, but a ship with this ShipId does not exist!
+[16:32:25] [Server thread/WARN]: Received physics frame update for ship with ShipId: 11, but a ship with this ShipId does not exist!
+[16:32:25] [Server thread/WARN]: Received physics frame update for ship with ShipId: 11, but a ship with this ShipId does not exist!
+[16:32:25] [Server thread/WARN]: Received physics frame update for ship with ShipId: 11, but a ship with this ShipId does not exist!
+[16:32:25] [Server thread/WARN]: Received physics frame update for ship with ShipId: 11, but a ship with this ShipId does not exist!
+[16:32:25] [Server thread/INFO]: Unmarked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] for force loading
+[16:32:26] [Server thread/INFO]: Unmarked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] for force loading
+[16:32:26] [Server thread/INFO]: Unmarked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] for force loading
+[16:32:27] [Server thread/INFO]: Unmarked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] for force loading
+[16:32:47] [Server thread/INFO]: Marked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] to be force loaded
+[16:32:48] [Server thread/INFO]: Marked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] to be force loaded
+[16:32:48] [Server thread/INFO]: Marked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] to be force loaded
+[16:32:49] [Server thread/INFO]: Marked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] to be force loaded
+[16:32:49] [Server thread/INFO]: [Not Secure] [Server] PREGEN-READY
+[16:32:52] [Server thread/INFO]: Teleported Pilot to 20000.500000, -20.000000, 20000.500000
+[16:32:52] [Server thread/INFO]: Teleported Watcher to 20004.500000, -20.000000, 20000.500000
+[16:33:01] [Server thread/INFO]: SPAWN 2 endeavour requested at WorldPoint[x=20090.5, y=-60.0, z=20000.5] by the console
+[16:33:01] [Server thread/INFO]: Spawning the Endeavour as spawned ship 2: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:33:01] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:33:02] [Server thread/INFO]: [SPAWN] Arena: x=20090 y=-59 z=20048 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:33:02] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:33:02] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:33:02] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 12 from a 7x7 minecraft:stone plate at 20090 -59 20048 in minecraft:overworld
+[16:33:02] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#5, plate centre cell(-28653568, 128, 12290047)
+[16:33:02] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:33:02] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28653568, 128, 12290047)
+[16:33:02] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:33:03] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:33:03] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:33:03] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:33:03] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:33:03] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:33:03] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:33:03] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#5 at cell(20090, -59, 20048): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 2 takes her away.
+[16:33:03] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:33:03] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 2 takes her away
+[16:33:05] [Server thread/INFO]: SPAWN 3 endeavour requested at WorldPoint[x=20000.5, y=-60.0, z=20090.5] by the console
+[16:33:05] [Server thread/INFO]: Spawning the Endeavour as spawned ship 3: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:33:05] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:33:06] [Server thread/INFO]: [SPAWN] Arena: x=20000 y=-59 z=20138 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:33:06] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 13 from a 7x7 minecraft:stone plate at 20000 -59 20138 in minecraft:overworld
+[16:33:06] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#6, plate centre cell(-28649472, 128, 12290047)
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:33:06] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28649472, 128, 12290047)
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:33:06] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:33:06] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:33:06] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:33:06] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:33:06] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:33:07] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:33:07] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:33:07] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:33:07] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:33:07] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:33:07] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#6 at cell(20000, -59, 20138): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 3 takes her away.
+[16:33:07] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:33:07] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 3 takes her away
+[16:33:09] [Server thread/INFO]: SPAWN 4 endeavour requested at WorldPoint[x=19910.5, y=-60.0, z=20000.5] by the console
+[16:33:09] [Server thread/INFO]: Spawning the Endeavour as spawned ship 4: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:33:09] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:33:09] [Server thread/INFO]: [SPAWN] Arena: x=19910 y=-59 z=20048 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:33:09] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:33:09] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:33:09] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 14 from a 7x7 minecraft:stone plate at 19910 -59 20048 in minecraft:overworld
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#7, plate centre cell(-28645376, 128, 12290047)
+[16:33:10] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28645376, 128, 12290047)
+[16:33:10] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:33:10] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:33:10] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:33:10] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:33:10] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:33:10] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:33:10] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:33:10] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#7 at cell(19910, -59, 20048): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 4 takes her away.
+[16:33:10] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:33:10] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 4 takes her away
+[16:33:13] [Server thread/INFO]: SPAWN 5 endeavour requested at WorldPoint[x=20000.5, y=-60.0, z=19910.5] by the console
+[16:33:13] [Server thread/INFO]: Spawning the Endeavour as spawned ship 5: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:33:13] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:33:13] [Server thread/INFO]: [SPAWN] Arena: x=20000 y=-59 z=19958 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:33:13] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:33:13] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:33:13] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 15 from a 7x7 minecraft:stone plate at 20000 -59 19958 in minecraft:overworld
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#8, plate centre cell(-28641280, 128, 12290047)
+[16:33:14] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28641280, 128, 12290047)
+[16:33:14] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:33:14] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:33:14] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:33:14] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:33:14] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:33:14] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:33:14] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:33:14] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#8 at cell(20000, -59, 19958): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 5 takes her away.
+[16:33:14] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:33:14] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 5 takes her away
+[16:33:17] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:33:17] [Server thread/INFO]: space cost: samples=1200 p50Us=19.3 p95Us=57.4 maxUs=246.0
+[16:33:17] [Server thread/INFO]: space sky: windowTicks=3341 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:33:17] [Server thread/INFO]: server: last100Ticks msptP50=18.98 msptP95=32.07 msptMax=462.01 heapUsedMiB=5551 heapMaxMiB=12288
+[16:33:17] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:33:17] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:33:18] [Server thread/INFO]: space stats window reset at tick 4987
+[16:33:20] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#5; it acts on the next tick. Read it with /voidcraftdev inspect combat 5
+[16:33:20] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#6; it acts on the next tick. Read it with /voidcraftdev inspect combat 6
+[16:33:21] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#7; it acts on the next tick. Read it with /voidcraftdev inspect combat 7
+[16:33:21] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#8; it acts on the next tick. Read it with /voidcraftdev inspect combat 8
+[16:33:56] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:33:56] [Server thread/INFO]: space cost: samples=781 p50Us=16.6 p95Us=56.2 maxUs=199.2
+[16:33:56] [Server thread/INFO]: space sky: windowTicks=781 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:33:56] [Server thread/INFO]: server: last100Ticks msptP50=22.97 msptP95=28.31 msptMax=43.96 heapUsedMiB=2643 heapMaxMiB=12288
+[16:33:56] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:33:56] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:34:02] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2093ms or 41 ticks behind
+[16:34:32] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:34:32] [Server thread/INFO]: space cost: samples=1200 p50Us=13.0 p95Us=45.8 maxUs=199.2
+[16:34:32] [Server thread/INFO]: space sky: windowTicks=1450 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:34:32] [Server thread/INFO]: server: last100Ticks msptP50=20.17 msptP95=25.14 msptMax=27.46 heapUsedMiB=3517 heapMaxMiB=12288
+[16:34:32] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:34:32] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:35:08] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:35:08] [Server thread/INFO]: space cost: samples=1200 p50Us=11.8 p95Us=43.1 maxUs=230.8
+[16:35:08] [Server thread/INFO]: space sky: windowTicks=2175 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:35:08] [Server thread/INFO]: server: last100Ticks msptP50=18.88 msptP95=24.26 msptMax=30.14 heapUsedMiB=8917 heapMaxMiB=12288
+[16:35:08] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:35:08] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:35:10] [Server thread/INFO]: combat ship#5: ENGAGING under WEAPONS_FREE rules for actor#1, since tick 5023 (109 s)
+[16:35:10] [Server thread/INFO]:   seats: Tactical station#13 session 9223372036853727231 lease held; Helm station#9 session 9223372036853727232 lease held
+[16:35:10] [Server thread/INFO]:   doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+[16:35:10] [Server thread/INFO]:   tracks: 3 (#3 #1 #2); locks 3
+[16:35:10] [Server thread/INFO]:   target: contact #1 (ship#6), 118 m, TRACKED at DEEP, estimate ±1.0 m; lock LOCKED 864‰; chosen at tick 5104, score 562 (threat 220, range 262, damage 5, bearing 75)
+[16:35:10] [Server thread/INFO]:   helm: autopilot ORBIT TRACKING, standoff 77 m, ordered ORBIT aspect +0 deg
+[16:35:10] [Server thread/INFO]:   fire: 211 energy volleys ([BEAM]) and 52 torpedo salvo presses, 197 presses answered that nothing could fire yet; last answers BEAM seq 273 COOLING=1; LAUNCHER seq 270 COOLING=1
+[16:35:10] [Server thread/INFO]:   hostiles held 3; targets fought until the sensors lost them 0
+[16:35:10] [Server thread/INFO]:   decisions (oldest first):
+[16:35:10] [Server thread/INFO]:     tick 5023: ENGAGE ALL under WEAPONS_FREE rules
+[16:35:10] [Server thread/INFO]:     tick 5024: point defense to AUTO on every mount
+[16:35:10] [Server thread/INFO]:     tick 5024: doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+[16:35:10] [Server thread/INFO]:     tick 5104: target #1, 126 m, NEUTRAL: score 562 (threat 220, range 262, damage 5, bearing 75), best of 2
+[16:35:14] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#5; it acts on the next tick. Read it with /voidcraftdev inspect combat 5
+[16:35:14] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#6; it acts on the next tick. Read it with /voidcraftdev inspect combat 6
+[16:35:14] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#7; it acts on the next tick. Read it with /voidcraftdev inspect combat 7
+[16:35:15] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#8; it acts on the next tick. Read it with /voidcraftdev inspect combat 8
+[16:35:15] [Server thread/INFO]: Voidcraft developer test ship 12 delete requested: deleted
+[16:35:15] [Server thread/INFO]: SPAWN spawned ship 2 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: Voidcraft developer test ship 13 delete requested: deleted
+[16:35:15] [Server thread/INFO]: SPAWN spawned ship 3 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: Voidcraft developer test ship 14 delete requested: deleted
+[16:35:15] [Server thread/INFO]: SPAWN spawned ship 4 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: Voidcraft developer test ship 15 delete requested: deleted
+[16:35:15] [Server thread/INFO]: SPAWN spawned ship 5 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: spawned ship 2 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: spawned ship 3 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: spawned ship 4 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/INFO]: spawned ship 5 (Endeavour) despawned; everything its build held was given back
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 14, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 15, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 12, but a ship with this ShipId does not exist!
+[16:35:15] [Server thread/WARN]: Received physics frame update for ship with ShipId: 13, but a ship with this ShipId does not exist!
+[16:35:16] [Server thread/INFO]: Unmarked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] for force loading
+[16:35:16] [Server thread/INFO]: Unmarked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] for force loading
+[16:35:16] [Server thread/INFO]: Unmarked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] for force loading
+[16:35:17] [Server thread/INFO]: Unmarked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] for force loading
+[16:35:37] [Server thread/INFO]: Marked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] to be force loaded
+[16:35:38] [Server thread/INFO]: Marked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] to be force loaded
+[16:35:38] [Server thread/INFO]: Marked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] to be force loaded
+[16:35:38] [Server thread/INFO]: Marked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] to be force loaded
+[16:35:39] [Server thread/INFO]: [Not Secure] [Server] PREGEN-READY
+[16:35:42] [Server thread/INFO]: Teleported Pilot to 20000.500000, -20.000000, 20000.500000
+[16:35:42] [Server thread/INFO]: Teleported Watcher to 20004.500000, -20.000000, 20000.500000
+[16:35:51] [Server thread/INFO]: SPAWN 6 endeavour requested at WorldPoint[x=20090.5, y=-60.0, z=20000.5] by the console
+[16:35:51] [Server thread/INFO]: Spawning the Endeavour as spawned ship 6: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:35:51] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:35:51] [Server thread/INFO]: [SPAWN] Arena: x=20090 y=-59 z=20048 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:35:51] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:35:51] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:35:51] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 16 from a 7x7 minecraft:stone plate at 20090 -59 20048 in minecraft:overworld
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#9, plate centre cell(-28637184, 128, 12290047)
+[16:35:52] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28637184, 128, 12290047)
+[16:35:52] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:35:52] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:35:52] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:35:52] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:35:52] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:35:52] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:35:52] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:35:52] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#9 at cell(20090, -59, 20048): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 6 takes her away.
+[16:35:52] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:35:52] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 6 takes her away
+[16:35:55] [Server thread/INFO]: SPAWN 7 endeavour requested at WorldPoint[x=20064.5, y=-60.0, z=20064.5] by the console
+[16:35:55] [Server thread/INFO]: Spawning the Endeavour as spawned ship 7: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:35:55] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:35:55] [Server thread/INFO]: [SPAWN] Arena: x=20064 y=-59 z=20112 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:35:55] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:35:55] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:35:55] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 17 from a 7x7 minecraft:stone plate at 20064 -59 20112 in minecraft:overworld
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#10, plate centre cell(-28633088, 128, 12290047)
+[16:35:56] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28633088, 128, 12290047)
+[16:35:56] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:35:56] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:35:56] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:35:56] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:35:56] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:35:56] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:35:56] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:35:56] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#10 at cell(20064, -59, 20112): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 7 takes her away.
+[16:35:56] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:35:56] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 7 takes her away
+[16:35:59] [Server thread/INFO]: SPAWN 8 endeavour requested at WorldPoint[x=20000.5, y=-60.0, z=20090.5] by the console
+[16:35:59] [Server thread/INFO]: Spawning the Endeavour as spawned ship 8: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:35:59] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:36:00] [Server thread/INFO]: [SPAWN] Arena: x=20000 y=-59 z=20138 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:36:00] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:36:00] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:36:00] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 18 from a 7x7 minecraft:stone plate at 20000 -59 20138 in minecraft:overworld
+[16:36:00] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#11, plate centre cell(-28628992, 128, 12290047)
+[16:36:00] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:36:00] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28628992, 128, 12290047)
+[16:36:00] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:36:01] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:36:01] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:36:01] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:36:01] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:36:01] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:36:01] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:36:01] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#11 at cell(20000, -59, 20138): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 8 takes her away.
+[16:36:01] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:36:01] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 8 takes her away
+[16:36:03] [Server thread/INFO]: SPAWN 9 endeavour requested at WorldPoint[x=19936.5, y=-60.0, z=20064.5] by the console
+[16:36:03] [Server thread/INFO]: Spawning the Endeavour as spawned ship 9: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:36:03] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:36:03] [Server thread/INFO]: [SPAWN] Arena: x=19936 y=-59 z=20112 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:36:03] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:36:03] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:36:04] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 19 from a 7x7 minecraft:stone plate at 19936 -59 20112 in minecraft:overworld
+[16:36:04] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#12, plate centre cell(-28624896, 128, 12290047)
+[16:36:04] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:36:04] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28624896, 128, 12290047)
+[16:36:04] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:36:04] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2019ms or 40 ticks behind
+[16:36:04] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:36:04] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:36:04] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:36:04] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:36:04] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:36:04] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:36:05] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:36:05] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:36:05] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:36:05] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:36:05] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:36:05] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#12 at cell(19936, -59, 20112): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 9 takes her away.
+[16:36:05] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:36:05] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 9 takes her away
+[16:36:07] [Server thread/INFO]: SPAWN 10 endeavour requested at WorldPoint[x=19910.5, y=-60.0, z=20000.5] by the console
+[16:36:07] [Server thread/INFO]: Spawning the Endeavour as spawned ship 10: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:36:07] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:36:08] [Server thread/INFO]: [SPAWN] Arena: x=19910 y=-59 z=20048 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:36:08] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 20 from a 7x7 minecraft:stone plate at 19910 -59 20048 in minecraft:overworld
+[16:36:08] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#13, plate centre cell(-28620800, 128, 12290047)
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:36:08] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28620800, 128, 12290047)
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:36:08] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:36:08] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:36:08] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:36:08] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:36:08] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:36:09] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:36:09] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:36:09] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:36:09] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:36:09] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:36:09] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#13 at cell(19910, -59, 20048): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 10 takes her away.
+[16:36:09] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:36:09] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 10 takes her away
+[16:36:11] [Server thread/INFO]: SPAWN 11 endeavour requested at WorldPoint[x=19936.5, y=-60.0, z=19936.5] by the console
+[16:36:11] [Server thread/INFO]: Spawning the Endeavour as spawned ship 11: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[16:36:11] [Server thread/INFO]: [SPAWN] step survey: find an empty arena and keep it loaded
+[16:36:12] [Server thread/INFO]: [SPAWN] Arena: x=19936 y=-59 z=19984 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[16:36:12] [Server thread/INFO]: [SPAWN] step endeavour-pad: lay a packed-ice pad
+[16:36:12] [Server thread/INFO]: [SPAWN] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[16:36:12] [Server thread/INFO]: Voidcraft developer test ship assembled: Valkyrien Skies ship 21 from a 7x7 minecraft:stone plate at 19936 -59 19984 in minecraft:overworld
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour assembled as Endeavour=ship#14, plate centre cell(-28616704, 128, 12290047)
+[16:36:13] [Server thread/INFO]: [SPAWN] step endeavour-fit: fit Endeavour with its blocks
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour: committed 2356 blocks at hull origin cell(-28616704, 128, 12290047)
+[16:36:13] [Server thread/INFO]: [SPAWN] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour shipyard narrowed from 49 chunks to 8
+[16:36:13] [Server thread/INFO]: [SPAWN] step endeavour-built: announce the ship
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[16:36:13] [Server thread/INFO]: [SPAWN] step setup-engineer: Endeavour's crew take their stations
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour: crew at engineering
+[16:36:13] [Server thread/INFO]: [SPAWN] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[16:36:13] [Server thread/INFO]: [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[16:36:13] [Server thread/INFO]: [SPAWN] step airlock: find the airlock controllers
+[16:36:13] [Server thread/INFO]: [SPAWN] step spawned: report the spawn
+[16:36:13] [Server thread/INFO]: [SPAWN] Endeavour spawned as ship#14 at cell(19936, -59, 19984): 288 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 11 takes her away.
+[16:36:13] [Server thread/INFO]: [SPAWN] Crews at stations. Phase: RUNNING
+[16:36:13] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 11 takes her away
+[16:36:15] [Server thread/INFO]: 6 spawned ships already stand, the most this server holds; /voidcraftdev ship despawn <number|all> takes one away
+[16:40:04] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 6 takes her away
+[16:40:08] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 7 takes her away
+[16:40:12] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 8 takes her away
+[16:40:15] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 9 takes her away
+[16:40:17] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 10 takes her away
+[16:40:22] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 11 takes her away
+[16:41:03] [Server thread/INFO]: 6 spawned ships already stand, the most this server holds; /voidcraftdev ship despawn <number|all> takes one away
+[16:44:14] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 6 takes her away
+[16:44:18] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 7 takes her away
+[16:44:22] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 8 takes her away
+[16:44:25] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 9 takes her away
+[16:44:27] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 10 takes her away
+[16:44:32] [Server thread/INFO]: [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 11 takes her away
+[16:45:51] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:45:51] [Server thread/INFO]: space cost: samples=1200 p50Us=11.9 p95Us=44.8 maxUs=252.1
+[16:45:51] [Server thread/INFO]: space sky: windowTicks=14997 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:45:51] [Server thread/INFO]: server: last100Ticks msptP50=26.33 msptP95=31.32 msptMax=33.91 heapUsedMiB=4068 heapMaxMiB=12288
+[16:45:51] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:45:51] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:45:52] [Server thread/INFO]: space stats window reset at tick 20006
+[16:45:55] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#9; it acts on the next tick. Read it with /voidcraftdev inspect combat 9
+[16:45:55] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#10; it acts on the next tick. Read it with /voidcraftdev inspect combat 10
+[16:45:55] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#11; it acts on the next tick. Read it with /voidcraftdev inspect combat 11
+[16:45:56] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#12; it acts on the next tick. Read it with /voidcraftdev inspect combat 12
+[16:45:56] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#13; it acts on the next tick. Read it with /voidcraftdev inspect combat 13
+[16:45:56] [Server thread/INFO]: ENGAGE ALL ON under WEAPONS_FREE rules ordered for ship#14; it acts on the next tick. Read it with /voidcraftdev inspect combat 14
+[16:46:08] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2101ms or 42 ticks behind
+[16:46:32] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:46:32] [Server thread/INFO]: space cost: samples=748 p50Us=12.4 p95Us=45.9 maxUs=152.6
+[16:46:32] [Server thread/INFO]: space sky: windowTicks=748 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:46:32] [Server thread/INFO]: server: last100Ticks msptP50=29.00 msptP95=36.12 msptMax=41.61 heapUsedMiB=8136 heapMaxMiB=12288
+[16:46:32] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:46:32] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:46:46] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2038ms or 40 ticks behind
+[16:47:07] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:47:07] [Server thread/INFO]: space cost: samples=1200 p50Us=12.5 p95Us=47.0 maxUs=152.6
+[16:47:07] [Server thread/INFO]: space sky: windowTicks=1415 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:47:07] [Server thread/INFO]: server: last100Ticks msptP50=26.91 msptP95=35.73 msptMax=62.02 heapUsedMiB=3815 heapMaxMiB=12288
+[16:47:07] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:47:07] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:47:26] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2026ms or 40 ticks behind
+[16:47:43] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+[16:47:43] [Server thread/INFO]: space cost: samples=1200 p50Us=12.1 p95Us=45.7 maxUs=155.2
+[16:47:43] [Server thread/INFO]: space sky: windowTicks=2092 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+[16:47:43] [Server thread/INFO]: server: last100Ticks msptP50=28.73 msptP95=32.93 msptMax=48.16 heapUsedMiB=7277 heapMaxMiB=12288
+[16:47:43] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+[16:47:43] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+[16:47:45] [Server thread/INFO]: combat ship#9: ENGAGING under WEAPONS_FREE rules for actor#1, since tick 20054 (104 s)
+[16:47:45] [Server thread/INFO]:   seats: Tactical station#45 session 9223372036853727239 lease held; Helm station#41 session 9223372036853727240 lease held
+[16:47:45] [Server thread/INFO]:   doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+[16:47:45] [Server thread/INFO]:   tracks: 4 (#1 #3 #4 #5); locks 4
+[16:47:45] [Server thread/INFO]:   target: contact #3 (ship#14), 143 m, DEGRADED at DEEP, estimate ±1.3 m; lock LOCKED 448‰; chosen at tick 21871, score 880 (threat 520, range 251, damage 23, bearing 86)
+[16:47:45] [Server thread/INFO]:   helm: autopilot ORBIT EN_ROUTE, standoff 77 m, ordered ORBIT aspect +0 deg
+[16:47:45] [Server thread/INFO]:   fire: 201 energy volleys ([BEAM]) and 48 torpedo salvo presses, 192 presses answered that nothing could fire yet; last answers BEAM seq 299 COOLING=1; LAUNCHER seq 298 RELOADING=1
+[16:47:45] [Server thread/INFO]:   hostiles held 4; targets fought until the sensors lost them 7
+[16:47:45] [Server thread/INFO]:   decisions (oldest first):
+[16:47:45] [Server thread/INFO]:     tick 20662: #3 is no longer held by her sensors (STALE) after 9 s under fire: target done, 2 so far
+[16:47:45] [Server thread/INFO]:     tick 20662: target #2, 185 m, HOSTILE: score 915 (threat 520, range 245, damage 61, bearing 89), best of 2
+[16:47:45] [Server thread/INFO]:     tick 20761: #2 is no longer held by her sensors (STALE) after 4 s under fire: target done, 3 so far
+[16:47:45] [Server thread/INFO]:     tick 20761: target #1, 71 m, NEUTRAL: score 651 (threat 220, range 279, damage 61, bearing 91), best of 2
+[16:47:45] [Server thread/INFO]:     tick 20941: #1 is no longer held by her sensors (STALE) after 9 s under fire: target done, 4 so far
+[16:47:45] [Server thread/INFO]:     tick 20941: target #3, 101 m, HOSTILE: score 856 (threat 520, range 270, damage 5, bearing 61), best of 1
+[16:47:45] [Server thread/INFO]:     tick 21127: #3 is no longer held by her sensors (STALE) after 9 s under fire: target done, 5 so far
+[16:47:45] [Server thread/INFO]:     tick 21127: target #4, 171 m, SUSPECT: score 672 (threat 370, range 249, damage 5, bearing 48), best of 2
+[16:47:45] [Server thread/INFO]:     tick 21635: #4 is no longer held by her sensors (STALE) after 25 s under fire: target done, 6 so far
+[16:47:45] [Server thread/INFO]:     tick 21635: target #1, 40 m, NEUTRAL: score 695 (threat 220, range 288, damage 89, bearing 98), best of 2
+[16:47:45] [Server thread/INFO]:     tick 21871: #1 is no longer held by her sensors (STALE) after 11 s under fire: target done, 7 so far
+[16:47:45] [Server thread/INFO]:     tick 21871: target #3, 162 m, HOSTILE: score 880 (threat 520, range 251, damage 23, bearing 86), best of 3
+[16:47:49] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#9; it acts on the next tick. Read it with /voidcraftdev inspect combat 9
+[16:47:50] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#10; it acts on the next tick. Read it with /voidcraftdev inspect combat 10
+[16:47:50] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#11; it acts on the next tick. Read it with /voidcraftdev inspect combat 11
+[16:47:50] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#12; it acts on the next tick. Read it with /voidcraftdev inspect combat 12
+[16:47:51] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#13; it acts on the next tick. Read it with /voidcraftdev inspect combat 13
+[16:47:51] [Server thread/INFO]: ENGAGE ALL OFF ordered for ship#14; it acts on the next tick. Read it with /voidcraftdev inspect combat 14
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 16 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 6 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 17 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 7 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 18 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 8 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 19 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 9 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 20 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 10 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: Voidcraft developer test ship 21 delete requested: deleted
+[16:47:51] [Server thread/INFO]: SPAWN spawned ship 11 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 6 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 7 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 8 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 9 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 10 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/INFO]: spawned ship 11 (Endeavour) despawned; everything its build held was given back
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 21, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 20, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 16, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 19, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 18, but a ship with this ShipId does not exist!
+[16:47:51] [Server thread/WARN]: Received physics frame update for ship with ShipId: 17, but a ship with this ShipId does not exist!
+[16:47:52] [Server thread/INFO]: Unmarked [1238, 1238] chunks in minecraft:overworld from [1238, 1238] to [1252, 1252] for force loading
+[16:47:52] [Server thread/INFO]: Unmarked [1238, 1253] chunks in minecraft:overworld from [1238, 1253] to [1252, 1262] for force loading
+[16:47:52] [Server thread/INFO]: Unmarked [1253, 1238] chunks in minecraft:overworld from [1253, 1238] to [1262, 1252] for force loading
+[16:47:53] [Server thread/INFO]: Unmarked [1253, 1253] chunks in minecraft:overworld from [1253, 1253] to [1262, 1262] for force loading
+[16:47:59] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2623ms or 52 ticks behind
+[16:48:19] [Server thread/INFO]: Pilot lost connection: Disconnected
+[16:48:19] [Server thread/INFO]: Pilot left the game
+[16:48:19] [Server thread/INFO]: Watcher lost connection: Disconnected
+[16:48:19] [Server thread/INFO]: Watcher left the game
+[16:48:22] [Server thread/INFO]: Stopping the server
+[16:48:22] [Server thread/INFO]: Stopping server
+[16:48:22] [Server thread/INFO]: Saving players
+[16:48:22] [Server thread/INFO]: Saving worlds
+[16:48:22] [Physics thread/INFO]: Deleting VSPhysicsPipelineStage resources!
+[16:48:22] [Physics thread/WARN]: Physics pipeline ending
+[16:48:22] [DefaultDispatcher-worker-1/INFO]: VSPhysicsPipelineStage is fully deleted!
+[16:48:22] [Server thread/INFO]: Saving chunks for level 'ServerLevel[issue37-live]'/minecraft:overworld
+[16:48:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[issue37-live]'/minecraft:the_nether
+[16:48:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[issue37-live]'/voidcraft:space
+[16:48:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[issue37-live]'/minecraft:the_end
+[16:48:26] [Server thread/INFO]: ThreadedAnvilChunkStorage (issue37-live): All chunks are saved
+[16:48:26] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[16:48:26] [Server thread/INFO]: ThreadedAnvilChunkStorage (space): All chunks are saved
+[16:48:26] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[16:48:26] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved

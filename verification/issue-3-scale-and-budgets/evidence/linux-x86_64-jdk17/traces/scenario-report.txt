@@ -1,5 +1,5 @@
 # issue-3 scale, budget, fixture, and replication verification
-spec: voidcraft-budgets.txt digest=b834c88e39763844a4a0cb83e7d539ef5497db3da6e58d1b3a2f47c745cdb7c7
+spec: voidcraft-budgets.txt digest=34e94dae7c2d53b77ae71faea8b710cb4a8a7eb1f8f3214459e538928ce29789
 fixtureRevision: 1.0.0
 
 ## spec-consistency
@@ -25,6 +25,12 @@ checks: 15
 Acceptance: budgets attach to ADR-0002 phases, queues, and stream classes.
 checks: 101
   PASS every ADR-0002 tick phase has a budget id and no others exist
+  PASS phase voidcraft.tick.p0 keeps its ADR-0002 name
+  PASS phase voidcraft.tick.p0 keeps its ADR-0002 over-budget policy
+  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-s-patrol
+  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-l-capital
+  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-m-mega
+  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-fleet
   PASS phase voidcraft.tick.p1 keeps its ADR-0002 name
   PASS phase voidcraft.tick.p1 keeps its ADR-0002 over-budget policy
   PASS phase voidcraft.tick.p1 has a positive budget at tier tier-s-patrol
@@ -85,12 +91,6 @@ checks: 101
   PASS phase voidcraft.tick.p10 has a positive budget at tier tier-l-capital
   PASS phase voidcraft.tick.p10 has a positive budget at tier tier-m-mega
   PASS phase voidcraft.tick.p10 has a positive budget at tier tier-fleet
-  PASS phase voidcraft.tick.p0 keeps its ADR-0002 name
-  PASS phase voidcraft.tick.p0 keeps its ADR-0002 over-budget policy
-  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-s-patrol
-  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-l-capital
-  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-m-mega
-  PASS phase voidcraft.tick.p0 has a positive budget at tier tier-fleet
   PASS queue voidcraft.queue.physics.command-slot declares an ADR-0002 overflow policy
   PASS queue voidcraft.queue.physics.result-ring declares an ADR-0002 overflow policy
   PASS queue voidcraft.queue.structure-events declares an ADR-0002 overflow policy
@@ -491,12 +491,12 @@ checks: 48
   PASS tier-s-patrol produces identical counters on a second run despite different timings
   PASS tier-s-patrol produces the same correctness checksum under a different warm-up length
   PASS tier-s-patrol produces a different correctness checksum for a different workload
-  PASS tier-s-patrol queue voidcraft.queue.command.desired-state stayed within its declared capacity
+  PASS tier-s-patrol queue voidcraft.queue.command.action stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.command.acknowledgement stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.replication.durable-delta stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.replication.high-rate-presentation stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.replication.sensor-knowledge stayed within its declared capacity
-  PASS tier-s-patrol queue voidcraft.queue.command.action stayed within its declared capacity
+  PASS tier-s-patrol queue voidcraft.queue.command.desired-state stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.structure-events stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.topology.pending stayed within its declared capacity
   PASS tier-s-patrol queue voidcraft.queue.topology.completion stayed within its declared capacity
@@ -515,8 +515,8 @@ checks: 48
   PASS tier-l-capital produces identical counters on a second run despite different timings
   PASS tier-l-capital produces the same correctness checksum under a different warm-up length
   PASS tier-l-capital produces a different correctness checksum for a different workload
-  PASS tier-l-capital queue voidcraft.queue.command.action stayed within its declared capacity
   PASS tier-l-capital queue voidcraft.queue.command.desired-state stayed within its declared capacity
+  PASS tier-l-capital queue voidcraft.queue.command.action stayed within its declared capacity
   PASS tier-l-capital queue voidcraft.queue.command.acknowledgement stayed within its declared capacity
   PASS tier-l-capital queue voidcraft.queue.replication.durable-delta stayed within its declared capacity
   PASS tier-l-capital queue voidcraft.queue.replication.high-rate-presentation stayed within its declared capacity
@@ -565,12 +565,12 @@ checks: 442
   PASS tier-s-patrol/normal-operation is declared absorbed and returned no topology obligation
   PASS tier-s-patrol/normal-operation is declared absorbed and refused no structure event
   PASS tier-s-patrol/normal-operation is declared absorbed and refused no interaction
-  PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
+  PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.structure-events inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-s-patrol/normal-operation kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -583,32 +583,32 @@ checks: 442
   PASS tier-s-patrol/combat is declared absorbed and refused no interaction
   PASS tier-s-patrol/combat kept queue voidcraft.queue.structure-events inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-s-patrol/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
+  PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-s-patrol/combat kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
-  PASS tier-s-patrol/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/damage-burst lost no topology obligation
   PASS tier-s-patrol/damage-burst never refused a topology completion
   PASS tier-s-patrol/damage-burst never delivered a live delta to a resyncing observer
   PASS tier-s-patrol/damage-burst is declared a stress fixture and really does drive backpressure
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
+  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.replication.causal-event inside its declared capacity
-  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
+  PASS tier-s-patrol/damage-burst kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-s-patrol/pathological-topology lost no topology obligation
   PASS tier-s-patrol/pathological-topology never refused a topology completion
   PASS tier-s-patrol/pathological-topology never delivered a live delta to a resyncing observer
@@ -632,17 +632,17 @@ checks: 442
   PASS tier-s-patrol/late-join is declared absorbed and refused no structure event
   PASS tier-s-patrol/late-join is declared absorbed and refused no interaction
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-s-patrol/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.topology.completion inside its declared capacity
+  PASS tier-s-patrol/late-join kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
-  PASS tier-s-patrol/late-join kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
+  PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-s-patrol/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
+  PASS tier-s-patrol/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-s-patrol/soak lost no topology obligation
   PASS tier-s-patrol/soak never refused a topology completion
   PASS tier-s-patrol/soak never delivered a live delta to a resyncing observer
@@ -654,11 +654,11 @@ checks: 442
   PASS tier-s-patrol/soak kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.topology.completion inside its declared capacity
-  PASS tier-s-patrol/soak kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
+  PASS tier-s-patrol/soak kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-s-patrol/soak kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-l-capital/normal-operation lost no topology obligation
@@ -667,8 +667,8 @@ checks: 442
   PASS tier-l-capital/normal-operation is declared absorbed and returned no topology obligation
   PASS tier-l-capital/normal-operation is declared absorbed and refused no structure event
   PASS tier-l-capital/normal-operation is declared absorbed and refused no interaction
-  PASS tier-l-capital/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-l-capital/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
+  PASS tier-l-capital/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-l-capital/normal-operation kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-l-capital/normal-operation kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-l-capital/normal-operation kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
@@ -684,17 +684,17 @@ checks: 442
   PASS tier-l-capital/combat is declared absorbed and refused no structure event
   PASS tier-l-capital/combat is declared absorbed and refused no interaction
   PASS tier-l-capital/combat kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-l-capital/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-l-capital/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-l-capital/combat kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-l-capital/combat kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-l-capital/combat kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-l-capital/damage-burst lost no topology obligation
   PASS tier-l-capital/damage-burst never refused a topology completion
   PASS tier-l-capital/damage-burst never delivered a live delta to a resyncing observer
@@ -716,17 +716,17 @@ checks: 442
   PASS tier-l-capital/pathological-topology never delivered a live delta to a resyncing observer
   PASS tier-l-capital/pathological-topology is declared a stress fixture and really does drive backpressure
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
+  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.topology.completion inside its declared capacity
+  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.replication.causal-event inside its declared capacity
-  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-l-capital/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-l-capital/late-join lost no topology obligation
   PASS tier-l-capital/late-join never refused a topology completion
   PASS tier-l-capital/late-join never delivered a live delta to a resyncing observer
@@ -734,17 +734,17 @@ checks: 442
   PASS tier-l-capital/late-join is declared absorbed and refused no structure event
   PASS tier-l-capital/late-join is declared absorbed and refused no interaction
   PASS tier-l-capital/late-join kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-l-capital/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-l-capital/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-l-capital/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-l-capital/soak lost no topology obligation
   PASS tier-l-capital/soak never refused a topology completion
   PASS tier-l-capital/soak never delivered a live delta to a resyncing observer
@@ -761,23 +761,23 @@ checks: 442
   PASS tier-l-capital/soak kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-l-capital/soak kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
   PASS tier-l-capital/soak kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-l-capital/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-l-capital/soak kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-l-capital/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-m-mega/normal-operation lost no topology obligation
   PASS tier-m-mega/normal-operation never refused a topology completion
   PASS tier-m-mega/normal-operation never delivered a live delta to a resyncing observer
   PASS tier-m-mega/normal-operation is declared absorbed and returned no topology obligation
   PASS tier-m-mega/normal-operation is declared absorbed and refused no structure event
   PASS tier-m-mega/normal-operation is declared absorbed and refused no interaction
-  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.structure-events inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
-  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.topology.pending inside its declared capacity
-  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
+  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.structure-events inside its declared capacity
+  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.topology.pending inside its declared capacity
+  PASS tier-m-mega/normal-operation kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-m-mega/normal-operation kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-m-mega/combat lost no topology obligation
   PASS tier-m-mega/combat never refused a topology completion
@@ -802,8 +802,8 @@ checks: 442
   PASS tier-m-mega/damage-burst never delivered a live delta to a resyncing observer
   PASS tier-m-mega/damage-burst is declared a stress fixture and really does drive backpressure
   PASS tier-m-mega/damage-burst kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-m-mega/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/damage-burst kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-m-mega/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/damage-burst kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-m-mega/damage-burst kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-m-mega/damage-burst kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -818,17 +818,17 @@ checks: 442
   PASS tier-m-mega/pathological-topology never delivered a live delta to a resyncing observer
   PASS tier-m-mega/pathological-topology is declared a stress fixture and really does drive backpressure
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
+  PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-m-mega/pathological-topology kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-m-mega/late-join lost no topology obligation
   PASS tier-m-mega/late-join never refused a topology completion
   PASS tier-m-mega/late-join never delivered a live delta to a resyncing observer
@@ -844,8 +844,8 @@ checks: 442
   PASS tier-m-mega/late-join kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-m-mega/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-m-mega/soak lost no topology obligation
   PASS tier-m-mega/soak never refused a topology completion
@@ -854,8 +854,8 @@ checks: 442
   PASS tier-m-mega/soak is declared absorbed and refused no structure event
   PASS tier-m-mega/soak is declared absorbed and refused no interaction
   PASS tier-m-mega/soak kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-m-mega/soak kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-m-mega/soak kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -863,16 +863,16 @@ checks: 442
   PASS tier-m-mega/soak kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
-  PASS tier-m-mega/soak kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-m-mega/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
+  PASS tier-m-mega/soak kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-fleet/normal-operation lost no topology obligation
   PASS tier-fleet/normal-operation never refused a topology completion
   PASS tier-fleet/normal-operation never delivered a live delta to a resyncing observer
   PASS tier-fleet/normal-operation is declared absorbed and returned no topology obligation
   PASS tier-fleet/normal-operation is declared absorbed and refused no structure event
   PASS tier-fleet/normal-operation is declared absorbed and refused no interaction
-  PASS tier-fleet/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/normal-operation kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/normal-operation kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/normal-operation kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/normal-operation kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-fleet/normal-operation kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
@@ -888,8 +888,8 @@ checks: 442
   PASS tier-fleet/combat is declared absorbed and refused no structure event
   PASS tier-fleet/combat is declared absorbed and refused no interaction
   PASS tier-fleet/combat kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-fleet/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/combat kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/combat kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/combat kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/combat kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-fleet/combat kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -904,8 +904,8 @@ checks: 442
   PASS tier-fleet/damage-burst never delivered a live delta to a resyncing observer
   PASS tier-fleet/damage-burst is declared a stress fixture and really does drive backpressure
   PASS tier-fleet/damage-burst kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-fleet/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/damage-burst kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/damage-burst kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/damage-burst kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/damage-burst kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-fleet/damage-burst kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -920,7 +920,7 @@ checks: 442
   PASS tier-fleet/pathological-topology never delivered a live delta to a resyncing observer
   PASS tier-fleet/pathological-topology is declared a stress fixture and really does drive backpressure
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-fleet/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
+  PASS tier-fleet/pathological-topology kept queue voidcraft.queue.command.action inside its declared capacity
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.topology.completion inside its declared capacity
@@ -930,7 +930,7 @@ checks: 442
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-fleet/pathological-topology kept queue voidcraft.queue.replication.causal-event inside its declared capacity
-  PASS tier-fleet/pathological-topology kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/pathological-topology kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/late-join lost no topology obligation
   PASS tier-fleet/late-join never refused a topology completion
   PASS tier-fleet/late-join never delivered a live delta to a resyncing observer
@@ -938,17 +938,17 @@ checks: 442
   PASS tier-fleet/late-join is declared absorbed and refused no structure event
   PASS tier-fleet/late-join is declared absorbed and refused no interaction
   PASS tier-fleet/late-join kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-fleet/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/late-join kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-fleet/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
   PASS tier-fleet/late-join kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
+  PASS tier-fleet/late-join kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-fleet/soak lost no topology obligation
   PASS tier-fleet/soak never refused a topology completion
   PASS tier-fleet/soak never delivered a live delta to a resyncing observer
@@ -956,17 +956,17 @@ checks: 442
   PASS tier-fleet/soak is declared absorbed and refused no structure event
   PASS tier-fleet/soak is declared absorbed and refused no interaction
   PASS tier-fleet/soak kept queue voidcraft.queue.structure-events inside its declared capacity
-  PASS tier-fleet/soak kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.command.action inside its declared capacity
+  PASS tier-fleet/soak kept queue voidcraft.queue.command.desired-state inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.command.acknowledgement inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.topology.pending inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.topology.completion inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.interaction.pending inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.replication.durable-delta inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.replication.high-rate-presentation inside its declared capacity
-  PASS tier-fleet/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.replication.topology-summary inside its declared capacity
   PASS tier-fleet/soak kept queue voidcraft.queue.replication.sensor-knowledge inside its declared capacity
+  PASS tier-fleet/soak kept queue voidcraft.queue.replication.causal-event inside its declared capacity
   PASS the combat workload alone fits inside the declared topology budget
   PASS the combat workload alone fits inside the declared structure-event queue
   PASS the burst drove the topology queue to refuse work
@@ -979,17 +979,17 @@ checks: 442
   PASS under sustained over-budget load, rotated admission still committed a plan for every ship
   PASS no ship received more than four times another ship's committed plans
   PASS under burst, queue voidcraft.queue.structure-events stayed within its declared capacity
-  PASS under burst, queue voidcraft.queue.command.desired-state stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.command.action stayed within its declared capacity
+  PASS under burst, queue voidcraft.queue.command.desired-state stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.command.acknowledgement stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.topology.pending stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.topology.completion stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.interaction.pending stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.replication.durable-delta stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.replication.high-rate-presentation stayed within its declared capacity
-  PASS under burst, queue voidcraft.queue.replication.causal-event stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.replication.sensor-knowledge stayed within its declared capacity
   PASS under burst, queue voidcraft.queue.replication.topology-summary stayed within its declared capacity
+  PASS under burst, queue voidcraft.queue.replication.causal-event stayed within its declared capacity
   PASS the burst reached the topology queue's declared capacity exactly and went no further
   PASS the burst run still produces a schema-valid report
   PASS the report carries a measured value for queue-rejected

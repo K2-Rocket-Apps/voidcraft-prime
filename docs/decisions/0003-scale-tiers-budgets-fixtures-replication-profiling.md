@@ -4,6 +4,11 @@
   [review D](../../verification/issue-3-scale-and-budgets/evidence/independent-review-d.md),
   an independent re-review of *this* revision against the frozen shipping tree,
   which returned APPROVED with zero qualifying blockers
+- **Amended 2026-10-06 (D1, and two figures that follow from it):** `ref-server` is registered — the
+  Dell R710 VM the repository owner will run the first public server on — and its profile row now
+  states that machine's measured properties rather than the 2026-08 assumption. No tier budget
+  changed; D7's declared save throughput and D5's uplink allowance follow the measured machine. Made by
+  [Issue #37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37) at the owner's direction.
 - **Decision date:** 2026-08-11
 - **Owner:** [Issue #3](https://github.com/CrazyMan28/voidcraft-prime/issues/3)
 - **Prerequisites:** [ADR-0001](0001-toolchain-vs-physics-baseline.md)
@@ -110,7 +115,7 @@ tier budget was met.**
 
 | Profile | Role | Key properties | May assert an absolute budget |
 |---|---|---|---|
-| `ref-server` | reference dedicated server | 8 cores at 3.5 GHz base, 32 GiB RAM, 12 GiB heap, NVMe at 500 MiB/s, 250 Mbit/s uplink, Ubuntu 24.04 LTS, OpenJDK 17, view distance 10, simulation distance 8 | **yes** |
+| `ref-server` | reference dedicated server: the R710 VM `Voidcraft` (registered 2026-10-06) | 8 vCPU, Xeon X5690 at 3.47 GHz base, 32 GiB RAM, 12 GiB heap, virtual spinning disk at 28 MiB/s sustained durable write (23–35 ms per synchronous 4 KiB write), 1,000 Mbit/s uplink, Ubuntu 24.04 LTS, OpenJDK 17, view distance 10, simulation distance 8, `sync-chunk-writes=false` | **yes** |
 | `ref-client` | reference client | 6 cores, 16 GiB RAM, 8 GiB VRAM, 4 GiB heap, 25/5 Mbit/s, 60 ms RTT, render distance 12 | no |
 | `constrained-client` | the client the network budgets must not exclude | 4 cores, 8 GiB RAM, 5/1 Mbit/s, 150 ms RTT, render distance 8 | no |
 | `ci-shared` | the Phase 0 self-hosted runner pool | 6 vCPU, 40 GiB, **shared with other repositories** | no |
@@ -127,11 +132,32 @@ both Voidcraft listeners share one 6-vCPU Proxmox guest with other repositories,
 under a single concurrency group. Contention on that host is real and
 unmeasured. A tier budget asserted there would be a coin toss reported as a gate.
 
-**Inference.** No `ref-server` exists in the project's infrastructure today.
-Every absolute cadence entry in this record is therefore a **schedule that
-cannot yet run**, and that is stated rather than disguised: the phase-gate and
-release rows name `ref-server`, and until such a host is available those gates
-are blocked, not silently satisfied elsewhere.
+**`ref-server` is registered (2026-10-06).** The repository owner chose the Dell R710 they will run
+the first public server on until the project can afford better hardware, so the reference is the
+machine players will actually meet rather than an aspirational one. Measured on it, host otherwise
+idle ([`host-measurements.txt`](../../verification/issue-37-space-architecture/live/r710-run8/host-measurements.txt)): `lscpu` reports 8 vCPU of a Xeon X5690 at 3.47 GHz; `dd` writes 2 GiB at 29.3 MB/s with
+`conv=fdatasync`, reads it back at 208 MB/s, and a synchronous 4 KiB write (`oflag=dsync`) takes
+23–35 ms; the LAN moved at least 459 Mbit/s each way through ssh. The 1,000 Mbit/s uplink is the
+owner's stated symmetric plan, not a measurement. Three properties differ from the 2026-08 assumption
+and are stated rather than rounded away:
+
+- **The disk is a spinning one, about eighteen times slower to write than the NVMe assumed.** That is
+  why `sync-chunk-writes=false` is part of the profile: with Minecraft's default, building a ship froze
+  the server 20–38 s whenever players were online
+  ([evidence](../../verification/issue-37-space-architecture/live/r710-build-stall.md)). D7's
+  declared save throughput is lowered from 100 MiB/s to the 28 MiB/s measured here, and every tier's
+  state still fits its write window at it (the tightest, S's 384 KiB in 250 ms, needs 1.5 MiB/s);
+  the save budgets themselves are not yet measured on this host.
+- **The uplink is four times the 250 Mbit/s assumed**, so D5's aggregate-egress check has more room,
+  not less.
+- **The host is shared** with the project's CI runner VMs (`docs/RUNNERS.md`). A run that asserts an
+  absolute budget must be taken with the runners idle, and the report must say so; a run under CI load
+  is not a reference measurement.
+
+First measurements on it are in
+[`verification/issue-37-space-architecture/`](../../verification/issue-37-space-architecture/README.md#live-run-on-the-r710-reference-server).
+No scheduled `ref-server` job exists yet, so the phase-gate and release rows are runnable but not
+running (#234).
 
 **JVM flags** for `ref-server` runs are part of the report, not part of this
 record's numbers: the report schema requires the exact flag string, so a budget
@@ -378,9 +404,10 @@ Valkyrien Skies traffic is additional and is not budgeted here.
 Three arithmetic checks make these more than aspirations. A tier's burst rate may
 not exceed its own hard per-tick ceiling times 20
 (`BURST_EXCEEDS_TICK_CEILING`). Aggregate egress — observers times p95 — may not
-exceed half the reference server's 250 Mbit/s uplink
+exceed half the reference server's uplink
 (`AGGREGATE_EGRESS_EXCEEDS_UPLINK`); at the fleet tier that is 8,192 KiB/s
-against an allowance of 15,258 KiB/s.
+against an allowance of 61,035 KiB/s at the registered R710's 1,000 Mbit/s (it
+was 15,258 KiB/s at the 250 Mbit/s assumed before D1's amendment).
 
 **Policy — late join and resync.** A baseline transfer is chunked at **8 KiB per
 chunk, one chunk per observer per tick**, with at most **four concurrent
@@ -521,7 +548,8 @@ write budgets. Persistence is enqueued in P10 and never performed inline.
 | Fleet | 4,224 KiB | 0.6 ms | 4,000 ms | ≤ 2× load |
 
 The checker verifies each tier's total state is writable inside its declared
-window at the declared 100 MiB/s effective throughput (`SAVE_WRITE_INFEASIBLE`),
+window at the declared 28 MiB/s effective throughput — `ref-server`'s measured durable write rate
+since 2026-10-06, 100 MiB/s before — (`SAVE_WRITE_INFEASIBLE`),
 and that a ship class with more components does not declare a smaller state or a
 faster index build than a smaller one (`INDEX_BUILD_NOT_MONOTONIC`).
 
@@ -798,10 +826,9 @@ nothing. It runs in roughly two minutes.
 - **Issues #48 and #49** inherit the tiers, the regression thresholds, the soak
   criteria, and the rule that a phase-gate assertion requires `ref-server`.
   Neither may raise a budget without a superseding decision record.
-- **Blocked until a reference server exists.** Every `absolute` cadence row names
-  `ref-server`, and no such host is registered. The phase-gate and release gates
-  are therefore blocked on infrastructure, not satisfiable elsewhere. This is a
-  project blocker and is recorded in `VISION.md` as one.
+- **A reference server is registered; its gates are not yet scheduled.** Every `absolute` cadence
+  row names `ref-server`, and since 2026-10-06 that is the R710 (D1). The phase-gate and release gates
+  can now run there, but no scheduled job runs them (#234), so they are still not asserting anything.
 - **Accepted risk.** These budgets are allocations validated for internal
   consistency and for attachment to ADR-0002, not for achievability. The harness
   proves the specification is checkable, the fixtures reproducible, the

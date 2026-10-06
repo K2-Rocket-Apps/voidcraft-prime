@@ -1,0 +1,32 @@
+# R710 ref-server host measurements, 2026-10-06, host otherwise idle (ADR-0003 D1)
+
+## Disk (on the VM, /tmp on its root filesystem)
+$ dd if=/dev/zero of=dsync.test bs=4k count=300 oflag=dsync   # first, during the stall investigation
+1228800 bytes (1.2 MB, 1.2 MiB) copied, 7.02822 s, 175 kB/s
+$ dd if=/dev/zero of=plain.test bs=4k count=300
+1228800 bytes (1.2 MB, 1.2 MiB) copied, 0.00144568 s, 850 MB/s
+$ dd if=/dev/zero of=seq.test bs=1M count=2048 conv=fdatasync
+2147483648 bytes (2.1 GB, 2.0 GiB) copied, 73.2423 s, 29.3 MB/s
+$ echo 3 > /proc/sys/vm/drop_caches; dd if=seq.test of=/dev/null bs=1M
+2147483648 bytes (2.1 GB, 2.0 GiB) copied, 10.3148 s, 208 MB/s
+$ dd if=/dev/zero of=dsync.test bs=4k count=300 oflag=dsync   # again, after run 8
+1228800 bytes (1.2 MB, 1.2 MiB) copied, 10.5173 s, 117 kB/s
+
+## LAN, owner's desktop <-> VM, 1 GiB through ssh (aes128-gcm), so a lower bound
+up 542 Mbit/s, down 459 Mbit/s
+
+## Uplink
+1,000 Mbit/s symmetric: the owner's stated plan, not measured.
+
+## Shipyard claims Valkyrien Skies allocated in run 8 (server console)
+Endeavour assembled as Endeavour=ship#4, plate centre cell(-28657664, 128, 12290047)
+Endeavour assembled as Endeavour=ship#5, plate centre cell(-28653568, 128, 12290047)
+Endeavour assembled as Endeavour=ship#6, plate centre cell(-28649472, 128, 12290047)
+Endeavour assembled as Endeavour=ship#7, plate centre cell(-28645376, 128, 12290047)
+Endeavour assembled as Endeavour=ship#8, plate centre cell(-28641280, 128, 12290047)
+Endeavour assembled as Endeavour=ship#9, plate centre cell(-28637184, 128, 12290047)
+Endeavour assembled as Endeavour=ship#10, plate centre cell(-28633088, 128, 12290047)
+Endeavour assembled as Endeavour=ship#11, plate centre cell(-28628992, 128, 12290047)
+Endeavour assembled as Endeavour=ship#12, plate centre cell(-28624896, 128, 12290047)
+Endeavour assembled as Endeavour=ship#13, plate centre cell(-28620800, 128, 12290047)
+Endeavour assembled as Endeavour=ship#14, plate centre cell(-28616704, 128, 12290047)
