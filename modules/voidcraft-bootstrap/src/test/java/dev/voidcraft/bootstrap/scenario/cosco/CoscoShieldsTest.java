@@ -13,7 +13,8 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Every face of her shield has capital emitters spread along her: each emitter the production rule
@@ -24,9 +25,10 @@ import org.junit.jupiter.api.Test;
  */
 class CoscoShieldsTest {
 
-    @Test
-    void everyFaceHasFourCapitalEmittersAcrossThreeZones() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyFaceHasFourCapitalEmittersAcrossThreeZones(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         ShieldFieldGeometry field = ShieldFieldGeometry.fittedTo(raster.hull.bounds(), ShieldFieldGeometry.standard());
         Map<ShieldRegion, Integer> count = new EnumMap<>(ShieldRegion.class);
         Map<ShieldRegion, Set<Integer>> zones = new EnumMap<>(ShieldRegion.class);
@@ -42,7 +44,8 @@ class CoscoShieldsTest {
             count.merge(region, 1, Integer::sum);
             zones.computeIfAbsent(region, r -> new HashSet<>()).add(zoneBehind(raster, f.cell()));
         }
-        assertTrue(emitters >= 30, "she carries " + emitters + " emitters");
+        assertTrue(emitters >= HullExpectations.of(profile).minShieldEmitters(), "she carries " + emitters
+                + " emitters");
         for (ShieldRegion region : ShieldRegion.values()) {
             assertTrue(count.getOrDefault(region, 0) >= 4, region + " has " + count.getOrDefault(region, 0)
                     + " emitters: " + count);

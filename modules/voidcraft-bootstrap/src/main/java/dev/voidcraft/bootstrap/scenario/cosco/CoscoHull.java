@@ -51,6 +51,7 @@ public final class CoscoHull implements HullSource {
     public record SupportColumn(BlockCell top, String bearing) {
     }
 
+    private final HullProfile profile;
     private final CoscoShape shape;
     private final CoscoLayout layout;
     private final BlockRegion bounds;
@@ -86,8 +87,28 @@ public final class CoscoHull implements HullSource {
      * @param length bow to stern, at least {@link CoscoSpec#MIN_LENGTH}
      */
     public CoscoHull(int length) {
-        this.shape = new CoscoShape(length);
-        this.layout = new CoscoLayout(shape);
+        this(length, HullProfile.COSCO);
+    }
+
+    /**
+     * A capital hull at her own design length.
+     *
+     * @param profile which hull
+     */
+    public CoscoHull(HullProfile profile) {
+        this(profile.length(), profile);
+    }
+
+    /**
+     * A capital hull at a length, wearing a profile's name.
+     *
+     * @param length bow to stern, at least {@link CoscoSpec#MIN_LENGTH}
+     * @param profile whose name and registry the hull carries
+     */
+    public CoscoHull(int length, HullProfile profile) {
+        this.profile = profile;
+        this.shape = new CoscoShape(length, profile.tuning());
+        this.layout = new CoscoLayout(shape, profile);
         for (CoscoLayout.Reservation r : layout.reservations()) {
             BlockCell cell = r.cell();
             boolean interior = layout.interiorAt(cell.x(), cell.y(), cell.z());
@@ -187,6 +208,11 @@ public final class CoscoHull implements HullSource {
         return shape;
     }
 
+    /** @return whose name and registry she carries */
+    public HullProfile profile() {
+        return profile;
+    }
+
     /** @return the deck plan and every reservation */
     public CoscoLayout layout() {
         return layout;
@@ -275,7 +301,14 @@ public final class CoscoHull implements HullSource {
     private List<SupportColumn> planSupports() {
         List<SupportColumn> list = new ArrayList<>();
         double d = 0.28 * shape.saucer().radius();
-        for (double[] offset : new double[][] {{d, d}, {-d, d}, {d, -d}, {-d, -d}}) {
+        // A compact hull's centre of mass is as high over her keel as the Cosco's, over a base a fifth as wide. On the
+        // Cosco's base (saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of the
+        // centre line) the Tempest rocked, or rested pitched by up to 12 degrees and rolled by up to 10, after she
+        // was let go; on this one (saucer pylons at 0.45, keel pylons twelve cells out) she rested level, to a third
+        // of a degree, in each of the three runs made (Issue #337, docs/uss-tempest.md, ADR-0107 D9).
+        boolean wide = shape.tuning().compactPlan();
+        double dx = wide ? 0.45 * shape.saucer().radius() : d;
+        for (double[] offset : new double[][] {{dx, d}, {-dx, d}, {dx, -d}, {-dx, -d}}) {
             int x = (int) Math.floor(centre[0] + offset[0]);
             int z = (int) Math.floor(centre[2] + offset[1]);
             lowest(x, z).ifPresent(cell -> list.add(new SupportColumn(cell.offset(0, -1, 0), "saucer")));
@@ -283,7 +316,7 @@ public final class CoscoHull implements HullSource {
         CoscoShape.Ellipsoid hull = shape.secondary();
         for (double pz : new double[] {-0.1, 0.5}) {
             int z = (int) Math.floor(hull.cz() + pz * hull.rz());
-            for (int x : new int[] {-6, 5}) {
+            for (int x : wide ? new int[] {-12, 11} : new int[] {-6, 5}) {
                 lowest(x, z).ifPresent(cell -> list.add(new SupportColumn(cell.offset(0, -1, 0), "keel")));
             }
         }

@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.model.space.WorldPoint;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +17,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * What an idle USS Cosco costs the server a tick (Issue #279): {@code scenario sandbox ship cosco} built
@@ -39,9 +41,10 @@ class CoscoTickCostTest {
     /** Idle ticks timed. */
     static final int TIMED = 400;
 
-    @Test
-    void anIdleCoscoCostsLittleATick() throws IOException, InterruptedException {
-        CoscoSandbox.plan().join();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void anIdleCapitalHullCostsLittleATick(HullProfile profile) throws IOException, InterruptedException {
+        CoscoSandbox.plan(profile).join();
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
@@ -49,7 +52,7 @@ class CoscoTickCostTest {
         harness.step(null);
         manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
-                OptionalInt.empty(), Optional.of(CommandShips.COSCO.id())));
+                OptionalInt.empty(), Optional.of(profile.id())));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 20_000,
                 () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
@@ -85,7 +88,7 @@ class CoscoTickCostTest {
                     line[1], line[2], line[3], line[4]);
         }
         sampler.print(25);
-        Path report = Path.of("build", "reports", "cosco", "tick-cost.csv");
+        Path report = Path.of("build", "reports", profile.id(), "tick-cost.csv");
         Files.createDirectories(report.getParent());
         Files.write(report, rows);
         pressures("after " + (WARMUP + TIMED) + " idle ticks", harness, run);
@@ -114,7 +117,7 @@ class CoscoTickCostTest {
      */
     private static void fly(ScenarioHarness harness, ScenarioManager manager, ScenarioRun run) {
         ScenarioContext ctx = run.context();
-        ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
+        ScenarioShip cosco = ctx.ship(SandboxScenario.capital(run).orElseThrow().shipKey());
         java.util.function.ToDoubleFunction<dev.voidcraft.model.block.BlockTypeId> kg =
                 type -> dev.voidcraft.bootstrap.scenario.cosco.CoscoBlocks.of(type) == null ? 1_000.0
                         : dev.voidcraft.bootstrap.scenario.cosco.CoscoBlocks.of(type).massKg();
@@ -189,7 +192,7 @@ class CoscoTickCostTest {
 
     /** How much air her rooms hold: a count of compartments by pressure band, and her vacuum volume. */
     private static void pressures(String when, ScenarioHarness harness, ScenarioRun run) {
-        var ship = run.context().ship(CoscoSandbox.COSCO).key();
+        var ship = run.context().ship(SandboxScenario.capital(run).orElseThrow().shipKey()).key();
         var statuses = harness.atmosphereDriver.gas().orElseThrow().statuses(ship);
         int[] bands = new int[5];
         long vacuumCells = 0;

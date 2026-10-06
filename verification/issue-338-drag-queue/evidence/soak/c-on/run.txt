@@ -1,0 +1,5 @@
+name=c-on ship=cosco heap=6G cycles=80 drag=on
+started 2026-10-03T23:17:26Z load 7.06 5.80 4.08 2/193 14709
+head 8a399d6
+exit 0
+finished 2026-10-03T23:26:49Z load 2.48 3.00 3.39 1/117 17426

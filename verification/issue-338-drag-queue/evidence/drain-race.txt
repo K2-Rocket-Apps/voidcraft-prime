@@ -1,0 +1,9 @@
+UNGATED trials=200 preload=20000 cadenceNs=50000 ok=167 npe=33 other=0
+GATED   trials=200 preload=20000 cadenceNs=50000 ok=200 npe=0 other=0
+FIRST_NPE=java.lang.NullPointerException: Cannot read field "a" because "<local3>" is null @ org.valkyrienskies.core.impl.shadow.Eh.physTick(Unknown Source)
+UNGATED trials=100 preload=20000 cadenceNs=50000000 ok=91 npe=9 other=0
+GATED   trials=100 preload=20000 cadenceNs=50000000 ok=100 npe=0 other=0
+FIRST_NPE=java.lang.NullPointerException: Cannot read field "a" because "<local3>" is null @ org.valkyrienskies.core.impl.shadow.Eh.physTick(Unknown Source)
+UNGATED trials=200 preload=50000 cadenceNs=50000 ok=188 npe=12 other=0
+GATED   trials=200 preload=50000 cadenceNs=50000 ok=200 npe=0 other=0
+FIRST_NPE=java.lang.NullPointerException: Cannot read field "a" because "<local3>" is null @ org.valkyrienskies.core.impl.shadow.Eh.physTick(Unknown Source)

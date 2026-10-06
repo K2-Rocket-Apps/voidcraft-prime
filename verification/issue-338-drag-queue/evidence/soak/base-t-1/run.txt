@@ -1,0 +1,5 @@
+name=base-t-1 ship=tempest heap=4G cycles=0 drag=off
+started 2026-10-04T01:38:12Z load 2.95 2.28 2.37 1/137 17395
+head b4de350a (the #339 head this branch is based on), with this branch's capital-hull-server-compare.sh
+exit 0
+finished 2026-10-04T01:42:29Z load 2.26 2.49 2.46 1/114 18547

@@ -17,7 +17,7 @@ import java.util.Map;
  */
 final class CoscoRaster {
 
-    private static final Map<Integer, CoscoRaster> CACHE = new HashMap<>();
+    private static final Map<String, CoscoRaster> CACHE = new HashMap<>();
 
     final CoscoHull hull;
     final int minX;
@@ -69,7 +69,17 @@ final class CoscoRaster {
      * @return the raster
      */
     static synchronized CoscoRaster of(int length) {
-        return CACHE.computeIfAbsent(length, l -> new CoscoRaster(new CoscoHull(l)));
+        return CACHE.computeIfAbsent("cosco@" + length, k -> new CoscoRaster(new CoscoHull(length)));
+    }
+
+    /**
+     * The raster of a capital hull at her own design length, built once.
+     *
+     * @param profile which hull
+     * @return the raster
+     */
+    static synchronized CoscoRaster of(HullProfile profile) {
+        return CACHE.computeIfAbsent(profile + "@" + profile.length(), k -> new CoscoRaster(new CoscoHull(profile)));
     }
 
     int index(int x, int y, int z) {

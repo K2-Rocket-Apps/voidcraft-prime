@@ -1,0 +1,13 @@
+[00:34:49] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: draining the disabled drag controller's block-change queue for ship#1, up to 32768 events and 2.0 ms a tick, once 4 physics steps have passed
+[00:34:49] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 134 x 73 x 259 voxels
+[00:34:50] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 has more block-change events queued than one tick's drain takes (32768 events or 2.0 ms); it removes that much a tick until the queue is empty
+[00:35:20] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=966 meanms=31.382 p50ms=16.856 p95ms=101.520 p99ms=352.346 maxms=1329.565
+[00:35:45] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 47707 block-change events in the last 1200 ticks (most in one tick 11776, limit reached 4 times, 47707 drained in all); the 6 ticks that removed any took 1431 us on average and 2028 us at most
+[00:36:55] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1923 meanms=17.287 p50ms=14.935 p95ms=25.366 p99ms=39.795 maxms=769.670
+[00:37:45] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 76032 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 123739 drained in all); the 44 ticks that removed any took 255 us on average and 539 us at most
+[00:38:25] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-1 ticks=1805 meanms=16.926 p50ms=14.518 p95ms=27.438 p99ms=37.892 maxms=809.799
+[00:38:38] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=260 meanms=16.323 p50ms=15.374 p95ms=22.396 p99ms=31.052 maxms=43.142
+[00:38:45] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 62208 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 185947 drained in all); the 36 ticks that removed any took 242 us on average and 461 us at most
+[00:38:51] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=260 meanms=15.606 p50ms=14.999 p95ms=21.147 p99ms=23.908 maxms=35.651
+[00:39:04] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=261 meanms=16.172 p50ms=15.176 p95ms=23.011 p99ms=28.659 maxms=41.947
+[00:39:05] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=20 meanms=29.381 p50ms=14.692 p95ms=50.046 p99ms=74.022 maxms=74.022

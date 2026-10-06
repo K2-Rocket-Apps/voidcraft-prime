@@ -49,7 +49,8 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Her block entities, counted over the generator's whole output (Issue #279).
@@ -104,9 +105,10 @@ class CoscoBlockEntityBudgetTest {
         PointDefenseIds.class, HangarIds.class, TractorIds.class, TurboliftIds.class, GravityIds.class,
     };
 
-    @Test
-    void sheCarriesNoVanillaBlockEntityThatTicksOrRenders() throws ReflectiveOperationException {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void sheCarriesNoVanillaBlockEntityThatTicksOrRenders(HullProfile profile) throws ReflectiveOperationException {
+        CoscoRaster raster = CoscoRaster.of(profile);
         Map<CoscoBlocks.Block, Long> counts = new TreeMap<>();
         for (byte code : raster.blocks) {
             if (code != 0) {
@@ -172,7 +174,7 @@ class CoscoBlockEntityBudgetTest {
             }
         }
         long total = blockEntities.values().stream().mapToLong(Long::longValue).sum();
-        System.out.println("COSCO block entities " + total + " " + blockEntities + "; vanilla tickers: server "
+        System.out.println(profile + " block entities " + total + " " + blockEntities + "; vanilla tickers: server "
                 + tickingServer + ", client " + tickingClient + "; mass " + String.format("%.4e", raster.hull.massKg())
                 + " kg, centre of mass " + java.util.Arrays.toString(raster.hull.centreOfMass()));
         assertTrue(failures.isEmpty(), String.join("\n", failures));

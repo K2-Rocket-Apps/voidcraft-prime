@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
@@ -36,10 +37,13 @@ class ScenarioShipChoiceTest {
     void theCommandShipScenariosOfferTheirShipsAndTheFightsOfferNone() {
         ScenarioManager manager = manager(new ScenarioHarness());
 
-        // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end); the fleet
-        // defaults to the Endeavour, built in seconds, and offers the Cosco (FleetCoscoIntegrationTest).
-        assertEquals(List.of(CommandShips.COSCO, CommandShips.ENDEAVOUR), manager.ships("sandbox"));
-        assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO), manager.ships("fleet"));
+        // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end), her sister the
+        // Tempest next (Issue #337); the fleet defaults to the Endeavour, built in seconds, and offers both
+        // capital hulls (FleetCoscoIntegrationTest).
+        assertEquals(List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR),
+                manager.ships("sandbox"));
+        assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO, CommandShips.TEMPEST),
+                manager.ships("fleet"));
         assertEquals(List.of(), manager.ships("dogfight"));
         assertThrows(ScenarioException.class, () -> manager.ships("nowhere"));
     }
@@ -70,7 +74,7 @@ class ScenarioShipChoiceTest {
 
         ScenarioException unknown = assertThrows(ScenarioException.class,
                 () -> manager.start("sandbox", request(Optional.of("enterprise"))));
-        assertTrue(unknown.getMessage().contains("choose cosco or endeavour"), unknown.getMessage());
+        assertTrue(unknown.getMessage().contains("choose cosco or tempest or endeavour"), unknown.getMessage());
         ScenarioException none = assertThrows(ScenarioException.class,
                 () -> manager.start("dogfight", request(Optional.of("endeavour"))));
         assertTrue(none.getMessage().contains("no ship to choose"), none.getMessage());
@@ -79,6 +83,51 @@ class ScenarioShipChoiceTest {
         manager.start("sandbox", request(Optional.of("endeavour")));
         assertEquals(Optional.of("endeavour"), manager.active().orElseThrow().context().request().ship());
         manager.stop();
+    }
+
+    @Test
+    void everyCapitalHullIsOfferedByBothCommandShipScenariosUnderItsOwnId() {
+        ScenarioManager manager = manager(new ScenarioHarness());
+        for (HullProfile profile : HullProfile.values()) {
+            for (String scenario : List.of("sandbox", "fleet")) {
+                ShipOption offered = manager.ships(scenario).stream().filter(option -> option.id().equals(profile.id()))
+                        .findFirst().orElseThrow(() -> new AssertionError(scenario + " offers no " + profile.id()));
+                assertEquals(profile.shipKey(), offered.name(), "the picker names her as the scenario does");
+            }
+        }
+    }
+
+    @Test
+    void aNamedCapitalHullIsBuiltToItsOwnPlanAndArenaAndTheEndeavourToNone() {
+        ScenarioHarness harness = new ScenarioHarness();
+        ScenarioManager manager = manager(harness);
+        harness.step(null);
+
+        for (HullProfile profile : HullProfile.values()) {
+            manager.start("sandbox", request(Optional.of(profile.id())));
+            ScenarioRun sandbox = manager.active().orElseThrow();
+            assertEquals(Optional.of(profile), SandboxScenario.capital(sandbox));
+            assertEquals(CoscoSandbox.arena(profile), new SandboxScenario().arena(sandbox));
+            manager.stop();
+
+            manager.start("fleet", request(Optional.of(profile.id())));
+            ScenarioRun fleet = manager.active().orElseThrow();
+            assertEquals(Optional.of(profile), SandboxScenario.capital(fleet));
+            assertEquals(CoscoSandbox.fleetArena(profile, FleetScenario.TORPEDO_STANDOFF),
+                    new FleetScenario().arena(fleet));
+            manager.stop();
+        }
+        manager.start("sandbox", request(Optional.of("endeavour")));
+        assertEquals(Optional.empty(), SandboxScenario.capital(manager.active().orElseThrow()));
+        manager.stop();
+    }
+
+    @Test
+    void theTempestIsASmallerArenaThanTheCosco() {
+        ArenaPlan cosco = CoscoSandbox.arena(HullProfile.COSCO);
+        ArenaPlan tempest = CoscoSandbox.arena(HullProfile.TEMPEST);
+        assertTrue(tempest.maxDz() - tempest.minDz() < cosco.maxDz() - cosco.minDz(), tempest + " vs " + cosco);
+        assertTrue(tempest.maxDx() - tempest.minDx() < cosco.maxDx() - cosco.minDx(), tempest + " vs " + cosco);
     }
 
     @Test

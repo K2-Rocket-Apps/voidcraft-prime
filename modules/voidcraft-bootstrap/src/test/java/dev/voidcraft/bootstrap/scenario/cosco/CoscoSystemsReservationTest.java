@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario.cosco;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,7 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * What the plan reserves for the systems pass (M5b) is really there in the emitted hull: interior cells
@@ -50,9 +52,11 @@ class CoscoSystemsReservationTest {
 
     private static final int LINE_OF_FIRE = 192;
 
-    @Test
-    void everyReservationHoldsItsSystemBlockAndNoTwoShareACell() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyReservationHoldsItsSystemBlockAndNoTwoShareACell(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         Set<BlockCell> taken = new HashSet<>();
         for (CoscoLayout.Reservation r : raster.hull.layout().reservations()) {
             if (r.kind() == CoscoLayout.ReservationKind.WARP_CORE) {
@@ -71,13 +75,16 @@ class CoscoSystemsReservationTest {
         }
     }
 
-    @Test
-    void everyTorpedoTubeHasItsMagazineInTheArmourBehindIt() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyTorpedoTubeHasItsMagazineInTheArmourBehindIt(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         Map<String, CoscoLayout.Reservation> tubes = new HashMap<>();
         layout.reservations(CoscoLayout.ReservationKind.TORPEDO_LAUNCHER).forEach(t -> tubes.put(t.label(), t));
-        assertTrue(tubes.size() >= 14, "torpedo tubes fore, aft, abeam, above and below: " + tubes.keySet());
+        assertTrue(tubes.size() >= expect.tubes(),
+                "torpedo tubes fore, aft, abeam, above and below: " + tubes.keySet());
         // ADR-0090 D8: a tube bears within 45 degrees of its facing, so a ship off any face needs a tube on it.
         Set<BlockFacing> faces = EnumSet.noneOf(BlockFacing.class);
         tubes.values().forEach(t -> faces.add(t.facing().orElseThrow()));
@@ -97,9 +104,11 @@ class CoscoSystemsReservationTest {
         assertEquals(tubes.keySet(), magazines.keySet(), "every tube has a magazine");
     }
 
-    @Test
-    void bothBridgesHaveTheirSixConsolesAndAViewer() {
-        CoscoLayout layout = CoscoRaster.of(CoscoSpec.LENGTH).hull.layout();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void bothBridgesHaveTheirSixConsolesAndAViewer(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoLayout layout = CoscoRaster.of(profile).hull.layout();
         Map<String, Set<String>> roles = new HashMap<>();
         for (CoscoLayout.Reservation r : layout.reservations(CoscoLayout.ReservationKind.CONSOLE)) {
             roles.computeIfAbsent(r.group(), g -> new TreeSet<>()).add(r.label());
@@ -111,9 +120,11 @@ class CoscoSystemsReservationTest {
         roles.forEach((bridge, found) -> assertEquals(seven, found, bridge + "'s consoles"));
     }
 
-    @Test
-    void exteriorMountsSitOnHerSkinAndEveryWeaponHasALineOfFire() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void exteriorMountsSitOnHerSkinAndEveryWeaponHasALineOfFire(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         Set<BlockFacing> weaponFacings = EnumSet.noneOf(BlockFacing.class);
         List<String> blocked = new ArrayList<>();
         for (CoscoLayout.Reservation r : raster.hull.layout().reservations()) {
@@ -154,10 +165,10 @@ class CoscoSystemsReservationTest {
         // The heavy mounts: a spinal mount looking ahead, two capital beams and two tractor emitters
         // at each end.
         assertEquals(List.of(BlockFacing.SOUTH), facings(layout, CoscoLayout.ReservationKind.SPINAL), "spinal mount");
-        assertEquals(List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH, BlockFacing.NORTH),
-                facings(layout, CoscoLayout.ReservationKind.BEAM), "two beams forward and two aft");
-        assertEquals(List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH, BlockFacing.NORTH),
-                facings(layout, CoscoLayout.ReservationKind.TRACTOR_EMITTER), "two tractor emitters at each end");
+        assertEquals(expect.beamFacings(), facings(layout, CoscoLayout.ReservationKind.BEAM),
+                "her beams, as many as her plan documents");
+        assertEquals(expect.tractorFacings(), facings(layout, CoscoLayout.ReservationKind.TRACTOR_EMITTER),
+                "her tractor emitters, as many as her plan documents");
         assertEquals(CoscoBlocks.Block.SPINAL_MOUNT,
                 raster.at(layout.reservations(CoscoLayout.ReservationKind.SPINAL).get(0).cell()));
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.PHASER).stream()
@@ -169,9 +180,11 @@ class CoscoSystemsReservationTest {
                 .sorted(java.util.Comparator.comparingInt(f -> -f.stepZ())).toList();
     }
 
-    @Test
-    void everyDeckHasTurboliftPadsWithHeadRoomLabelledByDeck() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyDeckHasTurboliftPadsWithHeadRoomLabelledByDeck(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         CoscoWalk walk = new CoscoWalk(raster);
         Map<Integer, Set<String>> banksByDeck = new HashMap<>();
@@ -195,6 +208,11 @@ class CoscoSystemsReservationTest {
             assertTrue(decks.size() >= 2, bank.name() + " stops at two decks at least");
         }
         for (CoscoLayout.Deck deck : layout.decks()) {
+            if (HullExpectations.of(profile).liftlessDecks().contains(deck.number())) {
+                assertFalse(banksByDeck.containsKey(deck.number()), "deck " + deck.number()
+                        + " is named as having no turbolift, so the name must be true");
+                continue;
+            }
             assertTrue(banksByDeck.containsKey(deck.number()), "deck " + deck.number() + " has a turbolift");
             if (deck.parts().contains(CoscoShape.Region.SAUCER)) {
                 assertTrue(banksByDeck.get(deck.number()).size() >= 2,
@@ -203,9 +221,11 @@ class CoscoSystemsReservationTest {
         }
     }
 
-    @Test
-    void everyCellAPlayerCanStandInHasGravityFromBothBuses() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyCellAPlayerCanStandInHasGravityFromBothBuses(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         List<BlockCell> busA = new ArrayList<>();
         List<BlockCell> busB = new ArrayList<>();
@@ -234,7 +254,7 @@ class CoscoSystemsReservationTest {
                 bare.add(cell.toString());
             }
         }
-        assertTrue(checked > 100_000, "the walk covers her decks: " + checked);
+        assertTrue(checked > expect.minWalkableCells(), "the walk covers her decks: " + checked);
         assertTrue(bare.isEmpty(), "cells a player stands in without gravity from both buses: " + bare);
     }
 
@@ -250,9 +270,11 @@ class CoscoSystemsReservationTest {
         return false;
     }
 
-    @Test
-    void theWarpCoreStandsInItsShaftAndTheShaftAboveItIsClear() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void theWarpCoreStandsInItsShaftAndTheShaftAboveItIsClear(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         Set<Integer> levels = new TreeSet<>();
         int cores = 0;

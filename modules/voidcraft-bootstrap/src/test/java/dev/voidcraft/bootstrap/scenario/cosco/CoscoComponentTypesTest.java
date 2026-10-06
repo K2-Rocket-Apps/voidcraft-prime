@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * What the sandbox promises her fitting from ({@link CoscoHull#componentCounts}) is what the production
@@ -32,9 +34,10 @@ class CoscoComponentTypesTest {
         }
     }
 
-    @Test
-    void discoveryAuthorsExactlyTheComponentsSheDeclares() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void discoveryAuthorsExactlyTheComponentsSheDeclares(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         Map<ComponentTypeId, Long> authored = CoscoComponents.discover(raster).stream()
                 .collect(Collectors.groupingBy(found -> found.component().typeId(), Collectors.counting()));
         assertEquals(raster.hull.componentCounts(), authored);

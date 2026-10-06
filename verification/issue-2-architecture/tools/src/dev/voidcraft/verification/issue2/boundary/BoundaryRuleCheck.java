@@ -206,7 +206,7 @@ public final class BoundaryRuleCheck {
                     }
                 }
                 for (String token : tokens) {
-                    ModuleRules.Decision decision = rules.resolve(module, token);
+                    ModuleRules.Decision decision = rules.resolve(module, token, isTestSource(module, relative));
                     if (!decision.allowed()) {
                         violations.add(new Violation(relative, index + 1, decision.code(),
                                 module.id(), token, SourceUnit.Origin.RESOURCE.name()));
@@ -259,7 +259,8 @@ public final class BoundaryRuleCheck {
                     }
                     continue;
                 }
-                ModuleRules.Decision decision = rules.resolve(module, reference.symbol());
+                ModuleRules.Decision decision = rules.resolve(module, reference.symbol(),
+                        isTestSource(module, unit.relativePath()));
                 if (!decision.allowed()) {
                     violations.add(new Violation(unit.relativePath(), reference.line(), decision.code(),
                             module.id(), reference.symbol(), reference.origin().name()));
@@ -267,6 +268,10 @@ public final class BoundaryRuleCheck {
             }
         }
         return violations;
+    }
+
+    private static boolean isTestSource(ModuleRules.Module module, String relativePath) {
+        return relativePath.replace('\\', '/').startsWith(module.sourceRoot() + "/src/test/");
     }
 
     /**

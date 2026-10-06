@@ -33,8 +33,8 @@ public final class ModuleRules {
     public record Module(String id, String sourceRoot, String packagePrefix, ExternalPolicy externalPolicy) {
     }
 
-    /** A {@code permit}, {@code external} or {@code forbid} prefix rule. */
-    public record PrefixRule(String moduleId, String prefix, boolean allowed, String code) {
+    /** A {@code permit}, {@code permit-test}, {@code external} or {@code forbid} prefix rule. */
+    public record PrefixRule(String moduleId, String prefix, boolean allowed, String code, boolean testOnly) {
 
         boolean appliesTo(String candidateModuleId) {
             return "*".equals(moduleId) || moduleId.equals(candidateModuleId);
@@ -167,6 +167,11 @@ public final class ModuleRules {
 
     /** Resolves one reference made from {@code from} against the whole rule set. */
     public Decision resolve(Module from, String reference) {
+        return resolve(from, reference, false);
+    }
+
+    /** A test-only permit cannot open the same reference in production source or bytecode. */
+    public Decision resolve(Module from, String reference, boolean testSource) {
         Module owner = owningModuleOfPackage(reference);
         if (owner != null) {
             if (owner.id().equals(from.id())) {
@@ -181,7 +186,8 @@ public final class ModuleRules {
 
         PrefixRule best = null;
         for (PrefixRule rule : prefixRules) {
-            if (!rule.appliesTo(from.id()) || !prefixMatches(rule.prefix(), reference)) {
+            if ((rule.testOnly() && !testSource)
+                    || !rule.appliesTo(from.id()) || !prefixMatches(rule.prefix(), reference)) {
                 continue;
             }
             if (best == null || betterMatch(rule, best)) {
@@ -266,18 +272,19 @@ public final class ModuleRules {
                     require(parts.length == 3, where, "allow <from-module> <to-module>");
                     edges.computeIfAbsent(parts[1], key -> new LinkedHashSet<>()).add(parts[2]);
                 }
-                case "external", "permit" -> {
+                case "external", "permit", "permit-test" -> {
                     require(parts.length == 3, where, parts[0] + " <module-id|*> <package-prefix>");
-                    prefixRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), true, ""));
+                    prefixRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), true, "",
+                            "permit-test".equals(parts[0])));
                 }
                 case "forbid" -> {
                     require(parts.length == 4, where, "forbid <module-id|*> <package-prefix> <code>");
-                    prefixRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3]));
+                    prefixRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3], false));
                 }
                 case "signature-forbid" -> {
                     require(parts.length == 4, where,
                             "signature-forbid <module-id|*> <package-prefix> <code>");
-                    signatureRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3]));
+                    signatureRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3], false));
                 }
                 default -> throw new IllegalArgumentException(where + ": unknown directive " + parts[0]);
             }

@@ -142,7 +142,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W) or its shielded target drone. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|drone\|tempest>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, or the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` made; a scenario's ships go with `scenario stop`. |
@@ -1027,13 +1027,21 @@ hull is touched while every face is up.
 `scenario sandbox ship endeavour` builds her with, but on its own. Each spawn is a run of its own
 (`ShipSpawnService`, numbered from 500,000 so its plans, seats and setup crew never meet a scenario's
 or a hangar's), and nothing in it reads or changes the scenario manager. `drone` builds the sandbox's
-shielded target drone instead, one beam turret and all.
+shielded target drone instead, one beam turret and all. `tempest` builds the USS Tempest ([Issue #337](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/337),
+[`uss-tempest.md`](uss-tempest.md)) by the sandbox's own steps (her plan off the server thread, her streamed
+build, her topology settled, her interior doors put on automatic and her buses split) in an arena that holds her
+alone. A spawned Tempest, like the sandbox's, is not let go after her build: her drydock clamps hold her level until
+the first thrust is published for her (Issue #340), and her pylons stop four blocks short of her plating; `inspect
+flight` reads `7 body: static=true` until then, which is the clamp and not a fault. Which builder a kind gets is an
+exhaustive `switch` over `ShipSpawnService.Kind`, so a kind added without a
+build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` names the steps each kind is built by.
 
 - **Where.** The sandbox's arena survey, with candidate sites 24, 96 and 320 blocks from you (ahead,
   either side, then behind, at each distance in turn). A site is refused if anything or any ship is in
   it. The farthest ring clears the USS Cosco abeam from anywhere aboard her, so a spawn from her
   bridge lands beside her, not in her. The pad goes one block above the highest ground under the site,
-  as a scenario's does.
+  as a scenario's does. The Tempest's arena is her silhouette's bounds with a 24-block margin (a spawn needs
+  no line off her bow for a drone), so a Tempest spawn needs about 180 × 310 blocks of clear ground.
 - **What she is.** Every bridge console bound and free, her warp cores capped at 450 W by a setup
   engineer who then stands down (#241), and her starboard airlock cycled for whoever typed the command
   as they walk up to it, as the sandbox's keeper does.
@@ -1047,6 +1055,39 @@ shielded target drone instead, one beam turret and all.
 The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `scenario sandbox`
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
+
+## Soaking a capital hull's block-change queue (`CAPITAL_SOAK_CYCLES`)
+
+Valkyrien Skies keeps a queue of block changes on every ship's drag controller and empties it only while the
+controller is enabled, which ADR-0082 turns off for a capital hull. Since [Issue #338](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/338)
+(ADR-0082 Amendment 2) the VS adapter empties it itself, up to 32,768 events or 2 ms a tick per ship, and only once
+the engine's own step has returned (the physics callback has fired four times since the disable). Nothing here is a
+`/voidcraftdev` command; it is a mode of the script that measures a capital hull on a headless dedicated server:
+
+```bash
+CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=off \
+    scripts/capital-hull-server-compare.sh tempest sandbox      # the behaviour before Amendment 2
+CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=on \
+    scripts/capital-hull-server-compare.sh tempest sandbox      # with the drain
+```
+
+After the ship idles, the console places and breaks a 12-cell cube of `voidcraft:capital_hull_plate` with `/fill`
+in the empty corner of the hull's voxel bound (1,728 block changes each way), `CAPITAL_SOAK_CYCLES` times, reading
+the corner's shipyard cells from the frame the engine reports. Every `CAPITAL_SOAK_SEGMENT` cycles (40) it asks the
+sampler for `jcmd GC.class_histogram`, which counts the live `Ef` objects (one per queued event) after a forced full
+collection, and for the heap that survives it. Each segment is its own tick window (`soak-1`, `soak-2`, ...).
+`summary.txt` then shows, per sample, the blocks changed so far (summed from the server's own `/fill` replies), the
+events queued, their size and the live set; the thread CPU and the execution samples inside the drag controller's
+`physTick` over the whole soak; and, with the drain on, the adapter's own once-a-minute line (events removed, the
+most in one tick, the microseconds the passes took). The samples fail closed: a histogram that came back short,
+Ef objects that do not account for the queue's nodes, an `off` arm whose queue did not grow by the blocks changed or an
+`on` arm that ever held more than one pass's budget fail the run, and so does a crash of the engine's physics thread.
+`-Dvoidcraft.capitalDragQueue=off` (or `false`; `on` and `true` are the default, anything else is logged and leaves the
+drain on) is the switch behind `CAPITAL_DRAG_QUEUE=off`; a server has no reason to set it.
+`verification/issue-338-drag-queue/drain-cost.sh` is the in-process harness that costs the alternative, turning the
+controller back on to drain it (`HEAVY_LOCK=<file>` makes it hold a lock file for the run, for a shared machine).
+Results: [`uss-tempest.md`](uss-tempest.md) ("The
+disabled controller's queue").
 
 ## Flying the Endeavour by hand (`scenario sandbox`)
 
@@ -1233,7 +1274,7 @@ at normal speed (`DURATION_2`). The design and measurements are
    | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
    | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |
    | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. `engineShip=` and `at=` on the same line name the body it went to and the point it was applied at, which should be the centre of mass the arms were taken about. |
-   | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. |
+   | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. On a scenario's USS Tempest it is her drydock clamps, which hold her until the first actuator frame with a force or torque is published (the scenario logs `let go by her drydock clamps`); on any other hull, or a Tempest that was let go, it is a fault. If it persists after a command, read the server log for Valkyrien Skies' `Too many game frames in the game frame queue`: its physics thread is behind the server and the flag lags by the length of that queue (tens of seconds seen on a shared 4-CPU machine). |
    | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,0)` | nothing was being pushed during the step that pair of readings brackets. Not a fault — read it again a second later. |
    | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,large)` | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. Note the Δv on this line belongs to the wrench named **on this line**, which lags line 6 by one physics step. |
 

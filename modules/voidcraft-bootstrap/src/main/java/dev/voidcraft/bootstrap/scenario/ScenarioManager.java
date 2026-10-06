@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.station.CommandAcknowledgement;
@@ -37,6 +38,14 @@ public final class ScenarioManager {
     private ScenarioRun active;
     private int runs;
     private List<String> lastCleanup = List.of();
+
+    /** Dispatches a P10 frame before the physics bridge can consume it. */
+    public void beforeActuatorFrame(ActuatorFrame frame) {
+        ScenarioRun run = active;
+        if (run != null) {
+            run.observeActuatorFrame(frame);
+        }
+    }
 
     public ScenarioManager(ScenarioRegistry registry, ScenarioSystems systems, ScenarioStage stage) {
         this.registry = Objects.requireNonNull(registry, "registry");

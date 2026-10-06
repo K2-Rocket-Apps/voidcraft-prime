@@ -1,0 +1,68 @@
+The USS Tempest let go on her pylons, on #337's code (PR #339 head b4de350), before Issue #340.
+Made with the first version of scripts/capital-rest-pose.sh, whose drift limit was 0.5 m and whose summary has no 'held'
+or 'rose' columns. 'setup' is the build command to the ship being the player's; 'rest' is the scenario's own beat.
+Four batches, in the order they were run; every one exits 1 (outside the tolerance), which is the finding.
+
+---- batch 1: packed-ice pylons, one run, 300 s window (CAPITAL_REST_WINDOW=300)
+# capital hull rest pose on a dedicated server: tempest, 1 runs, -Xmx4G, window 300 s every 4 s, 0 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg at rest and throughout the window; anchor within 0.5 m of where it was first read; speed <= 0.05 m/s; at rest within 60.0 s of the release
+
+run   setup     rest   pitch0    roll0  maxTilt   drift     dy  dHead    vmax     wmax    heap  verdict
+  1   68.3s     6.1s    -0.20    +0.00     0.40   0.68m  0.03m   0.9  0.0173  0.00062   1945M  OUTSIDE: drifted 0.68 m
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift/dy = largest horizontal/vertical displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax/wmax = largest speed (m/s) and angular speed (rad/s) after the first sample; heap = peak used (jstat, 5 s samples).
+
+RESULT: 1 problem(s) in 1 runs
+  run 1: drifted 0.68 m
+
+---- batch 2: packed-ice pylons, three runs, 150 s window
+# capital hull rest pose on a dedicated server: tempest, 3 runs, -Xmx4G, window 150 s every 4 s, 0 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg at rest and throughout the window; anchor within 0.5 m of where it was first read; speed <= 0.05 m/s; at rest within 60.0 s of the release
+
+run   setup     rest   pitch0    roll0  maxTilt   drift     dy  dHead    vmax     wmax    heap  verdict
+  1   46.5s     5.0s    -0.20    -0.00     0.37   0.69m  0.03m   0.9  0.0324  0.00120   1455M  OUTSIDE: drifted 0.69 m
+  2  138.2s    60.0s    -1.43    -1.59     2.21   0.84m  0.26m   0.9  1.3935  0.02965   1597M  OUTSIDE: she did not come to rest: still moving on her drydock after 60.0 s; tilted 2.21 deg; drifted 0.84 m; moved at 1.393 m/s
+  3  109.8s    27.1s    -0.20    -0.00     0.36   0.69m  0.03m   0.9  0.0152  0.00083   1367M  OUTSIDE: drifted 0.69 m
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift/dy = largest horizontal/vertical displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax/wmax = largest speed (m/s) and angular speed (rad/s) after the first sample; heap = peak used (jstat, 5 s samples).
+
+RESULT: 3 problem(s) in 3 runs
+  run 1: drifted 0.69 m
+  run 2: she did not come to rest: still moving on her drydock after 60.0 s; tilted 2.21 deg; drifted 0.84 m; moved at 1.393 m/s
+  run 3: drifted 0.69 m
+
+---- batch 3: packed-ice pylons, four busy processes beside the server (CAPITAL_REST_LOAD=4), two runs, 150 s window
+# capital hull rest pose on a dedicated server: tempest, 2 runs, -Xmx4G, window 150 s every 4 s, 4 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg at rest and throughout the window; anchor within 0.5 m of where it was first read; speed <= 0.05 m/s; at rest within 60.0 s of the release
+
+run   setup     rest   pitch0    roll0  maxTilt   drift     dy  dHead    vmax     wmax    heap  verdict
+  1   62.0s     5.5s    -0.20    -0.00     0.36   0.69m  0.03m   0.9  0.0402  0.00112   2056M  OUTSIDE: drifted 0.69 m
+  2  164.5s    21.1s    -0.19    +0.00     0.36   0.69m  0.03m   0.9  0.0142  0.00073   1878M  OUTSIDE: drifted 0.69 m
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift/dy = largest horizontal/vertical displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax/wmax = largest speed (m/s) and angular speed (rad/s) after the first sample; heap = peak used (jstat, 5 s samples).
+
+RESULT: 2 problem(s) in 2 runs
+  run 1: drifted 0.69 m
+  run 2: drifted 0.69 m
+
+---- batch 4: STONE pylons (a temporary hook, not committed), two runs, 120 s window
+# capital hull rest pose on a dedicated server: tempest, 2 runs, -Xmx4G, window 120 s every 4 s, 0 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg at rest and throughout the window; anchor within 0.5 m of where it was first read; speed <= 0.05 m/s; at rest within 60.0 s of the release
+
+run   setup     rest   pitch0    roll0  maxTilt   drift     dy  dHead    vmax     wmax    heap  verdict
+  1   74.3s     6.1s    -0.15    +0.00     0.35   0.68m  0.04m   0.9  0.0183  0.00061   1767M  OUTSIDE: drifted 0.68 m
+  2   56.6s     4.4s    -0.16    -0.00     0.37   0.67m  0.04m   0.9  0.0195  0.00073   1539M  OUTSIDE: drifted 0.67 m
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift/dy = largest horizontal/vertical displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax/wmax = largest speed (m/s) and angular speed (rad/s) after the first sample; heap = peak used (jstat, 5 s samples).
+
+RESULT: 2 problem(s) in 2 runs
+  run 1: drifted 0.68 m
+  run 2: drifted 0.67 m

@@ -1,0 +1,7 @@
+[01:39:35] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 134 x 73 x 259 voxels
+[01:40:05] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=987 meanms=31.468 p50ms=17.165 p95ms=99.753 p99ms=432.577 maxms=1255.427
+[01:41:35] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1821 meanms=16.816 p50ms=15.359 p95ms=24.510 p99ms=39.507 maxms=88.382
+[01:41:54] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=380 meanms=18.667 p50ms=16.513 p95ms=24.293 p99ms=34.592 maxms=573.109
+[01:42:07] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=260 meanms=16.666 p50ms=15.724 p95ms=24.098 p99ms=30.450 maxms=54.078
+[01:42:20] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=260 meanms=16.760 p50ms=15.887 p95ms=22.957 p99ms=27.090 maxms=33.187
+[01:42:21] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=21 meanms=34.026 p50ms=20.632 p95ms=56.955 p99ms=81.822 maxms=81.822

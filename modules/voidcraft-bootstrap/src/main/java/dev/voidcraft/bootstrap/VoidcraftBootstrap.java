@@ -61,6 +61,7 @@ import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
 import dev.voidcraft.bootstrap.sensor.TacticalPictureReplicationHook;
 import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
+import dev.voidcraft.bootstrap.scenario.ScenarioPhysicsPort;
 import dev.voidcraft.bootstrap.tractor.TractorBeamBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.FireResultReplicationHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
@@ -2035,8 +2036,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // back any reader who was just sent their own report.
         active.tacticalPictures().publish(active.ships().directory().activeShips(),
                 active.scienceReplication().tacticalPictures(), active.ships().tick(), sentScience);
-        active.flight().publish(
-                active.ships().physics(), active.ships().directory(), active.ships().tick());
+        dev.voidcraft.domain.ship.ShipPhysicsPort physics = active.ships().physics();
+        dev.voidcraft.bootstrap.scenario.ScenarioManager scenarios = scenarioManager;
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+        if (scenarios != null || spawns != null) {
+            physics = new ScenarioPhysicsPort(physics, frame -> {
+                if (scenarios != null) {
+                    scenarios.beforeActuatorFrame(frame);
+                }
+                if (spawns != null) {
+                    spawns.beforeActuatorFrame(frame);
+                }
+            });
+        }
+        active.flight().publish(physics, active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
         // visibly doing — which nozzles are lit and how hard — on its own coalesced, rate-limited
         // cadence rather than every tick.

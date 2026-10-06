@@ -9,7 +9,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * A player who boards the USS Cosco at any of her airlocks can walk — no lift, no ladder, no jump
@@ -21,9 +22,10 @@ class CoscoWalkabilityTest {
 
     private static final int SHOW = 12;
 
-    @Test
-    void fromEveryAirlockEveryRoomConsolePadAndAirlockIsReachableOnFoot() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void fromEveryAirlockEveryRoomConsolePadAndAirlockIsReachableOnFoot(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         CoscoWalk walk = new CoscoWalk(raster);
         assertTrue(layout.airlocks().size() >= 6, "at least six airlocks: " + layout.airlocks().size());
@@ -56,9 +58,10 @@ class CoscoWalkabilityTest {
         }
     }
 
-    @Test
-    void theRoomsTheBriefNamesAreAllAboardAndReachable() {
-        CoscoLayout layout = CoscoRaster.of(CoscoSpec.LENGTH).hull.layout();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void theRoomsTheBriefNamesAreAllAboardAndReachable(HullProfile profile) {
+        CoscoLayout layout = CoscoRaster.of(profile).hull.layout();
         Set<CoscoRooms.Kind> present = EnumSet.noneOf(CoscoRooms.Kind.class);
         layout.rooms().forEach(room -> present.add(room.kind()));
         Set<CoscoRooms.Kind> named = EnumSet.of(CoscoRooms.Kind.BRIDGE, CoscoRooms.Kind.BATTLE_BRIDGE,
@@ -87,9 +90,10 @@ class CoscoWalkabilityTest {
         return layout.rooms().stream().filter(room -> room.kind() == kind).count();
     }
 
-    @Test
-    void stairwellsJoinEveryDeckTheyServeAtAStandingLanding() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void stairwellsJoinEveryDeckTheyServeAtAStandingLanding(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoWalk walk = new CoscoWalk(raster);
         CoscoLayout layout = raster.hull.layout();
         walk.walkFrom(layout.airlocks().get(0).padStanding());

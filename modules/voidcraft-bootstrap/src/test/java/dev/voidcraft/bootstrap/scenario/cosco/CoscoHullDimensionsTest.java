@@ -9,7 +9,8 @@ import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The USS Cosco at her design length, counted from what the generator actually emits: about a million
@@ -19,25 +20,28 @@ import org.junit.jupiter.api.Test;
  */
 class CoscoHullDimensionsTest {
 
-    private static CoscoRaster raster() {
-        return CoscoRaster.of(CoscoSpec.LENGTH);
+    private static CoscoRaster raster(HullProfile profile) {
+        return CoscoRaster.of(profile);
     }
 
-    @Test
-    void theDesignLengthGivesAboutAMillionBlocksEachEmittedOnce() {
-        CoscoRaster raster = raster();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void theDesignLengthGivesAboutAMillionBlocksEachEmittedOnce(HullProfile profile) {
+        CoscoRaster raster = raster(profile);
         assertEquals(0L, raster.duplicates, "no cell is emitted by two sections or twice by one");
         assertEquals(raster.hull.blockCount(), raster.emitted, "the count she reports is the count she emits");
-        assertTrue(raster.emitted >= CoscoSpec.BLOCKS_LOW && raster.emitted <= CoscoSpec.BLOCKS_HIGH,
-                "length " + CoscoSpec.LENGTH + " emits " + raster.emitted + " blocks, outside "
-                        + CoscoSpec.BLOCKS_LOW + ".." + CoscoSpec.BLOCKS_HIGH);
+        HullExpectations expect = HullExpectations.of(profile);
+        assertTrue(raster.emitted >= expect.blocksLow() && raster.emitted <= expect.blocksHigh(),
+                profile + " at length " + profile.length() + " emits " + raster.emitted + " blocks, outside "
+                        + expect.blocksLow() + ".." + expect.blocksHigh());
         long counted = raster.hull.blockCounts().values().stream().mapToLong(Long::longValue).sum();
         assertEquals(raster.emitted, counted, "the per-block tally adds up to the blocks emitted");
     }
 
-    @Test
-    void sheFitsHerBoundsTheBuildHeightAndHerLength() {
-        CoscoRaster raster = raster();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void sheFitsHerBoundsTheBuildHeightAndHerLength(HullProfile profile) {
+        CoscoRaster raster = raster(profile);
         BlockRegion bounds = raster.hull.bounds();
         long outside = 0;
         for (int x = raster.minX; x <= raster.maxX(); x++) {
@@ -55,16 +59,17 @@ class CoscoHullDimensionsTest {
                 "assembled at y=" + CoscoSpec.TYPICAL_PAD_Y + " her top " + bounds.max().y()
                         + " stays under the build limit");
         int length = bounds.max().z() - bounds.min().z() + 1;
-        assertTrue(Math.abs(length - CoscoSpec.LENGTH) <= CoscoSpec.LENGTH * 0.02,
-                "bow to stern is " + length + ", not about " + CoscoSpec.LENGTH);
+        assertTrue(Math.abs(length - profile.length()) <= profile.length() * 0.02,
+                "bow to stern is " + length + ", not about " + profile.length());
         // Mirror-symmetric about x = −0.5: her port and starboard extremes are one cell apart.
         assertTrue(Math.abs(bounds.min().x() + bounds.max().x() + 1) <= 1, "her beam is symmetric: " + bounds);
     }
 
-    @Test
-    void everySectionIsTheSameEveryTime() {
-        CoscoHull first = raster().hull;
-        CoscoHull second = new CoscoHull(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everySectionIsTheSameEveryTime(HullProfile profile) {
+        CoscoHull first = raster(profile).hull;
+        CoscoHull second = new CoscoHull(profile);
         assertEquals(first.sections(), second.sections(), "the same sections, in the same order");
         List<HullSource.SectionKey> keys = first.sections();
         for (int i = 0; i < keys.size(); i += 11) {
@@ -81,10 +86,11 @@ class CoscoHullDimensionsTest {
         return out;
     }
 
-    @Test
-    void everyBlockIsFromThePaletteAndHerSkinIsCapital() {
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyBlockIsFromThePaletteAndHerSkinIsCapital(HullProfile profile) {
         // The raster refuses any block outside the palette as it is built, so building it is the check.
-        Map<CoscoBlocks.Block, Long> counts = raster().hull.blockCounts();
+        Map<CoscoBlocks.Block, Long> counts = raster(profile).hull.blockCounts();
         for (CoscoBlocks.Block block : counts.keySet()) {
             assertEquals(block, CoscoBlocks.of(block.id()), block + " resolves to itself: no two share an id");
         }
@@ -99,11 +105,13 @@ class CoscoHullDimensionsTest {
         }
     }
 
-    @Test
-    void decksAreNumberedFromTheBridgeDown() {
-        CoscoLayout layout = raster().hull.layout();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void decksAreNumberedFromTheBridgeDown(HullProfile profile) {
+        CoscoLayout layout = raster(profile).hull.layout();
         List<CoscoLayout.Deck> decks = layout.decks();
-        assertTrue(decks.size() >= 20, "a capital ship has at least twenty decks: " + decks.size());
+        assertTrue(decks.size() >= HullExpectations.of(profile).minDecks(),
+                "a capital ship has at least " + HullExpectations.of(profile).minDecks() + " decks: " + decks.size());
         assertEquals(1, decks.get(0).number());
         assertEquals(layout.shape().bridgeFloor(), decks.get(0).floor(), "deck 1 is the main bridge's");
         assertTrue(decks.get(0).parts().contains(CoscoShape.Region.BRIDGE), "deck 1 holds the bridge");
@@ -114,12 +122,14 @@ class CoscoHullDimensionsTest {
             assertTrue(CoscoSpec.isFloor(deck.floor()));
         }
         assertEquals(CoscoSpec.FLOOR_PHASE, decks.get(decks.size() - 1).floor(), "the last deck stands on the keel");
-        assertTrue(layout.omissions().isEmpty(), "nothing is left out at the design length: " + layout.omissions());
+        assertEquals(HullExpectations.of(profile).omissions(), new java.util.TreeSet<>(layout.omissions()),
+                "what is left out at the design length is exactly what is documented");
     }
 
-    @Test
-    void theShellIsPlateOverArmourEverywhereWithALinerInsideABelt() {
-        CoscoRaster raster = raster();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void theShellIsPlateOverArmourEverywhereWithALinerInsideABelt(HullProfile profile) {
+        CoscoRaster raster = raster(profile);
         CoscoShape shape = raster.hull.shape();
         // Straight down through the bridge dome's crown: skin, the armour belt, the liner, then the bridge.
         int x = -1;
@@ -137,6 +147,11 @@ class CoscoHullDimensionsTest {
         int plain = 0;
         int armoured = 0;
         for (int z = raster.minZ; z <= raster.maxZ(); z++) {
+            if (profile == HullProfile.TEMPEST && z < layout.secondary.stern() + 4) {
+                // The Tempest's transom plate is two thick, and its face is not the keel's skin. The Cosco's
+                // keel is read all the way to her stern, as it always was.
+                continue;
+            }
             int skin = firstFromBelow(raster, 0, z);
             if (skin < 0 || raster.at(0, skin, z) != CoscoBlocks.Block.HULL_PLATE
                     || layout.shape().regionOf(0, skin, z) != CoscoShape.Region.SECONDARY) {
@@ -144,17 +159,21 @@ class CoscoHullDimensionsTest {
             }
             CoscoBlocks.Block second = raster.at(0, skin + 1, z);
             if (layout.belted(0, skin, z)) {
-                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT,
-                        "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it: " + second);
+                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT
+                        || (profile == HullProfile.TEMPEST && second == CoscoBlocks.Block.BREAKER),
+                        "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it"
+                                + " (on the Tempest a cross-tie's breaker is part of the run): " + second);
                 armoured++;
             } else if (layout.interiorAt(0, skin + 2, z)) {
-                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT,
+                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT
+                        || (profile == HullProfile.TEMPEST && second == CoscoBlocks.Block.BREAKER),
                         "armour straight behind the plate on a plain stretch at z=" + z + ": " + second);
                 plain++;
             }
         }
-        assertTrue(plain > 50, "the keel has plain stretches: " + plain);
-        assertTrue(armoured > 20, "and belted ones, under engineering and the plants: " + armoured);
+        assertTrue(plain > HullExpectations.of(profile).minPlainKeel(), "the keel has plain stretches: " + plain);
+        assertTrue(armoured > HullExpectations.of(profile).minArmouredKeel(),
+                "and belted ones, under engineering and the plants: " + armoured);
     }
 
     private static int firstFromBelow(CoscoRaster raster, int x, int z) {
@@ -177,12 +196,14 @@ class CoscoHullDimensionsTest {
         return out;
     }
 
-    @Test
-    void herCentreOfMassSitsOnHerCentrelineOverHerSupports() {
-        CoscoHull hull = raster().hull;
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herCentreOfMassSitsOnHerCentrelineOverHerSupports(HullProfile profile) {
+        CoscoHull hull = raster(profile).hull;
         double[] com = hull.centreOfMass();
         assertTrue(Math.abs(com[0] + 0.5) < 1.0, "the centre of mass is on the centreline: x=" + com[0]);
-        assertTrue(hull.massKg() > raster().emitted * 500.0, "she weighs what her blocks weigh: " + hull.massKg());
+        assertTrue(hull.massKg() > raster(profile).emitted * 500.0,
+                "she weighs what her blocks weigh: " + hull.massKg());
         List<CoscoHull.SupportColumn> supports = hull.supportColumns();
         assertFalse(supports.isEmpty(), "she declares where a cradle holds her");
         double minZ = supports.stream().mapToInt(s -> s.top().z()).min().orElseThrow();

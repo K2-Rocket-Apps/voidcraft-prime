@@ -1,0 +1,113 @@
+# capital hull on a dedicated server: tempest (sandbox)
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64
+# java: openjdk 17.0.20.1 (the script printed the sandbox JAVA_TOOL_OPTIONS banner on this line; not kept)
+# server heap -Xmx4G; idle window 90 s; each maneuver held 4 s
+# machine load average (1, 5, 15 min) at the start of the run: 2.93 3.06 3.39; at its end: 1.85 2.35 3.00
+ok   the server exited cleanly (gradle status 0)
+ok   the ship was built within the limit
+ok   the scenario stopped within five minutes
+setup: 100.6 s from the build command to the ship being the player's
+plan: USS Tempest planned in 6.9 s (off the server thread): 243,707 blocks, 134 x 85 x 259 bounds = 2,950,010 cells, 15 decks, 16,466 components
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest settled: compartments Topology[published=true, dirty=false, size=1538, maxInput=8192], power Topology[published=true, dirty=false, size=
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: 1009 of 1009 interior doors automatic (1506 presses, 0 ticks waiting for her compartments)
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: bus A and bus B run apart, 91 of 91 cross-ties open (347 throws); her power settled 5 ticks after; /voidcraftdev power breaker 1 <tie>
+
+server ticks by window (whole server tick: vanilla + Valkyrien Skies' server-thread work + Voidcraft):
+window             ticks     mean      p50      p95      p99       max  (ms)
+build               1418   27.814   15.157   58.497  315.747  1414.901
+idle                1921   17.120   15.578   25.585   35.982   205.189
+soak-1              1806   17.699   15.094   28.472   39.940   837.788
+fly-up               260   17.457   16.150   25.020   30.807    47.038
+fly-forward          260   16.677   15.703   24.337   30.197    35.075
+fly-yawleft          260   16.200   14.806   22.915   28.659    47.608
+stop                  21   29.918   18.260   51.134   86.972    86.972
+ok   the idle window was measured
+ok   the three maneuver windows were measured
+
+pose at rest on her drydock (inspect flight line 9, every 5 s from the moment she is let go, before any helm command):
+  00:46:06 at (-0.10, -7.81, 197.03) heading 0.0 pitch -0.20 roll -0.00 deg
+  00:46:11 at (-0.09, -7.82, 196.88) heading 0.0 pitch -0.24 roll +0.01 deg
+  00:46:16 at (0.02, -7.82, 196.61) heading -0.1 pitch -0.33 roll +0.09 deg
+  00:46:21 at (0.02, -7.84, 196.55) heading -0.3 pitch -0.37 roll +0.01 deg
+  00:46:26 at (0.10, -7.84, 196.55) heading -0.4 pitch -0.36 roll -0.00 deg
+  00:46:31 at (0.21, -7.83, 196.54) heading -0.6 pitch -0.34 roll -0.00 deg
+  00:46:36 at (0.36, -7.83, 196.53) heading -0.9 pitch -0.31 roll -0.00 deg
+  00:46:41 at (0.38, -7.83, 196.53) heading -0.9 pitch -0.31 roll +0.00 deg
+  00:46:46 at (0.38, -7.83, 196.53) heading -0.9 pitch -0.31 roll +0.00 deg
+  00:46:51 at (0.38, -7.83, 196.53) heading -0.9 pitch -0.31 roll +0.00 deg
+  00:46:56 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.31 roll +0.00 deg
+  00:47:01 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.31 roll +0.00 deg
+  00:47:41 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  00:49:16 at (0.36, -7.79, 196.51) heading -0.9 pitch -0.28 roll +0.03 deg
+  00:49:24 at (0.36, -7.79, 196.50) heading -0.9 pitch -0.26 roll +0.03 deg
+  00:49:29 at (0.35, -7.79, 196.53) heading -0.9 pitch -0.31 roll +0.04 deg
+
+heap: peak used 1329 MB, peak committed 1526 MB of -Xmx4G; 33 collections, 3.4 s total GC time (jstat, 5 s samples)
+process: peak resident set 0 MB
+live set: 454 MB reachable after a full collection, with the ship idle
+
+thread CPU in the idle window (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):
+  Physics thread                                   mean   12.8 %  p50   12.7 %  p95   13.8 %  max   13.8 %  (10 samples)
+  Server thread                                    mean   10.8 %  p50   10.6 %  p95   12.1 %  max   12.1 %  (10 samples)
+  C2 CompilerThread1                               mean    9.4 %  p50   15.4 %  p95   19.5 %  max   19.5 %  (6 samples)
+  Thread-2                                         mean    7.9 %  p50    8.1 %  p95    8.2 %  max    8.2 %  (10 samples)
+  C2 CompilerThread0                               mean    4.0 %  p50    3.3 %  p95   13.0 %  max   13.0 %  (10 samples)
+  Thread-13                                        mean    0.7 %  p50    0.5 %  p95    3.3 %  max    3.3 %  (10 samples)
+  Worker-Main-2                                    mean    0.7 %  p50    0.7 %  p95    0.7 %  max    0.7 %  (1 samples)
+  Worker-Main-1                                    mean    0.6 %  p50    0.6 %  p95    0.6 %  max    0.6 %  (1 samples)
+  Worker-Main-3                                    mean    0.6 %  p50    0.6 %  p95    0.6 %  max    0.6 %  (1 samples)
+  C1 CompilerThread0                               mean    0.3 %  p50    0.1 %  p95    1.2 %  max    1.2 %  (7 samples)
+
+execution samples in the idle window (JFR profile settings, one every 10 ms of running Java; top 6 threads):
+  Server thread                                       2577 samples (   25.8 s), 0 inside the drag controller's physTick
+  Physics thread                                       414 samples (    4.1 s), 183 inside the drag controller's physTick
+  Worker-Main-2                                         13 samples (    0.1 s), 0 inside the drag controller's physTick
+  Worker-Main-3                                         13 samples (    0.1 s), 0 inside the drag controller's physTick
+  Worker-Main-1                                          8 samples (    0.1 s), 0 inside the drag controller's physTick
+  Thread-2                                               4 samples (    0.0 s), 0 inside the drag controller's physTick
+  samples inside the drag controller's physTick, all threads: 183
+
+# soak (Issue #338): 40 place-and-break cycles of a 12-cell cube of voidcraft:capital_hull_plate, a sample every 40 cycles, 1 s after each fill; the drag queue drain is on
+soak box (shipyard cells): -28670016 132 12289966 -28670005 143 12289977; plan origin before rounding: -28669952.000 127.981 12290047.153
+ok   every fill reached the ship (80 replies with blocks changed, 0 refused or empty)
+sample      blocks changed  queued events  queue MB  added/change  live set MB  young GCs  young s   GC s
+  (queued events: live `Ef` objects after a forced full collection; queue MB: 72 bytes an event, the `Ef`, its queue node and its position at 24 bytes each; added/change: events added since the first sample per block changed since it; young GCs, young s (jstat YGCT) and GC s (all collectors, GCT): since the previous sample, not counting the forced collection)
+idle                     0              0       0.0                        502
+soak-1             138,240              0       0.0         0.000          504          9     0.06   0.14
+collectors over the soak (jstat, first to last sample): young 9 collections, 0.06 s; concurrent 10 cycles, 0.08 s; full 1 (the sampler forces one per sample), 0.35 s
+queue at the end: 0 events (0.0 MB; 258 queue nodes, 130,276 Vector3i in the heap)
+ok   a sample was taken at the start and after each of the 1 segments, and each came back whole (got 2, 0 failed)
+ok   the live `Ef` objects account for the queue's nodes in every sample
+ok   with the drain on no sample held more than one pass's budget (32,768 events)
+ok   the engine's physics thread did not crash
+ok   the adapter switched a capital hull's aerodynamics off (1 time(s))
+ok   the adapter attached to the disabled controller's queue
+
+thread CPU in the whole soak (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):
+  Physics thread                                   mean   12.6 %  p50   12.6 %  p95   12.8 %  max   12.8 %  (9 samples)
+  Server thread                                    mean   10.9 %  p50   10.9 %  p95   11.3 %  max   11.3 %  (9 samples)
+  Thread-2                                         mean    8.0 %  p50    8.1 %  p95    8.1 %  max    8.1 %  (9 samples)
+  C2 CompilerThread1                               mean    4.9 %  p50    4.5 %  p95    8.8 %  max    8.8 %  (5 samples)
+  C2 CompilerThread0                               mean    2.7 %  p50    2.6 %  p95    7.1 %  max    7.1 %  (9 samples)
+  Thread-13                                        mean    0.5 %  p50    0.5 %  p95    0.5 %  max    0.5 %  (9 samples)
+  JFR Periodic Tasks                               mean    0.2 %  p50    0.1 %  p95    0.2 %  max    0.2 %  (9 samples)
+  Sweeper thread                                   mean    0.1 %  p50    0.1 %  p95    0.2 %  max    0.2 %  (3 samples)
+  Worker-Main-11                                   mean    0.1 %  p50    0.1 %  p95    0.2 %  max    0.2 %  (9 samples)
+  Worker-Main-1                                    mean    0.1 %  p50    0.1 %  p95    0.2 %  max    0.2 %  (9 samples)
+
+execution samples in the whole soak (JFR profile settings, one every 10 ms of running Java; top 6 threads):
+  Server thread                                       2605 samples (   26.1 s), 0 inside the drag controller's physTick
+  Physics thread                                       334 samples (    3.3 s), 139 inside the drag controller's physTick
+  Worker-Main-11                                        18 samples (    0.2 s), 0 inside the drag controller's physTick
+  voidcraft-compartment-topology                        18 samples (    0.2 s), 0 inside the drag controller's physTick
+  Worker-Main-3                                         13 samples (    0.1 s), 0 inside the drag controller's physTick
+  Worker-Main-1                                         10 samples (    0.1 s), 0 inside the drag controller's physTick
+  samples inside the drag controller's physTick, all threads: 139
+
+the drain's own lines (one a minute while it removes anything): events / ticks / most in one tick / budget hit / total / ticks with events / mean us / max us
+  6912 / 1200 / 1728 / 0 / 6912 / 4 / 238 / 334
+  101952 / 1200 / 1728 / 0 / 108864 / 59 / 240 / 784
+ok   no 'unexpected error:' in the server log
+ok   no 'Exception in server tick loop' in the server log
+ok   no 'NoClassDefFoundError' in the server log
+ok   no 'Failed to start the minecraft server' in the server log

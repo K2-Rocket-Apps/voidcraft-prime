@@ -1,0 +1,9 @@
+# 17.0.20.1+1-1-24.04-Ubuntu, 4 CPUs, -Xmx2048m, Linux 6.18.44-fc-v64
+hull blocks 243707
+phase A (controller on while the hull streams in): 169291 blocks pushed (69% of the hull) before the bound reached 2,000,000 cells; 31 physics steps took 202.6 s in all, the worst 12733.0 ms
+phase B (controller off, 74,416 events queued): a physics step takes 0.042 ms
+phase C (re-enabled): the first physics step, draining 74,416 events, takes 167792.7 ms
+phase D (re-enabled, nothing queued, moving at 10.0 m/s): a physics step takes 8.457 ms on average, 31.439 ms at most (50 steps)
+phase E: a backlog of 1,000 events on the complete hull drains in 4410.3 ms
+phase E: a backlog of 3,456 events on the complete hull drains in 5740.4 ms
+phase E: a backlog of 10,000 events on the complete hull drains in 11745.8 ms

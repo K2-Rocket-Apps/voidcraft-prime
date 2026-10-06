@@ -63,6 +63,7 @@ public final class CoscoShape {
     }
 
     private final int length;
+    private final ScaleTuning tuning;
     private final Saucer saucer;
     private final BridgeModule bridgeModule;
     private final Dome bridgeDome;
@@ -86,10 +87,21 @@ public final class CoscoShape {
      * @param length bow to stern in blocks; at least 120
      */
     public CoscoShape(int length) {
+        this(length, ScaleTuning.NONE);
+    }
+
+    /**
+     * The silhouette at an overall length, with a smaller hull's human-scale floors.
+     *
+     * @param length bow to stern in blocks; at least 120
+     * @param tuning the floors a feature keeps below the Cosco's size
+     */
+    public CoscoShape(int length, ScaleTuning tuning) {
         if (length < 120) {
             throw new IllegalArgumentException("the Cosco is at least 120 blocks long, not " + length);
         }
         this.length = length;
+        this.tuning = java.util.Objects.requireNonNull(tuning, "tuning");
         double l = length;
         // The secondary hull: keel on y = 1, blunt at both ends — a flat face forward that carries the
         // deflector dish, and a broad transom aft that carries the main shuttle bay's door.
@@ -122,7 +134,7 @@ public final class CoscoShape {
         saucer = new Saucer(0.0, saucerCy, saucerCz, saucerRadius, rimHalf, crownRise, keelDrop);
         // Deck 1: the bridge module rises from the crown, with the dome over the bridge itself.
         bridgeFloor = crownDeckFloor + CoscoSpec.DECK_PITCH;
-        double moduleRadius = Math.max(10.0, 0.045 * l);
+        double moduleRadius = Math.max(Math.max(10.0, 0.045 * l), tuning.minBridgeModuleRadius());
         bridgeModule = new BridgeModule(0.0, saucerCz, moduleRadius, bridgeFloor - 4, bridgeFloor + 8);
         bridgeDome = new Dome(0.0, bridgeFloor + 7.5, saucerCz + 0.30 * moduleRadius, 0.62 * moduleRadius,
                 Math.max(3.0, 0.34 * moduleRadius));
@@ -134,11 +146,11 @@ public final class CoscoShape {
         // underside behind its centre: short, thick, and swept, never a strut.
         double neckTopZ = saucerCz - 0.46 * saucerRadius;
         double neckBottomZ = neckTopZ - 0.06 * l;
-        neck = new Neck(saucer.bottomAt(0.46 * saucerRadius) + 3.0, secondaryCy + 0.45 * secondaryRy,
-                neckTopZ, neckBottomZ, 0.028 * l, 0.036 * l, 0.13 * l, 0.16 * l);
+        neck = new Neck(saucer.bottomAt(0.46 * saucerRadius) + 3.0 + tuning.neckOverlap(),
+                secondaryCy + 0.45 * secondaryRy, neckTopZ, neckBottomZ, 0.028 * l, 0.036 * l, 0.13 * l, 0.16 * l);
         // Nacelles ride level with the saucer, well outboard, from the stern to beside the saucer's
         // aft edge, their axes mid-deck so their decks are whole.
-        double nacelleRadius = 0.029 * l;
+        double nacelleRadius = Math.max(0.029 * l, tuning.minNacelleRadius());
         // Her outboard flank sits a quarter cell past a cell boundary, so the flank is one column of
         // skin for the full height of an airlock at any length.
         double nacelleX = Math.floor(0.17 * l + nacelleRadius) + 0.25 - nacelleRadius;
@@ -150,7 +162,7 @@ public final class CoscoShape {
         // Pylons leave the secondary hull's aft back and sweep up, out and aft to the nacelles.
         double pylonRootZ = -0.09 * l;
         double pylonSweep = 0.07 * l;
-        double pylonThickness = 0.02 * l + 4.0;
+        double pylonThickness = Math.max(0.02 * l + 4.0, tuning.minPylonThickness());
         portPylon = new Pylon(secondaryRx * 0.45, secondaryCy + 0.6 * secondaryRy, nacelleX,
                 nacelleY - 0.4 * nacelleRadius, pylonRootZ, pylonSweep, pylonThickness, 0.07 * l);
         starboardPylon = new Pylon(-secondaryRx * 0.45, secondaryCy + 0.6 * secondaryRy, -nacelleX,
@@ -172,6 +184,11 @@ public final class CoscoShape {
             maxZ = Math.max(maxZ, part.box().max().z());
         }
         bounds = BlockRegion.between(new BlockCell(minX, Math.max(1, minY), minZ), new BlockCell(maxX, maxY, maxZ));
+    }
+
+    /** @return the floors a smaller hull keeps; {@link ScaleTuning#NONE} for the Cosco */
+    public ScaleTuning tuning() {
+        return tuning;
     }
 
     /** @return the overall length this shape was built at */

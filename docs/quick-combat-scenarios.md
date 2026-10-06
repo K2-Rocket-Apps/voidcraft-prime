@@ -14,8 +14,9 @@ pasting or scripting.
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
+/voidcraftdev scenario sandbox ship tempest     her sister, the 244,000-block USS Tempest: the same ship and systems at a fifth of the size
 /voidcraftdev scenario sandbox ship endeavour   the Endeavour: one deck, built in seconds
-/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's (or the USS Cosco's) bridge, against 1-8 corvettes (5 by default)
+/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's (or the USS Cosco's or USS Tempest's) bridge, against 1-8 corvettes (5 by default)
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
@@ -29,9 +30,11 @@ pasting or scripting.
 ```
 
 `sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
-a ship, they open a picker with the default selected. `sandbox` offers the USS Cosco (the default) and
-the Endeavour; `fleet` offers the Endeavour alone. The Cosco takes minutes to build and needs a server
-with room for her ([`uss-cosco.md`](uss-cosco.md)); choose the Endeavour for a ship built in seconds.
+a ship, they open a picker with the default selected. `sandbox` offers the USS Cosco (the default), the
+USS Tempest and the Endeavour; `fleet` offers the Endeavour (its default), the Cosco and the Tempest. The
+Cosco takes minutes to build and needs a server with room for her ([`uss-cosco.md`](uss-cosco.md)); the Tempest,
+her sister, is a fifth of her size and builds in well under a minute ([`uss-tempest.md`](uss-tempest.md)); choose
+the Endeavour for a ship built in seconds.
 Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
 `scenario sandbox ship endeavour` — and the server console always gets the default. See
 [ADR-0074](decisions/0074-scenario-ship-picker.md).
@@ -433,7 +436,9 @@ Helm, All Stop or DISENGAGE hands her back.
 ### Fighting from the USS Cosco
 
 `/voidcraftdev scenario fleet` asks which ship you command, the *Endeavour* first. Pick the USS Cosco,
-or name her with `/voidcraftdev scenario fleet ship cosco [count]`, and the fleet is fought from her:
+or name her with `/voidcraftdev scenario fleet ship cosco [count]`, and the fleet is fought from her. The
+USS Tempest is chosen the same way (`fleet ship tempest [count]`) and fights exactly as the Cosco does, on her own
+plan and arena; her numbers are in [`uss-tempest.md`](uss-tempest.md):
 
 - **Her build.** She is built exactly as `scenario sandbox` builds her: planned, streamed, settled, her
   interior doors opened and her two buses split. It takes minutes, not seconds (see
