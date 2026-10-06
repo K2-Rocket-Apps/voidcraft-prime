@@ -68,6 +68,22 @@ public final class ContentRandom {
     }
 
     /**
+     * 64-bit FNV-1a over a string's UTF-8 bytes: a digest that is the same on every JVM and a good
+     * deal harder to collide than {@link String#hashCode}'s 32 bits. It seeds curated objects and
+     * folds keys into a catalog's fingerprint.
+     *
+     * @param value any string
+     * @return its FNV-1a hash
+     */
+    public static long fnv1a(String value) {
+        long hash = 0xCBF29CE484222325L;
+        for (byte b : value.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            hash = (hash ^ (b & 0xFFL)) * 0x100000001B3L;
+        }
+        return hash;
+    }
+
+    /**
      * A draw as a number in {@code [0, 1)}, from the top 53 bits.
      *
      * @param hash a draw from {@link #hash}

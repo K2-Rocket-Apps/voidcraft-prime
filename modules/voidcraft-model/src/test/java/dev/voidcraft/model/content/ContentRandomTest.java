@@ -71,6 +71,15 @@ class ContentRandomTest {
     }
 
     @Test
+    @DisplayName("fnv1a matches the published FNV-1a 64-bit test vectors")
+    void fnv1aVectors() {
+        assertEquals(0xcbf29ce484222325L, ContentRandom.fnv1a(""));
+        assertEquals(0xaf63dc4c8601ec8cL, ContentRandom.fnv1a("a"));
+        assertEquals(0x85944171f73967e8L, ContentRandom.fnv1a("foobar"));
+        assertNotEquals(ContentRandom.fnv1a("voidcraft:rock"), ContentRandom.fnv1a("voidcraft:rocl"));
+    }
+
+    @Test
     @DisplayName("only generation 1 is supported, and it is the latest")
     void generations() {
         assertTrue(ObjectGeneration.isSupported(ObjectGeneration.G1));

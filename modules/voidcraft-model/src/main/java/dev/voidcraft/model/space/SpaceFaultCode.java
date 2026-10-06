@@ -183,7 +183,15 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by {@code ContentCatalog} admission (Issue #38).
      */
-    NOT_IN_SLAB(FaultClass.DEGRADED);
+    NOT_IN_SLAB(FaultClass.DEGRADED),
+
+    /**
+     * A world is pinned to a placement generation this build does not implement, so procedural
+     * objects cannot be planned and curated ones continue alone.
+     *
+     * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0108 D2).
+     */
+    GENERATION_UNSUPPORTED(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

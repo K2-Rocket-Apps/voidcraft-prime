@@ -14,7 +14,6 @@ import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -422,11 +421,6 @@ public final class ContentCatalog {
     }
 
     private static long fold(long h, String value) {
-        // 64-bit FNV-1a over UTF-8: String.hashCode is 32 bits and collides far too easily for a digest.
-        long fnv = 0xCBF29CE484222325L;
-        for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
-            fnv = (fnv ^ (b & 0xFFL)) * 0x100000001B3L;
-        }
-        return fold(h, fnv);
+        return fold(h, ContentRandom.fnv1a(value));
     }
 }
