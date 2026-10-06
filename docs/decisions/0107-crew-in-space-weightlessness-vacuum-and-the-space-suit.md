@@ -1,25 +1,29 @@
-# ADR-0107: Crew in space — weightless drift, death in vacuum, and the space suit
+# ADR-0107: Crew in space — weightless drift, death in vacuum, the space suit, and breathing
 
-- **Status:** **Proposed** — rules and their composition are built and tested on every build; the
-  live two-client run on the reference server is pending (see Verification).
+- **Status:** **Proposed** — rules and their composition are built and tested on every build, and
+  two independent reviews' findings are fixed; the live two-client run on the reference server is
+  pending (see Verification).
 - **Decision date:** 2026-10-05
 - **Owning request:** the repository owner, while [Issue #37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37)
   made [ADR-0025](0025-space-dimension-sectors-celestial-registry-and-transitions.md)'s
-  `voidcraft:space` a real dimension: "players can't stand on space", "build zero-g now",
-  "players need a space suit, make them die in space without it", "bed should not work". There is no
-  separate issue; it ships in Issue #37's pull request at the owner's direction.
+  `voidcraft:space` a real dimension: "players can't stand on space", "build zero-g now", "players
+  need a space suit, make them die in space without it", "bed should not work", "crew use [oxygen]
+  up". There is no separate issue; it ships in Issue #37's pull request at the owner's direction.
 - **Prerequisites:** [ADR-0034](0034-compartment-atmosphere-pressure-oxygen-and-life-support.md)
-  (pressure and oxygen per compartment), [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md),
-  [ADR-0079](0079-artificial-gravity-and-inertial-dampers.md) (artificial gravity holds the crew).
+  (pressure and oxygen per compartment, life support), [ADR-0079](0079-artificial-gravity-and-inertial-dampers.md)
+  (artificial gravity holds the crew).
 - **Verification:**
-  - `BreathabilityTest` (in `VacuumExposureTest`), `VacuumExposureTest`, `WeightlessMotionTest`:
-    the rules, pure.
-  - `CrewAirTest`: which air a player breathes, through a real fake-adapter ship frame rotated 33°
-    at 6,000 km.
-  - `checkArchitectureSources`, `checkArchitectureBytecode`; `scripts/client-smoke.sh` applies every
-    mixin at launch.
+  - Pure rules: `VacuumExposureTest` (breathability and exposure), `SuitTankLedgerTest` (air is
+    conserved across suit swaps and moves), `CrewRespirationTest`, `WeightlessMotionTest`,
+    `WeightlessDriftCheckTest` (honest drift, batched packets, thrust rewound, one impulse forgiven,
+    contact resets, strikes expire).
+  - Composition: `CrewAirTest` (a fake-adapter ship frame rotated 33° at 6,000 km: space only, door
+    seams, unknown rooms, the compartment breathed from), `CompartmentRespirationTest` (the real gas
+    system: one person crosses the line at 20 minutes, two at 10, powered life support holds a room).
+  - `checkArchitectureSources`, `checkArchitectureBytecode`; `scripts/dedicated-server-smoke.sh` and
+    `scripts/client-smoke.sh` apply every mixin at launch.
   - **Live: pending.** `scripts/space-live-run.sh` on the R710 reference server, held until the
-    owner releases the host (2026-10-05: the host was saturated by CI and measurements taken then
+    owner releases the host (2026-10-05: the host was saturated by CI and the measurements taken then
     were discarded).
 
 ---
@@ -27,105 +31,167 @@
 ## Context
 
 ADR-0034 and ADR-0035 publish every compartment's pressure and oxygen and push crew around when a
-room vents, and both defer the obvious consequence: *"Crew suffocation, damage from vacuum — needs a
-crew/entity health owner"*. Nothing in the mod has ever hurt a player for the air they breathe.
+room vents, and both defer the consequence: *"Crew suffocation, damage from vacuum — needs a
+crew/entity health owner"*. Nothing in the mod had ever hurt a player for the air they breathe.
 
 Issue #37 made `voidcraft:space` a dimension players stand in. Without this record a player there
 falls forever under vanilla gravity, breathes vacuum unharmed, and can sleep in a bed that explodes
-because the dimension type says beds do not work. The owner ruled on all of it.
+because the dimension type says beds do not work. The owner ruled on each of these.
 
-## Decision D1 — Weightless: pure drift, and contact is the only control
+## Decision D1 — Weightless: pure drift; touch to hold on or push off
 
 In `voidcraft:space`, a player whom no ship's artificial gravity holds (ADR-0079's server state is
 "released") is weightless. `WeightlessMotion`:
 
-- **Not touching anything:** velocity is unchanged — no gravity, no drag, and no input. A player who
-  steps off a moving hull keeps the hull's velocity, and the hull accelerates away from them.
-- **Touching something** (the previous tick's movement collided, or they rest on a block): with no
-  key held they grab it and the drift stops; with a key held they push off at 3 m/s
-  (`PUSH_SPEED_PER_TICK` = 0.15), forward/back along the look direction, strafe across it, jump up,
-  sneak down. Leaving the surface is drifting again.
+- **Touching nothing:** velocity is unchanged — no gravity, no drag, no input. A player who steps
+  off a moving hull keeps the hull's velocity, and the hull accelerates away from them.
+- **Touching something, no key held:** nothing changes; Minecraft's collision stops the motion into
+  the block and the player slides along it.
+- **Touching something, sneak held:** they hold on and take the surface's velocity — at rest
+  beside a hull at rest, carried along by one that moves.
+- **Touching something, a move key or jump held:** they push off at 3 m/s
+  (`PUSH_SPEED_PER_TICK` = 0.15) relative to the surface, along the look direction (strafe across
+  it, jump up). A push wins over a hold.
 
-The owner chose this over a "small push anywhere" and an "easy swim/fly": control comes from
-something to push against, as it would. EVA equipment that adds thrust is later work.
+The owner chose "pure drift, no control" until you touch something, and "sneak = hold on" over
+"bump = stop" and "bounce".
 
-**Where it runs.** On the client, because player movement is client-simulated
-(ADR-0079 D3, D5): `PlayerTravelGravityMixin` asks ADR-0079's ship-frame movement first and
-`WeightlessClient` second, so a held player is never weightless and a weightless player is never
-in a ship's frame. The server's part is bookkeeping: a weightless player's fall distance is reset
-every tick (drifting into a hull is not a fall), and vanilla's "Flying is not enabled" kick — which
-would remove every player who steps off a hull after four seconds — is suppressed in this dimension
-only (`ServerGamePacketListenerWeightlessMixin`), leaving it intact everywhere else.
+**Touching is geometric.** `WeightlessClient` probes the player's box grown by 0.06 m against ship
+blocks first (`VsClientShipContact`, which takes the box into each nearby ship's shipyard frame and
+returns that hull's velocity at the touch point) and then world blocks. A review found the first
+revision used the previous move's collision flags; a player who stopped against a wall then made a
+zero-length move, which sets no flag, and could never push off again.
+
+**Where it runs.** On the client, because player movement is client-simulated (ADR-0079 D3, D5):
+`PlayerTravelGravityMixin` asks ADR-0079's ship-frame movement first and `WeightlessClient` second.
+On the server, `SpaceWeightless` records who is weightless each tick, and three things follow:
+
+- `PlayerTravelWeightlessMixin` skips the server's own vanilla travel for them. A review found the
+  server building world gravity into its copy of a weightless player's velocity, which the next
+  hurt sent to the client as knockback — the first vacuum hit flung a player out of an airlock at up
+  to 78 m/s.
+- `ServerGamePacketListenerWeightlessMixin` clears vanilla's "floating" mark after each movement
+  packet (which would kick them for flying after four seconds) and resets fall distance before each
+  (vanilla applies fall damage per packet). Only for weightless players: a player held to a deck in
+  space keeps vanilla's checks.
+- `WeightlessDriftCheck` (D6).
 
 Creative flight, spectators, riders, sleepers and elytra flight keep vanilla.
 
 ## Decision D2 — The air a player breathes
 
-`CrewAir`: aboard a ship, the air of the compartment the player's **head** is in; outside every
-compartment — an open deck, open space, the overworld — the dimension's own air: none in
-`voidcraft:space`, breathable anywhere with a sky.
+`CrewAir`:
+
+- **Only `voidcraft:space` has no air.** Everywhere else every player breathes. ADR-0034's gas model
+  treats a hull's exterior as vacuum in every dimension, so a room sealed on a ship parked in the
+  overworld starts empty; a review found that would suffocate the builder, and the owner ruled that
+  vacuum kills only in space.
+- **In space, aboard a ship,** a player breathes from *any cell their body overlaps* (the eye and
+  the box's corners at head and knee height) that is a compartment with breathable air. A review
+  found a single eye cell read a pressure door — a connector, in no compartment — as vacuum between
+  two pressurised rooms, four hearts a door.
+- **Outside every compartment, or not aboard anything,** it is vacuum.
+- **Not known yet** while a hull's gas is not reconciled — a ship that has just assembled, loaded,
+  or come back after a restart. A review found the published view exists empty from registration
+  and unreconciled gas reads as vacuum, so "unknown" was never answered in production. The hook
+  treats unknown as breathable for at most ten seconds in a row, so a ship that never classifies is
+  not free air.
 
 `Breathability`: a mix is breathable at an **oxygen partial pressure of at least 16 kPa**
 (pressure × oxygen share; sea level is 21.2 kPa), the usual onset of hypoxia. Partial pressure,
 not total pressure, because ADR-0034 kept two species so that a room of inert gas at a comfortable
-pressure can be the room that kills, and so a venting room stops being breathable before vacuum —
-at Earth's mix, below about 76% of sea level.
-
-So vacuum kills **in open space and in any vented compartment, in any dimension** — the owner's
-choice over "only in open space".
-
-Two cases are answered "breathable" deliberately: a hull whose rooms are not yet published, and a
-room with no status yet. Both are the server catching up with a ship that just assembled or
-loaded, and killing a crew for that window would make server latency their cause of death.
+pressure can be the room that kills.
 
 ## Decision D3 — The space suit and its tank
 
 Four armour pieces — Space Helmet, Space Suit, Space Leggings, Space Boots — **all four** worn is
-"sealed". Iron's durability, leather's protection (1/3/2/1): a pressure suit is not combat armour
-and must not become the best armour in the game by being what every spacefarer wears. Crafted from
-iron, white wool and glass, with a bucket for the suit's tank.
+"sealed". Iron's durability, leather's protection (1/3/2/1): a pressure suit is not combat armour.
+Crafted from iron, white wool and glass, with a bucket for the suit's tank.
 
-**The tank** is on the Space Suit (chest) item, so it travels with the suit. `VacuumExposure`:
+**The tank** is on the Space Suit (chest) item. A new suit's tank is **empty** and fills while worn
+in breathable air: a review found "untagged means full" let two empty suits combined in the crafting
+grid — whose repair recipe drops every other tag — come out full. `VacuumExposure`:
 
 | Situation | Effect |
 |---|---|
 | Breathable air | No harm; a worn tank refills, empty to full in 15 s |
 | Vacuum, sealed, air left | One tick of air is breathed; no harm. A full tank is **5 minutes** |
-| Vacuum otherwise — no suit, a missing piece, or an empty tank | **8 damage (four hearts) on the first tick, then every second**: dead in about two seconds, never in one tick |
+| Vacuum otherwise — no suit, a missing piece, or an empty tank | After **half a second** of unbroken exposure, **8 damage (four hearts), then every second**: dead in two and a half seconds |
 
 The owner chose a tank that runs out over unlimited air, and a fast death over a drowning-style
-grace. Vacuum damage is its own damage type, `voidcraft:vacuum` ("suffocated in the vacuum of
-space"), tagged `bypasses_armor` so a half-worn suit's armour points do not soften it. Creative
-and spectator players are exempt, as vanilla exempts them underwater.
+grace; the half-second grace absorbs a door seam or a lagged tick, not a walk outside. Vacuum damage
+is its own type, `voidcraft:vacuum` ("suffocated in the vacuum of space"), tagged
+`bypasses_armor`, `bypasses_enchantments`, `bypasses_resistance`, `bypasses_invulnerability` and
+`no_impact`: only a sealed suit with air protects (the owner's ruling), and the hit pushes no one. A
+review found the first revision's tag in `tags/damage_types/`, a folder 1.20.1 does not read, so
+armour had been softening vacuum all along. Creative and spectator players are exempt.
 
-**The HUD** is vanilla's air-bubble bar: in vacuum it shows the tank's fraction (or empty), and in
-air vanilla refills it as after surfacing. No packet.
+**The HUD** is vanilla's air-bubble bar, showing the tank's fraction in vacuum. It is set only when
+the shown value changes, and `LivingEntityAirSupplyMixin` holds vanilla's refill while in vacuum: a
+review found the hook and vanilla changing it twice a tick, an entity-data packet every tick.
 
-**Bandwidth.** The tank's authoritative level lives server-side and is written to the item every
-second, on every air/vacuum transition, at empty and full, when the worn chest stack changes, on
-disconnect and on shutdown — not every tick, because a stack whose tag changes is re-sent to its
-owner.
+**The ledger.** `SuitTankLedger` holds the level server-side and writes it to the item once a
+second and at every transition, because a stack whose tag changes is re-sent. A review found that
+moving a suit copies its stack with the last written level, so swapping two suits faster than a
+write never drained either. The air not yet written is a **debt charged to the next suit worn**:
+swaps and moves can neither make nor lose air.
 
 ## Decision D4 — Beds in space do nothing
 
-`bed_works` is `true` in the dimension type, so vanilla does not blow the bed up and hole the hull
-it stands on; `SpaceBeds` then refuses every sleep in the dimension ahead of vanilla's checks and
-before a respawn point is set, with "You can't sleep in space". Respawn anchors keep vanilla's
-`respawn_anchor_works: false` behaviour.
+`SpaceBeds` answers any use of a bed in `voidcraft:space` with "You can't sleep in space" through
+`UseBlockCallback`, before `BedBlock.use` and so before any of vanilla's bed logic: no sleep, no
+respawn point, no explosion. A review found the first revision on the sleep event, which vanilla
+reaches only after its own `natural` check has already refused silently. `bed_works` stays `true`
+as a second guard: if anything reached vanilla's bed logic, it would refuse rather than explode.
+Respawn anchors keep vanilla's `respawn_anchor_works: false` behaviour.
+
+## Decision D5 — Crew breathe a compartment's oxygen
+
+A player breathing a compartment's air turns oxygen into inert gas in it (`CrewRespiration`,
+`CompartmentAtmosphereSystem.respire`): pressure holds, the oxygen share falls, and ADR-0034's
+conservation check is untouched because no gas enters or leaves the ship. The rate is derived from
+the tuning so that **one person in a sealed 36-cell room with no life support crosses the
+breathability line in 20 minutes** (about 0.0032 mol a tick at default tuning — roughly ten times a
+real person, by the owner's choice of "a small cabin lasts about 20 minutes"). More people, faster;
+bigger rooms, slower. Powered life support already restores a room toward the nominal mix; one
+standard unit out-supplies about fifteen people. The hook charges each compartment every four ticks
+for the people breathing from it.
+
+## Decision D6 — The server checks that weightless players drift
+
+Movement is the client's, so a modified client could fly anywhere in space; the owner chose a
+server check. `WeightlessDriftCheck` compares a weightless player's **average velocity over
+one-second windows** with the velocity they settled into after leaving contact — averaging is what
+makes packet timing harmless. A window off by more than 1 m/s plus a tenth of their speed is a
+strike, and they re-settle on the new line: one strike is forgiven, because a hit, an explosion or a
+decompression gust is one change and then a straight line again. **Three strikes in ten seconds**
+rewind the player to where the old line says they are, with that line's velocity, as vanilla answers
+"moved wrongly". Touching a block, being aboard a hull's volume, or having just been hurt is not
+free and resets the check; a window with five ticks of no movement while drifting is lag and is
+skipped.
 
 ## Rejected options
 
-- **Setting vanilla's `NoGravity` on players.** Vanilla still applies drag, still lets keys steer,
-  and the server still kicks a floating player; it is "easy fly", which the owner did not choose.
-- **Server-side zero-g.** A server can only nudge a client-simulated player (ADR-0079 D5).
-- **Unlimited suit air.** Offered; the owner chose a tank.
+- **Vanilla `NoGravity` on players.** Still drag, still steering, still the flight kick: "easy fly",
+  which the owner did not choose.
+- **Server-side zero-g movement.** A server can only nudge a client-simulated player (ADR-0079 D5).
+- **Unlimited suit air; drowning-style grace.** Offered; the owner chose a tank and a fast death.
+- **Vacuum in vented rooms in every dimension.** Offered; the owner chose space only, rather than
+  teaching the gas model a breathable exterior per dimension.
 - **Server-wide `allow-flight=true`.** Would also stop the kick for overworld cheaters.
-- **Writing the tank to the item every tick.** Twenty item updates a second per player.
+- **Writing the tank to the item every tick.** Twenty item updates a second per player; the ledger's
+  debt makes it unnecessary.
 
 ## Honest gaps
 
-- **Mobs, items and projectiles keep vanilla gravity in space.** A dropped item falls into the
-  void. Weightless entities other than players are later work.
-- **No EVA thrust.** Control is contact only, by the owner's choice; a manoeuvring pack is later.
-- **The suit has no pressure-loss or puncture model**: damage to the suit is durability only.
+- **Mobs, items and projectiles keep vanilla gravity in space.** A dropped item — a suit included —
+  falls into the void below `min_y`. Weightless entities other than players are later work.
+- **Players can drift into the void** (below y −128) or far enough to outrun the server's "moved too
+  quickly" check (about 200 m/s). Nothing catches a lost player.
+- **The drift check is lenient inside a hull's volume** (being aboard counts as contact), and lets a
+  client change velocity by about 1 m/s between touches and once per ten seconds by any amount.
+- **Water and lava in zero-g** still push and damp as vanilla, and vanilla zeroes velocity
+  components under 0.003 m/tick.
+- **No EVA thrust.** Control is contact only, by the owner's choice.
+- **The suit has no pressure-loss or puncture model**: damage to it is durability only.
 - **Live verification is pending** on the reference server, as the Status says.
