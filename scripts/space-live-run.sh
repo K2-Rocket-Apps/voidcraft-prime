@@ -31,6 +31,7 @@
 #                  display: render numbers from a software rasteriser mean nothing.
 #   LIVE_OUT       evidence directory (default: build/reports/space-live-run/<utc>)
 #   LIVE_SCALE_PROBE  optional: Issue #270's scale probe at these sizes, in thousands of blocks ("50 100")
+#   LIVE_ENDEAVOURS   Endeavour counts to load-test, one round each (default "1 4 8"; empty skips)
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -465,6 +466,73 @@ for probe_size in ${LIVE_SCALE_PROBE:-}; do
     stats "probe-${probe_size}k"
     console "voidcraftdev scenario stop"
     sleep 15
+done
+
+# ---------------------------------------------------------------------------
+# 6. Endeavour load: the alpha's ship (#335, #323) on this host. For each count in LIVE_ENDEAVOURS
+#    (default "1 4 8"), Endeavours are built in a ring about 90 m apart in the overworld's flat world,
+#    inside every weapon's reach. One is flown on its autopilot; more are put weapons-free on each
+#    other with ENGAGE ALL (ADR-0106) and left to fight. Server tick time and heap, both clients'
+#    frames and bytes are measured, then every ship is despawned before the next count.
+# ---------------------------------------------------------------------------
+endeavour_ids=()
+spawn_endeavour() {
+    local x="$1" z="$2" from
+    from="$(server_lines)"
+    console "voidcraftdev ship spawn endeavour ${x} -60 ${z}"
+    if ! wait_server 'Endeavour spawned as ship#[0-9]+|still being built|refus|FAILED' 240 "${from}"; then
+        record "FAIL endeavour at ${x} ${z} did not finish building"
+        return 1
+    fi
+    local id
+    id="$(server_grep 'spawned as ship#[0-9]+' "${from}" | grep -oE 'ship#[0-9]+' | tail -1 | grep -oE '[0-9]+')"
+    [ -n "${id}" ] || { record "FAIL endeavour at ${x} ${z}: $(server_grep 'refus|FAILED|still being' "${from}" | tail -1)"; return 1; }
+    endeavour_ids+=("${id}")
+}
+
+for count in ${LIVE_ENDEAVOURS-1 4 8}; do
+    record "== endeavour x${count}"
+    endeavour_ids=()
+    centre_x=20000
+    centre_z=20000
+    console "execute in minecraft:overworld run tp Pilot ${centre_x}.5 -20 ${centre_z}.5"
+    console "execute in minecraft:overworld run tp Watcher $(( centre_x + 4 )).5 -20 ${centre_z}.5"
+    sleep 8
+    build_started="$(date +%s)"
+    for i in $(seq 0 $(( count - 1 ))); do
+        angle_x="$(python3 -c "import math; print(int(round(${centre_x} + 90*math.cos(2*math.pi*${i}/${count}))))")"
+        angle_z="$(python3 -c "import math; print(int(round(${centre_z} + 90*math.sin(2*math.pi*${i}/${count}))))")"
+        spawn_endeavour "${angle_x}" "${angle_z}" || true
+    done
+    record "endeavour x${count}: built ${#endeavour_ids[@]} in $(( $(date +%s) - build_started ))s: ships ${endeavour_ids[*]}"
+    stats "endeavour-x${count}-built"
+    console "voidcraftdev space stats reset"
+    both mark "endeavour-x${count}-start"
+    if [ "${count}" -eq 1 ] && [ "${#endeavour_ids[@]}" -eq 1 ]; then
+        console "voidcraftdev helm ${endeavour_ids[0]} autopilot goto $(( centre_x + 300 )) -40 ${centre_z}"
+    else
+        for id in "${endeavour_ids[@]}"; do
+            console "voidcraftdev engage ${id} on all"
+        done
+    fi
+    for phase in 30 60 90; do
+        sleep 30
+        both mark "endeavour-x${count}-${phase}s"
+        both fps "endeavour-x${count}-${phase}s"
+        stats "endeavour-x${count}-${phase}s"
+    done
+    witness Watcher shot "endeavour-x${count}"
+    if [ "${#endeavour_ids[@]}" -gt 0 ]; then
+        from="$(server_lines)"
+        console "voidcraftdev inspect combat ${endeavour_ids[0]}"
+        sleep 3
+        server_grep '(phase|target|salvo|decisions|ended)' "${from}" | head -12 | sed "s/^/SERVER endeavour-x${count} /" >> "${summary}"
+        for id in "${endeavour_ids[@]}"; do
+            console "voidcraftdev engage ${id} off"
+        done
+    fi
+    console "voidcraftdev ship despawn all"
+    sleep 20
 done
 
 both mark END
