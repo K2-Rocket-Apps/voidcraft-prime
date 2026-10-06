@@ -32,6 +32,7 @@
 #   LIVE_OUT       evidence directory (default: build/reports/space-live-run/<utc>)
 #   LIVE_SCALE_PROBE  optional: Issue #270's scale probe at these sizes, in thousands of blocks ("50 100")
 #   LIVE_ENDEAVOURS   Endeavour counts to load-test, one round each (default "1 4 8"; empty skips)
+#   LIVE_PREGEN       1 (default) generates and loads each arena before spawning; 0 measures without
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -289,11 +290,37 @@ stats() {
         | sed "s/^/SERVER ${tag} /" >> "${summary}"
 }
 
+# Generate and load an area before anything is spawned or anyone arrives in it, and wait until the
+# server says every probe point is loaded (VC-33's purpose, by hand). The first R710 run found a
+# 23.6 s server stall when an Endeavour was built on chunks generated on demand with both players
+# arriving at once. LIVE_PREGEN=0 skips it, to measure the difference.
+pregen() {
+    local dimension="$1" x0="$2" z0="$3" x1="$4" z1="$5" from waited=0
+    [ "${LIVE_PREGEN:-1}" = 1 ] || return 0
+    console "execute in ${dimension} run forceload add ${x0} ${z0} ${x1} ${z1}"
+    while [ "${waited}" -lt 180 ]; do
+        from="$(server_lines)"
+        console "execute in ${dimension} if loaded ${x0} 0 ${z0} if loaded ${x1} 0 ${z1} if loaded $(( (x0 + x1) / 2 )) 0 $(( (z0 + z1) / 2 )) run say PREGEN-READY"
+        sleep 2; waited=$((waited + 2))
+        if server_grep 'PREGEN-READY' "${from}" | grep -q .; then
+            record "pregen ${dimension} ${x0},${z0}..${x1},${z1} loaded after ${waited}s"
+            return 0
+        fi
+    done
+    record "pregen ${dimension} ${x0},${z0}..${x1},${z1} not confirmed after ${waited}s"
+}
+
+pregen_release() {
+    [ "${LIVE_PREGEN:-1}" = 1 ] || return 0
+    console "execute in $1 run forceload remove $2 $3 $4 $5"
+}
+
 ship_id=""
 known_ships=""
 spawn_and_board() {
     local x="$1" y="$2" z="$3" from
     console "execute in voidcraft:space run forceload add $(( x - 16 )) $(( z - 16 )) $(( x + 16 )) $(( z + 16 ))"
+    pregen voidcraft:space $(( x - 160 )) $(( z - 160 )) $(( x + 400 )) $(( z + 160 ))
     sleep 3
     from="$(server_lines)"
     console "execute in voidcraft:space run voidcraftdev ship spawnfixture ${x} ${y} ${z}"
@@ -508,6 +535,7 @@ for count in ${LIVE_ENDEAVOURS-1 4 8}; do
     endeavour_ids=()
     centre_x=20000
     centre_z=20000
+    pregen minecraft:overworld $(( centre_x - 192 )) $(( centre_z - 192 )) $(( centre_x + 192 )) $(( centre_z + 192 ))
     console "execute in minecraft:overworld run tp Pilot ${centre_x}.5 -20 ${centre_z}.5"
     console "execute in minecraft:overworld run tp Watcher $(( centre_x + 4 )).5 -20 ${centre_z}.5"
     sleep 8
@@ -545,6 +573,7 @@ for count in ${LIVE_ENDEAVOURS-1 4 8}; do
         done
     fi
     console "voidcraftdev ship despawn all"
+    pregen_release minecraft:overworld $(( centre_x - 192 )) $(( centre_z - 192 )) $(( centre_x + 192 )) $(( centre_z + 192 ))
     sleep 20
 done
 
