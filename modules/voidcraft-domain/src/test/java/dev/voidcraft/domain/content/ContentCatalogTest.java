@@ -1,0 +1,410 @@
+package dev.voidcraft.domain.content;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.CuratedObject;
+import dev.voidcraft.model.content.DiscRegion;
+import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.space.SectorIndex;
+import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.model.space.SpaceFaultCode;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0108 D3: content is admitted element by element, a bad element is quarantined and reported, and
+ * every cap is a number rather than a hope.
+ */
+class ContentCatalogTest {
+
+    private static final SectorLayout LAYOUT = SectorLayout.standard();
+
+    private static CelestialKey key(String path) {
+        return new CelestialKey("voidcraft", path);
+    }
+
+    private static ContentType rock(String path) {
+        return new ContentType(key(path), ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+    }
+
+    private static DiscRegion region(String path, long x, long z, long radius) {
+        return new DiscRegion(key(path), x, z, radius);
+    }
+
+    private static Distribution distribution(String path, String region, String type, int density, int slots) {
+        return new Distribution(key(path), key(region), key(type), density, slots, 11L);
+    }
+
+    private static CuratedObject curated(String path, String type, long x, long y, long z, long radius) {
+        return new CuratedObject(key(path), key(type), x, y, z, radius);
+    }
+
+    private static ContentContents contents(List<ContentType> types, List<DiscRegion> regions,
+            List<Distribution> distributions, List<CuratedObject> curated) {
+        return new ContentContents(List.of(), List.of(), Map.of(), types, regions, distributions, curated,
+                ContentTuning.none(), ContentLimits.standard());
+    }
+
+    private static ContentContents with(ContentContents base, ContentTuning tuning, ContentLimits limits) {
+        return new ContentContents(base.systems(), base.bodies(), base.appearances(), base.types(),
+                base.regions(), base.distributions(), base.curated(), tuning, limits);
+    }
+
+    private static ContentContents valid() {
+        return contents(List.of(rock("rock")), List.of(region("belt", 3_600_000, 0, 25_000)),
+                List.of(distribution("belt_rocks", "belt", "rock", 350, 4)),
+                List.of(curated("first_rock", "rock", 150_300, 128, -200, 24)));
+    }
+
+    private static long expectedFor(long radius, int densityMilli, int multiplier) {
+        double cells = Math.PI * radius * radius / (512.0 * 512.0);
+        return (long) Math.floor(cells * densityMilli * multiplier / 1_000_000.0);
+    }
+
+    private static boolean refused(ContentCatalog.Admission admission, String kind, String path,
+            SpaceFaultCode code) {
+        return admission.refusals().stream().anyMatch(refusal -> refusal.kind().equals(kind)
+                && refusal.key().equals(key(path)) && refusal.code() == code);
+    }
+
+    @Test
+    @DisplayName("an empty catalog holds nothing, expects no objects and carries the standard limits")
+    void emptyCatalog() {
+        ContentCatalog empty = ContentCatalog.empty();
+        assertTrue(empty.types().isEmpty());
+        assertTrue(empty.regions().isEmpty());
+        assertTrue(empty.distributions().isEmpty());
+        assertTrue(empty.curated().isEmpty());
+        assertEquals(0L, empty.addressableObjects());
+        assertEquals(1_000, empty.densityMultiplierPermille());
+        assertEquals(ContentLimits.standard(), empty.limits());
+        assertEquals(ContentCatalog.empty().fingerprint(), empty.fingerprint());
+    }
+
+    @Nested
+    @DisplayName("admission")
+    class Admission {
+
+        @Test
+        @DisplayName("a valid pack admits everything and expects the hand-computed object count")
+        void validPack() {
+            ContentCatalog.Admission admission = ContentCatalog.admit(valid(), LAYOUT);
+            assertEquals(List.of(), admission.refusals());
+            ContentCatalog catalog = admission.catalog();
+            assertEquals(1, catalog.types().size());
+            assertEquals(1, catalog.regions().size());
+            assertEquals(1, catalog.distributions().size());
+            assertEquals(1, catalog.curated().size());
+            assertTrue(catalog.type(key("rock")).isPresent());
+            assertTrue(catalog.region(key("belt")).isPresent());
+            assertEquals(2_621L, catalog.addressableObjects());
+            assertEquals(expectedFor(25_000, 350, 1_000), catalog.addressableObjects());
+        }
+
+        @Test
+        @DisplayName("a key that cannot reach a client is refused for each kind of element")
+        void notReplicable() {
+            CelestialKey bad = new CelestialKey("voidcraft", "röck");
+            ContentType badType = new ContentType(bad, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            DiscRegion badRegion = new DiscRegion(bad, 0, 0, 10);
+            ContentCatalog.Admission admission = ContentCatalog.admit(
+                    contents(List.of(badType), List.of(badRegion), List.of(), List.of()), LAYOUT);
+            assertEquals(2, admission.refusals().size());
+            assertTrue(admission.refusals().stream().allMatch(r -> r.code() == SpaceFaultCode.KEY_NOT_REPLICABLE));
+            assertTrue(admission.catalog().types().isEmpty());
+            assertTrue(admission.catalog().regions().isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("duplicates")
+    class Duplicates {
+
+        @Test
+        @DisplayName("the first of two equal keys is admitted and the second refused, for every kind")
+        void firstWins() {
+            ContentContents contents = contents(
+                    List.of(rock("rock"), rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 1_000), region("belt", 0, 0, 5)),
+                    List.of(distribution("d", "belt", "rock", 100, 1), distribution("d", "belt", "rock", 200, 2)),
+                    List.of(curated("c", "rock", 0, 100, 0, 10), curated("c", "rock", 5, 100, 5, 12)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "type", "rock", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "region", "belt", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "distribution", "d", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "curated", "c", SpaceFaultCode.DUPLICATE_KEY));
+            assertEquals(1_000, admission.catalog().region(key("belt")).orElseThrow().radiusMetres());
+            assertEquals(100, admission.catalog().distributions().get(0).densityMilli());
+            assertEquals(10, admission.catalog().curated().get(0).radiusMetres());
+        }
+
+        @Test
+        @DisplayName("a type and a region may share a key, because they are different kinds")
+        void differentKindsDoNotCollide() {
+            ContentContents contents = contents(List.of(rock("same")), List.of(region("same", 0, 0, 100)),
+                    List.of(), List.of());
+            assertEquals(List.of(), ContentCatalog.admit(contents, LAYOUT).refusals());
+        }
+    }
+
+    @Nested
+    @DisplayName("references")
+    class References {
+
+        @Test
+        @DisplayName("a distribution naming an absent region or type is refused and its neighbours still admitted")
+        void missingReferences() {
+            ContentContents contents = contents(List.of(rock("rock")), List.of(region("belt", 3_600_000, 0, 1_000)),
+                    List.of(distribution("no_region", "ghost", "rock", 100, 1),
+                            distribution("no_type", "belt", "ghost", 100, 1),
+                            distribution("fine", "belt", "rock", 100, 1)),
+                    List.of(curated("no_type_rock", "ghost", 0, 100, 0, 10)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "distribution", "no_region", SpaceFaultCode.UNKNOWN_REGION));
+            assertTrue(refused(admission, "distribution", "no_type", SpaceFaultCode.UNKNOWN_TYPE));
+            assertTrue(refused(admission, "curated", "no_type_rock", SpaceFaultCode.UNKNOWN_TYPE));
+            assertEquals(List.of(key("fine")),
+                    admission.catalog().distributions().stream().map(Distribution::key).toList());
+            assertEquals(List.of(), admission.catalog().distributionsOf(key("ghost")));
+        }
+
+        @Test
+        @DisplayName("distributionsOf returns only the admitted distributions of that region")
+        void distributionsOfRegion() {
+            ContentContents contents = contents(List.of(rock("rock")),
+                    List.of(region("a", 3_600_000, 0, 1_000), region("b", -3_600_000, 0, 1_000)),
+                    List.of(distribution("da", "a", "rock", 100, 1), distribution("db", "b", "rock", 100, 1)),
+                    List.of());
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            assertEquals(List.of(key("da")),
+                    catalog.distributionsOf(key("a")).stream().map(Distribution::key).toList());
+        }
+    }
+
+    @Nested
+    @DisplayName("bounds")
+    class Bounds {
+
+        @Test
+        @DisplayName("a region that leaves the envelope is refused, and one that fits is admitted")
+        void regionEnvelope() {
+            ContentContents contents = contents(List.of(),
+                    List.of(region("out", 6_400_000, 0, 200_000), region("edge", 6_300_000, 0, 200_000),
+                            region("out_z", 0, -6_400_000, 200_000)),
+                    List.of(), List.of());
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "region", "out", SpaceFaultCode.OUTSIDE_ENVELOPE));
+            assertTrue(refused(admission, "region", "out_z", SpaceFaultCode.OUTSIDE_ENVELOPE));
+            assertTrue(admission.catalog().region(key("edge")).isPresent());
+        }
+
+        @Test
+        @DisplayName("a curated object must sit inside the envelope and, with its radius and margin, the slab")
+        void curatedPlacement() {
+            ContentContents contents = contents(List.of(rock("rock")), List.of(), List.of(),
+                    List.of(curated("high", "rock", 0, 300, 0, 40), curated("ok", "rock", 0, 128, 0, 40),
+                            curated("lowest", "rock", 0, -20, 0, 40), curated("below", "rock", 0, -21, 0, 40),
+                            curated("highest", "rock", 0, 276, 0, 40), curated("far", "rock", 7_000_000, 128, 0, 40)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "curated", "high", SpaceFaultCode.NOT_IN_SLAB));
+            assertTrue(refused(admission, "curated", "below", SpaceFaultCode.NOT_IN_SLAB));
+            assertTrue(refused(admission, "curated", "far", SpaceFaultCode.OUTSIDE_ENVELOPE));
+            assertEquals(List.of(key("ok"), key("lowest"), key("highest")),
+                    admission.catalog().curated().stream().map(CuratedObject::key).toList());
+        }
+    }
+
+    @Nested
+    @DisplayName("the lattice's half-open edge and admission order")
+    class EdgesAndOrder {
+
+        @Test
+        @DisplayName("a curated point at +envelope is outside, because no sector claims it, and -envelope is in")
+        void curatedAtTheEnvelopeEdge() {
+            long envelope = LAYOUT.envelopeMetres();
+            ContentContents contents = contents(List.of(rock("rock")), List.of(), List.of(),
+                    List.of(curated("upper", "rock", envelope, 128, 0, 10),
+                            curated("lower", "rock", -envelope, 128, 0, 10),
+                            curated("just_in", "rock", envelope - 1, 128, 0, 10)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "curated", "upper", SpaceFaultCode.OUTSIDE_ENVELOPE));
+            assertEquals(List.of(key("lower"), key("just_in")),
+                    admission.catalog().curated().stream().map(CuratedObject::key).toList());
+        }
+
+        @Test
+        @DisplayName("types() and regions() come back in the order they were admitted, not key order")
+        void admissionOrderIsKept() {
+            ContentContents contents = contents(List.of(rock("zeta"), rock("alpha"), rock("mid")),
+                    List.of(region("zz", 3_600_000, 0, 10), region("aa", -3_600_000, 0, 10)), List.of(), List.of());
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            assertEquals(List.of(key("zeta"), key("alpha"), key("mid")),
+                    catalog.types().stream().map(ContentType::key).toList());
+            assertEquals(List.of(key("zz"), key("aa")),
+                    catalog.regions().stream().map(DiscRegion::key).toList());
+        }
+    }
+
+    @Nested
+    @DisplayName("caps")
+    class Caps {
+
+        @Test
+        @DisplayName("past a count cap an element is refused REGISTRY_FULL and the earlier ones stay")
+        void countCaps() {
+            ContentLimits limits = new ContentLimits(2, 1, 1, 1, 100_000L, 64, 8_192, 4_096);
+            ContentContents contents = with(contents(
+                    List.of(rock("a"), rock("b"), rock("c")),
+                    List.of(region("r1", 3_600_000, 0, 1_000), region("r2", -3_600_000, 0, 1_000)),
+                    List.of(distribution("d1", "r1", "a", 100, 1), distribution("d2", "r1", "a", 100, 1)),
+                    List.of(curated("c1", "a", 0, 100, 0, 10), curated("c2", "a", 9, 100, 9, 10))),
+                    ContentTuning.none(), limits);
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "type", "c", SpaceFaultCode.REGISTRY_FULL));
+            assertTrue(refused(admission, "region", "r2", SpaceFaultCode.REGISTRY_FULL));
+            assertTrue(refused(admission, "distribution", "d2", SpaceFaultCode.REGISTRY_FULL));
+            assertTrue(refused(admission, "curated", "c2", SpaceFaultCode.REGISTRY_FULL));
+            assertEquals(2, admission.catalog().types().size());
+        }
+
+        @Test
+        @DisplayName("a distribution that would pass the addressable cap is refused and adds nothing")
+        void addressableCap() {
+            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
+            ContentContents contents = with(contents(List.of(rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 25_000)),
+                    List.of(distribution("first", "belt", "rock", 350, 4),
+                            distribution("second", "belt", "rock", 350, 4)),
+                    List.of()), ContentTuning.none(), limits);
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "distribution", "second", SpaceFaultCode.ADDRESSABLE_OVER_BUDGET));
+            assertEquals(2_621L, admission.catalog().addressableObjects());
+            assertEquals(List.of(key("first")),
+                    admission.catalog().distributions().stream().map(Distribution::key).toList());
+        }
+    }
+
+    @Nested
+    @DisplayName("tuning")
+    class Tuning {
+
+        @Test
+        @DisplayName("the density multiplier scales the expected count")
+        void multiplier() {
+            ContentContents doubled = with(valid(), new ContentTuning(2_000, Set.of()), ContentLimits.standard());
+            ContentCatalog catalog = ContentCatalog.admit(doubled, LAYOUT).catalog();
+            assertEquals(expectedFor(25_000, 350, 2_000), catalog.addressableObjects());
+            assertEquals(2_000, catalog.densityMultiplierPermille());
+        }
+
+        @Test
+        @DisplayName("a multiplier large enough to pass the cap refuses the distribution that would exceed it")
+        void multiplierCountsAgainstTheCap() {
+            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
+            ContentContents doubled = with(valid(), new ContentTuning(2_000, Set.of()), limits);
+            ContentCatalog.Admission admission = ContentCatalog.admit(doubled, LAYOUT);
+            assertTrue(refused(admission, "distribution", "belt_rocks", SpaceFaultCode.ADDRESSABLE_OVER_BUDGET));
+            assertEquals(0L, admission.catalog().addressableObjects());
+        }
+
+        @Test
+        @DisplayName("a disabled type stays defined and flagged, and a distribution naming it is not refused")
+        void disabledType() {
+            ContentContents disabled = with(valid(), new ContentTuning(1_000, Set.of(key("rock"))),
+                    ContentLimits.standard());
+            ContentCatalog.Admission admission = ContentCatalog.admit(disabled, LAYOUT);
+            assertEquals(List.of(), admission.refusals());
+            assertTrue(admission.catalog().type(key("rock")).isPresent());
+            assertTrue(admission.catalog().isDisabled(key("rock")));
+            assertFalse(admission.catalog().isDisabled(key("other")));
+        }
+
+        @Test
+        @DisplayName("a multiplier of zero places nothing and refuses nothing")
+        void zeroMultiplier() {
+            ContentContents none = with(valid(), new ContentTuning(0, Set.of()), ContentLimits.standard());
+            ContentCatalog.Admission admission = ContentCatalog.admit(none, LAYOUT);
+            assertEquals(List.of(), admission.refusals());
+            assertEquals(0L, admission.catalog().addressableObjects());
+        }
+    }
+
+    @Nested
+    @DisplayName("fingerprint")
+    class Fingerprint {
+
+        @Test
+        @DisplayName("equal content gives an equal fingerprint, whatever the input order")
+        void orderIndependent() {
+            ContentContents a = contents(List.of(rock("x"), rock("y")),
+                    List.of(region("r1", 3_600_000, 0, 1_000), region("r2", -3_600_000, 0, 2_000)),
+                    List.of(), List.of());
+            List<ContentType> types = new ArrayList<>(a.types());
+            List<DiscRegion> regions = new ArrayList<>(a.regions());
+            Collections.reverse(types);
+            Collections.reverse(regions);
+            ContentContents b = contents(types, regions, List.of(), List.of());
+            assertEquals(ContentCatalog.admit(a, LAYOUT).catalog().fingerprint(),
+                    ContentCatalog.admit(b, LAYOUT).catalog().fingerprint());
+        }
+
+        @Test
+        @DisplayName("changing any admitted field changes the fingerprint")
+        void sensitive() {
+            long base = ContentCatalog.admit(valid(), LAYOUT).catalog().fingerprint();
+            ContentContents biggerRegion = contents(List.of(rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 25_001)),
+                    List.of(distribution("belt_rocks", "belt", "rock", 350, 4)),
+                    List.of(curated("first_rock", "rock", 150_300, 128, -200, 24)));
+            ContentContents movedRock = contents(List.of(rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 25_000)),
+                    List.of(distribution("belt_rocks", "belt", "rock", 350, 4)),
+                    List.of(curated("first_rock", "rock", 150_301, 128, -200, 24)));
+            assertNotEquals(base, ContentCatalog.admit(biggerRegion, LAYOUT).catalog().fingerprint());
+            assertNotEquals(base, ContentCatalog.admit(movedRock, LAYOUT).catalog().fingerprint());
+        }
+
+        @Test
+        @DisplayName("the fingerprint is stable across runs: this literal changes only when admitted content does")
+        void stableAcrossRuns() {
+            long fingerprint = ContentCatalog.admit(valid(), LAYOUT).catalog().fingerprint();
+            assertEquals(ContentCatalog.admit(valid(), LAYOUT).catalog().fingerprint(), fingerprint);
+            assertEquals(EXPECTED_VALID_FINGERPRINT, fingerprint);
+        }
+
+        private static final long EXPECTED_VALID_FINGERPRINT = 7138411339697711456L;
+    }
+
+    @Nested
+    @DisplayName("index")
+    class Index {
+
+        @Test
+        @DisplayName("a region is found from the sector of its centre and from no other")
+        void regionsBySector() {
+            ContentCatalog catalog = ContentCatalog.admit(valid(), LAYOUT).catalog();
+            SectorIndex home = LAYOUT.sectorOf(new WorldPoint(3_600_000, 128, 0)).orElseThrow();
+            SectorIndex neighbour = new SectorIndex(home.x() + 1, home.y(), home.z());
+            assertEquals(List.of(key("belt")),
+                    catalog.regionsAnchoredIn(home).stream().map(DiscRegion::key).toList());
+            assertEquals(List.of(), catalog.regionsAnchoredIn(neighbour));
+        }
+    }
+}
