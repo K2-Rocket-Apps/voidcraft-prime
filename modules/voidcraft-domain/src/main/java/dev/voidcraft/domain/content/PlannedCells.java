@@ -61,8 +61,10 @@ public final class PlannedCells {
     }
 
     /**
-     * One cell's objects like {@link #cell}, without counting the ask, so a diagnostic can read the
-     * cache without changing the statistics it reports.
+     * One cell's objects like {@link #cell}, without counting the ask and without remembering a cell it
+     * had to plan, so a diagnostic can read the cache without changing any number it reports: not the hits
+     * and misses, and not how many cells are held. Planning a cell is cheap and pure, so a diagnostic that
+     * misses simply plans it again.
      *
      * @param distribution the distribution
      * @param cx the cell's index on the x axis
@@ -82,11 +84,11 @@ public final class PlannedCells {
             }
             return known;
         }
+        List<SpaceObject> planned = planner.planCell(distribution, cx, cz);
         if (counted) {
             misses++;
+            cells.put(key, planned);
         }
-        List<SpaceObject> planned = planner.planCell(distribution, cx, cz);
-        cells.put(key, planned);
         return planned;
     }
 

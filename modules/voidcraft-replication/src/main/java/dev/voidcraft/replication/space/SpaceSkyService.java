@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -296,7 +295,7 @@ public final class SpaceSkyService {
             throw new IllegalStateException("content is already applied; reload it instead");
         }
         this.pin = newPin;
-        return install(contents, Optional.empty());
+        return install(contents, Optional.empty(), 0);
     }
 
     /**
@@ -307,25 +306,32 @@ public final class SpaceSkyService {
      * stays, so a typo in an operator file cannot wipe the sky. The test is over the operator's own
      * elements, not over {@code contents}: that is the pack with the operator's file laid over it, and
      * the pack's own elements are always admitted, so a guard that counted them could never fire. A
-     * file that declares nothing is not a mistake, and applies, which returns to the pack alone.
+     * file that declares nothing is not a mistake, and applies, which returns to the pack alone. An
+     * element the parser dropped was declared too, and counts as declared and not admitted: a file whose
+     * every element was dropped is a mistake, not an empty file.
      * Otherwise the content is swapped in at once, and the content revision and registry revision both
      * grow, so the next {@link #observe} for every observer sends.
      *
      * @param contents what the pack and operator file declare, overlaid
      * @param declared the operator's own elements, a subset of {@code contents}: what the guard counts
+     * @param droppedElements how many of the operator's elements the parser dropped before they got here
      * @param tick the server tick
      * @return what was admitted and refused, with {@code applied} false when nothing changed
      * @throws IllegalStateException when content has not been applied yet
      */
-    public ContentReport reloadContent(ContentContents contents, ContentContents declared, TickStamp tick) {
+    public ContentReport reloadContent(ContentContents contents, ContentContents declared, int droppedElements,
+            TickStamp tick) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(declared, "declared");
+        if (droppedElements < 0) {
+            throw new IllegalArgumentException("droppedElements must not be negative, got " + droppedElements);
+        }
         Objects.requireNonNull(tick, "tick");
         requireBooted();
         if (pin == null) {
             throw new IllegalStateException("content has not been applied; apply it before reloading");
         }
-        return install(contents, Optional.of(declared));
+        return install(contents, Optional.of(declared), droppedElements);
     }
 
     /**
@@ -334,7 +340,8 @@ public final class SpaceSkyService {
      * succeeded, so a failure cannot leave the registry, the appearances, the catalog and the interest
      * out of step with one another.
      */
-    private ContentReport install(ContentContents contents, Optional<ContentContents> declared) {
+    private ContentReport install(ContentContents contents, Optional<ContentContents> declared,
+            int droppedElements) {
         SpaceContents current = contents();
         RegistryMerge.Merged merged = RegistryMerge.merge(
                 current.systems(), current.bodies(), contents.systems(), contents.bodies());
@@ -351,7 +358,7 @@ public final class SpaceSkyService {
         }
         CelestialRegistry trial = new CelestialRegistry(registryLimits);
         RegistryLoadReport trialReport = trial.load(merged.systems(), merged.bodies());
-        if (declared.isPresent() && nothingDeclaredWasAdmitted(declared.get(), trial, newCatalog)) {
+        if (declared.isPresent() && nothingDeclaredWasAdmitted(declared.get(), droppedElements, trial, newCatalog)) {
             return new ContentReport(false, refusals, trialReport, 0L, 0L,
                     plannedCells.isPresent(), pin.generation());
         }
@@ -371,10 +378,11 @@ public final class SpaceSkyService {
     }
 
     /** Whether the operator declared something and every bit of it was refused. */
-    private static boolean nothingDeclaredWasAdmitted(ContentContents declared, CelestialRegistry trial,
-            ContentCatalog admitted) {
+    private static boolean nothingDeclaredWasAdmitted(ContentContents declared, int droppedElements,
+            CelestialRegistry trial, ContentCatalog admitted) {
         long declaredCount = (long) declared.systems().size() + declared.bodies().size() + declared.types().size()
-                + declared.regions().size() + declared.distributions().size() + declared.curated().size();
+                + declared.regions().size() + declared.distributions().size() + declared.curated().size()
+                + droppedElements;
         if (declaredCount == 0L) {
             return false;
         }
@@ -553,7 +561,7 @@ public final class SpaceSkyService {
         observers.remove(observer);
         omitted.remove(observer);
         activity.removeObserver(observer, tick);
-        projector.forget(observer);
+        projector.release(observer);
     }
 
     /**

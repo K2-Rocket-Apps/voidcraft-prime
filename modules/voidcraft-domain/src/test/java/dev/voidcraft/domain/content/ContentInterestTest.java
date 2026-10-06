@@ -393,6 +393,14 @@ class ContentInterestTest {
             assertEquals(capHits, interest.cellCapHits());
             assertEquals(hits, cache.hits());
             assertEquals(misses, cache.misses());
+
+            // A look from somewhere no real query has been visits cells that are not cached, and must not
+            // leave them behind: a diagnostic may not change how many cells the cache reports holding.
+            int held = cache.size();
+            ContentInterest.Scan elsewhere = interest.proceduralObjectsWithin(
+                    new WorldPoint(BELT_X + 12_000, 150, 0), 2, 4_000);
+            assertFalse(elsewhere.objects().isEmpty(), "the fixture should find rocks there, or this proves nothing");
+            assertEquals(held, cache.size(), "a diagnostic must not fill the cache a player's sky reads");
         }
 
         @Test

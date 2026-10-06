@@ -47,7 +47,10 @@ class SkySceneCacheTest {
         SkySceneCache cache = new SkySceneCache();
         SkyProjection sky = sky(1);
         SkyScene.Frame first = cache.frame(sky, MAIN);
-        assertNotSame(first, cache.frame(sky(2), MAIN), "a new sky is a new object, even when equal");
+        SkyProjection equalButNew = sky(1);
+        assertEquals(sky, equalButNew, "the fixture should be equal but a different object");
+        assertNotSame(first, cache.frame(equalButNew, MAIN), "a packet is a new object even when equal");
+        assertNotSame(first, cache.frame(sky(2), MAIN));
         assertNotSame(first, cache.frame(sky, new SkySettings(true, false, 0.002, false, false, false)));
     }
 

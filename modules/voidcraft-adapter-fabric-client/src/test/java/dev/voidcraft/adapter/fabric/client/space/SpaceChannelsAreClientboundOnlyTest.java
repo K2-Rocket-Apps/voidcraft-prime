@@ -17,8 +17,9 @@ import org.junit.jupiter.api.Test;
  * ADR-0108 D13: Issue #38 adds no client-to-server channel for space content, so that adding one is a
  * visible decision and not something that slips in. A client may eventually be allowed to <i>request</i> a
  * scan or an action; it never dictates discovery, existence, coordinates, activation or an outcome. This
- * test is the tripwire for that: the space packages may send to a client and receive from the server, and
- * may not register a server-side receiver or send from the client.
+ * is a source-scanning tripwire for that, not a proof: the space packages may send to a client and receive
+ * from the server, and may not register a server-side receiver or send from the client, however the call is
+ * spelled across lines or imported. A channel registered from another package would not be seen.
  */
 class SpaceChannelsAreClientboundOnlyTest {
 
@@ -26,6 +27,9 @@ class SpaceChannelsAreClientboundOnlyTest {
             "modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/space",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/space",
             "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/space");
+
+    private static final List<String> STATIC_MEMBERS = List.of("registerGlobalReceiver", "registerReceiver", "send",
+            "createC2SPacket");
 
     private static final List<String> SERVERBOUND = List.of(
             "ServerPlayNetworking.registerGlobalReceiver(",
@@ -41,10 +45,21 @@ class SpaceChannelsAreClientboundOnlyTest {
             Path root = repositoryRoot().resolve(directory);
             try (Stream<Path> sources = Files.walk(root)) {
                 for (Path source : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
-                    String text = Files.readString(source);
+                    // Whitespace is dropped so a call split across lines is still a call.
+                    String text = Files.readString(source).replaceAll("\\s+", "");
                     for (String call : SERVERBOUND) {
                         if (text.contains(call)) {
                             offenders.add(root.relativize(source) + " uses " + call);
+                        }
+                    }
+                    for (String networking : List.of("ServerPlayNetworking", "ClientPlayNetworking")) {
+                        if (text.contains("importstaticnet.fabricmc.fabric.api.")) {
+                            for (String member : STATIC_MEMBERS) {
+                                if (text.contains(networking + "." + member + ";")) {
+                                    offenders.add(root.relativize(source) + " statically imports " + networking
+                                            + "." + member);
+                                }
+                            }
                         }
                     }
                 }

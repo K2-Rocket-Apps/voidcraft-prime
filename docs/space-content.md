@@ -148,7 +148,10 @@ If the file cannot be read, was written by a newer build, or was written under a
 
 `/voidcraftdev space content reload` re-reads the operator file. It builds the new catalog, the planner and a trial
 registry load first, and changes nothing live unless they validate. A file refused whole, or one that declares
-something and admits none of it, leaves the previous content in place.
+something and admits none of it, leaves the previous content in place. "Declares" counts an element the parser
+dropped, so a file whose every element has a typo (an id with no namespace, a radius of zero) is a mistake and
+changes nothing, where a file with nothing in it at all is an empty file and returns to the default pack. The reply
+lists what the parser dropped and what the catalog refused, the first 20 of each, and the log has every one.
 
 ## What a player is told
 
@@ -166,8 +169,9 @@ appearance** and nothing else. There is no coordinate in the packet and no chann
   have moved 32 m since the last one. **These timings are provisional** until slice 4 measures them against
   ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick).
 - Each player also has a **byte budget** for their sky, about 4.9 KB/s with a burst of one full sky, which is what
-  keeps a fast ship in a dense field inside that mean. A resend the budget cannot pay for waits and is retried; a
-  small sky never notices it.
+  keeps a fast ship in a dense field inside that mean. A resend the budget cannot pay for waits (up to about 3.5
+  seconds at the very worst) and is retried; a small sky never notices it. Stepping out of the dimension and back
+  does not refill it; only a disconnect does.
 
 ## Diagnostics
 

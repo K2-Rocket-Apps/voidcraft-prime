@@ -310,7 +310,7 @@ class SpaceSkyServiceContentTest {
         void beforeApply() {
             SpaceSkyService fresh = SpaceSkyService.standard();
             fresh.boot(Optional.empty(), at(0));
-            assertThrows(IllegalStateException.class, () -> fresh.reloadContent(fullPack(), fullPack(), at(1)));
+            assertThrows(IllegalStateException.class, () -> fresh.reloadContent(fullPack(), fullPack(), 0, at(1)));
         }
 
         @Test
@@ -324,7 +324,7 @@ class SpaceSkyServiceContentTest {
 
             ContentContents withSecond = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
                     List.of(firstRock(), new CuratedObject(SECOND, ROCK, 150_100, 128, 100, 10)));
-            SpaceSkyService.ContentReport report = service.reloadContent(withSecond, withSecond, at(3));
+            SpaceSkyService.ContentReport report = service.reloadContent(withSecond, withSecond, 0, at(3));
 
             assertTrue(report.applied());
             assertTrue(service.contentRevision() > contentBefore);
@@ -336,7 +336,7 @@ class SpaceSkyServiceContentTest {
         @DisplayName("a reload keeps the pin, so a rock keeps its key across it")
         void reloadKeepsThePin() {
             SkyProjection before = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
-            service.reloadContent(fullPack(), fullPack(), at(2));
+            service.reloadContent(fullPack(), fullPack(), 0, at(2));
             service.leave(WATCHER, at(2));
             SkyProjection after = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
             assertEquals(before.bodies(), after.bodies());
@@ -353,7 +353,7 @@ class SpaceSkyServiceContentTest {
                             new CelestialKey("voidcraft", "no"), new CelestialKey("voidcraft", "no_type"), 500, 2, 1L)),
                     List.of(), ContentTuning.none(), ContentLimits.standard());
 
-            SpaceSkyService.ContentReport report = service.reloadContent(hopeless, hopeless, at(5));
+            SpaceSkyService.ContentReport report = service.reloadContent(hopeless, hopeless, 0, at(5));
 
             assertFalse(report.applied());
             assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.UNKNOWN_REGION));
@@ -393,7 +393,7 @@ class SpaceSkyServiceContentTest {
             DiscRegion field = new DiscRegion(new CelestialKey("op", "field"), 160_000, 0, 2_000);
             Distribution rocks = new Distribution(new CelestialKey("op", "rocks"), field.key(), ROCK, 500, 2, 7L);
             ContentContents operator = operatorFile(List.of(field), List.of(rocks));
-            service.reloadContent(laid(operator), operator, at(4));
+            service.reloadContent(laid(operator), operator, 0, at(4));
             ContentCatalog withField = service.catalog().orElseThrow();
             assertTrue(withField.region(field.key()).isPresent(), "the fixture's first reload should apply");
             long contentBefore = service.contentRevision();
@@ -401,13 +401,38 @@ class SpaceSkyServiceContentTest {
 
             Distribution typoed = new Distribution(rocks.key(), new CelestialKey("op", "feild"), ROCK, 500, 2, 7L);
             ContentContents mistaken = operatorFile(List.of(), List.of(typoed));
-            SpaceSkyService.ContentReport report = service.reloadContent(laid(mistaken), mistaken, at(5));
+            SpaceSkyService.ContentReport report = service.reloadContent(laid(mistaken), mistaken, 0, at(5));
 
             assertFalse(report.applied(), "everything the operator declared was refused");
             assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.UNKNOWN_REGION));
             assertSame(withField, service.catalog().orElseThrow(), "op:field must survive an operator's typo");
             assertEquals(contentBefore, service.contentRevision());
             assertEquals(registryBefore, service.registryRevision());
+        }
+
+        @Test
+        @DisplayName("a file whose every element the parser dropped is a mistake, not an empty file")
+        void droppedElementsAreNotAnEmptyFile() {
+            // The second review found the guard read 'declared nothing' when the parser had dropped every
+            // element (ids without a namespace, a radius of zero), so one systematic typo applied an empty
+            // file and wiped the operator's fields while the command said 'content reloaded'.
+            DiscRegion field = new DiscRegion(new CelestialKey("op", "field"), 160_000, 0, 2_000);
+            Distribution rocks = new Distribution(new CelestialKey("op", "rocks"), field.key(), ROCK, 500, 2, 7L);
+            ContentContents operator = operatorFile(List.of(field), List.of(rocks));
+            service.reloadContent(laid(operator), operator, 0, at(4));
+            ContentCatalog withField = service.catalog().orElseThrow();
+            assertTrue(withField.region(field.key()).isPresent(), "the fixture's first reload should apply");
+            long contentBefore = service.contentRevision();
+
+            ContentContents nothingBuilt = operatorFile(List.of(), List.of());
+            SpaceSkyService.ContentReport mistaken = service.reloadContent(laid(nothingBuilt), nothingBuilt, 2, at(5));
+
+            assertFalse(mistaken.applied(), "the operator declared two elements and none survived parsing");
+            assertSame(withField, service.catalog().orElseThrow());
+            assertEquals(contentBefore, service.contentRevision());
+
+            SpaceSkyService.ContentReport deleted = service.reloadContent(laid(nothingBuilt), nothingBuilt, 0, at(6));
+            assertTrue(deleted.applied(), "an empty file, with nothing dropped, still returns to the pack");
         }
 
         @Test
@@ -420,12 +445,12 @@ class SpaceSkyServiceContentTest {
                     ROCK, 500, 2, 8L);
             ContentContents operator = operatorFile(List.of(field), List.of(good, typoed));
 
-            SpaceSkyService.ContentReport mixed = service.reloadContent(laid(operator), operator, at(4));
+            SpaceSkyService.ContentReport mixed = service.reloadContent(laid(operator), operator, 0, at(4));
             assertTrue(mixed.applied());
             assertTrue(service.catalog().orElseThrow().region(field.key()).isPresent());
 
             ContentContents nothing = operatorFile(List.of(), List.of());
-            SpaceSkyService.ContentReport reverted = service.reloadContent(laid(nothing), nothing, at(5));
+            SpaceSkyService.ContentReport reverted = service.reloadContent(laid(nothing), nothing, 0, at(5));
             assertTrue(reverted.applied(), "deleting the operator's file is not a mistake");
             assertTrue(service.catalog().orElseThrow().region(field.key()).isEmpty());
         }
@@ -436,7 +461,7 @@ class SpaceSkyServiceContentTest {
             ContentContents partly = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
                     List.of(firstRock(),
                             new CuratedObject(SECOND, new CelestialKey("voidcraft", "ghost"), 0, 100, 0, 5)));
-            SpaceSkyService.ContentReport report = service.reloadContent(partly, partly, at(6));
+            SpaceSkyService.ContentReport report = service.reloadContent(partly, partly, 0, at(6));
             assertTrue(report.applied());
             assertEquals(1, report.refusals().size());
             assertEquals(SpaceFaultCode.UNKNOWN_TYPE, report.refusals().get(0).code());
@@ -504,6 +529,47 @@ class SpaceSkyServiceContentTest {
             assertTrue(bytes / (double) seconds <= 8 * 1024,
                     "the sky used " + bytes / (double) seconds + " B/s, over ADR-0003 D5's hard 8 KiB/s");
             assertTrue(sends >= seconds / 2, "a moving observer must still be sent a sky, got " + sends + " sends");
+        }
+    }
+
+    @Nested
+    @DisplayName("the byte budget survives leaving the envelope")
+    class BudgetAcrossTheEdge {
+
+        @Test
+        @DisplayName("an observer who keeps stepping out of the dimension and back cannot reset their budget")
+        void envelopeExitDoesNotRefill() {
+            // The second review found leaving the envelope forgot the whole bucket, so alternating across
+            // the edge next to a dense belt was sent a full sky on every re-entry.
+            CelestialKey belt = new CelestialKey("voidcraft", "edge_belt");
+            List<Distribution> distributions = new java.util.ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                distributions.add(new Distribution(new CelestialKey("voidcraft", "rocks_" + i), belt, ROCK, 350, 1,
+                        100L + i));
+            }
+            ContentContents nearTheEdge = new ContentContents(List.of(SolSeed.SYSTEM),
+                    List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(), List.of(rock()),
+                    List.of(new DiscRegion(belt, 6_495_000, 0, 4_500)), distributions, List.of(),
+                    ContentTuning.none(), ContentLimits.standard());
+            service.boot(Optional.empty(), at(0));
+            service.applyContent(nearTheEdge, PIN, at(0));
+            ActorKey pilot = new ActorKey(31);
+            int seconds = 10;
+            long ticks = seconds * 20L;
+            long bytes = 0;
+            int largest = 0;
+            for (long tick = 0; tick < ticks; tick++) {
+                WorldPoint where = new WorldPoint(tick % 2 == 0 ? 6_499_990 : 6_500_010, 150, 0);
+                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick));
+                if (sky.isPresent()) {
+                    int size = SkyProjectionCodec.encodedBytes(sky.get());
+                    bytes += size;
+                    largest = Math.max(largest, size);
+                }
+            }
+            assertTrue(largest > 3_000, "the fixture should send a large sky, the largest was " + largest);
+            double bound = 2 * SkyProjector.BURST_BYTES + SkyProjector.SKY_BYTES_PER_TICK * ticks;
+            assertTrue(bytes <= bound, "sent " + bytes + " bytes in " + seconds + " s; the budget allows " + bound);
         }
     }
 
@@ -599,6 +665,7 @@ class SpaceSkyServiceContentTest {
             service.inspect(FIRST, IN_THE_CRADLE, 1L);
 
             SpaceSkyService.ContentStats after = service.contentStats().orElseThrow();
+            assertEquals(before.cachedCells(), after.cachedCells(), "a diagnostic must not fill the live cache");
             assertEquals(before.cacheHits(), after.cacheHits());
             assertEquals(before.cacheMisses(), after.cacheMisses());
             assertEquals(before.lastCellsVisited(), after.lastCellsVisited());

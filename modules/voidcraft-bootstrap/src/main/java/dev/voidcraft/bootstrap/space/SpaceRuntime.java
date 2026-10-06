@@ -207,13 +207,18 @@ public final class SpaceRuntime {
         }
     }
 
-    /** What the default pack and the operator's file add up to, and whether the file was refused. */
     /**
+     * What the default pack and the operator's file add up to.
+     *
      * @param contents the default pack with the operator's file laid over it
      * @param declared the operator's own elements, which a reload's guard counts
+     * @param droppedElements how many of the operator's elements the parser dropped, which the guard counts
+     *     too: a file whose every element was dropped is a mistake, not an empty file
+     * @param fileNotes what the parser dropped or warned about, for the reload reply
      * @param operatorRefused whether the operator's file was refused whole
      */
-    private record Loaded(ContentContents contents, ContentContents declared, boolean operatorRefused) {
+    private record Loaded(ContentContents contents, ContentContents declared, int droppedElements,
+            List<String> fileNotes, boolean operatorRefused) {
     }
 
     private Loaded loadContents() {
@@ -224,16 +229,18 @@ public final class SpaceRuntime {
         operator.warnings().forEach(warning -> LOGGER.warn("Voidcraft space content: {}", warning));
         if (operator.contents().isEmpty()) {
             LOGGER.error("Voidcraft space content: {} was refused whole; the default pack alone applies", file);
-            return new Loaded(base, ContentContents.empty(), true);
+            return new Loaded(base, ContentContents.empty(), 0, List.of(), true);
         }
+        List<String> notes = new ArrayList<>(operator.errors());
+        notes.addAll(operator.warnings());
         return new Loaded(SpaceContentFiles.overlay(base, operator.contents().get()), operator.contents().get(),
-                false);
+                operator.droppedElements(), notes, false);
     }
 
     private static void logRefusals(SpaceSkyService.ContentReport report) {
         for (var refusal : report.refusals()) {
-            LOGGER.warn("Voidcraft space content refused {} {}: {}: {}", refusal.kind(), refusal.key(),
-                    refusal.code(), refusal.detail());
+            LOGGER.warn("Voidcraft space content refused {} {}: {}: {}", refusal.kind(),
+                    LogText.safe(refusal.key().toString()), refusal.code(), LogText.safe(refusal.detail()));
         }
     }
 
@@ -262,15 +269,10 @@ public final class SpaceRuntime {
             return List.of(OPERATOR_FILE + " was refused (see the server log); the previous content stays");
         }
         SpaceSkyService.ContentReport report = service.reloadContent(loaded.contents(), loaded.declared(),
-                celestialTick(server));
+                loaded.droppedElements(), celestialTick(server));
         logRefusals(report);
-        List<String> lines = new ArrayList<>();
-        lines.add(report.applied()
-                ? "content reloaded"
-                : "content NOT applied: nothing it declared was admitted; the previous content stays");
-        lines.addAll(ReloadReport.refusalLines(report.refusals(), ReloadReport.MAX_REFUSAL_LINES));
-        service.contentStats().ifPresent(stats -> lines.add(statusLine(stats)));
-        return lines;
+        String status = service.contentStats().map(SpaceRuntime::statusLine).orElse("");
+        return ReloadReport.reply(report.applied(), loaded.fileNotes(), report.refusals(), status);
     }
 
     /** @return what the content is: counts, the pin, the fingerprint and the cache */
@@ -346,10 +348,10 @@ public final class SpaceRuntime {
     public List<String> inspect(String key, double x, double y, double z) {
         int colon = key.indexOf(':');
         if (colon <= 0 || colon == key.length() - 1) {
-            return List.of("\"" + key + "\" is not a namespaced key of the form namespace:path");
+            return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
         }
         return service.inspect(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)),
-                new WorldPoint(x, y, z), celestialTick(server).tick());
+                new WorldPoint(x, y, z), celestialTick(server).tick()).stream().map(LogText::safe).toList();
     }
 
     /**

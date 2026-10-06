@@ -428,6 +428,80 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("a wrong-shape value refuses the file even when the same element has an earlier value error")
+        void wrongShapeIsNotHiddenByAnEarlierError() {
+            // The second review found the same mechanism as the orbit-key case: an id with no colon (a value
+            // error that drops the element) was checked before a field of the wrong shape, which is a
+            // refusal of the whole file, so the refusal never happened.
+            for (String element : List.of(
+                    "\"bodies\":[{\"id\":\"voidcraft:a\",\"kind\":\"asteroid\",\"system\":\"voidcraft:sol\","
+                            + "\"position\":[0,0,0],\"radius_m\":\"5\"}]",
+                    "\"bodies\":[{\"id\":\"nocolon\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"position\":[0,0],\"radius_m\":5}]",
+                    "\"regions\":[{\"id\":\"nocolon\",\"centre\":\"here\",\"radius_m\":50}]",
+                    "\"bodies\":[{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"radius_m\":5,\"orbit\":{\"parent\":\"sol\",\"radius_m\":1000,"
+                            + "\"period_ticks\":\"100\",\"phase_ticks\":0}}]",
+                    "\"bodies\":[{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"radius_m\":5,\"position\":[0,0],\"orbit\":{\"parent\":\"voidcraft:sol\","
+                            + "\"radius_m\":1000,\"period_ticks\":100,\"phase_ticks\":0}}]")) {
+                SpaceContentFiles.ParseResult result = parse("{\"schema\":1," + element + "}");
+                assertEquals(java.util.Optional.empty(), result.contents(), "must be refused whole: " + element);
+                assertFalse(result.errors().isEmpty(), element);
+            }
+        }
+
+        @Test
+        @DisplayName("a body may not take the key shape reserved for generated objects")
+        void generatedShapeIsReservedForBodies() {
+            // The second review found a registry body could still be given a key a planned object also has.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + "{\"id\":\"voidcraft:cradle_rocks/g1/293.0.1\",\"kind\":\"waypoint\","
+                    + "\"system\":\"voidcraft:sol\",\"position\":[0,0,0],\"radius_m\":5},"
+                    + "{\"id\":\"voidcraft:fine\",\"kind\":\"waypoint\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}]}");
+            assertEquals(List.of(key("voidcraft:fine")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("reserved")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("every element the parser drops is counted, so a reload can tell a mistake from an empty file")
+        void droppedElementsAreCounted() {
+            SpaceContentFiles.ParseResult clean = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[10,10],\"radius_m\":50}]}");
+            assertEquals(0, clean.droppedElements());
+
+            SpaceContentFiles.ParseResult mistaken = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"nocolon\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:zero\",\"centre\":[0,0],\"radius_m\":0},"
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[10,10],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[20,20],\"radius_m\":50}]}");
+            assertEquals(3, mistaken.droppedElements(), "a bad id, a zero radius and a repeated id");
+            assertEquals(1, mistaken.contents().orElseThrow().regions().size());
+        }
+
+        @Test
+        @DisplayName("text from the file reaches the errors with its control characters escaped")
+        void errorsCarryNoRawControlCharacters() {
+            // The second review found a newline in a key or an id reached the log as a forged line.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:r\\r\\nFAKE\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:r\\r\\nFAKE\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"nocolon\\n[ERROR] forged\",\"centre\":[0,0],\"radius_m\":50}]}");
+            assertFalse(result.errors().isEmpty());
+            for (String error : result.errors()) {
+                assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
+            }
+            SpaceContentFiles.ParseResult refused = parse("{\"schema\":1,\"bad\\nkey\":1}");
+            assertEquals(java.util.Optional.empty(), refused.contents());
+            for (String error : refused.errors()) {
+                assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
+            }
+        }
+
+        @Test
         @DisplayName("a full set of element shapes builds exactly the records the data model defines")
         void everyShape() {
             ContentContents loaded = contents("{\"schema\":1,"

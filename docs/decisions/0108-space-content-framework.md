@@ -165,20 +165,27 @@ appearance. It is never told a position, and it has no way to ask for one.
   Slice 4 measures them against ADR-0003's network budget before they become accepted defaults.
 - **A per-observer byte budget enforces the hard limit.** The 10-tick gap alone lets a moving observer be
   sent a sky every half second, which for 64 bodies at the longest keys (9,680 bytes) is 19,360 B/s: 2.4
-  times ADR-0003 D5's 8 KiB/s mean, because movement, not the refresh interval, is what sends. A review
-  measured 7,420 B/s with the default pack crossing a belt at 100 m/s. So `SkyProjector` gives each
-  observer a token bucket that refills at 245.76 bytes a tick (60% of 8 KiB/s, divided over 20 ticks),
-  holds at most one worst-case sky, and defers a resend it cannot pay for, retrying every tick against the
-  size of the last send before anything is built. Over any window the bytes sent are at most two
-  worst-case skies plus 245.76 times the ticks, so the mean is bounded however the observer moves. A
-  small sky, the usual case, never notices; a very large one under fast movement is refreshed less often
-  than every 10 ticks, at worst about every 2 seconds, which is the time to refill a worst-case sky. The
-  60% share and the burst are provisional like the other values, and slice 4 measures them; the 8 KiB/s
-  they are a share of is not provisional.
+  times ADR-0003 D5's 8 KiB/s mean, because movement, not the refresh interval, is what sends. The test
+  that flies a synthetic crowded belt at 100 m/s for two minutes measured 6,748 B/s before the budget
+  existed (`SpaceSkyServiceContentTest.MovingBandwidth`). So `SkyProjector` gives each observer a token
+  bucket that refills at 245.76 bytes a tick (60% of 8 KiB/s, divided over 20 ticks), holds at most one
+  worst-case sky, and defers a resend it cannot pay for, retrying every tick against the size of the last
+  send before anything is built. Over any window of `t` ticks the bytes sent are at most two worst-case
+  skies plus 245.76 times `t`: one burst to start with and one more because a sky may be bigger than the
+  one before it, which is what the gate is judged against. The bucket is the observer's, not the
+  coalescing key's: stepping out of the dimension and back forgets what was sent, so the next sky is a
+  full one, but not the budget; a disconnect releases both. So the bound holds however the observer
+  moves, for as long as they stay connected. A small sky, the usual case, never notices. A very large one
+  under fast movement is refreshed less often than every 10 ticks, and the longest wait is after a sky
+  grows while the bucket has been drained by medium ones: about 3.5 seconds. A sky that has just shrunk
+  also waits for the bucket to cover the size of the one before it. The 60% share and the burst are
+  provisional like the other values, and slice 4 measures them; the 8 KiB/s they are a share of is not
+  provisional.
 - **Wire v2** appends one `SkyAppearance` byte per entry and the new kinds. The codec reads only
   version 2, as version 1 was the only one it read before. Appearance is chosen by the content pack and
   looked up on the server, so persisted bodies need no new field.
-- **A content revision joins the projector's coalescing key**, so a reload is sent at once.
+- **A content revision joins the projector's coalescing key**, so a reload is sent promptly: on the next
+  tick, subject to the byte budget.
 
 ## Decision D6 (ruled, slice 2): Activation is per object, with hysteresis, and protection beats the cap
 

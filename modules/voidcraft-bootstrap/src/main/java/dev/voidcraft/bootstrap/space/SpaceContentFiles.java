@@ -71,13 +71,22 @@ public final class SpaceContentFiles {
      * @param contents the content, or empty when the file was refused whole
      * @param errors why the file was refused, or which elements were dropped; empty for a clean file
      * @param warnings limits and multipliers that fell back to their defaults
+     * @param droppedElements how many elements were dropped and named in {@code errors}: a bad id, a radius
+     *     of zero, a repeated id. A reload counts them, because a file whose every element was dropped is a
+     *     mistake, not an empty file
      */
-    public record ParseResult(Optional<ContentContents> contents, List<String> errors, List<String> warnings) {
+    public record ParseResult(Optional<ContentContents> contents, List<String> errors, List<String> warnings,
+            int droppedElements) {
 
         public ParseResult {
             Objects.requireNonNull(contents, "contents");
-            errors = List.copyOf(errors);
-            warnings = List.copyOf(warnings);
+            // Everything here may quote the operator's own text, so it is made safe to print once, here.
+            errors = errors.stream().map(LogText::safe).toList();
+            warnings = warnings.stream().map(LogText::safe).toList();
+        }
+
+        public ParseResult(Optional<ContentContents> contents, List<String> errors, List<String> warnings) {
+            this(contents, errors, warnings, 0);
         }
     }
 
@@ -227,6 +236,7 @@ public final class SpaceContentFiles {
         private final List<String> fatal = new ArrayList<>();
         private final List<String> dropped = new ArrayList<>();
         private final List<String> warnings = new ArrayList<>();
+        private int droppedElements;
 
         Mapper(String origin) {
             this.origin = origin;
@@ -250,7 +260,7 @@ public final class SpaceContentFiles {
             List<String> errors = new ArrayList<>(fatal);
             errors.addAll(dropped);
             if (!fatal.isEmpty()) {
-                return new ParseResult(Optional.empty(), errors, warnings);
+                return new ParseResult(Optional.empty(), errors, warnings, droppedElements);
             }
             List<CelestialBody> bodies = new ArrayList<>();
             Map<CelestialKey, SkyAppearance> appearances = new LinkedHashMap<>();
@@ -259,7 +269,7 @@ public final class SpaceContentFiles {
                 entry.look().ifPresent(look -> appearances.putIfAbsent(entry.body().key(), look));
             }
             return new ParseResult(Optional.of(new ContentContents(systems, bodies, appearances, types, regions,
-                    distributions, curated, tuning, limits)), errors, warnings);
+                    distributions, curated, tuning, limits)), errors, warnings, droppedElements);
         }
 
         /**
@@ -292,12 +302,14 @@ public final class SpaceContentFiles {
                     if (seen.add(keyOf.apply(element))) {
                         built.add(element);
                     } else {
+                        droppedElements++;
                         dropped.add(origin + ": " + where + " " + fields.label() + " was dropped: the id is already "
                                 + "used earlier in \"" + name + "\", and the first one is kept");
                     }
                 } catch (SchemaError wrongShape) {
                     fatal.add(origin + ": " + wrongShape.getMessage());
                 } catch (ElementError | IllegalArgumentException cannotBuild) {
+                    droppedElements++;
                     dropped.add(origin + ": " + where + " " + fields.label() + " was dropped: "
                             + cannotBuild.getMessage());
                 }
@@ -326,75 +338,115 @@ public final class SpaceContentFiles {
 
         private SystemDescriptor system(Fields f) {
             f.known(Set.of("id", "origin", "anchor_sector", "metres_per_world_metre"));
-            CelestialKey key = key(f.string("id"));
+            // Every field's shape is read before any value is judged: a field of the wrong shape refuses the
+            // file, and must not be hidden by an earlier value that merely drops the element.
+            String id = f.string("id");
             long[] origin = f.ints("origin", 3);
             long[] anchor = f.ints("anchor_sector", 3);
+            long metres = f.integer("metres_per_world_metre");
+            CelestialKey key = key(id);
             return new SystemDescriptor(key, new CelestialPoint(origin[0], origin[1], origin[2]),
                     new SectorIndex(toInt(anchor[0], "anchor_sector"), toInt(anchor[1], "anchor_sector"),
                             toInt(anchor[2], "anchor_sector")),
-                    f.integer("metres_per_world_metre"));
+                    metres);
         }
 
         private BodyEntry body(Fields f) {
             f.known(Set.of("id", "kind", "system", "position", "orbit", "radius_m", "appearance"));
-            // An unknown key is reported whatever else is wrong with the element, so the orbit's keys are
-            // checked before anything that can throw: a review found the id, kind, system and appearance
-            // were read first, and a misspelt orbit key escaped refuse-whole whenever one of them threw.
+            // An unknown key is reported whatever else is wrong with the element, and so is a field of the
+            // wrong shape: all of them are read before any value is judged. A review found the id, kind,
+            // system and appearance were judged first, so a misspelt orbit key or a malformed field escaped
+            // refuse-whole whenever one of those dropped the element first.
             Optional<Fields> orbit = f.optObject("orbit");
             orbit.ifPresent(o -> o.known(
                     Set.of("parent", "radius_m", "period_ticks", "phase_ticks", "inclination_mrad", "node_mrad")));
-            CelestialKey key = key(f.string("id"));
-            CelestialKind kind = bodyKind(f.string("kind"));
-            CelestialKey system = key(f.string("system"));
+            String id = f.string("id");
+            String kindText = f.string("kind");
+            String systemText = f.string("system");
             long radius = f.integer("radius_m");
-            Optional<SkyAppearance> look = f.optString("appearance").map(this::appearance);
+            Optional<String> lookText = f.optString("appearance");
             boolean hasPosition = f.has("position");
+            long[] at = hasPosition ? f.ints("position", 3) : null;
+            String parentText = null;
+            long orbitRadius = 0L;
+            long period = 0L;
+            long phase = 0L;
+            OptionalLong inclination = OptionalLong.empty();
+            OptionalLong node = OptionalLong.empty();
+            if (orbit.isPresent()) {
+                Fields o = orbit.get();
+                parentText = o.string("parent");
+                orbitRadius = o.integer("radius_m");
+                period = o.integer("period_ticks");
+                phase = o.integer("phase_ticks");
+                inclination = o.optInteger("inclination_mrad");
+                node = o.optInteger("node_mrad");
+            }
+
+            CelestialKey key = key(id);
+            if (Distribution.isGeneratedPath(key.path())) {
+                throw new ElementError("the key has the shape reserved for generated objects, "
+                        + "<name>/g<n>/<cx>.<cz>.<slot>");
+            }
+            CelestialKind kind = bodyKind(kindText);
+            CelestialKey system = key(systemText);
+            Optional<SkyAppearance> look = lookText.map(this::appearance);
             if (hasPosition == orbit.isPresent()) {
                 throw new ElementError("a body has exactly one of \"position\" and \"orbit\"");
             }
             CelestialBody body;
             if (hasPosition) {
-                long[] at = f.ints("position", 3);
                 body = CelestialBody.anchored(key, kind, system, new CelestialPoint(at[0], at[1], at[2]), radius);
             } else {
-                Fields o = orbit.orElseThrow();
-                body = CelestialBody.orbiting(key, kind, system, new OrbitElements(key(o.string("parent")),
-                        o.integer("radius_m"), o.integer("period_ticks"), o.integer("phase_ticks"),
-                        toInt(o.optInteger("inclination_mrad").orElse(0L), "inclination_mrad"),
-                        toInt(o.optInteger("node_mrad").orElse(0L), "node_mrad")), radius);
+                body = CelestialBody.orbiting(key, kind, system, new OrbitElements(key(parentText), orbitRadius,
+                        period, phase, toInt(inclination.orElse(0L), "inclination_mrad"),
+                        toInt(node.orElse(0L), "node_mrad")), radius);
             }
             return new BodyEntry(body, look);
         }
 
         private ContentType type(Fields f) {
             f.known(Set.of("id", "class", "min_radius_m", "max_radius_m", "appearance", "individual_range_m"));
-            CelestialKey key = key(f.string("id"));
-            ContentClass contentClass = contentClass(f.string("class"));
-            SkyAppearance look = f.optString("appearance").map(this::appearance).orElse(SkyAppearance.ROCK_DARK);
-            return new ContentType(key, contentClass, f.integer("min_radius_m"), f.integer("max_radius_m"), look,
-                    f.integer("individual_range_m"));
+            String id = f.string("id");
+            String classText = f.string("class");
+            Optional<String> lookText = f.optString("appearance");
+            long minRadius = f.integer("min_radius_m");
+            long maxRadius = f.integer("max_radius_m");
+            long range = f.integer("individual_range_m");
+            CelestialKey key = key(id);
+            ContentClass contentClass = contentClass(classText);
+            SkyAppearance look = lookText.map(this::appearance).orElse(SkyAppearance.ROCK_DARK);
+            return new ContentType(key, contentClass, minRadius, maxRadius, look, range);
         }
 
         private DiscRegion region(Fields f) {
             f.known(Set.of("id", "centre", "radius_m"));
-            CelestialKey key = key(f.string("id"));
+            String id = f.string("id");
             long[] centre = f.ints("centre", 2);
-            return new DiscRegion(key, centre[0], centre[1], f.integer("radius_m"));
+            long radius = f.integer("radius_m");
+            return new DiscRegion(key(id), centre[0], centre[1], radius);
         }
 
         private Distribution distribution(Fields f) {
             f.known(Set.of("id", "region", "type", "density_milli", "slots", "salt"));
-            CelestialKey key = key(f.string("id"));
-            return new Distribution(key, key(f.string("region")), key(f.string("type")),
-                    toInt(f.integer("density_milli"), "density_milli"), toInt(f.integer("slots"), "slots"),
-                    f.integer("salt"));
+            String id = f.string("id");
+            String regionText = f.string("region");
+            String typeText = f.string("type");
+            long density = f.integer("density_milli");
+            long slots = f.integer("slots");
+            long salt = f.integer("salt");
+            CelestialKey key = key(id);
+            return new Distribution(key, key(regionText), key(typeText), toInt(density, "density_milli"),
+                    toInt(slots, "slots"), salt);
         }
 
         private CuratedObject curated(Fields f) {
             f.known(Set.of("id", "type", "at", "radius_m"));
-            CelestialKey key = key(f.string("id"));
+            String id = f.string("id");
+            String typeText = f.string("type");
             long[] at = f.ints("at", 3);
-            return new CuratedObject(key, key(f.string("type")), at[0], at[1], at[2], f.integer("radius_m"));
+            long radius = f.integer("radius_m");
+            return new CuratedObject(key(id), key(typeText), at[0], at[1], at[2], radius);
         }
 
         private ContentTuning tuning(Fields f) {
