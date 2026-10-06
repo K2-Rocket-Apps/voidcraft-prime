@@ -30,7 +30,7 @@
 #   LIVE_DISPLAY   X display for the clients (default: $DISPLAY). Use a real GPU
 #                  display: render numbers from a software rasteriser mean nothing.
 #   LIVE_OUT       evidence directory (default: build/reports/space-live-run/<utc>)
-#   LIVE_SCALE_PROBE  optional: also run Issue #270's scale probe at this many thousand blocks
+#   LIVE_SCALE_PROBE  optional: Issue #270's scale probe at these sizes, in thousands of blocks ("50 100")
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -444,28 +444,28 @@ sleep 3
 server_grep 'active ships' "${from}" | sed 's/^/SERVER restarted /' >> "${summary}"
 
 # ---------------------------------------------------------------------------
-# 5. Optional: Issue #270's scale probe on this host (LIVE_SCALE_PROBE=<thousand blocks>, e.g. 250
-#    for a USS Cosco-sized hull). It builds one hull of that size and reports its build, discovery,
-#    topology, standing tick-time and memory cost on one SCALEPROBE line — the single-instance number
-#    voidcraft-infrastructure#30 needs for the R710. It can take a long time on this hardware.
+# 5. Optional: Issue #270's scale probe on this host, one hull per size in LIVE_SCALE_PROBE (thousands
+#    of blocks, space-separated: "50 100" for the alpha's 50k-100k ships, 250 for a Tempest-sized
+#    capital). Each reports its build, discovery, topology, standing tick-time and memory cost on one
+#    SCALEPROBE line — the single-instance numbers voidcraft-infrastructure#30 needs for the R710.
 # ---------------------------------------------------------------------------
-if [ -n "${LIVE_SCALE_PROBE:-}" ]; then
-    record "== scale probe ${LIVE_SCALE_PROBE}k blocks"
+for probe_size in ${LIVE_SCALE_PROBE:-}; do
+    record "== scale probe ${probe_size}k blocks"
     probe_from="$(server_lines)"
     console "execute in minecraft:overworld run tp Pilot 0 -59 0"
     sleep 5
-    witness Pilot command "voidcraftdev scenario scaleprobe ${LIVE_SCALE_PROBE}" || true
+    witness Pilot command "voidcraftdev scenario scaleprobe ${probe_size}" || true
     probe_waited=0
     until server_grep 'SCALEPROBE result|\[SCALE PROBE\] FAILED' "${probe_from}" | grep -q . \
             || [ "${probe_waited}" -ge 5400 ]; do
         sleep 15; probe_waited=$((probe_waited + 15))
     done
-    record "scale probe waited ${probe_waited}s"
-    server_grep 'SCALEPROBE|SCALE PROBE' "${probe_from}" | sed 's/^/SERVER probe /' >> "${summary}"
-    stats "probe"
+    record "scale probe ${probe_size}k waited ${probe_waited}s"
+    server_grep 'SCALEPROBE|SCALE PROBE' "${probe_from}" | sed "s/^/SERVER probe-${probe_size}k /" >> "${summary}"
+    stats "probe-${probe_size}k"
     console "voidcraftdev scenario stop"
-    sleep 10
-fi
+    sleep 15
+done
 
 both mark END
 sleep 3
