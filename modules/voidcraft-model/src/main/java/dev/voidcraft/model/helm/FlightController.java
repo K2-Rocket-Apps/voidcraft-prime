@@ -128,8 +128,16 @@ public final class FlightController {
                 // It rides with the weight support, not the maneuver: it is not a direction the
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
-                support = carried(frame, climb(
-                        frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains));
+                ModelVector climb = climb(
+                        frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains);
+                if (DimensionGravity.metresPerSecondSquared(frame.dimension()) == 0.0) {
+                    // Weightless (Issue #37): there is no weight for lift to carry and no gravity to
+                    // let a rising hull fall back, so holding altitude is a maneuver that pushes
+                    // either way, flown by whatever thrusters point that way.
+                    linear = linear.plus(climb);
+                } else {
+                    support = carried(frame, climb);
+                }
             }
         }
         if (assists.headingHold()) {
@@ -152,16 +160,17 @@ public final class FlightController {
 
     /**
      * One gravity straight up in the world, on ship axes: the acceleration that exactly carries the
-     * hull's weight whatever her attitude. Valkyrien Skies integrates every ship under Minecraft's
-     * own gravity ({@link AssistGains#GRAVITY_METRES_PER_SECOND_SQUARED}); this is the feed-forward
-     * that cancels it, so a centred stick holds altitude and UP and DOWN are symmetric about a
-     * hover rather than about a fall.
+     * hull's weight whatever her attitude. Valkyrien Skies integrates every ship under her dimension's
+     * gravity ({@link DimensionGravity}); this is the feed-forward that cancels it, so a centred stick
+     * holds altitude and UP and DOWN are symmetric about a hover rather than about a fall. In
+     * voidcraft:space there is none, and nothing to cancel.
      *
      * @param frame the tick's frame
      * @return the support acceleration on ship axes
      */
     static ModelVector support(ShipFrame frame) {
-        return frame.toModel(new WorldVector(0.0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0.0));
+        double gravity = DimensionGravity.metresPerSecondSquared(frame.dimension());
+        return gravity == 0.0 ? ModelVector.ZERO : frame.toModel(new WorldVector(0.0, gravity, 0.0));
     }
 
     /**
@@ -261,7 +270,7 @@ public final class FlightController {
      */
     static ModelVector carried(ShipFrame frame, ModelVector climb) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        double lift = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED + up.dot(climb);
+        double lift = DimensionGravity.metresPerSecondSquared(frame.dimension()) + up.dot(climb);
         return lift <= 0.0 ? ModelVector.ZERO : up.scaled(lift);
     }
 
