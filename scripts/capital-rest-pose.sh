@@ -220,6 +220,7 @@ PROPERTIES
             fi
             echo "T_READY=$(now)" >> "${state}"
         fi
+        echo "WINDOW_MARKER_EXPECTED=1" >> "${state}"
         echo "say MARKER-window-start"
         local sampled=0
         while [ "${sampled}" -le "${window}" ]; do

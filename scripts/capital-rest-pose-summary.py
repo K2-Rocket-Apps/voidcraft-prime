@@ -59,6 +59,8 @@ for n in range(1, runs + 1):
         problems.append("the ship was not built within the limit")
     if "PHYSICS_NOT_READY" in state:
         problems.append("physics frames did not synchronize before the readiness deadline")
+    if "WINDOW_MARKER_EXPECTED" in state and "GRADLE_STATUS" not in state:
+        problems.append("the server's Gradle task did not report an exit status")
     if state.get("GRADLE_STATUS", "0") != "0":
         problems.append(f"the server's Gradle task exited {state['GRADLE_STATUS']}")
     setup = float(state["T_BUILT"]) - float(state["T_COMMAND"]) if "T_BUILT" in state and "T_COMMAND" in state else float("nan")
@@ -80,7 +82,7 @@ for n in range(1, runs + 1):
     preflight_samples, window_samples, command_samples, stopped_samples = [], [], [], []
     # Older evidence has no preflight marker and begins its measurement at the first inspect.
     phase = preflight_samples if "MARKER-preflight-start" in log else window_samples
-    marked_window = "MARKER-window-start" in log
+    marked_window = "WINDOW_MARKER_EXPECTED" in state or "MARKER-window-start" in log
     window_start_second = window_end_second = None
     static = None
     for line in log.splitlines():

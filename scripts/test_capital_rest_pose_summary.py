@@ -30,6 +30,40 @@ def summarize(output, window=8):
 
 
 class CapitalRestPoseSummaryTest(unittest.TestCase):
+    def test_new_run_without_server_exit_status_cannot_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "run-1.state").write_text(
+                "T_COMMAND=1\nT_BUILT=2\nWINDOW_MARKER_EXPECTED=1\n", encoding="utf-8"
+            )
+            (output / "run-1.log").write_text(
+                "USS Tempest held level on her drydock clamps\n"
+                "[12:00:00] MARKER-window-start\n"
+                + pose(0, 0.00) + pose(4, 0.00) + pose(8, 0.00)
+                + "[12:00:09] MARKER-window-end\n", encoding="utf-8"
+            )
+
+            result = summarize(output)
+
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertIn("server's Gradle task did not report an exit status", result.stdout)
+
+    def test_new_run_missing_its_window_start_cannot_use_legacy_rule(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "run-1.state").write_text(
+                "T_COMMAND=1\nT_BUILT=2\nWINDOW_MARKER_EXPECTED=1\n", encoding="utf-8"
+            )
+            (output / "run-1.log").write_text(
+                "USS Tempest held level on her drydock clamps\n"
+                + pose(0, 0.00) + pose(4, 0.00) + pose(8, 0.00), encoding="utf-8"
+            )
+
+            result = summarize(output)
+
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertIn("window did not finish", result.stdout)
+
     def test_marked_window_must_reach_its_end(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
