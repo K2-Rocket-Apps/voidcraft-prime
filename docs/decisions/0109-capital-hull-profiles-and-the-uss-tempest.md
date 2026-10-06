@@ -67,7 +67,7 @@ adaptation: "Escape Pod Bay moved from z2i1c2 to z1i0c0: its anchor lies outside
 in `layout.omissions()` with its reason. Exterior sites go through a refusal ledger and room assignments through
 `unplacedRooms()`, so a loop or a coordinate that simply places nothing becomes a reported omission by itself.
 `HullExpectations` asserts the exact set per hull: the Cosco's is empty (apart from her one long-standing
-unplaced Shield Generator Room, her dorsal sensor array, which her plan has never been able to place, and 111 of
+unplaced Shield Generator Room, her dorsal sensor array, which her plan has never been able to place, and 107 of
 her 2,310 rooms left without furniture); the Tempest's is five entries (frame 3 has no stairwell because main
 engineering fills it, frame 5 has neither a stairwell nor a pressure zone of its own because the battle bridge
 fills it, zone 22 has no bus B gravity generator, and the registry is not painted on the stern), ten adaptations,
@@ -142,7 +142,8 @@ things the first version missed, found by reading the dedicated-server logs agai
 engine has not taken yet reads zero speed exactly as a settled one does (the release came 2 to 60 seconds late on a
 server that was behind), and a server that has fallen behind replays ticks back to back while the physics thread
 steps once, so sixty ticks in a row can read one snapshot of a swinging hull at the top of its swing. Neither is a
-flight defect: all twelve maneuvers moved her the way they name.
+flight defect: all twelve maneuvers moved her the way they name (measured from a hull that had crept
+tilted; see D9's amendment below).
 
 ### D9, amended by Issue #340 (2026-10-03): she is not let go, and her pylons stop short of her
 
@@ -187,7 +188,7 @@ Cosco, against 1.8 g of lift) was not found.
 
 **The tolerance and N.** The Tempest's rest pose is within **1.0°** of level in pitch and in roll, her anchor within 0.1 m
 of where the briefing put it and moving no faster than 0.05 m/s (`RestPose.LEVEL_TOLERANCE_DEGREES`;
-`scripts/capital-rest-pose.sh` prints every limit it used). The free release's worst tilt seen was 2.2° and every call was
+`scripts/capital-rest-pose.sh` prints every limit it used). The free release's worst tilt seen on the wide base in the dedicated-server runs was 2.2° and every call was
 inside 0.4°, so 1.0° separates the two. **N is six runs per hull**, the script's default: it is what a shared four-CPU
 machine allows (the Cosco's six took 46 minutes), and these runs guard a mechanism, they do not estimate a rare event. The
 free Tempest failed outright in one run of eight, so six runs of a defect that frequent show it only 55% of the time and
@@ -247,7 +248,7 @@ tolerance.
 ## Not decided here
 
 - Whether a *free* Tempest can be made to rest still on a six-column base, and why the contact solver pins a level hull
-  against thrust (D9's amendment, below, avoids both for the one case the scenarios need: it does not let her go).
+  against thrust (D9's amendment, above, avoids both for the one case the scenarios need: it does not let her go).
 - Persisting a capital hull between scenarios (#269). What a long-lived capital hull did to the heap, the disabled
   drag controller's event queue growing with every block changed, is bounded by #338
   ([ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) Amendment 2); keeping her between

@@ -15,7 +15,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * centre of mass is as high over her keel as the Cosco's over a base a fifth as wide, and on the Cosco's
  * arrangement she rocked or rested pitched by up to 12° and rolled by up to 10° after she was let go; her saucer
  * pylons now stand at 0.45 of the saucer's radius instead of 0.28 and her keel pylons twelve cells out instead of six,
- * and she rested level to a third of a degree in each of three dedicated-server runs. (A base of fourteen columns was
+ * and she rested level to a third of a degree, at the moment she was called at rest, in each of three dedicated-server
+ * runs (she then slid; see ADR-0109 D9's amendment). (A base of fourteen columns was
  * tried earlier and left her stuck on her pylons under full lift; the six, wider, did not.) What is asserted is
  * geometry, which a test can hold: every pylon meets the hull, the hull's weight stands inside the base with room,
  * and the columns are where they are.

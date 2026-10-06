@@ -99,7 +99,7 @@ She is livelier than the Cosco because her thrust is spread over a fifth of the 
 yaw is her weakest axis. She coasts like the Cosco (a capital hull flies without Valkyrien Skies' drag, ADR-0082): ALL
 STOP centres the stick and carries her weight but does not brake her; Emergency Stop does.
 
-Flown in a real client (`verification/uss-tempest/capture.sh`, on the final code of Issue #340: 57 of 57 checks),
+Flown in a real client (`verification/uss-tempest/capture.sh`, on `d25c16f`, before the #390 clamp fixes: 57 of 57 checks),
 **all twelve maneuvers moved her the way they name**, measured from the pose the client draws and asserted in their own
 sense. She is held level on her drydock until the first of them, so the first, `up`, starts from a level hull (it was
 measured from one that had crept to −1.4° and −1.7° and 4.9 m aside in the run before):
@@ -158,7 +158,7 @@ dorsal sensor array, which her plan has never been able to place.
 the Cosco's, so a template may be turned a quarter when it does not fit facing the door (never over the room's anchor
 or the line from it to the door). 42 rooms still have none, by kind: briefing rooms 3, cargo hold 1, crew quarters 13,
 damage control 1, engine rooms 4, keel engine rooms 2, lounges 2, the **mess hall** 1, offices 2, officers' quarters 8,
-a shield generator room 1, spare-parts stores 2, storage 1, a transporter room 1. The Cosco has 111 of 2,310 (5%).
+a shield generator room 1, spare-parts stores 2, storage 1, a transporter room 1. The Cosco has 107 of 2,310 (4.6%).
 Rooms are decoration; every system in a bare room is there.
 
 **Not on her, as on the Cosco:** missile racks, EWAR, hangar bays and docking clamps (#303, #304), a capital tractor
@@ -234,8 +234,8 @@ can damage her while the clamp still holds her. Nothing else lets her go until `
 **Her pylons stop short of her.** Holding her level was not enough. A level Tempest resting on pylons that touch her
 plating does not answer the Helm on a dedicated server: the engine is given a force of 1.8 times her weight, reports her
 neither static nor asleep, and she moves 0.2 m in 24 s. (The earlier statement here, that "every maneuver after it moved
-her the way it names", was measured from a hull that had crept tilted, which is not the same thing; see the table's first
-row.) The drydock therefore raises a clamped hull's pylons `CoscoSandbox.CLAMP_CLEARANCE_BLOCKS` = 4 blocks short of her
+her the way it names", was measured from a hull that had crept tilted, which is not the same thing; see the first row of the
+clearance table below.) The drydock therefore raises a clamped hull's pylons `CoscoSandbox.CLAMP_CLEARANCE_BLOCKS` = 4 blocks short of her
 plating. The clearance was chosen on this, one dedicated-server run per row unless said, `up` held for 24 s after a 30 s
 window, with the runs on which the engine's physics thread was behind the server (Valkyrien Skies' "Too many game frames
 in the game frame queue" warning) set aside because the pose and the static flag they report lag by the length of the queue:
@@ -334,7 +334,7 @@ a Helm `up` then moves her 0.2 m. Anything that lets her go on her pylons by ano
 ### The tolerance, and the measurement that holds it
 
 `RestPose.LEVEL_TOLERANCE_DEGREES` is **1.0°** of pitch and of roll (4.5 m end to end over her 259 m). Every free rest
-measured above was inside 0.4° at the call, and the worst tilt seen at all was 2.2°, so a bound between them separates a
+measured above was inside 0.4° at the call, and the worst tilt seen on the wide base in those dedicated-server runs was 2.2°, so a bound between them separates a
 hull that rests level from one that does not. `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` (default six) boots
 a dedicated server per run, builds the hull with the one command, samples her pose for 120 s, flies her with `up`, and fails
 (exit 1) on any conclusive run that is outside: more than 1° of pitch or roll, her anchor more than 0.1 m from its first sample or
@@ -430,8 +430,9 @@ of the Cosco; the Tempest's heap was `-Xmx4G`, the Cosco's `-Xmx6G`.
 
 **These were measured on #337's code, with the Tempest let go and waited for.** Since Issue #340 she is held on her drydock
 clamps and the rest wait does not exist for her, so the "of which she took to rest" row (4.4 to 28.9 s) is gone from her
-setup; "Her rest pose" has setup and heap from the earlier #340 held-pose runs. Her idle tick, her flying ticks and the
-fleet ticks below were not re-measured on it.
+setup; "Her rest pose" has setup and heap from the earlier #340 held-pose runs. Her idle tick and her flying ticks were not re-measured on it, and the
+fleet ticks below are #337's: the fleet runs on the held hull are in "Issue #340's runs" and in
+`verification/fleet-tempest/README.md`, which make no timing claim either way.
 
 | | Tempest 1 | Tempest 2 | Tempest 3 | Cosco 1 | Cosco 2 |
 |---|---|---|---|---|---|
@@ -506,7 +507,7 @@ stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks, and
 ### In the fleet scenario, with a client
 
 `scenario fleet ship <id> 8` from a real development client with its integrated server (one JVM, the software renderer
-sharing the four CPUs), render distance 12, eight corvettes, the same harness and VM. **Here the difference is small**,
+sharing the four CPUs), render distance 12, eight corvettes, the same harness and VM. **Here the difference, on #337's code, is smaller than on a dedicated server**,
 because eight shielded corvettes and the renderer are most of the tick. Setup is the harness's own wall-clock count of
 seconds from the fleet command to the fleet being staged.
 
@@ -518,14 +519,15 @@ seconds from the fleet command to the fleet being staged.
 | USS Cosco, #337 code, run 1 (slow) | 280 s | 114.0 / 212.0 ms | 113.7 / 186.5 ms | 436 of 436 | 978 of 978 |
 | USS Cosco, #337 code, run 2 (slow) | 229 s | 130.7 / 222.2 ms | 124.0 / 191.3 ms | 389 of 389 | 907 of 907 |
 
-On the fast runs the Tempest's staged and firing ticks are 17–19% lower at p50 and 11–24% lower at p95, and far fewer
+On the fast runs of #337's free-release code the Tempest's staged and firing ticks are 17–19% lower at p50 and 11–24% lower at p95, and far fewer
 of them are slow. **The two slow Cosco runs are the same code as the fast one and I do not know why they were three
 times slower**: the Cosco's dedicated-server tick did not move across seven runs on three days (17.5 to 19.8 ms idle
 p50), the Tempest's fleet run next to the first slow one was unaffected, and the third run came back to 35 ms. I take
 them as the machine being slow for a while, and I report them because leaving them out would flatter the comparison
 the other way. The Cosco's 2026-10-01 runs in `verification/fleet-cosco/README.md` (31.7–37.2 ms staged p50) agree with
 the fast ones. The dedicated-server table is the clean measure of what a hull costs; this one shows what a player with
-a software renderer sees.
+a software renderer sees. The held-hull fleet runs of Issue #340 are not comparable with this table (a busier VM,
+setups of 94 to 114 s): `verification/fleet-tempest/README.md` reports them and makes no claim either way.
 
 ### Heap
 
@@ -570,7 +572,8 @@ with or without the drain; that "young-collection time" was five to six times lo
 the young-collection figure is `YGCT`, below); and that a drain pass costs 385 ns an event "because the queue's nodes
 are old and scattered" (later runs took 129 to 254 ns, and I have no cause for either). The first version's "the heap
 difference is the queue" compared first and last samples across runs and is not repeated either. Everything below
-was measured on the adapter code of `8a399d6` (nothing under `modules/` has changed since) and the script of the
+was measured on the adapter code of `8a399d6` (nothing in the drain's classes or wiring has changed since; the only later change in `adapter-vs` is main's #411
+`touchesShip`, which does not touch it) and the script of the
 same commit, with `ba6da90a`'s fix to its midnight handling (one run crossed midnight; its summary was regenerated
 from its raw output). Every run's raw output is in
 `verification/issue-338-drag-queue/evidence/soak/<run>/`. Nothing here is from a machine that was quiet: see "The
@@ -788,7 +791,7 @@ series' logs for the tables here. The branch was then merged with `claude/serene
 Tempest ADR was then numbered 0106). After #407 took 0106 and #411 took 0107 on `main` (and open #413 claimed 0108),
 this record moved to 0109 before #339's merge.
 The build, the capital tests, the dedicated-server batches, the first tour and the first fleet run predate the branch
-merge; the clamp-off controls, the second fleet pair, the held-against-free tick comparison and the
+merge; the clamp-off controls, the second fleet pair and the
 two smokes ran on the merged branch (after it, `checkFormat` and the new tests were run again).
 
 | What | Command | Result |
@@ -833,7 +836,7 @@ chain.
 | Dedicated server boots | `scripts/dedicated-server-smoke.sh` | `PASS: dedicated server booted and shut down cleanly` |
 | Development client starts | `scripts/client-smoke.sh` | `PASS: development client started, rendered, and was stopped without errors` (audio unavailable on this host; Minecraft disabled sound and went on) |
 | Her cost on a dedicated server, no client | `CAPITAL_HEAP=4G scripts/capital-hull-server-compare.sh tempest sandbox` (3 runs), `... tempest spawn`, the same at `3G`, the same with aerodynamics on; `CAPITAL_HEAP=6G scripts/capital-hull-server-compare.sh cosco sandbox` (2 runs) | The tables above. Exit 0 means the script's own checks held: the scenario built, settled, flew and stopped cleanly |
-| Real client, the whole tour | `verification/uss-tempest/capture.sh` | **50 of 50 checks**, exit 0 on the earlier free-release code: picker, build, 44 frames, Tactical Banks, the Master Systems Display, and all twelve maneuvers measured (see `verification/uss-tempest/README.md`; the flight table above is the later clamped run). Launch to briefing 52 s; at rest after 4.5 s. Film: `uss-tempest.mp4` |
+| Real client, the whole tour | `verification/uss-tempest/capture.sh` | **50 of 50 checks**, exit 0 on the earlier free-release code: picker, build, 44 frames, Tactical Banks, the Master Systems Display, and all twelve maneuvers measured (that README now describes the clamped run and keeps this one in its git history; the flight table above is the later clamped run). Launch to briefing 52 s; at rest after 4.5 s. Film: `uss-tempest.mp4` |
 | Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture.sh` | **21 of 21 checks**, exit 0 on the earlier free-release code; setup 69 s; at rest after 4.3 s; ticks in the historical fleet table above. Film: `fleet-tempest.mp4` |
 | Real client, the Cosco's fleet, for the comparison | `FLEET_COSCO_COUNT=8 FLEET_COSCO_RENDER=12 verification/fleet-cosco/capture.sh` (three runs) | Exit 0 each time; the three rows in the fleet table above, two of them slow for a reason I could not find |
 

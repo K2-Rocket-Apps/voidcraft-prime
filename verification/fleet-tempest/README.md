@@ -62,8 +62,8 @@ use at any collection at 978 MB, and each run's recording is `fleet.jfr` in its 
   against 85 and 88 s), but run 2 ran on a visibly contended VM (every tick over 50 ms, p50 130 ms), and run 1 differs from
   the controls by 5 to 16% at p50 and 30 to 60% at p95. Four runs on a VM shared with other work, run one after another
   and not interleaved, cannot separate the clamps from the VM, and the Cosco's identical-code runs in `docs/uss-tempest.md`
-  varied by a factor of three the same day. The dedicated server's idle tick, held against free, is in
-  `docs/uss-tempest.md` ("What she costs to run"). All of these are slower than #337's run, on a busier VM.
+  varied by a factor of three the same day. The dedicated server's idle and flying ticks were not re-measured on the
+  held hull (`docs/uss-tempest.md`, "What she costs to run"). All of these are slower than #337's run, on a busier VM.
 - The Cosco on the same harness, VM and settings (`verification/fleet-cosco/`, the same day as the previous run) staged at
   35.4 / 59.7 ms and fired at 35.2 / 60.5 ms with a 192 s setup, in the one of three runs that was not slow;
   the other two ran about three times slower on identical code. The dedicated-server table in `docs/uss-tempest.md`

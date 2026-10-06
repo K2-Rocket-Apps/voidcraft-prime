@@ -74,7 +74,7 @@ From the client's own `TEMPESTTOUR` lines (`tour.txt`):
 5. Frames: picker (default and Tempest selected), bow quarter, stern quarter, port side, top lettering,
    underside, and each of the six inside places.
 6. The Tactical console opened, its selector was pressed twice, and the Banks page shows FIRE ALL BEARING.
-7. The server's answers: her engineer opened every cross-tie (88 of 88); `inspect power` counts the two
+7. The server's answers: her engineer opened every cross-tie (91 of 91); `inspect power` counts the two
    buses and each open tie, with nothing isolated; `inspect atmosphere` counts her compartments;
    `inspect airlock` counts eight airlocks.
 8. **She stayed where the briefing put her until the first maneuver (Issue #340)**: the server was asked for

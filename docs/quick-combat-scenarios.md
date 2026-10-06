@@ -33,7 +33,7 @@ pasting or scripting.
 a ship, they open a picker with the default selected. `sandbox` offers the USS Cosco (the default), the
 USS Tempest and the Endeavour; `fleet` offers the Endeavour (its default), the Cosco and the Tempest. The
 Cosco takes minutes to build and needs a server with room for her ([`uss-cosco.md`](uss-cosco.md)); the Tempest,
-her sister, is a fifth of her size and builds in well under a minute ([`uss-tempest.md`](uss-tempest.md)); choose
+her sister, is a fifth of her size and builds in about a minute ([`uss-tempest.md`](uss-tempest.md)); choose
 the Endeavour for a ship built in seconds.
 Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
 `scenario sandbox ship endeavour` — and the server console always gets the default. See
