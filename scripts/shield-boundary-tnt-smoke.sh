@@ -2,7 +2,7 @@
 #
 # Live acceptance for Issue #267's shared shield boundary. It uses two real Valkyrien Skies ships:
 # the target's six-deck cascade hull is committed as ordinary blocks and discovered normally; the
-# second hull supplies an independent, charged interior-TNT control. Vanilla TNT is summoned from
+# second hull supplies independent, charged inside-bubble TNT controls. Vanilla TNT is summoned from
 # the real server console, not imitated by /voidcraftdev shield hit or a model fixture.
 #
 # The `issue21` profile (96 watt-ticks a face) keeps the drain leg short enough for a runtime check.
@@ -13,7 +13,8 @@
 # stone set into the roof of the real hull: still a block of that hull, and one a single blast can
 # destroy deterministically once nothing holds it.
 #
-# STATUS (2026-10-03): passes (exit 0), run live on a dedicated server with one real development client under Xvfb.
+# PRIOR RUN (2026-10-03): the stationary-TNT version passed on a dedicated server with one real
+# development client under Xvfb. The moving-TNT and inside-bubble-gap extension needs a fresh run.
 # The first run of its re-cut failed and found five defects, all in the script and its harness: the client's
 # `--gameDir` was a relative path that became run/run/... under Loom's working directory, so the client never
 # started (on main too); the observer's camera entity never had its previous-tick head yaw set, so it rendered at a
@@ -36,8 +37,9 @@
 # and retains build/reports/runtime/shield-boundary-tnt-* as the `issue-267-shield-boundary-tnt` artifact.
 #
 # Usage: scripts/shield-boundary-tnt-smoke.sh
-# Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
-#        the block-built hull through it, and interior TNT bypasses shield charge.
+# Exit: 0 only when fast moving external TNT is shielded once, a second contact collapses DORSAL, a
+#        later blast breaches the block-built hull through the down face, and TNT spawned inside the
+#        visible bubble (both in its roof gap and inside the hull) bypasses shield charge.
 
 set -euo pipefail
 
@@ -294,12 +296,27 @@ drive_console() {
     local tox toy toz twx twy twz cox coy coz cwx cwy cwz
     read -r tox toy toz twx twy twz <<< "${target_cascade}"
     read -r cox coy coz cwx cwy cwz <<< "${control_cascade}"
-    local external_y witness_x internal_x internal_z
-    # 3.5 m over the aim cell is 2 m over the roof, which sits 1.5 above that cell's centre, and so half
-    # a metre clear of the field box (1.5 m off the hull): a blast on the box face counts as inside it.
+    local external_y moving_y gap_y witness_x internal_x internal_z
+    # 3.5 m over the aim cell is 2 m over the roof. It is inside the visible ellipsoid at
+    # this bearing, despite being beyond the older fitted field box. Reserve it for the down-face
+    # witness after collapse; active-face TNT must start outside and cross the visible shell.
     external_y="$(python3 - "${twy}" <<'PY'
 import sys
 print(float(sys.argv[1]) + 3.5)
+PY
+)"
+    # At the aim cell the fitted cascade bubble stands about 4.2 m above the cell centre. A
+    # spawn 9 m above is unambiguously outside it; -6 m/tick crosses the shell in one swept move.
+    moving_y="$(python3 - "${twy}" <<'PY'
+import sys
+print(float(sys.argv[1]) + 9.0)
+PY
+)"
+    # 2.5 m above the control aim cell is 1 m above its roof and still inside the visible bubble.
+    # The source is in open air, not in any hull cell.
+    gap_y="$(python3 - "${cwy}" <<'PY'
+import sys
+print(float(sys.argv[1]) + 2.5)
 PY
 )"
     witness_x="$(python3 - "${twx}" <<'PY'
@@ -330,6 +347,8 @@ PY
     # Stone in the control hull's Deck 6 floor too: what an inside-envelope TNT can destroy there.
     local c_min_x=$((cox + 3)) c_max_x=$((cox + 5)) c_min_z=$((coz + 5)) c_max_z=$((coz + 7)) c_floor=$((coy + 10))
     echo "fill ${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z} minecraft:stone"
+    # A separate roof patch is close to a TNT spawned in the gap between hull and visible bubble.
+    echo "fill ${cox} $((coy + 12)) $((coz + 3)) $((cox + 1)) $((coy + 12)) $((coz + 5)) minecraft:stone"
     sleep 4
     # Cells are counted with /clone ... filtered, which reports how many blocks of a type it found: a TNT
     # cannot breach plating (resistance 12), so the blocks it destroys are what show what reached the hull.
@@ -344,6 +363,7 @@ PY
     local patch="${tox} $((toy + 12)) $((toz + 3)) $((tox + 1)) $((toy + 12)) $((toz + 5))"
     local witness="$((tox + 10)) $((toy + 12)) $((toz + 4)) $((tox + 10)) $((toy + 12)) $((toz + 4))"
     local floor_patch="${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z}"
+    local gap_patch="${cox} $((coy + 12)) $((coz + 3)) $((cox + 1)) $((coy + 12)) $((coz + 5))"
 
     # Protection stays in force: only this explicit environmental actor is entitled on either hull.
     mkdir -p "${run_dir}/${level_name}/voidcraft"
@@ -411,18 +431,19 @@ PY
     done
     sleep 3
 
-    # External source: the world-space point sits four metres above the real top deck. It crosses
-    # DORSAL before it reaches the same exterior hull cell the source engine selected.
+    # The first two TNT entities start outside the visible bubble and move through its DORSAL
+    # shell fast enough to require a swept contact check in a single server tick.
     count_stone PATCH-BEFORE ${patch}
     count_stone WITNESS-BEFORE ${witness}
     count_stone FLOOR-BEFORE ${floor_patch}
+    count_stone GAP-BEFORE ${gap_patch}
     mark EXTERNAL_HOLD
     # The capture is armed before the TNT and taken by the observer once the renderer has drawn the impact disc in
     # a few frames, so the frame it grabs has the ripple in it at any machine speed. (A fixed delay after the TNT
     # captured a frame without it on the CI runner: 14 pixels changed, where 11,794 do locally.) The ripple lives
     # about 1.5 s on the client, so the read-back of what it decoded and drew follows the capture, not the other way.
     observer "capture-live 02-dorsal-external-tnt" || { echo "stop"; return 0; }
-    echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
+    echo "summon minecraft:tnt ${twx} ${moving_y} ${twz} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
     wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 02-dorsal-external-tnt" 40 \
         || { echo "stop"; return 0; }
     observer "effects" || { echo "stop"; return 0; }
@@ -433,10 +454,10 @@ PY
     sleep 2
     count_stone PATCH-HELD ${patch}
 
-    # A second TNT outweighs the 32 the face has left: it collapses, and the 32 it could not absorb reach
-    # the stone patch beneath it. The witness is out of this blast's reach.
+    # A second outside-to-inside contact outweighs the 32 the face has left: it collapses, and
+    # the 32 it could not absorb reach the nearby stone patch. The witness is out of blast reach.
     mark COLLAPSED
-    echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
+    echo "summon minecraft:tnt ${twx} ${moving_y} ${twz} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
     sleep 3
     echo "voidcraftdev inspect shield ${target}"
     sleep 2
@@ -450,6 +471,15 @@ PY
     echo "voidcraftdev inspect atmosphere ${target}"
     sleep 2
     count_stone WITNESS-AFTER ${witness}
+
+    # Source already within the visible ellipsoid but above the roof: the nearby roof stone can
+    # take the normal TNT blast, while the control ship's charged DORSAL face records no contact.
+    mark INTERNAL_GAP
+    echo "summon minecraft:tnt ${cwx} ${gap_y} ${cwz} {Fuse:0}"
+    sleep 5
+    echo "voidcraftdev inspect shield ${control}"
+    sleep 2
+    count_stone GAP-AFTER ${gap_patch}
 
     # This source is in the control ship's Deck 6 interior (four cells inboard and two forward of
     # its exterior aim cell), while that hull's DORSAL face is still powered and charged. Its
@@ -540,8 +570,10 @@ pre = last_dorsal(section("PRECHARGED", "EXTERNAL_HOLD"), "precharge")
 held_text = section("EXTERNAL_HOLD", "COLLAPSED")
 held = last_dorsal(held_text, "held external TNT")
 collapsed = last_dorsal(section("COLLAPSED", "EXTERNAL_BREACH"), "collapse TNT")
-breached_text = section("EXTERNAL_BREACH", "INTERNAL_TNT")
+breached_text = section("EXTERNAL_BREACH", "INTERNAL_GAP")
 breached = last_dorsal(breached_text, "post-collapse TNT")
+gap_text = section("INTERNAL_GAP", "INTERNAL_TNT")
+gap = last_dorsal(gap_text, "inside-bubble gap TNT")
 internal_text = section("INTERNAL_TNT")
 internal = last_dorsal(internal_text, "internal TNT")
 
@@ -559,6 +591,8 @@ if collapsed and not collapsed[3]:
 # no charge, so it absorbs nothing more.
 if breached and breached[0] != 0.0:
     failures.append("the spent DORSAL held charge it did not have after the third blast: " + repr(breached))
+if gap and not (gap[0] == gap[1] == 96.0 and gap[2] and not gap[3]):
+    failures.append("inside-bubble gap TNT changed the control DORSAL shield: " + repr(gap))
 if internal and pre:
     # The control hull follows the same DORSAL tuning and remains powered, so its exact full
     # capacity is the explicit oracle that inside-envelope TNT did not touch shield charge.
@@ -566,11 +600,12 @@ if internal and pre:
         failures.append("inside-envelope TNT changed the control DORSAL shield: " + repr(internal))
 # The control is powered and recharges within ticks, so its full charge cannot tell an untouched face from one
 # that was hit and recovered. No shield hit recorded on it can.
-control_last_hit = re.findall(r"shield: revision=[0-9]+ lastHit=(\S+)", internal_text)
-if not control_last_hit:
-    failures.append("the control hull has no shield line after its inside-envelope TNT")
-elif not control_last_hit[0].startswith("none"):
-    failures.append("inside-envelope TNT was recorded as a shield hit on the control hull: " + control_last_hit[0])
+for label, text in (("inside-bubble gap", gap_text), ("inside-hull", internal_text)):
+    control_last_hit = re.findall(r"shield: revision=[0-9]+ lastHit=(\S+)", text)
+    if not control_last_hit:
+        failures.append("the control hull has no shield line after its " + label + " TNT")
+    elif not control_last_hit[0].startswith("none"):
+        failures.append(label + " TNT was recorded as a shield hit on the control hull: " + control_last_hit[0])
 
 
 
@@ -595,10 +630,12 @@ witness_before = clone_count("WITNESS-BEFORE")
 witness_after = clone_count("WITNESS-AFTER")
 floor_before = clone_count("FLOOR-BEFORE")
 floor_after = clone_count("FLOOR-AFTER")
+gap_before = clone_count("GAP-BEFORE")
+gap_after = clone_count("GAP-AFTER")
 # What reached the hull, in the one currency a TNT can spend: stone. Hull plating is not something a TNT lists.
-if patch_before != 6 or witness_before != 1 or floor_before != 9:
-    failures.append("the stone was not in place before the first blast: patch %r witness %r floor %r"
-                    % (patch_before, witness_before, floor_before))
+if patch_before != 6 or witness_before != 1 or floor_before != 9 or gap_before != 6:
+    failures.append("the stone was not in place before the first blast: patch %r witness %r floor %r gap %r"
+                    % (patch_before, witness_before, floor_before, gap_before))
 if patch_held is not None and patch_held != patch_before:
     failures.append("the TNT the face held destroyed roof stone: %r of %r left" % (patch_held, patch_before))
 if patch_collapsed is not None and patch_before is not None and not patch_collapsed < patch_before:
@@ -609,19 +646,23 @@ if witness_after is not None and witness_after != 0:
 if floor_after is not None and floor_before is not None and not floor_after < floor_before:
     failures.append("the inside-envelope TNT destroyed no stone in the control hull: %r of %r left"
                     % (floor_after, floor_before))
+if gap_after is not None and gap_before is not None and not gap_after < gap_before:
+    failures.append("the TNT spawned inside the visible bubble destroyed no nearby roof stone: %r of %r left"
+                    % (gap_after, gap_before))
 
-# The committed `lastHit` is the exact boundary entry in model space. The cascade hull's top is
-# origin.y + 12, so a DORSAL exterior entry must be above it; an interior or hull-cell anchor fails
-# this independent check. It also verifies the source-engine cause survives into presentation.
+# The committed `lastHit` is the shell-contact request's field anchor in model space. The cascade
+# hull's top is origin.y + 13 at its outer surface, so a DORSAL entry must be above it; an interior
+# or hull-cell anchor fails this independent check. The source-specific cause also proves the
+# moving-TNT contact hook ran instead of a later vanilla fuse explosion.
 origin = re.search(r"TARGET_ORIGIN=(-?\d+) (-?\d+) (-?\d+)", open(sys.argv[2]).read())
 hits = re.findall(
     r"lastHit=ShieldHitResult\[.*?region=DORSAL, localImpact=ModelPoint\[x=[^,]+, y=([^,]+),"
-    r" z=[^]]+\].*?causeRef=minecraft:explosion", held_text, re.DOTALL)
+    r" z=[^]]+\].*?causeRef=minecraft:primed_tnt:shield_contact", held_text, re.DOTALL)
 if not origin:
     failures.append("target cascade origin was not recorded")
 elif not hits:
-    failures.append("external TNT did not publish a DORSAL minecraft:explosion shield impact")
-elif float(hits[-1]) <= int(origin.group(2)) + 12.0:
+    failures.append("moving external TNT did not publish a DORSAL primed-TNT shell-contact impact")
+elif float(hits[-1]) <= int(origin.group(2)) + 13.5:
     failures.append("external TNT impact was not outside the cascade hull top: y=" + hits[-1])
 
 for failure in failures:
@@ -630,10 +671,11 @@ for failure in failures:
 if failures:
     raise SystemExit(1)
 for line in (
-    "ok   external TNT drained 64 from a live DORSAL face and did not breach the hull while it held",
-    "ok   a second external TNT collapsed DORSAL before a later blast breached the hull",
-    "ok   inside-envelope TNT breached its hull without consuming a live shield face",
-    "ok   external TNT published a DORSAL impact at the exterior shield boundary",
+    "ok   fast moving TNT crossed the visible bubble and drained DORSAL exactly once by 64 without a hull breach",
+    "ok   a second moving TNT collapsed DORSAL before a later blast breached the hull",
+    "ok   TNT spawned in the bubble-to-roof gap damaged roof stone without a shield hit",
+    "ok   inside-hull TNT breached its hull without consuming a live shield face",
+    "ok   moving TNT published a DORSAL primed-TNT impact at the exterior shield boundary",
 ):
     print(line)
     summary.write(line + "\n")

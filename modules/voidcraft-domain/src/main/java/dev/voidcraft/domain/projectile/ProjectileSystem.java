@@ -9,6 +9,7 @@ import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
+import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Issue #26 authoritative per-tick projectile simulation: guidance, motion integration,
@@ -124,6 +126,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private final DamageEngine damage;
     private final ShipDirectory ships;
     private final ShieldFieldLookup fields;
+    private final WorldBlockImpactPort worldBlocks;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
     private long effectHookFailures;
 
@@ -151,7 +154,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             ShipBlockPort blocks,
             DamageEngine damage,
             ShipDirectory ships) {
-        this(projectiles, lockQuality, shipState, shipLocator, blocks, damage, ships, ShieldFieldLookup.none());
+        this(projectiles, lockQuality, shipState, shipLocator, blocks, damage, ships,
+                ShieldFieldLookup.none(), WorldBlockImpactPort.none());
     }
 
     /**
@@ -168,6 +172,21 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             DamageEngine damage,
             ShipDirectory ships,
             ShieldFieldLookup fields) {
+        this(projectiles, lockQuality, shipState, shipLocator, blocks, damage, ships,
+                fields, WorldBlockImpactPort.none());
+    }
+
+    /** Production world collision is supplied with the same swept segment as ship collision. */
+    public ProjectileSystem(
+            ProjectileRegistry projectiles,
+            LockQualityProvider lockQuality,
+            ShipStatePort shipState,
+            ShipLocatorPort shipLocator,
+            ShipBlockPort blocks,
+            DamageEngine damage,
+            ShipDirectory ships,
+            ShieldFieldLookup fields,
+            WorldBlockImpactPort worldBlocks) {
         this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
         this.lockQuality = Objects.requireNonNull(lockQuality, "lockQuality");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
@@ -176,6 +195,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         this.damage = Objects.requireNonNull(damage, "damage");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.fields = Objects.requireNonNull(fields, "fields");
+        this.worldBlocks = Objects.requireNonNull(worldBlocks, "worldBlocks");
     }
 
     /**
@@ -224,8 +244,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      *
      * @param dimension the dimension to advance
      * @param tick the current tick
-     * @return the damage submission outcome for every projectile that detonated this tick, in
-     *     iteration order; empty when nothing detonated
+     * @return the ship damage submission outcomes for projectiles detonating against ships this
+     *     tick; terrain blasts have no direct ship request here and are omitted
      */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public List<DamageResult<QueuedDamage>> tick(DimensionKey dimension, TickStamp tick) {
@@ -286,7 +306,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         ProjectileState movedState = ProjectileMotionMath.integrate(working, guidancePoint, 1);
 
         // The fuse before the range check: a round whose last tick in range crosses a hull hits it.
-        if (tryDetonate(dimension, tick, working.position(), movedState, proximityThreatPoint, results)) {
+        if (tryDetonate(dimension, tick, working.position(), working.travelledMetres(),
+                movedState, proximityThreatPoint, results)) {
             return;
         }
 
@@ -330,12 +351,65 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             DimensionKey dimension,
             TickStamp tick,
             WorldPoint previousPosition,
+            int previousTravelledMetres,
             ProjectileState movedState,
             Optional<WorldPoint> proximityThreatPoint,
             List<DamageResult<QueuedDamage>> results) {
         WarheadSpec warhead = movedState.tuning().warhead();
         long elapsedTicks = tick.tick() - movedState.spawnedAt().tick();
-        boolean armed = warhead.armed(elapsedTicks, movedState.travelledMetres());
+        double segmentLength = previousPosition.distanceTo(movedState.position());
+        boolean armedAtStart = warhead.armed(elapsedTicks, previousTravelledMetres);
+        ShipKey owner = movedState.ownerShip();
+        Predicate<ShipKey> consideredShips = armedAtStart ? ship -> true : ship -> !ship.equals(owner);
+        Optional<ShipSegmentSweep.FieldContact> field = ShipSegmentSweep.firstField(
+                shipLocator, shipState, fields, dimension, previousPosition, movedState.position(),
+                consideredShips);
+        Optional<SweptContact> contact = sweptContact(
+                dimension, previousPosition, movedState.position(), consideredShips);
+        // A round can cross the 24 m clear-arm distance partway through a long tick. Its own
+        // ship becomes eligible only at a contact reached after that crossing.
+        if (!armedAtStart && armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                segmentLength, 1.0)) {
+            Optional<ShipSegmentSweep.FieldContact> ownField = ShipSegmentSweep.firstField(
+                    shipLocator, shipState, fields, dimension, previousPosition, movedState.position(),
+                    owner::equals)
+                    .filter(hit -> armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                            segmentLength, hit.entry()));
+            if (ownField.isPresent()
+                    && (field.isEmpty() || ownField.orElseThrow().entry() < field.orElseThrow().entry())) {
+                field = ownField;
+            }
+            Optional<SweptContact> ownContact = sweptContact(
+                    dimension, previousPosition, movedState.position(), owner::equals)
+                    .filter(hit -> armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                            segmentLength, hit.entry()));
+            if (ownContact.isPresent()
+                    && (contact.isEmpty() || ownContact.orElseThrow().entry() < contact.orElseThrow().entry())) {
+                contact = ownContact;
+            }
+        }
+        Optional<WorldBlockImpactPort.Hit> worldHit = worldBlocks.firstHit(
+                dimension, previousPosition, movedState.position());
+        double fieldEntry = field.map(ShipSegmentSweep.FieldContact::entry).orElse(Double.POSITIVE_INFINITY);
+        double hullEntry = contact.map(SweptContact::entry).orElse(Double.POSITIVE_INFINITY);
+        if (worldHit.isPresent() && worldHit.orElseThrow().entry() < Math.min(fieldEntry, hullEntry)) {
+            WorldBlockImpactPort.Hit hit = worldHit.orElseThrow();
+            if (!armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                    segmentLength, hit.entry()) || hit.blockType().isEmpty()) {
+                projectiles.remove(movedState.key());
+                notifyWorldDud(new ProjectileWorldDudEvent(movedState.key(), dimension,
+                        hit.point(), tick));
+                return true;
+            }
+            worldBlocks.explode(dimension, hit, warhead.blastRadiusCells(),
+                    Math.min(warhead.energy(), MaterialProfile.MAX_ENERGY), movedState.provenance());
+            projectiles.remove(movedState.key());
+            notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, hit.point(), tick, true));
+            return true;
+        }
+        double shipEntry = Math.min(fieldEntry, hullEntry);
+        boolean armed = armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                segmentLength, Double.isFinite(shipEntry) ? shipEntry : 1.0);
         if (!armed) {
             // armDelayTicks's own contract ("ticks after launch before the fuse may trigger at
             // all") is not contact-specific — it exists so a just-launched round cannot detonate
@@ -350,25 +424,27 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             // round that meets any hull but its own launcher's stops there, as a dud: no warhead,
             // no damage request (ADR-0067). Its own hull is still not tested, so a round leaving its
             // tube cannot dud against the ship that fired it.
-            ShipKey owner = movedState.ownerShip();
-            Optional<ShipSegmentSweep.Contact> met = ShipSegmentSweep.firstContact(
-                    shipLocator, shipState, blocks, dimension, previousPosition, movedState.position(),
-                    ship -> !ship.equals(owner));
-            if (met.isEmpty()) {
+            if (field.isEmpty() && contact.isEmpty()) {
                 return false;
             }
+            ShipKey struck;
+            WorldPoint point;
+            if (fieldEntry <= hullEntry) {
+                ShipSegmentSweep.FieldContact entered = field.orElseThrow();
+                struck = entered.ship().ship();
+                point = entered.strikePoint(previousPosition, movedState.position());
+            } else {
+                SweptContact met = contact.orElseThrow();
+                struck = met.ship().ship();
+                point = met.point();
+            }
             projectiles.remove(movedState.key());
-            notifyDud(new ProjectileDudEvent(movedState.key(), dimension, met.orElseThrow().point(),
-                    met.orElseThrow().ship().ship(), tick));
+            notifyDud(new ProjectileDudEvent(movedState.key(), dimension, point, struck, tick));
             return true;
         }
         ShipHandle handle;
         WorldPoint impact;
-        Optional<ShipSegmentSweep.FieldContact> field = ShipSegmentSweep.firstField(
-                shipLocator, shipState, fields, dimension, previousPosition, movedState.position(), ship -> true);
-        Optional<SweptContact> contact = sweptContact(dimension, previousPosition, movedState.position());
-        if (field.isPresent() && (contact.isEmpty()
-                || field.orElseThrow().entry() <= contact.orElseThrow().entry())) {
+        if (field.isPresent() && fieldEntry <= hullEntry) {
             ShipSegmentSweep.FieldContact entered = field.orElseThrow();
             handle = entered.ship();
             impact = entered.strikePoint(previousPosition, movedState.position());
@@ -427,6 +503,16 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         return true;
     }
 
+    private static boolean armedAtContact(
+            WarheadSpec warhead,
+            long elapsedTicks,
+            int previousTravelledMetres,
+            double segmentLength,
+            double entry) {
+        return elapsedTicks >= warhead.armDelayTicks()
+                || previousTravelledMetres + segmentLength * entry >= WarheadSpec.CLEAR_ARM_METRES;
+    }
+
     /**
      * The cause reference a round's detonation request carries, and the one identity a listener can
      * match that request to its round by.
@@ -464,9 +550,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * walks through the same sweep, so a round and a beam agree about which hull stood in the way.
      */
     private Optional<SweptContact> sweptContact(
-            DimensionKey dimension, WorldPoint from, WorldPoint to) {
+            DimensionKey dimension, WorldPoint from, WorldPoint to, Predicate<ShipKey> consideredShips) {
         return ShipSegmentSweep.firstContact(
-                        shipLocator, shipState, blocks, dimension, from, to, ship -> true)
+                        shipLocator, shipState, blocks, dimension, from, to, consideredShips)
                 .map(contact -> new SweptContact(contact.ship(), contact.point(), contact.entry()));
     }
 
@@ -494,6 +580,17 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         effectHook.ifPresent(hook -> {
             try {
                 hook.onDud(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /** Tells the presentation and result hooks about a round stopped by the ordinary world. */
+    private void notifyWorldDud(ProjectileWorldDudEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onWorldDud(event);
             } catch (RuntimeException failed) {
                 recordHookFailure();
             }

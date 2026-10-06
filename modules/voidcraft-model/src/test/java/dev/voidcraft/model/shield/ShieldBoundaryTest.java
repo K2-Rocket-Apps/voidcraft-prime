@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
  * Golden geometric ingress cases for the field boundary shared by every primary damage source.
  *
  * <p>The field envelope is the same model-space ellipsoid used by swept collision and rendering.
- * These tests make its source/trajectory rule independent of beams, projectiles, TNT, and any
- * later weapon implementation.</p>
+ * These tests fix the default weapon boundary and the primed-TNT rule for detonations already
+ * inside the visible bubble.</p>
  */
 class ShieldBoundaryTest {
 
@@ -99,6 +99,21 @@ class ShieldBoundaryTest {
         ShieldClassification hit = crossing.orElseThrow().orElseThrow();
         assertEquals(ShieldRegion.FORWARD, hit.region());
         assertEquals(261.5, hit.localImpact().z(), 1.0e-9);
+    }
+
+    @Test
+    @DisplayName("primed TNT in the visible bubble gap bypasses while a weapon still meets the box")
+    void physicalTntInsideTheVisibleTipBypassesTheWeaponBoxRule() {
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
+                1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
+                ShieldRegion.DEFAULT_TIE_ORDER);
+        WorldPoint insideBubbleOutsideBox = new WorldPoint(0, 0, 331.5);
+        WorldPoint target = new WorldPoint(0, 0, 250);
+
+        assertTrue(ShieldBoundary.externalCrossing(
+                capital, IDENTITY, insideBubbleOutsideBox, target).orElseThrow().isPresent());
+        assertTrue(ShieldBoundary.externalCrossing(
+                capital, IDENTITY, insideBubbleOutsideBox, target, true).orElseThrow().isEmpty());
     }
 
     @Test

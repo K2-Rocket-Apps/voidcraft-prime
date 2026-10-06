@@ -32,7 +32,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 4;
+    static final int CURRENT_VERSION = 5;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -61,6 +61,7 @@ public final class DamageCodec {
         if (decoded.version() != 1
                 && decoded.version() != 2
                 && decoded.version() != 3
+                && decoded.version() != 4
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -225,6 +226,10 @@ public final class DamageCodec {
                 out.writeLong(session.incarnation());
             }
         }
+        out.writeBoolean(request.blastCentre().isPresent());
+        if (request.blastCentre().isPresent()) {
+            writeWorldPoint(out, request.blastCentre().orElseThrow());
+        }
     }
 
     private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
@@ -258,6 +263,8 @@ public final class DamageCodec {
                     : Optional.empty();
             provenance = Optional.of(new DamageProvenance(actor, sourceShip, station));
         }
+        Optional<WorldPoint> blastCentre = version >= 5 && in.readBoolean()
+                ? Optional.of(readWorldPoint(in)) : Optional.empty();
         return new DamageRequest(
                 ship,
                 frameVersion,
@@ -272,7 +279,8 @@ public final class DamageCodec {
                 range,
                 cause,
                 sequence,
-                provenance);
+                provenance,
+                blastCentre);
     }
 
     private static void writeBlockType(DataOutputStream out, BlockTypeId type) throws IOException {

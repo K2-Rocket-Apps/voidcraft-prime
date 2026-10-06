@@ -44,6 +44,8 @@ public interface WeaponShotObserver {
         FOREIGN_HULL,
         /** Another ship's charged shield face, before any block. */
         FOREIGN_FIELD,
+        /** An ordinary world block, including an unbreakable or unreadable stopping cell. */
+        WORLD_BLOCK,
         /** Nothing: the mount was lost, or the ship had no frame, before the shot could be cast. */
         LOST,
         /**

@@ -66,6 +66,16 @@ class FireFeedbackPresentationTest {
     }
 
     @Test
+    @DisplayName("a terrain strike is a resolved warning with a distinct Tactical headline")
+    void worldBlockHitIsVisible() {
+        FireResult terrain = FireResult.plain(10L, FireMount.WEAPON, 1, FireOutcome.HIT_WORLD_BLOCK,
+                FireTargetRelation.NONE, Optional.empty(), 128);
+        FireFeedbackPresentation.Line line = FireFeedbackPresentation.lineOf(Optional.of(terrain), 0L);
+        assertEquals(ConsoleState.WARNING, line.state());
+        assertTrue(keys(line.text()).contains("voidcraft.fire.outcome.hit_world_block"));
+    }
+
+    @Test
     @DisplayName("a refusal is critical and names its reason; a cooldown carries its seconds")
     void refusals() {
         FireFeedbackPresentation.Line cooldown = FireFeedbackPresentation.lineOf(Optional.of(

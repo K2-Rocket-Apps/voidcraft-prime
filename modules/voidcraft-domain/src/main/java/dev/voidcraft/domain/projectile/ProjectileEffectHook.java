@@ -50,6 +50,10 @@ public interface ProjectileEffectHook {
     default void onDud(ProjectileDudEvent event) {
     }
 
+    /** A world obstruction stopped an unarmed round, or an unreadable cell stopped any round. */
+    default void onWorldDud(ProjectileWorldDudEvent event) {
+    }
+
     /**
      * One periodic in-flight trajectory update.
      *

@@ -49,6 +49,20 @@ public final class ShieldBoundary {
             ShipFrame frame,
             WorldPoint origin,
             WorldPoint impact) {
+        return externalCrossing(geometry, frame, origin, impact, false);
+    }
+
+    /**
+     * Applies the source's interior rule. A primed TNT detonation already inside the visible
+     * bubble bypasses its shell, including the band outside the fitted field box. Weapon origins
+     * retain the default field-box rule above.
+     */
+    public static ShieldResult<Optional<ShieldClassification>> externalCrossing(
+            ShieldFieldGeometry geometry,
+            ShipFrame frame,
+            WorldPoint origin,
+            WorldPoint impact,
+            boolean visibleBubbleInteriorBypasses) {
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(origin, "origin");
@@ -59,6 +73,9 @@ public final class ShieldBoundary {
         ModelPoint localOrigin = frame.toModel(origin);
         ModelPoint localImpact = frame.toModel(impact);
         ShieldBubbleShape envelope = ShieldBubbleShape.around(geometry);
+        if (visibleBubbleInteriorBypasses && envelope.contains(localOrigin)) {
+            return ShieldResult.of(Optional.empty());
+        }
         double t;
         if (strictlyExterior(envelope, geometry.surfaceEpsilonMetres(), localOrigin)) {
             if (!envelope.contains(localImpact)) {

@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -68,6 +69,9 @@ class TacticalLangKeysTest {
         }
         for (MunitionKind kind : MunitionKind.values()) {
             keys.add(key("voidcraft.tactical.munition", kind));
+        }
+        for (FireOutcome outcome : FireOutcome.values()) {
+            keys.add(key("voidcraft.fire.outcome", outcome));
         }
         for (PowerFeed feed : PowerFeed.values()) {
             keys.add(key("voidcraft.tactical.power", feed));
