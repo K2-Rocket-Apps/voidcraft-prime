@@ -55,6 +55,7 @@ import org.slf4j.LoggerFactory;
  *   sky tag               log the last sky projection the server sent
  *   deck on|off           start or stop the per-frame ship-local camera measurement
  *   push x y z            set the player's velocity, as a push-off would (ADR-0107 EVA check)
+ *   sneak on|off          hold or release sneak: in zero-g, hold on to what the player touches
  *   vitals tag            log health, air supply, position, velocity and game mode
  *   shot name             save a screenshot, as F2 would, to screenshots/name.png
  * </pre>
@@ -321,6 +322,12 @@ public final class SpaceWitness {
                 double z = Double.parseDouble(parts[4]);
                 client.player.setDeltaMovement(x, y, z);
                 return "pushed " + x + " " + y + " " + z;
+            }
+            case "sneak": {
+                // Hold or release sneak, as the key would: in zero-g it is "hold on" (ADR-0107 D1).
+                boolean down = parts.length > 2 && "on".equals(parts[2]);
+                client.options.keyShift.setDown(down);
+                return "sneak " + (down ? "on" : "off");
             }
             case "vitals":
                 LOGGER.info(String.format(Locale.ROOT,

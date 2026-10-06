@@ -331,6 +331,8 @@ rung() {
     record "ship ${ship_id}"
     both report "${name}-boarded"
     both ships "${name}-boarded"
+    # Weightless in space (ADR-0107): both hold on to the deck with sneak, so they ride the hull.
+    both sneak on
     both deck on
     console "voidcraftdev space stats reset"
     both mark "${name}-start"
@@ -358,6 +360,7 @@ rung() {
     console "voidcraftdev helm ${ship_id} stop"
     sleep 3
     both deck off
+    both sneak off
 }
 
 # Near Sol: sector (0,0,0), the Sun and Earth in view. 100 km out, because the Sun's world
