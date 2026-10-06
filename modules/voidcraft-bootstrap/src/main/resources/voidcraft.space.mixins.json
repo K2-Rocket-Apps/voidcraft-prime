@@ -3,6 +3,8 @@
   "package": "dev.voidcraft.adapter.fabric.space.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "LivingEntityAirSupplyMixin",
+    "PlayerTravelWeightlessMixin",
     "ServerGamePacketListenerWeightlessMixin"
   ],
   "injectors": {

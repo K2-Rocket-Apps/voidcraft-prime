@@ -13,9 +13,10 @@ package dev.voidcraft.model.lifesupport;
  *       {@link #REFILL_TICKS}, sealed or not, because refilling needs only the tank and the air.
  *   <li><b>Vacuum, sealed, air left:</b> one tick of air is breathed; no harm.
  *   <li><b>Vacuum otherwise</b> — no suit, a suit missing a piece, or an empty tank: {@link #DAMAGE}
- *       on the first exposed tick and every {@link #DAMAGE_INTERVAL_TICKS} after. Three hits kill a
- *       full-health player, so death takes about two seconds and is never a single tick: there is a
- *       moment to get back through the airlock. An unsealed tank is not breathed from.
+ *       after {@link #GRACE_TICKS} of unbroken exposure and every {@link #DAMAGE_INTERVAL_TICKS}
+ *       after that. Three hits kill a full-health player, so death takes two and a half seconds and
+ *       is never a single tick: there is a moment to get back through the airlock, and an eye that
+ *       crosses a door seam for a tick is not hurt. An unsealed tank is not breathed from.
  * </ul>
  */
 public final class VacuumExposure {
@@ -29,7 +30,10 @@ public final class VacuumExposure {
     /** How long an empty tank takes to refill in breathable air: fifteen seconds. */
     public static final int REFILL_TICKS = 15 * 20;
 
-    /** How often vacuum hurts: once a second. */
+    /** How long unbroken exposure lasts before the first hit: half a second. */
+    public static final int GRACE_TICKS = 10;
+
+    /** How often vacuum hurts after that: once a second. */
     public static final int DAMAGE_INTERVAL_TICKS = 20;
 
     /** What vacuum takes each time: four hearts. */
@@ -73,7 +77,8 @@ public final class VacuumExposure {
         if (sealed && tankTicks > 0) {
             return new Step(tankTicks - 1, 0, false);
         }
-        return new Step(tankTicks, exposedTicks + 1, exposedTicks % DAMAGE_INTERVAL_TICKS == 0);
+        boolean hit = exposedTicks >= GRACE_TICKS && (exposedTicks - GRACE_TICKS) % DAMAGE_INTERVAL_TICKS == 0;
+        return new Step(tankTicks, exposedTicks + 1, hit);
     }
 
     /**

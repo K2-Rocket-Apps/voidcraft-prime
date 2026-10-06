@@ -57,20 +57,32 @@ class VacuumExposureTest {
         }
 
         @Test
-        @DisplayName("unsuited in vacuum: hurt on the first tick, then once a second")
-        void unsuitedIsHurtAtOnce() {
+        @DisplayName("unsuited in vacuum: hurt after a half-second grace, then once a second")
+        void unsuitedIsHurtAfterAGrace() {
+            // A review found the first revision hit on the first exposed tick, so one tick of an eye
+            // in a door seam between two pressurised rooms cost four hearts. The grace is the
+            // shortest window that absorbs a seam or a lagged tick and still kills in seconds.
             int exposed = 0;
-            int hits = 0;
+            java.util.List<Integer> hitTicks = new java.util.ArrayList<>();
             for (int tick = 0; tick < 3 * 20; tick++) {
                 VacuumExposure.Step step = VacuumExposure.step(false, false, VacuumExposure.NO_TANK, exposed);
                 if (step.damage()) {
-                    hits++;
-                    assertEquals(0, exposed % VacuumExposure.DAMAGE_INTERVAL_TICKS);
+                    hitTicks.add(tick);
                 }
                 exposed = step.exposedTicks();
             }
-            assertEquals(3, hits, "ticks 0, 20 and 40");
-            assertTrue(VacuumExposure.step(false, false, VacuumExposure.NO_TANK, 0).damage());
+            assertEquals(java.util.List.of(10, 30, 50), hitTicks);
+            assertFalse(VacuumExposure.step(false, false, VacuumExposure.NO_TANK, 0).damage(),
+                    "not on the first tick");
+        }
+
+        @Test
+        @DisplayName("a moment of air inside the grace resets it")
+        void airResetsTheGrace() {
+            assertFalse(VacuumExposure.step(false, false, VacuumExposure.NO_TANK, 9).damage());
+            assertTrue(VacuumExposure.step(false, false, VacuumExposure.NO_TANK, VacuumExposure.GRACE_TICKS).damage(),
+                    "the hit lands once the grace has fully elapsed");
+            assertEquals(0, VacuumExposure.step(true, false, VacuumExposure.NO_TANK, 9).exposedTicks());
         }
 
         @Test
@@ -90,7 +102,7 @@ class VacuumExposureTest {
         }
 
         @Test
-        @DisplayName("a full tank lasts five minutes of vacuum, then the suit is no protection")
+        @DisplayName("a full tank lasts five minutes of vacuum, then the suit is no protection past the grace")
         void tankRunsOut() {
             int tank = VacuumExposure.TANK_CAPACITY_TICKS;
             int exposed = 0;
@@ -104,7 +116,7 @@ class VacuumExposureTest {
                 tank = step.tankTicks();
                 exposed = step.exposedTicks();
             }
-            assertEquals(5 * 60 * 20, safeTicks);
+            assertEquals(5 * 60 * 20 + VacuumExposure.GRACE_TICKS, safeTicks, "the tank, then the grace");
             assertEquals(0, tank);
         }
 
@@ -124,7 +136,7 @@ class VacuumExposureTest {
         @Test
         @DisplayName("an unsealed suit neither protects nor drains, but its tank still refills in air")
         void unsealedSuit() {
-            VacuumExposure.Step inVacuum = VacuumExposure.step(false, false, 1000, 0);
+            VacuumExposure.Step inVacuum = VacuumExposure.step(false, false, 1000, VacuumExposure.GRACE_TICKS);
             assertTrue(inVacuum.damage());
             assertEquals(1000, inVacuum.tankTicks(), "a tank that is not sealed to a helmet is not breathed");
             assertEquals(1020, VacuumExposure.step(true, false, 1000, 0).tankTicks());

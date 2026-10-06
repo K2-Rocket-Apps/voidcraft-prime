@@ -31,12 +31,15 @@ public final class SpaceSuitItem extends ArmorItem {
 
     /**
      * @param stack a suit chest piece
-     * @return its tank level; a stack that has never recorded one is full, as a new suit is
+     * @return its tank level; a stack that has never recorded one is <b>empty</b>. A new suit is filled
+     *     by wearing it in breathable air for fifteen seconds. A review found that "untagged is full"
+     *     let two empty suits combined in the crafting grid — whose repair recipe keeps damage and
+     *     enchantments and drops every other tag — come out as a full tank.
      */
     public static int tankTicks(ItemStack stack) {
         CompoundTag tag = stack.getTag();
         if (tag == null || !tag.contains(AIR_TAG)) {
-            return VacuumExposure.TANK_CAPACITY_TICKS;
+            return 0;
         }
         return Math.max(0, Math.min(VacuumExposure.TANK_CAPACITY_TICKS, tag.getInt(AIR_TAG)));
     }

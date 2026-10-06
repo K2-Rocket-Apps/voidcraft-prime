@@ -10,13 +10,22 @@ import java.util.Optional;
  *
  * <p>In open space nothing changes a player's velocity — no gravity, no drag, and no input, so a
  * player who steps off a moving hull keeps the hull's velocity and the hull accelerates away from
- * them. The only control is contact: touching a block grabs it and stops the drift, and while
- * touching, a push goes the way the push points at {@link #PUSH_SPEED_PER_TICK}. Leaving the
- * surface is drifting again.
+ * them. Control needs something to touch:
  *
- * <p>World metres per tick, like vanilla's entity velocity. The client applies this — player
- * movement is client-simulated, as ADR-0079 D3 records — and the server's part is only to stop
- * vanilla treating a drifting player as falling or flying.
+ * <ul>
+ *   <li><b>Touching, no key:</b> nothing here changes; the engine's collision stops the part of the
+ *       motion that goes into the block and the player slides along it.
+ *   <li><b>Touching, sneak held:</b> they hold on, taking the surface's own velocity — at rest
+ *       beside a hull at rest, carried along by one that moves.
+ *   <li><b>Touching, a move key or jump held:</b> they push off at {@link #PUSH_SPEED_PER_TICK},
+ *       relative to the surface, the way the push points. A push wins over a hold.
+ * </ul>
+ *
+ * <p>Whether a player is touching anything is the caller's geometric probe, not the previous
+ * move's collision flags: a review found that a player who stopped against a wall set no flag on
+ * their next zero-length move, so contact vanished and they could never push off again.
+ *
+ * <p>World metres per tick, like vanilla's entity velocity.
  */
 public final class WeightlessMotion {
 
@@ -28,23 +37,25 @@ public final class WeightlessMotion {
 
     /**
      * @param velocity the velocity after the previous tick's movement
-     * @param inContact whether the previous tick's movement touched something
+     * @param surface the velocity of what the player is touching, or empty when they touch nothing
+     * @param holding whether sneak is held
      * @param push the push the player is holding, in world axes, or empty; only its direction counts
      * @return the velocity to move by this tick
      */
-    public static WorldVector next(WorldVector velocity, boolean inContact, Optional<WorldVector> push) {
+    public static WorldVector next(
+            WorldVector velocity, Optional<WorldVector> surface, boolean holding, Optional<WorldVector> push) {
         Objects.requireNonNull(velocity, "velocity");
+        Objects.requireNonNull(surface, "surface");
         Objects.requireNonNull(push, "push");
-        if (!inContact) {
+        if (surface.isEmpty()) {
             return velocity;
         }
-        if (push.isEmpty()) {
-            return WorldVector.ZERO;
+        if (push.isPresent()) {
+            double length = push.get().length();
+            if (length > 0.0) {
+                return surface.get().plus(push.get().scaled(PUSH_SPEED_PER_TICK / length));
+            }
         }
-        double length = push.get().length();
-        if (!(length > 0.0)) {
-            return WorldVector.ZERO;
-        }
-        return push.get().scaled(PUSH_SPEED_PER_TICK / length);
+        return holding ? surface.get() : velocity;
     }
 }

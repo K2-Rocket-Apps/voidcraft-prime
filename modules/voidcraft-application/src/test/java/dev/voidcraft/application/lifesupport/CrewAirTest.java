@@ -1,7 +1,6 @@
 package dev.voidcraft.application.lifesupport;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
@@ -18,6 +17,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,49 +78,83 @@ class CrewAirTest {
         statuses.put(CABIN, new CompartmentAtmosphereStatus(CABIN, 12, pressure, oxygen, false, 1, 10, 10));
     }
 
+    private static List<WorldPoint> only(WorldPoint point) {
+        return List.of(point);
+    }
+
     @Test
-    @DisplayName("a pressurised cabin is breathable even in voidcraft:space")
+    @DisplayName("a pressurised cabin is breathable in voidcraft:space")
     void pressurisedCabin() {
         cabinAt(101_325.0, 0.2095);
-        assertTrue(air.breathable(Optional.of(handle()), eyeIn(CABIN_CELL), true));
+        assertEquals(CrewAir.Air.BREATHABLE, air.air(Optional.of(handle()), only(eyeIn(CABIN_CELL)), true));
     }
 
     @Test
-    @DisplayName("a vented cabin is not breathable, in space or out of it")
+    @DisplayName("a vented cabin in space is vacuum")
     void ventedCabin() {
         cabinAt(2_000.0, 0.2095);
-        assertFalse(air.breathable(Optional.of(handle()), eyeIn(CABIN_CELL), true));
-        assertFalse(air.breathable(Optional.of(handle()), eyeIn(CABIN_CELL), false),
-                "a breached room kills in the overworld too");
+        assertEquals(CrewAir.Air.VACUUM, air.air(Optional.of(handle()), only(eyeIn(CABIN_CELL)), true));
     }
 
     @Test
-    @DisplayName("on deck outside every compartment, you breathe the dimension's air")
+    @DisplayName("outside voidcraft:space every player breathes, vented room or not (owner's ruling)")
+    void outsideSpaceAlwaysBreathes() {
+        // The gas model treats a hull's exterior as vacuum in every dimension, so a room sealed on
+        // a ship parked in the overworld starts empty. A review found that would suffocate a
+        // builder; the owner ruled vacuum kills only in space.
+        cabinAt(0.0, 0.0);
+        assertEquals(CrewAir.Air.BREATHABLE, air.air(Optional.of(handle()), only(eyeIn(CABIN_CELL)), false));
+        assertEquals(CrewAir.Air.BREATHABLE, air.air(Optional.empty(), only(new WorldPoint(0, 64, 0)), false));
+    }
+
+    @Test
+    @DisplayName("on deck outside every compartment in space, there is no air")
     void openDeck() {
-        BlockCell deck = new BlockCell(12, 11, 12);
-        assertFalse(air.breathable(Optional.of(handle()), eyeIn(deck), true), "space has none");
-        assertTrue(air.breathable(Optional.of(handle()), eyeIn(deck), false), "the overworld's sky does");
+        assertEquals(CrewAir.Air.VACUUM,
+                air.air(Optional.of(handle()), only(eyeIn(new BlockCell(12, 11, 12))), true));
     }
 
     @Test
-    @DisplayName("not aboard anything: the dimension's air")
+    @DisplayName("not aboard anything in space: vacuum")
     void notAboard() {
-        assertFalse(air.breathable(Optional.empty(), new WorldPoint(0, 64, 0), true));
-        assertTrue(air.breathable(Optional.empty(), new WorldPoint(0, 64, 0), false));
+        assertEquals(CrewAir.Air.VACUUM, air.air(Optional.empty(), only(new WorldPoint(0, 64, 0)), true));
     }
 
     @Test
-    @DisplayName("aboard a hull whose rooms are not yet published, the benefit of the doubt is air")
+    @DisplayName("standing in a door between rooms, any cell the body is in that holds air is breathed")
+    void doorSeamIsBreathable() {
+        // A review found an eye in a pressure door's cell — a connector, in no room — read as
+        // vacuum, so walking between two pressurised rooms cost four hearts a door.
+        cabinAt(101_325.0, 0.2095);
+        WorldPoint inTheDoor = eyeIn(new BlockCell(5, 11, 4));
+        assertEquals(CrewAir.Air.VACUUM, air.air(Optional.of(handle()), only(inTheDoor), true),
+                "the door cell alone is in no room");
+        assertEquals(CrewAir.Air.BREATHABLE,
+                air.air(Optional.of(handle()), List.of(inTheDoor, eyeIn(CABIN_CELL)), true),
+                "but the body overlaps the cabin");
+    }
+
+    @Test
+    @DisplayName("a breathable reading names the compartment breathed from, so it can be charged for the oxygen")
+    void readingNamesTheRoom() {
+        cabinAt(101_325.0, 0.2095);
+        CrewAir.Reading reading = air.breathe(Optional.of(handle()), only(eyeIn(CABIN_CELL)), true);
+        assertEquals(Optional.of(CABIN), reading.room());
+        assertEquals(Optional.of(ship), reading.ship());
+        assertEquals(Optional.empty(), air.breathe(Optional.empty(), only(new WorldPoint(0, 64, 0)), false).room(),
+                "open air is nobody's compartment");
+    }
+
+    @Test
+    @DisplayName("aboard a hull whose rooms are not yet known, the answer is unknown, not vacuum")
     void unpublishedTopology() {
-        // A ship that has just assembled or loaded has no published rooms for a few ticks. Killing
-        // everyone aboard for that window would be the server's bookkeeping, not their air.
         topologyPublished = false;
-        assertTrue(air.breathable(Optional.of(handle()), eyeIn(CABIN_CELL), true));
+        assertEquals(CrewAir.Air.UNKNOWN, air.air(Optional.of(handle()), only(eyeIn(CABIN_CELL)), true));
     }
 
     @Test
-    @DisplayName("a compartment with no status yet is also given the benefit of the doubt")
+    @DisplayName("a room with no gas status yet is unknown, and a breathable cell elsewhere still wins")
     void compartmentWithoutStatus() {
-        assertTrue(air.breathable(Optional.of(handle()), eyeIn(CABIN_CELL), true));
+        assertEquals(CrewAir.Air.UNKNOWN, air.air(Optional.of(handle()), only(eyeIn(CABIN_CELL)), true));
     }
 }
