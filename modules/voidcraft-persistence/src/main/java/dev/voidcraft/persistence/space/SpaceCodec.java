@@ -274,7 +274,7 @@ public final class SpaceCodec {
         return values[ordinal];
     }
 
-    private static DecodedBody decodeFramed(byte[] data) {
+    static DecodedBody decodeFramed(byte[] data) {
         if (data.length < CHECKSUM_BYTES + Integer.BYTES) {
             throw new CorruptSpaceDataException("space data is too short to be framed");
         }
@@ -299,7 +299,8 @@ public final class SpaceCodec {
         }
     }
 
-    private record DecodedBody(int version, byte[] body) {
+    /** A checksum-verified frame's schema version and body; shared with the sibling objects file. */
+    record DecodedBody(int version, byte[] body) {
     }
 
 }
