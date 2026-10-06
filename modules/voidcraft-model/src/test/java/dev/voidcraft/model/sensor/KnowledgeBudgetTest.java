@@ -52,8 +52,9 @@ class KnowledgeBudgetTest {
     @DisplayName("the fleet tier's whole sensor egress stays under half the reference uplink")
     void fleetAggregate() {
         long fleetBytesPerSecond = KnowledgeBudget.FLEET.tierBytesPerSecond();
-        // ADR-0003's reference server publishes 250 Mbit/s, of which aggregate Voidcraft egress
-        // may use half. Sensor knowledge is 5% of that, so this is a wide margin by design.
+        // Aggregate Voidcraft egress may use half the reference uplink. This keeps the 250 Mbit/s
+        // ADR-0003 assumed before the R710 (1,000 Mbit/s) was registered: the stricter bound.
+        // Sensor knowledge is 5% of that, so this is a wide margin by design.
         long halfUplinkBytesPerSecond = 250L * 1000L * 1000L / 8L / 2L;
         assertTrue(fleetBytesPerSecond < halfUplinkBytesPerSecond / 20,
                 "fleet sensor egress " + fleetBytesPerSecond + " B/s is not a 5% share");

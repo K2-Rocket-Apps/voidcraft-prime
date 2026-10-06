@@ -79,12 +79,47 @@ class SkyProjectorTest {
     @Test
     @DisplayName("a placed observer receives the sky once, then nothing until the bucket turns")
     void coalescing() {
+        // Each observer's bucket is offset by its own phase, so the first turn after tick 0 comes
+        // at (interval - phase), and every interval after that.
+        long turn = 20L - SkyProjector.phaseOf(WATCHER, 20L);
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).orElseThrow().available());
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L));
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 19L));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 20L).isPresent(),
+        if (turn > 1) {
+            assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn - 1));
+        }
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn).isPresent(),
                 "a moving sky must refresh when the interval elapses");
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn + 19));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn + 20).isPresent());
+    }
+
+    @Test
+    @DisplayName("refreshes are staggered: a crowd is not all re-sent on the same tick")
+    void refreshesAreStaggered() {
+        // A review found the bucket was global — floorDiv(tick, interval) — so every observer on
+        // the server refreshed on the same tick, a burst ADR-0003 D5's burst factor exists to bound.
+        List<ActorKey> crowd = new java.util.ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            ActorKey observer = new ActorKey(1_000 + i);
+            crowd.add(observer);
+            activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
+            projector.project(observer, STANDPOINT, 1, 0L);
+        }
+        java.util.Map<ActorKey, Integer> refreshes = new java.util.HashMap<>();
+        int busiestTick = 0;
+        for (long tick = 1; tick <= 20; tick++) {
+            int sent = 0;
+            for (ActorKey observer : crowd) {
+                if (projector.project(observer, STANDPOINT, 1, tick).isPresent()) {
+                    sent++;
+                    refreshes.merge(observer, 1, Integer::sum);
+                }
+            }
+            busiestTick = Math.max(busiestTick, sent);
+        }
+        assertEquals(200, refreshes.size(), "every observer refreshes once per interval");
+        assertTrue(refreshes.values().stream().allMatch(count -> count == 1));
+        assertTrue(busiestTick <= 40, "busiest tick re-sent " + busiestTick + " of 200 skies");
     }
 
     @Test
@@ -98,8 +133,27 @@ class SkyProjectorTest {
 
         WorldPoint elsewhere = new WorldPoint(5_200_000, 0, 0);
         activity.placeObserver(WATCHER, elsewhere, new TickStamp(1));
-        assertTrue(projector.project(WATCHER, elsewhere, 1, 1L).isPresent(),
-                "a five-sector move must not be answered with the old sky");
+        assertEquals(Optional.empty(), projector.project(WATCHER, elsewhere, 1, 1L),
+                "a sector change inside the resend gap waits for it");
+        assertTrue(projector.project(WATCHER, elsewhere, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+                "a five-sector move is answered within the gap, not at the next refresh");
+    }
+
+    @Test
+    @DisplayName("an observer jittering across a sector boundary is sent at most one sky per resend gap")
+    void boundaryJitterIsBounded() {
+        // A review found a player sitting on a 1,000 km boundary re-sent the whole sky every tick.
+        WorldPoint west = new WorldPoint(499_999, 0, 0);
+        WorldPoint east = new WorldPoint(500_001, 0, 0);
+        int sent = 0;
+        for (long tick = 0; tick < 200; tick++) {
+            WorldPoint at = tick % 2 == 0 ? west : east;
+            activity.placeObserver(WATCHER, at, new TickStamp(tick));
+            if (projector.project(WATCHER, at, 1, tick).isPresent()) {
+                sent++;
+            }
+        }
+        assertTrue(sent <= 200 / SkyProjector.MIN_RESEND_GAP_TICKS + 1, sent + " skies in 200 ticks");
     }
 
     @Test
@@ -108,7 +162,8 @@ class SkyProjectorTest {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         assertTrue(projector.project(WATCHER, STANDPOINT, 2, 0L).isPresent());
         assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 2, 1L));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 1L).isPresent());
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+                "a narrowed radius is answered within the resend gap");
     }
 
     @Test

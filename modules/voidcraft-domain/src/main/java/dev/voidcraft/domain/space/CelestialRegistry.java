@@ -54,6 +54,13 @@ public final class CelestialRegistry {
      */
     private final Map<CelestialKey, QuarantinedBody> quarantine = new LinkedHashMap<>();
 
+    /**
+     * Systems a load refused, held for the same reason {@link #quarantine} holds bodies: a save
+     * is built from what the registry holds, and a system it did not hold would be written out
+     * of existence on the first save after the load that refused it.
+     */
+    private final List<SystemDescriptor> refusedSystemDescriptors = new ArrayList<>();
+
     /** A body that could not be admitted, and why. */
     public record QuarantinedBody(CelestialBody body, SpaceFault fault) {
         public QuarantinedBody {
@@ -104,6 +111,10 @@ public final class CelestialRegistry {
      */
     public SpaceResult<SystemDescriptor> defineSystem(SystemDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
+        if (!descriptor.key().isReplicable()) {
+            return SpaceResult.unavailable(
+                    SpaceFaultCode.KEY_NOT_REPLICABLE, descriptor.key().toString());
+        }
         if (systems.containsKey(descriptor.key())) {
             return SpaceResult.unavailable(
                     SpaceFaultCode.DUPLICATE_KEY, descriptor.key().toString());
@@ -166,6 +177,7 @@ public final class CelestialRegistry {
                 systemsAccepted++;
             } else {
                 refusedSystems.put(descriptor.key(), outcome.fault().orElseThrow());
+                refusedSystemDescriptors.add(descriptor);
             }
         }
         List<CelestialBody> pending = new ArrayList<>();
@@ -301,6 +313,34 @@ public final class CelestialRegistry {
         return quarantine.values().stream().map(QuarantinedBody::body).toList();
     }
 
+    /**
+     * The admitted systems, so a save can write them back.
+     *
+     * @return a copy, in admission order
+     */
+    public List<SystemDescriptor> systems() {
+        return List.copyOf(systems.values());
+    }
+
+    /**
+     * The admitted bodies, so a save can write them back. Quarantined bodies are not among them; a
+     * save adds {@link #quarantinedBodies()} itself, which is what keeps them in the file.
+     *
+     * @return a copy, in admission order
+     */
+    public List<CelestialBody> bodies() {
+        return List.copyOf(bodies.values());
+    }
+
+    /**
+     * The systems a load refused, so a snapshot can write back what it could not admit.
+     *
+     * @return the held systems, in refusal order
+     */
+    public List<SystemDescriptor> refusedSystems() {
+        return List.copyOf(refusedSystemDescriptors);
+    }
+
     /** @return how many bodies are admitted */
     public int bodyCount() {
         return bodies.size();
@@ -323,6 +363,10 @@ public final class CelestialRegistry {
      * {@link #load} reading the same way; both are the only callers.
      */
     private SpaceResult<CelestialBody> validate(CelestialBody body) {
+        if (!body.key().isReplicable()) {
+            return SpaceResult.unavailable(
+                    SpaceFaultCode.KEY_NOT_REPLICABLE, body.key().toString());
+        }
         if (!systems.containsKey(body.system())) {
             return SpaceResult.unavailable(
                     SpaceFaultCode.UNKNOWN_SYSTEM, body.system().toString());

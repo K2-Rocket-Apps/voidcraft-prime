@@ -55,7 +55,9 @@ policy min-reserve-ms                 25
 policy server-tick-p50-ms             40
 policy server-tick-p95-ms             50
 policy server-tick-p99-ms             75
-policy save-throughput-kib-s          102400
+# The R710 ref-server's measured durable write rate (dd conv=fdatasync, 2026-10-06), not the
+# 100 MiB/s assumed before it was registered: every save tier still fits its window at it.
+policy save-throughput-kib-s          28672
 policy job-wall-ceiling-ms            250
 policy snapshot-chunk-kib             8
 policy snapshot-chunks-per-tick       1
@@ -87,16 +89,18 @@ policy cadence-refresh-ticks          100
 # relative-regression host: it may detect a change against its own recorded
 # baseline, and it may not be used to assert that a tier budget was met.
 # harness-host-a is the machine this verification ran on and is deliberately
-# not the reference server.
+# not the reference server. ref-server is the Dell R710 VM registered on
+# 2026-10-06 (ADR-0003 D1's amendment): measured, not assumed, except the
+# uplink, which is the owner's stated 1 Gbit/s symmetric plan.
 # ---------------------------------------------------------------------------
 hardware ref-server          role                 reference-server
 hardware ref-server          cores                8
-hardware ref-server          base-clock-ghz       3.5
+hardware ref-server          base-clock-ghz       3.47
 hardware ref-server          ram-gib              32
 hardware ref-server          heap-gib             12
-hardware ref-server          storage              nvme-ssd
-hardware ref-server          storage-write-mib-s  500
-hardware ref-server          uplink-mbit          250
+hardware ref-server          storage              virtual-hdd
+hardware ref-server          storage-write-mib-s  28
+hardware ref-server          uplink-mbit          1000
 hardware ref-server          os                   ubuntu-24.04-lts
 hardware ref-server          jdk                  openjdk-17
 hardware ref-server          view-distance        10

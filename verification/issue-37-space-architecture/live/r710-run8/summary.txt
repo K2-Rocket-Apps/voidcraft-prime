@@ -1,0 +1,356 @@
+[16:17:53] [Server thread/INFO]: Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+joined Pilot
+joined Watcher
+== rung origin at 100000 100 1000 -> 100300 100 1000
+pregen voidcraft:space 99840,840..100400,1160 loaded after 2s
+ship 1
+SERVER origin-static [16:20:17] [Server thread/INFO]: space: observers=2 ships=1 activeSectors=1 registryRevision=3 bodies=2
+SERVER origin-static [16:20:17] [Server thread/INFO]: space cost: samples=488 p50Us=41.0 p95Us=152.0 maxUs=380.7
+SERVER origin-static [16:20:17] [Server thread/INFO]: space sky: windowTicks=488 sent=24 bytes=2184 bytesPerTick=4.48 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER origin-static [16:20:17] [Server thread/INFO]: server: last100Ticks msptP50=5.58 msptP95=7.14 msptMax=8.12 heapUsedMiB=7147 heapMaxMiB=12288
+SERVER origin-static [16:20:17] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=100000.500 y=101.000 z=1000.500 sector=sector(0,0,0)
+SERVER origin-static [16:20:17] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=100002.500 y=101.000 z=1002.500 sector=sector(0,0,0)
+SERVER origin-flight [16:21:15] [Server thread/INFO]: space: observers=2 ships=1 activeSectors=1 registryRevision=3 bodies=2
+SERVER origin-flight [16:21:15] [Server thread/INFO]: space cost: samples=1138 p50Us=45.6 p95Us=204.9 maxUs=485.1
+SERVER origin-flight [16:21:15] [Server thread/INFO]: space sky: windowTicks=1138 sent=57 bytes=5187 bytesPerTick=4.56 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER origin-flight [16:21:15] [Server thread/INFO]: server: last100Ticks msptP50=5.19 msptP95=6.46 msptMax=50.60 heapUsedMiB=5187 heapMaxMiB=12288
+SERVER origin-flight [16:21:15] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=100300.000 y=100.500 z=1000.000 sector=sector(0,0,0)
+SERVER origin-flight [16:21:15] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=100302.067 y=100.500 z=998.070 sector=sector(0,0,0)
+SERVER origin-flight [16:20:18] [Server thread/INFO]: ok, autopilot GOTO on ship#1 to (100300.0, 100.0, 1000.0); any maneuver releases it. This bypasses the station lease a console would hold — see 'inspect flight' line 1a for what it is doing.
+SERVER origin-flight [16:21:11] [Server thread/INFO]: 1a nav: lever=100.0% autopilot=GOTO/ARRIVED dest=(100300.0,100.0,1000.0) distance=0.0m bearing=90 eta=0s braking=10.00m/s2 lastRelease=none power=E4 S4 W4
+SERVER origin-flight [16:21:11] [Server thread/INFO]: 9 pose: at (100300.00, 100.00, 1000.00) heading -88.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg
+== rung boundary at 499850 100 1000 -> 500150 100 1000
+pregen voidcraft:space 499690,840..500250,1160 loaded after 2s
+ship 2
+SERVER boundary-static [16:22:49] [Server thread/INFO]: space: observers=2 ships=2 activeSectors=1 registryRevision=3 bodies=2
+SERVER boundary-static [16:22:49] [Server thread/INFO]: space cost: samples=472 p50Us=12.3 p95Us=169.7 maxUs=698.7
+SERVER boundary-static [16:22:49] [Server thread/INFO]: space sky: windowTicks=472 sent=23 bytes=2093 bytesPerTick=4.43 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER boundary-static [16:22:49] [Server thread/INFO]: server: last100Ticks msptP50=6.79 msptP95=8.09 msptMax=10.49 heapUsedMiB=4685 heapMaxMiB=12288
+SERVER boundary-static [16:22:49] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=499850.500 y=101.000 z=1000.500 sector=sector(0,0,0)
+SERVER boundary-static [16:22:49] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=499852.500 y=101.000 z=1002.500 sector=sector(0,0,0)
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: space: observers=2 ships=2 activeSectors=2 registryRevision=3 bodies=2
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: space cost: samples=1153 p50Us=32.6 p95Us=179.1 maxUs=574.1
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: space sky: windowTicks=1153 sent=60 bytes=5460 bytesPerTick=4.74 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: server: last100Ticks msptP50=6.65 msptP95=8.23 msptMax=22.71 heapUsedMiB=3881 heapMaxMiB=12288
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=500150.000 y=100.500 z=1000.000 sector=sector(1,0,0)
+SERVER boundary-flight [16:23:47] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=500152.065 y=100.500 z=998.067 sector=sector(1,0,0)
+SERVER boundary-flight [16:22:50] [Server thread/INFO]: ok, autopilot GOTO on ship#2 to (500150.0, 100.0, 1000.0); any maneuver releases it. This bypasses the station lease a console would hold — see 'inspect flight' line 1a for what it is doing.
+SERVER boundary-flight [16:23:44] [Server thread/INFO]: 1a nav: lever=100.0% autopilot=GOTO/ARRIVED dest=(500150.0,100.0,1000.0) distance=0.0m bearing=90 eta=0s braking=10.00m/s2 lastRelease=none power=E4 S4 W4
+SERVER boundary-flight [16:23:44] [Server thread/INFO]: 9 pose: at (500150.00, 100.00, 1000.00) heading -88.1 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg
+== rung envelope at 6499000 100 6499000 -> 6499300 100 6499000
+pregen voidcraft:space 6498840,6498840..6499400,6499160 loaded after 2s
+ship 3
+SERVER envelope-static [16:25:24] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER envelope-static [16:25:24] [Server thread/INFO]: space cost: samples=478 p50Us=39.8 p95Us=114.1 maxUs=270.2
+SERVER envelope-static [16:25:24] [Server thread/INFO]: space sky: windowTicks=478 sent=24 bytes=408 bytesPerTick=0.85 maxSkyBytes=17 aggregateMaxTickBytes=17
+SERVER envelope-static [16:25:24] [Server thread/INFO]: server: last100Ticks msptP50=8.19 msptP95=10.35 msptMax=12.53 heapUsedMiB=6167 heapMaxMiB=12288
+SERVER envelope-static [16:25:24] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499000.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+SERVER envelope-static [16:25:24] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=6499002.500 y=101.000 z=6499002.500 sector=sector(6,0,6)
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: space cost: samples=1151 p50Us=40.7 p95Us=102.3 maxUs=637.4
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: space sky: windowTicks=1151 sent=58 bytes=986 bytesPerTick=0.86 maxSkyBytes=17 aggregateMaxTickBytes=17
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: server: last100Ticks msptP50=8.21 msptP95=10.09 msptMax=16.41 heapUsedMiB=5334 heapMaxMiB=12288
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499300.001 y=100.500 z=6498999.999 sector=sector(6,0,6)
+SERVER envelope-flight [16:26:22] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=6499302.069 y=100.500 z=6498998.069 sector=sector(6,0,6)
+SERVER envelope-flight [16:25:25] [Server thread/INFO]: ok, autopilot GOTO on ship#3 to (6499300.0, 100.0, 6499000.0); any maneuver releases it. This bypasses the station lease a console would hold — see 'inspect flight' line 1a for what it is doing.
+SERVER envelope-flight [16:26:18] [Server thread/INFO]: 1a nav: lever=100.0% autopilot=GOTO/ARRIVED dest=(6499300.0,100.0,6499000.0) distance=0.0m bearing=49 eta=0s braking=10.00m/s2 lastRelease=none power=E4 S4 W4
+SERVER envelope-flight [16:26:18] [Server thread/INFO]: 9 pose: at (6499300.00, 100.00, 6499000.00) heading -88.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg
+== suited spacewalk at the envelope
+== near/far interest
+SERVER split [16:27:21] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER split [16:27:21] [Server thread/INFO]: space cost: samples=1200 p50Us=16.6 p95Us=72.7 maxUs=293.9
+SERVER split [16:27:21] [Server thread/INFO]: space sky: windowTicks=2316 sent=117 bytes=2359 bytesPerTick=1.02 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER split [16:27:21] [Server thread/INFO]: server: last100Ticks msptP50=11.40 msptP95=13.26 msptMax=15.98 heapUsedMiB=4061 heapMaxMiB=12288
+SERVER split [16:27:21] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499000.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+SERVER split [16:27:21] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=100000.500 y=140.000 z=1000.500 sector=sector(0,0,0)
+== reconnect
+joined Watcher
+SERVER reconnected [16:28:12] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER reconnected [16:28:12] [Server thread/INFO]: space cost: samples=1200 p50Us=14.6 p95Us=72.7 maxUs=536.6
+SERVER reconnected [16:28:12] [Server thread/INFO]: space sky: windowTicks=3350 sent=156 bytes=3096 bytesPerTick=0.92 maxSkyBytes=91 aggregateMaxTickBytes=91
+SERVER reconnected [16:28:12] [Server thread/INFO]: server: last100Ticks msptP50=8.05 msptP95=9.70 msptMax=11.13 heapUsedMiB=3328 heapMaxMiB=12288
+SERVER reconnected [16:28:12] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499000.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+SERVER reconnected [16:28:12] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=6499002.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+== save and restart with the hull and both players at the envelope
+[16:29:03] [Server thread/INFO]: Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=false, transitions rolled back=0 settled=0
+joined Pilot
+joined Watcher
+SERVER restarted [16:30:01] [Server thread/INFO]: space: observers=2 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER restarted [16:30:01] [Server thread/INFO]: space cost: samples=1111 p50Us=63.7 p95Us=174.7 maxUs=4829.9
+SERVER restarted [16:30:01] [Server thread/INFO]: space sky: windowTicks=1112 sent=34 bytes=578 bytesPerTick=0.52 maxSkyBytes=17 aggregateMaxTickBytes=17
+SERVER restarted [16:30:01] [Server thread/INFO]: server: last100Ticks msptP50=10.28 msptP95=13.26 msptMax=70.93 heapUsedMiB=5299 heapMaxMiB=12288
+SERVER restarted [16:30:01] [Server thread/INFO]: observer Pilot dimension=voidcraft:space x=6499000.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+SERVER restarted [16:30:01] [Server thread/INFO]: observer Watcher dimension=voidcraft:space x=6499002.500 y=101.000 z=6499000.500 sector=sector(6,0,6)
+SERVER restarted [16:30:03] [Server thread/INFO]: active ships: ship#3@3 ship#2@3 ship#1@3
+== endeavour x1
+pregen minecraft:overworld 19808,19808..20192,20192 loaded after 4s
+endeavour x1: built 1 in 4s: ships 4
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: space cost: samples=1200 p50Us=56.9 p95Us=138.1 maxUs=802.3
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: space sky: windowTicks=1601 sent=45 bytes=765 bytesPerTick=0.48 maxSkyBytes=17 aggregateMaxTickBytes=17
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: server: last100Ticks msptP50=13.21 msptP95=54.49 msptMax=518.77 heapUsedMiB=3468 heapMaxMiB=12288
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-built [16:30:28] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: space cost: samples=746 p50Us=21.2 p95Us=62.6 maxUs=284.6
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: space sky: windowTicks=746 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: server: last100Ticks msptP50=13.70 msptP95=17.83 msptMax=25.12 heapUsedMiB=8100 heapMaxMiB=12288
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-30s [16:31:06] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: space cost: samples=1200 p50Us=19.2 p95Us=59.8 maxUs=194.3
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: space sky: windowTicks=1462 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: server: last100Ticks msptP50=12.69 msptP95=15.95 msptMax=22.37 heapUsedMiB=2209 heapMaxMiB=12288
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-60s [16:31:42] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: space cost: samples=1200 p50Us=18.0 p95Us=58.4 maxUs=201.9
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: space sky: windowTicks=2177 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: server: last100Ticks msptP50=12.07 msptP95=14.49 msptMax=15.60 heapUsedMiB=2600 heapMaxMiB=12288
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x1-90s [16:32:18] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+== endeavour x4
+pregen minecraft:overworld 19808,19808..20192,20192 loaded after 2s
+endeavour x4: built 4 in 16s: ships 5 6 7 8
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: space cost: samples=1200 p50Us=19.3 p95Us=57.4 maxUs=246.0
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: space sky: windowTicks=3341 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: server: last100Ticks msptP50=18.98 msptP95=32.07 msptMax=462.01 heapUsedMiB=5551 heapMaxMiB=12288
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-built [16:33:17] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: space cost: samples=781 p50Us=16.6 p95Us=56.2 maxUs=199.2
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: space sky: windowTicks=781 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: server: last100Ticks msptP50=22.97 msptP95=28.31 msptMax=43.96 heapUsedMiB=2643 heapMaxMiB=12288
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-30s [16:33:56] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: space cost: samples=1200 p50Us=13.0 p95Us=45.8 maxUs=199.2
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: space sky: windowTicks=1450 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: server: last100Ticks msptP50=20.17 msptP95=25.14 msptMax=27.46 heapUsedMiB=3517 heapMaxMiB=12288
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-60s [16:34:32] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: space cost: samples=1200 p50Us=11.8 p95Us=43.1 maxUs=230.8
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: space sky: windowTicks=2175 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: server: last100Ticks msptP50=18.88 msptP95=24.26 msptMax=30.14 heapUsedMiB=8917 heapMaxMiB=12288
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4-90s [16:35:08] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:   doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:   target: contact #1 (ship#6), 118 m, TRACKED at DEEP, estimate ±1.0 m; lock LOCKED 864‰; chosen at tick 5104, score 562 (threat 220, range 262, damage 5, bearing 75)
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:   fire: 211 energy volleys ([BEAM]) and 52 torpedo salvo presses, 197 presses answered that nothing could fire yet; last answers BEAM seq 273 COOLING=1; LAUNCHER seq 270 COOLING=1
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:   hostiles held 3; targets fought until the sensors lost them 0
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:   decisions (oldest first):
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:     tick 5024: doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+SERVER endeavour-x4 [16:35:10] [Server thread/INFO]:     tick 5104: target #1, 126 m, NEUTRAL: score 562 (threat 220, range 262, damage 5, bearing 75), best of 2
+== endeavour x8
+pregen minecraft:overworld 19808,19808..20192,20192 loaded after 2s
+FAIL endeavour at 20000 19910 did not finish building
+FAIL endeavour at 20064 19936 did not finish building
+endeavour x8: built 6 in 600s: ships 9 10 11 12 13 14
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: space cost: samples=1200 p50Us=11.9 p95Us=44.8 maxUs=252.1
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: space sky: windowTicks=14997 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: server: last100Ticks msptP50=26.33 msptP95=31.32 msptMax=33.91 heapUsedMiB=4068 heapMaxMiB=12288
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-built [16:45:51] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: space cost: samples=748 p50Us=12.4 p95Us=45.9 maxUs=152.6
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: space sky: windowTicks=748 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: server: last100Ticks msptP50=29.00 msptP95=36.12 msptMax=41.61 heapUsedMiB=8136 heapMaxMiB=12288
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-30s [16:46:32] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: space cost: samples=1200 p50Us=12.5 p95Us=47.0 maxUs=152.6
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: space sky: windowTicks=1415 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: server: last100Ticks msptP50=26.91 msptP95=35.73 msptMax=62.02 heapUsedMiB=3815 heapMaxMiB=12288
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-60s [16:47:07] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: space: observers=0 ships=3 activeSectors=3 registryRevision=3 bodies=2
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: space cost: samples=1200 p50Us=12.1 p95Us=45.7 maxUs=155.2
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: space sky: windowTicks=2092 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: server: last100Ticks msptP50=28.73 msptP95=32.93 msptMax=48.16 heapUsedMiB=7277 heapMaxMiB=12288
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: observer Pilot dimension=minecraft:overworld x=20000.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8-90s [16:47:43] [Server thread/INFO]: observer Watcher dimension=minecraft:overworld x=20004.500 y=-60.000 z=20000.500 sector=none
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:   doctrine: BOW to the target (aspect +0 deg), stand off 77 m; 1 energy mounts, 1 launchers
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:   target: contact #3 (ship#14), 143 m, DEGRADED at DEEP, estimate ±1.3 m; lock LOCKED 448‰; chosen at tick 21871, score 880 (threat 520, range 251, damage 23, bearing 86)
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:   fire: 201 energy volleys ([BEAM]) and 48 torpedo salvo presses, 192 presses answered that nothing could fire yet; last answers BEAM seq 299 COOLING=1; LAUNCHER seq 298 RELOADING=1
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:   hostiles held 4; targets fought until the sensors lost them 7
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:   decisions (oldest first):
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20662: #3 is no longer held by her sensors (STALE) after 9 s under fire: target done, 2 so far
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20662: target #2, 185 m, HOSTILE: score 915 (threat 520, range 245, damage 61, bearing 89), best of 2
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20761: #2 is no longer held by her sensors (STALE) after 4 s under fire: target done, 3 so far
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20761: target #1, 71 m, NEUTRAL: score 651 (threat 220, range 279, damage 61, bearing 91), best of 2
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20941: #1 is no longer held by her sensors (STALE) after 9 s under fire: target done, 4 so far
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 20941: target #3, 101 m, HOSTILE: score 856 (threat 520, range 270, damage 5, bearing 61), best of 1
+SERVER endeavour-x8 [16:47:45] [Server thread/INFO]:     tick 21127: #3 is no longer held by her sensors (STALE) after 9 s under fire: target done, 5 so far
+Pilot JOINED as Pilot control=/home/kihi2024/void/voidcraft-prime-issue-37/run/live-pilot/witness-control.txt
+Pilot COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+Pilot REPORT origin-boarded pos=(100000.5,101.0,1000.5) mode=CREATIVE screen=none
+Pilot SHIPS origin-boarded loaded=1 playerInsideLoadedShip=true pos=(100000.5,101.0,1000.5) ship4=[99997,100,997..100004,101,1004]*
+Pilot MARK origin-start at=1791303593104 frames=221111 p50ms=0.33 p95ms=1.00 p99ms=1.65 maxms=411.81 rawBytes=380165 voidcraftBytes=2457
+Pilot DECK origin-start frames=7778 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+Pilot MARK origin-static at=1791303610104 frames=51665 p50ms=0.26 p95ms=0.93 p99ms=1.40 maxms=63.87 rawBytes=104600 voidcraftBytes=728
+Pilot DECK origin-static frames=51665 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+Pilot SKY origin-static available=true revision=3 bodies=2 truncated=0 received=36 channelBytes=3276 channelPackets=36 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:4.485e-05
+Pilot FPS origin-static fps=3122
+Pilot MARK origin-flight-a at=1791303639005 frames=84855 p50ms=0.27 p95ms=0.95 p99ms=1.49 maxms=12.41 rawBytes=287710 voidcraftBytes=1388
+Pilot DECK origin-flight-a frames=84855 framesWithoutShip=0 stepMeanM=2.627e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.837e-08 stepMaxM=6.166e-08 shipMaxAbsCoordM=100299.9 shipSpeedMps=10.36
+Pilot FPS origin-flight-a fps=3015
+Pilot MARK origin-flight-b at=1791303665054 frames=78454 p50ms=0.26 p95ms=0.93 p99ms=1.40 maxms=36.87 rawBytes=178468 voidcraftBytes=1197
+Pilot DECK origin-flight-b frames=78454 framesWithoutShip=0 stepMeanM=7.855e-10 stepP50M=0.000e+00 stepP95M=5.268e-09 stepP99M=1.133e-08 stepMaxM=3.003e-08 shipMaxAbsCoordM=100300.0 shipSpeedMps=0.01
+Pilot REPORT origin-flight pos=(100300.0,100.5,1000.0) mode=CREATIVE screen=none
+Pilot SKY origin-flight available=true revision=3 bodies=2 truncated=0 received=65 channelBytes=5915 channelPackets=65 voidcraft:sol:NEAR_FIELD:6.928e-02 voidcraft:sol/earth:IMPOSTOR:4.411e-05
+Pilot REPORT boundary-boarded pos=(499850.5,101.0,1000.5) mode=CREATIVE screen=none
+Pilot SHIPS boundary-boarded loaded=1 playerInsideLoadedShip=true pos=(499850.5,101.0,1000.5) ship5=[499847,100,997..499854,101,1004]*
+Pilot MARK boundary-start at=1791303745654 frames=226378 p50ms=0.28 p95ms=0.90 p99ms=1.36 maxms=22.50 rawBytes=555519 voidcraftBytes=3581
+Pilot DECK boundary-start frames=9265 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+Pilot MARK boundary-static at=1791303762654 frames=54821 p50ms=0.25 p95ms=0.90 p99ms=1.32 maxms=45.87 rawBytes=104806 voidcraftBytes=819
+Pilot DECK boundary-static frames=54821 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+Pilot SKY boundary-static available=true revision=3 bodies=2 truncated=0 received=112 channelBytes=10192 channelPackets=112 voidcraft:sol:SHELL:1.392e-02 voidcraft:sol/earth:IMPOSTOR:4.128e-05
+Pilot FPS boundary-static fps=3119
+Pilot MARK boundary-flight-a at=1791303790954 frames=88060 p50ms=0.25 p95ms=0.93 p99ms=1.37 maxms=9.31 rawBytes=285675 voidcraftBytes=1365
+Pilot DECK boundary-flight-a frames=88060 framesWithoutShip=0 stepMeanM=2.545e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.769e-08 stepMaxM=5.952e-08 shipMaxAbsCoordM=500149.9 shipSpeedMps=10.58
+Pilot FPS boundary-flight-a fps=3238
+Pilot MARK boundary-flight-b at=1791303817004 frames=82037 p50ms=0.25 p95ms=0.90 p99ms=1.32 maxms=19.98 rawBytes=178923 voidcraftBytes=1197
+Pilot DECK boundary-flight-b frames=82037 framesWithoutShip=0 stepMeanM=5.459e-10 stepP50M=0.000e+00 stepP95M=3.725e-09 stepP99M=6.716e-09 stepMaxM=3.947e-08 shipMaxAbsCoordM=500150.0 shipSpeedMps=0.00
+Pilot REPORT boundary-flight pos=(500150.0,100.5,1000.0) mode=CREATIVE screen=none
+Pilot SKY boundary-flight available=true revision=3 bodies=2 truncated=0 received=141 channelBytes=12831 channelPackets=141 voidcraft:sol:SHELL:1.391e-02 voidcraft:sol/earth:IMPOSTOR:3.795e-05
+Pilot REPORT envelope-boarded pos=(6499000.5,101.0,6499000.5) mode=CREATIVE screen=none
+Pilot SHIPS envelope-boarded loaded=1 playerInsideLoadedShip=true pos=(6499000.5,101.0,6499000.5) ship6=[6498997,100,6498997..6499004,101,6499004]*
+Pilot MARK envelope-start at=1791303900605 frames=233702 p50ms=0.29 p95ms=0.89 p99ms=1.32 maxms=17.22 rawBytes=570945 voidcraftBytes=1833
+Pilot DECK envelope-start frames=7763 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+Pilot MARK envelope-static at=1791303917605 frames=53696 p50ms=0.25 p95ms=0.91 p99ms=1.28 maxms=41.39 rawBytes=104101 voidcraftBytes=136
+Pilot DECK envelope-static frames=53696 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+Pilot SKY envelope-static available=true revision=3 bodies=0 truncated=0 received=190 channelBytes=14626 channelPackets=190
+Pilot FPS envelope-static fps=3194
+Pilot MARK envelope-flight-a at=1791303945904 frames=86486 p50ms=0.25 p95ms=0.93 p99ms=1.35 maxms=10.16 rawBytes=284898 voidcraftBytes=284
+Pilot DECK envelope-flight-a frames=86486 framesWithoutShip=0 stepMeanM=2.547e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.769e-08 stepMaxM=5.674e-08 shipMaxAbsCoordM=6499299.9 shipSpeedMps=10.58
+Pilot FPS envelope-flight-a fps=3139
+Pilot MARK envelope-flight-b at=1791303971954 frames=81178 p50ms=0.25 p95ms=0.91 p99ms=1.31 maxms=15.60 rawBytes=180637 voidcraftBytes=235
+Pilot DECK envelope-flight-b frames=81178 framesWithoutShip=0 stepMeanM=7.717e-10 stepP50M=0.000e+00 stepP95M=4.165e-09 stepP99M=1.054e-08 stepMaxM=4.427e-08 shipMaxAbsCoordM=6499300.0 shipSpeedMps=0.01
+Pilot REPORT envelope-flight pos=(6499300.0,100.5,6499000.0) mode=CREATIVE screen=none
+Pilot SKY envelope-flight available=true revision=3 bodies=0 truncated=0 received=218 channelBytes=15102 channelPackets=218
+Pilot VITALS eva-before health=20.0 air=297 pos=(6499300.000,100.600,6499000.000) velocity=(0.0000,0.0000,0.0000) mode=SURVIVAL
+Pilot VITALS eva-3s health=20.0 air=291 pos=(6499300.000,112.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+Pilot VITALS eva-9s health=20.0 air=284 pos=(6499300.000,133.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+Pilot VITALS eva-15s health=20.0 air=277 pos=(6499300.000,154.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+Pilot SKY split available=true revision=3 bodies=0 truncated=0 received=249 channelBytes=15629 channelPackets=249
+Pilot SKY rejoined available=true revision=3 bodies=0 truncated=0 received=254 channelBytes=15714 channelPackets=254
+Pilot MARK pre-restart at=1791304101804 frames=390384 p50ms=0.27 p95ms=0.87 p99ms=1.33 maxms=19.87 rawBytes=398059 voidcraftBytes=1114
+Pilot JOINED as Pilot control=/home/kihi2024/void/voidcraft-prime-issue-37/run/live-pilot/witness-control.txt
+Pilot COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+Pilot REPORT restarted pos=(6499000.5,101.0,6499000.5) mode=CREATIVE screen=none
+Pilot SHIPS restarted loaded=0 playerInsideLoadedShip=false pos=(6499000.5,101.0,6499000.5)
+Pilot SKY restarted available=true revision=3 bodies=0 truncated=0 received=19 channelBytes=306 channelPackets=18
+Pilot MARK endeavour-x1-start at=1791304229515 frames=184747 p50ms=0.28 p95ms=0.99 p99ms=1.63 maxms=390.84 rawBytes=201287 voidcraftBytes=445
+Pilot MARK endeavour-x1-30s at=1791304261865 frames=77622 p50ms=0.33 p95ms=1.05 p99ms=1.57 maxms=58.64 rawBytes=200836 voidcraftBytes=0
+Pilot FPS endeavour-x1-30s fps=2412
+Pilot MARK endeavour-x1-60s at=1791304297414 frames=86208 p50ms=0.33 p95ms=1.04 p99ms=1.43 maxms=12.01 rawBytes=45915 voidcraftBytes=0
+Pilot FPS endeavour-x1-60s fps=2485
+Pilot MARK endeavour-x1-90s at=1791304333414 frames=87487 p50ms=0.33 p95ms=1.03 p99ms=1.43 maxms=13.66 rawBytes=3875 voidcraftBytes=0
+Pilot FPS endeavour-x1-90s fps=2458
+Pilot MARK endeavour-x4-start at=1791304398114 frames=143592 p50ms=0.38 p95ms=1.05 p99ms=1.51 maxms=19.63 rawBytes=351259 voidcraftBytes=0
+Pilot MARK endeavour-x4-30s at=1791304431665 frames=48679 p50ms=0.57 p95ms=1.35 p99ms=2.05 maxms=24.29 rawBytes=578363 voidcraftBytes=11305
+Pilot FPS endeavour-x4-30s fps=1698
+Pilot MARK endeavour-x4-60s at=1791304467364 frames=74158 p50ms=0.41 p95ms=0.96 p99ms=1.52 maxms=10.69 rawBytes=639655 voidcraftBytes=10864
+Pilot FPS endeavour-x4-60s fps=2155
+Pilot MARK endeavour-x4-90s at=1791304503114 frames=83419 p50ms=0.35 p95ms=1.01 p99ms=1.49 maxms=18.63 rawBytes=585762 voidcraftBytes=7582
+Pilot FPS endeavour-x4-90s fps=2408
+Pilot MARK endeavour-x8-start at=1791305152665 frames=1110295 p50ms=0.48 p95ms=1.21 p99ms=1.63 maxms=96.48 rawBytes=10280253 voidcraftBytes=1754
+Pilot MARK endeavour-x8-30s at=1791305186965 frames=48119 p50ms=0.65 p95ms=1.22 p99ms=1.79 maxms=253.05 rawBytes=840277 voidcraftBytes=15561
+Pilot FPS endeavour-x8-30s fps=1494
+Pilot MARK endeavour-x8-60s at=1791305222764 frames=67945 p50ms=0.44 p95ms=1.04 p99ms=1.55 maxms=6.95 rawBytes=627757 voidcraftBytes=9091
+Pilot FPS endeavour-x8-60s fps=2319
+Pilot MARK endeavour-x8-90s at=1791305258215 frames=82335 p50ms=0.36 p95ms=1.03 p99ms=1.47 maxms=9.24 rawBytes=214146 voidcraftBytes=2018
+Pilot FPS endeavour-x8-90s fps=2381
+Pilot MARK END at=1791305293264 frames=78604 p50ms=0.38 p95ms=1.03 p99ms=1.45 maxms=21.71 rawBytes=101856 voidcraftBytes=343
+Pilot SUMMARY frames=2173210 p50ms=0.44 p95ms=1.15 p99ms=1.60 maxms=390.84
+Pilot SUMMARY rawBytesPerSecond seconds=1130 mean=12983 p50=16460 p95=22107 p99=32873 max=83348
+Pilot SUMMARY voidcraftBytesPerSecond seconds=210 mean=280 p50=190 p95=816 p99=1035 max=1087
+Pilot SUMMARY voidcraftChannels bytes={hull_impact=4270, projectile_event=4250, projectile_snapshot=13728, shield_impact=11466, sky_projection=445, weapon_fire=24804} packets={hull_impact=122, projectile_event=125, projectile_snapshot=312, shield_impact=234, sky_projection=27, weapon_fire=234}
+Watcher JOINED as Watcher control=/home/kihi2024/void/voidcraft-prime-issue-37/run/live-watcher/witness-control.txt
+Watcher COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+Watcher REPORT origin-boarded pos=(100002.5,101.0,1002.5) mode=CREATIVE screen=none
+Watcher SHIPS origin-boarded loaded=1 playerInsideLoadedShip=true pos=(100002.5,101.0,1002.5) ship4=[99997,100,997..100004,101,1004]*
+Watcher MARK origin-start at=1791303594072 frames=170456 p50ms=0.33 p95ms=1.02 p99ms=1.60 maxms=464.70 rawBytes=377737 voidcraftBytes=2457
+Watcher DECK origin-start frames=7267 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+Watcher MARK origin-static at=1791303611122 frames=49635 p50ms=0.27 p95ms=1.00 p99ms=1.42 maxms=49.41 rawBytes=104901 voidcraftBytes=728
+Watcher DECK origin-static frames=49635 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+Watcher SKY origin-static available=true revision=3 bodies=2 truncated=0 received=36 channelBytes=3276 channelPackets=36 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:4.483e-05
+Watcher FPS origin-static fps=2977
+Watcher MARK origin-flight-a at=1791303640022 frames=77401 p50ms=0.28 p95ms=1.04 p99ms=1.56 maxms=12.70 rawBytes=289927 voidcraftBytes=1388
+Watcher DECK origin-flight-a frames=77401 framesWithoutShip=0 stepMeanM=2.888e-09 stepP50M=0.000e+00 stepP95M=1.757e-08 stepP99M=2.837e-08 stepMaxM=5.603e-08 shipMaxAbsCoordM=100299.9 shipSpeedMps=10.37
+Watcher FPS origin-flight-a fps=2744
+Watcher MARK origin-flight-b at=1791303666072 frames=72069 p50ms=0.28 p95ms=1.02 p99ms=1.45 maxms=38.76 rawBytes=176308 voidcraftBytes=1197
+Watcher DECK origin-flight-b frames=72069 framesWithoutShip=0 stepMeanM=8.506e-10 stepP50M=0.000e+00 stepP95M=5.268e-09 stepP99M=1.133e-08 stepMaxM=1.591e-08 shipMaxAbsCoordM=100300.0 shipSpeedMps=0.00
+Watcher REPORT origin-flight pos=(100302.1,100.5,998.1) mode=CREATIVE screen=none
+Watcher SKY origin-flight available=true revision=3 bodies=2 truncated=0 received=65 channelBytes=5915 channelPackets=65 voidcraft:sol:NEAR_FIELD:6.928e-02 voidcraft:sol/earth:IMPOSTOR:4.410e-05
+Watcher REPORT boundary-boarded pos=(499852.5,101.0,1002.5) mode=CREATIVE screen=none
+Watcher SHIPS boundary-boarded loaded=1 playerInsideLoadedShip=true pos=(499852.5,101.0,1002.5) ship5=[499847,100,997..499854,101,1004]*
+Watcher MARK boundary-start at=1791303746672 frames=202255 p50ms=0.31 p95ms=0.98 p99ms=1.43 maxms=23.19 rawBytes=553828 voidcraftBytes=3581
+Watcher DECK boundary-start frames=8529 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+Watcher MARK boundary-static at=1791303763673 frames=48926 p50ms=0.27 p95ms=0.99 p99ms=1.37 maxms=35.40 rawBytes=104817 voidcraftBytes=819
+Watcher DECK boundary-static frames=48926 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+Watcher SKY boundary-static available=true revision=3 bodies=2 truncated=0 received=112 channelBytes=10192 channelPackets=112 voidcraft:sol:SHELL:1.392e-02 voidcraft:sol/earth:IMPOSTOR:4.121e-05
+Watcher FPS boundary-static fps=2877
+Watcher MARK boundary-flight-a at=1791303791972 frames=75833 p50ms=0.29 p95ms=1.01 p99ms=1.44 maxms=9.24 rawBytes=288349 voidcraftBytes=1365
+Watcher DECK boundary-flight-a frames=75833 framesWithoutShip=0 stepMeanM=2.932e-09 stepP50M=0.000e+00 stepP95M=1.757e-08 stepP99M=2.837e-08 stepMaxM=6.506e-08 shipMaxAbsCoordM=500149.9 shipSpeedMps=10.58
+Watcher FPS boundary-flight-a fps=2598
+Watcher MARK boundary-flight-b at=1791303818022 frames=71221 p50ms=0.28 p95ms=0.98 p99ms=1.36 maxms=17.04 rawBytes=176295 voidcraftBytes=1197
+Watcher DECK boundary-flight-b frames=71221 framesWithoutShip=0 stepMeanM=5.586e-10 stepP50M=0.000e+00 stepP95M=3.725e-09 stepP99M=7.451e-09 stepMaxM=4.360e-08 shipMaxAbsCoordM=500150.0 shipSpeedMps=0.00
+Watcher REPORT boundary-flight pos=(500152.1,100.5,998.1) mode=CREATIVE screen=none
+Watcher SKY boundary-flight available=true revision=3 bodies=2 truncated=0 received=141 channelBytes=12831 channelPackets=141 voidcraft:sol:SHELL:1.391e-02 voidcraft:sol/earth:IMPOSTOR:3.790e-05
+Watcher REPORT envelope-boarded pos=(6499002.5,101.0,6499002.5) mode=CREATIVE screen=none
+Watcher SHIPS envelope-boarded loaded=1 playerInsideLoadedShip=true pos=(6499002.5,101.0,6499002.5) ship6=[6498997,100,6498997..6499004,101,6499004]*
+Watcher MARK envelope-start at=1791303901622 frames=187412 p50ms=0.36 p95ms=0.98 p99ms=1.40 maxms=16.81 rawBytes=570070 voidcraftBytes=1759
+Watcher DECK envelope-start frames=5975 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+Watcher MARK envelope-static at=1791303918621 frames=42091 p50ms=0.32 p95ms=1.00 p99ms=1.34 maxms=31.06 rawBytes=104056 voidcraftBytes=136
+Watcher DECK envelope-static frames=42091 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+Watcher SKY envelope-static available=true revision=3 bodies=0 truncated=0 received=190 channelBytes=14552 channelPackets=190
+Watcher FPS envelope-static fps=2528
+Watcher MARK envelope-flight-a at=1791303946872 frames=63435 p50ms=0.35 p95ms=1.03 p99ms=1.46 maxms=7.17 rawBytes=287250 voidcraftBytes=261
+Watcher DECK envelope-flight-a frames=63435 framesWithoutShip=0 stepMeanM=3.540e-09 stepP50M=0.000e+00 stepP95M=1.945e-08 stepP99M=2.916e-08 stepMaxM=5.674e-08 shipMaxAbsCoordM=6499299.9 shipSpeedMps=10.60
+Watcher FPS envelope-flight-a fps=2408
+Watcher MARK envelope-flight-b at=1791303972972 frames=60487 p50ms=0.34 p95ms=1.00 p99ms=1.38 maxms=12.57 rawBytes=178825 voidcraftBytes=235
+Watcher DECK envelope-flight-b frames=60487 framesWithoutShip=0 stepMeanM=1.153e-09 stepP50M=0.000e+00 stepP95M=4.165e-09 stepP99M=1.343e-08 stepMaxM=2.356e-08 shipMaxAbsCoordM=6499300.0 shipSpeedMps=0.00
+Watcher REPORT envelope-flight pos=(6499302.1,100.5,6498998.1) mode=CREATIVE screen=none
+Watcher SKY envelope-flight available=true revision=3 bodies=0 truncated=0 received=218 channelBytes=15028 channelPackets=218
+Watcher SKY split available=true revision=3 bodies=2 truncated=0 received=250 channelBytes=15868 channelPackets=250 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:3.998e-05
+Watcher SKY rejoined available=true revision=3 bodies=0 truncated=0 received=256 channelBytes=16118 channelPackets=256
+Watcher JOINED as Watcher control=/home/kihi2024/void/voidcraft-prime-issue-37/run/live-watcher/witness-control.txt
+Watcher COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+Watcher SKY reconnected available=true revision=3 bodies=0 truncated=0 received=6 channelBytes=85 channelPackets=5
+Watcher REPORT reconnected pos=(6499002.5,101.0,6499000.5) mode=CREATIVE screen=none
+Watcher MARK pre-restart at=1791304102856 frames=54453 p50ms=0.30 p95ms=1.06 p99ms=1.71 maxms=562.18 rawBytes=1183 voidcraftBytes=187
+Watcher JOINED as Watcher control=/home/kihi2024/void/voidcraft-prime-issue-37/run/live-watcher/witness-control.txt
+Watcher COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+Watcher REPORT restarted pos=(6499002.5,101.0,6499000.5) mode=CREATIVE screen=none
+Watcher SHIPS restarted loaded=0 playerInsideLoadedShip=false pos=(6499002.5,101.0,6499000.5)
+Watcher SKY restarted available=true revision=3 bodies=0 truncated=0 received=10 channelBytes=136 channelPackets=8
+Watcher MARK endeavour-x1-start at=1791304230535 frames=111015 p50ms=0.34 p95ms=1.12 p99ms=1.81 maxms=490.12 rawBytes=170541 voidcraftBytes=275
+Watcher MARK endeavour-x1-30s at=1791304262885 frames=71769 p50ms=0.36 p95ms=1.18 p99ms=1.70 maxms=37.47 rawBytes=200535 voidcraftBytes=0
+Watcher FPS endeavour-x1-30s fps=2250
+Watcher MARK endeavour-x1-60s at=1791304298434 frames=81290 p50ms=0.35 p95ms=1.14 p99ms=1.58 maxms=16.94 rawBytes=47359 voidcraftBytes=0
+Watcher FPS endeavour-x1-60s fps=2319
+Watcher MARK endeavour-x1-90s at=1791304334434 frames=81865 p50ms=0.36 p95ms=1.14 p99ms=1.61 maxms=17.99 rawBytes=3807 voidcraftBytes=0
+Watcher FPS endeavour-x1-90s fps=2298
+Watcher MARK endeavour-x4-start at=1791304399084 frames=128332 p50ms=0.43 p95ms=1.17 p99ms=1.67 maxms=23.85 rawBytes=361755 voidcraftBytes=0
+Watcher MARK endeavour-x4-30s at=1791304432684 frames=40787 p50ms=0.71 p95ms=1.58 p99ms=2.38 maxms=19.30 rawBytes=587868 voidcraftBytes=11685
+Watcher FPS endeavour-x4-30s fps=1491
+Watcher MARK endeavour-x4-60s at=1791304468384 frames=59301 p50ms=0.53 p95ms=1.08 p99ms=1.76 maxms=10.78 rawBytes=636853 voidcraftBytes=11226
+Watcher FPS endeavour-x4-60s fps=1973
+Watcher MARK endeavour-x4-90s at=1791304504134 frames=70734 p50ms=0.43 p95ms=1.12 p99ms=1.62 maxms=14.45 rawBytes=583791 voidcraftBytes=6902
+Watcher FPS endeavour-x4-90s fps=2130
+Watcher MARK endeavour-x8-start at=1791305153685 frames=1156101 p50ms=0.46 p95ms=1.30 p99ms=1.73 maxms=98.09 rawBytes=10286929 voidcraftBytes=1850
+Watcher MARK endeavour-x8-30s at=1791305187934 frames=43146 p50ms=0.74 p95ms=1.41 p99ms=2.05 maxms=283.43 rawBytes=843594 voidcraftBytes=15844
+Watcher FPS endeavour-x8-30s fps=963
+Watcher MARK endeavour-x8-60s at=1791305223784 frames=57192 p50ms=0.51 p95ms=1.24 p99ms=1.78 maxms=8.78 rawBytes=622798 voidcraftBytes=9232
+Watcher FPS endeavour-x8-60s fps=2190
+Watcher MARK endeavour-x8-90s at=1791305259234 frames=74692 p50ms=0.40 p95ms=1.14 p99ms=1.58 maxms=8.02 rawBytes=214237 voidcraftBytes=2269
+Watcher FPS endeavour-x8-90s fps=2222
+Watcher MARK END at=1791305294284 frames=70515 p50ms=0.42 p95ms=1.11 p99ms=1.57 maxms=20.03 rawBytes=95886 voidcraftBytes=328
+Watcher SUMMARY frames=2046739 p50ms=0.45 p95ms=1.26 p99ms=1.73 maxms=490.12
+Watcher SUMMARY rawBytesPerSecond seconds=1110 mean=13203 p50=16464 p95=22130 p99=33047 max=83529
+Watcher SUMMARY voidcraftBytesPerSecond seconds=202 mean=295 p50=215 p95=816 p99=1035 max=1087
+Watcher SUMMARY voidcraftChannels bytes={hull_impact=4270, projectile_event=4352, projectile_snapshot=13816, shield_impact=11564, sky_projection=275, weapon_fire=25334} packets={hull_impact=122, projectile_event=128, projectile_snapshot=314, shield_impact=236, sky_projection=17, weapon_fire=239}

@@ -1,0 +1,192 @@
+package dev.voidcraft.contract.space;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Issue #37's sky wire format: directions and apparent sizes, bounded, and nothing positional. */
+class SkyProjectionCodecTest {
+
+    private final SkyProjectionCodec codec = new SkyProjectionCodec();
+
+    private static CelestialProjection body(String path, double x, double y, double z, double angle) {
+        double length = Math.sqrt(x * x + y * y + z * z);
+        return new CelestialProjection(new CelestialKey("voidcraft", path), CelestialKind.PLANET,
+                new WorldVector(x / length, y / length, z / length), angle, SpaceLod.SHELL);
+    }
+
+    private static void assertSameSky(SkyProjection expected, SkyProjection actual) {
+        assertEquals(expected.available(), actual.available());
+        assertEquals(expected.revision(), actual.revision());
+        assertEquals(expected.truncated(), actual.truncated());
+        assertEquals(expected.bodies().size(), actual.bodies().size());
+        for (int i = 0; i < expected.bodies().size(); i++) {
+            CelestialProjection want = expected.bodies().get(i);
+            CelestialProjection got = actual.bodies().get(i);
+            assertEquals(want.key(), got.key());
+            assertEquals(want.kind(), got.kind());
+            assertEquals(want.lod(), got.lod());
+            // Apparent size travels as a float, like the direction: an exact double plus a body
+            // radius the client knows is an exact distance, which ADR-0025 D8 keeps server-side.
+            assertEquals((float) want.angularRadiusRadians(), (float) got.angularRadiusRadians());
+            // Directions travel as floats: a float unit vector is good to ~6e-8 rad, a thousandth of
+            // a pixel on any screen, and it is what keeps a 64-body sky inside a few kilobytes.
+            assertEquals(want.direction().x(), got.direction().x(), 1.0e-6);
+            assertEquals(want.direction().y(), got.direction().y(), 1.0e-6);
+            assertEquals(want.direction().z(), got.direction().z(), 1.0e-6);
+        }
+    }
+
+    @Test
+    @DisplayName("a sky round-trips: keys, kinds and levels exactly, directions and angles to float precision")
+    void roundTrip() {
+        SkyProjection sky = new SkyProjection(true, 7L, List.of(
+                new CelestialProjection(new CelestialKey("voidcraft", "sol"), CelestialKind.STAR,
+                        new WorldVector(0, 0, 1), 4.6e-3, SpaceLod.SHELL),
+                body("sol/earth", 0.3, -0.2, 0.9, 4.2e-5)), 3);
+        SkyProjection decoded = codec.decode(codec.encode(sky));
+        assertSameSky(sky, decoded);
+        decoded.bodies().forEach(projection -> assertEquals(1.0, projection.direction().length(),
+                CelestialProjection.UNIT_TOLERANCE, "a decoded direction is renormalised to unit"));
+    }
+
+    @Test
+    @DisplayName("an omitted sky round-trips as omitted and costs a handful of bytes")
+    void omitted() {
+        byte[] bytes = codec.encode(SkyProjection.omitted());
+        assertEquals(SkyProjection.omitted(), codec.decode(bytes));
+        assertTrue(bytes.length <= 8, "omitted sky is " + bytes.length + " bytes");
+    }
+
+    @Test
+    @DisplayName("the largest sky the LOD policy allows fits the published byte ceiling")
+    void largestSkyFitsTheCeiling() {
+        List<CelestialProjection> bodies = new ArrayList<>();
+        String longPath = "x".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS);
+        for (int i = 0; i < LodPolicy.MAX_PROJECTED_BODIES; i++) {
+            String path = (i + "/" + longPath).substring(0, SkyProjectionCodec.MAX_KEY_PART_CHARS);
+            bodies.add(new CelestialProjection(
+                    new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS), path),
+                    CelestialKind.MOON, new WorldVector(1, 0, 0), 1.0e-4, SpaceLod.NEAR_FIELD));
+        }
+        byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE));
+        assertTrue(bytes.length <= SkyProjectionCodec.MAX_ENCODED_BYTES,
+                bytes.length + " > " + SkyProjectionCodec.MAX_ENCODED_BYTES);
+    }
+
+    @Test
+    @DisplayName("the standard LOD policy's worst-case sky fits ADR-0003's 16 KiB per-tick ceiling")
+    void standardSkyFitsThePerTickCeiling() {
+        // ADR-0003 D5's smallest hard per-tick ceiling is 16 KiB for one observer. The codec's own
+        // ceiling covers the absolute cap of 256 bodies; what a server actually sends is bounded by
+        // the configured policy, and that is the number that has to fit.
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (int i = 0; i < LodPolicy.standard().maxProjectedBodies(); i++) {
+            bodies.add(new CelestialProjection(
+                    new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS),
+                            String.format("%0" + SkyProjectionCodec.MAX_KEY_PART_CHARS + "d", i)),
+                    CelestialKind.STATION, new WorldVector(0, 1, 0), 1.0e-4, SpaceLod.IMPOSTOR));
+        }
+        int bytes = codec.encode(new SkyProjection(true, 1L, bodies, 0)).length;
+        assertTrue(bytes <= 16 * 1024, bytes + " bytes");
+    }
+
+    @Test
+    @DisplayName("encoding refuses a sky over the body cap, or a key part over its length cap")
+    void encodingRefusesOversize() {
+        List<CelestialProjection> tooMany = new ArrayList<>();
+        for (int i = 0; i <= LodPolicy.MAX_PROJECTED_BODIES; i++) {
+            tooMany.add(body("b" + i, 1, 0, 0, 1.0e-4));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> codec.encode(new SkyProjection(true, 1L, tooMany, 0)));
+        SkyProjection longKey = new SkyProjection(true, 1L, List.of(
+                body("p".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS + 1), 1, 0, 0, 1.0e-4)), 0);
+        assertThrows(IllegalArgumentException.class, () -> codec.encode(longKey));
+    }
+
+    @Test
+    @DisplayName("decoding is strict: version, truncation, trailing bytes, counts and ordinals are refused")
+    void strictDecoding() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+
+        byte[] versioned = good.clone();
+        versioned[0] = 9;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(versioned));
+        assertThrows(MalformedSkyProjectionException.class,
+                () -> codec.decode(Arrays.copyOf(good, good.length - 1)));
+        assertThrows(MalformedSkyProjectionException.class,
+                () -> codec.decode(Arrays.copyOf(good, good.length + 1)));
+
+        // version(1) available(1) revision(8) truncated(4) count(2): the count is bytes 14-15.
+        byte[] hugeCount = good.clone();
+        hugeCount[14] = (byte) 0x7f;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(hugeCount));
+
+        // The kind ordinal follows the two key strings; corrupt it to one no enum has.
+        byte[] badKind = good.clone();
+        int kindOffset = 16 + 2 + "voidcraft".length() + 2 + "sol/earth".length();
+        badKind[kindOffset] = (byte) 99;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badKind));
+
+        // A direction that is not near unit length is not a direction a server wrote.
+        byte[] notUnit = good.clone();
+        int directionOffset = kindOffset + 1;
+        notUnit[directionOffset] = (byte) 0x41; // x becomes ~8.0f
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(notUnit));
+    }
+
+    @Test
+    @DisplayName("the key cap is CelestialKey's, so the registry refuses at admission what this cannot send")
+    void keyCapIsShared() {
+        assertEquals(dev.voidcraft.model.celestial.CelestialKey.MAX_REPLICABLE_PART_CHARS,
+                SkyProjectionCodec.MAX_KEY_PART_CHARS);
+    }
+
+    @Test
+    @DisplayName("decoding refuses a key byte above 0x7f, which the encoder can never write")
+    void nonAsciiKeyByteIsRefused() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        byte[] high = good.clone();
+        high[16 + 2] = (byte) 0xc3; // first byte of the namespace
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(high));
+    }
+
+    @Test
+    @DisplayName("an angle that is NaN or not positive is refused on decode")
+    void badAngleIsRefused() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        int angleOffset = 16 + 2 + "voidcraft".length() + 2 + "sol/earth".length() + 1 + 12;
+        byte[] nan = good.clone();
+        nan[angleOffset] = (byte) 0x7f;
+        nan[angleOffset + 1] = (byte) 0xc0;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(nan));
+        byte[] negative = good.clone();
+        negative[angleOffset] = (byte) (negative[angleOffset] | 0x80);
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(negative));
+    }
+
+    @Test
+    @DisplayName("the wire form carries no coordinate: its size does not depend on where the observer is")
+    void noCoordinates() {
+        // Two skies differing only in revision are byte-for-byte the same length; nothing about the
+        // observer's world position exists in the format to make them differ.
+        SkyProjection a = new SkyProjection(true, 1L, List.of(body("sol/earth", 0, 0, 1, 1.0e-4)), 0);
+        SkyProjection b = new SkyProjection(true, 999_999L, List.of(body("sol/earth", 1, 0, 0, 1.0e-4)), 0);
+        assertEquals(codec.encode(a).length, codec.encode(b).length);
+        assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.bodyBytes(a.bodies().get(0)),
+                codec.encode(a).length);
+    }
+}

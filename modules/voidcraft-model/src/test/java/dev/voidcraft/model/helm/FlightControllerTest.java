@@ -28,9 +28,13 @@ class FlightControllerTest {
     private static final AssistGains GAINS = new AssistGains(2.0, 0.4, 1.0, 1.0, 2.0, 0.5, 1.0);
 
     private static ShipKinematics kinematics(WorldVector linear, WorldVector angular) {
+        return kinematicsIn(new DimensionKey("minecraft", "overworld"), linear, angular);
+    }
+
+    private static ShipKinematics kinematicsIn(DimensionKey dimension, WorldVector linear, WorldVector angular) {
         ShipHandle ship = new ShipHandle(new ShipKey(1), ShipEpoch.INITIAL);
         ShipFrame frame = new ShipFrame(
-                new DimensionKey("minecraft", "overworld"),
+                dimension,
                 new ModelPoint(8, 8, 8),
                 new WorldPoint(1000, 70, 2000),
                 Rotation.IDENTITY,
@@ -134,6 +138,75 @@ class FlightControllerTest {
         AccelerationRequest soaring = FlightController.demand(stop,
                 kinematics(new WorldVector(0, 36, 0), WorldVector.ZERO), GAINS, Optional.empty());
         assertEquals(ModelVector.ZERO, soaring.supportMetresPerSecondSquared(), soaring.toString());
+    }
+
+    @Test
+    @DisplayName("in voidcraft:space there is no weight: a hovering hull at rest is asked for nothing")
+    void spaceHasNoWeight() {
+        // Issue #37's live run found a fixture plate climbing at 9 m/s in space: Valkyrien Skies had
+        // been made weightless there, and this feed-forward still carried a weight that was gone.
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        AccelerationRequest atRest = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(ModelVector.ZERO, atRest.supportMetresPerSecondSquared());
+        assertEquals(ModelVector.ZERO, atRest.linearMetresPerSecondSquared());
+    }
+
+    @Test
+    @DisplayName("in space, holding altitude damps a drift both ways: nothing pulls her back down")
+    void spaceHoldsAltitudeBothWays() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        AccelerationRequest rising = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, 3, 0), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(-GAINS.dampingLinearPerSecond() * 3, rising.supportMetresPerSecondSquared().y(), 1e-9,
+                "a rising hull is pushed down, which in a gravity well the lift only had to let go for");
+        assertEquals(ModelVector.ZERO, rising.linearMetresPerSecondSquared(), "the hold is not a maneuver");
+        AccelerationRequest sinking = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, -3, 0), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(GAINS.dampingLinearPerSecond() * 3, sinking.supportMetresPerSecondSquared().y(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("in space, Forward while drifting vertically is still a pure Forward maneuver for the mains' cone")
+    void spaceForwardStaysInTheMainsCone() {
+        // A review found the first zero-g hold added to the maneuver, so Forward plus a vertical
+        // drift pointed the maneuver 20-odd degrees off the bow and the main engines sat out
+        // (ADR-0064 D10's defect, back in space).
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        AccelerationRequest drifting = FlightController.demand(forward,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, 8, 0), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        ModelVector maneuver = drifting.linearMetresPerSecondSquared();
+        assertEquals(0.0, maneuver.x(), 1e-12);
+        assertEquals(0.0, maneuver.y(), 1e-12, "no vertical term in what the cone judges");
+        assertTrue(maneuver.z() != 0.0, drifting.toString());
+        assertTrue(drifting.supportMetresPerSecondSquared().y() < 0.0, "the drift is still damped, as support");
+    }
+
+    @Test
+    @DisplayName("in space an emergency stop carries no weight either")
+    void spaceEmergencyStop() {
+        HelmIntent estop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, true);
+        AccelerationRequest stop = FlightController.demand(estop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(5, 0, 0), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(ModelVector.ZERO, stop.supportMetresPerSecondSquared());
+    }
+
+    @Test
+    @DisplayName("gravity is a property of the dimension: ten everywhere Valkyrien Skies says so, none in space")
+    void gravityByDimension() {
+        assertEquals(0.0, DimensionGravity.metresPerSecondSquared(DimensionGravity.SPACE));
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                DimensionGravity.metresPerSecondSquared(new DimensionKey("minecraft", "overworld")));
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                DimensionGravity.metresPerSecondSquared(new DimensionKey("minecraft", "the_nether")));
     }
 
     @Test

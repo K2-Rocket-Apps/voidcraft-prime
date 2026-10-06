@@ -42,7 +42,19 @@ public final class SkyProjector {
     private final long refreshIntervalTicks;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
 
-    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket) {
+    /**
+     * The fewest ticks between two skies for one observer when only their sector or radius changed:
+     * half a second. A review found an observer jittering across a sector boundary was re-sent the
+     * whole sky every tick; the change is still answered, inside this gap rather than at once.
+     */
+    public static final long MIN_RESEND_GAP_TICKS = 10L;
+
+    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket, long tick) {
+
+        boolean sameKey(Sent other) {
+            return other != null && revision == other.revision && sector.equals(other.sector)
+                    && radiusSectors == other.radiusSectors && bucket == other.bucket;
+        }
     }
 
     /**
@@ -86,9 +98,14 @@ public final class SkyProjector {
             lastSent.remove(observer);
             return Optional.of(SkyProjection.omitted());
         }
-        long bucket = Math.floorDiv(tick, refreshIntervalTicks);
-        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket);
-        if (current.equals(lastSent.get(observer))) {
+        long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
+        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket, tick);
+        Sent previous = lastSent.get(observer);
+        if (current.sameKey(previous)) {
+            return Optional.empty();
+        }
+        if (previous != null && previous.revision == current.revision && previous.bucket == current.bucket
+                && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
             return Optional.empty();
         }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);
@@ -100,6 +117,26 @@ public final class SkyProjector {
         lastSent.put(observer, current);
         return Optional.of(
                 new SkyProjection(true, registry.revision(), set.bodies(), set.truncated()));
+    }
+
+    /**
+     * Where in the refresh interval an observer's bucket turns.
+     *
+     * <p>A review found the bucket global, so every observer on a server refreshed on the same
+     * tick. Offsetting each by a hash of its key spreads a crowd's refreshes across the interval;
+     * the offset is a pure function of the key, so it survives a reconnect and needs no state.
+     *
+     * @param observer the observer
+     * @param refreshIntervalTicks the refresh interval; positive
+     * @return an offset in {@code [0, refreshIntervalTicks)}
+     */
+    public static long phaseOf(ActorKey observer, long refreshIntervalTicks) {
+        // SplitMix64's finaliser: consecutive keys (which players' are not, but tests' are) must
+        // still land evenly, and a bare multiply clustered them on a few phases.
+        long z = observer.value() + 0x9E3779B97F4A7C15L;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return Math.floorMod(z ^ (z >>> 31), refreshIntervalTicks);
     }
 
     /**

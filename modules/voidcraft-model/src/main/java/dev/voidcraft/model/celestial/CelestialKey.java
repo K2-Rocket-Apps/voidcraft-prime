@@ -29,6 +29,35 @@ public record CelestialKey(String namespace, String path) {
         }
     }
 
+    /**
+     * The longest namespace or path a key may have and still reach a client. The sky's wire format
+     * carries each part as length-prefixed ASCII under this cap.
+     */
+    public static final int MAX_REPLICABLE_PART_CHARS = 64;
+
+    /**
+     * Whether this key can be sent to a client: both parts ASCII and no longer than
+     * {@link #MAX_REPLICABLE_PART_CHARS}. The registry refuses a key that is not, so the refusal
+     * happens once at admission rather than on every sky send near it.
+     *
+     * @return whether the key is replicable
+     */
+    public boolean isReplicable() {
+        return isReplicablePart(namespace) && isReplicablePart(path);
+    }
+
+    private static boolean isReplicablePart(String part) {
+        if (part.length() > MAX_REPLICABLE_PART_CHARS) {
+            return false;
+        }
+        for (int i = 0; i < part.length(); i++) {
+            if (part.charAt(i) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     public String toString() {
         return namespace + ":" + path;

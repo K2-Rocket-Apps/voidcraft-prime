@@ -1,0 +1,157 @@
+11:18:21 client-pilot-1 COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+11:19:44 client-pilot-1 REPORT origin-boarded pos=(100000.5,101.0,1000.5) mode=CREATIVE screen=none
+11:19:46 client-pilot-1 SHIPS origin-boarded loaded=1 playerInsideLoadedShip=true pos=(100000.5,101.0,1000.5) ship4=[99997,100,997..100004,101,1004]*
+11:19:53 client-pilot-1 MARK origin-start at=1791303593104 frames=221111 p50ms=0.33 p95ms=1.00 p99ms=1.65 maxms=411.81 rawBytes=380165 voidcraftBytes=2457
+11:19:53 client-pilot-1 DECK origin-start frames=7778 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+11:20:10 client-pilot-1 MARK origin-static at=1791303610104 frames=51665 p50ms=0.26 p95ms=0.93 p99ms=1.40 maxms=63.87 rawBytes=104600 voidcraftBytes=728
+11:20:10 client-pilot-1 DECK origin-static frames=51665 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+11:20:12 client-pilot-1 SKY origin-static available=true revision=3 bodies=2 truncated=0 received=36 channelBytes=3276 channelPackets=36 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:4.485e-05
+11:20:14 client-pilot-1 FPS origin-static fps=3122
+11:20:39 client-pilot-1 MARK origin-flight-a at=1791303639005 frames=84855 p50ms=0.27 p95ms=0.95 p99ms=1.49 maxms=12.41 rawBytes=287710 voidcraftBytes=1388
+11:20:39 client-pilot-1 DECK origin-flight-a frames=84855 framesWithoutShip=0 stepMeanM=2.627e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.837e-08 stepMaxM=6.166e-08 shipMaxAbsCoordM=100299.9 shipSpeedMps=10.36
+11:20:41 client-pilot-1 FPS origin-flight-a fps=3015
+11:21:05 client-pilot-1 MARK origin-flight-b at=1791303665054 frames=78454 p50ms=0.26 p95ms=0.93 p99ms=1.40 maxms=36.87 rawBytes=178468 voidcraftBytes=1197
+11:21:05 client-pilot-1 DECK origin-flight-b frames=78454 framesWithoutShip=0 stepMeanM=7.855e-10 stepP50M=0.000e+00 stepP95M=5.268e-09 stepP99M=1.133e-08 stepMaxM=3.003e-08 shipMaxAbsCoordM=100300.0 shipSpeedMps=0.01
+11:21:07 client-pilot-1 REPORT origin-flight pos=(100300.0,100.5,1000.0) mode=CREATIVE screen=none
+11:21:09 client-pilot-1 SKY origin-flight available=true revision=3 bodies=2 truncated=0 received=65 channelBytes=5915 channelPackets=65 voidcraft:sol:NEAR_FIELD:6.928e-02 voidcraft:sol/earth:IMPOSTOR:4.411e-05
+11:22:16 client-pilot-1 REPORT boundary-boarded pos=(499850.5,101.0,1000.5) mode=CREATIVE screen=none
+11:22:18 client-pilot-1 SHIPS boundary-boarded loaded=1 playerInsideLoadedShip=true pos=(499850.5,101.0,1000.5) ship5=[499847,100,997..499854,101,1004]*
+11:22:25 client-pilot-1 MARK boundary-start at=1791303745654 frames=226378 p50ms=0.28 p95ms=0.90 p99ms=1.36 maxms=22.50 rawBytes=555519 voidcraftBytes=3581
+11:22:25 client-pilot-1 DECK boundary-start frames=9265 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+11:22:42 client-pilot-1 MARK boundary-static at=1791303762654 frames=54821 p50ms=0.25 p95ms=0.90 p99ms=1.32 maxms=45.87 rawBytes=104806 voidcraftBytes=819
+11:22:42 client-pilot-1 DECK boundary-static frames=54821 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+11:22:44 client-pilot-1 SKY boundary-static available=true revision=3 bodies=2 truncated=0 received=112 channelBytes=10192 channelPackets=112 voidcraft:sol:SHELL:1.392e-02 voidcraft:sol/earth:IMPOSTOR:4.128e-05
+11:22:46 client-pilot-1 FPS boundary-static fps=3119
+11:23:10 client-pilot-1 MARK boundary-flight-a at=1791303790954 frames=88060 p50ms=0.25 p95ms=0.93 p99ms=1.37 maxms=9.31 rawBytes=285675 voidcraftBytes=1365
+11:23:10 client-pilot-1 DECK boundary-flight-a frames=88060 framesWithoutShip=0 stepMeanM=2.545e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.769e-08 stepMaxM=5.952e-08 shipMaxAbsCoordM=500149.9 shipSpeedMps=10.58
+11:23:12 client-pilot-1 FPS boundary-flight-a fps=3238
+11:23:37 client-pilot-1 MARK boundary-flight-b at=1791303817004 frames=82037 p50ms=0.25 p95ms=0.90 p99ms=1.32 maxms=19.98 rawBytes=178923 voidcraftBytes=1197
+11:23:37 client-pilot-1 DECK boundary-flight-b frames=82037 framesWithoutShip=0 stepMeanM=5.459e-10 stepP50M=0.000e+00 stepP95M=3.725e-09 stepP99M=6.716e-09 stepMaxM=3.947e-08 shipMaxAbsCoordM=500150.0 shipSpeedMps=0.00
+11:23:39 client-pilot-1 REPORT boundary-flight pos=(500150.0,100.5,1000.0) mode=CREATIVE screen=none
+11:23:41 client-pilot-1 SKY boundary-flight available=true revision=3 bodies=2 truncated=0 received=141 channelBytes=12831 channelPackets=141 voidcraft:sol:SHELL:1.391e-02 voidcraft:sol/earth:IMPOSTOR:3.795e-05
+11:24:52 client-pilot-1 REPORT envelope-boarded pos=(6499000.5,101.0,6499000.5) mode=CREATIVE screen=none
+11:24:54 client-pilot-1 SHIPS envelope-boarded loaded=1 playerInsideLoadedShip=true pos=(6499000.5,101.0,6499000.5) ship6=[6498997,100,6498997..6499004,101,6499004]*
+11:25:00 client-pilot-1 MARK envelope-start at=1791303900605 frames=233702 p50ms=0.29 p95ms=0.89 p99ms=1.32 maxms=17.22 rawBytes=570945 voidcraftBytes=1833
+11:25:00 client-pilot-1 DECK envelope-start frames=7763 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+11:25:17 client-pilot-1 MARK envelope-static at=1791303917605 frames=53696 p50ms=0.25 p95ms=0.91 p99ms=1.28 maxms=41.39 rawBytes=104101 voidcraftBytes=136
+11:25:17 client-pilot-1 DECK envelope-static frames=53696 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+11:25:19 client-pilot-1 SKY envelope-static available=true revision=3 bodies=0 truncated=0 received=190 channelBytes=14626 channelPackets=190
+11:25:21 client-pilot-1 FPS envelope-static fps=3194
+11:25:45 client-pilot-1 MARK envelope-flight-a at=1791303945904 frames=86486 p50ms=0.25 p95ms=0.93 p99ms=1.35 maxms=10.16 rawBytes=284898 voidcraftBytes=284
+11:25:45 client-pilot-1 DECK envelope-flight-a frames=86486 framesWithoutShip=0 stepMeanM=2.547e-09 stepP50M=0.000e+00 stepP95M=1.666e-08 stepP99M=2.769e-08 stepMaxM=5.674e-08 shipMaxAbsCoordM=6499299.9 shipSpeedMps=10.58
+11:25:47 client-pilot-1 FPS envelope-flight-a fps=3139
+11:26:11 client-pilot-1 MARK envelope-flight-b at=1791303971954 frames=81178 p50ms=0.25 p95ms=0.91 p99ms=1.31 maxms=15.60 rawBytes=180637 voidcraftBytes=235
+11:26:11 client-pilot-1 DECK envelope-flight-b frames=81178 framesWithoutShip=0 stepMeanM=7.717e-10 stepP50M=0.000e+00 stepP95M=4.165e-09 stepP99M=1.054e-08 stepMaxM=4.427e-08 shipMaxAbsCoordM=6499300.0 shipSpeedMps=0.01
+11:26:13 client-pilot-1 REPORT envelope-flight pos=(6499300.0,100.5,6499000.0) mode=CREATIVE screen=none
+11:26:15 client-pilot-1 SKY envelope-flight available=true revision=3 bodies=0 truncated=0 received=218 channelBytes=15102 channelPackets=218
+11:26:42 client-pilot-1 VITALS eva-before health=20.0 air=297 pos=(6499300.000,100.600,6499000.000) velocity=(0.0000,0.0000,0.0000) mode=SURVIVAL
+11:26:48 client-pilot-1 VITALS eva-3s health=20.0 air=291 pos=(6499300.000,112.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+11:26:55 client-pilot-1 VITALS eva-9s health=20.0 air=284 pos=(6499300.000,133.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+11:27:02 client-pilot-1 VITALS eva-15s health=20.0 air=277 pos=(6499300.000,154.750,6499000.000) velocity=(0.0000,0.1500,0.0000) mode=SURVIVAL
+11:27:17 client-pilot-1 SKY split available=true revision=3 bodies=0 truncated=0 received=249 channelBytes=15629 channelPackets=249
+11:27:28 client-pilot-1 SKY rejoined available=true revision=3 bodies=0 truncated=0 received=254 channelBytes=15714 channelPackets=254
+11:28:21 client-pilot-1 MARK pre-restart at=1791304101804 frames=390384 p50ms=0.27 p95ms=0.87 p99ms=1.33 maxms=19.87 rawBytes=398059 voidcraftBytes=1114
+11:29:20 client-pilot-2 COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+11:29:51 client-pilot-2 REPORT restarted pos=(6499000.5,101.0,6499000.5) mode=CREATIVE screen=none
+11:29:53 client-pilot-2 SHIPS restarted loaded=0 playerInsideLoadedShip=false pos=(6499000.5,101.0,6499000.5)
+11:29:55 client-pilot-2 SKY restarted available=true revision=3 bodies=0 truncated=0 received=19 channelBytes=306 channelPackets=18
+11:30:29 client-pilot-2 MARK endeavour-x1-start at=1791304229515 frames=184747 p50ms=0.28 p95ms=0.99 p99ms=1.63 maxms=390.84 rawBytes=201287 voidcraftBytes=445
+11:31:01 client-pilot-2 MARK endeavour-x1-30s at=1791304261865 frames=77622 p50ms=0.33 p95ms=1.05 p99ms=1.57 maxms=58.64 rawBytes=200836 voidcraftBytes=0
+11:31:03 client-pilot-2 FPS endeavour-x1-30s fps=2412
+11:31:37 client-pilot-2 MARK endeavour-x1-60s at=1791304297414 frames=86208 p50ms=0.33 p95ms=1.04 p99ms=1.43 maxms=12.01 rawBytes=45915 voidcraftBytes=0
+11:31:39 client-pilot-2 FPS endeavour-x1-60s fps=2485
+11:32:13 client-pilot-2 MARK endeavour-x1-90s at=1791304333414 frames=87487 p50ms=0.33 p95ms=1.03 p99ms=1.43 maxms=13.66 rawBytes=3875 voidcraftBytes=0
+11:32:15 client-pilot-2 FPS endeavour-x1-90s fps=2458
+11:33:18 client-pilot-2 MARK endeavour-x4-start at=1791304398114 frames=143592 p50ms=0.38 p95ms=1.05 p99ms=1.51 maxms=19.63 rawBytes=351259 voidcraftBytes=0
+11:33:51 client-pilot-2 MARK endeavour-x4-30s at=1791304431665 frames=48679 p50ms=0.57 p95ms=1.35 p99ms=2.05 maxms=24.29 rawBytes=578363 voidcraftBytes=11305
+11:33:53 client-pilot-2 FPS endeavour-x4-30s fps=1698
+11:34:27 client-pilot-2 MARK endeavour-x4-60s at=1791304467364 frames=74158 p50ms=0.41 p95ms=0.96 p99ms=1.52 maxms=10.69 rawBytes=639655 voidcraftBytes=10864
+11:34:29 client-pilot-2 FPS endeavour-x4-60s fps=2155
+11:35:03 client-pilot-2 MARK endeavour-x4-90s at=1791304503114 frames=83419 p50ms=0.35 p95ms=1.01 p99ms=1.49 maxms=18.63 rawBytes=585762 voidcraftBytes=7582
+11:35:05 client-pilot-2 FPS endeavour-x4-90s fps=2408
+11:45:52 client-pilot-2 MARK endeavour-x8-start at=1791305152665 frames=1110295 p50ms=0.48 p95ms=1.21 p99ms=1.63 maxms=96.48 rawBytes=10280253 voidcraftBytes=1754
+11:46:26 client-pilot-2 MARK endeavour-x8-30s at=1791305186965 frames=48119 p50ms=0.65 p95ms=1.22 p99ms=1.79 maxms=253.05 rawBytes=840277 voidcraftBytes=15561
+11:46:28 client-pilot-2 FPS endeavour-x8-30s fps=1494
+11:47:02 client-pilot-2 MARK endeavour-x8-60s at=1791305222764 frames=67945 p50ms=0.44 p95ms=1.04 p99ms=1.55 maxms=6.95 rawBytes=627757 voidcraftBytes=9091
+11:47:04 client-pilot-2 FPS endeavour-x8-60s fps=2319
+11:47:38 client-pilot-2 MARK endeavour-x8-90s at=1791305258215 frames=82335 p50ms=0.36 p95ms=1.03 p99ms=1.47 maxms=9.24 rawBytes=214146 voidcraftBytes=2018
+11:47:40 client-pilot-2 FPS endeavour-x8-90s fps=2381
+11:48:13 client-pilot-2 MARK END at=1791305293264 frames=78604 p50ms=0.38 p95ms=1.03 p99ms=1.45 maxms=21.71 rawBytes=101856 voidcraftBytes=343
+11:18:42 client-watcher-1 COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+11:19:45 client-watcher-1 REPORT origin-boarded pos=(100002.5,101.0,1002.5) mode=CREATIVE screen=none
+11:19:47 client-watcher-1 SHIPS origin-boarded loaded=1 playerInsideLoadedShip=true pos=(100002.5,101.0,1002.5) ship4=[99997,100,997..100004,101,1004]*
+11:19:54 client-watcher-1 MARK origin-start at=1791303594072 frames=170456 p50ms=0.33 p95ms=1.02 p99ms=1.60 maxms=464.70 rawBytes=377737 voidcraftBytes=2457
+11:19:54 client-watcher-1 DECK origin-start frames=7267 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+11:20:11 client-watcher-1 MARK origin-static at=1791303611122 frames=49635 p50ms=0.27 p95ms=1.00 p99ms=1.42 maxms=49.41 rawBytes=104901 voidcraftBytes=728
+11:20:11 client-watcher-1 DECK origin-static frames=49635 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=100000.5 shipSpeedMps=0.00
+11:20:13 client-watcher-1 SKY origin-static available=true revision=3 bodies=2 truncated=0 received=36 channelBytes=3276 channelPackets=36 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:4.483e-05
+11:20:15 client-watcher-1 FPS origin-static fps=2977
+11:20:40 client-watcher-1 MARK origin-flight-a at=1791303640022 frames=77401 p50ms=0.28 p95ms=1.04 p99ms=1.56 maxms=12.70 rawBytes=289927 voidcraftBytes=1388
+11:20:40 client-watcher-1 DECK origin-flight-a frames=77401 framesWithoutShip=0 stepMeanM=2.888e-09 stepP50M=0.000e+00 stepP95M=1.757e-08 stepP99M=2.837e-08 stepMaxM=5.603e-08 shipMaxAbsCoordM=100299.9 shipSpeedMps=10.37
+11:20:42 client-watcher-1 FPS origin-flight-a fps=2744
+11:21:06 client-watcher-1 MARK origin-flight-b at=1791303666072 frames=72069 p50ms=0.28 p95ms=1.02 p99ms=1.45 maxms=38.76 rawBytes=176308 voidcraftBytes=1197
+11:21:06 client-watcher-1 DECK origin-flight-b frames=72069 framesWithoutShip=0 stepMeanM=8.506e-10 stepP50M=0.000e+00 stepP95M=5.268e-09 stepP99M=1.133e-08 stepMaxM=1.591e-08 shipMaxAbsCoordM=100300.0 shipSpeedMps=0.00
+11:21:08 client-watcher-1 REPORT origin-flight pos=(100302.1,100.5,998.1) mode=CREATIVE screen=none
+11:21:10 client-watcher-1 SKY origin-flight available=true revision=3 bodies=2 truncated=0 received=65 channelBytes=5915 channelPackets=65 voidcraft:sol:NEAR_FIELD:6.928e-02 voidcraft:sol/earth:IMPOSTOR:4.410e-05
+11:22:17 client-watcher-1 REPORT boundary-boarded pos=(499852.5,101.0,1002.5) mode=CREATIVE screen=none
+11:22:19 client-watcher-1 SHIPS boundary-boarded loaded=1 playerInsideLoadedShip=true pos=(499852.5,101.0,1002.5) ship5=[499847,100,997..499854,101,1004]*
+11:22:26 client-watcher-1 MARK boundary-start at=1791303746672 frames=202255 p50ms=0.31 p95ms=0.98 p99ms=1.43 maxms=23.19 rawBytes=553828 voidcraftBytes=3581
+11:22:26 client-watcher-1 DECK boundary-start frames=8529 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+11:22:43 client-watcher-1 MARK boundary-static at=1791303763673 frames=48926 p50ms=0.27 p95ms=0.99 p99ms=1.37 maxms=35.40 rawBytes=104817 voidcraftBytes=819
+11:22:43 client-watcher-1 DECK boundary-static frames=48926 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=499850.5 shipSpeedMps=0.00
+11:22:45 client-watcher-1 SKY boundary-static available=true revision=3 bodies=2 truncated=0 received=112 channelBytes=10192 channelPackets=112 voidcraft:sol:SHELL:1.392e-02 voidcraft:sol/earth:IMPOSTOR:4.121e-05
+11:22:47 client-watcher-1 FPS boundary-static fps=2877
+11:23:11 client-watcher-1 MARK boundary-flight-a at=1791303791972 frames=75833 p50ms=0.29 p95ms=1.01 p99ms=1.44 maxms=9.24 rawBytes=288349 voidcraftBytes=1365
+11:23:11 client-watcher-1 DECK boundary-flight-a frames=75833 framesWithoutShip=0 stepMeanM=2.932e-09 stepP50M=0.000e+00 stepP95M=1.757e-08 stepP99M=2.837e-08 stepMaxM=6.506e-08 shipMaxAbsCoordM=500149.9 shipSpeedMps=10.58
+11:23:13 client-watcher-1 FPS boundary-flight-a fps=2598
+11:23:38 client-watcher-1 MARK boundary-flight-b at=1791303818022 frames=71221 p50ms=0.28 p95ms=0.98 p99ms=1.36 maxms=17.04 rawBytes=176295 voidcraftBytes=1197
+11:23:38 client-watcher-1 DECK boundary-flight-b frames=71221 framesWithoutShip=0 stepMeanM=5.586e-10 stepP50M=0.000e+00 stepP95M=3.725e-09 stepP99M=7.451e-09 stepMaxM=4.360e-08 shipMaxAbsCoordM=500150.0 shipSpeedMps=0.00
+11:23:40 client-watcher-1 REPORT boundary-flight pos=(500152.1,100.5,998.1) mode=CREATIVE screen=none
+11:23:42 client-watcher-1 SKY boundary-flight available=true revision=3 bodies=2 truncated=0 received=141 channelBytes=12831 channelPackets=141 voidcraft:sol:SHELL:1.391e-02 voidcraft:sol/earth:IMPOSTOR:3.790e-05
+11:24:53 client-watcher-1 REPORT envelope-boarded pos=(6499002.5,101.0,6499002.5) mode=CREATIVE screen=none
+11:24:55 client-watcher-1 SHIPS envelope-boarded loaded=1 playerInsideLoadedShip=true pos=(6499002.5,101.0,6499002.5) ship6=[6498997,100,6498997..6499004,101,6499004]*
+11:25:01 client-watcher-1 MARK envelope-start at=1791303901622 frames=187412 p50ms=0.36 p95ms=0.98 p99ms=1.40 maxms=16.81 rawBytes=570070 voidcraftBytes=1759
+11:25:01 client-watcher-1 DECK envelope-start frames=5975 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+11:25:18 client-watcher-1 MARK envelope-static at=1791303918621 frames=42091 p50ms=0.32 p95ms=1.00 p99ms=1.34 maxms=31.06 rawBytes=104056 voidcraftBytes=136
+11:25:18 client-watcher-1 DECK envelope-static frames=42091 framesWithoutShip=0 stepMeanM=0.000e+00 stepP50M=0.000e+00 stepP95M=0.000e+00 stepP99M=0.000e+00 stepMaxM=0.000e+00 shipMaxAbsCoordM=6499000.5 shipSpeedMps=0.00
+11:25:20 client-watcher-1 SKY envelope-static available=true revision=3 bodies=0 truncated=0 received=190 channelBytes=14552 channelPackets=190
+11:25:22 client-watcher-1 FPS envelope-static fps=2528
+11:25:46 client-watcher-1 MARK envelope-flight-a at=1791303946872 frames=63435 p50ms=0.35 p95ms=1.03 p99ms=1.46 maxms=7.17 rawBytes=287250 voidcraftBytes=261
+11:25:46 client-watcher-1 DECK envelope-flight-a frames=63435 framesWithoutShip=0 stepMeanM=3.540e-09 stepP50M=0.000e+00 stepP95M=1.945e-08 stepP99M=2.916e-08 stepMaxM=5.674e-08 shipMaxAbsCoordM=6499299.9 shipSpeedMps=10.60
+11:25:48 client-watcher-1 FPS envelope-flight-a fps=2408
+11:26:12 client-watcher-1 MARK envelope-flight-b at=1791303972972 frames=60487 p50ms=0.34 p95ms=1.00 p99ms=1.38 maxms=12.57 rawBytes=178825 voidcraftBytes=235
+11:26:12 client-watcher-1 DECK envelope-flight-b frames=60487 framesWithoutShip=0 stepMeanM=1.153e-09 stepP50M=0.000e+00 stepP95M=4.165e-09 stepP99M=1.343e-08 stepMaxM=2.356e-08 shipMaxAbsCoordM=6499300.0 shipSpeedMps=0.00
+11:26:14 client-watcher-1 REPORT envelope-flight pos=(6499302.1,100.5,6498998.1) mode=CREATIVE screen=none
+11:26:16 client-watcher-1 SKY envelope-flight available=true revision=3 bodies=0 truncated=0 received=218 channelBytes=15028 channelPackets=218
+11:27:18 client-watcher-1 SKY split available=true revision=3 bodies=2 truncated=0 received=250 channelBytes=15868 channelPackets=250 voidcraft:sol:NEAR_FIELD:6.948e-02 voidcraft:sol/earth:IMPOSTOR:3.998e-05
+11:27:29 client-watcher-1 SKY rejoined available=true revision=3 bodies=0 truncated=0 received=256 channelBytes=16118 channelPackets=256
+11:28:00 client-watcher-2 COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+11:28:10 client-watcher-2 SKY reconnected available=true revision=3 bodies=0 truncated=0 received=6 channelBytes=85 channelPackets=5
+11:28:11 client-watcher-2 REPORT reconnected pos=(6499002.5,101.0,6499000.5) mode=CREATIVE screen=none
+11:28:22 client-watcher-2 MARK pre-restart at=1791304102856 frames=54453 p50ms=0.30 p95ms=1.06 p99ms=1.71 maxms=562.18 rawBytes=1183 voidcraftBytes=187
+11:29:40 client-watcher-3 COUNTERS installed pipeline=[timeout, voidcraft_witness_raw, splitter, decompress, decoder, prepender, compress, encoder, unbundler, bundler, voidcraft_witness_packets, packet_handler, DefaultChannelPipeline$TailContext#0]
+11:29:52 client-watcher-3 REPORT restarted pos=(6499002.5,101.0,6499000.5) mode=CREATIVE screen=none
+11:29:54 client-watcher-3 SHIPS restarted loaded=0 playerInsideLoadedShip=false pos=(6499002.5,101.0,6499000.5)
+11:29:56 client-watcher-3 SKY restarted available=true revision=3 bodies=0 truncated=0 received=10 channelBytes=136 channelPackets=8
+11:30:30 client-watcher-3 MARK endeavour-x1-start at=1791304230535 frames=111015 p50ms=0.34 p95ms=1.12 p99ms=1.81 maxms=490.12 rawBytes=170541 voidcraftBytes=275
+11:31:02 client-watcher-3 MARK endeavour-x1-30s at=1791304262885 frames=71769 p50ms=0.36 p95ms=1.18 p99ms=1.70 maxms=37.47 rawBytes=200535 voidcraftBytes=0
+11:31:04 client-watcher-3 FPS endeavour-x1-30s fps=2250
+11:31:38 client-watcher-3 MARK endeavour-x1-60s at=1791304298434 frames=81290 p50ms=0.35 p95ms=1.14 p99ms=1.58 maxms=16.94 rawBytes=47359 voidcraftBytes=0
+11:31:40 client-watcher-3 FPS endeavour-x1-60s fps=2319
+11:32:14 client-watcher-3 MARK endeavour-x1-90s at=1791304334434 frames=81865 p50ms=0.36 p95ms=1.14 p99ms=1.61 maxms=17.99 rawBytes=3807 voidcraftBytes=0
+11:32:16 client-watcher-3 FPS endeavour-x1-90s fps=2298
+11:33:19 client-watcher-3 MARK endeavour-x4-start at=1791304399084 frames=128332 p50ms=0.43 p95ms=1.17 p99ms=1.67 maxms=23.85 rawBytes=361755 voidcraftBytes=0
+11:33:52 client-watcher-3 MARK endeavour-x4-30s at=1791304432684 frames=40787 p50ms=0.71 p95ms=1.58 p99ms=2.38 maxms=19.30 rawBytes=587868 voidcraftBytes=11685
+11:33:54 client-watcher-3 FPS endeavour-x4-30s fps=1491
+11:34:28 client-watcher-3 MARK endeavour-x4-60s at=1791304468384 frames=59301 p50ms=0.53 p95ms=1.08 p99ms=1.76 maxms=10.78 rawBytes=636853 voidcraftBytes=11226
+11:34:30 client-watcher-3 FPS endeavour-x4-60s fps=1973
+11:35:04 client-watcher-3 MARK endeavour-x4-90s at=1791304504134 frames=70734 p50ms=0.43 p95ms=1.12 p99ms=1.62 maxms=14.45 rawBytes=583791 voidcraftBytes=6902
+11:35:06 client-watcher-3 FPS endeavour-x4-90s fps=2130
+11:45:53 client-watcher-3 MARK endeavour-x8-start at=1791305153685 frames=1156101 p50ms=0.46 p95ms=1.30 p99ms=1.73 maxms=98.09 rawBytes=10286929 voidcraftBytes=1850
+11:46:27 client-watcher-3 MARK endeavour-x8-30s at=1791305187934 frames=43146 p50ms=0.74 p95ms=1.41 p99ms=2.05 maxms=283.43 rawBytes=843594 voidcraftBytes=15844
+11:46:29 client-watcher-3 FPS endeavour-x8-30s fps=963
+11:47:03 client-watcher-3 MARK endeavour-x8-60s at=1791305223784 frames=57192 p50ms=0.51 p95ms=1.24 p99ms=1.78 maxms=8.78 rawBytes=622798 voidcraftBytes=9232
+11:47:05 client-watcher-3 FPS endeavour-x8-60s fps=2190
+11:47:39 client-watcher-3 MARK endeavour-x8-90s at=1791305259234 frames=74692 p50ms=0.40 p95ms=1.14 p99ms=1.58 maxms=8.02 rawBytes=214237 voidcraftBytes=2269
+11:47:41 client-watcher-3 FPS endeavour-x8-90s fps=2222
+11:48:14 client-watcher-3 MARK END at=1791305294284 frames=70515 p50ms=0.42 p95ms=1.11 p99ms=1.57 maxms=20.03 rawBytes=95886 voidcraftBytes=328

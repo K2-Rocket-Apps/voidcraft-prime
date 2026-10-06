@@ -107,6 +107,17 @@ public final class CrewGravityHook {
         ledger.forget(player.getUUID());
     }
 
+    /**
+     * Whether a generator's field holds this player to a deck, as their client has been told.
+     * ADR-0107: in voidcraft:space anyone it does not hold is weightless.
+     *
+     * @param player the player
+     * @return whether they are held
+     */
+    public boolean holds(ServerPlayer player) {
+        return ledger.settled(player.getUUID());
+    }
+
     private static CrewGravityLedger.Wire wire(ServerPlayer player) {
         return new CrewGravityLedger.Wire() {
             @Override
