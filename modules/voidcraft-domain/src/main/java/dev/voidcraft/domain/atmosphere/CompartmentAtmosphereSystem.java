@@ -23,6 +23,7 @@ import dev.voidcraft.model.atmosphere.LifeSupportMath;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.lifesupport.CrewRespiration;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -309,6 +310,76 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         state.wake(from);
         state.wake(to);
         return moved;
+    }
+
+    /**
+     * ADR-0107 D5: one tick of crew breathing the air of the rooms they stand in.
+     *
+     * <p>The caller decides who counts — anyone breathing room air rather than a sealed suit's tank
+     * — and calls this once per server tick with a headcount per compartment. Each breather turns
+     * {@link CrewRespiration#oxygenMolesPerTick} of the room's oxygen into inert gas, so the room's
+     * pressure holds and its oxygen share falls. Like {@link #transfer}, it is invisible to ADR-0034
+     * D3's conservation identity: no mole enters or leaves the ship, so no ledger term is needed.
+     *
+     * <p>Everything downstream reacts through the paths that already exist. A changed room is marked
+     * dirty for persistence and touched, so the next solve publishes its status and wakes its
+     * apertures exactly as a pump does; and life support needs no signal at all, because P3's
+     * {@link LifeSupportMath#wouldAct} reads the room's gas every tick, so a powered unit starts
+     * restoring the oxygen the moment there is any to restore — the same way it answers a leak.
+     *
+     * <p>Bounded by the map: one lookup per named compartment and no walk of the ship. A ship that
+     * is unknown or not resident, a topology known to be behind, a compartment the published view
+     * does not have or that holds no gas yet, zero breathers, and a room with no oxygen left all
+     * change nothing — the last because there is no air left to take and none is invented.
+     *
+     * @param ship the ship
+     * @param breathers how many people breathe each compartment's air this tick, none negative
+     * @return the oxygen consumed across every named room, in moles
+     */
+    public double respire(ShipKey ship, Map<CompartmentId, Integer> breathers) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(breathers, "breathers");
+        // Refused up front, before any room is touched, so a bad headcount cannot leave a tick
+        // half applied.
+        for (Map.Entry<CompartmentId, Integer> entry : breathers.entrySet()) {
+            Objects.requireNonNull(entry.getKey(), "compartment");
+            int count = Objects.requireNonNull(entry.getValue(), "breather count");
+            if (count < 0) {
+                throw new IllegalArgumentException(
+                        "breathers must not be negative, got " + count + " in " + entry.getKey());
+            }
+        }
+        ShipAtmosphere state = ships.get(ship);
+        if (state == null || !state.resident || state.handle == null || breathers.isEmpty()) {
+            return 0.0;
+        }
+        // The same gate transfer uses: ids from a dirty or ownership-invalid view may already name
+        // different rooms, and breathing against them would draw down the wrong air.
+        CompartmentPublishedView view = solvableView(ship);
+        if (view == null) {
+            return 0.0;
+        }
+        double consumed = 0.0;
+        for (Map.Entry<CompartmentId, Integer> entry : breathers.entrySet()) {
+            CompartmentId compartment = entry.getKey();
+            CompartmentAtmosphere held = state.gas.get(compartment);
+            if (entry.getValue() == 0
+                    || held == null
+                    || !view.compartments().containsKey(compartment)) {
+                continue;
+            }
+            CompartmentAtmosphere breathed =
+                    CrewRespiration.breathe(held, entry.getValue(), tuning);
+            if (breathed == held) {
+                continue;
+            }
+            consumed += held.oxygenMoles() - breathed.oxygenMoles();
+            state.gas.put(compartment, breathed);
+            state.touched.add(compartment);
+            state.wake(compartment);
+            state.persistDirty = true;
+        }
+        return consumed;
     }
 
     /**
