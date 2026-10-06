@@ -30,6 +30,7 @@
 #   LIVE_DISPLAY   X display for the clients (default: $DISPLAY). Use a real GPU
 #                  display: render numbers from a software rasteriser mean nothing.
 #   LIVE_OUT       evidence directory (default: build/reports/space-live-run/<utc>)
+#   LIVE_SCALE_PROBE  optional: also run Issue #270's scale probe at this many thousand blocks
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -441,6 +442,30 @@ from="$(server_lines)"
 console "voidcraftdev ship list"
 sleep 3
 server_grep 'active ships' "${from}" | sed 's/^/SERVER restarted /' >> "${summary}"
+
+# ---------------------------------------------------------------------------
+# 5. Optional: Issue #270's scale probe on this host (LIVE_SCALE_PROBE=<thousand blocks>, e.g. 250
+#    for a USS Cosco-sized hull). It builds one hull of that size and reports its build, discovery,
+#    topology, standing tick-time and memory cost on one SCALEPROBE line — the single-instance number
+#    voidcraft-infrastructure#30 needs for the R710. It can take a long time on this hardware.
+# ---------------------------------------------------------------------------
+if [ -n "${LIVE_SCALE_PROBE:-}" ]; then
+    record "== scale probe ${LIVE_SCALE_PROBE}k blocks"
+    probe_from="$(server_lines)"
+    console "execute in minecraft:overworld run tp Pilot 0 -59 0"
+    sleep 5
+    witness Pilot command "voidcraftdev scenario scaleprobe ${LIVE_SCALE_PROBE}" || true
+    probe_waited=0
+    until server_grep 'SCALEPROBE result|\[SCALE PROBE\] FAILED' "${probe_from}" | grep -q . \
+            || [ "${probe_waited}" -ge 5400 ]; do
+        sleep 15; probe_waited=$((probe_waited + 15))
+    done
+    record "scale probe waited ${probe_waited}s"
+    server_grep 'SCALEPROBE|SCALE PROBE' "${probe_from}" | sed 's/^/SERVER probe /' >> "${summary}"
+    stats "probe"
+    console "voidcraftdev scenario stop"
+    sleep 10
+fi
 
 both mark END
 sleep 3
