@@ -22,19 +22,19 @@ cd "${repository_root}"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17 installation}"
 
 output="$(realpath -m "${1:-${repository_root}/build/server-dist}")"
-# The directory is deleted and rebuilt. Refuse anything that is not a dedicated, disposable
-# directory: the repository itself, a parent of it, or a server directory that holds a world.
-case "${output}" in
-    "${repository_root}"|"${repository_root}"/modules*|"${repository_root}"/scripts*|/|"${HOME}")
-        echo "refusing to package into ${output}" >&2; exit 2 ;;
+# The directory is deleted and rebuilt, so it must be one this script owns: anywhere under the
+# repository's build/ directory, or a directory that does not exist yet, or one a previous run of
+# this script made (it holds MANIFEST.txt). Anything else — the repository, a server directory with
+# a world in it, a home directory — is refused rather than wiped.
+case "${output}/" in
+    "${repository_root}"/build/?*) ;;
+    *)
+        if [ -e "${output}" ] && [ ! -f "${output}/MANIFEST.txt" ]; then
+            echo "refusing to package into ${output}: it exists and was not made by this script" >&2
+            exit 2
+        fi
+        ;;
 esac
-case "${repository_root}/" in
-    "${output}"/*) echo "refusing to package into ${output}: it contains the repository" >&2; exit 2 ;;
-esac
-if [ -d "${output}" ] && [ -n "$(find "${output}" -maxdepth 2 -name level.dat -print -quit)" ]; then
-    echo "refusing to package into ${output}: it holds a world (level.dat)" >&2
-    exit 2
-fi
 
 property() {
     grep -E "^$1=" gradle.properties | head -1 | cut -d= -f2- || true

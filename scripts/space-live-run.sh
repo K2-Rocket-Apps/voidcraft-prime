@@ -72,6 +72,7 @@ remote_in() { ssh "${ssh_target[@]}" "$@"; }
 # process after the JVM exited must never be signalled.
 remote_alive() {
     remote "p=\$(cat '${remote_dir}/server.pid' 2>/dev/null) && [ -n \"\$p\" ] \
+        && [ \"\$(readlink /proc/\$p/cwd 2>/dev/null)\" = \"\$(cd '${remote_dir}' && pwd -P)\" ] \
         && tr '\\0' ' ' 2>/dev/null < /proc/\$p/cmdline | grep -q fabric-server-launch.jar"
 }
 remote_stop() {
@@ -80,7 +81,7 @@ remote_stop() {
     local waited=0
     while remote_alive && [ "${waited}" -lt 90 ]; do sleep 2; waited=$((waited + 2)); done
     if remote_alive; then
-        remote "kill -9 \$(cat '${remote_dir}/server.pid')"
+        remote "kill -9 \$(cat '${remote_dir}/server.pid') 2>/dev/null; true"
     fi
     remote "rm -f '${remote_dir}/server.pid'; tmux kill-session -t voidcraft-live 2>/dev/null; true"
 }
@@ -99,7 +100,7 @@ restore() {
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     rm -rf "${backup_dir}"
     remote_stop
-    remote "cat ${remote_dir}/console.log" > "${out_dir}/server-console.log" 2>/dev/null
+    remote "cat '${remote_dir}'/console.log" > "${out_dir}/server-console.log" 2>/dev/null
 }
 trap restore EXIT
 trap 'exit 143' TERM
@@ -118,10 +119,10 @@ fi
 echo "==> packaging and deploying the dedicated server"
 scripts/package-dedicated-server.sh "${repository_root}/build/server-dist" > "${out_dir}/package.log" 2>&1
 cp build/server-dist/MANIFEST.txt "${out_dir}/server-manifest.txt"
-remote "mkdir -p ${remote_dir}"
+remote "mkdir -p '${remote_dir}'"
 remote_stop
-remote "rm -rf '${remote_dir}/mods'"
-tar -C build/server-dist -cf - . | remote_in "tar -C ${remote_dir} -xf -"
+remote "rm -rf '${remote_dir}'/mods"
+tar -C build/server-dist -cf - . | remote_in "tar -C '${remote_dir}' -xf -"
 
 remote_start() {
     if remote_alive; then
@@ -134,7 +135,7 @@ remote_start() {
         -e JAVA_HOME=${remote_java} -e VOIDCRAFT_DEV_COMMANDS=true './start.sh 2>&1 | tee -a console.log'"
 }
 
-remote_in "cd ${remote_dir} && rm -rf ${level_name} && printf 'eula=true\n' > eula.txt && cat > server.properties" <<PROPERTIES
+remote_in "cd '${remote_dir}' && rm -rf '${level_name}' && printf 'eula=true\n' > eula.txt && cat > server.properties" <<PROPERTIES
 level-name=${level_name}
 level-type=minecraft\:flat
 generate-structures=false
@@ -159,11 +160,11 @@ remote_start
 console() {
     remote "tmux send-keys -t voidcraft-live -l $(printf '%q' "$1") && tmux send-keys -t voidcraft-live Enter"
 }
-server_lines() { remote "wc -l < ${remote_dir}/console.log"; }
+server_lines() { remote "wc -l < '${remote_dir}'/console.log"; }
 wait_server() {
     local pattern="$1" timeout="$2" from="${3:-1}" waited=0
     while [ "${waited}" -lt "${timeout}" ]; do
-        if remote "tail -n +$(( from + 1 )) ${remote_dir}/console.log | grep -qE -- $(printf '%q' "${pattern}")"; then
+        if remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | grep -qE -- $(printf '%q' "${pattern}")"; then
             return 0
         fi
         sleep 2; waited=$((waited + 2))
@@ -171,7 +172,7 @@ wait_server() {
     return 1
 }
 # $2 is a line count taken before the command: only lines written after it are searched.
-server_grep() { remote "tail -n +$(( $2 + 1 )) ${remote_dir}/console.log | grep -E -- $(printf '%q' "$1")" || true; }
+server_grep() { remote "tail -n +$(( $2 + 1 )) '${remote_dir}'/console.log | grep -E -- $(printf '%q' "$1")" || true; }
 
 echo "==> waiting for the dedicated server"
 wait_server 'Done \(' 600 || { record "FAIL server did not start"; exit 1; }
@@ -280,8 +281,8 @@ stats() {
     local tag="$1" from
     from="$(server_lines)"
     console "voidcraftdev space stats"
-    wait_server 'server: msptP50' 30 "${from}" || true
-    server_grep '(space: |space cost|space sky|server: mspt|observer )' "${from}" \
+    wait_server 'server: last100Ticks' 30 "${from}" || true
+    server_grep '(space: |space cost|space sky|server: last100Ticks|observer )' "${from}" \
         | sed "s/^/SERVER ${tag} /" >> "${summary}"
 }
 

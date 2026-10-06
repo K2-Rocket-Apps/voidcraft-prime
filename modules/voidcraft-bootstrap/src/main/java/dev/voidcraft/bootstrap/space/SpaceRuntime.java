@@ -75,6 +75,8 @@ public final class SpaceRuntime {
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
     private final Set<ActorKey> failedOnce = new HashSet<>();
+    /** A player whose sky failed is not projected again before this celestial tick. */
+    private final Map<ActorKey, Long> retryAt = new HashMap<>();
     private SpaceContents lastSaved;
 
     private final long[] costNanos = new long[COST_SAMPLES];
@@ -162,6 +164,11 @@ public final class SpaceRuntime {
                 continue;
             }
             here.put(key, player.getUUID());
+            Long retry = retryAt.get(key);
+            if (retry != null && tick.tick() < retry) {
+                continue;
+            }
+            retryAt.remove(key);
             Vec3 at = player.position();
             try {
                 Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
@@ -169,9 +176,10 @@ public final class SpaceRuntime {
                     tickBytes += send(player, key, sky.get(), tick);
                 }
             } catch (RuntimeException failure) {
-                // One player's sky must not stop the server: forget them so the next refresh
-                // retries from scratch, and say so once rather than twenty times a second.
+                // One player's sky must not stop the server: forget them, wait a refresh interval
+                // before retrying from scratch, and say so once rather than at every retry.
                 service.leave(key, tick);
+                retryAt.put(key, tick.tick() + SpaceSkyService.REFRESH_INTERVAL_TICKS);
                 if (failedOnce.add(key)) {
                     LOGGER.error("Voidcraft space could not send {} their sky; retrying at the next refresh",
                             player.getGameProfile().getName(), failure);
@@ -182,11 +190,19 @@ public final class SpaceRuntime {
             ActorKey gone = previous.getKey();
             if (!here.containsKey(gone)) {
                 // Still connected but out of the dimension (a disconnect has already left): they
-                // are owed one omission so their client stops drawing space's sky.
-                Optional<SkyProjection> omitted = service.depart(gone, tick);
+                // are owed one omission so their client stops drawing space's sky — even if the
+                // service had already forgotten them after a failed send, which is why the
+                // omission is sent here rather than only when depart() returns one.
+                service.depart(gone, tick);
+                retryAt.remove(gone);
                 ServerPlayer player = server.getPlayerList().getPlayer(previous.getValue());
-                if (omitted.isPresent() && player != null) {
-                    tickBytes += Math.max(0, SkyProjectionSend.send(player, omitted.get()));
+                if (player != null) {
+                    try {
+                        tickBytes += Math.max(0, SkyProjectionSend.send(player, SkyProjection.omitted()));
+                    } catch (RuntimeException failure) {
+                        LOGGER.error("Voidcraft space could not clear {}'s sky", player.getGameProfile().getName(),
+                                failure);
+                    }
                 }
             }
         }
@@ -227,6 +243,7 @@ public final class SpaceRuntime {
     public void disconnect(ServerPlayer player) {
         ActorKey key = ActorKeys.fromUuid(player.getUUID());
         failedOnce.remove(key);
+        retryAt.remove(key);
         if (observed.remove(key) != null) {
             service.leave(key, celestialTick(server));
         }
