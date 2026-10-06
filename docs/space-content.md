@@ -62,7 +62,7 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 |---|---|---|
 | system | `origin`, `anchor_sector` | A system's origin in registry metres, and the sector whose centre it maps onto. |
 | system | `metres_per_world_metre` | The scale: 100,000 makes an astronomical unit 1,496 km of world. 1 to 1,000,000,000. |
-| body | `kind` | `star`, `planet`, `moon`, `field`, `station` or `waypoint`. **Never `asteroid`**: asteroids are placed by distributions, not registered as bodies. |
+| body | `kind` | `star`, `planet`, `moon`, `station` or `waypoint`. **Never `asteroid` and never `field`**: asteroids are placed by distributions, and a field is a region (declare it under `regions`), not a registry body. |
 | body | `position` **or** `orbit` | Exactly one. `orbit` has `parent`, `radius_m`, `period_ticks`, `phase_ticks`, and optionally `inclination_mrad` and `node_mrad`. |
 | body | `appearance` | One of `default`, `star_yellow`, `rocky_grey`, `rocky_red`, `cloudy_pale`, `ocean_blue`, `gas_tan`, `ice_pale`, `rock_dark`, `dust_grey`. Unnamed bodies get their kind's default. |
 | type | `class` | `asteroid`. |
@@ -81,15 +81,20 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 There are four outcomes, from worst to mildest, and the server stays up in all of them.
 
 - **The file is refused whole**, every reason listed in the log: it is not valid JSON, is over 1 MiB, has an
-  **unknown key** anywhere, a **duplicate key**, a number that is not a plain integer, nesting past 16 levels, or
-  a value of the wrong shape. A typo that silently does nothing is worse than a refusal. At boot the default pack
+  **unknown key** anywhere (an `orbit`'s included, whatever else is wrong with the same body), a **duplicate key**, a
+  number that is not a plain integer, nesting more than 16 levels deep (the document itself counts as one), or a
+  value of the wrong shape. A typo that silently does nothing is worse than a refusal. At boot the default pack
   alone then applies; on a reload the previous content stays.
 - **An element is dropped and named**: the file is well formed but one element cannot be built (a radius of
   zero, a key with no colon, an unknown `appearance`, a body of kind `asteroid`, or an `id` already used earlier in
   the same array: the first one is kept and the log names the repeat). The rest of the file applies.
 - **An element is refused by the catalog**: it is well formed but cannot be admitted (a missing region or type, a
   region outside the ±6,500 km envelope, a curated object outside the slab, a distribution that would take the
-  expected object count past `max_addressable_objects`). The log names each one with its reason.
+  expected object count past `max_addressable_objects`, a key with a control character in it, or a region or curated
+  object whose `id` is already a body's, a region's, or has the shape reserved for generated objects,
+  `<name>/g<n>/<cx>.<cz>.<slot>`: two things in the sky may not share a key). The log names each one with its reason.
+  The expected count is each distribution's area in 512 m cells times `min(slots, density_milli x multiplier /
+  1,000,000)`, because a slot holds at most one object however high the multiplier goes.
 - **A limit or multiplier out of range** falls back to its default with a warning.
 
 ## Operational caps
@@ -154,8 +159,9 @@ appearance** and nothing else. There is no coordinate in the packet and no chann
   `normalize(u + tan(a) * r * (cos t, 0, sin t))`, with `u` the direction to its centre and `a` its angular radius,
   so the client draws the dust from those two numbers and the region's key alone. Inside the disc it is replaced by
   its individual objects.
-- **Individual objects** are told about within their type's `individual_range_m`, nearest cells first, and the
-  list is cut to `projected_per_observer`, largest apparent size first, with the count dropped disclosed.
+- **Individual objects** are told about within their type's `individual_range_m`, nearest cells first (ring by
+  ring, across every distribution at once, so no distribution is starved by another), and the list is cut to
+  `projected_per_observer`, largest apparent size first, with the count dropped disclosed.
 - A new sky is sent when the registry or content changes, when the refresh interval (2 s) passes, and when you
   have moved 32 m since the last one. **These timings are provisional** until slice 4 measures them against
   ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick).
@@ -213,6 +219,11 @@ after every restart, which that run asserts.
   follow-up.
 - **Vessels cannot be spawned in production**, only tracked; spawning is a follow-up.
 - **A body cannot be removed from an existing world** by editing a file (see above).
+- **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so the
+  client draws bodies largest first and a distant small planet in line with the Sun is painted over its disc. Sending
+  the order from the server would disclose a rank, and that is a disclosure decision for a later slice.
+- **A client and a server on different versions of the mod cannot read each other's sky** (the wire is version 2).
+  The client logs one line per connection saying so and draws only its own stars.
 - **The resend timings and the object-count caps are provisional** until slice 4's measurements.
 - **Frame times from a software rasteriser mean nothing for a player's hardware**, and are labelled as such
   wherever they appear.

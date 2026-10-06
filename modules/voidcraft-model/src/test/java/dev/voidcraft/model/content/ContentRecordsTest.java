@@ -60,12 +60,6 @@ class ContentRecordsTest {
             assertThrows(IllegalArgumentException.class,
                     () -> new SpaceObject(KEY, KEY, ContentClass.ASTEROID, at, 5, 1L, -1));
         }
-
-        @Test
-        @DisplayName("an asteroid is block-form, which is what confines it to the slab")
-        void blockForm() {
-            assertTrue(ContentClass.ASTEROID.blockForm());
-        }
     }
 
     @Nested

@@ -293,6 +293,49 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("a body of kind field is dropped: a field is a content region, and the sky draws it as flat dust")
+        void fieldIsNotABodyKind() {
+            // A review found a registry body of kind field was drawn as horizontal slab dust, which is wrong
+            // for a body that is not a flat disc in the build slab.
+            String body = "{\"id\":\"voidcraft:%s\",\"kind\":\"%s\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(body, "a", "field") + "," + String.format(body, "b", "station") + "]}");
+            assertEquals(List.of(key("voidcraft:b")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("regions")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("an unknown key inside orbit refuses the file even when the same body has another error")
+        void unknownOrbitKeyIsNotHidden() {
+            // A review found the orbit's keys were checked after the id, kind, system and appearance, so a
+            // misspelt orbit key escaped refuse-whole whenever one of those threw first.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + "{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                    + "\"appearance\":\"rocky_gray\",\"radius_m\":5,"
+                    + "\"orbit\":{\"parent\":\"voidcraft:sol\",\"radius_m\":1000,\"perod_ticks\":100,"
+                    + "\"phase_ticks\":0}}]}");
+            assertEquals(java.util.Optional.empty(), result.contents(), "the file must be refused whole");
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("perod_ticks")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("a key with a newline, a control code or DEL is admitted by the parser and refused by the catalog")
+        void controlCharactersInAKey() {
+            for (String escape : List.of("\\n[ERROR] forged", "\\u0000", "\\u001b[31m", "\\u007f")) {
+                ContentContents loaded = contents("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:rock" + escape
+                        + "\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                        + "\"individual_range_m\":4000}]}");
+                assertEquals(1, loaded.types().size());
+                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+                assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code(), escape);
+            }
+        }
+
+        @Test
         @DisplayName("a body with neither a position nor an orbit, or both, is dropped")
         void positionXorOrbit() {
             String orbit = "\"orbit\":{\"parent\":\"voidcraft:sol\",\"radius_m\":1000,\"period_ticks\":100,"

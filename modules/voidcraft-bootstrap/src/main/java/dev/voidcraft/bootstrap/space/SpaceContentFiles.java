@@ -337,17 +337,18 @@ public final class SpaceContentFiles {
 
         private BodyEntry body(Fields f) {
             f.known(Set.of("id", "kind", "system", "position", "orbit", "radius_m", "appearance"));
+            // An unknown key is reported whatever else is wrong with the element, so the orbit's keys are
+            // checked before anything that can throw: a review found the id, kind, system and appearance
+            // were read first, and a misspelt orbit key escaped refuse-whole whenever one of them threw.
+            Optional<Fields> orbit = f.optObject("orbit");
+            orbit.ifPresent(o -> o.known(
+                    Set.of("parent", "radius_m", "period_ticks", "phase_ticks", "inclination_mrad", "node_mrad")));
             CelestialKey key = key(f.string("id"));
             CelestialKind kind = bodyKind(f.string("kind"));
             CelestialKey system = key(f.string("system"));
             long radius = f.integer("radius_m");
             Optional<SkyAppearance> look = f.optString("appearance").map(this::appearance);
             boolean hasPosition = f.has("position");
-            Optional<Fields> orbit = f.optObject("orbit");
-            // An unknown key is reported whatever else is wrong with the element, so it is checked
-            // before the position-or-orbit rule can throw and hide it.
-            orbit.ifPresent(o -> o.known(
-                    Set.of("parent", "radius_m", "period_ticks", "phase_ticks", "inclination_mrad", "node_mrad")));
             if (hasPosition == orbit.isPresent()) {
                 throw new ElementError("a body has exactly one of \"position\" and \"orbit\"");
             }
@@ -467,11 +468,13 @@ public final class SpaceContentFiles {
                 case "star" -> CelestialKind.STAR;
                 case "planet" -> CelestialKind.PLANET;
                 case "moon" -> CelestialKind.MOON;
-                case "field" -> CelestialKind.FIELD;
                 case "station" -> CelestialKind.STATION;
                 case "waypoint" -> CelestialKind.WAYPOINT;
                 case "asteroid" -> throw new ElementError(
                         "kind \"asteroid\" is not a registry body: content objects are placed by distributions");
+                case "field" -> throw new ElementError(
+                        "kind \"field\" is not a registry body: a field is a content region, declare it under "
+                                + "\"regions\"");
                 default -> throw new ElementError("unknown kind \"" + text + "\"");
             };
         }

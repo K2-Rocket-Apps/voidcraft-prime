@@ -268,8 +268,7 @@ public final class SpaceRuntime {
         lines.add(report.applied()
                 ? "content reloaded"
                 : "content NOT applied: nothing it declared was admitted; the previous content stays");
-        report.refusals().forEach(refusal -> lines.add(String.format(Locale.ROOT, "refused %s %s: %s: %s",
-                refusal.kind(), refusal.key(), refusal.code(), refusal.detail())));
+        lines.addAll(ReloadReport.refusalLines(report.refusals(), ReloadReport.MAX_REFUSAL_LINES));
         service.contentStats().ifPresent(stats -> lines.add(statusLine(stats)));
         return lines;
     }
@@ -318,16 +317,19 @@ public final class SpaceRuntime {
         if (service.catalog().isEmpty()) {
             return List.of("space content is not running; see the server log");
         }
-        List<SpaceSkyService.NearbyObject> near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres,
+        SpaceSkyService.NearbyReport near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres,
                 limit, celestialTick(server).tick());
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT,
                 "%d object(s) within %d m of (%.1f, %.1f, %.1f), nearest first, at most %d",
-                near.size(), radiusMetres, x, y, z, limit));
-        for (SpaceSkyService.NearbyObject object : near) {
+                near.objects().size(), radiusMetres, x, y, z, limit));
+        for (SpaceSkyService.NearbyObject object : near.objects()) {
             lines.add(String.format(Locale.ROOT, "%s %s %.1f m %.6f rad lod=%s %s", object.key(), object.kind(),
                     object.distanceMetres(), object.angularRadiusRadians(),
                     object.lod().map(Enum::name).orElse("none"), object.note()));
+        }
+        if (near.incomplete()) {
+            lines.add("(incomplete: the query ran out of cells, so the farthest objects are not listed)");
         }
         return lines;
     }

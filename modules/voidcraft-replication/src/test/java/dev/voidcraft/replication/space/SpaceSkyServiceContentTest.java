@@ -143,7 +143,8 @@ class SpaceSkyServiceContentTest {
     class Upgrade {
 
         @Test
-        @DisplayName("a saved world with Sol, Earth, a saved-only body and a transition boots, and the pack adds to it")
+        @DisplayName("a saved world with Sol, Earth, a saved-only body and an interrupted transition boots, "
+                + "and the pack adds to it")
         void existingWorldKeepsEverything() {
             SectorActivity residency = new SectorActivity(dev.voidcraft.model.space.SectorLayout.standard(),
                     SectorPolicy.standard());
@@ -158,7 +159,10 @@ class SpaceSkyServiceContentTest {
 
             SpaceSkyService.BootReport boot = service.boot(Optional.of(saved), at(100));
             assertEquals(List.of(prepared.id()), boot.recovery().rolledBack());
-            List<SpaceTransition> transitionsAfterBoot = service.contents().transitions();
+            // Recovery rolls the interrupted transition back and prunes it (ADR-0025 D8), so none is left to
+            // carry across the pack. A review found the old assertion compared two empty lists and said
+            // nothing; this one says what is true: it is gone, and applying the pack does not revive it.
+            assertEquals(List.of(), service.contents().transitions(), "boot leaves no unsettled transition");
             long revisionBefore = service.registryRevision();
 
             SpaceSkyService.ContentReport report = service.applyContent(fullPack(), PIN, at(100));
@@ -171,8 +175,25 @@ class SpaceSkyServiceContentTest {
                     after.bodies().stream().map(CelestialBody::key).toList(),
                     "the pack's bodies, then the saved-only one, each exactly once");
             assertTrue(after.bodies().contains(legacy()), "the saved-only body must survive the upgrade");
-            assertEquals(transitionsAfterBoot, after.transitions());
+            assertEquals(List.of(), after.transitions(), "applying the pack must not revive a rolled-back transition");
             assertTrue(service.registryRevision() > revisionBefore);
+        }
+
+        @Test
+        @DisplayName("a curated object may not take the key of a saved-only body the world kept")
+        void savedOnlyKeyIsReserved() {
+            SpaceContents saved = new SpaceContents(List.of(SolSeed.SYSTEM),
+                    List.of(SolSeed.SUN, SolSeed.EARTH, legacy()), List.of());
+            service.boot(Optional.of(saved), at(100));
+
+            ContentContents clash = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
+                    List.of(new CuratedObject(LEGACY, ROCK, 150_300, 128, -200, 24)));
+            SpaceSkyService.ContentReport report = service.applyContent(clash, PIN, at(100));
+
+            assertTrue(report.refusals().stream().anyMatch(refusal -> refusal.code() == SpaceFaultCode.DUPLICATE_KEY
+                    && refusal.key().equals(LEGACY)), report.refusals().toString());
+            assertTrue(service.catalog().orElseThrow().curated().isEmpty());
+            assertTrue(service.contents().bodies().contains(legacy()), "the saved-only body is untouched");
         }
 
         @Test
@@ -501,14 +522,14 @@ class SpaceSkyServiceContentTest {
         void beforeContent() {
             SpaceSkyService bare = SpaceSkyService.standard();
             bare.boot(Optional.empty(), at(0));
-            assertEquals(List.of(), bare.objectsNear(IN_THE_CRADLE, 500, 50, 1L));
+            assertEquals(List.of(), bare.objectsNear(IN_THE_CRADLE, 500, 50, 1L).objects());
             assertEquals(List.of("space content is not running"), bare.inspect(FIRST, IN_THE_CRADLE, 1L));
         }
 
         @Test
         @DisplayName("objects come nearest first, within the radius, each with its LOD and why it is or is not told")
         void nearestFirst() {
-            List<SpaceSkyService.NearbyObject> near = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L);
+            List<SpaceSkyService.NearbyObject> near = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).objects();
             assertTrue(near.size() > 5, "found " + near.size());
             for (int i = 0; i < near.size(); i++) {
                 assertTrue(near.get(i).distanceMetres() <= 1_000);
@@ -525,7 +546,7 @@ class SpaceSkyServiceContentTest {
             Set<CelestialKey> inTheSky = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow().bodies().stream()
                     .filter(body -> body.kind() == CelestialKind.ASTEROID).map(CelestialProjection::key)
                     .collect(java.util.stream.Collectors.toSet());
-            Set<CelestialKey> reportedTold = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).stream()
+            Set<CelestialKey> reportedTold = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects().stream()
                     .filter(SpaceSkyService.NearbyObject::projected).map(SpaceSkyService.NearbyObject::key)
                     .collect(java.util.stream.Collectors.toSet());
             assertFalse(inTheSky.isEmpty());
@@ -536,10 +557,66 @@ class SpaceSkyServiceContentTest {
         @DisplayName("an object past its type's range is reported as not told, with the range as the reason")
         void beyondRange() {
             SpaceSkyService.NearbyObject far = service
-                    .objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L).stream()
+                    .objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L).objects().stream()
                     .filter(object -> object.key().equals(FIRST)).findFirst().orElseThrow();
             assertFalse(far.projected());
             assertTrue(far.note().contains("4000"), far.note());
+        }
+
+        @Test
+        @DisplayName("the listing is fair across distributions, nearest first, and says when it ran out of cells")
+        void listingSharesTheBudget() {
+            // A review of the diagnostics found their own walk shared one budget row by row, so a long
+            // list could silently omit whole distributions. It now uses the interest's ring walk.
+            SpaceSkyService busy = SpaceSkyService.standard();
+            busy.boot(Optional.empty(), at(0));
+            busy.applyContent(crowdedBelt(), PIN, at(0));
+
+            SpaceSkyService.NearbyReport report = busy.objectsNear(new WorldPoint(3_600_000, 150, 0), 4_000, 5_000,
+                    1L);
+
+            assertTrue(report.incomplete(), "20 windows of about 289 cells pass the 4,096 budget");
+            Set<String> distributionsSeen = report.objects().stream()
+                    .filter(object -> object.distanceMetres() <= 1_000.0)
+                    .map(object -> object.key().path().substring(0, object.key().path().indexOf('/')))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(20, distributionsSeen.size(), "each distribution's nearby rocks should be listed");
+            for (int i = 1; i < report.objects().size(); i++) {
+                assertTrue(report.objects().get(i - 1).distanceMetres() <= report.objects().get(i).distanceMetres());
+            }
+            assertFalse(service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).incomplete(),
+                    "a small query fits its budget and says so");
+        }
+
+        @Test
+        @DisplayName("asking for diagnostics does not change the statistics they report")
+        void diagnosticsDoNotCountThemselves() {
+            service.observe(WATCHER, IN_THE_CRADLE, at(1));
+            SpaceSkyService.ContentStats before = service.contentStats().orElseThrow();
+
+            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L);
+            service.objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L);
+            service.inspect(FIRST, IN_THE_CRADLE, 1L);
+
+            SpaceSkyService.ContentStats after = service.contentStats().orElseThrow();
+            assertEquals(before.cacheHits(), after.cacheHits());
+            assertEquals(before.cacheMisses(), after.cacheMisses());
+            assertEquals(before.lastCellsVisited(), after.lastCellsVisited());
+            assertEquals(before.cellCapHits(), after.cellCapHits());
+            assertEquals(before.contentRevision(), after.contentRevision());
+        }
+
+        @Test
+        @DisplayName("inspecting a key with a number too large for an int explains it instead of throwing")
+        void inspectHugeNumbers() {
+            for (String path : List.of("cradle_rocks/g99999999999/1.2.0", "cradle_rocks/g1/99999999999.2.0",
+                    "cradle_rocks/g1/1.-99999999999.0")) {
+                List<String> lines = service.inspect(new CelestialKey("voidcraft", path), IN_THE_CRADLE, 1L);
+                assertTrue(lines.stream().anyMatch(line -> line.contains("out of range")), path + " " + lines);
+            }
+            List<String> slot = service.inspect(new CelestialKey("voidcraft", "cradle_rocks/g1/1.2.99999999999"),
+                    IN_THE_CRADLE, 1L);
+            assertTrue(slot.stream().anyMatch(line -> line.contains("no such object")), slot.toString());
         }
 
         @Test
@@ -551,12 +628,15 @@ class SpaceSkyServiceContentTest {
             busy.boot(Optional.empty(), at(0));
             busy.applyContent(crowdedBelt(), PIN, at(0));
 
-            List<String> cutNotes = busy.objectsNear(new WorldPoint(3_600_000, 150, 0), 4_000, 5_000, 1L).stream()
+            WorldPoint centre = new WorldPoint(3_600_000, 150, 0);
+            busy.observe(new ActorKey(5), centre, at(1));
+            List<String> cutNotes = busy.objectsNear(centre, 4_000, 5_000, 1L).objects().stream()
                     .filter(object -> !object.projected()).map(SpaceSkyService.NearbyObject::note)
                     .filter(note -> note.startsWith("not told: cut by")).toList();
 
             assertFalse(cutNotes.isEmpty(), "the fixture should leave some objects untold");
-            assertTrue(busy.contentStats().orElseThrow().cellCapHits() >= 1, "the fixture should reach the cell cap");
+            assertTrue(busy.contentStats().orElseThrow().cellCapHits() >= 1,
+                    "a real sky query should have reached the cell cap");
             for (String note : cutNotes) {
                 assertTrue(note.contains("cell budget"), note);
             }
@@ -565,8 +645,8 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("the list is cut at the limit, keeping the nearest")
         void limit() {
-            List<SpaceSkyService.NearbyObject> all = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L);
-            List<SpaceSkyService.NearbyObject> five = service.objectsNear(IN_THE_CRADLE, 4_000, 5, 1L);
+            List<SpaceSkyService.NearbyObject> all = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects();
+            List<SpaceSkyService.NearbyObject> five = service.objectsNear(IN_THE_CRADLE, 4_000, 5, 1L).objects();
             assertEquals(5, five.size());
             assertEquals(all.subList(0, 5), five);
         }
@@ -578,7 +658,7 @@ class SpaceSkyServiceContentTest {
             blind.boot(Optional.empty(), at(0));
             blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99), at(0));
             assertEquals(List.of(FIRST),
-                    blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).stream()
+                    blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects().stream()
                             .map(SpaceSkyService.NearbyObject::key).toList());
         }
 
@@ -589,7 +669,7 @@ class SpaceSkyServiceContentTest {
             assertTrue(curated.stream().anyMatch(line -> line.contains("curated")), curated.toString());
             assertTrue(curated.stream().anyMatch(line -> line.contains("150300")), curated.toString());
 
-            CelestialKey procedural = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).stream()
+            CelestialKey procedural = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).objects().stream()
                     .map(SpaceSkyService.NearbyObject::key).filter(key -> !key.equals(FIRST)).findFirst().orElseThrow();
             List<String> lines = service.inspect(procedural, IN_THE_CRADLE, 1L);
             assertTrue(lines.stream().anyMatch(line -> line.contains("generation 1")), lines.toString());
@@ -626,7 +706,7 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("an object's LOD is what the standard policy gives its apparent size")
         void lodMatchesThePolicy() {
-            for (SpaceSkyService.NearbyObject object : service.objectsNear(IN_THE_CRADLE, 2_000, 500, 1L)) {
+            for (SpaceSkyService.NearbyObject object : service.objectsNear(IN_THE_CRADLE, 2_000, 500, 1L).objects()) {
                 Optional<SpaceLod> expected = dev.voidcraft.model.celestial.LodPolicy.standard()
                         .lodFor(object.angularRadiusRadians());
                 assertEquals(expected, object.lod());

@@ -83,8 +83,8 @@ public final class ContentInterest {
      *     procedural object is told about
      */
     public void install(ContentCatalog newCatalog, Optional<PlannedCells> newCells) {
-        this.catalog = Objects.requireNonNull(newCatalog, "newCatalog");
-        this.cells = Objects.requireNonNull(newCells, "newCells");
+        Objects.requireNonNull(newCatalog, "newCatalog");
+        Objects.requireNonNull(newCells, "newCells");
         Map<SectorIndex, List<SpaceObject>> bySector = new LinkedHashMap<>();
         for (SpaceObject object : ObjectPlanner.curated(newCatalog)) {
             if (newCatalog.isDisabled(object.type())) {
@@ -95,6 +95,11 @@ public final class ContentInterest {
                 bySector.computeIfAbsent(sector.orElseThrow(), unused -> new ArrayList<>()).add(object);
             }
         }
+        // Everything that can fail has run. What follows only assigns, so an install that throws leaves
+        // the interest serving exactly what it served before: a review found the catalog was assigned
+        // before the cells were checked.
+        this.catalog = newCatalog;
+        this.cells = newCells;
         this.curatedBySector = bySector;
         this.revision++;
     }
@@ -129,7 +134,9 @@ public final class ContentInterest {
                 aggregate(region, observer).ifPresent(entries::add);
                 if (cells.isPresent()) {
                     for (Distribution distribution : active) {
-                        walkOf(region, distribution, observer).ifPresent(walks::add);
+                        ContentType type = catalog.type(distribution.type()).orElseThrow();
+                        walkOf(region, distribution, type, observer, type.individualRangeMetres())
+                                .ifPresent(walks::add);
                     }
                 }
             }
@@ -138,8 +145,90 @@ public final class ContentInterest {
                 individual(object, type, observer).ifPresent(entries::add);
             }
         }
-        lastCellsVisited = walkRings(walks, observer, entries);
+        Walked walked = walkRings(walks, catalog.limits().cellsPerQuery(), true,
+                (walk, objects) -> objects.forEach(object -> individual(object, walk.type(), observer)
+                        .ifPresent(entries::add)));
+        lastCellsVisited = walked.visited();
+        if (walked.budgetReached()) {
+            cellCapHits++;
+        }
         return new Result(entries);
+    }
+
+    /**
+     * What a diagnostic scan found.
+     *
+     * @param objects the procedural objects in the cells visited, nearest cells first, not filtered by
+     *     distance
+     * @param budgetReached whether the scan stopped for want of cells, so the farthest were not visited
+     */
+    public record Scan(List<SpaceObject> objects, boolean budgetReached) {
+
+        public Scan {
+            objects = List.copyOf(objects);
+        }
+    }
+
+    /**
+     * The procedural objects around a position, for diagnostics: the same cells in the same ring order
+     * under the same budget a real query uses, but a radius of the caller's choosing in place of each
+     * type's range, and without touching any counter, so asking does not change what is reported.
+     *
+     * @param observer the position to look from
+     * @param radiusSectors how many sectors out to look for regions
+     * @param radiusMetres how far to look
+     * @return the objects found; empty when no cache is installed
+     */
+    public Scan proceduralObjectsWithin(WorldPoint observer, int radiusSectors, int radiusMetres) {
+        Objects.requireNonNull(observer, "observer");
+        if (cells.isEmpty() || catalog.densityMultiplierPermille() == 0) {
+            return new Scan(List.of(), false);
+        }
+        SpaceResult<SectorIndex> located = layout.sectorOf(observer);
+        if (!located.isAvailable()) {
+            return new Scan(List.of(), false);
+        }
+        SpaceResult<List<SectorIndex>> around = layout.neighbourhood(located.orElseThrow(), radiusSectors);
+        if (!around.isAvailable()) {
+            return new Scan(List.of(), false);
+        }
+        List<Walk> walks = new ArrayList<>();
+        for (SectorIndex sector : around.orElseThrow()) {
+            for (DiscRegion region : catalog.regionsAnchoredIn(sector)) {
+                for (Distribution distribution : activeDistributions(region)) {
+                    ContentType type = catalog.type(distribution.type()).orElseThrow();
+                    walkOf(region, distribution, type, observer, radiusMetres).ifPresent(walks::add);
+                }
+            }
+        }
+        List<SpaceObject> found = new ArrayList<>();
+        Walked walked = walkRings(walks, catalog.limits().cellsPerQuery(), false,
+                (walk, objects) -> found.addAll(objects));
+        return new Scan(found, walked.budgetReached());
+    }
+
+    /**
+     * The counters a query changes.
+     *
+     * @param lastCellsVisited how many cells the most recent query visited
+     * @param cellCapHits how many queries stopped at the cell cap
+     */
+    public record Stats(int lastCellsVisited, long cellCapHits) {
+    }
+
+    /** @return the counters now, to hand back to {@link #restoreStats} */
+    public Stats stats() {
+        return new Stats(lastCellsVisited, cellCapHits);
+    }
+
+    /**
+     * Put the counters back as they were, for a diagnostic that has to use the counted path.
+     *
+     * @param stats an earlier {@link #stats()}
+     */
+    public void restoreStats(Stats stats) {
+        this.lastCellsVisited = stats.lastCellsVisited();
+        this.cellCapHits = stats.cellCapHits();
     }
 
     /** @return how many times a query stopped because it reached the cell cap */
@@ -203,9 +292,8 @@ public final class ContentInterest {
             int centreX, int centreZ, int rings) {
     }
 
-    private Optional<Walk> walkOf(DiscRegion region, Distribution distribution, WorldPoint observer) {
-        ContentType type = catalog.type(distribution.type()).orElseThrow();
-        long range = type.individualRangeMetres();
+    private Optional<Walk> walkOf(DiscRegion region, Distribution distribution, ContentType type,
+            WorldPoint observer, long range) {
         double minX = Math.max(observer.x() - range, (double) region.centreX() - region.radiusMetres());
         double maxX = Math.min(observer.x() + range, (double) region.centreX() + region.radiusMetres());
         double minZ = Math.max(observer.z() - range, (double) region.centreZ() - region.radiusMetres());
@@ -223,20 +311,29 @@ public final class ContentInterest {
         return Optional.of(new Walk(distribution, type, cxMin, cxMax, czMin, czMax, centreX, centreZ, rings));
     }
 
+    private record Walked(int visited, boolean budgetReached) {
+    }
+
+    private interface CellVisitor {
+
+        void visit(Walk walk, List<SpaceObject> objects);
+    }
+
     /**
      * Visit the cells of every walk under one budget, nearest rings first across all of them: ring
      * {@code r} of every distribution is visited before ring {@code r + 1} of any. A review found that
      * giving each distribution its own walk against a shared budget let the first ones spend all of
-     * it, so the later ones told an observer nothing, rocks a few hundred metres away included.
+     * it, so the later ones told an observer nothing, rocks a few hundred metres away included. The
+     * diagnostics walk with this same method, so what they list is what a real query would see.
      *
-     * @return how many cells were visited
+     * @param counted whether the cache counts these asks
      */
-    private int walkRings(List<Walk> walks, WorldPoint observer, List<CelestialProjection> out) {
-        int budget = catalog.limits().cellsPerQuery();
+    private Walked walkRings(List<Walk> walks, int budget, boolean counted, CellVisitor visitor) {
         int farthest = 0;
         for (Walk walk : walks) {
             farthest = Math.max(farthest, walk.rings());
         }
+        PlannedCells planned = walks.isEmpty() ? null : cells.orElseThrow();
         int visited = 0;
         for (int ring = 0; ring <= farthest; ring++) {
             for (Walk walk : walks) {
@@ -251,18 +348,17 @@ public final class ContentInterest {
                             continue;
                         }
                         if (visited >= budget) {
-                            cellCapHits++;
-                            return visited;
+                            return new Walked(visited, true);
                         }
                         visited++;
-                        for (SpaceObject object : cells.orElseThrow().cell(walk.distribution(), cx, cz)) {
-                            individual(object, walk.type(), observer).ifPresent(out::add);
-                        }
+                        visitor.visit(walk, counted
+                                ? planned.cell(walk.distribution(), cx, cz)
+                                : planned.cellQuietly(walk.distribution(), cx, cz));
                     }
                 }
             }
         }
-        return visited;
+        return new Walked(visited, false);
     }
 
     private Optional<CelestialProjection> individual(SpaceObject object, ContentType type, WorldPoint observer) {

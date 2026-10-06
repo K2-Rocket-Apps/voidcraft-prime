@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,17 +35,14 @@ import java.util.regex.Pattern;
  *
  * <p>Whether an object is <i>told</i> is read from the very interest manager a real observer's sky is
  * built from, so that verdict cannot disagree with what is sent. The <i>list</i> of objects is this
- * class's own walk of the cells in range, under one budget of {@link #CELL_BUDGET} cells for all
- * distributions, so with very many distributions in range it can omit the farthest objects. It never
- * invents an object: a procedural key is planned afresh from the pin and reported absent when the
- * planner places nothing there.
+ * interest layer's own ring walk, nearest cells first and fair across distributions, under the budget a
+ * real query has, so with very many distributions in range it stops at the farthest cells and says so. It
+ * never invents an object: a procedural key is planned afresh from the pin and reported absent when the
+ * planner places nothing there. Asking changes no counter it reports.
  */
 final class ContentInspector {
 
     private static final Pattern PROCEDURAL = Pattern.compile("(.+)/g(\\d+)/(-?\\d+)\\.(-?\\d+)\\.(\\d+)");
-
-    /** The cells one {@code objectsNear} call may visit, so a large radius stays bounded. */
-    private static final int CELL_BUDGET = 4_096;
 
     /**
      * The live pieces a question is answered from, captured when it is asked.
@@ -72,33 +70,29 @@ final class ContentInspector {
     private ContentInspector() {
     }
 
-    static List<SpaceSkyService.NearbyObject> objectsNear(State state, ContentCatalog catalog, WorldPoint at,
+    static SpaceSkyService.NearbyReport objectsNear(State state, ContentCatalog catalog, WorldPoint at,
             int radiusMetres, int limit, long tick) {
         if (limit < 1 || radiusMetres < 1) {
-            return List.of();
+            return new SpaceSkyService.NearbyReport(List.of(), false);
         }
-        long capHitsBefore = state.contentInterest().cellCapHits();
-        Set<CelestialKey> told = told(state, at, tick);
-        boolean cellBudgetReached = state.contentInterest().cellCapHits() > capHitsBefore;
+        boolean cellBudgetReached;
+        Set<CelestialKey> told;
+        ContentInterest.Stats stats = state.contentInterest().stats();
+        Optional<PlannedCells.Counters> counters = state.cells().map(PlannedCells::counters);
+        try {
+            told = told(state, at, tick);
+            cellBudgetReached = state.contentInterest().cellCapHits() > stats.cellCapHits();
+        } finally {
+            // The verdict has to come from the same query a real sky uses, which counts itself; asking a
+            // question must not change the statistics the answer reports.
+            state.contentInterest().restoreStats(stats);
+            counters.ifPresent(saved -> state.cells().orElseThrow().restore(saved));
+        }
         List<SpaceSkyService.NearbyObject> found = new ArrayList<>();
-        if (state.planner().isPresent() && state.cells().isPresent() && catalog.densityMultiplierPermille() > 0) {
-            SpaceResult<SectorIndex> sector = state.layout().sectorOf(at);
-            SpaceResult<List<SectorIndex>> around = sector.isAvailable()
-                    ? state.layout().neighbourhood(sector.orElseThrow(), state.radiusSectors())
-                    : SpaceResult.unavailable(sector.fault().orElseThrow());
-            if (around.isAvailable()) {
-                int[] budget = {CELL_BUDGET};
-                for (SectorIndex cell : around.orElseThrow()) {
-                    for (DiscRegion region : catalog.regionsAnchoredIn(cell)) {
-                        for (Distribution distribution : catalog.distributionsOf(region.key())) {
-                            if (!catalog.isDisabled(distribution.type())) {
-                                scan(state, catalog, region, distribution, at, radiusMetres, budget, told,
-                                        cellBudgetReached, found);
-                            }
-                        }
-                    }
-                }
-            }
+        ContentInterest.Scan scan = state.contentInterest().proceduralObjectsWithin(at, state.radiusSectors(),
+                radiusMetres);
+        for (SpaceObject object : scan.objects()) {
+            consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(found::add);
         }
         for (SpaceObject object : ObjectPlanner.curated(catalog)) {
             if (!catalog.isDisabled(object.type())) {
@@ -107,7 +101,8 @@ final class ContentInspector {
         }
         found.sort(Comparator.comparingDouble(SpaceSkyService.NearbyObject::distanceMetres)
                 .thenComparing(object -> object.key().toString()));
-        return List.copyOf(found.size() > limit ? found.subList(0, limit) : found);
+        return new SpaceSkyService.NearbyReport(found.size() > limit ? found.subList(0, limit) : found,
+                scan.budgetReached());
     }
 
     static List<String> inspect(State state, ContentCatalog catalog, CelestialKey key, WorldPoint from) {
@@ -142,30 +137,6 @@ final class ContentInspector {
             }
         }
         return told;
-    }
-
-    private static void scan(State state, ContentCatalog catalog, DiscRegion region, Distribution distribution,
-            WorldPoint at, int radiusMetres, int[] budget, Set<CelestialKey> told, boolean cellBudgetReached,
-            List<SpaceSkyService.NearbyObject> out) {
-        double minX = Math.max(at.x() - radiusMetres, (double) region.centreX() - region.radiusMetres());
-        double maxX = Math.min(at.x() + radiusMetres, (double) region.centreX() + region.radiusMetres());
-        double minZ = Math.max(at.z() - radiusMetres, (double) region.centreZ() - region.radiusMetres());
-        double maxZ = Math.min(at.z() + radiusMetres, (double) region.centreZ() + region.radiusMetres());
-        if (minX > maxX || minZ > maxZ) {
-            return;
-        }
-        PlannedCells cells = state.cells().orElseThrow();
-        for (int cx = ObjectPlanner.cellIndex(minX); cx <= ObjectPlanner.cellIndex(maxX); cx++) {
-            for (int cz = ObjectPlanner.cellIndex(minZ); cz <= ObjectPlanner.cellIndex(maxZ); cz++) {
-                if (budget[0] <= 0) {
-                    return;
-                }
-                budget[0]--;
-                for (SpaceObject object : cells.cell(distribution, cx, cz)) {
-                    consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(out::add);
-                }
-            }
-        }
     }
 
     private static Optional<SpaceSkyService.NearbyObject> consider(State state, ContentCatalog catalog,
@@ -231,9 +202,24 @@ final class ContentInspector {
                 type.individualRangeMetres()));
     }
 
+    private static OptionalInt asInt(String digits) {
+        try {
+            return OptionalInt.of(Integer.parseInt(digits));
+        } catch (NumberFormatException tooLarge) {
+            return OptionalInt.empty();
+        }
+    }
+
     private static void describeProcedural(State state, ContentCatalog catalog, CelestialKey key, Matcher shape,
             WorldPoint from, List<String> lines) {
-        int generation = Integer.parseInt(shape.group(2));
+        OptionalInt generationNumber = asInt(shape.group(2));
+        OptionalInt cellX = asInt(shape.group(3));
+        OptionalInt cellZ = asInt(shape.group(4));
+        if (generationNumber.isEmpty() || cellX.isEmpty() || cellZ.isEmpty()) {
+            lines.add("object " + key + ": a number in it is out of range, so it names nothing");
+            return;
+        }
+        int generation = generationNumber.getAsInt();
         if (generation != state.pinnedGeneration()) {
             lines.add("object " + key + ": belongs to generation " + generation + ", but this world is pinned to "
                     + state.pinnedGeneration() + ", so durable state for it would not apply");
@@ -250,8 +236,8 @@ final class ContentInspector {
             lines.add("no such distribution " + distributionKey + " for object " + key);
             return;
         }
-        int cx = Integer.parseInt(shape.group(3));
-        int cz = Integer.parseInt(shape.group(4));
+        int cx = cellX.getAsInt();
+        int cz = cellZ.getAsInt();
         Optional<SpaceObject> object = state.planner().orElseThrow().planCell(distribution.get(), cx, cz).stream()
                 .filter(candidate -> candidate.key().equals(key)).findFirst();
         if (object.isPresent()) {

@@ -57,16 +57,61 @@ public final class PlannedCells {
      * @return the objects in ascending slot order
      */
     public List<SpaceObject> cell(Distribution distribution, int cx, int cz) {
+        return lookup(distribution, cx, cz, true);
+    }
+
+    /**
+     * One cell's objects like {@link #cell}, without counting the ask, so a diagnostic can read the
+     * cache without changing the statistics it reports.
+     *
+     * @param distribution the distribution
+     * @param cx the cell's index on the x axis
+     * @param cz the cell's index on the z axis
+     * @return the objects in ascending slot order
+     */
+    public List<SpaceObject> cellQuietly(Distribution distribution, int cx, int cz) {
+        return lookup(distribution, cx, cz, false);
+    }
+
+    private List<SpaceObject> lookup(Distribution distribution, int cx, int cz, boolean counted) {
         CellKey key = new CellKey(distribution.key(), cx, cz);
         List<SpaceObject> known = cells.get(key);
         if (known != null) {
-            hits++;
+            if (counted) {
+                hits++;
+            }
             return known;
         }
-        misses++;
+        if (counted) {
+            misses++;
+        }
         List<SpaceObject> planned = planner.planCell(distribution, cx, cz);
         cells.put(key, planned);
         return planned;
+    }
+
+    /**
+     * The hit and miss counters at one moment.
+     *
+     * @param hits asks answered from the cache
+     * @param misses asks that had to plan a cell
+     */
+    public record Counters(long hits, long misses) {
+    }
+
+    /** @return the counters now, to hand back to {@link #restore} */
+    public Counters counters() {
+        return new Counters(hits, misses);
+    }
+
+    /**
+     * Put the counters back as they were, for a diagnostic that has to use the counted path.
+     *
+     * @param counters an earlier {@link #counters()}
+     */
+    public void restore(Counters counters) {
+        this.hits = counters.hits();
+        this.misses = counters.misses();
     }
 
     /** @return how many asks were answered from the cache */

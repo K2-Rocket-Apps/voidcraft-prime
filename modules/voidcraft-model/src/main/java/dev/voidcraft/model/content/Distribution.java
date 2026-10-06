@@ -2,6 +2,7 @@ package dev.voidcraft.model.content;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * One content type placed in one region at one density (ADR-0108 D4).
@@ -40,6 +41,19 @@ public record Distribution(
 
     /** The longest key path a distribution may have, so a generated key stays under 64 characters. */
     public static final int MAX_PATH_CHARS = 24;
+
+    private static final Pattern GENERATED_PATH = Pattern.compile(".+/g\\d+/-?\\d+\\.-?\\d+\\.\\d+");
+
+    /**
+     * Whether a key path has the shape of a generated object's, {@code <distribution>/g<n>/<cx>.<cz>.<slot>}.
+     * Such a path is reserved: nothing else may be given one, or two sky entries could share a key.
+     *
+     * @param path a key's path
+     * @return true when it has the generated shape
+     */
+    public static boolean isGeneratedPath(String path) {
+        return GENERATED_PATH.matcher(path).matches();
+    }
 
     public Distribution {
         Objects.requireNonNull(key, "key");

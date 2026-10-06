@@ -51,7 +51,10 @@ public record CelestialKey(String namespace, String path) {
             return false;
         }
         for (int i = 0; i < part.length(); i++) {
-            if (part.charAt(i) > 0x7f) {
+            char c = part.charAt(i);
+            // Printable ASCII only. A control character would let a key put forged lines into every log
+            // that names it, and has no business on the wire.
+            if (c < 0x20 || c >= 0x7f) {
                 return false;
             }
         }

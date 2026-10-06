@@ -328,8 +328,19 @@ public final class SpaceSkyService {
         return install(contents, Optional.of(declared));
     }
 
+    /**
+     * Build everything first, then change what is live. Nothing before {@code contentInterest.install}
+     * touches live state, and what follows it only assigns the results of work that has already
+     * succeeded, so a failure cannot leave the registry, the appearances, the catalog and the interest
+     * out of step with one another.
+     */
     private ContentReport install(ContentContents contents, Optional<ContentContents> declared) {
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout);
+        SpaceContents current = contents();
+        RegistryMerge.Merged merged = RegistryMerge.merge(
+                current.systems(), current.bodies(), contents.systems(), contents.bodies());
+        Set<CelestialKey> bodyKeys = new HashSet<>();
+        merged.bodies().forEach(body -> bodyKeys.add(body.key()));
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
         SpaceResult<ObjectPlanner> created = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
@@ -338,23 +349,22 @@ public final class SpaceSkyService {
                     SpaceFaultCode.GENERATION_UNSUPPORTED, "procedural placement is off: "
                             + created.fault().orElseThrow().detail().orElse("unsupported generation")));
         }
-        SpaceContents current = contents();
-        RegistryMerge.Merged merged = RegistryMerge.merge(
-                current.systems(), current.bodies(), contents.systems(), contents.bodies());
         CelestialRegistry trial = new CelestialRegistry(registryLimits);
         RegistryLoadReport trialReport = trial.load(merged.systems(), merged.bodies());
         if (declared.isPresent() && nothingDeclaredWasAdmitted(declared.get(), trial, newCatalog)) {
             return new ContentReport(false, refusals, trialReport, 0L, 0L,
                     plannedCells.isPresent(), pin.generation());
         }
+        Optional<ObjectPlanner> newPlanner = created.isAvailable() ? Optional.of(created.orElseThrow())
+                : Optional.empty();
+        Optional<PlannedCells> cells = newPlanner.map(
+                built -> new PlannedCells(built, newCatalog.limits().plannedCellCache()));
+
+        contentInterest.install(newCatalog, cells);
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
-        Optional<PlannedCells> cells = created.isAvailable()
-                ? Optional.of(new PlannedCells(created.orElseThrow(), newCatalog.limits().plannedCellCache()))
-                : Optional.empty();
-        contentInterest.install(newCatalog, cells);
         this.catalog = Optional.of(newCatalog);
-        this.planner = created.isAvailable() ? Optional.of(created.orElseThrow()) : Optional.empty();
+        this.planner = newPlanner;
         this.plannedCells = cells;
         return new ContentReport(true, refusals, loaded, newCatalog.addressableObjects(), newCatalog.fingerprint(),
                 cells.isPresent(), pin.generation());
@@ -420,12 +430,26 @@ public final class SpaceSkyService {
      * @param radiusMetres how far to look
      * @param limit the most objects to return
      * @param tick the server tick, for the celestial part of the sky it compares against
-     * @return the objects, empty before content is applied
+     * @return the objects and whether the list is incomplete; empty before content is applied
      */
-    public List<NearbyObject> objectsNear(WorldPoint at, int radiusMetres, int limit, long tick) {
+    public NearbyReport objectsNear(WorldPoint at, int radiusMetres, int limit, long tick) {
         Objects.requireNonNull(at, "at");
         return catalog.map(content -> ContentInspector.objectsNear(inspectionState(), content, at, radiusMetres,
-                limit, tick)).orElse(List.of());
+                limit, tick)).orElse(new NearbyReport(List.of(), false));
+    }
+
+    /**
+     * What a look around found.
+     *
+     * @param objects the objects, nearest first
+     * @param incomplete whether the walk ran out of cells before it had seen everything in range, so the
+     *     farthest objects are missing
+     */
+    public record NearbyReport(List<NearbyObject> objects, boolean incomplete) {
+
+        public NearbyReport {
+            objects = List.copyOf(objects);
+        }
     }
 
     /**

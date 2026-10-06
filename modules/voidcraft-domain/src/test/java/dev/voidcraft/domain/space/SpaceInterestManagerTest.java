@@ -325,12 +325,25 @@ class SpaceInterestManagerTest {
         }
 
         @Test
-        @DisplayName("the standard policy's 64 still caps the list when the catalog allows more")
+        @DisplayName("a policy cap below the catalog's limit still caps the list: the lower of the two wins")
         void policyCapStillApplies() {
-            ContentLimits roomy = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 256, 8_192, 4_096);
-            InterestSet set = managerWith(2_000, 2, roomy).project(new WorldPoint(150_000, 128, 0), 2, 0L)
-                    .orElseThrow();
-            assertEquals(64, set.bodies().size());
+            // The catalog's projectedPerObserver can no longer exceed the standard policy's 64 (a review
+            // found a larger setting did nothing), so the lower-policy direction is the one to prove.
+            LodPolicy tight = new LodPolicy(2.0e-5, 1.0e-3, 2.0e-2, 10);
+            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
+                    List.of(new DiscRegion(cradle, 150_000, 0, 3_000)),
+                    List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
+                            2_000, 2, 11L)),
+                    List.of(), ContentTuning.none(), ContentLimits.standard());
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentInterest content = new ContentInterest(LAYOUT, tight);
+            content.install(catalog, Optional.of(new PlannedCells(
+                    ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));
+            SpaceInterestManager manager = new SpaceInterestManager(registry, LAYOUT, tight, content,
+                    new AppearanceTable());
+            InterestSet set = manager.project(new WorldPoint(150_000, 128, 0), 2, 0L).orElseThrow();
+            assertEquals(10, set.bodies().size());
             assertTrue(set.truncated() > 0);
         }
 

@@ -73,12 +73,23 @@ final class StrictJson {
         }
     }
 
-    private static Object read(JsonReader reader, int depth) throws IOException, FormatException {
-        if (depth > MAX_DEPTH) {
+    /**
+     * At most {@link #MAX_DEPTH} containers may be open at once, the document itself counting as the
+     * first. Only a container opens a level, so a value inside the deepest one is as welcome as an empty
+     * container of the same depth: a review found the old test refused the one and accepted the other.
+     *
+     * @param open how many containers are already open
+     */
+    private static void requireRoomToNest(int open) throws FormatException {
+        if (open >= MAX_DEPTH) {
             throw new FormatException("nesting is deeper than " + MAX_DEPTH + " levels");
         }
+    }
+
+    private static Object read(JsonReader reader, int depth) throws IOException, FormatException {
         switch (reader.peek()) {
             case BEGIN_OBJECT -> {
+                requireRoomToNest(depth);
                 reader.beginObject();
                 Map<String, Object> object = new LinkedHashMap<>();
                 while (reader.hasNext()) {
@@ -93,6 +104,7 @@ final class StrictJson {
                 return object;
             }
             case BEGIN_ARRAY -> {
+                requireRoomToNest(depth);
                 reader.beginArray();
                 List<Object> array = new ArrayList<>();
                 while (reader.hasNext()) {

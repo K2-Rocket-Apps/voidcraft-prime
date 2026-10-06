@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialPoint;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
@@ -15,6 +18,7 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
@@ -160,6 +164,73 @@ class ContentCatalogTest {
         void differentKindsDoNotCollide() {
             ContentContents contents = contents(List.of(rock("same")), List.of(region("same", 0, 0, 100)),
                     List.of(), List.of());
+            assertEquals(List.of(), ContentCatalog.admit(contents, LAYOUT).refusals());
+        }
+    }
+
+    @Nested
+    @DisplayName("keys that name sky entries")
+    class SkyKeys {
+
+        private ContentContents withBody(ContentContents base, String bodyPath) {
+            CelestialBody body = CelestialBody.anchored(key(bodyPath), CelestialKind.STAR, key("sol"),
+                    CelestialPoint.ORIGIN, 696_000_000L);
+            return new ContentContents(base.systems(), List.of(body), base.appearances(), base.types(),
+                    base.regions(), base.distributions(), base.curated(), base.tuning(), base.limits());
+        }
+
+        @Test
+        @DisplayName("a region or a curated object may not share a key with a registry body")
+        void notABodyKey() {
+            // A review found two sky entries could go out under one key, which merges two objects' identity
+            // as soon as durable state is keyed by it.
+            ContentContents contents = withBody(contents(List.of(rock("rock")),
+                    List.of(region("sun", 0, 0, 100)), List.of(),
+                    List.of(curated("sun", "rock", 5_000, 128, 0, 10))), "sun");
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "region", "sun", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "curated", "sun", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(admission.catalog().regions().isEmpty());
+            assertTrue(admission.catalog().curated().isEmpty());
+        }
+
+        @Test
+        @DisplayName("a curated object may not share a key with a region")
+        void notARegionKey() {
+            ContentContents contents = contents(List.of(rock("rock")), List.of(region("belt", 0, 0, 100)),
+                    List.of(), List.of(curated("belt", "rock", 5_000, 128, 0, 10)));
+            assertTrue(refused(ContentCatalog.admit(contents, LAYOUT), "curated", "belt",
+                    SpaceFaultCode.DUPLICATE_KEY));
+        }
+
+        @Test
+        @DisplayName("a key shaped like a generated object's is reserved, for a region and a curated object")
+        void notAProceduralShape() {
+            ContentContents contents = contents(List.of(rock("rock")),
+                    List.of(region("cradle_rocks/g1/293.0.1", 0, 0, 100)), List.of(),
+                    List.of(curated("belt_rocks/g12/-4.5.0", "rock", 5_000, 128, 0, 10)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+            assertTrue(refused(admission, "region", "cradle_rocks/g1/293.0.1", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "curated", "belt_rocks/g12/-4.5.0", SpaceFaultCode.DUPLICATE_KEY));
+        }
+
+        @Test
+        @DisplayName("keys the registry holds that the contents do not declare are reserved too")
+        void reservedByTheRegistry() {
+            ContentContents contents = contents(List.of(rock("rock")), List.of(region("belt", 0, 0, 100)),
+                    List.of(), List.of(curated("saved_only", "rock", 5_000, 128, 0, 10)));
+            assertEquals(List.of(), ContentCatalog.admit(contents, LAYOUT).refusals(), "nothing reserves it yet");
+            ContentCatalog.Admission admission =
+                    ContentCatalog.admit(contents, LAYOUT, Set.of(key("saved_only"), key("belt")));
+            assertTrue(refused(admission, "curated", "saved_only", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "region", "belt", SpaceFaultCode.DUPLICATE_KEY));
+        }
+
+        @Test
+        @DisplayName("a type may still share a key with a body, because a type is not a sky entry")
+        void aTypeIsNotASkyEntry() {
+            ContentContents contents = withBody(contents(List.of(rock("sun")), List.of(), List.of(), List.of()),
+                    "sun");
             assertEquals(List.of(), ContentCatalog.admit(contents, LAYOUT).refusals());
         }
     }
@@ -312,6 +383,33 @@ class ContentCatalogTest {
             ContentCatalog catalog = ContentCatalog.admit(doubled, LAYOUT).catalog();
             assertEquals(expectedFor(25_000, 350, 2_000), catalog.addressableObjects());
             assertEquals(2_000, catalog.densityMultiplierPermille());
+        }
+
+        @Test
+        @DisplayName("a multiplier that pushes a cell past its slots is counted as the slots can hold, and matches "
+                + "what is placed")
+        void saturatedByTheMultiplier() {
+            // A review found the estimate ignored the planner's per-slot ceiling. A distribution's own
+            // density can never exceed its slots, but the operator's multiplier (up to 4x) can push it past:
+            // 1,000 a cell over one slot, times 4, still places one object a cell, not four.
+            ContentContents packed = with(contents(List.of(rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 5_000)),
+                    List.of(distribution("packed", "belt", "rock", 1_000, 1)), List.of()),
+                    new ContentTuning(4_000, Set.of()), ContentLimits.standard());
+            ContentCatalog catalog = ContentCatalog.admit(packed, LAYOUT).catalog();
+            long expected = (long) Math.floor(Math.PI * 5_000.0 * 5_000.0 / (512.0 * 512.0));
+            assertEquals(expected, catalog.addressableObjects());
+
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            Distribution only = catalog.distributions().get(0);
+            long placed = 0;
+            for (int cx = ObjectPlanner.cellIndex(3_595_000.0); cx <= ObjectPlanner.cellIndex(3_605_000.0); cx++) {
+                for (int cz = ObjectPlanner.cellIndex(-5_000.0); cz <= ObjectPlanner.cellIndex(5_000.0); cz++) {
+                    placed += planner.planCell(only, cx, cz).size();
+                }
+            }
+            assertTrue(Math.abs(placed - expected) <= expected * 0.15,
+                    "the planner placed " + placed + " objects and the catalog expected " + expected);
         }
 
         @Test

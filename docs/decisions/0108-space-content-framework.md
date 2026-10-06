@@ -345,6 +345,10 @@ content channel is registered, so adding one is a visible decision.
   glyphs and virtual content only. A taller dimension is a follow-up that affects saved worlds.
 - **Vessels cannot be spawned in production.** A follow-up issue covers a no-player stage and its chunk
   cost.
+- **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so
+  the client draws bodies largest first. Sending the order from the server would disclose a rank.
+- **A client and a server on different mod versions cannot read each other's sky.** The wire is version 2
+  and the client logs one line per connection and draws its own stars only.
 - **Stations are block structures with no ship atmosphere or power.**
 - **Hulls are not affected by the ion current.**
 - **Object counts are proposals** until slice 4 measures them on the reference server.
@@ -355,6 +359,7 @@ content channel is registered, so adding one is a visible decision.
 
 Every suite runs in `./gradlew build`. Slice 1 adds `ContentRandomTest`, `ContentCatalogTest`,
 `ObjectPlannerTest`, `ContentInterestTest`, `SpaceObjectsPersistenceTest`, `SkyProjectionCodecTest`
-(v2), `SpaceSkyServiceContentTest`, `SpaceContentIntegrationTest`, `SpaceContentFilesTest` and
-`SkySceneTest`, plus a live single-client run recorded under
+(v2), `SpaceSkyServiceContentTest`, `SpaceContentIntegrationTest`, `SpaceContentFilesTest`, `StrictJsonTest`,
+`ReloadReportTest`, `SkySceneTest`, `SkySceneCacheTest` and `SpaceChannelsAreClientboundOnlyTest` (D13's
+tripwire), plus a live single-client run recorded under
 `verification/issue-38-space-content/`. Later slices append their suites here.

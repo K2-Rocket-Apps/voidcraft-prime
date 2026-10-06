@@ -12,6 +12,7 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
+import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
@@ -35,6 +36,8 @@ import org.slf4j.LoggerFactory;
  * cast to {@code float} only at vertex emission; no {@code PoseStack.translate} for a world offset; every
  * GL state it changes is restored in a {@code finally}; and it keeps <b>no per-camera cache</b>, because a
  * registered sky also runs inside the viewscreen's nested hull-camera pass, where it draws the reduced sky.
+ * The only thing it remembers is {@link SkySceneCache}'s frames, keyed by the projection and the settings,
+ * so the nested pass is one more entry and not a camera the cache knows about.
  *
  * <p>Two passes, because the scene orders its draws stars, dust, bodies. Stars and dust are emitted light
  * and blend additively. Bodies blend normally so a planet hides the stars behind it, and a planet disc is
@@ -54,6 +57,8 @@ public final class SpaceSkyRenderer {
     private static final double INNER_RING = 0.55;
     private static final double CORONA_RADII = 2.4;
     private static final double AMBIENT = 0.2;
+
+    private static final SkySceneCache SCENES = new SkySceneCache();
 
     private static boolean failedOnce;
 
@@ -85,7 +90,7 @@ public final class SpaceSkyRenderer {
         double verticalFov = 2.0 * Math.atan(1.0 / context.projectionMatrix().m11());
         SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(), verticalFov,
                 Math.max(1, RenderPass.viewportHeightPixels()));
-        SkyScene.Frame frame = SkyScene.build(SkyProjectionClientState.current(), settings);
+        SkyScene.Frame frame = SCENES.frame(SkyProjectionClientState.current(), settings);
         double seconds = (context.world().getGameTime() + (double) context.tickDelta()) / 20.0;
 
         PoseStack poses = context.matrixStack();
@@ -101,6 +106,7 @@ public final class SpaceSkyRenderer {
             BufferBuilder buffer = tesselator.getBuilder();
             List<SkyDraw> draws = frame.draws();
             int emitted = frame.starCount() + frame.dustCount();
+            Basis basis = new Basis();
 
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -111,7 +117,7 @@ public final class SpaceSkyRenderer {
                     if (point.twinkle()) {
                         alpha *= (float) (0.85 + 0.15 * Math.sin(seconds * 2.7 + i * 1.7));
                     }
-                    quad(buffer, pose, point, alpha);
+                    quad(buffer, pose, point, alpha, basis);
                 }
             } finally {
                 tesselator.end();
@@ -124,9 +130,9 @@ public final class SpaceSkyRenderer {
                     for (int i = emitted; i < draws.size(); i++) {
                         SkyDraw draw = draws.get(i);
                         if (draw instanceof SkyDraw.Point point) {
-                            triangles(buffer, pose, point);
+                            triangles(buffer, pose, point, basis);
                         } else if (draw instanceof SkyDraw.Disc disc) {
-                            disc(buffer, pose, disc);
+                            disc(buffer, pose, disc, basis);
                         }
                     }
                 } finally {
@@ -143,9 +149,53 @@ public final class SpaceSkyRenderer {
         }
     }
 
+    /**
+     * A disc's right and up axes, tangent to the sky shell at its direction, with a stable up. One
+     * instance is reused for every draw of a frame: a review found a fresh set of arrays per draw was
+     * most of the allocation in drawing a few thousand stars.
+     */
+    private static final class Basis {
+
+        double rx;
+        double ry;
+        double rz;
+        double ux;
+        double uy;
+        double uz;
+
+        Basis of(WorldVector direction) {
+            double refX = 0.0;
+            double refY = 1.0;
+            double refZ = 0.0;
+            if (Math.abs(direction.y()) > 0.999) {
+                refX = 1.0;
+                refY = 0.0;
+            }
+            double x = direction.y() * refZ - direction.z() * refY;
+            double y = direction.z() * refX - direction.x() * refZ;
+            double z = direction.x() * refY - direction.y() * refX;
+            double length = Math.sqrt(x * x + y * y + z * z);
+            rx = x / length;
+            ry = y / length;
+            rz = z / length;
+            ux = ry * direction.z() - rz * direction.y();
+            uy = rz * direction.x() - rx * direction.z();
+            uz = rx * direction.y() - ry * direction.x();
+            return this;
+        }
+
+        double dotRight(WorldVector vector) {
+            return vector.x() * rx + vector.y() * ry + vector.z() * rz;
+        }
+
+        double dotUp(WorldVector vector) {
+            return vector.x() * ux + vector.y() * uy + vector.z() * uz;
+        }
+    }
+
     /** A point as one camera-facing quad on the sky shell. */
-    private static void quad(BufferBuilder buffer, Matrix4f pose, SkyDraw.Point point, float alpha) {
-        double[][] basis = basis(point.direction());
+    private static void quad(BufferBuilder buffer, Matrix4f pose, SkyDraw.Point point, float alpha, Basis basis) {
+        basis.of(point.direction());
         double half = SKY_RADIUS * Math.tan(point.radiusRadians());
         int rgb = point.rgb();
         corner(buffer, pose, point.direction(), basis, -half, -half, rgb, alpha);
@@ -155,71 +205,92 @@ public final class SpaceSkyRenderer {
     }
 
     /** The same quad as two triangles, for the pass that draws triangles only. */
-    private static void triangles(BufferBuilder buffer, Matrix4f pose, SkyDraw.Point point) {
-        double[][] basis = basis(point.direction());
+    private static void triangles(BufferBuilder buffer, Matrix4f pose, SkyDraw.Point point, Basis basis) {
+        basis.of(point.direction());
         double half = SKY_RADIUS * Math.tan(point.radiusRadians());
         int rgb = point.rgb();
         float alpha = point.alpha();
-        double[][] corners = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
-        int[] order = {0, 1, 2, 0, 2, 3};
-        for (int index : order) {
-            corner(buffer, pose, point.direction(), basis, corners[index][0], corners[index][1], rgb, alpha);
-        }
+        WorldVector direction = point.direction();
+        corner(buffer, pose, direction, basis, -half, -half, rgb, alpha);
+        corner(buffer, pose, direction, basis, half, -half, rgb, alpha);
+        corner(buffer, pose, direction, basis, half, half, rgb, alpha);
+        corner(buffer, pose, direction, basis, -half, -half, rgb, alpha);
+        corner(buffer, pose, direction, basis, half, half, rgb, alpha);
+        corner(buffer, pose, direction, basis, -half, half, rgb, alpha);
     }
 
     /**
      * A disc: a lit sphere seen face on, as a centre, an inner ring and an outer ring, with each vertex
      * shaded by the normal it would have on a sphere. A star has no lit side and gets a corona instead.
      */
-    private static void disc(BufferBuilder buffer, Matrix4f pose, SkyDraw.Disc disc) {
+    private static void disc(BufferBuilder buffer, Matrix4f pose, SkyDraw.Disc disc, Basis basis) {
         WorldVector direction = disc.direction();
-        double[][] basis = basis(direction);
+        basis.of(direction);
         double radius = SKY_RADIUS * Math.tan(Math.min(disc.radiusRadians(), 1.2));
-        double[] light = disc.lightDirection().map(l -> new double[] {
-                dot(l, basis[0]), dot(l, basis[1]), -(l.x() * direction.x() + l.y() * direction.y()
-                        + l.z() * direction.z())}).orElse(null);
+        boolean lit = disc.lightDirection().isPresent();
+        double lightRight = 0.0;
+        double lightUp = 0.0;
+        double lightToward = 0.0;
+        if (lit) {
+            WorldVector light = disc.lightDirection().orElseThrow();
+            lightRight = basis.dotRight(light);
+            lightUp = basis.dotUp(light);
+            lightToward = -(light.x() * direction.x() + light.y() * direction.y() + light.z() * direction.z());
+        }
+        int rgb = disc.rgb();
+        float alpha = disc.alpha();
 
         if (disc.glow()) {
             for (int k = 0; k < DISC_SEGMENTS; k++) {
                 double a0 = 2.0 * Math.PI * k / DISC_SEGMENTS;
                 double a1 = 2.0 * Math.PI * (k + 1) / DISC_SEGMENTS;
-                double[] in0 = {Math.cos(a0) * radius, Math.sin(a0) * radius};
-                double[] in1 = {Math.cos(a1) * radius, Math.sin(a1) * radius};
-                double[] out0 = {in0[0] * CORONA_RADII, in0[1] * CORONA_RADII};
-                double[] out1 = {in1[0] * CORONA_RADII, in1[1] * CORONA_RADII};
-                int rgb = disc.rgb();
-                corner(buffer, pose, direction, basis, in0[0], in0[1], rgb, 0.55f);
-                corner(buffer, pose, direction, basis, out0[0], out0[1], rgb, 0.0f);
-                corner(buffer, pose, direction, basis, out1[0], out1[1], rgb, 0.0f);
-                corner(buffer, pose, direction, basis, in0[0], in0[1], rgb, 0.55f);
-                corner(buffer, pose, direction, basis, out1[0], out1[1], rgb, 0.0f);
-                corner(buffer, pose, direction, basis, in1[0], in1[1], rgb, 0.55f);
+                double in0u = Math.cos(a0) * radius;
+                double in0v = Math.sin(a0) * radius;
+                double in1u = Math.cos(a1) * radius;
+                double in1v = Math.sin(a1) * radius;
+                double out0u = in0u * CORONA_RADII;
+                double out0v = in0v * CORONA_RADII;
+                double out1u = in1u * CORONA_RADII;
+                double out1v = in1v * CORONA_RADII;
+                corner(buffer, pose, direction, basis, in0u, in0v, rgb, 0.55f);
+                corner(buffer, pose, direction, basis, out0u, out0v, rgb, 0.0f);
+                corner(buffer, pose, direction, basis, out1u, out1v, rgb, 0.0f);
+                corner(buffer, pose, direction, basis, in0u, in0v, rgb, 0.55f);
+                corner(buffer, pose, direction, basis, out1u, out1v, rgb, 0.0f);
+                corner(buffer, pose, direction, basis, in1u, in1v, rgb, 0.55f);
             }
         }
 
         for (int k = 0; k < DISC_SEGMENTS; k++) {
             double a0 = 2.0 * Math.PI * k / DISC_SEGMENTS;
             double a1 = 2.0 * Math.PI * (k + 1) / DISC_SEGMENTS;
+            double c0 = Math.cos(a0);
+            double s0 = Math.sin(a0);
+            double c1 = Math.cos(a1);
+            double s1 = Math.sin(a1);
             // The centre, the inner ring and the outer ring, each with the sphere normal it stands for.
-            int centre = shade(disc.rgb(), light, 0.0, 0.0);
-            int[] ringIn = {shade(disc.rgb(), light, INNER_RING * Math.cos(a0), INNER_RING * Math.sin(a0)),
-                    shade(disc.rgb(), light, INNER_RING * Math.cos(a1), INNER_RING * Math.sin(a1))};
-            int[] ringOut = {shade(disc.rgb(), light, Math.cos(a0), Math.sin(a0)),
-                    shade(disc.rgb(), light, Math.cos(a1), Math.sin(a1))};
-            double[][] in = {{Math.cos(a0) * INNER_RING * radius, Math.sin(a0) * INNER_RING * radius},
-                    {Math.cos(a1) * INNER_RING * radius, Math.sin(a1) * INNER_RING * radius}};
-            double[][] out = {{Math.cos(a0) * radius, Math.sin(a0) * radius},
-                    {Math.cos(a1) * radius, Math.sin(a1) * radius}};
-            float alpha = disc.alpha();
+            int centre = shade(rgb, lit, lightRight, lightUp, lightToward, 0.0, 0.0);
+            int in0 = shade(rgb, lit, lightRight, lightUp, lightToward, INNER_RING * c0, INNER_RING * s0);
+            int in1 = shade(rgb, lit, lightRight, lightUp, lightToward, INNER_RING * c1, INNER_RING * s1);
+            int out0 = shade(rgb, lit, lightRight, lightUp, lightToward, c0, s0);
+            int out1 = shade(rgb, lit, lightRight, lightUp, lightToward, c1, s1);
+            double in0u = c0 * INNER_RING * radius;
+            double in0v = s0 * INNER_RING * radius;
+            double in1u = c1 * INNER_RING * radius;
+            double in1v = s1 * INNER_RING * radius;
+            double out0u = c0 * radius;
+            double out0v = s0 * radius;
+            double out1u = c1 * radius;
+            double out1v = s1 * radius;
             corner(buffer, pose, direction, basis, 0.0, 0.0, centre, alpha);
-            corner(buffer, pose, direction, basis, in[0][0], in[0][1], ringIn[0], alpha);
-            corner(buffer, pose, direction, basis, in[1][0], in[1][1], ringIn[1], alpha);
-            corner(buffer, pose, direction, basis, in[0][0], in[0][1], ringIn[0], alpha);
-            corner(buffer, pose, direction, basis, out[0][0], out[0][1], ringOut[0], alpha);
-            corner(buffer, pose, direction, basis, out[1][0], out[1][1], ringOut[1], alpha);
-            corner(buffer, pose, direction, basis, in[0][0], in[0][1], ringIn[0], alpha);
-            corner(buffer, pose, direction, basis, out[1][0], out[1][1], ringOut[1], alpha);
-            corner(buffer, pose, direction, basis, in[1][0], in[1][1], ringIn[1], alpha);
+            corner(buffer, pose, direction, basis, in0u, in0v, in0, alpha);
+            corner(buffer, pose, direction, basis, in1u, in1v, in1, alpha);
+            corner(buffer, pose, direction, basis, in0u, in0v, in0, alpha);
+            corner(buffer, pose, direction, basis, out0u, out0v, out0, alpha);
+            corner(buffer, pose, direction, basis, out1u, out1v, out1, alpha);
+            corner(buffer, pose, direction, basis, in0u, in0v, in0, alpha);
+            corner(buffer, pose, direction, basis, out1u, out1v, out1, alpha);
+            corner(buffer, pose, direction, basis, in1u, in1v, in1, alpha);
         }
     }
 
@@ -228,12 +299,13 @@ public final class SpaceSkyRenderer {
      * of the sphere normal {@code (x, y, sqrt(1 - x^2 - y^2))} against the light, in the disc's own
      * (right, up, towards-the-viewer) axes. With no light the colour is unshaded.
      */
-    private static int shade(int rgb, double[] light, double x, double y) {
-        if (light == null) {
+    private static int shade(int rgb, boolean lit, double lightRight, double lightUp, double lightToward, double x,
+            double y) {
+        if (!lit) {
             return rgb;
         }
         double z = Math.sqrt(Math.max(0.0, 1.0 - x * x - y * y));
-        double lambert = Math.max(0.0, x * light[0] + y * light[1] + z * light[2]);
+        double lambert = Math.max(0.0, x * lightRight + y * lightUp + z * lightToward);
         double brightness = AMBIENT + (1.0 - AMBIENT) * lambert;
         int r = (int) Math.round(((rgb >> 16) & 0xFF) * brightness);
         int g = (int) Math.round(((rgb >> 8) & 0xFF) * brightness);
@@ -247,40 +319,14 @@ public final class SpaceSkyRenderer {
      * @param u the offset along the disc's right axis, in blocks on the sky shell
      * @param v the offset along its up axis
      */
-    private static void corner(BufferBuilder buffer, Matrix4f pose, WorldVector direction, double[][] basis,
-            double u, double v, int rgb, float alpha) {
-        double x = direction.x() * SKY_RADIUS + basis[0][0] * u + basis[1][0] * v;
-        double y = direction.y() * SKY_RADIUS + basis[0][1] * u + basis[1][1] * v;
-        double z = direction.z() * SKY_RADIUS + basis[0][2] * u + basis[1][2] * v;
+    private static void corner(BufferBuilder buffer, Matrix4f pose, WorldVector direction, Basis basis, double u,
+            double v, int rgb, float alpha) {
+        double x = direction.x() * SKY_RADIUS + basis.rx * u + basis.ux * v;
+        double y = direction.y() * SKY_RADIUS + basis.ry * u + basis.uy * v;
+        double z = direction.z() * SKY_RADIUS + basis.rz * u + basis.uz * v;
         buffer.vertex(pose, (float) x, (float) y, (float) z)
                 .color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF,
                         Math.max(0, Math.min(255, Math.round(alpha * 255.0f))))
                 .endVertex();
-    }
-
-    /** The disc's right and up axes: tangent to the sky shell at {@code direction}, with a stable up. */
-    private static double[][] basis(WorldVector direction) {
-        double refX = 0.0;
-        double refY = 1.0;
-        double refZ = 0.0;
-        if (Math.abs(direction.y()) > 0.999) {
-            refX = 1.0;
-            refY = 0.0;
-        }
-        double rx = direction.y() * refZ - direction.z() * refY;
-        double ry = direction.z() * refX - direction.x() * refZ;
-        double rz = direction.x() * refY - direction.y() * refX;
-        double rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
-        rx /= rl;
-        ry /= rl;
-        rz /= rl;
-        double ux = ry * direction.z() - rz * direction.y();
-        double uy = rz * direction.x() - rx * direction.z();
-        double uz = rx * direction.y() - ry * direction.x();
-        return new double[][] {{rx, ry, rz}, {ux, uy, uz}};
-    }
-
-    private static double dot(WorldVector vector, double[] axis) {
-        return vector.x() * axis[0] + vector.y() * axis[1] + vector.z() * axis[2];
     }
 }

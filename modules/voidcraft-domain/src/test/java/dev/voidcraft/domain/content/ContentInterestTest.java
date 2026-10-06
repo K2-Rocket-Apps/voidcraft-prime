@@ -3,6 +3,7 @@ package dev.voidcraft.domain.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
@@ -336,6 +337,62 @@ class ContentInterestTest {
             missing.removeAll(told);
             assertEquals(Set.of(), missing, "rocks within 1 km that were not told");
             assertEquals(1L, interest.cellCapHits(), "one capped query is one cap hit, however many distributions");
+        }
+
+        @Test
+        @DisplayName("a failed install changes nothing: the interest keeps serving the content it had")
+        void installIsAtomic() {
+            // A review found install assigned the catalog before checking the cells, so an install that
+            // threw left the new catalog serving with the old cache.
+            ContentCatalog before = beltCatalog(350, 4_000, ContentLimits.standard());
+            ContentInterest interest = interestOver(before);
+            WorldPoint observer = new WorldPoint(BELT_X, 150, 0);
+            List<CelestialProjection> served = interest.project(observer, 2).entries();
+            long revision = interest.revision();
+
+            ContentCatalog other = catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, 1_000)),
+                    List.of(new Distribution(DIST, BELT, ROCK, 350, 4, 11L)), List.of(), ContentTuning.none(),
+                    ContentLimits.standard(), 4_000));
+            assertThrows(NullPointerException.class, () -> interest.install(other, null));
+
+            assertEquals(revision, interest.revision());
+            assertEquals(served, interest.project(observer, 2).entries());
+        }
+
+        @Test
+        @DisplayName("scanning for diagnostics is ring-ordered, fair across distributions, says when it ran out "
+                + "of cells, and leaves every counter alone")
+        void scanIsQuiet() {
+            List<Distribution> distributions = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                distributions.add(new Distribution(new CelestialKey("voidcraft", "rocks_" + i), BELT, ROCK, 350, 1,
+                        100L + i));
+            }
+            ContentCatalog catalog = catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)),
+                    distributions, List.of(), ContentTuning.none(), ContentLimits.standard(), 4_000));
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            PlannedCells cache = new PlannedCells(planner, 8_192);
+            ContentInterest interest = new ContentInterest(LAYOUT, LOD);
+            interest.install(catalog, Optional.of(cache));
+            WorldPoint observer = new WorldPoint(BELT_X, 150, 0);
+            interest.project(observer, 2);
+            int visited = interest.lastCellsVisited();
+            long capHits = interest.cellCapHits();
+            long hits = cache.hits();
+            long misses = cache.misses();
+
+            ContentInterest.Scan scan = interest.proceduralObjectsWithin(observer, 2, 4_000);
+
+            assertTrue(scan.budgetReached(), "20 windows of about 289 cells pass the 4,096 budget");
+            Set<String> distributionsSeen = scan.objects().stream()
+                    .filter(object -> object.position().distanceTo(observer) <= 1_000.0)
+                    .map(object -> object.key().path().substring(0, object.key().path().indexOf('/')))
+                    .collect(Collectors.toSet());
+            assertEquals(20, distributionsSeen.size(), "every distribution's nearby rocks, not only the first ones'");
+            assertEquals(visited, interest.lastCellsVisited());
+            assertEquals(capHits, interest.cellCapHits());
+            assertEquals(hits, cache.hits());
+            assertEquals(misses, cache.misses());
         }
 
         @Test

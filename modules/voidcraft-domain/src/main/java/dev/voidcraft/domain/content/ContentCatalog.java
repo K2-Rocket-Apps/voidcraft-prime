@@ -130,7 +130,25 @@ public final class ContentCatalog {
      */
     public static Admission admit(ContentContents contents, SectorLayout layout) {
         Objects.requireNonNull(contents, "contents");
+        return admit(contents, layout, Set.of());
+    }
+
+    /**
+     * Admit content, reserving the keys of registry bodies the contents do not themselves declare, such
+     * as a saved-only body a world kept. A region or a curated object is a sky entry like a body, and two
+     * sky entries may not share a key.
+     *
+     * @param contents what a pack and an operator file declared, overlaid
+     * @param layout the sector lattice, whose envelope bounds every position
+     * @param registryBodyKeys the keys of every body the registry will hold beyond {@code contents.bodies()}
+     * @return the admitted catalog and everything refused
+     */
+    public static Admission admit(ContentContents contents, SectorLayout layout, Set<CelestialKey> registryBodyKeys) {
+        Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(layout, "layout");
+        Objects.requireNonNull(registryBodyKeys, "registryBodyKeys");
+        Set<CelestialKey> bodyKeys = new HashSet<>(registryBodyKeys);
+        contents.bodies().forEach(body -> bodyKeys.add(body.key()));
         ContentLimits limits = contents.limits();
         int multiplier = contents.tuning().densityMultiplierPermille();
         List<Refusal> refusals = new ArrayList<>();
@@ -158,6 +176,9 @@ public final class ContentCatalog {
                         "key is not replicable");
             } else if (regions.containsKey(region.key())) {
                 refuse(refusals, "region", region.key(), SpaceFaultCode.DUPLICATE_KEY, "region declared twice");
+            } else if (skyKeyConflict(region.key(), bodyKeys) != null) {
+                refuse(refusals, "region", region.key(), SpaceFaultCode.DUPLICATE_KEY,
+                        skyKeyConflict(region.key(), bodyKeys));
             } else if (regions.size() >= limits.maxRegions()) {
                 refuse(refusals, "region", region.key(), SpaceFaultCode.REGISTRY_FULL,
                         "catalog holds " + regions.size() + " regions");
@@ -224,6 +245,10 @@ public final class ContentCatalog {
                 refuse(refusals, "curated", key, SpaceFaultCode.KEY_NOT_REPLICABLE, "key is not replicable");
             } else if (curatedKeys.contains(key)) {
                 refuse(refusals, "curated", key, SpaceFaultCode.DUPLICATE_KEY, "object declared twice");
+            } else if (regions.containsKey(key)) {
+                refuse(refusals, "curated", key, SpaceFaultCode.DUPLICATE_KEY, "key already names a region");
+            } else if (skyKeyConflict(key, bodyKeys) != null) {
+                refuse(refusals, "curated", key, SpaceFaultCode.DUPLICATE_KEY, skyKeyConflict(key, bodyKeys));
             } else if (curated.size() >= limits.maxCurated()) {
                 refuse(refusals, "curated", key, SpaceFaultCode.REGISTRY_FULL,
                         "catalog holds " + curated.size() + " curated objects");
@@ -361,9 +386,31 @@ public final class ContentCatalog {
         return coordinate >= -envelope && coordinate < envelope;
     }
 
+    /**
+     * Why a sky entry may not have this key, or null when it may: it names a registry body, or it has the
+     * shape reserved for generated objects. Two sky entries under one key would merge two objects'
+     * identities as soon as durable state is keyed by it.
+     */
+    private static String skyKeyConflict(CelestialKey key, Set<CelestialKey> bodyKeys) {
+        if (bodyKeys.contains(key)) {
+            return "key already names a registry body";
+        }
+        if (Distribution.isGeneratedPath(key.path())) {
+            return "key has the shape reserved for generated objects";
+        }
+        return null;
+    }
+
+    /**
+     * What a distribution is expected to place: its region's area in cells times what a cell holds. A
+     * cell holds the density, but never more than its slots, because the planner gives each slot at most
+     * one object ({@code min(1, density / slots)} each).
+     */
     private static long expectedObjects(DiscRegion region, Distribution distribution, int multiplier) {
         double cells = Math.PI * region.radiusMetres() * region.radiusMetres() / CELL_AREA;
-        return (long) Math.floor(cells * distribution.densityMilli() * multiplier / 1_000_000.0);
+        double perCell = Math.min(distribution.slots(),
+                distribution.densityMilli() * (double) multiplier / 1_000_000.0);
+        return (long) Math.floor(cells * perCell);
     }
 
     private static Map<SectorIndex, List<DiscRegion>> immutableIndex(Map<SectorIndex, List<DiscRegion>> index) {
