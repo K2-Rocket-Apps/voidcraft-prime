@@ -383,6 +383,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
+- `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,
+  [ADR-0108](docs/decisions/0108-space-content-framework.md)) show and reload the data-driven space content: the
+  default pack in the jar plus an operator's `<world>/voidcraft/space-content.json`, validated strictly, placed
+  deterministically under a generation pinned in `space-objects.dat`, and projected to each player as directions
+  and apparent sizes. `objects near` and `objects inspect` report what is around you, at what level of detail, and
+  *why* an object is or is not told to an observer. See [`docs/space-content.md`](docs/space-content.md) for the
+  file format, the operational caps and their ceilings, and the honest gaps; the dedicated-server smoke asserts
+  the content boots with nothing refused.
 - **Client-side evidence harnesses** exist for judging things a test cannot: how something
   looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
   source tree to run and reverted afterwards, and is deliberately not part of the mod and not a
