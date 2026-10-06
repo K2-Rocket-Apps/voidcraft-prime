@@ -49,10 +49,15 @@ use at any collection at 978 MB, and each run's recording is `fleet.jfr` in its 
 |---|---|---|---|---|---|---|---|---|
 | 1 | on (held) | **22 of 22** | 114 s | 46.3 / 117.0 ms | 40.9 / 109.3 ms | 338 of 768 | 805 of 2,119 | 3.1 s |
 | 2 | on (held) | **22 of 22** | 94 s | 130.1 / 244.9 ms | 123.6 / 200.4 ms | 328 of 328 | 841 of 841 | 2.2 s |
+| merged head `d15077c`, 2026-10-06 | on (held) | **22 of 22** | 70 s | 35.5 / 64.9 ms | 36.1 / 61.9 ms | 211 of 1,090 | 383 of 2,407 | 1.9 s |
 | control 1 | off | 21 of 22 | 85 s | 44.0 / 89.9 ms | 38.0 / 69.7 ms | 337 of 830 | 581 of 2,395 | 2.0 s |
 | control 2 | off | 21 of 22 | 88 s | 40.0 / 81.7 ms | 38.5 / 68.4 ms | 310 of 955 | 554 of 2,423 | 4.1 s |
 | #337's run (its code, free release) | free | 21 of 21 | 69 s | 29.6 / 52.9 ms | 27.6 / 46.3 ms | 69 of 1,132 | 73 of 2,406 | 1.6 s |
 
+- **On the merged head (`d15077c`, #390's clamp fixes included)** the harness ran twice, once with eight corvettes and render
+  distance 12 as above (22 of 22, the row marked so) and once with the default three (**17 of 17**; the check count follows the
+  corvette count). Her box's floor read -59.0 at all 35 samples in both. Each is one run on a VM that nothing else was using,
+  against earlier rows on a busier one, so the timings make no claim for or against them.
 - **The new check holds, and fails without the clamps.** With the clamps on (rows 1 and 2) her box's floor (the lowest
   corner of the box this client draws for her) did not move once she was built: -59.0 at all 35 samples. With them off
   (the controls, `FLEET_TEMPEST_CLAMP_OFF=1`, the one failing check in each) it read -65.2 and -65.4 at its lowest and -63.7

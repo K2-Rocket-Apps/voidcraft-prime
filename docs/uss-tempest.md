@@ -99,32 +99,31 @@ She is livelier than the Cosco because her thrust is spread over a fifth of the 
 yaw is her weakest axis. She coasts like the Cosco (a capital hull flies without Valkyrien Skies' drag, ADR-0082): ALL
 STOP centres the stick and carries her weight but does not brake her; Emergency Stop does.
 
-Flown in a real client (`verification/uss-tempest/capture.sh`, on `d25c16f`, before the #390 clamp fixes: 57 of 57 checks),
+Flown in a real client (`verification/uss-tempest/capture.sh`, on `d15077c`, the merged head with the #390 clamp fixes: 57 of 57 checks),
 **all twelve maneuvers moved her the way they name**, measured from the pose the client draws and asserted in their own
 sense. She is held level on her drydock until the first of them, so the first, `up`, starts from a level hull (it was
 measured from one that had crept to −1.4° and −1.7° and 4.9 m aside in the run before):
 
 | Maneuver | Held | Moved | Rotated |
 |---|---:|---|---|
-| up | 300 ticks | 145.5 m, 142.9 m of it up | none (yaw −0.25°) |
-| back | 200 | 1,924 m astern | none |
-| port | 200 | 198 m, 131 m of it to port | none |
-| starboard | 200 | 204 m, 73 m of it to starboard | none |
-| yaw left | 400 | 394 m (a turning arc) | +50.9° |
-| yaw right | 400 | 60 m | −125.6° |
-| pitch up | 100 | 18.2 m | +20.8° |
-| pitch down | 100 | 17.3 m | −20.9° |
-| roll left | 100 | 29.0 m | −18.6° |
-| roll right | 100 | 10.3 m | +23.8° |
-| down | 100 | 47.4 m, all of it down | none |
-| forward | 120 | 220.6 m along her bow | none |
+| up | 300 ticks | 111.7 m, 109.1 m of it up | none (yaw −0.2°) |
+| back | 200 | 523.6 m astern | none |
+| port | 200 | 156.8 m, all of it to port | none (yaw −0.3°) |
+| starboard | 200 | 130.0 m, all of it to starboard | none (yaw +0.2°) |
+| yaw left | 400 | 57.6 m (a turning arc) | +125.7° |
+| yaw right | 400 | 60.4 m | −123.5° |
+| pitch up | 100 | 18.0 m | +20.9° |
+| pitch down | 100 | 18.3 m | −20.8° |
+| roll left | 100 | 11.8 m | −23.5° |
+| roll right | 100 | 11.0 m | +23.3° |
+| down | 100 | 31.9 m, all of it down | none |
+| forward | 120 | 214.0 m along her bow | none |
 
-The holds differ, and she coasts between them (nothing brakes a capital hull but Emergency Stop, which takes seconds to
-bring 147 m/s down), so the distances do not compare between maneuvers or with the previous run's (508 m astern, 122.1° of
-yaw each way). `back` reached 147 m/s, which at her 12.4 m/s² is more than the ten seconds its 200 client ticks name: this
-client's integrated server evidently ran more ticks than the client counted, in a run whose build alone took 100 s, and I did
-not look further. The tour shows each key moves her on its own axis, which is what its checks assert; it does not measure
-distances.
+The holds differ, and she coasts between them (nothing brakes a capital hull but Emergency Stop), so the distances do not
+compare between maneuvers or between runs: the same keys moved her 1,924 m astern, and 145.5 m up, in the run on `d25c16f` before
+the #390 clamp fixes, and 523.6 m and 111.7 m now. The tour shows each key moves her on its own axis, which is what its checks
+assert; it does not measure distances. The server had her level (0.00°) and pinned by the clamps at every one of 24 answers
+before the first maneuver, and the first maneuver freed her.
 
 ## What she gives up
 
@@ -775,9 +774,34 @@ above and gaps in the tests and documents. The second round fixed those findings
 above, but had not yet received independent review. Issue #390's independent second-round review later found that the
 mutation runner could misclassify a failed Gradle run and that two figures in ADR-0082 did not match the raw samples.
 Those findings were fixed. `test_mutate.py` and the combined-head mutation run reverified the runner; the corrected
-figures were checked against the raw evidence. For combined-head verification and reviewer disposition, see PR #339.
+figures were checked against the raw evidence. For the combined head's verification see "The merged head's runs" below; for the reviewers' disposition, see PR #339.
 
 ## Live runs
+
+### The merged head's runs (Issue #390)
+
+All on `d15077c`: #339's head `ff05c0e`, `main` at `eca686d` (#411), the ADR renumbered to 0109 and the documents corrected
+after an independent read. The cloud VM (4 CPUs, 15 GB, JDK 17, no GPU, llvmpipe under Xvfb), one Gradle job at a time, nothing
+else running beside a live run. Two attempts of the build stopped at dependency resolution (HTTP 429 from Maven Central, not a
+test); the third passed.
+
+| What | Command | Result |
+|---|---|---|
+| Build and every gate | `./gradlew build --console=plain --max-workers=1` | BUILD SUCCESSFUL in 12 m 58 s; root `test`: **2,490 tests**, 370 classes, 0 failures, 0 errors, 0 skipped; `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, `verifySelectedPins`, `checkLifecycleEvidence` and `checkForceEvidence` ran and passed (across the first and the passing run on the same inputs) |
+| Capital scenario tests | `./gradlew capitalScenarioTest --console=plain --max-workers=1` | BUILD SUCCESSFUL in 12 m 53 s; 14 tests in 8 classes, 0 failures |
+| Dedicated-server smoke | `scripts/dedicated-server-smoke.sh` | PASS |
+| Client smoke | `scripts/client-smoke.sh` | PASS |
+| The drain race | `verification/issue-338-drag-queue/drain-race.sh` | gated drain **0 of 200, 0 of 100, 0 of 200** throw; the ungated first design 31, 14 and 47 (a race: zero is evidence, not proof) |
+| Tempest rest pose | `CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh tempest 6` | exit 1: **5 of 6 inside** (held, 0.00° tilt, 0.00 m drift, `up` rose 226.7 to 227.8 m, setup 40 to 45 s, heap 1,450 to 2,054 MB of `-Xmx4G`); **run 6 failed**: the physics frames never synchronized before the readiness deadline, so it took no pose samples, with 82 "Too many game frames" warnings (the physics thread behind the server: the cause the #340 runs gave for their 4 of 14 inconclusive runs, which this script now counts as failures) |
+| One more Tempest boot | the same, `tempest 1` | inside: held, 0.00°, 0.00 m, `up` 226.8 m, heap 1,717 MB, no lag warnings. One run says nothing about how often run 6 recurs |
+| Cosco rest pose | `CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh cosco 6` | exit 0: all six inside; rest 13.5 to 15.3 s, level to 0.07°, drift 0.03 to 0.04 m, `up` 226.6 to 227.7 m, setup 151 to 183 s, heap 2,255 to 2,921 MB of `-Xmx6G` |
+| Real client, the whole tour | `TEMPEST_TOUR_DISPLAY=:96 verification/uss-tempest/capture.sh` | **57 of 57 checks**, exit 0; briefing 51 s after Launch; held level at 0.00° at all 24 answers before the first maneuver; all twelve maneuvers measured (the table in "Flying her"). Client `-Xmx4G`, heap not sampled |
+| Real client, fleet, three corvettes | `verification/fleet-tempest/capture.sh` | **17 of 17 checks**, exit 0 (the check count follows the corvette count): the acceptance case of #337; her box's floor read -59.0 at all 35 samples; setup 69 s |
+| Real client, fleet, eight corvettes | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 FLEET_TEMPEST_DISPLAY=:96 verification/fleet-tempest/capture.sh` | **22 of 22 checks**, exit 0; floor -59.0 at all 35 samples; setup 70 s; staged p50 / p95 35.5 / 64.9 ms, firing 36.1 / 61.9 ms (one run on a shared VM: no claim against the earlier rows) |
+| GitHub CI | the repository's workflows | all five jobs succeeded on this head (Repository integrity, Build / checks / unit tests, headless dedicated-server smoke, client smoke and hull evidence, shield-boundary live TNT); Cursor Bugbot is neutral (its usage limit was reached, so there was no automated review) |
+
+Not run on this head: `scripts/torpedo-cascade-smoke.sh`, `scripts/gate-failure-experiments.sh`, the Cosco's real-client
+harnesses, a soak of hours, anything on a GPU. The films are llvmpipe renders and were not committed.
 
 ### Issue #340's runs
 
@@ -813,8 +837,8 @@ measured on a dedicated server instead); the other `verification/` harnesses; a 
 branch at the time (see the pull request). At the time of these runs, the clamp had only its author's review. Issue #390's
 independent clamp review later found that a one-tick actuator frame could reach physics before the hull was released and
 that an ended scenario could leave a retained hull clamped against its first later push. Both were fixed and reverified by
-`DrydockClampTest`, the current-head build and `capitalScenarioTest`. For fresh live rest-pose and fleet checks on the
-combined head, see PR #339.
+`DrydockClampTest`, the current-head build and `capitalScenarioTest`. The live rest-pose, tour and fleet runs on the
+combined head are in "The merged head's runs" above.
 
 ### #337's runs (before Issue #340)
 

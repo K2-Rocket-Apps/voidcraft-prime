@@ -117,7 +117,16 @@ From the client's own `TEMPESTTOUR` lines (`tour.txt`):
   `docs/uss-tempest.md`.
 
 
-## Last run: 2026-10-03, Issue #340's code, 57 of 57 checks
+## Run on the merged head: 2026-10-06, `d15077c`, 57 of 57 checks
+
+`TEMPEST_TOUR_DISPLAY=:96 verification/uss-tempest/capture.sh`, on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb),
+`-Xmx4G` (not sampled), nothing else running beside it. Exit 0, **57 of 57** checks: the briefing arrived 51 s after Launch;
+the server had her level (0.00°) and pinned by the clamps at every one of 24 answers before the first maneuver, and the first
+maneuver freed her; all twelve maneuvers moved her in their own sense (the table in `docs/uss-tempest.md`, "Flying her", is this
+run's); the scenario stopped with 'Cleanup complete'. It ran on the code with #390's clamp fixes, which the run below predates.
+The harness patched and then restored the client source tree, and the tree was clean afterwards.
+
+## Last run before it: 2026-10-03, Issue #340's code, 57 of 57 checks
 
 The run was on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb), `-Xmx4G`, on the code of
 `claude/issue-340-tempest-rest-pose` as first pushed (`d25c16f`, on `e281cbb`); commits after it change documents and add
