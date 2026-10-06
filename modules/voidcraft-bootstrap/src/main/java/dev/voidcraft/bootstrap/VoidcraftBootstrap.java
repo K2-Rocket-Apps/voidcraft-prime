@@ -452,6 +452,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
+    private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
@@ -476,6 +478,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
+        dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
         dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         LauncherRegistrations.registerAll();
@@ -514,6 +519,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
             if (gravityHook != null) {
                 gravityHook.disconnect(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook lifeSupportHook = crewLifeSupport;
+            if (lifeSupportHook != null) {
+                lifeSupportHook.disconnect(handler.getPlayer());
             }
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             if (spaceRuntime != null) {
@@ -1297,6 +1306,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
+        // ADR-0107: the air a player breathes is the compartment their head is in, judged by
+        // ADR-0034's pressure and oxygen; outside every compartment, the dimension's own air.
+        crewLifeSupport = new dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook(ships,
+                new dev.voidcraft.application.lifesupport.CrewAir(ships.state(),
+                        new dev.voidcraft.application.lifesupport.CrewAir.Rooms() {
+                            @Override
+                            public Optional<dev.voidcraft.model.atmosphere.CompartmentLookup> lookup(
+                                    ShipKey ship) {
+                                return atmosphere.published(ship)
+                                        .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup);
+                            }
+
+                            @Override
+                            public Optional<dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus> status(
+                                    ShipKey ship, dev.voidcraft.model.atmosphere.CompartmentId compartment) {
+                                return atmosphereGas.status(ship, compartment);
+                            }
+                        }),
+                placing::holds);
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
@@ -1853,6 +1881,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (gravityHook != null) {
             gravityHook.tick(server);
         }
+        // ADR-0107, after crew gravity so it sees who the field holds this tick.
+        dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook lifeSupportHook = crewLifeSupport;
+        if (lifeSupportHook != null) {
+            lifeSupportHook.tick(server);
+        }
         // Issue #37, ADR-0025 D6: every player in voidcraft:space is sent the sky they are owed,
         // from the positions the server holds. Every server tick, like crew gravity: a sky
         // follows the player, not the slow-motion gate.
@@ -2024,6 +2057,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
+            crewLifeSupport = null;
+            if (stoppingLifeSupport != null) {
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands.
+                stoppingLifeSupport.flushAll();
+            }
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
@@ -2126,6 +2165,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
+            crewLifeSupport = null;
+            if (stoppingLifeSupport != null) {
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands.
+                stoppingLifeSupport.flushAll();
+            }
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;

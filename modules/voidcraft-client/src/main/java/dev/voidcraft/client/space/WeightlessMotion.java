@@ -1,11 +1,12 @@
-package dev.voidcraft.domain.lifesupport;
+package dev.voidcraft.client.space;
 
 import dev.voidcraft.model.space.WorldVector;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A weightless player's velocity, one tick at a time (ADR-0107 D1): pure drift.
+ * A weightless player's velocity, one tick at a time (ADR-0107 D1): pure drift. Client-side math,
+ * beside ADR-0079's {@code ShipSpaceMotion}.
  *
  * <p>In open space nothing changes a player's velocity — no gravity, no drag, and no input, so a
  * player who steps off a moving hull keeps the hull's velocity and the hull accelerates away from

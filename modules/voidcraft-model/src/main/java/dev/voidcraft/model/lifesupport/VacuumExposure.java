@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.lifesupport;
+package dev.voidcraft.model.lifesupport;
 
 /**
  * One player's tick in or out of breathable air (ADR-0107 D3): a sealed suit's air tank, and what

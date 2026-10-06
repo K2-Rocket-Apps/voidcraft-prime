@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.lifesupport;
+package dev.voidcraft.model.lifesupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

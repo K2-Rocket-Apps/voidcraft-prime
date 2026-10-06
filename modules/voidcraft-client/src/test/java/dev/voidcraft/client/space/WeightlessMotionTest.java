@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.lifesupport;
+package dev.voidcraft.client.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

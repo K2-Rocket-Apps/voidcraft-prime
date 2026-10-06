@@ -1546,5 +1546,17 @@
   "voidcraft.overlay.card.lock.broken": "LOCK LOST",
   "voidcraft.overlay.ladder": "RNG",
   "voidcraft.overlay.ladder.metres": "%s",
-  "voidcraft.overlay.ladder.kilometres": "%sk"
+  "voidcraft.overlay.ladder.kilometres": "%sk",
+  "item.voidcraft.space_helmet": "Space Helmet",
+  "item.voidcraft.space_suit": "Space Suit",
+  "item.voidcraft.space_leggings": "Space Leggings",
+  "item.voidcraft.space_boots": "Space Boots",
+  "item.voidcraft.space_suit.air": "Air: %s%%",
+  "item.voidcraft.space_suit.sealed_hint": "Wear all four pieces to breathe in vacuum",
+  "death.attack.voidcraft.vacuum": "%1$s suffocated in the vacuum of space",
+  "death.attack.voidcraft.vacuum.player": "%1$s suffocated in the vacuum of space while fighting %2$s",
+  "voidcraft.gravity.released_weightless": "Gravity field lost: you are weightless",
+  "voidcraft.space.cannot_sleep": "You can't sleep in space",
+  "voidcraft.space.suit_unsealed": "No air! Your suit is not sealed",
+  "voidcraft.space.tank_empty": "No air! Your suit's tank is empty"
 }

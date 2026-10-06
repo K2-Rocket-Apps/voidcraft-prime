@@ -25,6 +25,7 @@
   "mixins": [
     "voidcraft.mixins.json",
     "voidcraft.damage.mixins.json",
+    "voidcraft.space.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
       "environment": "client"

@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.lifesupport;
+package dev.voidcraft.model.lifesupport;
 
 /**
  * Whether a gas mix keeps an unsuited person alive (ADR-0107 D2).
