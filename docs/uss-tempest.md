@@ -873,7 +873,7 @@ from `HullExpectations`):
 
 | Test | What it holds |
 |---|---|
-| `CoscoOutputPinTest` | the Cosco's blocks, in section order, with a full-width CRC, at length 200 (124,543 blocks, `158f4a7d`), 230 (164,579, `c35a6f00`) and 520 (1,180,242, `ea9173d2`), equal to the generator before the Tempest (commit `0b7291f`); one block moved fails it. The Tempest's digest (243,707 blocks, `beba71cf`) is pinned the same way, as a tripwire on accident; a Cosco plan that cannot hold its length is refused by name |
+| `CoscoOutputPinTest` | the Cosco's blocks, in section order, with a full-width CRC, at length 200 (124,543 blocks, `25be37e7`), 230 (164,579, `ad657dcf`) and 520 (1,180,242, `9ad3c7a4`). These pins were updated after main's deliberate all-around armour change in #406; the earlier digests matched the pre-Tempest generator (`0b7291f`). One block moved now fails the pin. The Tempest's current digest (243,707 blocks, `e7a5ad13`) is pinned the same way; a Cosco plan that cannot hold its length is refused by name |
 | `CapitalHullCountsTest` | each hull's size, blocks, sections, plan counts and components by type, as this document and `docs/uss-cosco.md` quote them |
 | `CapitalNamedLossesTest` | what the plan asked for and could not place, the rooms left bare, a camera on every face, a sensor ahead and astern, a pair of emitters in every shield generator room, eleven shoulder retro engines a side, every zone short of a gravity generator named |
 | `CapitalFamilyInvariantsTest` | "the same ship" as ratios (saucer, secondary hull, nacelles, neck, aspect), bounded deviations for the human-scale floors, structure (every region present, nacelles apart, bridge on the crown, neck joins), and a plan that refuses a length it cannot hold |

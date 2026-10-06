@@ -49,13 +49,14 @@ floors (nacelle radius, pylon thickness, bridge-module radius), the number of fr
 the neck is driven into the saucer, and `compactPlan`, which lets the plan take the next site that fits where a
 feature's first site does not. The three floors are sizes the Cosco already exceeds
 (`CapitalFamilyInvariantsTest` checks it); the neck overlap and `compactPlan` are not floors and are what a smaller
-hull alone asks for. `ScaleTuning.NONE` switches all of them off: it reproduces the generator as it was, block for
-block, at the lengths the old generator was valid at. Everything specific to the Tempest in the generator is gated
+hull alone asks for. `ScaleTuning.NONE` switches all of them off, leaving the Cosco on the shared generator's current
+plan. Everything specific to the Tempest in the generator is gated
 by `compactPlan`, and a review found two places that were not (an anchor-cell clause that moved the Cosco's
 output at lengths 180 to 230, and a reactor guard that never fired); both are gone. `CoscoOutputPinTest` pins the
-Cosco's content digests with a full-width CRC, equal to the digests of the generator before the Tempest (commit
-`0b7291f`, compiled and run for the comparison): length 200 (124,543 blocks, `158f4a7d`), 230 (164,579 blocks,
-`c35a6f00`) and 520 (1,180,242 blocks, `ea9173d2`). The old low-byte CRC the first version of the pin used could
+Cosco's content digests with a full-width CRC. The original digests matched the pre-Tempest generator at commit
+`0b7291f`; main later changed the shared hull's armour in #406 (`9239ac01`), so the current pins are length 200
+(124,543 blocks, `25be37e7`), 230 (164,579 blocks, `ad657dcf`) and 520 (1,180,242 blocks, `9ad3c7a4`).
+The Tempest's current digest is 243,707 blocks, `e7a5ad13`. The old low-byte CRC the first version of the pin used could
 not see two coordinates 256 apart, which is why it was replaced. At a length where the old plan put two features
 in one cell (250, for example, put the captain's console in the warp-core shaft) the ledger of D4 now refuses
 the plan and names both: the Cosco profile is supported at 180 to 230 and at 520.

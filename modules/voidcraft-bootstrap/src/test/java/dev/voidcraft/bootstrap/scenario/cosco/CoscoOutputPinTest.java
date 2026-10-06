@@ -12,9 +12,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Issue #337 changed the generator so a second hull could use it. The Cosco's output must not have moved: the
  * digests below cover every block's position, type and facing in section order, at the test length, at a length
- * in between and at her design length, and equal the digests of the generator as it stood before the Tempest
- * (commit {@code 0b7291f}), which were taken by compiling that commit and running the same digest over it. A
- * change that moves one block of the Cosco at those lengths fails here, whatever else still passes.
+ * in between and at her design length. They pin the generator after the deliberate all-around capital armour
+ * change on main (commit {@code 9239ac01}, Issue #406). Before that change, commit {@code 0b7291f} provided
+ * the baseline for proving that the Tempest's compact plan did not alter the Cosco. A further change that moves
+ * one block of the Cosco at these lengths fails here, whatever else still passes.
  *
  * <p>The digest feeds every coordinate, the type's hash and the facing as whole integers; an earlier version fed
  * {@code CRC32.update(int)}, which keeps only the low byte, so two coordinates 256 apart looked the same.
@@ -50,7 +51,7 @@ class CoscoOutputPinTest {
     void theCoscoAtTheTestLengthIsBlockForBlockWhatItWas() {
         long[] d = digest(CoscoSpec.TEST_LENGTH);
         assertEquals(124_543L, d[0], "blocks at length 200");
-        assertEquals(0x158f4a7dL, d[1], "digest at length 200");
+        assertEquals(0x25be37e7L, d[1], "digest at length 200");
     }
 
     @Test
@@ -59,14 +60,14 @@ class CoscoOutputPinTest {
         // change to where a unit stands moved the Cosco's output here while 200 and 520 held.
         long[] d = digest(230);
         assertEquals(164_579L, d[0], "blocks at length 230");
-        assertEquals(0xc35a6f00L, d[1], "digest at length 230");
+        assertEquals(0xad657dcfL, d[1], "digest at length 230");
     }
 
     @Test
     void theCoscoAtHerDesignLengthIsBlockForBlockWhatItWas() {
         long[] d = digest(CoscoSpec.LENGTH);
         assertEquals(1_180_242L, d[0], "blocks at length 520");
-        assertEquals(0xea9173d2L, d[1], "digest at length 520");
+        assertEquals(0x9ad3c7a4L, d[1], "digest at length 520");
     }
 
     @Test
@@ -87,6 +88,6 @@ class CoscoOutputPinTest {
     void theTempestIsBlockForBlockWhatTheDocumentsDescribe() {
         long[] d = digest(new CoscoHull(HullProfile.TEMPEST));
         assertEquals(243_707L, d[0], "blocks at her design length");
-        assertEquals(0xbeba71cfL, d[1], "digest at her design length");
+        assertEquals(0xe7a5ad13L, d[1], "digest at her design length");
     }
 }
