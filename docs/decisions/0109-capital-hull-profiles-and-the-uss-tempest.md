@@ -8,8 +8,8 @@
 - **Number:** 0109. This draft began at 0102 when `main` ended at 0099. Main then took 0100 and 0101 (#341), while
   the cluster proposal (#362) claimed 0102 to 0105, so this draft moved to 0106 on 2026-10-03. Those cluster
   records are now on `main`; #407's combat decision landed there as ADR-0106 on 2026-10-05, and #411's crew-in-space
-  decision as ADR-0107 on 2026-10-06. Open pull request #413 has claimed 0108 for its shield-contact decision, so the
-  Tempest record moved to 0109. Re-check at merge if another record lands first.
+  decision as ADR-0107 on 2026-10-06. #413's shield-contact decision then landed as ADR-0108 on 2026-10-06, so the
+  Tempest record is 0109. Re-check at merge if another record lands first.
 - **Verification:**
   - `CapitalFamilyInvariantsTest`, `CoscoOutputPinTest`, `ReservationLedgerTest` and the `cosco` package's static
     tests, run over both hulls (`./gradlew build`).

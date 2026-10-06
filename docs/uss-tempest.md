@@ -812,7 +812,7 @@ test assertion). Every run below is on `9dfbcb4`'s code except the first dedicat
 which ran on `d25c16f`'s: the difference between them is a javadoc comment and a test assertion, no behaviour. Commits after
 `9dfbcb4` change documents and move the script's summary into `scripts/capital-rest-pose-summary.py`, which re-read every
 series' logs for the tables here. The branch was then merged with `claude/serene-rubin-axc368` (#339's head, where the
-Tempest ADR was then numbered 0106). After #407 took 0106 and #411 took 0107 on `main` (and open #413 claimed 0108),
+Tempest ADR was then numbered 0106). After #407 took 0106, #411 took 0107 and #413 took 0108 on `main`,
 this record moved to 0109 before #339's merge.
 The build, the capital tests, the dedicated-server batches, the first tour and the first fleet run predate the branch
 merge; the clamp-off controls, the second fleet pair and the
