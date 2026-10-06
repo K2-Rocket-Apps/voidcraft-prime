@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * A bounded least-recently-used cache of planned cells (ADR-0108 D4).
@@ -27,6 +28,7 @@ public final class PlannedCells {
     private final Map<CellKey, List<SpaceObject>> cells;
     private long hits;
     private long misses;
+    private int quietDepth;
 
     /**
      * @param planner the planner whose cells are cached
@@ -75,7 +77,8 @@ public final class PlannedCells {
         return lookup(distribution, cx, cz, false);
     }
 
-    private List<SpaceObject> lookup(Distribution distribution, int cx, int cz, boolean counted) {
+    private List<SpaceObject> lookup(Distribution distribution, int cx, int cz, boolean asked) {
+        boolean counted = asked && quietDepth == 0;
         CellKey key = new CellKey(distribution.key(), cx, cz);
         List<SpaceObject> known = cells.get(key);
         if (known != null) {
@@ -93,27 +96,22 @@ public final class PlannedCells {
     }
 
     /**
-     * The hit and miss counters at one moment.
+     * Run a diagnostic with this cache silent: inside {@code body}, every ask, through {@link #cell} too,
+     * is neither counted nor remembered, so looking at the cache changes nothing it reports. Planning a
+     * cell is cheap and pure, so an ask that misses simply plans it again. The scope ends when the body
+     * does, normally or not.
      *
-     * @param hits asks answered from the cache
-     * @param misses asks that had to plan a cell
+     * @param body what to run, which may use the cache however it likes
+     * @param <T> what it returns
+     * @return what {@code body} returned
      */
-    public record Counters(long hits, long misses) {
-    }
-
-    /** @return the counters now, to hand back to {@link #restore} */
-    public Counters counters() {
-        return new Counters(hits, misses);
-    }
-
-    /**
-     * Put the counters back as they were, for a diagnostic that has to use the counted path.
-     *
-     * @param counters an earlier {@link #counters()}
-     */
-    public void restore(Counters counters) {
-        this.hits = counters.hits();
-        this.misses = counters.misses();
+    public <T> T quietly(Supplier<T> body) {
+        quietDepth++;
+        try {
+            return body.get();
+        } finally {
+            quietDepth--;
+        }
     }
 
     /** @return how many asks were answered from the cache */

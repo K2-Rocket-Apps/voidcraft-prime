@@ -674,6 +674,24 @@ class SpaceSkyServiceContentTest {
         }
 
         @Test
+        @DisplayName("asking for diagnostics before anyone has looked leaves the cache empty")
+        void diagnosticsDoNotFillAnEmptyCache() {
+            // The live run showed `status` reading cells=144 after one `objects near` with nobody in space:
+            // the verdict 'is this told' runs the real query, which inserted the cells it walked. The
+            // earlier test missed it because a real observe had already cached the same cells.
+            assertEquals(0, service.contentStats().orElseThrow().cachedCells(), "the fixture starts empty");
+
+            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L);
+            service.inspect(FIRST, IN_THE_CRADLE, 1L);
+
+            SpaceSkyService.ContentStats after = service.contentStats().orElseThrow();
+            assertEquals(0, after.cachedCells(), "a diagnostic must not fill the cache");
+            assertEquals(0L, after.cacheHits());
+            assertEquals(0L, after.cacheMisses());
+            assertEquals(0, after.lastCellsVisited());
+        }
+
+        @Test
         @DisplayName("inspecting a key with a number too large for an int explains it instead of throwing")
         void inspectHugeNumbers() {
             for (String path : List.of("cradle_rocks/g99999999999/1.2.0", "cradle_rocks/g1/99999999999.2.0",

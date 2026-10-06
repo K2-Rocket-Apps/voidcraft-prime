@@ -25,11 +25,11 @@ Re-run it with `SPACE_CONTENT_EVIDENCE=1 scripts/space-content-smoke.sh` (JDK 17
      (the prediction is `atan(3000 / 10000) = 0.29146`), and no individual rock;
    - **rim**, 600 m outside the disc: the dust entry (0.69481 rad) **and** individual rocks;
    - **inside**: the dust entry gone and the rocks in its place.
-3. The server and the client agree **exactly** on which rocks the observer is told: 61 on the server, 61 on the
+3. The server and the client agree **exactly** on which rocks the observer is told: 52 on the server, 52 on the
    client, no difference either way.
 4. The framebuffer is not the End's violet skybox: it has thousands of bright pixels, four shots that differ from
    each other, and looking at the Sun adds thousands more (its disc and corona).
-5. A restart on the same world changes nothing: the same counts, generation and fingerprint, the same 61 rocks at
+5. A restart on the same world changes nothing: the same counts, generation and fingerprint, the same 52 rocks at
    the same distances and levels of detail, and a byte-identical `space-objects.dat`.
 
 ## What it looks like
@@ -58,5 +58,5 @@ is listed in `docs/space-content.md`.
   derelicts, the ion current and vessels are slices 2 and 3.
 - **The default pack's coordinates are not reachable on foot.** The Cradle Field is 150 km out for the reasons in
   ADR-0108 D3, so this run reaches it by a dev teleport.
-- **Different worlds place rocks differently.** Each fresh world draws its own seed (58, 64 and 61 rocks in the
-  baseline of three runs), and identity is asserted *within* a world, across a restart.
+- **Different worlds place rocks differently.** Each fresh world draws its own seed (58, 64, 61 and 52 rocks in the
+  baseline of four runs), and identity is asserted *within* a world, across a restart.

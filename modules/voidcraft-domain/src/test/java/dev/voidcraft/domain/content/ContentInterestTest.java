@@ -404,6 +404,30 @@ class ContentInterestTest {
         }
 
         @Test
+        @DisplayName("a cache asked inside quietly() neither counts nor remembers, and is ordinary again afterwards")
+        void quietlyIsScoped() {
+            ContentCatalog catalog = beltCatalog(350, 4_000, ContentLimits.standard());
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            PlannedCells cache = new PlannedCells(planner, 8_192);
+            Distribution distribution = catalog.distributions().get(0);
+
+            cache.quietly(() -> cache.cell(distribution, 7_031, 0));
+            assertEquals(0, cache.size());
+            assertEquals(0L, cache.hits());
+            assertEquals(0L, cache.misses());
+
+            cache.cell(distribution, 7_031, 0);
+            assertEquals(1, cache.size());
+            assertEquals(1L, cache.misses());
+
+            assertThrows(IllegalStateException.class, () -> cache.quietly(() -> {
+                throw new IllegalStateException("a failing diagnostic");
+            }));
+            cache.cell(distribution, 7_032, 0);
+            assertEquals(2, cache.size(), "the scope ended with the exception, so this ask is remembered again");
+        }
+
+        @Test
         @DisplayName("an uncapped query reports how many cells it visited and no cap hit")
         void noCapHit() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));

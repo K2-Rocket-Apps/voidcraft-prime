@@ -78,15 +78,15 @@ final class ContentInspector {
         boolean cellBudgetReached;
         Set<CelestialKey> told;
         ContentInterest.Stats stats = state.contentInterest().stats();
-        Optional<PlannedCells.Counters> counters = state.cells().map(PlannedCells::counters);
         try {
-            told = told(state, at, tick);
+            // The verdict has to come from the same query a real sky uses, so it runs that query, with
+            // the cache silent and the interest's own counters put back afterwards: asking a question must
+            // not change any number the answer reports, nor leave cells behind.
+            told = state.cells().map(cache -> cache.quietly(() -> told(state, at, tick)))
+                    .orElseGet(() -> told(state, at, tick));
             cellBudgetReached = state.contentInterest().cellCapHits() > stats.cellCapHits();
         } finally {
-            // The verdict has to come from the same query a real sky uses, which counts itself; asking a
-            // question must not change the statistics the answer reports.
             state.contentInterest().restoreStats(stats);
-            counters.ifPresent(saved -> state.cells().orElseThrow().restore(saved));
         }
         List<SpaceSkyService.NearbyObject> found = new ArrayList<>();
         ContentInterest.Scan scan = state.contentInterest().proceduralObjectsWithin(at, state.radiusSectors(),
