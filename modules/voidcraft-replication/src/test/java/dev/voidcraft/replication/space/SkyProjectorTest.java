@@ -133,8 +133,27 @@ class SkyProjectorTest {
 
         WorldPoint elsewhere = new WorldPoint(5_200_000, 0, 0);
         activity.placeObserver(WATCHER, elsewhere, new TickStamp(1));
-        assertTrue(projector.project(WATCHER, elsewhere, 1, 1L).isPresent(),
-                "a five-sector move must not be answered with the old sky");
+        assertEquals(Optional.empty(), projector.project(WATCHER, elsewhere, 1, 1L),
+                "a sector change inside the resend gap waits for it");
+        assertTrue(projector.project(WATCHER, elsewhere, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+                "a five-sector move is answered within the gap, not at the next refresh");
+    }
+
+    @Test
+    @DisplayName("an observer jittering across a sector boundary is sent at most one sky per resend gap")
+    void boundaryJitterIsBounded() {
+        // A review found a player sitting on a 1,000 km boundary re-sent the whole sky every tick.
+        WorldPoint west = new WorldPoint(499_999, 0, 0);
+        WorldPoint east = new WorldPoint(500_001, 0, 0);
+        int sent = 0;
+        for (long tick = 0; tick < 200; tick++) {
+            WorldPoint at = tick % 2 == 0 ? west : east;
+            activity.placeObserver(WATCHER, at, new TickStamp(tick));
+            if (projector.project(WATCHER, at, 1, tick).isPresent()) {
+                sent++;
+            }
+        }
+        assertTrue(sent <= 200 / SkyProjector.MIN_RESEND_GAP_TICKS + 1, sent + " skies in 200 ticks");
     }
 
     @Test
@@ -143,7 +162,8 @@ class SkyProjectorTest {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         assertTrue(projector.project(WATCHER, STANDPOINT, 2, 0L).isPresent());
         assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 2, 1L));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 1L).isPresent());
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+                "a narrowed radius is answered within the resend gap");
     }
 
     @Test

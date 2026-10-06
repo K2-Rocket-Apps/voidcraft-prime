@@ -249,10 +249,11 @@ class SpaceSkyServiceTest {
         }
 
         @Test
-        @DisplayName("crossing a sector boundary is sent at once, not at the next refresh")
+        @DisplayName("crossing a sector boundary is sent within the resend gap, not at the next refresh")
         void sectorCrossing() {
             service.observe(PILOT, new WorldPoint(499_999, 64, 0), at(0));
-            assertTrue(service.observe(PILOT, new WorldPoint(500_001, 64, 0), at(1)).isPresent());
+            assertTrue(service.observe(PILOT, new WorldPoint(500_001, 64, 0),
+                    at(SkyProjector.MIN_RESEND_GAP_TICKS)).isPresent());
             assertEquals(new SectorIndex(1, 0, 0), service.sectorOfObserver(PILOT).orElseThrow());
         }
     }

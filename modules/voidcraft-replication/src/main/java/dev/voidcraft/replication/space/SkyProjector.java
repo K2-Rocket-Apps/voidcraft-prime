@@ -42,7 +42,19 @@ public final class SkyProjector {
     private final long refreshIntervalTicks;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
 
-    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket) {
+    /**
+     * The fewest ticks between two skies for one observer when only their sector or radius changed:
+     * half a second. A review found an observer jittering across a sector boundary was re-sent the
+     * whole sky every tick; the change is still answered, inside this gap rather than at once.
+     */
+    public static final long MIN_RESEND_GAP_TICKS = 10L;
+
+    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket, long tick) {
+
+        boolean sameKey(Sent other) {
+            return other != null && revision == other.revision && sector.equals(other.sector)
+                    && radiusSectors == other.radiusSectors && bucket == other.bucket;
+        }
     }
 
     /**
@@ -87,8 +99,13 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
-        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket);
-        if (current.equals(lastSent.get(observer))) {
+        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket, tick);
+        Sent previous = lastSent.get(observer);
+        if (current.sameKey(previous)) {
+            return Optional.empty();
+        }
+        if (previous != null && previous.revision == current.revision && previous.bucket == current.bucket
+                && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
             return Optional.empty();
         }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);

@@ -1314,6 +1314,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             @Override
                             public Optional<dev.voidcraft.model.atmosphere.CompartmentLookup> lookup(
                                     ShipKey ship) {
+                                // A published view exists from registration, empty until classified, and
+                                // gas is VACUUM until reconciled: a review found both read as "no air" on
+                                // a ship that had just loaded. Until the gas is reconciled, not known yet.
+                                if (!atmosphereGas.reconciled(ship)) {
+                                    return Optional.empty();
+                                }
                                 return atmosphere.published(ship)
                                         .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup);
                             }
@@ -1324,7 +1330,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 return atmosphereGas.status(ship, compartment);
                             }
                         }),
-                placing::holds);
+                placing::holds,
+                // ADR-0107 D5: crew breathing a compartment's air use up its oxygen.
+                (ship, breathed) -> atmosphereGas.respire(ship, breathed));
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
@@ -2060,9 +2068,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
-                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands.
-                stoppingLifeSupport.flushAll();
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands. Guarded
+                // like every flush here, so a failure cannot skip the static cleanup below.
+                try {
+                    stoppingLifeSupport.flushAll();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
+                }
             }
+            dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
@@ -2168,9 +2182,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
-                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands.
-                stoppingLifeSupport.flushAll();
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands. Guarded
+                // like every flush here, so a failure cannot skip the static cleanup below.
+                try {
+                    stoppingLifeSupport.flushAll();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
+                }
             }
+            dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;

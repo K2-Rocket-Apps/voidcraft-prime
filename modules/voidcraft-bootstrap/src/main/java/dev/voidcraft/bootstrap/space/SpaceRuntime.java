@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.space.SectorTickResult;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -16,6 +17,7 @@ import dev.voidcraft.persistence.space.FileSpaceStore;
 import dev.voidcraft.persistence.space.SpaceCodec;
 import dev.voidcraft.persistence.space.SpaceSnapshot;
 import dev.voidcraft.persistence.space.SpaceStore;
+import dev.voidcraft.replication.space.SkyProjector;
 import dev.voidcraft.replication.space.SpaceContents;
 import dev.voidcraft.replication.space.SpaceSkyService;
 import java.nio.file.Path;
@@ -66,6 +68,13 @@ public final class SpaceRuntime {
     /** How often the contents are compared with the last save, in ticks. */
     private static final int SAVE_CHECK_INTERVAL_TICKS = 200;
 
+    /**
+     * How often hulls are re-placed in their sectors: once a second. Sectors are 1,000 km wide, so
+     * no hull crosses one between passes, and a review found the per-tick pass framing every active
+     * hull in every dimension just to read which dimension it was in.
+     */
+    private static final int SHIP_PASS_INTERVAL_TICKS = 20;
+
     /** How many per-tick cost samples a stats window keeps: one minute at 20 TPS. */
     private static final int COST_SAMPLES = 1200;
 
@@ -86,6 +95,7 @@ public final class SpaceRuntime {
     private long skiesSent;
     private long skyBytes;
     private int aggregateMaxTickBytes;
+    private boolean overBudget;
     private int maxSkyBytes;
 
     private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store) {
@@ -145,17 +155,23 @@ public final class SpaceRuntime {
         ServerLevel space = server.getLevel(SpaceDimension.LEVEL);
         int tickBytes = 0;
 
-        Set<ShipKey> present = new HashSet<>();
-        if (space != null) {
-            for (ShipHandle handle : directory.activeShips()) {
-                Optional<ShipFrame> frame = state.frameOf(handle).value();
-                if (frame.isPresent() && frame.get().dimension().equals(SpaceDimension.KEY)) {
-                    present.add(handle.ship());
-                    service.trackShip(handle.ship(), frame.get().worldAnchor(), tick);
+        if (server.getTickCount() % SHIP_PASS_INTERVAL_TICKS == 0) {
+            try {
+                Set<ShipKey> present = new HashSet<>();
+                if (space != null) {
+                    for (ShipHandle handle : directory.activeShips()) {
+                        Optional<ShipFrame> frame = state.frameOf(handle).value();
+                        if (frame.isPresent() && frame.get().dimension().equals(SpaceDimension.KEY)) {
+                            present.add(handle.ship());
+                            service.trackShip(handle.ship(), frame.get().worldAnchor(), tick);
+                        }
+                    }
                 }
+                service.retainShips(present, tick);
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft space could not place its hulls this pass", failure);
             }
         }
-        service.retainShips(present, tick);
 
         Map<ActorKey, UUID> here = new HashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -209,9 +225,21 @@ public final class SpaceRuntime {
         observed.clear();
         observed.putAll(here);
 
-        service.tick(tick);
-        if (tick.tick() % SAVE_CHECK_INTERVAL_TICKS == 0) {
-            saveIfChanged();
+        try {
+            SectorTickResult sectors = service.tick(tick);
+            boolean over = sectors.overSectorBudget() || !sectors.overCapacity().isEmpty();
+            if (over && !overBudget) {
+                // Over budget and visible beats over budget and quiet (ADR-0025 D5): said once when it
+                // starts, and shown by /voidcraftdev space stats for as long as it lasts.
+                LOGGER.warn("Voidcraft space is over its sector budget: {} active sectors, over capacity {}",
+                        sectors.activeSectors(), sectors.overCapacity());
+            }
+            overBudget = over;
+            if (server.getTickCount() % SAVE_CHECK_INTERVAL_TICKS == 0) {
+                saveIfChanged();
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.error("Voidcraft space could not advance its sectors this tick", failure);
         }
         aggregateMaxTickBytes = Math.max(aggregateMaxTickBytes, tickBytes);
         costNanos[costNext] = System.nanoTime() - started;
@@ -222,10 +250,12 @@ public final class SpaceRuntime {
     private int send(ServerPlayer player, ActorKey key, SkyProjection sky, TickStamp tick) {
         int bytes = SkyProjectionSend.send(player, sky);
         if (bytes < 0) {
-            // The client cannot take the channel yet (the first ticks after join, before channel
+            // The client cannot take the channel (yet: the first ticks after join, before channel
             // registration). The projector has already recorded this sky as sent, so forget the
-            // observer and the next tick sends it in full instead of a refresh interval later.
+            // observer, and wait a little before projecting for them again: a client that never
+            // registers the channel must not cost a projection every tick.
             service.leave(key, tick);
+            retryAt.put(key, tick.tick() + SkyProjector.MIN_RESEND_GAP_TICKS);
             return 0;
         }
         failedOnce.remove(key);
@@ -256,11 +286,11 @@ public final class SpaceRuntime {
 
     /** Write the contents back if they changed since the last save; called on shutdown too. */
     public void saveIfChanged() {
-        SpaceContents now = service.contents();
-        if (now.equals(lastSaved)) {
-            return;
-        }
         try {
+            SpaceContents now = service.contents();
+            if (now.equals(lastSaved)) {
+                return;
+            }
             store.save(SpaceSnapshot.of(service.layout(), now.systems(), now.bodies(), now.transitions()));
             lastSaved = now;
         } catch (RuntimeException failure) {
@@ -291,6 +321,9 @@ public final class SpaceRuntime {
                 "space: observers=%d ships=%d activeSectors=%d registryRevision=%d bodies=%d",
                 service.observers(), service.trackedShips(), service.activeSectors(),
                 service.registryRevision(), service.contents().bodies().size()));
+        if (overBudget) {
+            lines.add("space sectors: OVER BUDGET (see the server log for which)");
+        }
         lines.add(String.format(Locale.ROOT,
                 "space cost: samples=%d p50Us=%.1f p95Us=%.1f maxUs=%.1f",
                 Math.min(costs.length, windowSamples), percentile(costs, 0.50) / 1000.0,

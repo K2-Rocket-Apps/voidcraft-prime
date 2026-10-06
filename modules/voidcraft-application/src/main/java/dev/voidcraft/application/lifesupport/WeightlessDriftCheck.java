@@ -143,6 +143,11 @@ public final class WeightlessDriftCheck {
         return rewindTo;
     }
 
+    /** @return the velocity of the line the player is held to, metres per tick */
+    public WorldVector referenceVelocity() {
+        return reference;
+    }
+
     /** @return how many windows have struck since this check was made */
     public int violations() {
         return violations;
