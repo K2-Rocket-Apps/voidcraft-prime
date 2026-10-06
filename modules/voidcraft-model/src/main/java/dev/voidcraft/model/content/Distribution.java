@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * One content type placed in one region at one density (ADR-0108 D4).
+ * One content type placed in one region at one density (ADR-0109 D4).
  *
  * <p>A distribution's key is also the prefix of every object it places, which is why its path is
  * capped: {@code <path>/g<generation>/<cx>.<cz>.<slot>} must stay inside the wire's 64-character key

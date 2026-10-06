@@ -1,7 +1,7 @@
 package dev.voidcraft.model.content;
 
 /**
- * The hash that decides where every procedural object is (ADR-0108 D2, D4): placement generation G1.
+ * The hash that decides where every procedural object is (ADR-0109 D2, D4): placement generation G1.
  *
  * <p>An object's existence, position, radius and seed are separate <i>streams</i> of one slot's
  * hash. They are independent of one another and of density, which is what makes a density change add

@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D3: content is admitted element by element, a bad element is quarantined and reported, and
+ * ADR-0109 D3: content is admitted element by element, a bad element is quarantined and reported, and
  * every cap is a number rather than a hope.
  */
 class ContentCatalogTest {

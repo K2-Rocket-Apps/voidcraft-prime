@@ -49,7 +49,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D3 and D8 at the service: a content pack applied over a saved registry without losing
+ * ADR-0109 D3 and D8 at the service: a content pack applied over a saved registry without losing
  * anything, a pinned generation, and a reload that is validated before it is swapped in.
  */
 class SpaceSkyServiceContentTest {

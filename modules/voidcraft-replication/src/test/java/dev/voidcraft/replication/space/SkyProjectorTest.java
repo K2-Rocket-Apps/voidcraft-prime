@@ -259,7 +259,7 @@ class SkyProjectorTest {
     }
 
     @Nested
-    @DisplayName("movement and content revision (ADR-0108 D5, provisional values)")
+    @DisplayName("movement and content revision (ADR-0109 D5, provisional values)")
     class MovementAndContent {
 
         private static final long LONG_INTERVAL = 1_000L;

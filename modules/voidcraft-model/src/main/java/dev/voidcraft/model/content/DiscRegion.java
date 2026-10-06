@@ -4,7 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import java.util.Objects;
 
 /**
- * A horizontal disc of space in which a distribution places objects (ADR-0108 D4).
+ * A horizontal disc of space in which a distribution places objects (ADR-0109 D4).
  *
  * <p>The disc lies in the build slab's plane, which is why a client can draw a whole region as dust
  * from nothing but a direction and an angular radius: every point in it is

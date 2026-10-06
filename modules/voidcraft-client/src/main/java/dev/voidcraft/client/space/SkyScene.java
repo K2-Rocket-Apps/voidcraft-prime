@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The sky as pure data (ADR-0108 D14): a projection and some settings become a list of draw
+ * The sky as pure data (ADR-0109 D14): a projection and some settings become a list of draw
  * primitives.
  *
  * <p>Nothing here knows about Minecraft, so the level-of-detail ladder, the pixel floor, the dust and

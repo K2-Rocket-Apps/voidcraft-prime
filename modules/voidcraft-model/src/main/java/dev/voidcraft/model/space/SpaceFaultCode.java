@@ -157,7 +157,7 @@ public enum SpaceFaultCode {
     /**
      * A distribution or curated object names a content type the catalog does not hold.
      *
-     * <p>Produced by {@code ContentCatalog} admission (Issue #38, ADR-0108 D3), which quarantines the
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38, ADR-0109 D3), which quarantines the
      * element and reports it rather than refusing the pack.
      */
     UNKNOWN_TYPE(FaultClass.DEGRADED),
@@ -189,7 +189,7 @@ public enum SpaceFaultCode {
      * A world is pinned to a placement generation this build does not implement, so procedural
      * objects cannot be planned and curated ones continue alone.
      *
-     * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0108 D2).
+     * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0109 D2).
      */
     GENERATION_UNSUPPORTED(FaultClass.DEGRADED);
 

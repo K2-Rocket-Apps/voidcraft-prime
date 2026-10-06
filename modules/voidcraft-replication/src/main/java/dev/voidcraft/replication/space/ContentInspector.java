@@ -30,7 +30,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The read-only questions diagnostics ask about content (ADR-0108 D5): what is around a position, and
+ * The read-only questions diagnostics ask about content (ADR-0109 D5): what is around a position, and
  * what the server knows about one key.
  *
  * <p>Whether an object is <i>told</i> is read from the very interest manager a real observer's sky is

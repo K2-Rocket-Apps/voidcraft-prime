@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Remembers the last few frames the scene built (ADR-0108 D14).
+ * Remembers the last few frames the scene built (ADR-0109 D14).
  *
  * <p>{@link SkyScene#build} is a pure function of a projection and some settings, and the client holds the
  * same projection object from one packet to the next, so a frame already built for that pair is handed back

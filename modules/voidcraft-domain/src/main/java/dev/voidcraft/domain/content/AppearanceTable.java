@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The look of each celestial body that is not the default for its kind (ADR-0108 D5).
+ * The look of each celestial body that is not the default for its kind (ADR-0109 D5).
  *
  * <p>Content data names an appearance; the server holds it here and attaches it when it projects the
  * body. The registry's persisted bodies therefore need no new field, and a client needs no table keyed

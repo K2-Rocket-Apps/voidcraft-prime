@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>Registered only beside the other developer commands, behind the same
  * {@code -Dvoidcraft.devCommands=true} flag and permission level 4. Every one reads except
- * {@code reload}, which re-reads one file and swaps content in only if it validates (ADR-0108 D3).
+ * {@code reload}, which re-reads one file and swaps content in only if it validates (ADR-0109 D3).
  */
 public final class SpaceDevCommands {
 

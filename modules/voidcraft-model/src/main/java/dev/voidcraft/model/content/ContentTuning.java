@@ -4,7 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import java.util.Set;
 
 /**
- * What an operator may turn without writing content (ADR-0108 D3): how dense procedural content is,
+ * What an operator may turn without writing content (ADR-0109 D3): how dense procedural content is,
  * and which types are switched off.
  *
  * <p>A multiplier changes density only. Because placement is a threshold on a per-slot hash, raising

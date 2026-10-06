@@ -26,7 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The validated, indexed content a server runs on (ADR-0108 D3, D4).
+ * The validated, indexed content a server runs on (ADR-0109 D3, D4).
  *
  * <p>A catalog is built once by {@link #admit} and never changes. Admission is element by element: a
  * well-formed element that cannot be admitted (a duplicate, a missing reference, a region outside the

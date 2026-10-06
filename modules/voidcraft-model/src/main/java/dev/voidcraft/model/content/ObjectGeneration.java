@@ -1,7 +1,7 @@
 package dev.voidcraft.model.content;
 
 /**
- * The version of the placement algorithm that produced a procedural object (ADR-0108 D2).
+ * The version of the placement algorithm that produced a procedural object (ADR-0109 D2).
  *
  * <p>A generation is part of an object's identity: its key embeds it, and durable state is keyed by
  * the whole key. A later algorithm is a new generation with new keys, so state saved against an
@@ -11,7 +11,7 @@ package dev.voidcraft.model.content;
  */
 public final class ObjectGeneration {
 
-    /** The first placement algorithm: {@link ContentRandom}'s hash and the rules in ADR-0108 D4. */
+    /** The first placement algorithm: {@link ContentRandom}'s hash and the rules in ADR-0109 D4. */
     public static final int G1 = 1;
 
     /** The newest generation this build implements, and the one a new world is pinned to. */

@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Everything a content pack or operator file declares, parsed but not yet admitted (ADR-0108 D3).
+ * Everything a content pack or operator file declares, parsed but not yet admitted (ADR-0109 D3).
  *
  * <p>This is what a parser produces and what {@code ContentCatalog} admits element by element. The
  * lists are copied, so nothing a caller does afterwards can change what was admitted.

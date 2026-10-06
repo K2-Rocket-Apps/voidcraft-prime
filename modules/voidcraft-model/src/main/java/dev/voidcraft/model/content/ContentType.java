@@ -5,7 +5,7 @@ import dev.voidcraft.model.celestial.SkyAppearance;
 import java.util.Objects;
 
 /**
- * What one kind of content object is, as content data states it (ADR-0108 D3).
+ * What one kind of content object is, as content data states it (ADR-0109 D3).
  *
  * <p>A type is data, not code: a new category of asteroid is a new type in a pack, validated here,
  * with no change to the server. Its bounds exist so that a block-built object always fits the

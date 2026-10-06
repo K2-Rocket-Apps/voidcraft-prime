@@ -26,7 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The sky of {@code voidcraft:space} (ADR-0108 D14), registered through
+ * The sky of {@code voidcraft:space} (ADR-0109 D14), registered through
  * {@code DimensionRenderingRegistry.registerSkyRenderer} as ADR-0060 D3 assigns it: the space background is
  * <i>not</i> an effect pass. Fabric cancels vanilla's sky for the dimension when a renderer is registered.
  *
@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory;
  * <p>Two passes, because the scene orders its draws stars, dust, bodies. Stars and dust are emitted light
  * and blend additively. Bodies blend normally so a planet hides the stars behind it, and a planet disc is
  * lit per vertex from the nearest star's direction, which is exact when the star is much farther than the
- * planet and a plausible placeholder otherwise (ADR-0108: detailed planets are Issue #40's).
+ * planet and a plausible placeholder otherwise (ADR-0109: detailed planets are Issue #40's).
  *
  * <p>A failure in a frame is counted, logged once, and skipped: a bad sky must not take the client down.
  */

@@ -3,7 +3,7 @@ package dev.voidcraft.model.content;
 import dev.voidcraft.model.celestial.LodPolicy;
 
 /**
- * The operational caps on content (ADR-0108 D12): configurable, with safe defaults and hard
+ * The operational caps on content (ADR-0109 D12): configurable, with safe defaults and hard
  * ceilings.
  *
  * <p>These are not architectural invariants. An operator may tune them within a ceiling, and slice 4
@@ -73,7 +73,7 @@ public record ContentLimits(
     }
 
     /**
-     * The defaults of ADR-0108 D12.
+     * The defaults of ADR-0109 D12.
      *
      * @return 256 types, 1,024 regions, 2,048 distributions, 4,096 curated objects, 100,000
      *     addressable objects, 64 projected per observer, 8,192 cached cells and 4,096 cells per query

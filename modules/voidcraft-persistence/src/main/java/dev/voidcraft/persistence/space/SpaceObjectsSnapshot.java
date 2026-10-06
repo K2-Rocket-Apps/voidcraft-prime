@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /**
  * What {@code space-objects.dat} holds in schema 1: the lattice, the world's space seed and the
- * placement generation the world is pinned to (ADR-0108 D2, D8).
+ * placement generation the world is pinned to (ADR-0109 D2, D8).
  *
  * <p>The seed and generation are what make procedural identity stable: every procedural object is a
  * pure function of them, so they are written once, when a world first runs content, and never

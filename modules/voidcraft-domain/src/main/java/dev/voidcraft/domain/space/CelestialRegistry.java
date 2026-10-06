@@ -216,7 +216,7 @@ public final class CelestialRegistry {
      * {@link #load}.
      *
      * <p>This is how a content reload and a pack applied over a saved registry reach a running
-     * registry (ADR-0108 D3). The revision only ever grows across it, so a sky built before the reload
+     * registry (ADR-0109 D3). The revision only ever grows across it, so a sky built before the reload
      * can never be mistaken for one built after, and the per-tick memo is discarded.
      *
      * @param newSystems the systems to hold

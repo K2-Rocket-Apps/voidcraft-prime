@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * A bounded least-recently-used cache of planned cells (ADR-0108 D4).
+ * A bounded least-recently-used cache of planned cells (ADR-0109 D4).
  *
  * <p>Planning a cell is cheap and pure, so this is not a store: an evicted cell is recomputed
  * identically. The bound is what keeps per-observer interest independent of how much content exists,

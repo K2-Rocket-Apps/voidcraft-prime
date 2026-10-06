@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
  * hull in {@code voidcraft:space}, sends each player the sky it decides they are owed, and writes
  * the file back when its contents change and on shutdown.
  *
- * <p>It also boots Issue #38's content (ADR-0108): the world's seed and placement generation are pinned
+ * <p>It also boots Issue #38's content (ADR-0109): the world's seed and placement generation are pinned
  * in {@code space-objects.dat}, the default pack and the operator's {@code space-content.json} are
  * applied over the saved registry on every boot, and {@link #reloadContent} re-reads the operator file.
  * A failure in content leaves the registry's sky running.

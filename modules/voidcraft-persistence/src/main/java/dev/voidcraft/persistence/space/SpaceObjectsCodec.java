@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 /**
- * Versioned bytes for {@code space-objects.dat} (ADR-0108 D8).
+ * Versioned bytes for {@code space-objects.dat} (ADR-0109 D8).
  *
  * <p>The frame is the one {@link SpaceCodec} writes — an 8-byte CRC-32, a 4-byte schema version, then
  * the body — and is reused rather than written a sixth time. Schema 1 is the lattice, the space seed

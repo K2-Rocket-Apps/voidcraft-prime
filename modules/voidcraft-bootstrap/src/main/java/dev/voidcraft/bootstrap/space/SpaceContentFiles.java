@@ -34,7 +34,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Reads the space content files (ADR-0108 D3): the default pack in the jar and an operator's
+ * Reads the space content files (ADR-0109 D3): the default pack in the jar and an operator's
  * {@code <world>/voidcraft/space-content.json}.
  *
  * <p>The parser is strict, in the manner of {@code DamageClaimFile}, and splits its refusals in two.

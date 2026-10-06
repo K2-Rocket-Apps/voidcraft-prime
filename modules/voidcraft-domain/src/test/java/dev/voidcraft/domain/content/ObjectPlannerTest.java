@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D2 and D4: placement is a pure function of the seed, the generation and the cell, and a
+ * ADR-0109 D2 and D4: placement is a pure function of the seed, the generation and the cell, and a
  * change to density or tuning never renames or moves an object that survives it.
  */
 class ObjectPlannerTest {

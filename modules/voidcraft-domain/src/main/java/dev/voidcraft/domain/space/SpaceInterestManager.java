@@ -56,7 +56,7 @@ public final class SpaceInterestManager {
     }
 
     /**
-     * An interest manager over one registry and the content layered on it (ADR-0108 D5).
+     * An interest manager over one registry and the content layered on it (ADR-0109 D5).
      *
      * @param registry the authoritative registry
      * @param layout the sector lattice

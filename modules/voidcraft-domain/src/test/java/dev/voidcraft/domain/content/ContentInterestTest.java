@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D5: what an observer is told about content: one aggregate entry per region from outside it,
+ * ADR-0109 D5: what an observer is told about content: one aggregate entry per region from outside it,
  * individual objects within their type's range, never a coordinate, always bounded.
  */
 class ContentInterestTest {

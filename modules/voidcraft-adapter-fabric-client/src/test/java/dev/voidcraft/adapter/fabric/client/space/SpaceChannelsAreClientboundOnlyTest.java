@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D13: Issue #38 adds no client-to-server channel for space content, so that adding one is a
+ * ADR-0109 D13: Issue #38 adds no client-to-server channel for space content, so that adding one is a
  * visible decision and not something that slips in. A client may eventually be allowed to <i>request</i> a
  * scan or an action; it never dictates discovery, existence, coordinates, activation or an outcome. This
  * is a source-scanning tripwire for that, not a proof: the space packages may send to a client and receive

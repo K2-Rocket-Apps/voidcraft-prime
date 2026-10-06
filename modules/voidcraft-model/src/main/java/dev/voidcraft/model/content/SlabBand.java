@@ -1,7 +1,7 @@
 package dev.voidcraft.model.content;
 
 /**
- * The vertical extent in which block-built content can exist (ADR-0108 D4, D7).
+ * The vertical extent in which block-built content can exist (ADR-0109 D4, D7).
  *
  * <p>{@code voidcraft:space} is 384 m tall, from {@code min_y} -64, although the sector lattice is
  * three dimensional. Every block-form class lives in this slab, so every region of one is a flat

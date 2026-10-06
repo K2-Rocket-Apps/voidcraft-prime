@@ -195,7 +195,7 @@ public final class SpaceSkyService {
     }
 
     /**
-     * The seed and generation a world is pinned to (ADR-0108 D2). Procedural identity is a pure
+     * The seed and generation a world is pinned to (ADR-0109 D2). Procedural identity is a pure
      * function of these, so they are fixed when a world first runs content and never recomputed.
      *
      * @param spaceSeed the world's space seed
@@ -276,7 +276,7 @@ public final class SpaceSkyService {
     }
 
     /**
-     * Apply a content pack over what boot loaded (ADR-0108 D3). The pack is applied on every boot, so
+     * Apply a content pack over what boot loaded (ADR-0109 D3). The pack is applied on every boot, so
      * a world that saved its space data gains new content: keys the pack declares win, and what exists
      * only in the save is kept.
      *
@@ -431,7 +431,7 @@ public final class SpaceSkyService {
 
     /**
      * The content objects around a position, nearest first, with what each looks like from there and
-     * whether it is told to an observer standing there (ADR-0108 D5). It reads the same planner, cache
+     * whether it is told to an observer standing there (ADR-0109 D5). It reads the same planner, cache
      * and interest a real observer's sky is built from, so it cannot disagree with what is sent.
      *
      * @param at the observer's world position

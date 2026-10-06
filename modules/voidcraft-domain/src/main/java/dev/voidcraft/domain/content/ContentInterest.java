@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What one observer is told about content (ADR-0108 D5): hierarchical, bounded, and direction-only.
+ * What one observer is told about content (ADR-0109 D5): hierarchical, bounded, and direction-only.
  *
  * <p>There are two levels. <b>A region is one aggregate entry</b> while the observer is outside it,
  * whatever it holds: its direction and angular radius {@code a = atan(R / d)} are enough for a client

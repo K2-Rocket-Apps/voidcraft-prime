@@ -32,7 +32,7 @@ public enum CelestialKind {
     WAYPOINT,
 
     /**
-     * One rock of a content region (ADR-0108). It is never a registry body: the registry's caps and
+     * One rock of a content region (ADR-0109). It is never a registry body: the registry's caps and
      * its save-everything persistence suit stars and planets, not a hundred thousand rocks.
      */
     ASTEROID

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D2: the hash that places every procedural object is generation G1, and G1 is pinned.
+ * ADR-0109 D2: the hash that places every procedural object is generation G1, and G1 is pinned.
  *
  * <p>The golden values below were produced by the first implementation and then frozen. A change
  * to {@link ContentRandom} that alters them re-places every object in every world, so the only

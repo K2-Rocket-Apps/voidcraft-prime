@@ -2,7 +2,7 @@ package dev.voidcraft.persistence.space;
 
 import java.util.Optional;
 
-/** Where {@code space-objects.dat}'s contents live between runs (ADR-0108 D8). */
+/** Where {@code space-objects.dat}'s contents live between runs (ADR-0109 D8). */
 public interface SpaceObjectsStore {
 
     /**

@@ -28,7 +28,7 @@ import java.util.function.LongSupplier;
  * projection is never permanently suppressed — but a sky whose fastest object crosses a pixel in
  * several seconds does not need one update a tick either.
  *
- * <p><b>Movement also causes a resend</b> (ADR-0108 D5): a rock a kilometre away changes direction
+ * <p><b>Movement also causes a resend</b> (ADR-0109 D5): a rock a kilometre away changes direction
  * visibly while the refresh interval is still counting, so an observer who has moved
  * {@link #MOVE_RESEND_METRES} since their <i>last send</i> is sent a new sky, subject to the minimum
  * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
@@ -81,7 +81,7 @@ public final class SkyProjector {
 
     /**
      * How far an observer must have moved since their last sky for another to be sent: 32 m. A
-     * provisional value (ADR-0108 D5), to be measured against the network budget in slice 4.
+     * provisional value (ADR-0109 D5), to be measured against the network budget in slice 4.
      */
     public static final double MOVE_RESEND_METRES = 32.0;
 

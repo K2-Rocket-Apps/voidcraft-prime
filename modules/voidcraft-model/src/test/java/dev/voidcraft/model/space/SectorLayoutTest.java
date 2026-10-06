@@ -267,7 +267,7 @@ class SectorLayoutTest {
                             "SECTOR_AT_CAPACITY", "SAME_SECTOR", "TRANSITION_IN_PROGRESS",
                             "TRANSITION_UNKNOWN", "TRANSITION_STAGE_INVALID",
                             "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED", "KEY_NOT_REPLICABLE",
-                            // Issue #38: each has a producer in ContentCatalog (ADR-0108 D3).
+                            // Issue #38: each has a producer in ContentCatalog (ADR-0109 D3).
                             "UNKNOWN_TYPE", "UNKNOWN_REGION", "ADDRESSABLE_OVER_BUDGET", "NOT_IN_SLAB",
                             // Issue #38: produced by ObjectPlanner.create for a generation this build lacks.
                             "GENERATION_UNSUPPORTED"),

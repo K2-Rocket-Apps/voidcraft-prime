@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Applies a content pack's celestial systems and bodies over a saved registry (ADR-0108 D3).
+ * Applies a content pack's celestial systems and bodies over a saved registry (ADR-0109 D3).
  *
  * <p>The pack is applied on every boot, so a world that saved its space data gains new content. Keys
  * the pack declares win. Everything that exists only in the save is kept and follows the pack's

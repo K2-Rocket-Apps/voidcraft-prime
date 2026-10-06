@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The client's own background stars (ADR-0108 D14).
+ * The client's own background stars (ADR-0109 D14).
  *
  * <p>The sky projection carries no star field and is empty past the envelope, so the stars cannot come
  * from the server. They are generated here from a fixed seed, so every client and every world sees the

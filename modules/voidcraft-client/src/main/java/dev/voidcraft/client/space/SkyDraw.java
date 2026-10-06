@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One thing to draw on the sky shell (ADR-0108 D14): a unit direction and an angle, never a position,
+ * One thing to draw on the sky shell (ADR-0109 D14): a unit direction and an angle, never a position,
  * so nothing here can need more precision than a {@code float}.
  *
  * <p>The renderer turns each into camera-facing geometry on a sphere of its own choosing.

@@ -19,7 +19,7 @@ import java.util.Optional;
 
 /**
  * Placement generation G1: the pure function from a world's pinned seed, a distribution and a cell to
- * the objects in that cell (ADR-0108 D2, D4).
+ * the objects in that cell (ADR-0109 D2, D4).
  *
  * <p>Nothing here is stored and nothing accumulates, so a restarted server, a second server and a
  * reconnecting client agree on every object exactly. Existence is a threshold on one hash stream and

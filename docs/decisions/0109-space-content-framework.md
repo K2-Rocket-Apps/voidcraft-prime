@@ -1,4 +1,4 @@
-# ADR-0108: A data-driven space content framework: versioned placement, interest, staged activation, and one sky renderer
+# ADR-0109: A data-driven space content framework: versioned placement, interest, staged activation, and one sky renderer
 
 - **Status:** **Proposed.** Written before slice 1 of Issue #38 was built, and updated as each of the
   four slices lands. Each slice's section says which decisions it implements.

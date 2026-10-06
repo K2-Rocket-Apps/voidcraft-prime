@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * ADR-0108 D3: a content file is parsed strictly and refused whole when it is malformed, an element
+ * ADR-0109 D3: a content file is parsed strictly and refused whole when it is malformed, an element
  * that cannot be built is dropped and named, and the default pack in the jar is itself valid.
  */
 class SpaceContentFilesTest {

@@ -19,7 +19,7 @@ projection into draw primitives, and a thin Fabric adapter registered through
 **Tech Stack:** Java 17 (JDK 17 only), Gradle 8.12 with Fabric Loom 1.10.5, JUnit 5, Gson (platform
 modules only), Fabric API 0.92.6 (`fabric-rendering-v1` 3.0.9), Minecraft 1.20.1.
 
-**Spec:** [`docs/decisions/0108-space-content-framework.md`](../../decisions/0108-space-content-framework.md),
+**Spec:** [`docs/decisions/0109-space-content-framework.md`](../../decisions/0109-space-content-framework.md),
 decisions D1 to D5, D8 (schema 1), D11 (renderer), D12 and D13. Read it first.
 
 ## Global Constraints
@@ -47,7 +47,7 @@ decisions D1 to D5, D8 (schema 1), D11 (renderer), D12 and D13. Read it first.
 - **Keys:** ASCII, at most 64 characters per part. A distribution path is at most 24 characters.
 - **Tests are JUnit 5** with `@Nested` and `@DisplayName`, as `SpaceSkyServiceTest` is.
 - **No client-to-server channel is added.** The server decides everything; the client sends nothing.
-- **Provisional budgets** (ADR-0108 D12): defaults 100,000 addressable, 64 projected per observer,
+- **Provisional budgets** (ADR-0109 D12): defaults 100,000 addressable, 64 projected per observer,
   4,096 cells per query, 8,192 cached cells. The network limits are hard: 8 KiB/s mean, 16 KiB per tick.
   **The 32 m movement resend, the 10-tick minimum gap and the 2-second (40-tick) refresh are provisional
   implementation and test values.** Slice 4 measures them against that network budget before they become
@@ -158,7 +158,7 @@ test `./gradlew test --tests 'dev.voidcraft.bootstrap.space.SpaceContentFilesTes
   - `record ContentLimits(int maxTypes, int maxRegions, int maxDistributions, int maxCurated,
     long maxAddressableObjects, int projectedPerObserver, int plannedCellCache, int cellsPerQuery)` with
     `static ContentLimits standard()` (256, 1024, 2048, 4096, 100_000, 64, 8192, 4096) and public
-    `CEILING_*` constants for the ceilings of ADR-0108 D12 (addressable 250_000, projected 256, cache
+    `CEILING_*` constants for the ceilings of ADR-0109 D12 (addressable 250_000, projected 256, cache
     65_536, cells per query 16_384); the constructor rejects any value that is non-positive or over its
     ceiling.
   - `record ContentTuning(int densityMultiplierPermille, Set<CelestialKey> disabledTypes)` with
@@ -1073,13 +1073,13 @@ git commit -m "Issue #38: Fabric sky renderer registered through DimensionRender
 - [ ] **Step 1: Write `docs/space-content.md`.** Sections: what a content pack is; the file format with the
   example above and every field's bounds; **why the default pack's coordinates are where they are** (the
   Cradle Field's rationale exactly as stated in Task 8, including that it is ship-scale and not reachable by a
-  player on foot); the operational caps and their ceilings (ADR-0108 D12); how the
+  player on foot); the operational caps and their ceilings (ADR-0109 D12); how the
   default pack and the operator file combine and that saved-only registry entries are retained (so a body
   removed from a pack stays in existing worlds, and why); the generation pin and what an unsupported generation
   does; reload; every diagnostic command with sample output; the slab limit; and the honest gaps.
 - [ ] **Step 2: Add the commands to `docs/dev-commands.md`** and a short pointer to `AGENTS.md` under
   "Developer tooling", as that file requires.
-- [ ] **Step 3: Add one line to ADR-0025's status** pointing to ADR-0108 as the consumer, and nothing else.
+- [ ] **Step 3: Add one line to ADR-0025's status** pointing to ADR-0109 as the consumer, and nothing else.
 - [ ] **Step 4: Extend `scripts/dedicated-server-smoke.sh`** to assert the log contains the line
   `Voidcraft space content:` with `refused=0`, and to fail with a clear message when it is absent.
 - [ ] **Step 5: Run the format and smoke gates.**
@@ -1155,7 +1155,7 @@ git commit -m "Issue #38: a live single-client run asserts the sky, the aggregat
   `bash scripts/space-content-smoke.sh`.
   If any fails, fix the cause and rerun the whole list. Do not proceed on a partial pass.
 - [ ] **Step 2: Dispatch exactly one Opus 5.5 reviewer** (Agent tool, `model: "opus"`) with the diff
-  (`git diff origin/main...HEAD`), ADR-0108, `AGENTS.md`, and this plan's Review Focus. Its brief: find
+  (`git diff origin/main...HEAD`), ADR-0109, `AGENTS.md`, and this plan's Review Focus. Its brief: find
   correctness, authority, boundedness, determinism and compatibility defects; verify claims by running the
   code; report each finding with a failing scenario. It must not edit files.
 - [ ] **Step 3: Fix every finding**, adding a failing test first for each real defect, then rerun Step 1

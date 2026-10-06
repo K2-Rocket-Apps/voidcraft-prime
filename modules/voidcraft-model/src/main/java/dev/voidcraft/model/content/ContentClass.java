@@ -1,7 +1,7 @@
 package dev.voidcraft.model.content;
 
 /**
- * What kind of content object something is (ADR-0108).
+ * What kind of content object something is (ADR-0109).
  *
  * <p>The class decides how an object is placed and, in later slices, how it is realized and what it
  * does. It never decides authority: the server owns every object whatever its class.

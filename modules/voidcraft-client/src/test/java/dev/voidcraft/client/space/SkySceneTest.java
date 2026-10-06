@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D14: the sky as pure data. A projection and some settings become a list of draw
+ * ADR-0109 D14: the sky as pure data. A projection and some settings become a list of draw
  * primitives, with no Minecraft in sight, so everything the renderer decides is testable here.
  */
 class SkySceneTest {

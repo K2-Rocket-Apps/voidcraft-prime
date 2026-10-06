@@ -1,7 +1,7 @@
 # Space content
 
 What `voidcraft:space` holds, how an operator changes it, and how a player is told about it. The design is
-[ADR-0108](decisions/0108-space-content-framework.md); this page is the practical side. It describes **slice 1**
+[ADR-0109](decisions/0109-space-content-framework.md); this page is the practical side. It describes **slice 1**
 of Issue #38: content is *projected* to players (a starfield, Sol and its planets, asteroid regions as dust and
 individual asteroids as you near them). Nothing is yet built from blocks or simulated; that is slice 2.
 
@@ -99,7 +99,7 @@ There are four outcomes, from worst to mildest, and the server stays up in all o
 
 ## Operational caps
 
-All are configurable in `limits`, with safe defaults and hard ceilings. They are **provisional** (ADR-0108 D12):
+All are configurable in `limits`, with safe defaults and hard ceilings. They are **provisional** (ADR-0109 D12):
 the defaults are test budgets that slice 4 measures, and none was raised to make a benchmark look better. A value
 past its ceiling falls back to its default.
 

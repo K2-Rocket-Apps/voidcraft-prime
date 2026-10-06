@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0108 D3: the pack is applied on every boot, keys it declares win, and nothing that exists only
+ * ADR-0109 D3: the pack is applied on every boot, keys it declares win, and nothing that exists only
  * in the saved registry is deleted by an upgrade.
  */
 class RegistryMergeTest {

@@ -1,7 +1,7 @@
 # Issue #38: space content evidence
 
 Evidence for slice 1 of [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38) and
-[ADR-0108](../../docs/decisions/0108-space-content-framework.md): the data-driven space content, projected to a
+[ADR-0109](../../docs/decisions/0109-space-content-framework.md): the data-driven space content, projected to a
 real client. The operator's guide is [`docs/space-content.md`](../../docs/space-content.md).
 
 ## What is here
@@ -53,10 +53,10 @@ is listed in `docs/space-content.md`.
   nothing for a player's hardware and none is recorded. Slice 4 measures on the reference server and a real GPU.
 - **That it is convincing.** That is a judgement, and the four screenshots are what to judge it by.
 - **Sodium, Iris or shader packs.** Only vanilla Fast and Fancy are covered here; the Sodium and Iris matrix is
-  slice 4's (ADR-0108 D14).
+  slice 4's (ADR-0109 D14).
 - **Anything built or simulated.** An asteroid is a direction and a size in this slice. Mining, stations,
   derelicts, the ion current and vessels are slices 2 and 3.
 - **The default pack's coordinates are not reachable on foot.** The Cradle Field is 150 km out for the reasons in
-  ADR-0108 D3, so this run reaches it by a dev teleport.
+  ADR-0109 D3, so this run reaches it by a dev teleport.
 - **Different worlds place rocks differently.** Each fresh world draws its own seed (58, 64, 61 and 52 rocks in the
   baseline of four runs), and identity is asserted *within* a world, across a restart.

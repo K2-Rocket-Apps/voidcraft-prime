@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * ADR-0108 D8: {@code space-objects.dat} pins a world's space seed and placement generation, beside
+ * ADR-0109 D8: {@code space-objects.dat} pins a world's space seed and placement generation, beside
  * {@code space.dat} and never inside it, so a world that predates it carries no new risk.
  */
 class SpaceObjectsPersistenceTest {

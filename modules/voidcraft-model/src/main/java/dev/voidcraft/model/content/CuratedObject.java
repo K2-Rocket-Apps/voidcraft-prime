@@ -4,7 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import java.util.Objects;
 
 /**
- * A hand-placed object: an author's key, at an author's position (ADR-0108 D4).
+ * A hand-placed object: an author's key, at an author's position (ADR-0109 D4).
  *
  * <p>This is the hook for a landmark. Its identity is the author's, so it is independent of the
  * placement generation and survives any change to the planner.

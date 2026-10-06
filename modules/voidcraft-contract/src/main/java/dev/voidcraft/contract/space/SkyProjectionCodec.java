@@ -45,7 +45,7 @@ public final class SkyProjectionCodec {
 
     /**
      * The format version this build writes, and the only one it reads. Version 2 appends one
-     * appearance byte to each body (ADR-0108 D5); a version 1 sky is refused rather than misread,
+     * appearance byte to each body (ADR-0109 D5); a version 1 sky is refused rather than misread,
      * since the extra byte would shift every field after it.
      */
     public static final int VERSION = 2;

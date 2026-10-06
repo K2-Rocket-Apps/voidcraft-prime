@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * A JSON reader that refuses what a content file must not be allowed to get away with (ADR-0108 D3).
+ * A JSON reader that refuses what a content file must not be allowed to get away with (ADR-0109 D3).
  *
  * <p>Gson's tree parser keeps the last of two equal keys, so a doubled key silently changes a file's
  * meaning; its numbers are doubles, so a fractional radius or an exponent would be quietly truncated;

@@ -3,7 +3,7 @@ package dev.voidcraft.model.celestial;
 import java.util.Optional;
 
 /**
- * Which look a client gives a projected object (ADR-0108 D5).
+ * Which look a client gives a projected object (ADR-0109 D5).
  *
  * <p>Appearance is chosen by content data and travels as one byte, so a data-driven body needs no
  * client-side lookup keyed by its name, and the registry's persisted bodies need no new field: the
