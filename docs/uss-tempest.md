@@ -780,17 +780,20 @@ figures were checked against the raw evidence. For the combined head's verificat
 
 ### The merged head's runs (Issue #390)
 
-All on `d15077c`: #339's head `ff05c0e`, `main` at `eca686d` (#411), the ADR renumbered to 0109 and the documents corrected
-after an independent read. The cloud VM (4 CPUs, 15 GB, JDK 17, no GPU, llvmpipe under Xvfb), one Gradle job at a time, nothing
-else running beside a live run. Two attempts of the build stopped at dependency resolution (HTTP 429 from Maven Central, not a
-test); the third passed.
+Two heads. **`d15077c`** is #339's head `ff05c0e`, `main` at `eca686d` (#411), the ADR renumbered to 0109 and the documents
+corrected after an independent read; the rest-pose, tour and three-corvette fleet runs below were made on it. **The final head**
+is that plus `main`'s #413 (ADR-0108, which changes weapon and projectile resolution that the fleet scenarios exercise): after
+it landed the build, the capital tests, both smokes and the eight-corvette fleet were run again. **The tour and the rest-pose
+runs were not repeated after #413.** All on the cloud VM (4 CPUs, 15 GB, JDK 17, no GPU, llvmpipe under Xvfb), one Gradle job at a
+time, nothing else running beside a live run. Two attempts of the first build stopped at dependency resolution (HTTP 429 from
+Maven Central, not a test); the third passed.
 
 | What | Command | Result |
 |---|---|---|
-| Build and every gate | `./gradlew build --console=plain --max-workers=1` | BUILD SUCCESSFUL in 12 m 58 s; root `test`: **2,490 tests**, 370 classes, 0 failures, 0 errors, 0 skipped; `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, `verifySelectedPins`, `checkLifecycleEvidence` and `checkForceEvidence` ran and passed (across the first and the passing run on the same inputs) |
-| Capital scenario tests | `./gradlew capitalScenarioTest --console=plain --max-workers=1` | BUILD SUCCESSFUL in 12 m 53 s; 14 tests in 8 classes, 0 failures |
-| Dedicated-server smoke | `scripts/dedicated-server-smoke.sh` | PASS |
-| Client smoke | `scripts/client-smoke.sh` | PASS |
+| Build and every gate | `./gradlew build --console=plain --max-workers=1` | on `d15077c`: BUILD SUCCESSFUL in 12 m 58 s; root `test` 2,490 tests, 0 failures. **On the final head: BUILD SUCCESSFUL in 11 m 59 s; 7,052 tests, 0 failures, 0 errors, 0 skipped** (root `test` 2,492 in 370 classes, the nine module test tasks 4,560; the 245 of `voidcraft-build-tools` were up to date from the earlier run, their inputs unchanged). `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, `verifySelectedPins`, `checkLifecycleEvidence` and `checkForceEvidence` ran and passed across the runs on the same inputs |
+| Capital scenario tests | `./gradlew capitalScenarioTest --console=plain --max-workers=1` | BUILD SUCCESSFUL, 14 tests in 8 classes, 0 failures: on `d15077c` in 12 m 53 s, **on the final head in 11 m 35 s** |
+| Dedicated-server smoke | `scripts/dedicated-server-smoke.sh` | PASS on `d15077c` and on the final head |
+| Client smoke | `scripts/client-smoke.sh` | PASS on `d15077c` and on the final head |
 | The drain race | `verification/issue-338-drag-queue/drain-race.sh` | gated drain **0 of 200, 0 of 100, 0 of 200** throw; the ungated first design 31, 14 and 47 (a race: zero is evidence, not proof) |
 | Tempest rest pose | `CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh tempest 6` | exit 1: **5 of 6 inside** (held, 0.00° tilt, 0.00 m drift, `up` rose 226.7 to 227.8 m, setup 40 to 45 s, heap 1,450 to 2,054 MB of `-Xmx4G`); **run 6 failed**: the physics frames never synchronized before the readiness deadline, so it took no pose samples, with 82 "Too many game frames" warnings (the physics thread behind the server: the cause the #340 runs gave for their 4 of 14 inconclusive runs, which this script now counts as failures) |
 | One more Tempest boot | the same, `tempest 1` | inside: held, 0.00°, 0.00 m, `up` 226.8 m, heap 1,717 MB, no lag warnings. One run says nothing about how often run 6 recurs |
@@ -798,7 +801,8 @@ test); the third passed.
 | Real client, the whole tour | `TEMPEST_TOUR_DISPLAY=:96 verification/uss-tempest/capture.sh` | **57 of 57 checks**, exit 0; briefing 51 s after Launch; held level at 0.00° at all 24 answers before the first maneuver; all twelve maneuvers measured (the table in "Flying her"). Client `-Xmx4G`, heap not sampled |
 | Real client, fleet, three corvettes | `verification/fleet-tempest/capture.sh` | **17 of 17 checks**, exit 0 (the check count follows the corvette count): the acceptance case of #337; her box's floor read -59.0 at all 35 samples; setup 69 s |
 | Real client, fleet, eight corvettes | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 FLEET_TEMPEST_DISPLAY=:96 verification/fleet-tempest/capture.sh` | **22 of 22 checks**, exit 0; floor -59.0 at all 35 samples; setup 70 s; staged p50 / p95 35.5 / 64.9 ms, firing 36.1 / 61.9 ms (one run on a shared VM: no claim against the earlier rows) |
-| GitHub CI | the repository's workflows | all five jobs succeeded on this head (Repository integrity, Build / checks / unit tests, headless dedicated-server smoke, client smoke and hull evidence, shield-boundary live TNT); Cursor Bugbot is neutral (its usage limit was reached, so there was no automated review) |
+| Real client, fleet, eight corvettes, **final head** | the same command | **22 of 22 checks**, exit 0; floor -59.0 at all 35 samples; setup 73 s; staged p50 / p95 37.9 / 78.0 ms (281 of 984 over 50 ms), firing 37.4 / 63.8 ms (449 of 2,412); one more run on a shared VM, no claim against the earlier rows |
+| GitHub CI | the repository's workflows | all five jobs succeeded on `d15077c` (Repository integrity, Build / checks / unit tests, headless dedicated-server smoke, client smoke and hull evidence, shield-boundary live TNT); Cursor Bugbot is neutral (its usage limit was reached, so there was no automated review) |
 
 Not run on this head: `scripts/torpedo-cascade-smoke.sh`, `scripts/gate-failure-experiments.sh`, the Cosco's real-client
 harnesses, a soak of hours, anything on a GPU. The films are llvmpipe renders and were not committed.
