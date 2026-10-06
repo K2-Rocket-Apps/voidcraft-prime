@@ -31,7 +31,7 @@
 #                  display: render numbers from a software rasteriser mean nothing.
 #   LIVE_OUT       evidence directory (default: build/reports/space-live-run/<utc>)
 #   LIVE_SCALE_PROBE  optional: Issue #270's scale probe at these sizes, in thousands of blocks ("50 100")
-#   LIVE_ENDEAVOURS   Endeavour counts to load-test, one round each (default "1 4 8"; empty skips)
+#   LIVE_ENDEAVOURS   Endeavour counts to load-test, one round each (default "1 4 6"; empty skips)
 #   LIVE_PREGEN       1 (default) generates and loads each arena before spawning; 0 measures without
 set -euo pipefail
 
@@ -139,8 +139,14 @@ remote_start() {
         -e JAVA_HOME=${remote_java} -e VOIDCRAFT_DEV_COMMANDS=true './start.sh 2>&1 | tee -a console.log'"
 }
 
+# sync-chunk-writes=false is required R710 tuning (ADR-0003's reference-server entry): an O_DSYNC 4 KiB
+# write takes 23 ms on that VM's disk, every region write waits for one, and Valkyrien Skies' assembler
+# waits on the server thread for a fresh shipyard chunk whose neighbour reads queue behind those writes.
+# Measured on the R710 with one player online: 3-27 s server freezes per Endeavour built with it
+# true, none after the first with it false. Every other performance script here sets it too.
 remote_in "cd '${remote_dir}' && rm -rf '${level_name}' && printf 'eula=true\n' > eula.txt && cat > server.properties" <<PROPERTIES
 level-name=${level_name}
+sync-chunk-writes=false
 level-type=minecraft\:flat
 generate-structures=false
 spawn-npcs=false
@@ -291,9 +297,9 @@ stats() {
 }
 
 # Generate and load an area before anything is spawned or anyone arrives in it, and wait until the
-# server says every probe point is loaded (VC-33's purpose, by hand). The first R710 run found a
-# 23.6 s server stall when an Endeavour was built on chunks generated on demand with both players
-# arriving at once. LIVE_PREGEN=0 skips it, to measure the difference.
+# server says every probe point is loaded (VC-33's purpose, by hand), so arena generation is not
+# paid for mid-run. (The 20-38 s stalls the first R710 runs saw while an Endeavour was built were not
+# arena generation but synchronous chunk writes; see sync-chunk-writes above.) LIVE_PREGEN=0 skips it.
 pregen() {
     local dimension="$1" x0="$2" z0="$3" x1="$4" z1="$5" from waited=0 tx tz
     [ "${LIVE_PREGEN:-1}" = 1 ] || return 0
@@ -340,6 +346,9 @@ spawn_and_board() {
     console "execute in voidcraft:space run tp Watcher $(( x + 2 )).5 $(( y + 1 )) $(( z + 2 )).5"
     sleep 8
     console "execute in voidcraft:space run forceload remove $(( x - 16 )) $(( z - 16 )) $(( x + 16 )) $(( z + 16 ))"
+    # Generated now, and the players aboard keep their own view loaded: forcing the area on would
+    # leave each rung's arena ticking under every later one.
+    pregen_release voidcraft:space $(( x - 160 )) $(( z - 160 )) $(( x + 400 )) $(( z + 160 ))
     # Long enough for the hull to be discovered and for the physics thread to report its mass,
     # which `fixture install` sizes its thrust from (scripts/helm-flight-smoke.sh records why).
     sleep 25
@@ -427,10 +436,16 @@ console "item replace entity Pilot armor.feet with voidcraft:space_boots"
 pose_from="$(server_lines)"
 console "voidcraftdev inspect flight ${envelope_ship}"
 wait_server '9 pose: at' 20 "${pose_from}" || true
+# A missing pose line is EOF to read, and under set -e that would end the run here; anything that is
+# not three numbers falls back to where the envelope rung was flown to.
+deck_x="" deck_y="" deck_z=""
 read -r deck_x deck_y deck_z < <(server_grep '9 pose: at' "${pose_from}" | tail -1 \
-    | sed -E 's/.*9 pose: at \(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\).*/\1 \2 \3/')
-deck_y="$(python3 -c "print(${deck_y:-100} + 0.6)")"
-console "execute in voidcraft:space run tp Pilot ${deck_x:-6499300} ${deck_y} ${deck_z:-6499000}"
+    | sed -nE 's/.*9 pose: at \(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\).*/\1 \2 \3/p') || true
+number='^-?[0-9]+([.][0-9]+)?$'
+[[ "${deck_x}" =~ ${number} && "${deck_y}" =~ ${number} && "${deck_z}" =~ ${number} ]] \
+    || { record "spacewalk: no deck pose read; using the rung's target"; deck_x=6499300 deck_y=100 deck_z=6499000; }
+deck_y="$(python3 -c "print(${deck_y} + 0.6)")"
+console "execute in voidcraft:space run tp Pilot ${deck_x} ${deck_y} ${deck_z}"
 witness Pilot sneak on
 sleep 3
 console "gamemode survival Pilot"
@@ -521,7 +536,7 @@ done
 
 # ---------------------------------------------------------------------------
 # 6. Endeavour load: the alpha's ship (#335, #323) on this host. For each count in LIVE_ENDEAVOURS
-#    (default "1 4 8"), Endeavours are built in a ring about 90 m apart in the overworld's flat world,
+#    (default "1 4 6"; six is ShipSpawnService.MAX_SPAWNED), Endeavours are built in a ring about 90 m apart in the overworld's flat world,
 #    inside every weapon's reach. One is flown on its autopilot; more are put weapons-free on each
 #    other with ENGAGE ALL (ADR-0106) and left to fight. Server tick time and heap, both clients'
 #    frames and bytes are measured, then every ship is despawned before the next count.
@@ -531,17 +546,18 @@ spawn_endeavour() {
     local x="$1" z="$2" from
     from="$(server_lines)"
     console "voidcraftdev ship spawn endeavour ${x} -60 ${z}"
-    if ! wait_server 'Endeavour spawned as ship#[0-9]+|still being built|refus|FAILED' 240 "${from}"; then
+    # "already stand" is the spawned-ship cap's refusal; without it a refused spawn waits out the timeout.
+    if ! wait_server 'Endeavour spawned as ship#[0-9]+|still being built|already stand|refus|FAILED' 240 "${from}"; then
         record "FAIL endeavour at ${x} ${z} did not finish building"
         return 1
     fi
     local id
     id="$(server_grep 'spawned as ship#[0-9]+' "${from}" | grep -oE 'ship#[0-9]+' | tail -1 | grep -oE '[0-9]+')"
-    [ -n "${id}" ] || { record "FAIL endeavour at ${x} ${z}: $(server_grep 'refus|FAILED|still being' "${from}" | tail -1)"; return 1; }
+    [ -n "${id}" ] || { record "FAIL endeavour at ${x} ${z}: $(server_grep 'already stand|refus|FAILED|still being' "${from}" | tail -1)"; return 1; }
     endeavour_ids+=("${id}")
 }
 
-for count in ${LIVE_ENDEAVOURS-1 4 8}; do
+for count in ${LIVE_ENDEAVOURS-1 4 6}; do
     record "== endeavour x${count}"
     endeavour_ids=()
     centre_x=20000
