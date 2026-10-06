@@ -7,19 +7,28 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.SectorTickResult;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentRandom;
+import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
 import dev.voidcraft.persistence.space.FileSpaceStore;
+import dev.voidcraft.persistence.space.SpaceObjectsCodec;
+import dev.voidcraft.persistence.space.SpaceObjectsSnapshot;
+import dev.voidcraft.persistence.space.SpaceObjectsStore;
 import dev.voidcraft.persistence.space.SpaceCodec;
 import dev.voidcraft.persistence.space.SpaceSnapshot;
 import dev.voidcraft.persistence.space.SpaceStore;
 import dev.voidcraft.replication.space.SkyProjector;
 import dev.voidcraft.replication.space.SpaceContents;
 import dev.voidcraft.replication.space.SpaceSkyService;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,6 +54,11 @@ import org.slf4j.LoggerFactory;
  * {@code voidcraft/space.dat}, feeds it each tick the authoritative positions of every player and
  * hull in {@code voidcraft:space}, sends each player the sky it decides they are owed, and writes
  * the file back when its contents change and on shutdown.
+ *
+ * <p>It also boots Issue #38's content (ADR-0108): the world's seed and placement generation are pinned
+ * in {@code space-objects.dat}, the default pack and the operator's {@code space-content.json} are
+ * applied over the saved registry on every boot, and {@link #reloadContent} re-reads the operator file.
+ * A failure in content leaves the registry's sky running.
  *
  * <p>A player outside the space dimension is not observed: leaving it is a {@code leave}, so their
  * sky is forgotten and a return is sent a full one. Nothing here reads a position from a client.
@@ -78,9 +92,17 @@ public final class SpaceRuntime {
     /** How many per-tick cost samples a stats window keeps: one minute at 20 TPS. */
     private static final int COST_SAMPLES = 1200;
 
+    /** The operator's content file, beside {@code space.dat}. */
+    static final String OPERATOR_FILE = "space-content.json";
+
+    /** How many objects {@code space objects near} lists at most. */
+    private static final int NEAR_LIMIT = 40;
+
     private final MinecraftServer server;
     private final SpaceSkyService service;
     private final SpaceStore store;
+    private final SpaceObjectsStore objectsStore;
+    private final Path directory;
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
     private final Set<ActorKey> failedOnce = new HashSet<>();
@@ -100,10 +122,13 @@ public final class SpaceRuntime {
     private boolean sectorsFailing;
     private int maxSkyBytes;
 
-    private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store) {
+    private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store,
+            SpaceObjectsStore objectsStore, Path directory) {
         this.server = server;
         this.service = service;
         this.store = store;
+        this.objectsStore = objectsStore;
+        this.directory = directory;
     }
 
     /**
@@ -124,7 +149,8 @@ public final class SpaceRuntime {
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
-        SpaceRuntime runtime = new SpaceRuntime(server, service, store);
+        SpaceRuntime runtime = new SpaceRuntime(server, service, store,
+                new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()), directory);
         runtime.windowStartTick = server.getTickCount();
         LOGGER.info("Voidcraft space booted: {} systems, {} bodies, {} quarantined, seeded={}, "
                         + "transitions rolled back={} settled={}",
@@ -137,7 +163,185 @@ public final class SpaceRuntime {
             // A clean load is already what the file holds; rewriting it would only risk it.
             runtime.lastSaved = service.contents();
         }
+        // Content is applied over what boot loaded, after lastSaved records what the file holds, so
+        // the pack's bodies reach space.dat on the next save check and not before.
+        runtime.startContent();
         return runtime;
+    }
+
+    /**
+     * Pin the world's seed and generation, read the default pack and the operator's file, and apply
+     * them. Nothing here may take space down: a failure is logged and the registry's sky runs on.
+     */
+    private void startContent() {
+        try {
+            SpaceSkyService.ObjectsPin pin = loadOrCreatePin();
+            Loaded loaded = loadContents();
+            SpaceSkyService.ContentReport report = service.applyContent(loaded.contents(), pin, celestialTick(server));
+            logContent(report);
+        } catch (RuntimeException failure) {
+            LOGGER.error("Voidcraft space content did not start; the registry's sky still runs", failure);
+        }
+    }
+
+    /**
+     * The world's pin, from {@code space-objects.dat}, created on the first run with content. A file
+     * that cannot be read, was written by a newer build, or was written under another lattice is
+     * <b>never overwritten</b>: procedural placement is off for the run (generation 0), curated content
+     * continues, and the error says why.
+     */
+    private SpaceSkyService.ObjectsPin loadOrCreatePin() {
+        try {
+            Optional<SpaceObjectsSnapshot> pinned = objectsStore.load();
+            if (pinned.isPresent()) {
+                pinned.get().requireLayout(service.layout());
+                return new SpaceSkyService.ObjectsPin(pinned.get().spaceSeed(), pinned.get().generation());
+            }
+            SpaceObjectsSnapshot created = SpaceObjectsSnapshot.of(service.layout(),
+                    ContentRandom.mix(server.overworld().getSeed()), ObjectGeneration.LATEST);
+            objectsStore.save(created);
+            LOGGER.info("Voidcraft space pinned this world to placement generation {}", created.generation());
+            return new SpaceSkyService.ObjectsPin(created.spaceSeed(), created.generation());
+        } catch (RuntimeException failure) {
+            LOGGER.error("Voidcraft space-objects.dat could not be used and was left in place; procedural "
+                    + "objects are off for this run and curated ones continue", failure);
+            return new SpaceSkyService.ObjectsPin(0L, 0);
+        }
+    }
+
+    /** What the default pack and the operator's file add up to, and whether the file was refused. */
+    private record Loaded(ContentContents contents, boolean operatorRefused) {
+    }
+
+    private Loaded loadContents() {
+        ContentContents base = SpaceContentFiles.defaultPack();
+        Path file = directory.resolve(OPERATOR_FILE);
+        SpaceContentFiles.ParseResult operator = SpaceContentFiles.readOperatorFile(file);
+        operator.errors().forEach(error -> LOGGER.warn("Voidcraft space content: {}", error));
+        operator.warnings().forEach(warning -> LOGGER.warn("Voidcraft space content: {}", warning));
+        if (operator.contents().isEmpty()) {
+            LOGGER.error("Voidcraft space content: {} was refused whole; the default pack alone applies", file);
+            return new Loaded(base, true);
+        }
+        return new Loaded(SpaceContentFiles.overlay(base, operator.contents().get()), false);
+    }
+
+    private static void logRefusals(SpaceSkyService.ContentReport report) {
+        for (var refusal : report.refusals()) {
+            LOGGER.warn("Voidcraft space content refused {} {}: {}: {}", refusal.kind(), refusal.key(),
+                    refusal.code(), refusal.detail());
+        }
+    }
+
+    private void logContent(SpaceSkyService.ContentReport report) {
+        logRefusals(report);
+        SpaceSkyService.ContentStats stats = service.contentStats().orElseThrow();
+        LOGGER.info("Voidcraft space content: types={} regions={} distributions={} curated={} addressable={} "
+                        + "generation={} fingerprint={} refused={}",
+                stats.types(), stats.regions(), stats.distributions(), stats.curated(), stats.addressableObjects(),
+                stats.generation(), String.format(Locale.ROOT, "%016x", stats.fingerprint()),
+                report.refusals().size());
+    }
+
+    /**
+     * Re-read the operator's file and swap the content in, validated whole first. A file that is
+     * refused, or that declares something and admits none of it, leaves the previous content in place.
+     *
+     * @return what happened, one line each
+     */
+    public List<String> reloadContent() {
+        if (service.catalog().isEmpty()) {
+            return List.of("space content never started this run; see the server log");
+        }
+        Loaded loaded = loadContents();
+        if (loaded.operatorRefused()) {
+            return List.of(OPERATOR_FILE + " was refused (see the server log); the previous content stays");
+        }
+        SpaceSkyService.ContentReport report = service.reloadContent(loaded.contents(), celestialTick(server));
+        logRefusals(report);
+        List<String> lines = new ArrayList<>();
+        lines.add(report.applied()
+                ? "content reloaded"
+                : "content NOT applied: nothing it declared was admitted; the previous content stays");
+        report.refusals().forEach(refusal -> lines.add(String.format(Locale.ROOT, "refused %s %s: %s: %s",
+                refusal.kind(), refusal.key(), refusal.code(), refusal.detail())));
+        service.contentStats().ifPresent(stats -> lines.add(statusLine(stats)));
+        return lines;
+    }
+
+    /** @return what the content is: counts, the pin, the fingerprint and the cache */
+    public List<String> contentStatus() {
+        Optional<SpaceSkyService.ContentStats> stats = service.contentStats();
+        if (stats.isEmpty()) {
+            return List.of("space content is not running; see the server log");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(statusLine(stats.get()));
+        lines.add(cacheLine(stats.get()));
+        lines.add("operator file: " + directory.resolve(OPERATOR_FILE) + (Files.exists(directory.resolve(OPERATOR_FILE))
+                ? "" : " (none)"));
+        return lines;
+    }
+
+    private static String statusLine(SpaceSkyService.ContentStats stats) {
+        return String.format(Locale.ROOT, "space content: types=%d regions=%d distributions=%d curated=%d "
+                        + "addressable=%d generation=%d procedural=%s fingerprint=%016x revision=%d",
+                stats.types(), stats.regions(), stats.distributions(), stats.curated(), stats.addressableObjects(),
+                stats.generation(), stats.proceduralEnabled() ? "on" : "OFF", stats.fingerprint(),
+                stats.contentRevision());
+    }
+
+    private static String cacheLine(SpaceSkyService.ContentStats stats) {
+        long asks = stats.cacheHits() + stats.cacheMisses();
+        return String.format(Locale.ROOT, "space content cache: cells=%d/%d hits=%d misses=%d hitRate=%.3f "
+                        + "lastCellsVisited=%d cellCapHits=%d", stats.cachedCells(), stats.cacheCapacity(),
+                stats.cacheHits(), stats.cacheMisses(), asks == 0 ? 0.0 : stats.cacheHits() / (double) asks,
+                stats.lastCellsVisited(), stats.cellCapHits());
+    }
+
+    /**
+     * The content objects around a position, for {@code space objects near}.
+     *
+     * @param x the position's x
+     * @param y the position's y
+     * @param z the position's z
+     * @param radiusMetres how far to look
+     * @return one line per object, nearest first
+     */
+    public List<String> objectsNear(double x, double y, double z, int radiusMetres) {
+        if (service.catalog().isEmpty()) {
+            return List.of("space content is not running; see the server log");
+        }
+        List<SpaceSkyService.NearbyObject> near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres,
+                NEAR_LIMIT, celestialTick(server).tick());
+        List<String> lines = new ArrayList<>();
+        lines.add(String.format(Locale.ROOT,
+                "%d object(s) within %d m of (%.1f, %.1f, %.1f), nearest first, at most %d",
+                near.size(), radiusMetres, x, y, z, NEAR_LIMIT));
+        for (SpaceSkyService.NearbyObject object : near) {
+            lines.add(String.format(Locale.ROOT, "%s %s %.1f m %.6f rad lod=%s %s", object.key(), object.kind(),
+                    object.distanceMetres(), object.angularRadiusRadians(),
+                    object.lod().map(Enum::name).orElse("none"), object.note()));
+        }
+        return lines;
+    }
+
+    /**
+     * What the server knows about one key, for {@code space objects inspect}.
+     *
+     * @param key {@code namespace:path}
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @return display lines
+     */
+    public List<String> inspect(String key, double x, double y, double z) {
+        int colon = key.indexOf(':');
+        if (colon <= 0 || colon == key.length() - 1) {
+            return List.of("\"" + key + "\" is not a namespaced key of the form namespace:path");
+        }
+        return service.inspect(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)),
+                new WorldPoint(x, y, z), celestialTick(server).tick());
     }
 
     /**
@@ -334,6 +538,10 @@ public final class SpaceRuntime {
         if (overBudget) {
             lines.add("space sectors: OVER BUDGET (see the server log for which)");
         }
+        service.contentStats().ifPresent(content -> {
+            lines.add(statusLine(content));
+            lines.add(cacheLine(content));
+        });
         lines.add(String.format(Locale.ROOT,
                 "space cost: samples=%d p50Us=%.1f p95Us=%.1f maxUs=%.1f",
                 Math.min(costs.length, windowSamples), percentile(costs, 0.50) / 1000.0,

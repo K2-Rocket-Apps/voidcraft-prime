@@ -23,6 +23,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.ship.ShipKey;
@@ -81,7 +82,10 @@ public final class SpaceSkyService {
     private final RegistryLimits registryLimits;
     private final ContentInterest contentInterest;
     private final AppearanceTable appearances = new AppearanceTable();
+    private final LodPolicy lodPolicy;
+    private final SpaceInterestManager interest;
     private Optional<ContentCatalog> catalog = Optional.empty();
+    private Optional<ObjectPlanner> planner = Optional.empty();
     private Optional<PlannedCells> plannedCells = Optional.empty();
     private ObjectsPin pin;
     private final Set<ActorKey> observers = new LinkedHashSet<>();
@@ -135,10 +139,11 @@ public final class SpaceSkyService {
         this.registryLimits = Objects.requireNonNull(limits, "limits");
         this.registry = new CelestialRegistry(limits);
         this.activity = new SectorActivity(layout, Objects.requireNonNull(sectors, "sectors"));
-        this.contentInterest = new ContentInterest(layout, Objects.requireNonNull(lod, "lod"));
-        this.projector = new SkyProjector(registry, activity,
-                new SpaceInterestManager(registry, layout, lod, contentInterest, appearances),
-                refreshIntervalTicks, contentInterest::revision);
+        this.lodPolicy = Objects.requireNonNull(lod, "lod");
+        this.contentInterest = new ContentInterest(layout, lod);
+        this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
+        this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
+                contentInterest::revision);
         this.transitions = new SpaceTransitionPipeline(layout, activity,
                 Objects.requireNonNull(relocation, "relocation"),
                 new BoundedCausalJournal(CausalJournalLimits.patrol()));
@@ -319,11 +324,11 @@ public final class SpaceSkyService {
         ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
-        SpaceResult<ObjectPlanner> planner = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
-        if (!planner.isAvailable()) {
+        SpaceResult<ObjectPlanner> created = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
+        if (!created.isAvailable()) {
             refusals.add(new ContentCatalog.Refusal("generation", new CelestialKey("voidcraft", "g" + pin.generation()),
                     SpaceFaultCode.GENERATION_UNSUPPORTED, "procedural placement is off: "
-                            + planner.fault().orElseThrow().detail().orElse("unsupported generation")));
+                            + created.fault().orElseThrow().detail().orElse("unsupported generation")));
         }
         SpaceContents current = contents();
         RegistryMerge.Merged merged = RegistryMerge.merge(
@@ -344,14 +349,82 @@ public final class SpaceSkyService {
         }
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
-        Optional<PlannedCells> cells = planner.isAvailable()
-                ? Optional.of(new PlannedCells(planner.orElseThrow(), newCatalog.limits().plannedCellCache()))
+        Optional<PlannedCells> cells = created.isAvailable()
+                ? Optional.of(new PlannedCells(created.orElseThrow(), newCatalog.limits().plannedCellCache()))
                 : Optional.empty();
         contentInterest.install(newCatalog, cells);
         this.catalog = Optional.of(newCatalog);
+        this.planner = created.isAvailable() ? Optional.of(created.orElseThrow()) : Optional.empty();
         this.plannedCells = cells;
         return new ContentReport(true, refusals, loaded, newCatalog.addressableObjects(), newCatalog.fingerprint(),
                 cells.isPresent(), pin.generation());
+    }
+
+    /**
+     * One object near an observer, as diagnostics show it.
+     *
+     * @param key the object's key
+     * @param kind its class, in lower case
+     * @param distanceMetres how far it is from the observer
+     * @param angularRadiusRadians how big it looks from there
+     * @param lod the level of detail that size earns, empty below the visibility floor
+     * @param projected whether the observer's sky holds it right now
+     * @param note why it is or is not told to this observer
+     */
+    public record NearbyObject(
+            CelestialKey key,
+            String kind,
+            double distanceMetres,
+            double angularRadiusRadians,
+            Optional<SpaceLod> lod,
+            boolean projected,
+            String note) {
+
+        public NearbyObject {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(lod, "lod");
+            Objects.requireNonNull(note, "note");
+        }
+    }
+
+    /**
+     * The content objects around a position, nearest first, with what each looks like from there and
+     * whether it is told to an observer standing there (ADR-0108 D5). It reads the same planner, cache
+     * and interest a real observer's sky is built from, so it cannot disagree with what is sent.
+     *
+     * @param at the observer's world position
+     * @param radiusMetres how far to look
+     * @param limit the most objects to return
+     * @param tick the server tick, for the celestial part of the sky it compares against
+     * @return the objects, empty before content is applied
+     */
+    public List<NearbyObject> objectsNear(WorldPoint at, int radiusMetres, int limit, long tick) {
+        Objects.requireNonNull(at, "at");
+        return catalog.map(content -> ContentInspector.objectsNear(inspectionState(), content, at, radiusMetres,
+                limit, tick)).orElse(List.of());
+    }
+
+    /**
+     * What the server knows about one key: a region, a type, a curated object, or a procedural object
+     * (planned afresh from the pin, never invented), with its distance and level of detail from a
+     * position, and an explanation when the key does not name anything.
+     *
+     * @param key the key to look up
+     * @param from where the observer is, for distance and level of detail
+     * @param tick the server tick
+     * @return display lines; never empty
+     */
+    public List<String> inspect(CelestialKey key, WorldPoint from, long tick) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(from, "from");
+        return catalog.map(content -> ContentInspector.inspect(inspectionState(), content, key, from))
+                .orElse(List.of("space content is not running"));
+    }
+
+    private ContentInspector.State inspectionState() {
+        return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, planner, plannedCells,
+                pin == null ? 0 : pin.generation());
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */

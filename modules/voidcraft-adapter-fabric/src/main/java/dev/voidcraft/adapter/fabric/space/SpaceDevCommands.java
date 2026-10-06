@@ -1,43 +1,83 @@
 package dev.voidcraft.adapter.fabric.space;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * {@code /voidcraftdev space stats} and {@code /voidcraftdev space stats reset}: Issue #37's
- * measurement surface for the space runtime — observers, active sectors, the runtime's own cost
- * per tick, the sky bytes it queued, the server's tick time and heap.
+ * {@code /voidcraftdev space ...}: the measurement and diagnostic surface for the space runtime.
+ *
+ * <ul>
+ *   <li>{@code space stats} and {@code space stats reset}: Issue #37's counters: observers, active
+ *       sectors, the runtime's own cost per tick, the sky bytes it queued, the server's tick time and
+ *       heap, and since Issue #38 the content's counts and planned-cell cache.
+ *   <li>{@code space content status} and {@code space content reload}: what the content is, and
+ *       re-reading the operator's {@code space-content.json}.
+ *   <li>{@code space objects near [radius]}: the content objects around the executor, nearest first,
+ *       with their level of detail and why each is or is not told to an observer there.
+ *   <li>{@code space objects inspect <key>}: everything the server knows about one key.
+ * </ul>
  *
  * <p>Registered only beside the other developer commands, behind the same
- * {@code -Dvoidcraft.devCommands=true} flag and permission level 4. It reads; it changes nothing
- * but its own counters.
+ * {@code -Dvoidcraft.devCommands=true} flag and permission level 4. Every one reads except
+ * {@code reload}, which re-reads one file and swaps content in only if it validates (ADR-0108 D3).
  */
 public final class SpaceDevCommands {
+
+    /** How far {@code space objects near} looks when no radius is given, in metres. */
+    public static final int DEFAULT_RADIUS_METRES = 500;
+
+    /** The most {@code space objects near} may be asked to look, in metres. */
+    public static final int MAX_RADIUS_METRES = 4_000;
 
     private SpaceDevCommands() {
     }
 
     /**
      * @param dispatcher the command dispatcher
-     * @param stats the current stats lines, empty when space is not running
-     * @param reset resets the stats window and returns its confirmation
+     * @param diagnostics the runtime's answers, empty lists when space is not running
      */
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
-            Supplier<List<String>> stats, Supplier<List<String>> reset) {
-        Objects.requireNonNull(stats, "stats");
-        Objects.requireNonNull(reset, "reset");
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, SpaceDiagnostics diagnostics) {
+        Objects.requireNonNull(diagnostics, "diagnostics");
         dispatcher.register(Commands.literal("voidcraftdev")
                 .requires(source -> source.hasPermission(4))
                 .then(Commands.literal("space")
                         .then(Commands.literal("stats")
-                                .executes(ctx -> print(ctx.getSource(), stats.get()))
+                                .executes(ctx -> print(ctx.getSource(), diagnostics.stats()))
                                 .then(Commands.literal("reset")
-                                        .executes(ctx -> print(ctx.getSource(), reset.get()))))));
+                                        .executes(ctx -> print(ctx.getSource(), diagnostics.resetStats()))))
+                        .then(Commands.literal("content")
+                                .then(Commands.literal("status")
+                                        .executes(ctx -> print(ctx.getSource(), diagnostics.contentStatus())))
+                                .then(Commands.literal("reload")
+                                        .executes(ctx -> print(ctx.getSource(), diagnostics.contentReload()))))
+                        .then(Commands.literal("objects")
+                                .then(Commands.literal("near")
+                                        .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES))
+                                        .then(Commands.argument("radius",
+                                                        IntegerArgumentType.integer(1, MAX_RADIUS_METRES))
+                                                .executes(ctx -> near(ctx.getSource(), diagnostics,
+                                                        IntegerArgumentType.getInteger(ctx, "radius")))))
+                                .then(Commands.literal("inspect")
+                                        .then(Commands.argument("key", StringArgumentType.greedyString())
+                                                .executes(ctx -> inspect(ctx.getSource(), diagnostics,
+                                                        StringArgumentType.getString(ctx, "key"))))))));
+    }
+
+    private static int near(CommandSourceStack source, SpaceDiagnostics diagnostics, int radius) {
+        Vec3 at = source.getPosition();
+        return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius));
+    }
+
+    private static int inspect(CommandSourceStack source, SpaceDiagnostics diagnostics, String key) {
+        Vec3 at = source.getPosition();
+        return print(source, diagnostics.inspect(key.trim(), at.x, at.y, at.z));
     }
 
     private static int print(CommandSourceStack source, List<String> lines) {

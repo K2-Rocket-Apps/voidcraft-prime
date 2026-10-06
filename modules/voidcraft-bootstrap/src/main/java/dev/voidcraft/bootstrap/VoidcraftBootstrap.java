@@ -569,13 +569,42 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     DevCommands.register(dispatcher));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
-                            () -> {
-                                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
-                                return running == null ? List.of() : running.stats();
-                            },
-                            () -> {
-                                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
-                                return running == null ? List.of() : running.resetStats();
+                            new dev.voidcraft.adapter.fabric.space.SpaceDiagnostics() {
+                                @Override
+                                public List<String> stats() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.stats();
+                                }
+
+                                @Override
+                                public List<String> resetStats() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.resetStats();
+                                }
+
+                                @Override
+                                public List<String> contentStatus() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.contentStatus();
+                                }
+
+                                @Override
+                                public List<String> contentReload() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.reloadContent();
+                                }
+
+                                @Override
+                                public List<String> objectsNear(double x, double y, double z, int radiusMetres) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.objectsNear(x, y, z, radiusMetres);
+                                }
+
+                                @Override
+                                public List<String> inspect(String key, double x, double y, double z) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.inspect(key, x, y, z);
+                                }
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
