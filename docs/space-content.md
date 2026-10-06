@@ -176,22 +176,23 @@ All behind `-Dvoidcraft.devCommands=true` and permission level 4; see [`dev-comm
 ```
 > /voidcraftdev space content status
 space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 procedural=on fingerprint=67a1638ec04c4a2b revision=1
-space content cache: cells=144/8192 hits=144 misses=144 hitRate=0.500 lastCellsVisited=144 cellCapHits=0
+space content cache: cells=144/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
 operator file: voidcraft-space-content/voidcraft/space-content.json (none)
 
 > /voidcraftdev space objects near 4000 500
-64 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
-voidcraft:cradle_rocks/g1/293.0.1 asteroid 259.5 m 0.099873 rad lod=NEAR_FIELD told to this observer
-voidcraft:cradle_rocks/g1/292.0.0 asteroid 343.9 m 0.052294 rad lod=NEAR_FIELD told to this observer
+61 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
+voidcraft:cradle_rocks/g1/293.0.1 asteroid 166.9 m 0.113326 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_rocks/g1/293.0.0 asteroid 308.7 m 0.106503 rad lod=NEAR_FIELD told to this observer
 voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-voidcraft:cradle_rocks/g1/292.1.1 asteroid 546.7 m 0.025603 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_rocks/g1/292.-1.1 asteroid 377.9 m 0.018523 rad lod=SHELL told to this observer
 ...
 ```
 
 That output was captured from a real dedicated server by `scripts/space-content-smoke.sh` (see
 [`verification/issue-38-space-content/`](../verification/issue-38-space-content/README.md)). The rocks and their keys
 depend on the world's random seed: a fresh world places them differently, but the same world places them identically
-after every restart, which that run asserts.
+after every restart, which that run asserts. The cache line reads zero here because asking a diagnostic does not
+count as a query: `hits` and `misses` move when players' skies are built, not when you look.
 
 ## The default pack, and why its coordinates are where they are
 

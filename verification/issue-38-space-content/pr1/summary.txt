@@ -1,32 +1,32 @@
-CLIENT_GROUP=2398184
-XVFB_PID=2398152
+CLIENT_GROUP=2892383
+XVFB_PID=2892321
 FIRST_BOOT_EXIT=0
 SECOND_BOOT_EXIT=0
 
 # assertions
 PASS both server boots exited cleanly -- first=0 second=0
 PASS the server booted the default pack with nothing refused -- Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-PASS with no client, the server finds the Cradle Field's rocks and the landmark -- 64 objects
+PASS with no client, the server finds the Cradle Field's rocks and the landmark -- 61 objects
 PASS the client joined the server
 PASS far: the client is in voidcraft:space and holds the Sun, a planet and the Cradle as dust -- {'dimension': 'voidcraft:space', 'star': 1, 'planet': 3, 'field': 1, 'asteroid': 0, 'angular': 0.29147}
 PASS far: the Cradle's angular radius is atan(3000 / 10000) = 0.2915 rad -- 0.29147
 PASS far: no individual rock is told about from 7 km beyond the region's edge -- 0
-PASS rim: the region is still dust (about 0.70 rad) and rocks are told individually too -- (0.69481, 34)
-PASS inside: the region's dust is gone and its rocks stand in its place -- (None, 63)
-PASS the sky was refreshed as the client moved: three skies, each with a higher count received -- [1, 10, 14]
-PASS each framebuffer has bright pixels: stars were drawn, not a flat violet skybox -- [1761, 9068, 3819, 13093]
-PASS the four framebuffers differ from each other -- ['6654dcb346adc6bc', '1419ffb360f34a55', 'de41a43a08a2c3ae', '384415ad7cb563c7']
-PASS looking at the Sun adds thousands of bright pixels: its disc and corona were drawn -- [1761, 9068]
-PASS the far screenshot was saved -- run/space-content-witness/screenshots/far.png 41960
-PASS the sun screenshot was saved -- run/space-content-witness/screenshots/sun.png 55002
-PASS the rim screenshot was saved -- run/space-content-witness/screenshots/rim.png 50197
-PASS the inside screenshot was saved -- run/space-content-witness/screenshots/inside.png 65953
-PASS the server's told set equals the asteroids the client holds, exactly -- server=63 client=63 onlyServer=[] onlyClient=[]
+PASS rim: the region is still dust (about 0.70 rad) and rocks are told individually too -- (0.69481, 28)
+PASS inside: the region's dust is gone and its rocks stand in its place -- (None, 61)
+PASS the sky was refreshed as the client moved: three skies, each with a higher count received -- [3, 12, 16]
+PASS each framebuffer has bright pixels: stars were drawn, not a flat violet skybox -- [1761, 9066, 3972, 9252]
+PASS the four framebuffers differ from each other -- ['6654dcb346adc6bc', '1419ffb360f34a55', '5373da03db473260', '70c60bec7e373ca0']
+PASS looking at the Sun adds thousands of bright pixels: its disc and corona were drawn -- [1761, 9066]
+PASS the far screenshot was saved -- run/space-content-witness/screenshots/far.png 41999
+PASS the sun screenshot was saved -- run/space-content-witness/screenshots/sun.png 54982
+PASS the rim screenshot was saved -- run/space-content-witness/screenshots/rim.png 49844
+PASS the inside screenshot was saved -- run/space-content-witness/screenshots/inside.png 61268
+PASS the server's told set equals the asteroids the client holds, exactly -- server=61 client=61 onlyServer=[] onlyClient=[]
 PASS no render-thread exception on the client
 PASS the sky renderer never logged a failure
 PASS no Voidcraft class failed to load on the client
 PASS after a restart the same content boots: same counts, generation and fingerprint -- Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0 | Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-PASS after a restart every rock has the same key, distance and level of detail -- 64 before, 64 after
-PASS after a restart space-objects.dat is byte for byte what it was -- b302a27ff679dbea6536 | b302a27ff679dbea6536
-PASS after a restart the content reports procedural placement on -- [15:51:01] [Server thread/INFO] (Minecraft) space content: types=1 regions=9 distributions=9 curated=1 addressable=21021
+PASS after a restart every rock has the same key, distance and level of detail -- 61 before, 61 after
+PASS after a restart space-objects.dat is byte for byte what it was -- 26fa4588e38dd835481d | 26fa4588e38dd835481d
+PASS after a restart the content reports procedural placement on -- [17:34:25] [Server thread/INFO] (Minecraft) space content: types=1 regions=9 distributions=9 curated=1 addressable=21021
 PASS: 25 of 25 assertions
