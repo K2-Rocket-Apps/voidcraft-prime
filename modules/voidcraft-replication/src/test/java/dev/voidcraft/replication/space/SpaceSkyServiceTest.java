@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
+import dev.voidcraft.domain.space.RegistryLimits;
+import dev.voidcraft.model.celestial.CelestialPoint;
+import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.space.SectorActivity;
@@ -124,6 +129,43 @@ class SpaceSkyServiceTest {
         }
 
         @Test
+        @DisplayName("a system the registry refuses at load is still written back")
+        void refusedSystemSurvivesTheNextSave() {
+            SpaceSkyService small = new SpaceSkyService(SectorLayout.standard(), SectorPolicy.standard(),
+                    LodPolicy.standard(), new RegistryLimits(1, 64, 4), SpaceSkyService.REFRESH_INTERVAL_TICKS,
+                    SpaceSkyService.INTEREST_RADIUS_SECTORS, ShipRelocationPort.unsupported());
+            SystemDescriptor alpha = new SystemDescriptor(new CelestialKey("voidcraft", "alpha"),
+                    CelestialPoint.ORIGIN, new SectorIndex(3, 0, 0), 100_000L);
+            SpaceContents saved = new SpaceContents(List.of(SolSeed.SYSTEM, alpha), List.of(SolSeed.SUN), List.of());
+            SpaceSkyService.BootReport report = small.boot(Optional.of(saved), at(0));
+            assertFalse(report.load().isClean());
+            assertTrue(report.needsSave());
+            assertEquals(List.of(SolSeed.SYSTEM, alpha), small.contents().systems());
+        }
+
+        @Test
+        @DisplayName("only a seeded, repaired or recovered boot needs a save; a clean load does not")
+        void cleanLoadNeedsNoSave() {
+            assertTrue(service.boot(Optional.empty(), at(0)).needsSave());
+            SpaceSkyService again = SpaceSkyService.standard();
+            assertFalse(again.boot(Optional.of(SolSeed.contents()), at(0)).needsSave());
+        }
+
+        @Test
+        @DisplayName("an interest radius the lattice cannot answer is refused where the service is built")
+        void radiusIsValidated() {
+            // Past the lattice's neighbourhood cap the projector answers omitted() on every call —
+            // a path the once-only omission does not cover, so it would be sent twenty times a second.
+            assertThrows(IllegalArgumentException.class, () -> new SpaceSkyService(SectorLayout.standard(),
+                    SectorPolicy.standard(), LodPolicy.standard(), RegistryLimits.standard(),
+                    SpaceSkyService.REFRESH_INTERVAL_TICKS, SectorLayout.MAX_RADIUS + 1,
+                    ShipRelocationPort.unsupported()));
+            assertThrows(IllegalArgumentException.class, () -> new SpaceSkyService(SectorLayout.standard(),
+                    SectorPolicy.standard(), LodPolicy.standard(), RegistryLimits.standard(),
+                    SpaceSkyService.REFRESH_INTERVAL_TICKS, -1, ShipRelocationPort.unsupported()));
+        }
+
+        @Test
         @DisplayName("booting twice is refused rather than merged")
         void bootOnce() {
             service.boot(Optional.empty(), at(0));
@@ -192,11 +234,44 @@ class SpaceSkyServiceTest {
         }
 
         @Test
+        @DisplayName("leaving the dimension is answered with one omission, so the client drops its sky")
+        void departureSendsAnOmission() {
+            // A review found a player who left voidcraft:space kept the space sky on the client: the
+            // server stopped sending and said nothing, and the client resets only on disconnect.
+            service.observe(PILOT, NEAR_SOL, at(0));
+            SkyProjection omitted = service.depart(PILOT, at(1)).orElseThrow();
+            assertFalse(omitted.available());
+            assertEquals(0, service.observers());
+            assertEquals(Optional.empty(), service.depart(PILOT, at(2)),
+                    "an observer who is not there is not told twice");
+            assertTrue(service.observe(PILOT, NEAR_SOL, at(3)).orElseThrow().available(),
+                    "coming back is a full sky");
+        }
+
+        @Test
         @DisplayName("crossing a sector boundary is sent at once, not at the next refresh")
         void sectorCrossing() {
             service.observe(PILOT, new WorldPoint(499_999, 64, 0), at(0));
             assertTrue(service.observe(PILOT, new WorldPoint(500_001, 64, 0), at(1)).isPresent());
             assertEquals(new SectorIndex(1, 0, 0), service.sectorOfObserver(PILOT).orElseThrow());
+        }
+    }
+
+    @Nested
+    @DisplayName("bandwidth")
+    class Bandwidth {
+
+        @Test
+        @DisplayName("the standard policy's worst-case sky, refreshed every interval, fits S-Patrol's 8 KiB/s mean")
+        void worstCaseFitsTheMeanBudget() {
+            // ADR-0003 D5's smallest mean budget is 8 KiB/s per observer for all Voidcraft traffic.
+            // A review found the sky alone could exceed it at a 20-tick refresh: 64 bodies at the
+            // longest keys is ~9.6 KB a refresh. The interval is what bounds the mean.
+            int worstSky = SkyProjectionCodec.HEADER_BYTES
+                    + LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
+            double bytesPerSecond = worstSky * (20.0 / SpaceSkyService.REFRESH_INTERVAL_TICKS);
+            assertTrue(bytesPerSecond <= 8 * 1024 * 0.6,
+                    "worst-case sky mean is " + bytesPerSecond + " B/s; it must leave room for everything else");
         }
     }
 
@@ -231,7 +306,7 @@ class SpaceSkyServiceTest {
         }
 
         @Test
-        @DisplayName("the per-tick cost does not grow with observers outside an anchored neighbourhood")
+        @DisplayName("a crowd of settled observers is coalesced: none is re-sent on the next tick")
         void manyFarObservers() {
             List<ActorKey> crowd = new ArrayList<>();
             for (int i = 0; i < 100; i++) {
@@ -239,7 +314,10 @@ class SpaceSkyServiceTest {
             }
             crowd.forEach(observer -> service.observe(observer, FAR, at(0)));
             assertEquals(100, service.observers());
-            crowd.forEach(observer -> assertEquals(Optional.empty(), service.observe(observer, FAR, at(1))));
+            // Refreshes are staggered across the interval, so the next tick re-sends only the few
+            // whose bucket turns on it, not the crowd.
+            long resent = crowd.stream().filter(observer -> service.observe(observer, FAR, at(1)).isPresent()).count();
+            assertTrue(resent <= 10, resent + " of 100 settled observers re-sent on the next tick");
         }
     }
 }

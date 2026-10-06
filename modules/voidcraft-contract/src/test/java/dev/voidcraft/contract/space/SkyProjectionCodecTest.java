@@ -38,7 +38,9 @@ class SkyProjectionCodecTest {
             assertEquals(want.key(), got.key());
             assertEquals(want.kind(), got.kind());
             assertEquals(want.lod(), got.lod());
-            assertEquals(want.angularRadiusRadians(), got.angularRadiusRadians());
+            // Apparent size travels as a float, like the direction: an exact double plus a body
+            // radius the client knows is an exact distance, which ADR-0025 D8 keeps server-side.
+            assertEquals((float) want.angularRadiusRadians(), (float) got.angularRadiusRadians());
             // Directions travel as floats: a float unit vector is good to ~6e-8 rad, a thousandth of
             // a pixel on any screen, and it is what keeps a 64-body sky inside a few kilobytes.
             assertEquals(want.direction().x(), got.direction().x(), 1.0e-6);
@@ -48,7 +50,7 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("a sky round-trips: keys, kinds, levels, exact angles, and directions to float precision")
+    @DisplayName("a sky round-trips: keys, kinds and levels exactly, directions and angles to float precision")
     void roundTrip() {
         SkyProjection sky = new SkyProjection(true, 7L, List.of(
                 new CelestialProjection(new CelestialKey("voidcraft", "sol"), CelestialKind.STAR,
@@ -144,6 +146,36 @@ class SkyProjectionCodecTest {
         int directionOffset = kindOffset + 1;
         notUnit[directionOffset] = (byte) 0x41; // x becomes ~8.0f
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(notUnit));
+    }
+
+    @Test
+    @DisplayName("the key cap is CelestialKey's, so the registry refuses at admission what this cannot send")
+    void keyCapIsShared() {
+        assertEquals(dev.voidcraft.model.celestial.CelestialKey.MAX_REPLICABLE_PART_CHARS,
+                SkyProjectionCodec.MAX_KEY_PART_CHARS);
+    }
+
+    @Test
+    @DisplayName("decoding refuses a key byte above 0x7f, which the encoder can never write")
+    void nonAsciiKeyByteIsRefused() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        byte[] high = good.clone();
+        high[16 + 2] = (byte) 0xc3; // first byte of the namespace
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(high));
+    }
+
+    @Test
+    @DisplayName("an angle that is NaN or not positive is refused on decode")
+    void badAngleIsRefused() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        int angleOffset = 16 + 2 + "voidcraft".length() + 2 + "sol/earth".length() + 1 + 12;
+        byte[] nan = good.clone();
+        nan[angleOffset] = (byte) 0x7f;
+        nan[angleOffset + 1] = (byte) 0xc0;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(nan));
+        byte[] negative = good.clone();
+        negative[angleOffset] = (byte) (negative[angleOffset] | 0x80);
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(negative));
     }
 
     @Test

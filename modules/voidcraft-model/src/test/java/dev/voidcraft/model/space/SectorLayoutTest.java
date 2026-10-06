@@ -266,7 +266,7 @@ class SectorLayoutTest {
                             "ORBIT_PARENT_MISSING", "ORBIT_TOO_DEEP", "REGISTRY_FULL",
                             "SECTOR_AT_CAPACITY", "SAME_SECTOR", "TRANSITION_IN_PROGRESS",
                             "TRANSITION_UNKNOWN", "TRANSITION_STAGE_INVALID",
-                            "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED"),
+                            "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED", "KEY_NOT_REPLICABLE"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

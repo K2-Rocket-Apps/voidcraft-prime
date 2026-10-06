@@ -26,10 +26,15 @@ import java.util.Objects;
  * client can draw the sky and cannot recover where anything is. The format has no field a later
  * change could quietly fill with a coordinate.
  *
- * <p><b>Directions travel as floats.</b> A float unit vector is good to about 6e-8 rad, far below
- * a pixel, and it saves twelve bytes a body; the decoder renormalises in double so the result
- * satisfies {@link CelestialProjection#UNIT_TOLERANCE}. Angular radii stay double, because LOD
- * thresholds compare them exactly and a client must reach the level the server chose.
+ * <p><b>Directions and apparent sizes travel as floats.</b> A float unit vector is good to about
+ * 6e-8 rad, far below a pixel, and the decoder renormalises it in double so the result satisfies
+ * {@link CelestialProjection#UNIT_TOLERANCE}. The level of detail is sent as its own byte, so a
+ * client never has to recompute it from the angle. And an exact double angle would be a position
+ * leak: with a body radius the client knows, {@code R / tan(angle)} is the body's distance to the
+ * metre, which is exactly the field {@link CelestialProjection} declines to carry. A float still
+ * discloses range to about one part in ten million; ADR-0025 records that apparent size is a range
+ * cue by nature, and that limiting it further is a disclosure decision for navigation, not a
+ * rounding detail here.
  *
  * <p>Decoding is strict: an unknown version, a count over {@link LodPolicy#MAX_PROJECTED_BODIES},
  * an over-long key, an unknown ordinal, a direction that is not near unit length, truncation, and
@@ -40,14 +45,14 @@ public final class SkyProjectionCodec {
     /** The format version this build writes, and the only one it reads. */
     public static final int VERSION = 1;
 
-    /** The longest namespace or path, in characters. Keys are ASCII resource ids. */
-    public static final int MAX_KEY_PART_CHARS = 64;
+    /** The longest namespace or path, in characters: {@link CelestialKey}'s replicable cap. */
+    public static final int MAX_KEY_PART_CHARS = CelestialKey.MAX_REPLICABLE_PART_CHARS;
 
     /** version, available, revision, truncated, count. */
     public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2;
 
     /** The largest a body can encode to: two capped key parts, kind, direction, angle, level. */
-    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 8 + 1;
+    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1;
 
     /** The largest payload this codec writes or reads: the absolute body cap at the longest keys. */
     public static final int MAX_ENCODED_BYTES = HEADER_BYTES + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES;
@@ -63,7 +68,7 @@ public final class SkyProjectionCodec {
      * @return how many bytes it occupies on the wire
      */
     public static int bodyBytes(CelestialProjection body) {
-        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 8 + 1;
+        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 4 + 1;
     }
 
     /**
@@ -95,7 +100,7 @@ public final class SkyProjectionCodec {
                 out.writeFloat((float) body.direction().x());
                 out.writeFloat((float) body.direction().y());
                 out.writeFloat((float) body.direction().z());
-                out.writeDouble(body.angularRadiusRadians());
+                out.writeFloat((float) body.angularRadiusRadians());
                 out.writeByte(body.lod().ordinal());
             }
         } catch (IOException cannotHappen) {
@@ -143,7 +148,7 @@ public final class SkyProjectionCodec {
                 if (!(Math.abs(length - 1.0) <= DECODED_UNIT_SLACK)) {
                     throw new MalformedSkyProjectionException("sky direction is not a unit vector");
                 }
-                double angle = in.readDouble();
+                double angle = in.readFloat();
                 int lod = in.readUnsignedByte();
                 if (lod >= LODS.length) {
                     throw new MalformedSkyProjectionException("unknown level-of-detail ordinal");
@@ -176,6 +181,11 @@ public final class SkyProjectionCodec {
         byte[] ascii = in.readNBytes(length);
         if (ascii.length != length) {
             throw new MalformedSkyProjectionException("celestial key part is truncated");
+        }
+        for (byte b : ascii) {
+            if (b < 0) {
+                throw new MalformedSkyProjectionException("celestial key part is not ASCII");
+            }
         }
         return new String(ascii, StandardCharsets.US_ASCII);
     }

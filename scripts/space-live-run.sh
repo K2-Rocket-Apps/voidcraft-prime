@@ -68,14 +68,21 @@ remote_in() { ssh "${ssh_target[@]}" "$@"; }
 # The JVM outlives the tmux session it runs in, so stopping is by server.pid: `stop` on the
 # console, then wait for that process, then kill it. A second server started beside a live one
 # halves the heap each has and loses the port; the first live run here froze for 40 s that way.
-remote_alive() { remote "test -f ${remote_dir}/server.pid && kill -0 \$(cat ${remote_dir}/server.pid) 2>/dev/null"; }
+# Alive means: the pid in server.pid exists AND is our launcher. A pid reused by an unrelated
+# process after the JVM exited must never be signalled.
+remote_alive() {
+    remote "p=\$(cat '${remote_dir}/server.pid' 2>/dev/null) && [ -n \"\$p\" ] \
+        && tr '\\0' ' ' 2>/dev/null < /proc/\$p/cmdline | grep -q fabric-server-launch.jar"
+}
 remote_stop() {
     remote_alive || { remote "tmux kill-session -t voidcraft-live 2>/dev/null; true"; return 0; }
     remote "tmux send-keys -t voidcraft-live -l stop && tmux send-keys -t voidcraft-live Enter" 2>/dev/null || true
     local waited=0
     while remote_alive && [ "${waited}" -lt 90 ]; do sleep 2; waited=$((waited + 2)); done
-    remote "test -f ${remote_dir}/server.pid && kill -9 \$(cat ${remote_dir}/server.pid) 2>/dev/null; \
-        tmux kill-session -t voidcraft-live 2>/dev/null; true"
+    if remote_alive; then
+        remote "kill -9 \$(cat '${remote_dir}/server.pid')"
+    fi
+    remote "rm -f '${remote_dir}/server.pid'; tmux kill-session -t voidcraft-live 2>/dev/null; true"
 }
 
 
@@ -113,6 +120,7 @@ scripts/package-dedicated-server.sh "${repository_root}/build/server-dist" > "${
 cp build/server-dist/MANIFEST.txt "${out_dir}/server-manifest.txt"
 remote "mkdir -p ${remote_dir}"
 remote_stop
+remote "rm -rf '${remote_dir}/mods'"
 tar -C build/server-dist -cf - . | remote_in "tar -C ${remote_dir} -xf -"
 
 remote_start() {
@@ -120,8 +128,10 @@ remote_start() {
         echo "a server from ${remote_dir}/server.pid is still running; refusing to start a second" >&2
         return 1
     fi
-    remote "cd ${remote_dir} && : > console.log && JAVA_HOME=${remote_java} VOIDCRAFT_DEV_COMMANDS=true \
-        tmux new-session -d -s voidcraft-live './start.sh 2>&1 | tee -a console.log'"
+    # -e, not a prefix assignment: a tmux server that is already running gives a new session its
+    # own global environment, and the assignments would never reach start.sh.
+    remote "cd '${remote_dir}' && : > console.log && tmux new-session -d -s voidcraft-live \
+        -e JAVA_HOME=${remote_java} -e VOIDCRAFT_DEV_COMMANDS=true './start.sh 2>&1 | tee -a console.log'"
 }
 
 remote_in "cd ${remote_dir} && rm -rf ${level_name} && printf 'eula=true\n' > eula.txt && cat > server.properties" <<PROPERTIES
@@ -153,14 +163,15 @@ server_lines() { remote "wc -l < ${remote_dir}/console.log"; }
 wait_server() {
     local pattern="$1" timeout="$2" from="${3:-1}" waited=0
     while [ "${waited}" -lt "${timeout}" ]; do
-        if remote "tail -n +${from} ${remote_dir}/console.log | grep -qE -- $(printf '%q' "${pattern}")"; then
+        if remote "tail -n +$(( from + 1 )) ${remote_dir}/console.log | grep -qE -- $(printf '%q' "${pattern}")"; then
             return 0
         fi
         sleep 2; waited=$((waited + 2))
     done
     return 1
 }
-server_grep() { remote "tail -n +$2 ${remote_dir}/console.log | grep -E -- $(printf '%q' "$1")" || true; }
+# $2 is a line count taken before the command: only lines written after it are searched.
+server_grep() { remote "tail -n +$(( $2 + 1 )) ${remote_dir}/console.log | grep -E -- $(printf '%q' "$1")" || true; }
 
 echo "==> waiting for the dedicated server"
 wait_server 'Done \(' 600 || { record "FAIL server did not start"; exit 1; }
@@ -185,12 +196,16 @@ echo "==> compiling once, so the two client launches do not race to"
 ./gradlew classes clientClasses --no-daemon --console=plain -q > "${out_dir}/compile.log" 2>&1
 
 client_dir() { echo "${repository_root}/run/live-$(echo "$1" | tr '[:upper:]' '[:lower:]')"; }
-client_log() { echo "${out_dir}/client-$(echo "$1" | tr '[:upper:]' '[:lower:]').log"; }
+# One log per client session: a reconnected client starts its witness sequence at 1 again, and
+# grepping a log that still held the last session's lines would match them at once.
+declare -A session=()
+client_log() { echo "${out_dir}/client-$(echo "$1" | tr '[:upper:]' '[:lower:]')-${session[$1]:-1}.log"; }
 
 start_client() {
     local player="$1" dir
     dir="$(client_dir "${player}")"
     mkdir -p "${dir}"
+    session[${player}]=$(( ${session[${player}]:-0} + 1 ))
     : > "${dir}/witness-control.txt"
     seq_no[${player}]=0
     cat > "${dir}/options.txt" <<OPTIONS
@@ -208,7 +223,7 @@ tutorialStep:none
 OPTIONS
     DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain -Dvoidcraft.runHeap=4G \
         --args="--gameDir ${dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer ${address}" \
-        >> "$(client_log "${player}")" 2>&1 < /dev/null &
+        > "$(client_log "${player}")" 2>&1 < /dev/null &
     local pid=$!
     sleep 1
     client_group[${player}]="$(ps -o pgid= -p "${pid}" | tr -d ' ')"
@@ -274,7 +289,6 @@ ship_id=""
 known_ships=""
 spawn_and_board() {
     local x="$1" y="$2" z="$3" from
-    local cx=$(( x / 16 )) cz=$(( z / 16 ))
     console "execute in voidcraft:space run forceload add $(( x - 16 )) $(( z - 16 )) $(( x + 16 )) $(( z + 16 ))"
     sleep 3
     from="$(server_lines)"
@@ -304,7 +318,6 @@ spawn_and_board() {
     console "voidcraftdev fixture install ${ship_id}"
     wait_server 'installed fixture on ' 60 "${from}" || { record "FAIL fixture install ${ship_id}"; return 1; }
     sleep 5
-    : "${cx}" "${cz}"
 }
 
 rung() {
@@ -343,8 +356,9 @@ rung() {
     both deck off
 }
 
-# Near Sol: sector (0,0,0), the Sun and Earth in view.
-rung origin 1000 100 1000 1300 1000
+# Near Sol: sector (0,0,0), the Sun and Earth in view. 100 km out, because the Sun's world
+# radius is 6,960 m (696,000 km at 100,000:1) and a rung at the origin would sit inside it.
+rung origin 100000 100 1000 100300 1000
 # Across a sector boundary: start 150 m short of x = 500,000 and fly through it. The
 # sky changes the tick the observer's sector does, not at the next refresh.
 rung boundary 499850 100 1000 500150 1000
@@ -356,7 +370,7 @@ envelope_ship="${ship_id}"
 # 4. Interest, reconnect, restart — at the envelope, where it is hardest.
 # ---------------------------------------------------------------------------
 record "== near/far interest"
-console "execute in voidcraft:space run tp Watcher 1000 140 1000"
+console "execute in voidcraft:space run tp Watcher 100000 140 1000"
 sleep 6
 both sky "split"
 stats "split"
@@ -403,7 +417,8 @@ sleep 3
 # Evidence.
 # ---------------------------------------------------------------------------
 for player in "${players[@]}"; do
-    grep -E 'WITNESS (MARK|DECK|SKY|SHIPS|REPORT|FPS|SUMMARY|COUNTERS|JOINED)' "$(client_log "${player}")" \
+    cat "${out_dir}"/client-"$(echo "${player}" | tr '[:upper:]' '[:lower:]')"-*.log \
+        | grep -E 'WITNESS (MARK|DECK|SKY|SHIPS|REPORT|FPS|SUMMARY|COUNTERS|JOINED)' \
         | sed -E "s/^.*WITNESS/${player}/" >> "${summary}" || true
     mkdir -p "${out_dir}/screenshots"
     cp "$(client_dir "${player}")"/screenshots/*.png "${out_dir}/screenshots/" 2>/dev/null || true

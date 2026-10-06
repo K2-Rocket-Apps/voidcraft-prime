@@ -12,21 +12,24 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.space.FileSpaceStore;
 import dev.voidcraft.persistence.space.SpaceCodec;
 import dev.voidcraft.persistence.space.SpaceSnapshot;
 import dev.voidcraft.persistence.space.SpaceStore;
-import dev.voidcraft.persistence.space.FileSpaceStore;
 import dev.voidcraft.replication.space.SpaceContents;
 import dev.voidcraft.replication.space.SpaceSkyService;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,6 +46,14 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A player outside the space dimension is not observed: leaving it is a {@code leave}, so their
  * sky is forgotten and a return is sent a full one. Nothing here reads a position from a client.
+ *
+ * <p><b>The celestial clock is the overworld's game time</b>, which the world save carries, not the
+ * server's tick count, which restarts at zero every boot: a review found Earth jumping back to
+ * the same point on its orbit at every restart.
+ *
+ * <p><b>Nothing here may take the server down.</b> A failure to boot leaves space off for the run
+ * and the file in place (the caller logs it, as every other Voidcraft store does), and a failure
+ * to project or send one player's sky is logged once for that player and skipped.
  *
  * <p>It also keeps the counters {@code /voidcraftdev space stats} reports — the service's own cost
  * per tick, the sky bytes it queued, the server's tick time and heap — so a live run on reference
@@ -61,7 +72,9 @@ public final class SpaceRuntime {
     private final MinecraftServer server;
     private final SpaceSkyService service;
     private final SpaceStore store;
-    private final Set<ActorKey> observed = new HashSet<>();
+    /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
+    private final Map<ActorKey, UUID> observed = new HashMap<>();
+    private final Set<ActorKey> failedOnce = new HashSet<>();
     private SpaceContents lastSaved;
 
     private final long[] costNanos = new long[COST_SAMPLES];
@@ -70,7 +83,7 @@ public final class SpaceRuntime {
     private long windowStartTick;
     private long skiesSent;
     private long skyBytes;
-    private int maxTickBytes;
+    private int aggregateMaxTickBytes;
     private int maxSkyBytes;
 
     private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store) {
@@ -84,6 +97,8 @@ public final class SpaceRuntime {
      *
      * @param server the server
      * @return the running binding
+     * @throws RuntimeException when {@code space.dat} cannot be read or was written under another
+     *     lattice; the file is left exactly as it was, and the caller runs without space
      */
     public static SpaceRuntime start(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
@@ -94,28 +109,37 @@ public final class SpaceRuntime {
             snapshot.requireLayout(service.layout());
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
-        TickStamp tick = new TickStamp(server.getTickCount());
-        SpaceSkyService.BootReport report = service.boot(saved, tick);
+        SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
         SpaceRuntime runtime = new SpaceRuntime(server, service, store);
-        runtime.windowStartTick = tick.tick();
+        runtime.windowStartTick = server.getTickCount();
         LOGGER.info("Voidcraft space booted: {} systems, {} bodies, {} quarantined, seeded={}, "
                         + "transitions rolled back={} settled={}",
                 runtime.service.contents().systems().size(), runtime.service.contents().bodies().size(),
                 report.load().quarantinedKeys().size(), report.seeded(),
                 report.recovery().rolledBack().size(), report.recovery().settled().size());
-        runtime.saveIfChanged();
+        if (report.needsSave()) {
+            runtime.saveIfChanged();
+        } else {
+            // A clean load is already what the file holds; rewriting it would only risk it.
+            runtime.lastSaved = service.contents();
+        }
         return runtime;
     }
 
     /**
-     * One server tick, after the simulation commit.
+     * One server tick. Called every server tick, ahead of ADR-0059's slow-motion gate, from the
+     * hulls' and players' positions as the server holds them now.
+     *
+     * <p>Order: hulls first, so sector residency is current before any sky is projected from it;
+     * then each player in the dimension; then the departures; then dormancy, which must see this
+     * tick's residency; then the save check.
      *
      * @param directory the Ship API directory
      * @param state the Ship API state port
      */
     public void tick(ShipDirectory directory, ShipStatePort state) {
         long started = System.nanoTime();
-        TickStamp tick = new TickStamp(server.getTickCount());
+        TickStamp tick = celestialTick(server);
         ServerLevel space = server.getLevel(SpaceDimension.LEVEL);
         int tickBytes = 0;
 
@@ -131,41 +155,68 @@ public final class SpaceRuntime {
         }
         service.retainShips(present, tick);
 
-        Set<ActorKey> here = new HashSet<>();
+        Map<ActorKey, UUID> here = new HashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());
             if (space == null || player.level() != space) {
                 continue;
             }
-            here.add(key);
+            here.put(key, player.getUUID());
             Vec3 at = player.position();
-            Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
-            if (sky.isPresent()) {
-                int bytes = SkyProjectionSend.send(player, sky.get());
-                if (bytes >= 0) {
-                    skiesSent++;
-                    skyBytes += bytes;
-                    tickBytes += bytes;
-                    maxSkyBytes = Math.max(maxSkyBytes, bytes);
+            try {
+                Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
+                if (sky.isPresent()) {
+                    tickBytes += send(player, key, sky.get(), tick);
+                }
+            } catch (RuntimeException failure) {
+                // One player's sky must not stop the server: forget them so the next refresh
+                // retries from scratch, and say so once rather than twenty times a second.
+                service.leave(key, tick);
+                if (failedOnce.add(key)) {
+                    LOGGER.error("Voidcraft space could not send {} their sky; retrying at the next refresh",
+                            player.getGameProfile().getName(), failure);
                 }
             }
         }
-        for (ActorKey gone : List.copyOf(observed)) {
-            if (!here.contains(gone)) {
-                service.leave(gone, tick);
+        for (Map.Entry<ActorKey, UUID> previous : observed.entrySet()) {
+            ActorKey gone = previous.getKey();
+            if (!here.containsKey(gone)) {
+                // Still connected but out of the dimension (a disconnect has already left): they
+                // are owed one omission so their client stops drawing space's sky.
+                Optional<SkyProjection> omitted = service.depart(gone, tick);
+                ServerPlayer player = server.getPlayerList().getPlayer(previous.getValue());
+                if (omitted.isPresent() && player != null) {
+                    tickBytes += Math.max(0, SkyProjectionSend.send(player, omitted.get()));
+                }
             }
         }
         observed.clear();
-        observed.addAll(here);
+        observed.putAll(here);
 
         service.tick(tick);
         if (tick.tick() % SAVE_CHECK_INTERVAL_TICKS == 0) {
             saveIfChanged();
         }
-        maxTickBytes = Math.max(maxTickBytes, tickBytes);
+        aggregateMaxTickBytes = Math.max(aggregateMaxTickBytes, tickBytes);
         costNanos[costNext] = System.nanoTime() - started;
         costNext = (costNext + 1) % COST_SAMPLES;
         costCount = Math.min(costCount + 1, COST_SAMPLES);
+    }
+
+    private int send(ServerPlayer player, ActorKey key, SkyProjection sky, TickStamp tick) {
+        int bytes = SkyProjectionSend.send(player, sky);
+        if (bytes < 0) {
+            // The client cannot take the channel yet (the first ticks after join, before channel
+            // registration). The projector has already recorded this sky as sent, so forget the
+            // observer and the next tick sends it in full instead of a refresh interval later.
+            service.leave(key, tick);
+            return 0;
+        }
+        failedOnce.remove(key);
+        skiesSent++;
+        skyBytes += bytes;
+        maxSkyBytes = Math.max(maxSkyBytes, bytes);
+        return bytes;
     }
 
     /**
@@ -175,9 +226,15 @@ public final class SpaceRuntime {
      */
     public void disconnect(ServerPlayer player) {
         ActorKey key = ActorKeys.fromUuid(player.getUUID());
-        if (observed.remove(key)) {
-            service.leave(key, new TickStamp(server.getTickCount()));
+        failedOnce.remove(key);
+        if (observed.remove(key) != null) {
+            service.leave(key, celestialTick(server));
         }
+    }
+
+    /** The celestial clock: the overworld's game time, which survives a restart. */
+    private static TickStamp celestialTick(MinecraftServer server) {
+        return new TickStamp(server.overworld().getGameTime());
     }
 
     /** Write the contents back if they changed since the last save; called on shutdown too. */
@@ -194,13 +251,23 @@ public final class SpaceRuntime {
         }
     }
 
-    /** @return the stats lines {@code /voidcraftdev space stats} prints */
+    /**
+     * The stats lines {@code /voidcraftdev space stats} prints. The sky counters cover the window
+     * since the last reset; the cost percentiles cover at most the last {@value #COST_SAMPLES}
+     * ticks of it; the server's tick times are vanilla's own last 100 ticks, labelled as such.
+     * {@code maxSkyBytes} is the per-observer, per-tick figure ADR-0003's ceiling applies to (one
+     * sky per observer per tick at most); {@code aggregateMaxTickBytes} is every observer's sky in
+     * the busiest tick together.
+     *
+     * @return the lines
+     */
     public List<String> stats() {
         long ticks = Math.max(1L, server.getTickCount() - windowStartTick);
         long[] costs = Arrays.copyOf(costNanos, costCount);
         Arrays.sort(costs);
         long[] mspt = server.tickTimes.clone();
         Arrays.sort(mspt);
+        long windowSamples = Math.min(ticks, COST_SAMPLES);
         Runtime heap = Runtime.getRuntime();
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT,
@@ -209,15 +276,15 @@ public final class SpaceRuntime {
                 service.registryRevision(), service.contents().bodies().size()));
         lines.add(String.format(Locale.ROOT,
                 "space cost: samples=%d p50Us=%.1f p95Us=%.1f maxUs=%.1f",
-                costs.length, micros(costs, 0.50), micros(costs, 0.95),
-                costs.length == 0 ? 0.0 : costs[costs.length - 1] / 1000.0));
+                Math.min(costs.length, windowSamples), percentile(costs, 0.50) / 1000.0,
+                percentile(costs, 0.95) / 1000.0, percentile(costs, 1.0) / 1000.0));
         lines.add(String.format(Locale.ROOT,
-                "space sky: windowTicks=%d sent=%d bytes=%d bytesPerTick=%.2f maxTickBytes=%d maxSkyBytes=%d",
-                ticks, skiesSent, skyBytes, skyBytes / (double) ticks, maxTickBytes, maxSkyBytes));
+                "space sky: windowTicks=%d sent=%d bytes=%d bytesPerTick=%.2f maxSkyBytes=%d "
+                        + "aggregateMaxTickBytes=%d",
+                ticks, skiesSent, skyBytes, skyBytes / (double) ticks, maxSkyBytes, aggregateMaxTickBytes));
         lines.add(String.format(Locale.ROOT,
-                "server: msptP50=%.2f msptP95=%.2f msptMax=%.2f heapUsedMiB=%d heapMaxMiB=%d",
-                mspt[mspt.length / 2] / 1.0e6, mspt[(int) (mspt.length * 0.95)] / 1.0e6,
-                mspt[mspt.length - 1] / 1.0e6,
+                "server: last100Ticks msptP50=%.2f msptP95=%.2f msptMax=%.2f heapUsedMiB=%d heapMaxMiB=%d",
+                percentile(mspt, 0.50) / 1.0e6, percentile(mspt, 0.95) / 1.0e6, percentile(mspt, 1.0) / 1.0e6,
                 (heap.totalMemory() - heap.freeMemory()) >> 20, heap.maxMemory() >> 20));
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());
@@ -237,16 +304,17 @@ public final class SpaceRuntime {
         windowStartTick = server.getTickCount();
         skiesSent = 0;
         skyBytes = 0;
-        maxTickBytes = 0;
+        aggregateMaxTickBytes = 0;
         maxSkyBytes = 0;
         return List.of("space stats window reset at tick " + windowStartTick);
     }
 
-    private static double micros(long[] sorted, double percentile) {
+    /** Nearest-rank percentile of a sorted array, the one method every line above uses. */
+    private static long percentile(long[] sorted, double percentile) {
         if (sorted.length == 0) {
-            return 0.0;
+            return 0L;
         }
         int index = (int) Math.ceil(percentile * sorted.length) - 1;
-        return sorted[Math.max(0, Math.min(sorted.length - 1, index))] / 1000.0;
+        return sorted[Math.max(0, Math.min(sorted.length - 1, index))];
     }
 }

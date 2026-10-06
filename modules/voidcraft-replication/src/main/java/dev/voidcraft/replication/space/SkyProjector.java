@@ -86,7 +86,7 @@ public final class SkyProjector {
             lastSent.remove(observer);
             return Optional.of(SkyProjection.omitted());
         }
-        long bucket = Math.floorDiv(tick, refreshIntervalTicks);
+        long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
         Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket);
         if (current.equals(lastSent.get(observer))) {
             return Optional.empty();
@@ -100,6 +100,26 @@ public final class SkyProjector {
         lastSent.put(observer, current);
         return Optional.of(
                 new SkyProjection(true, registry.revision(), set.bodies(), set.truncated()));
+    }
+
+    /**
+     * Where in the refresh interval an observer's bucket turns.
+     *
+     * <p>A review found the bucket global, so every observer on a server refreshed on the same
+     * tick. Offsetting each by a hash of its key spreads a crowd's refreshes across the interval;
+     * the offset is a pure function of the key, so it survives a reconnect and needs no state.
+     *
+     * @param observer the observer
+     * @param refreshIntervalTicks the refresh interval; positive
+     * @return an offset in {@code [0, refreshIntervalTicks)}
+     */
+    public static long phaseOf(ActorKey observer, long refreshIntervalTicks) {
+        // SplitMix64's finaliser: consecutive keys (which players' are not, but tests' are) must
+        // still land evenly, and a bare multiply clustered them on a few phases.
+        long z = observer.value() + 0x9E3779B97F4A7C15L;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return Math.floorMod(z ^ (z >>> 31), refreshIntervalTicks);
     }
 
     /**

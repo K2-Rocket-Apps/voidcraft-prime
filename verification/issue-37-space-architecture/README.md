@@ -28,29 +28,16 @@ scripts/client-smoke.sh
 scripts/gate-failure-experiments.sh
 ```
 
-All of the above pass on this branch, **except** one pre-existing gate
-experiment. `scripts/gate-failure-experiments.sh` reports
-`FAIL client-only-packaging: gate exited 0 but the seeded defect should have
-failed it` — experiment 11 of 16, which deletes every Java source under
-`voidcraft-adapter-fabric-client` and `voidcraft-client` and expects
-`verifyClientOnlyPackaging` to notice. It does not; it reports "22 client-only
-entries are kept off the server" and exits 0, because resource and mixin entries
-still populate the client source set after the Java is gone.
-
-**This is not caused by Issue #37, and it was checked rather than assumed.**
-Reproduced on the base commit `76233cd` in a clean worktree:
-
-```bash
-git worktree add --detach /tmp/base37 76233cd
-find /tmp/base37/modules/voidcraft-adapter-fabric-client \
-     /tmp/base37/modules/voidcraft-client -name '*.java' -delete
-cd /tmp/base37 && ./gradlew verifyClientOnlyPackaging   # BUILD SUCCESSFUL, exit 0
-```
-
-Issue #37 touches neither of those modules. The experiment needs a stronger
-seeded defect — deleting the client resources as well as the sources — and that
-is a fix to the harness, belonging to whoever owns it rather than to this issue.
-It is reported here rather than left for CI to surface.
+All of the above pass. **The gate experiment this record used to report as failing is fixed.**
+When this record was first written, `scripts/gate-failure-experiments.sh` reported
+`FAIL client-only-packaging: gate exited 0 but the seeded defect should have failed it`:
+the experiment deleted every Java source under `voidcraft-adapter-fabric-client` and
+`voidcraft-client`, and resource and mixin entries still populated the client source set, so
+`verifyClientOnlyPackaging` had something to assert and passed. #203 replaced that seed with the
+gate's real failure input — the client class and resource collections overridden to empty in the
+disposable copy's `runtime-checks.gradle` — and it was re-checked on `a7d2996f` for this record:
+`verifyClientOnlyPackaging` now fails with "the client source set produced no classes, so this
+check would assert nothing", which is the seeded reason.
 
 Suite sizes, as reported by the JUnit XML on the run that produced the numbers
 below:

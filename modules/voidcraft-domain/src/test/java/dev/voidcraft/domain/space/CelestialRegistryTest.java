@@ -93,6 +93,63 @@ class CelestialRegistryTest {
     }
 
     @Nested
+    @DisplayName("replicable keys")
+    class ReplicableKeys {
+
+        private final CelestialKey longPath =
+                new CelestialKey("voidcraft", "sol/" + "x".repeat(CelestialKey.MAX_REPLICABLE_PART_CHARS));
+        private final CelestialKey nonAscii = new CelestialKey("voidcraft", "sol/\u00e9ta");
+
+        @Test
+        @DisplayName("a key the sky wire cannot carry is refused at registration, not at the first send")
+        void refusedAtRegistration() {
+            // The sky codec refuses an over-long or non-ASCII key part. A review found the registry
+            // admitting one, persisting it, and every sky send near it throwing on the server thread
+            // after every restart.
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE,
+                    registry.addBody(CelestialBody.orbiting(longPath, CelestialKind.PLANET, SOL,
+                            OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L))
+                            .fault().orElseThrow().code());
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE,
+                    registry.defineSystem(new SystemDescriptor(nonAscii, CelestialPoint.ORIGIN,
+                            new SectorIndex(1, 0, 0), 100_000L)).fault().orElseThrow().code());
+            assertTrue(new CelestialKey("voidcraft",
+                    "p".repeat(CelestialKey.MAX_REPLICABLE_PART_CHARS)).isReplicable());
+        }
+
+        @Test
+        @DisplayName("at load the same key is quarantined and held, so the file keeps it for repair")
+        void quarantinedAtLoad() {
+            CelestialBody bad = CelestialBody.orbiting(longPath, CelestialKind.PLANET, SOL,
+                    OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L);
+            RegistryLoadReport report = registry.load(List.of(solSystem()), List.of(star(), bad));
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, report.quarantined().get(longPath).code());
+            assertEquals(List.of(bad), registry.quarantinedBodies());
+        }
+    }
+
+    @Nested
+    @DisplayName("refused systems")
+    class RefusedSystems {
+
+        @Test
+        @DisplayName("a system refused at load is held, so the next save does not delete it")
+        void refusedSystemIsHeld() {
+            // The same failure ADR-0025 D8 fixed for bodies: a world with more systems than a later,
+            // lower cap would otherwise lose the excess on its first save.
+            CelestialRegistry small = new CelestialRegistry(new RegistryLimits(1, 8, 4));
+            SystemDescriptor other = new SystemDescriptor(
+                    OTHER, CelestialPoint.ORIGIN, new SectorIndex(3, 0, 0), 100_000L);
+            RegistryLoadReport report = small.load(List.of(solSystem(), other), List.of(star()));
+            assertEquals(SpaceFaultCode.REGISTRY_FULL, report.refusedSystems().get(OTHER).code());
+            assertEquals(List.of(solSystem()), small.systems());
+            assertEquals(List.of(other), small.refusedSystems());
+        }
+    }
+
+    @Nested
     @DisplayName("registration")
     class Registration {
 

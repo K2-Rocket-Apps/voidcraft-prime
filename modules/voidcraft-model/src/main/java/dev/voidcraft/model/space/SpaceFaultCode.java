@@ -143,7 +143,16 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by sector activation and by the transition stages.
      */
-    SHIP_NOT_LOADED(FaultClass.TRANSIENT);
+    SHIP_NOT_LOADED(FaultClass.TRANSIENT),
+
+    /**
+     * A celestial key whose namespace or path is not ASCII or is longer than
+     * {@code CelestialKey.MAX_REPLICABLE_PART_CHARS}, so no client could be told about it.
+     *
+     * <p>Produced by system and body registration, and so by load, which quarantines the body or
+     * holds the system rather than dropping it (Issue #37).
+     */
+    KEY_NOT_REPLICABLE(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

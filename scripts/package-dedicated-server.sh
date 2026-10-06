@@ -21,10 +21,23 @@ cd "${repository_root}"
 
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17 installation}"
 
-output="${1:-${repository_root}/build/server-dist}"
+output="$(realpath -m "${1:-${repository_root}/build/server-dist}")"
+# The directory is deleted and rebuilt. Refuse anything that is not a dedicated, disposable
+# directory: the repository itself, a parent of it, or a server directory that holds a world.
+case "${output}" in
+    "${repository_root}"|"${repository_root}"/modules*|"${repository_root}"/scripts*|/|"${HOME}")
+        echo "refusing to package into ${output}" >&2; exit 2 ;;
+esac
+case "${repository_root}/" in
+    "${output}"/*) echo "refusing to package into ${output}: it contains the repository" >&2; exit 2 ;;
+esac
+if [ -d "${output}" ] && [ -n "$(find "${output}" -maxdepth 2 -name level.dat -print -quit)" ]; then
+    echo "refusing to package into ${output}: it holds a world (level.dat)" >&2
+    exit 2
+fi
 
 property() {
-    grep -E "^$1=" gradle.properties | head -1 | cut -d= -f2-
+    grep -E "^$1=" gradle.properties | head -1 | cut -d= -f2- || true
 }
 minecraft_version="$(property minecraft_version)"
 loader_version="$(property loader_version)"
@@ -32,8 +45,11 @@ fabric_api_version="$(property fabric_api_version)"
 vs_version="$(property vs_version)"
 mod_version="$(property mod_version)"
 archives_base_name="$(property archives_base_name)"
-# Fabric's server launcher only bootstraps the loader; its version does not reach the game.
+# Fabric's server launcher only bootstraps the loader; its version does not reach the game. It is
+# downloaded rather than resolved by Gradle, so it is pinned by hash here instead of by
+# verification-metadata.xml.
 installer_version="1.1.2"
+launcher_sha256="b98ca33a4b6ced602c141ac01e8c0e05ba9eacaad4b2a75b2f90bf943c67a3f1"
 
 for value in minecraft_version loader_version fabric_api_version vs_version mod_version archives_base_name; do
     if [ -z "${!value}" ]; then
@@ -53,7 +69,7 @@ voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
 # exactly the artifacts the build checked.
 cache="${GRADLE_USER_HOME:-${HOME}/.gradle}/caches/modules-2/files-2.1"
 find_jar() {
-    find "${cache}/$1/$2/$3" -name "$2-$3.jar" 2>/dev/null | head -1
+    find "${cache}/$1/$2/$3" -name "$2-$3.jar" 2>/dev/null | head -1 || true
 }
 fabric_api_jar="$(find_jar net.fabricmc.fabric-api fabric-api "${fabric_api_version}")"
 vs_jar="$(find_jar org.valkyrienskies valkyrienskies-120-fabric "${vs_version}")"
@@ -69,6 +85,11 @@ cp "${vs_jar}" "${output}/mods/"
 
 launcher_url="https://meta.fabricmc.net/v2/versions/loader/${minecraft_version}/${loader_version}/${installer_version}/server/jar"
 curl -fsSL -o "${output}/fabric-server-launch.jar" "${launcher_url}"
+if [ "$(sha256sum "${output}/fabric-server-launch.jar" | cut -d' ' -f1)" != "${launcher_sha256}" ]; then
+    echo "fabric-server-launch.jar does not match its pinned sha256 (loader ${loader_version}," \
+        "installer ${installer_version}); refusing to package it" >&2
+    exit 1
+fi
 
 cat > "${output}/start.sh" <<'START'
 #!/usr/bin/env bash

@@ -16,6 +16,7 @@ import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
@@ -46,8 +47,16 @@ import java.util.Set;
  */
 public final class SpaceSkyService {
 
-    /** How often an unchanged sky is refreshed: once a second, so orbits keep moving. */
-    public static final long REFRESH_INTERVAL_TICKS = 20L;
+    /**
+     * How often an unchanged sky is refreshed: every two seconds, so orbits keep moving.
+     *
+     * <p>This interval is what bounds the sky's <i>mean</i> bandwidth. A review found that at one
+     * second the standard policy's worst case — 64 bodies at the longest keys, about 9.6 KB — was
+     * more than ADR-0003 D5's whole S-Patrol mean budget of 8 KiB/s on its own. At two seconds it is
+     * under 4.8 KB/s, and a real sky (two bodies, ~85 bytes) is ~42 B/s. Anything that changes the
+     * sky sooner — a sector crossing, a registry change — is still sent at once.
+     */
+    public static final long REFRESH_INTERVAL_TICKS = 40L;
 
     /** How many sectors out an observer's interest reaches: ADR-0025 D6's standard radius. */
     public static final int INTEREST_RADIUS_SECTORS = 2;
@@ -75,6 +84,16 @@ public final class SpaceSkyService {
         public BootReport {
             Objects.requireNonNull(load, "load");
             Objects.requireNonNull(recovery, "recovery");
+        }
+
+        /**
+         * Whether boot changed what the file should hold: a seed, a refusal or quarantine whose
+         * fault a save should record, or a recovered transition. A clean load is not rewritten.
+         *
+         * @return whether the contents should be saved now
+         */
+        public boolean needsSave() {
+            return seeded || !load.isClean() || recovery.resolved() > 0;
         }
     }
 
@@ -104,6 +123,12 @@ public final class SpaceSkyService {
         this.transitions = new SpaceTransitionPipeline(layout, activity,
                 Objects.requireNonNull(relocation, "relocation"),
                 new BoundedCausalJournal(CausalJournalLimits.patrol()));
+        if (radiusSectors < 0 || radiusSectors > layout.maxNeighbourhoodRadius()) {
+            // Past the lattice's cap the projector would answer omitted() on every call, a path the
+            // once-only omission below does not cover.
+            throw new IllegalArgumentException("radiusSectors must be in [0, "
+                    + layout.maxNeighbourhoodRadius() + "], got " + radiusSectors);
+        }
         this.radiusSectors = radiusSectors;
     }
 
@@ -169,8 +194,26 @@ public final class SpaceSkyService {
     }
 
     /**
-     * An observer left the space dimension or disconnected. Their next {@link #observe} is sent a
-     * full sky, which is what a client that lost its state needs.
+     * An observer left the space dimension but is still connected. They are owed one omission, so
+     * their client stops drawing a sky the server no longer sends; a client resets its sky only on
+     * join and disconnect, and a review found a player teleported home still holding space's.
+     *
+     * @param observer the player
+     * @param tick the server tick
+     * @return the omission to send, or empty when they were not being observed
+     */
+    public Optional<SkyProjection> depart(ActorKey observer, TickStamp tick) {
+        Objects.requireNonNull(observer, "observer");
+        if (!observers.contains(observer)) {
+            return Optional.empty();
+        }
+        leave(observer, tick);
+        return Optional.of(SkyProjection.omitted());
+    }
+
+    /**
+     * An observer disconnected. Their next {@link #observe} is sent a full sky, which is what a
+     * client that lost its state needs.
      *
      * @param observer the player
      * @param tick the server tick
@@ -234,9 +277,14 @@ public final class SpaceSkyService {
     /** @return what a world save should hold now */
     public SpaceContents contents() {
         requireBooted();
+        // Refused systems and quarantined bodies are written back with the admitted ones: a save is
+        // built from what the registry holds, and dropping them would delete an operator's content
+        // on the first save after the load that refused it (ADR-0025 D8).
+        List<SystemDescriptor> systems = new ArrayList<>(registry.systems());
+        systems.addAll(registry.refusedSystems());
         List<CelestialBody> bodies = new ArrayList<>(registry.bodies());
         bodies.addAll(registry.quarantinedBodies());
-        return new SpaceContents(registry.systems(), bodies, transitions.unsettled());
+        return new SpaceContents(systems, bodies, transitions.unsettled());
     }
 
     /**

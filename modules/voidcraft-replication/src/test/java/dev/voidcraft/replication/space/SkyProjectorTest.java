@@ -79,12 +79,47 @@ class SkyProjectorTest {
     @Test
     @DisplayName("a placed observer receives the sky once, then nothing until the bucket turns")
     void coalescing() {
+        // Each observer's bucket is offset by its own phase, so the first turn after tick 0 comes
+        // at (interval - phase), and every interval after that.
+        long turn = 20L - SkyProjector.phaseOf(WATCHER, 20L);
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).orElseThrow().available());
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L));
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 19L));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 20L).isPresent(),
+        if (turn > 1) {
+            assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn - 1));
+        }
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn).isPresent(),
                 "a moving sky must refresh when the interval elapses");
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn + 19));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn + 20).isPresent());
+    }
+
+    @Test
+    @DisplayName("refreshes are staggered: a crowd is not all re-sent on the same tick")
+    void refreshesAreStaggered() {
+        // A review found the bucket was global — floorDiv(tick, interval) — so every observer on
+        // the server refreshed on the same tick, a burst ADR-0003 D5's burst factor exists to bound.
+        List<ActorKey> crowd = new java.util.ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            ActorKey observer = new ActorKey(1_000 + i);
+            crowd.add(observer);
+            activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
+            projector.project(observer, STANDPOINT, 1, 0L);
+        }
+        java.util.Map<ActorKey, Integer> refreshes = new java.util.HashMap<>();
+        int busiestTick = 0;
+        for (long tick = 1; tick <= 20; tick++) {
+            int sent = 0;
+            for (ActorKey observer : crowd) {
+                if (projector.project(observer, STANDPOINT, 1, tick).isPresent()) {
+                    sent++;
+                    refreshes.merge(observer, 1, Integer::sum);
+                }
+            }
+            busiestTick = Math.max(busiestTick, sent);
+        }
+        assertEquals(200, refreshes.size(), "every observer refreshes once per interval");
+        assertTrue(refreshes.values().stream().allMatch(count -> count == 1));
+        assertTrue(busiestTick <= 40, "busiest tick re-sent " + busiestTick + " of 200 skies");
     }
 
     @Test

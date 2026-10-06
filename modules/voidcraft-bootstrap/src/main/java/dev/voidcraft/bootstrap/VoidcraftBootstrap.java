@@ -560,8 +560,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     DevCommands.register(dispatcher));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
-                            () -> space == null ? List.of() : space.stats(),
-                            () -> space == null ? List.of() : space.resetStats()));
+                            () -> {
+                                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                return running == null ? List.of() : running.stats();
+                            },
+                            () -> {
+                                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                return running == null ? List.of() : running.resetStats();
+                            }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
                     + "players other than developers can reach.", DEV_COMMANDS_PROPERTY);
@@ -1275,6 +1281,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.blocks(), ships.proximity(), registry,
                         (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
                                 .labelAt(server, dimension, cell)));
+        // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
+        // not load leaves space off for this run and the file untouched, as every store below does.
+        try {
+            space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server);
+        } catch (RuntimeException failure) {
+            space = null;
+            LOGGER.error("Voidcraft space did not start; voidcraft/space.dat was left in place and "
+                    + "no sky will be sent this run", failure);
+        }
         // ADR-0079: artificial gravity holds the crew to the deck while a served generator's field
         // reaches them; the rule is CrewGravityService's, the hook tells each client its own state.
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
@@ -1282,7 +1297,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
-        space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server);
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
