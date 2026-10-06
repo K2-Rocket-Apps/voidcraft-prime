@@ -1,7 +1,7 @@
 # ADR-0107: Crew in space — weightless drift, death in vacuum, the space suit, and breathing
 
 - **Status:** **Proposed** — rules and their composition are built and tested on every build, and
-  two independent reviews' findings are fixed; the live two-client run on the reference server is
+  three independent reviews' findings are fixed; the live two-client run on the reference server is
   pending (see Verification).
 - **Decision date:** 2026-10-05
 - **Owning request:** the repository owner, while [Issue #37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37)
@@ -15,13 +15,16 @@
 - **Verification:**
   - Pure rules: `VacuumExposureTest` (breathability and exposure), `SuitTankLedgerTest` (air is
     conserved across suit swaps and moves), `CrewRespirationTest`, `WeightlessMotionTest`,
-    `WeightlessDriftCheckTest` (honest drift, batched packets, thrust rewound, one impulse forgiven,
-    contact resets, strikes expire).
+    `WeightlessDriftCheckTest` (honest drift, batched packets, thrust rewound, server impulses taken as
+    the line, an unexplained change not adopted, contact resets, a stall waits).
   - Composition: `CrewAirTest` (a fake-adapter ship frame rotated 33° at 6,000 km: space only, door
     seams, unknown rooms, the compartment breathed from), `CompartmentRespirationTest` (the real gas
     system: one person crosses the line at 20 minutes, two at 10, powered life support holds a room).
   - `checkArchitectureSources`, `checkArchitectureBytecode`; `scripts/dedicated-server-smoke.sh` and
     `scripts/client-smoke.sh` apply every mixin at launch.
+  - **Local join, 2026-10-05:** a real client joined a local dedicated server, so every join-time
+    mixin applied, and teleported into `voidcraft:space` in survival with no suit died of
+    `death.attack.voidcraft.vacuum` about two seconds later.
   - **Live: pending.** `scripts/space-live-run.sh` on the R710 reference server, held until the
     owner releases the host (2026-10-05: the host was saturated by CI and the measurements taken then
     were discarded).
@@ -51,16 +54,24 @@ In `voidcraft:space`, a player whom no ship's artificial gravity holds (ADR-0079
   beside a hull at rest, carried along by one that moves.
 - **Touching something, a move key or jump held:** they push off at 3 m/s
   (`PUSH_SPEED_PER_TICK` = 0.15) relative to the surface, along the look direction (strafe across
-  it, jump up). A push wins over a hold.
+  it, jump up) — **only if the push points away from a touched face** by at least about 12°. A push
+  along a surface or into it is no push. A push wins over a hold.
 
-The owner chose "pure drift, no control" until you touch something, and "sneak = hold on" over
-"bump = stop" and "bounce".
+The owner chose "pure drift, no control" until you touch something, "sneak = hold on" over "bump =
+stop" and "bounce", and — after a review found holding W along any wall crawled at 3 m/s with
+instant turns — "push only away from the surface". In a one-block corridor a player bounces down
+it, leaving each wall at an angle.
 
-**Touching is geometric.** `WeightlessClient` probes the player's box grown by 0.06 m against ship
-blocks first (`VsClientShipContact`, which takes the box into each nearby ship's shipyard frame and
-returns that hull's velocity at the touch point) and then world blocks. A review found the first
-revision used the previous move's collision flags; a player who stopped against a wall then made a
-zero-length move, which sets no flag, and could never push off again.
+**Touching is geometric.** `WeightlessClient` moves the player's box 0.06 m in each of the six world
+directions and probes ship blocks (`VsClientShipContact`, which takes the box into each nearby
+ship's shipyard frame and returns that hull's velocity at the touch point) and world blocks; the
+directions that touch are the faces a push must leave. A review found the first revision used the
+previous move's collision flags; a player who stopped against a wall then made a zero-length move,
+which sets no flag, and could never push off again. A hull **underfoot** gives zero relative
+velocity, because Valkyrien Skies already drags a player standing on a hull by its motion (a review
+found it counted twice). A crouching player's probe keeps the standing height, so sneaking does not
+let go of a ceiling. Water and lava keep vanilla travel and its drag: a review found jump in water
+was an unlimited jetpack otherwise.
 
 **Where it runs.** On the client, because player movement is client-simulated (ADR-0079 D3, D5):
 `PlayerTravelGravityMixin` asks ADR-0079's ship-frame movement first and `WeightlessClient` second.
@@ -70,13 +81,17 @@ On the server, `SpaceWeightless` records who is weightless each tick, and three 
   server building world gravity into its copy of a weightless player's velocity, which the next
   hurt sent to the client as knockback — the first vacuum hit flung a player out of an airlock at up
   to 78 m/s.
-- `ServerGamePacketListenerWeightlessMixin` clears vanilla's "floating" mark after each movement
-  packet (which would kick them for flying after four seconds) and resets fall distance before each
-  (vanilla applies fall damage per packet). Only for weightless players: a player held to a deck in
-  space keeps vanilla's checks.
+- `ServerGamePacketListenerWeightlessMixin` resets fall distance per movement packet (vanilla
+  applies fall damage per packet), after the handler has moved onto the server thread, and clears
+  vanilla's "floating" mark. Valkyrien Skies' default `enableMovementChecks=false` already disables
+  that flight kick and vanilla's "moved too quickly" check; clearing the mark keeps it off for
+  weightless players if VS's checks are ever enabled, and only for them.
+- The server keeps its copy of a weightless player's velocity equal to their actual drift each tick,
+  so the next knockback is sent relative to what they are doing, not to a stale value.
 - `WeightlessDriftCheck` (D6).
 
-Creative flight, spectators, riders, sleepers and elytra flight keep vanilla.
+Creative flight, spectators, riders, sleepers, elytra flight, water and lava keep vanilla — on the
+client and, for the drift check, on the server alike.
 
 ## Decision D2 — The air a player breathes
 
@@ -91,11 +106,12 @@ Creative flight, spectators, riders, sleepers and elytra flight keep vanilla.
   found a single eye cell read a pressure door — a connector, in no compartment — as vacuum between
   two pressurised rooms, four hearts a door.
 - **Outside every compartment, or not aboard anything,** it is vacuum.
-- **Not known yet** while a hull's gas is not reconciled — a ship that has just assembled, loaded,
-  or come back after a restart. A review found the published view exists empty from registration
-  and unreconciled gas reads as vacuum, so "unknown" was never answered in production. The hook
-  treats unknown as breathable for at most ten seconds in a row, so a ship that never classifies is
-  not free air.
+- **Not known yet** while a hull's gas is not reconciled, or while the player stands inside the
+  bound of a hull the server does not yet treat as active — a ship that has just assembled, loaded,
+  or come back after a restart. Reviews found the published view exists empty from registration,
+  unreconciled gas reads as vacuum, and a loading hull reads as "not aboard"; each would have killed
+  a crew that had just logged in. The hook treats unknown as breathable for at most ten seconds, and
+  only breathable air resets that count, so a ship that never classifies is not free air.
 
 `Breathability`: a mix is breathable at an **oxygen partial pressure of at least 16 kPa**
 (pressure × oxygen share; sea level is 21.2 kPa), the usual onset of hypoxia. Partial pressure,
@@ -121,14 +137,18 @@ grid — whose repair recipe drops every other tag — come out full. `VacuumExp
 The owner chose a tank that runs out over unlimited air, and a fast death over a drowning-style
 grace; the half-second grace absorbs a door seam or a lagged tick, not a walk outside. Vacuum damage
 is its own type, `voidcraft:vacuum` ("suffocated in the vacuum of space"), tagged
-`bypasses_armor`, `bypasses_enchantments`, `bypasses_resistance`, `bypasses_invulnerability` and
-`no_impact`: only a sealed suit with air protects (the owner's ruling), and the hit pushes no one. A
-review found the first revision's tag in `tags/damage_types/`, a folder 1.20.1 does not read, so
-armour had been softening vacuum all along. Creative and spectator players are exempt.
+`bypasses_armor`, `bypasses_enchantments`, `bypasses_resistance` and `no_impact`: only a sealed suit
+with air protects (the owner's ruling), and the hit pushes no one. It does **not** bypass
+invulnerability, so a Totem of Undying saves a player once and the three seconds of protection after
+joining apply (the owner's ruling). A review found the first revision's tags in
+`tags/damage_types/`, a folder 1.20.1 does not read, so armour had been softening vacuum all along.
+Creative and spectator players are exempt.
 
 **The HUD** is vanilla's air-bubble bar, showing the tank's fraction in vacuum. It is set only when
-the shown value changes, and `LivingEntityAirSupplyMixin` holds vanilla's refill while in vacuum: a
-review found the hook and vanilla changing it twice a tick, an entity-data packet every tick.
+the shown value changes, and `LivingEntityAirSupplyMixin` holds vanilla's refill while in vacuum on
+the server and always in space on the client: reviews found the hook and vanilla changing it twice a
+tick (an entity-data packet every tick), and then a client refilling its own bar to full while
+vacuum killed its player.
 
 **The ledger.** `SuitTankLedger` holds the level server-side and writes it to the item once a
 second and at every transition, because a stack whose tag changes is re-sent. A review found that
@@ -151,7 +171,7 @@ A player breathing a compartment's air turns oxygen into inert gas in it (`CrewR
 `CompartmentAtmosphereSystem.respire`): pressure holds, the oxygen share falls, and ADR-0034's
 conservation check is untouched because no gas enters or leaves the ship. The rate is derived from
 the tuning so that **one person in a sealed 36-cell room with no life support crosses the
-breathability line in 20 minutes** (about 0.0032 mol a tick at default tuning — roughly ten times a
+breathability line in 20 minutes**; a suit tank filling from the room draws its oxygen too (about 0.0032 mol a tick at default tuning — roughly ten times a
 real person, by the owner's choice of "a small cabin lasts about 20 minutes"). More people, faster;
 bigger rooms, slower. Powered life support already restores a room toward the nominal mix; one
 standard unit out-supplies about fifteen people. The hook charges each compartment every four ticks
@@ -161,14 +181,22 @@ for the people breathing from it.
 
 Movement is the client's, so a modified client could fly anywhere in space; the owner chose a
 server check. `WeightlessDriftCheck` compares a weightless player's **average velocity over
-one-second windows** with the velocity they settled into after leaving contact — averaging is what
-makes packet timing harmless. A window off by more than 1 m/s plus a tenth of their speed is a
-strike, and they re-settle on the new line: one strike is forgiven, because a hit, an explosion or a
-decompression gust is one change and then a straight line again. **Three strikes in ten seconds**
-rewind the player to where the old line says they are, with that line's velocity, as vanilla answers
-"moved wrongly". Touching a block, being aboard a hull's volume, or having just been hurt is not
-free and resets the check; a window with five ticks of no movement while drifting is lag and is
-skipped.
+one-second windows** with the one line they are entitled to — averaging is what makes packet timing
+harmless.
+
+- **Only two things set the line:** leaving contact (touching a world block or a hull's blocks —
+  probed server-side the same way as on the client — or being aboard, remembered for ten ticks so
+  bunched packets do not hide a push-off), and a velocity **the server itself sent**: knockback, an
+  explosion, ADR-0035's decompression gust, the check's own rewind, or a teleport. These are
+  captured where the server sends them (`ServerEntityImpulseMixin`, the teleport hook). A second
+  review found the first design re-settling on whatever line a player was on after a strike, and
+  treating any damage as a push — a client could set any velocity twice in ten seconds, or keep
+  Poison and Regeneration running to switch the check off.
+- A window off by more than 1 m/s plus a quarter of the line's speed is a **strike**; the line is
+  kept. **Three strikes in ten seconds** rewind the player to where the line says they are, with its
+  velocity, as vanilla answers "moved wrongly" — never into blocks — and strikes survive a rewind.
+- A window that would end on a stalled tick waits for the next movement, up to three windows,
+  rather than judging a position that is merely late; skipping lagged windows could be farmed.
 
 ## Rejected options
 
@@ -186,12 +214,12 @@ skipped.
 
 - **Mobs, items and projectiles keep vanilla gravity in space.** A dropped item — a suit included —
   falls into the void below `min_y`. Weightless entities other than players are later work.
-- **Players can drift into the void** (below y −128) or far enough to outrun the server's "moved too
-  quickly" check (about 200 m/s). Nothing catches a lost player.
-- **The drift check is lenient inside a hull's volume** (being aboard counts as contact), and lets a
-  client change velocity by about 1 m/s between touches and once per ten seconds by any amount.
-- **Water and lava in zero-g** still push and damp as vanilla, and vanilla zeroes velocity
-  components under 0.003 m/tick.
+- **Players can drift into the void** (below y −128) or away for ever. Nothing catches a lost player.
+- **The drift check is lenient inside a hull's volume** (being aboard counts as contact) and within
+  its tolerance (1 m/s plus a quarter of the line's speed, two strikes before a rewind).
+- **Water and lava in zero-g** behave as vanilla, gravity and drag included.
+- **A sealed suit does not breathe underwater**: a flooded compartment drowns a suited player as
+  vanilla does.
 - **No EVA thrust.** Control is contact only, by the owner's choice.
 - **The suit has no pressure-loss or puncture model**: damage to it is durability only.
 - **Live verification is pending** on the reference server, as the Status says.
