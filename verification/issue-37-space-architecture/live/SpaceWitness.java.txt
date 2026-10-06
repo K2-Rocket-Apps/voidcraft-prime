@@ -54,6 +54,8 @@ import org.slf4j.LoggerFactory;
  *   ships tag             log every ship the client has loaded and whether the player is inside one
  *   sky tag               log the last sky projection the server sent
  *   deck on|off           start or stop the per-frame ship-local camera measurement
+ *   push x y z            set the player's velocity, as a push-off would (ADR-0107 EVA check)
+ *   vitals tag            log health, air supply, position, velocity and game mode
  *   shot name             save a screenshot, as F2 would, to screenshots/name.png
  * </pre>
  */
@@ -311,6 +313,24 @@ public final class SpaceWitness {
                 }
                 deckShipStart = null;
                 return "deck " + (deck ? "on" : "off");
+            case "push": {
+                // The result of a push-off key press, set directly: the witness has no keyboard. The
+                // player must be touching something, or the server's drift check rightly objects.
+                double x = Double.parseDouble(parts[2]);
+                double y = Double.parseDouble(parts[3]);
+                double z = Double.parseDouble(parts[4]);
+                client.player.setDeltaMovement(x, y, z);
+                return "pushed " + x + " " + y + " " + z;
+            }
+            case "vitals":
+                LOGGER.info(String.format(Locale.ROOT,
+                        "%s VITALS %s health=%.1f air=%d pos=(%.3f,%.3f,%.3f) velocity=(%.4f,%.4f,%.4f) mode=%s",
+                        TAG, parts.length > 2 ? parts[2] : "", client.player.getHealth(),
+                        client.player.getAirSupply(), client.player.getX(), client.player.getY(),
+                        client.player.getZ(), client.player.getDeltaMovement().x,
+                        client.player.getDeltaMovement().y, client.player.getDeltaMovement().z,
+                        client.gameMode.getPlayerMode()));
+                return "vitals";
             case "fps":
                 LOGGER.info("{} FPS {} fps={}", TAG, parts.length > 2 ? parts[2] : "", client.getFps());
                 return "fps";

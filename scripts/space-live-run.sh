@@ -16,6 +16,7 @@
 #                 per-channel Voidcraft bytes, and the sky each client was sent;
 #        server:  /voidcraftdev space stats — the space runtime's cost per tick,
 #                 sky bytes, tick time and heap — on the reference hardware;
+#   3b. a suited spacewalk at the envelope (ADR-0107): drift, a draining tank, no damage, no rewind;
 #   4. sends the Watcher to a far sector and back (two-client near/far interest),
 #      kicks and reconnects it (reconnect), and restarts the server with both
 #      players and the hull out at the envelope (save/restart).
@@ -368,6 +369,36 @@ rung envelope 6499000 100 6499000 6499300 6499000
 envelope_ship="${ship_id}"
 
 # ---------------------------------------------------------------------------
+# 3b. ADR-0107 at the envelope: a suited spacewalk. Pilot, in survival in a full suit with a full
+#     tank, pushes off the hull and drifts. Expected: a straight line, a draining tank, no damage,
+#     and no rewind by the drift check.
+# ---------------------------------------------------------------------------
+record "== suited spacewalk at the envelope"
+eva_from="$(server_lines)"
+console "item replace entity Pilot armor.head with voidcraft:space_helmet"
+console "item replace entity Pilot armor.chest with voidcraft:space_suit{\"voidcraft:air_ticks\":6000}"
+console "item replace entity Pilot armor.legs with voidcraft:space_leggings"
+console "item replace entity Pilot armor.feet with voidcraft:space_boots"
+console "execute in voidcraft:space run tp Pilot 6499000.5 101 6499000.5"
+sleep 3
+console "gamemode survival Pilot"
+sleep 3
+witness Pilot vitals "eva-before"
+witness Pilot push 0.0 0.15 0.0
+sleep 3
+witness Pilot vitals "eva-3s"
+sleep 6
+witness Pilot vitals "eva-9s"
+sleep 6
+witness Pilot vitals "eva-15s"
+witness Pilot shot "eva-pilot"
+witness Watcher shot "eva-watcher"
+server_grep '(rewound|suffocated|death.attack|Pilot (died|was))' "${eva_from}" | sed 's/^/SERVER eva /' >> "${summary}"
+console "gamemode creative Pilot"
+console "execute in voidcraft:space run tp Pilot 6499000.5 101 6499000.5"
+sleep 5
+
+# ---------------------------------------------------------------------------
 # 4. Interest, reconnect, restart — at the envelope, where it is hardest.
 # ---------------------------------------------------------------------------
 record "== near/far interest"
@@ -419,7 +450,7 @@ sleep 3
 # ---------------------------------------------------------------------------
 for player in "${players[@]}"; do
     cat "${out_dir}"/client-"$(echo "${player}" | tr '[:upper:]' '[:lower:]')"-*.log \
-        | grep -E 'WITNESS (MARK|DECK|SKY|SHIPS|REPORT|FPS|SUMMARY|COUNTERS|JOINED)' \
+        | grep -E 'WITNESS (MARK|DECK|SKY|SHIPS|REPORT|FPS|SUMMARY|COUNTERS|JOINED|VITALS)' \
         | sed -E "s/^.*WITNESS/${player}/" >> "${summary}" || true
     mkdir -p "${out_dir}/screenshots"
     cp "$(client_dir "${player}")"/screenshots/*.png "${out_dir}/screenshots/" 2>/dev/null || true
