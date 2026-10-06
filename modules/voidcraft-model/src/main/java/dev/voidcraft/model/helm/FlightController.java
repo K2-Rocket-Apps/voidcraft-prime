@@ -131,10 +131,11 @@ public final class FlightController {
                 ModelVector climb = climb(
                         frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains);
                 if (DimensionGravity.metresPerSecondSquared(frame.dimension()) == 0.0) {
-                    // Weightless (Issue #37): there is no weight for lift to carry and no gravity to
-                    // let a rising hull fall back, so holding altitude is a maneuver that pushes
-                    // either way, flown by whatever thrusters point that way.
-                    linear = linear.plus(climb);
+                    // Weightless (Issue #37): there is no weight to carry and no gravity to let a
+                    // rising hull fall back, so the hold pushes either way, on whatever thrusters
+                    // point that way. It still rides as support rather than maneuver, for the reason
+                    // above: in the maneuver it tipped Forward out of the mains' cone here too.
+                    support = climb;
                 } else {
                     support = carried(frame, climb);
                 }

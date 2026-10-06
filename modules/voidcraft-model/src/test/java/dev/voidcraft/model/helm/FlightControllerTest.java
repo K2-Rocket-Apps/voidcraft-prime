@@ -161,13 +161,31 @@ class FlightControllerTest {
         AccelerationRequest rising = FlightController.demand(stop,
                 kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, 3, 0), WorldVector.ZERO), GAINS,
                 Optional.empty());
-        assertEquals(ModelVector.ZERO, rising.supportMetresPerSecondSquared(), "no weight to carry");
-        assertEquals(-GAINS.dampingLinearPerSecond() * 3, rising.linearMetresPerSecondSquared().y(), 1e-9,
+        assertEquals(-GAINS.dampingLinearPerSecond() * 3, rising.supportMetresPerSecondSquared().y(), 1e-9,
                 "a rising hull is pushed down, which in a gravity well the lift only had to let go for");
+        assertEquals(ModelVector.ZERO, rising.linearMetresPerSecondSquared(), "the hold is not a maneuver");
         AccelerationRequest sinking = FlightController.demand(stop,
                 kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, -3, 0), WorldVector.ZERO), GAINS,
                 Optional.empty());
-        assertEquals(GAINS.dampingLinearPerSecond() * 3, sinking.linearMetresPerSecondSquared().y(), 1e-9);
+        assertEquals(GAINS.dampingLinearPerSecond() * 3, sinking.supportMetresPerSecondSquared().y(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("in space, Forward while drifting vertically is still a pure Forward maneuver for the mains' cone")
+    void spaceForwardStaysInTheMainsCone() {
+        // A review found the first zero-g hold added to the maneuver, so Forward plus a vertical
+        // drift pointed the maneuver 20-odd degrees off the bow and the main engines sat out
+        // (ADR-0064 D10's defect, back in space).
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        AccelerationRequest drifting = FlightController.demand(forward,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(0, 8, 0), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        ModelVector maneuver = drifting.linearMetresPerSecondSquared();
+        assertEquals(0.0, maneuver.x(), 1e-12);
+        assertEquals(0.0, maneuver.y(), 1e-12, "no vertical term in what the cone judges");
+        assertTrue(maneuver.z() != 0.0, drifting.toString());
+        assertTrue(drifting.supportMetresPerSecondSquared().y() < 0.0, "the drift is still damped, as support");
     }
 
     @Test
