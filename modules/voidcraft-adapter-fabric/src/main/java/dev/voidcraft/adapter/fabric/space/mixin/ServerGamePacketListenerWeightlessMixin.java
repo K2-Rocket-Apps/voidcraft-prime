@@ -55,7 +55,15 @@ public abstract class ServerGamePacketListenerWeightlessMixin {
     private void voidcraft$teleportIsANewLine(double x, double y, double z, float yaw, float pitch,
             Set<RelativeMovement> relative, CallbackInfo callback) {
         if (player != null) {
-            SpaceWeightless.noteImpulse(player, player.getDeltaMovement());
+            // The client keeps its velocity only on the axes the teleport moved it relatively; an
+            // absolute teleport stops it there. Issue #37's live run found the first revision taking
+            // the old velocity as the new line, so an honest player teleported off a climbing hull was
+            // expected to keep climbing and was rewound for standing still.
+            net.minecraft.world.phys.Vec3 kept = player.getDeltaMovement();
+            SpaceWeightless.noteImpulse(player, new net.minecraft.world.phys.Vec3(
+                    relative.contains(RelativeMovement.X) ? kept.x : 0.0,
+                    relative.contains(RelativeMovement.Y) ? kept.y : 0.0,
+                    relative.contains(RelativeMovement.Z) ? kept.z : 0.0));
         }
     }
 }

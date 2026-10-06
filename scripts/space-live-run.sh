@@ -384,11 +384,21 @@ console "item replace entity Pilot armor.head with voidcraft:space_helmet"
 console "item replace entity Pilot armor.chest with voidcraft:space_suit{\"voidcraft:air_ticks\":6000}"
 console "item replace entity Pilot armor.legs with voidcraft:space_leggings"
 console "item replace entity Pilot armor.feet with voidcraft:space_boots"
-console "execute in voidcraft:space run tp Pilot 6499000.5 101 6499000.5"
+# On the envelope hull where she now is: the rung flew her from where she was built, so the deck is
+# found from her pose rather than assumed (the first run teleported Pilot into empty space).
+pose_from="$(server_lines)"
+console "voidcraftdev inspect flight ${envelope_ship}"
+wait_server '9 pose: at' 20 "${pose_from}" || true
+read -r deck_x deck_y deck_z < <(server_grep '9 pose: at' "${pose_from}" | tail -1 \
+    | sed -E 's/.*9 pose: at \(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\).*/\1 \2 \3/')
+deck_y="$(python3 -c "print(${deck_y:-100} + 0.6)")"
+console "execute in voidcraft:space run tp Pilot ${deck_x:-6499300} ${deck_y} ${deck_z:-6499000}"
+witness Pilot sneak on
 sleep 3
 console "gamemode survival Pilot"
 sleep 3
 witness Pilot vitals "eva-before"
+witness Pilot sneak off
 witness Pilot push 0.0 0.15 0.0
 sleep 3
 witness Pilot vitals "eva-3s"
