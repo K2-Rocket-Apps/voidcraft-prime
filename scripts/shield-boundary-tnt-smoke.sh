@@ -13,8 +13,8 @@
 # stone set into the roof of the real hull: still a block of that hull, and one a single blast can
 # destroy deterministically once nothing holds it.
 #
-# PRIOR RUN (2026-10-03): the stationary-TNT version passed on a dedicated server with one real
-# development client under Xvfb. The moving-TNT and inside-bubble-gap extension needs a fresh run.
+# LIVE RUN (2026-10-06): the moving-TNT and inside-bubble-gap checks passed on a dedicated
+# server with one real development client under Xvfb. The field annulus changed 5,812 pixels.
 # The first run of its re-cut failed and found five defects, all in the script and its harness: the client's
 # `--gameDir` was a relative path that became run/run/... under Loom's working directory, so the client never
 # started (on main too); the observer's camera entity never had its previous-tick head yaw set, so it rendered at a

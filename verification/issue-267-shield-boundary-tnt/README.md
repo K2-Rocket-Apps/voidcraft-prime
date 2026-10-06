@@ -18,3 +18,10 @@ collapses the face. Another TNT is spawned in the gap between the control ship's
 visible bubble to prove an inside origin bypasses the charged shield while the ordinary blast
 damages nearby roof stone. An inside-hull TNT provides a separate control. The production
 shield-impact broadcast and renderer provide the client result.
+
+The 2026-10-06 run on `origin/main` `eca686db` plus issue #410 passed: the first moving TNT
+drained DORSAL from 96 to 32 exactly once without a hull breach, the second collapsed it,
+and TNT spawned inside the bubble gap and inside the hull left the control shield untouched.
+The real client capture changed 5,812 pixels in the field annulus. The live world-block smoke
+also broke one glass block, left bedrock intact, and delivered both terrain impact endpoints
+to its real client tracer. Results are in the local `build/reports/runtime` summaries.
