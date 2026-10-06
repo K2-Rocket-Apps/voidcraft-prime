@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
@@ -95,7 +96,10 @@ class ContentRecordsTest {
                     () -> withAddressable(base, ContentLimits.CEILING_ADDRESSABLE_OBJECTS + 1));
             assertDoesNotThrow(() -> withAddressable(base, ContentLimits.CEILING_ADDRESSABLE_OBJECTS));
             assertEquals(250_000L, ContentLimits.CEILING_ADDRESSABLE_OBJECTS);
-            assertEquals(256, ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
+            // A review found 256 here was a setting that did nothing above 64: the interest manager takes
+            // the lower of this and the LOD policy's cap. The ceiling is what an observer can be told.
+            assertEquals(LodPolicy.standard().maxProjectedBodies(), ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
+            assertEquals(64, ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
             assertEquals(65_536, ContentLimits.CEILING_PLANNED_CELL_CACHE);
             assertEquals(16_384, ContentLimits.CEILING_CELLS_PER_QUERY);
             assertThrows(IllegalArgumentException.class, () -> new ContentLimits(

@@ -42,9 +42,9 @@ import java.util.function.Function;
  * duplicate or unknown key, a number that is not a plain integer, or a value of the wrong shape: a
  * typo that silently does nothing is worse than a refusal, so every such problem is listed. <b>An
  * element is dropped and named</b> when the file is well formed but that one element cannot be built:
- * a radius of zero, a kind that is not a registry body, a key with no namespace. Whether a built
- * element is <i>admissible</i> (a duplicate, a missing reference, an out-of-envelope region) is the
- * catalog's decision, not the parser's.
+ * a radius of zero, a kind that is not a registry body, a key with no namespace, an id already used
+ * earlier in the same array (the first is kept). Whether a built element is <i>admissible</i> (a
+ * missing reference, an out-of-envelope region) is the catalog's decision, not the parser's.
  *
  * <p>A limit or multiplier outside its range does not stop anything: it falls back to its default and
  * is reported as a warning.
@@ -239,12 +239,12 @@ public final class SpaceContentFiles {
             if (!(schema instanceof Long number) || number != 1L) {
                 fatal.add(origin + ": \"schema\" must be present and exactly the integer 1");
             }
-            List<SystemDescriptor> systems = elements(root, "systems", this::system);
-            List<BodyEntry> bodyEntries = elements(root, "bodies", this::body);
-            List<ContentType> types = elements(root, "types", this::type);
-            List<DiscRegion> regions = elements(root, "regions", this::region);
-            List<Distribution> distributions = elements(root, "distributions", this::distribution);
-            List<CuratedObject> curated = elements(root, "curated", this::curated);
+            List<SystemDescriptor> systems = elements(root, "systems", this::system, SystemDescriptor::key);
+            List<BodyEntry> bodyEntries = elements(root, "bodies", this::body, entry -> entry.body().key());
+            List<ContentType> types = elements(root, "types", this::type, ContentType::key);
+            List<DiscRegion> regions = elements(root, "regions", this::region, DiscRegion::key);
+            List<Distribution> distributions = elements(root, "distributions", this::distribution, Distribution::key);
+            List<CuratedObject> curated = elements(root, "curated", this::curated, CuratedObject::key);
             ContentTuning tuning = section(root, "tuning", this::tuning).orElse(ContentTuning.none());
             ContentLimits limits = section(root, "limits", this::limits).orElse(ContentLimits.standard());
             List<String> errors = new ArrayList<>(fatal);
@@ -262,7 +262,13 @@ public final class SpaceContentFiles {
                     distributions, curated, tuning, limits)), errors, warnings);
         }
 
-        private <T> List<T> elements(Map<String, Object> root, String name, Function<Fields, T> build) {
+        /**
+         * The elements of one array. An id used twice in the array keeps the first element and drops the
+         * later one by name: a review found the later one was discarded without a word, so a pasted
+         * element whose id was not renamed silently did nothing.
+         */
+        private <T> List<T> elements(Map<String, Object> root, String name, Function<Fields, T> build,
+                Function<T, CelestialKey> keyOf) {
             Object value = root.get(name);
             if (value == null) {
                 return List.of();
@@ -272,6 +278,7 @@ public final class SpaceContentFiles {
                 return List.of();
             }
             List<T> built = new ArrayList<>();
+            Set<CelestialKey> seen = new HashSet<>();
             for (int i = 0; i < list.size(); i++) {
                 String where = name + "[" + i + "]";
                 if (!(list.get(i) instanceof Map<?, ?> raw)) {
@@ -281,7 +288,13 @@ public final class SpaceContentFiles {
                 @SuppressWarnings("unchecked")
                 Fields fields = new Fields((Map<String, Object>) raw, where);
                 try {
-                    built.add(build.apply(fields));
+                    T element = build.apply(fields);
+                    if (seen.add(keyOf.apply(element))) {
+                        built.add(element);
+                    } else {
+                        dropped.add(origin + ": " + where + " " + fields.label() + " was dropped: the id is already "
+                                + "used earlier in \"" + name + "\", and the first one is kept");
+                    }
                 } catch (SchemaError wrongShape) {
                     fatal.add(origin + ": " + wrongShape.getMessage());
                 } catch (ElementError | IllegalArgumentException cannotBuild) {

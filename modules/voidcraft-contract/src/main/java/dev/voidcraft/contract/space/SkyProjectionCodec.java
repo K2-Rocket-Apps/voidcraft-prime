@@ -79,6 +79,21 @@ public final class SkyProjectionCodec {
 
     /**
      * @param sky the projection
+     * @return how many bytes {@link #encode} produces for it, without encoding it
+     */
+    public static int encodedBytes(SkyProjection sky) {
+        if (!sky.available()) {
+            return 2;
+        }
+        int bytes = HEADER_BYTES;
+        for (CelestialProjection body : sky.bodies()) {
+            bytes += bodyBytes(body);
+        }
+        return bytes;
+    }
+
+    /**
+     * @param sky the projection
      * @return its bytes
      * @throws IllegalArgumentException when the sky has more bodies than the absolute cap, or a key
      *     part is longer than {@link #MAX_KEY_PART_CHARS} or not ASCII

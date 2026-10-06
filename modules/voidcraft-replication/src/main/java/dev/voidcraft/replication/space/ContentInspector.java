@@ -1,6 +1,7 @@
 package dev.voidcraft.replication.space;
 
 import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.content.PlannedCells;
 import dev.voidcraft.domain.space.InterestSet;
@@ -31,9 +32,12 @@ import java.util.regex.Pattern;
  * The read-only questions diagnostics ask about content (ADR-0108 D5): what is around a position, and
  * what the server knows about one key.
  *
- * <p>It reads the very planner, cache and interest manager a real observer's sky is built from, so a
- * report cannot disagree with what is sent. It never invents an object: a procedural key is planned
- * afresh from the pin and reported absent when the planner places nothing there.
+ * <p>Whether an object is <i>told</i> is read from the very interest manager a real observer's sky is
+ * built from, so that verdict cannot disagree with what is sent. The <i>list</i> of objects is this
+ * class's own walk of the cells in range, under one budget of {@link #CELL_BUDGET} cells for all
+ * distributions, so with very many distributions in range it can omit the farthest objects. It never
+ * invents an object: a procedural key is planned afresh from the pin and reported absent when the
+ * planner places nothing there.
  */
 final class ContentInspector {
 
@@ -49,6 +53,7 @@ final class ContentInspector {
      * @param lod the detail policy
      * @param radiusSectors how far an observer's interest reaches
      * @param interest the interest manager whose answer is the truth of what is told
+     * @param contentInterest the content interest beneath it, asked whether a query ran out of cells
      * @param planner the planner, empty when the pinned generation is unsupported
      * @param cells the planned-cell cache, empty with the planner
      * @param pinnedGeneration the generation the world is pinned to
@@ -58,6 +63,7 @@ final class ContentInspector {
             LodPolicy lod,
             int radiusSectors,
             SpaceInterestManager interest,
+            ContentInterest contentInterest,
             Optional<ObjectPlanner> planner,
             Optional<PlannedCells> cells,
             int pinnedGeneration) {
@@ -71,7 +77,9 @@ final class ContentInspector {
         if (limit < 1 || radiusMetres < 1) {
             return List.of();
         }
+        long capHitsBefore = state.contentInterest().cellCapHits();
         Set<CelestialKey> told = told(state, at, tick);
+        boolean cellBudgetReached = state.contentInterest().cellCapHits() > capHitsBefore;
         List<SpaceSkyService.NearbyObject> found = new ArrayList<>();
         if (state.planner().isPresent() && state.cells().isPresent() && catalog.densityMultiplierPermille() > 0) {
             SpaceResult<SectorIndex> sector = state.layout().sectorOf(at);
@@ -84,7 +92,8 @@ final class ContentInspector {
                     for (DiscRegion region : catalog.regionsAnchoredIn(cell)) {
                         for (Distribution distribution : catalog.distributionsOf(region.key())) {
                             if (!catalog.isDisabled(distribution.type())) {
-                                scan(state, catalog, region, distribution, at, radiusMetres, budget, told, found);
+                                scan(state, catalog, region, distribution, at, radiusMetres, budget, told,
+                                        cellBudgetReached, found);
                             }
                         }
                     }
@@ -93,7 +102,7 @@ final class ContentInspector {
         }
         for (SpaceObject object : ObjectPlanner.curated(catalog)) {
             if (!catalog.isDisabled(object.type())) {
-                consider(state, catalog, object, at, radiusMetres, told).ifPresent(found::add);
+                consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(found::add);
             }
         }
         found.sort(Comparator.comparingDouble(SpaceSkyService.NearbyObject::distanceMetres)
@@ -136,7 +145,7 @@ final class ContentInspector {
     }
 
     private static void scan(State state, ContentCatalog catalog, DiscRegion region, Distribution distribution,
-            WorldPoint at, int radiusMetres, int[] budget, Set<CelestialKey> told,
+            WorldPoint at, int radiusMetres, int[] budget, Set<CelestialKey> told, boolean cellBudgetReached,
             List<SpaceSkyService.NearbyObject> out) {
         double minX = Math.max(at.x() - radiusMetres, (double) region.centreX() - region.radiusMetres());
         double maxX = Math.min(at.x() + radiusMetres, (double) region.centreX() + region.radiusMetres());
@@ -153,14 +162,14 @@ final class ContentInspector {
                 }
                 budget[0]--;
                 for (SpaceObject object : cells.cell(distribution, cx, cz)) {
-                    consider(state, catalog, object, at, radiusMetres, told).ifPresent(out::add);
+                    consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(out::add);
                 }
             }
         }
     }
 
     private static Optional<SpaceSkyService.NearbyObject> consider(State state, ContentCatalog catalog,
-            SpaceObject object, WorldPoint at, int radiusMetres, Set<CelestialKey> told) {
+            SpaceObject object, WorldPoint at, int radiusMetres, Set<CelestialKey> told, boolean cellBudgetReached) {
         double distance = object.position().distanceTo(at);
         if (!(distance > 0.0) || distance > radiusMetres) {
             return Optional.empty();
@@ -178,6 +187,10 @@ final class ContentInspector {
         } else if (level.isEmpty()) {
             note = origin + "not told: below the visibility floor of " + state.lod().minVisibleAngularRadiusRadians()
                     + " rad";
+        } else if (cellBudgetReached) {
+            // Both limits can cut an object, and a query that ran out of cells cannot say which did.
+            note = origin + "not told: cut by the cell budget of " + catalog.limits().cellsPerQuery()
+                    + " or the per-observer cap of " + catalog.limits().projectedPerObserver();
         } else {
             note = origin + "not told: cut by the per-observer cap of " + catalog.limits().projectedPerObserver();
         }

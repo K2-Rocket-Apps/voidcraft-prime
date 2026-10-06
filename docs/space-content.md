@@ -85,11 +85,11 @@ There are four outcomes, from worst to mildest, and the server stays up in all o
   a value of the wrong shape. A typo that silently does nothing is worse than a refusal. At boot the default pack
   alone then applies; on a reload the previous content stays.
 - **An element is dropped and named**: the file is well formed but one element cannot be built (a radius of
-  zero, a key with no colon, an unknown `appearance`, a body of kind `asteroid`). The rest of the file applies.
-- **An element is refused by the catalog**: it is well formed but cannot be admitted (a duplicate key, a missing
-  region or type, a region outside the ±6,500 km envelope, a curated object outside the slab, a distribution that
-  would take the expected object count past `max_addressable_objects`). The first of two equal keys wins. The log
-  names each one with its reason.
+  zero, a key with no colon, an unknown `appearance`, a body of kind `asteroid`, or an `id` already used earlier in
+  the same array: the first one is kept and the log names the repeat). The rest of the file applies.
+- **An element is refused by the catalog**: it is well formed but cannot be admitted (a missing region or type, a
+  region outside the ±6,500 km envelope, a curated object outside the slab, a distribution that would take the
+  expected object count past `max_addressable_objects`). The log names each one with its reason.
 - **A limit or multiplier out of range** falls back to its default with a warning.
 
 ## Operational caps
@@ -105,7 +105,7 @@ past its ceiling falls back to its default.
 | `max_distributions` | 2,048 | 8,192 |
 | `max_curated` | 4,096 | 16,384 |
 | `max_addressable_objects` | 100,000 | 250,000 |
-| `projected_per_observer` | 64 | 256 (the wire's own cap) |
+| `projected_per_observer` | 64 | 64 (what the level-of-detail policy lets one observer be told) |
 | `planned_cell_cache` | 8,192 | 65,536 |
 | `cells_per_query` | 4,096 | 16,384 |
 
@@ -159,6 +159,9 @@ appearance** and nothing else. There is no coordinate in the packet and no chann
 - A new sky is sent when the registry or content changes, when the refresh interval (2 s) passes, and when you
   have moved 32 m since the last one. **These timings are provisional** until slice 4 measures them against
   ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick).
+- Each player also has a **byte budget** for their sky, about 4.9 KB/s with a burst of one full sky, which is what
+  keeps a fast ship in a dense field inside that mean. A resend the budget cannot pay for waits and is retried; a
+  small sky never notices it.
 
 ## Diagnostics
 

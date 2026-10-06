@@ -1,11 +1,13 @@
 package dev.voidcraft.replication.space;
 
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SectorActivity;
 import dev.voidcraft.domain.space.SpaceInterestManager;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
@@ -32,6 +34,16 @@ import java.util.function.LongSupplier;
  * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
  * the gap and the refresh interval are provisional values until slice 4 measures them against
  * ADR-0003's network budget.
+ *
+ * <p><b>A byte budget enforces that network budget, and a review is why.</b> The gap alone bounds a
+ * moving observer at one sky per 10 ticks, which for a sky of 64 bodies is 2.4 times ADR-0003 D5's
+ * 8 KiB/s mean, and the refresh interval cannot help because movement is what sends. So each observer
+ * also has a token bucket: it refills at {@link #SKY_BYTES_PER_TICK} (the sky's 60% share of that mean),
+ * holds at most {@link #BURST_BYTES} (one worst-case sky of the standard policy), and a resend that the
+ * bucket cannot pay for is deferred, not dropped: it is retried every tick, cheaply, because the cost
+ * is judged against the size of the last send before anything is built. Over any window the bytes sent
+ * to one observer never exceed the burst plus the rate times the window, however they move. A small
+ * sky, the usual case, never notices the budget at all.
  *
  * <p><b>The observer's sector and radius are part of the key, and a review is why.</b> An earlier
  * revision keyed on revision and bucket alone, so a ship that crossed five sectors mid-bucket kept
@@ -64,8 +76,27 @@ public final class SkyProjector {
      */
     public static final double MOVE_RESEND_METRES = 32.0;
 
+    /**
+     * What one observer's sky may cost per tick on average: 60% of ADR-0003 D5's 8 KiB/s S-Patrol mean,
+     * 245.76 bytes, leaving the rest for everything else Voidcraft sends. A provisional share until
+     * slice 4 measures it, but the 8 KiB/s it is a share of is a hard limit.
+     */
+    public static final double SKY_BYTES_PER_TICK = 8.0 * 1024.0 * 0.6 / 20.0;
+
+    /**
+     * The most a bucket holds, and so the largest burst: a worst-case sky of the standard policy, 64
+     * bodies at the longest keys (9,680 bytes), which is under ADR-0003 D5's 16 KiB per tick.
+     */
+    public static final double BURST_BYTES = SkyProjectionCodec.HEADER_BYTES
+            + (double) LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
+
     private record Sent(long revision, long contentRevision, SectorIndex sector, int radiusSectors, long bucket,
-            long tick, WorldPoint at) {
+            long tick, WorldPoint at, int bytes, double tokens) {
+
+        /** The bucket's level at {@code now}: what it held after this send, refilled since, capped. */
+        double tokensAt(long now) {
+            return Math.min(BURST_BYTES, tokens + Math.max(0L, now - tick) * SKY_BYTES_PER_TICK);
+        }
 
         boolean sameKey(Sent other) {
             return other != null && revision == other.revision && contentRevision == other.contentRevision
@@ -140,7 +171,7 @@ public final class SkyProjector {
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
         Sent current = new Sent(registry.revision(), contentRevision.getAsLong(), sector.get(), radiusSectors,
-                bucket, tick, at);
+                bucket, tick, at, 0, 0.0);
         Sent previous = lastSent.get(observer);
         if (current.sameKey(previous) && !current.movedSince(previous)) {
             return Optional.empty();
@@ -150,15 +181,23 @@ public final class SkyProjector {
                 && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
             return Optional.empty();
         }
+        double tokens = previous == null ? BURST_BYTES : previous.tokensAt(tick);
+        if (previous != null && tokens < Math.min(previous.bytes, BURST_BYTES)) {
+            // The bucket cannot pay for another sky like the last one yet. Nothing is built and nothing
+            // is recorded, so the next tick asks again from the same last send.
+            return Optional.empty();
+        }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);
         if (!projected.isAvailable()) {
             lastSent.remove(observer);
             return Optional.of(SkyProjection.omitted());
         }
         InterestSet set = projected.orElseThrow();
-        lastSent.put(observer, current);
-        return Optional.of(
-                new SkyProjection(true, registry.revision(), set.bodies(), set.truncated()));
+        SkyProjection sky = new SkyProjection(true, registry.revision(), set.bodies(), set.truncated());
+        int bytes = SkyProjectionCodec.encodedBytes(sky);
+        lastSent.put(observer, new Sent(current.revision, current.contentRevision, current.sector,
+                current.radiusSectors, current.bucket, tick, at, bytes, tokens - bytes));
+        return Optional.of(sky);
     }
 
     /**

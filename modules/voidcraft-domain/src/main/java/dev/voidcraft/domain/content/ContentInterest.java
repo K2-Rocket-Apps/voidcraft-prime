@@ -118,7 +118,7 @@ public final class ContentInterest {
             return new Result(List.of());
         }
         List<CelestialProjection> entries = new ArrayList<>();
-        int[] visited = {0};
+        List<Walk> walks = new ArrayList<>();
         boolean placing = catalog.densityMultiplierPermille() > 0;
         for (SectorIndex sector : around.orElseThrow()) {
             for (DiscRegion region : catalog.regionsAnchoredIn(sector)) {
@@ -129,7 +129,7 @@ public final class ContentInterest {
                 aggregate(region, observer).ifPresent(entries::add);
                 if (cells.isPresent()) {
                     for (Distribution distribution : active) {
-                        individuals(region, distribution, observer, entries, visited);
+                        walkOf(region, distribution, observer).ifPresent(walks::add);
                     }
                 }
             }
@@ -138,7 +138,7 @@ public final class ContentInterest {
                 individual(object, type, observer).ifPresent(entries::add);
             }
         }
-        lastCellsVisited = visited[0];
+        lastCellsVisited = walkRings(walks, observer, entries);
         return new Result(entries);
     }
 
@@ -195,8 +195,15 @@ public final class ContentInterest {
                 SkyAppearance.DUST_GREY));
     }
 
-    private void individuals(DiscRegion region, Distribution distribution, WorldPoint observer,
-            List<CelestialProjection> out, int[] visited) {
+    /**
+     * One distribution's window of cells around an observer: the cells its type's individual range
+     * reaches, clipped to its region's disc, walked outward from the observer's own cell.
+     */
+    private record Walk(Distribution distribution, ContentType type, int cxMin, int cxMax, int czMin, int czMax,
+            int centreX, int centreZ, int rings) {
+    }
+
+    private Optional<Walk> walkOf(DiscRegion region, Distribution distribution, WorldPoint observer) {
         ContentType type = catalog.type(distribution.type()).orElseThrow();
         long range = type.individualRangeMetres();
         double minX = Math.max(observer.x() - range, (double) region.centreX() - region.radiusMetres());
@@ -204,7 +211,7 @@ public final class ContentInterest {
         double minZ = Math.max(observer.z() - range, (double) region.centreZ() - region.radiusMetres());
         double maxZ = Math.min(observer.z() + range, (double) region.centreZ() + region.radiusMetres());
         if (minX > maxX || minZ > maxZ) {
-            return;
+            return Optional.empty();
         }
         int cxMin = ObjectPlanner.cellIndex(minX);
         int cxMax = ObjectPlanner.cellIndex(maxX);
@@ -213,27 +220,49 @@ public final class ContentInterest {
         int centreX = Math.max(cxMin, Math.min(cxMax, ObjectPlanner.cellIndex(observer.x())));
         int centreZ = Math.max(czMin, Math.min(czMax, ObjectPlanner.cellIndex(observer.z())));
         int rings = Math.max(Math.max(cxMax - centreX, centreX - cxMin), Math.max(czMax - centreZ, centreZ - czMin));
+        return Optional.of(new Walk(distribution, type, cxMin, cxMax, czMin, czMax, centreX, centreZ, rings));
+    }
+
+    /**
+     * Visit the cells of every walk under one budget, nearest rings first across all of them: ring
+     * {@code r} of every distribution is visited before ring {@code r + 1} of any. A review found that
+     * giving each distribution its own walk against a shared budget let the first ones spend all of
+     * it, so the later ones told an observer nothing, rocks a few hundred metres away included.
+     *
+     * @return how many cells were visited
+     */
+    private int walkRings(List<Walk> walks, WorldPoint observer, List<CelestialProjection> out) {
         int budget = catalog.limits().cellsPerQuery();
-        PlannedCells planned = cells.orElseThrow();
-        for (int ring = 0; ring <= rings; ring++) {
-            for (int cx = centreX - ring; cx <= centreX + ring; cx++) {
-                boolean edgeColumn = cx == centreX - ring || cx == centreX + ring;
-                int step = edgeColumn || ring == 0 ? 1 : 2 * ring;
-                for (int cz = centreZ - ring; cz <= centreZ + ring; cz += step) {
-                    if (cx < cxMin || cx > cxMax || cz < czMin || cz > czMax) {
-                        continue;
-                    }
-                    if (visited[0] >= budget) {
-                        cellCapHits++;
-                        return;
-                    }
-                    visited[0]++;
-                    for (SpaceObject object : planned.cell(distribution, cx, cz)) {
-                        individual(object, type, observer).ifPresent(out::add);
+        int farthest = 0;
+        for (Walk walk : walks) {
+            farthest = Math.max(farthest, walk.rings());
+        }
+        int visited = 0;
+        for (int ring = 0; ring <= farthest; ring++) {
+            for (Walk walk : walks) {
+                if (ring > walk.rings()) {
+                    continue;
+                }
+                for (int cx = walk.centreX() - ring; cx <= walk.centreX() + ring; cx++) {
+                    boolean edgeColumn = cx == walk.centreX() - ring || cx == walk.centreX() + ring;
+                    int step = edgeColumn || ring == 0 ? 1 : 2 * ring;
+                    for (int cz = walk.centreZ() - ring; cz <= walk.centreZ() + ring; cz += step) {
+                        if (cx < walk.cxMin() || cx > walk.cxMax() || cz < walk.czMin() || cz > walk.czMax()) {
+                            continue;
+                        }
+                        if (visited >= budget) {
+                            cellCapHits++;
+                            return visited;
+                        }
+                        visited++;
+                        for (SpaceObject object : cells.orElseThrow().cell(walk.distribution(), cx, cz)) {
+                            individual(object, walk.type(), observer).ifPresent(out::add);
+                        }
                     }
                 }
             }
         }
+        return visited;
     }
 
     private Optional<CelestialProjection> individual(SpaceObject object, ContentType type, WorldPoint observer) {

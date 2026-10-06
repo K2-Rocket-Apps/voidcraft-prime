@@ -335,6 +335,56 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("a repeated id in one file keeps the first and names the second, for every kind of element")
+        void repeatedIdsAreNamed() {
+            // A review found the overlay dropped a repeated id without a word, so a copy-pasted element
+            // whose id was not renamed silently did nothing: the failure the parser exists to prevent.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,"
+                    + "\"systems\":[{\"id\":\"voidcraft:sol\",\"origin\":[0,0,0],\"anchor_sector\":[0,0,0],"
+                    + "\"metres_per_world_metre\":100000},"
+                    + "{\"id\":\"voidcraft:sol\",\"origin\":[0,0,0],\"anchor_sector\":[0,0,0],"
+                    + "\"metres_per_world_metre\":7}],"
+                    + "\"bodies\":[{\"id\":\"voidcraft:sun\",\"kind\":\"star\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":696000000},"
+                    + "{\"id\":\"voidcraft:sun\",\"kind\":\"star\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}],"
+                    + "\"types\":[{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":6,"
+                    + "\"max_radius_m\":40,\"appearance\":\"rock_dark\",\"individual_range_m\":4000},"
+                    + "{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":7,"
+                    + "\"max_radius_m\":40,\"appearance\":\"rock_dark\",\"individual_range_m\":4000}],"
+                    + "\"regions\":[{\"id\":\"voidcraft:cradle\",\"centre\":[150000,0],\"radius_m\":3000},"
+                    + "{\"id\":\"voidcraft:cradle\",\"centre\":[150000,0],\"radius_m\":50}],"
+                    + "\"distributions\":[{\"id\":\"voidcraft:cr\",\"region\":\"voidcraft:cradle\","
+                    + "\"type\":\"voidcraft:rock\",\"density_milli\":500,\"slots\":2,\"salt\":11},"
+                    + "{\"id\":\"voidcraft:cr\",\"region\":\"voidcraft:cradle\","
+                    + "\"type\":\"voidcraft:rock\",\"density_milli\":500,\"slots\":2,\"salt\":12}],"
+                    + "\"curated\":[{\"id\":\"voidcraft:first\",\"type\":\"voidcraft:rock\","
+                    + "\"at\":[150300,128,-200],\"radius_m\":24},"
+                    + "{\"id\":\"voidcraft:first\",\"type\":\"voidcraft:rock\","
+                    + "\"at\":[150300,128,-200],\"radius_m\":10}]}");
+
+            ContentContents loaded = result.contents().orElseThrow();
+            assertEquals(1, loaded.systems().size());
+            assertEquals(100_000L, loaded.systems().get(0).metresPerWorldMetre());
+            assertEquals(1, loaded.bodies().size());
+            assertEquals(696_000_000L, loaded.bodies().get(0).radiusMetres());
+            assertEquals(1, loaded.types().size());
+            assertEquals(6, loaded.types().get(0).minRadiusMetres());
+            assertEquals(1, loaded.regions().size());
+            assertEquals(3_000, loaded.regions().get(0).radiusMetres());
+            assertEquals(1, loaded.distributions().size());
+            assertEquals(11L, loaded.distributions().get(0).salt());
+            assertEquals(1, loaded.curated().size());
+            assertEquals(24, loaded.curated().get(0).radiusMetres());
+            List<String> named = result.errors().stream().filter(error -> error.contains("already used")).toList();
+            assertEquals(6, named.size(), result.errors().toString());
+            for (String id : List.of("voidcraft:sol", "voidcraft:sun", "voidcraft:rock", "voidcraft:cradle",
+                    "voidcraft:cr", "voidcraft:first")) {
+                assertTrue(named.stream().anyMatch(error -> error.contains("\"" + id + "\"")), id + " in " + named);
+            }
+        }
+
+        @Test
         @DisplayName("a full set of element shapes builds exactly the records the data model defines")
         void everyShape() {
             ContentContents loaded = contents("{\"schema\":1,"
@@ -383,6 +433,18 @@ class SpaceContentFilesTest {
                 assertTrue(result.warnings().get(0).contains("max_addressable_objects"), result.warnings().get(0));
                 assertEquals(List.of(), result.errors());
             }
+        }
+
+        @Test
+        @DisplayName("projected_per_observer above what an observer can be told is reported, not silently ignored")
+        void projectedPerObserverAboveWhatIsSent() {
+            SpaceContentFiles.ParseResult result =
+                    parse("{\"schema\":1,\"limits\":{\"projected_per_observer\":128}}");
+            assertEquals(ContentLimits.standard(), result.contents().orElseThrow().limits());
+            assertEquals(1, result.warnings().size(), result.warnings().toString());
+            assertTrue(result.warnings().get(0).contains("projected_per_observer"), result.warnings().get(0));
+            assertEquals(5, parse("{\"schema\":1,\"limits\":{\"projected_per_observer\":5}}")
+                    .contents().orElseThrow().limits().projectedPerObserver(), "lowering it still works");
         }
 
         @Test

@@ -62,11 +62,13 @@ public final class SpaceSkyService {
     /**
      * How often an unchanged sky is refreshed: every two seconds, so orbits keep moving.
      *
-     * <p>This interval is what bounds the sky's <i>mean</i> bandwidth. A review found that at one
-     * second the standard policy's worst case — 64 bodies at the longest keys, about 9.7 KB — was
-     * more than ADR-0003 D5's whole S-Patrol mean budget of 8 KiB/s on its own. At two seconds it is
-     * about 4.8 KB/s, and a real sky (two bodies, ~85 bytes) is ~42 B/s. Anything that changes the
-     * sky sooner — a sector crossing, a registry change — is still sent at once.
+     * <p>This interval bounds the mean bandwidth of an observer who is <i>not moving</i>. A review
+     * found that at one second the standard policy's worst case — 64 bodies at the longest keys, about
+     * 9.7 KB — was more than ADR-0003 D5's whole S-Patrol mean budget of 8 KiB/s on its own. At two
+     * seconds it is about 4.8 KB/s, and a real sky (two bodies, ~85 bytes) is ~42 B/s. Anything that
+     * changes the sky sooner — a sector crossing, a registry change, a move of
+     * {@link SkyProjector#MOVE_RESEND_METRES} — is sent sooner, and a moving observer is bounded by the
+     * projector's byte budget, not by this interval.
      */
     public static final long REFRESH_INTERVAL_TICKS = 40L;
 
@@ -294,33 +296,39 @@ public final class SpaceSkyService {
             throw new IllegalStateException("content is already applied; reload it instead");
         }
         this.pin = newPin;
-        return install(contents, false);
+        return install(contents, Optional.empty());
     }
 
     /**
      * Replace the content, validated whole before anything live changes.
      *
-     * <p>The catalog, the planner and a trial load of the registry are all built first. If the new
-     * content declares something and admits none of it, the previous content stays, so a mistake in an
-     * operator file cannot wipe the sky. Otherwise it is swapped in at once, and the content revision
-     * and registry revision both grow, so the next {@link #observe} for every observer sends.
+     * <p>The catalog, the planner and a trial load of the registry are all built first. If what the
+     * operator <i>declared</i> contains something and none of it is admitted, the previous content
+     * stays, so a typo in an operator file cannot wipe the sky. The test is over the operator's own
+     * elements, not over {@code contents}: that is the pack with the operator's file laid over it, and
+     * the pack's own elements are always admitted, so a guard that counted them could never fire. A
+     * file that declares nothing is not a mistake, and applies, which returns to the pack alone.
+     * Otherwise the content is swapped in at once, and the content revision and registry revision both
+     * grow, so the next {@link #observe} for every observer sends.
      *
      * @param contents what the pack and operator file declare, overlaid
+     * @param declared the operator's own elements, a subset of {@code contents}: what the guard counts
      * @param tick the server tick
      * @return what was admitted and refused, with {@code applied} false when nothing changed
      * @throws IllegalStateException when content has not been applied yet
      */
-    public ContentReport reloadContent(ContentContents contents, TickStamp tick) {
+    public ContentReport reloadContent(ContentContents contents, ContentContents declared, TickStamp tick) {
         Objects.requireNonNull(contents, "contents");
+        Objects.requireNonNull(declared, "declared");
         Objects.requireNonNull(tick, "tick");
         requireBooted();
         if (pin == null) {
             throw new IllegalStateException("content has not been applied; apply it before reloading");
         }
-        return install(contents, true);
+        return install(contents, Optional.of(declared));
     }
 
-    private ContentReport install(ContentContents contents, boolean keepPreviousWhenNothingAdmitted) {
+    private ContentReport install(ContentContents contents, Optional<ContentContents> declared) {
         ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
@@ -335,17 +343,9 @@ public final class SpaceSkyService {
                 current.systems(), current.bodies(), contents.systems(), contents.bodies());
         CelestialRegistry trial = new CelestialRegistry(registryLimits);
         RegistryLoadReport trialReport = trial.load(merged.systems(), merged.bodies());
-        if (keepPreviousWhenNothingAdmitted) {
-            long declared = (long) contents.systems().size() + contents.bodies().size() + contents.types().size()
-                    + contents.regions().size() + contents.distributions().size() + contents.curated().size();
-            long admitted = contents.systems().stream().filter(system -> trial.system(system.key()).isPresent()).count()
-                    + contents.bodies().stream().filter(body -> trial.body(body.key()).isPresent()).count()
-                    + newCatalog.types().size() + newCatalog.regions().size() + newCatalog.distributions().size()
-                    + newCatalog.curated().size();
-            if (declared > 0 && admitted == 0) {
-                return new ContentReport(false, refusals, trialReport, 0L, 0L,
-                        plannedCells.isPresent(), pin.generation());
-            }
+        if (declared.isPresent() && nothingDeclaredWasAdmitted(declared.get(), trial, newCatalog)) {
+            return new ContentReport(false, refusals, trialReport, 0L, 0L,
+                    plannedCells.isPresent(), pin.generation());
         }
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
@@ -358,6 +358,29 @@ public final class SpaceSkyService {
         this.plannedCells = cells;
         return new ContentReport(true, refusals, loaded, newCatalog.addressableObjects(), newCatalog.fingerprint(),
                 cells.isPresent(), pin.generation());
+    }
+
+    /** Whether the operator declared something and every bit of it was refused. */
+    private static boolean nothingDeclaredWasAdmitted(ContentContents declared, CelestialRegistry trial,
+            ContentCatalog admitted) {
+        long declaredCount = (long) declared.systems().size() + declared.bodies().size() + declared.types().size()
+                + declared.regions().size() + declared.distributions().size() + declared.curated().size();
+        if (declaredCount == 0L) {
+            return false;
+        }
+        Set<CelestialKey> distributions = new HashSet<>();
+        admitted.distributions().forEach(distribution -> distributions.add(distribution.key()));
+        Set<CelestialKey> curated = new HashSet<>();
+        admitted.curated().forEach(object -> curated.add(object.key()));
+        long admittedCount = declared.systems().stream()
+                        .filter(system -> trial.system(system.key()).isPresent()).count()
+                + declared.bodies().stream().filter(body -> trial.body(body.key()).isPresent()).count()
+                + declared.types().stream().filter(type -> admitted.type(type.key()).isPresent()).count()
+                + declared.regions().stream().filter(region -> admitted.region(region.key()).isPresent()).count()
+                + declared.distributions().stream().filter(distribution -> distributions.contains(distribution.key()))
+                        .count()
+                + declared.curated().stream().filter(object -> curated.contains(object.key())).count();
+        return admittedCount == 0L;
     }
 
     /**
@@ -423,8 +446,8 @@ public final class SpaceSkyService {
     }
 
     private ContentInspector.State inspectionState() {
-        return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, planner, plannedCells,
-                pin == null ? 0 : pin.generation());
+        return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, contentInterest, planner,
+                plannedCells, pin == null ? 0 : pin.generation());
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */

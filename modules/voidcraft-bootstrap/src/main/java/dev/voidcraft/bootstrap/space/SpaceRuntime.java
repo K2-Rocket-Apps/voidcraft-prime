@@ -208,7 +208,12 @@ public final class SpaceRuntime {
     }
 
     /** What the default pack and the operator's file add up to, and whether the file was refused. */
-    private record Loaded(ContentContents contents, boolean operatorRefused) {
+    /**
+     * @param contents the default pack with the operator's file laid over it
+     * @param declared the operator's own elements, which a reload's guard counts
+     * @param operatorRefused whether the operator's file was refused whole
+     */
+    private record Loaded(ContentContents contents, ContentContents declared, boolean operatorRefused) {
     }
 
     private Loaded loadContents() {
@@ -219,9 +224,10 @@ public final class SpaceRuntime {
         operator.warnings().forEach(warning -> LOGGER.warn("Voidcraft space content: {}", warning));
         if (operator.contents().isEmpty()) {
             LOGGER.error("Voidcraft space content: {} was refused whole; the default pack alone applies", file);
-            return new Loaded(base, true);
+            return new Loaded(base, ContentContents.empty(), true);
         }
-        return new Loaded(SpaceContentFiles.overlay(base, operator.contents().get()), false);
+        return new Loaded(SpaceContentFiles.overlay(base, operator.contents().get()), operator.contents().get(),
+                false);
     }
 
     private static void logRefusals(SpaceSkyService.ContentReport report) {
@@ -255,7 +261,8 @@ public final class SpaceRuntime {
         if (loaded.operatorRefused()) {
             return List.of(OPERATOR_FILE + " was refused (see the server log); the previous content stays");
         }
-        SpaceSkyService.ContentReport report = service.reloadContent(loaded.contents(), celestialTick(server));
+        SpaceSkyService.ContentReport report = service.reloadContent(loaded.contents(), loaded.declared(),
+                celestialTick(server));
         logRefusals(report);
         List<String> lines = new ArrayList<>();
         lines.add(report.applied()

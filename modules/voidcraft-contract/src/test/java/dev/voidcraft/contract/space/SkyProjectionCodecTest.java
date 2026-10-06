@@ -10,6 +10,7 @@ import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -194,6 +195,30 @@ class SkyProjectionCodecTest {
         assertEquals(codec.encode(a).length, codec.encode(b).length);
         assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.bodyBytes(a.bodies().get(0)),
                 codec.encode(a).length);
+    }
+
+    @Test
+    @DisplayName("encodedBytes is exactly the length encode produces, for an omitted, an empty and a full sky")
+    void encodedBytesIsTheEncodedLength() {
+        List<SkyProjection> skies = List.of(
+                SkyProjection.omitted(),
+                new SkyProjection(true, 3L, List.of(), 0),
+                new SkyProjection(true, 7L, List.of(body("sol/earth", 0.3, -0.2, 0.9, 4.2e-5),
+                        body("a_much_longer_path_than_the_first/g1/7031.-1.0", 1, 0, 0, 1.0e-3)), 5));
+        for (SkyProjection sky : skies) {
+            assertEquals(codec.encode(sky).length, SkyProjectionCodec.encodedBytes(sky), sky.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("the most an operator may set projected_per_observer to fits ADR-0003 D5's 16 KiB per tick")
+    void theConfigurableCeilingFitsOneTick() {
+        // A review found the ceiling was 256, which is 38,672 bytes at the longest keys: a setting that
+        // either did nothing or, had the interest manager's own cap been lifted, threw on encode and left
+        // the player with no sky at all.
+        int worst = SkyProjectionCodec.HEADER_BYTES
+                + ContentLimits.CEILING_PROJECTED_PER_OBSERVER * SkyProjectionCodec.MAX_BODY_BYTES;
+        assertTrue(worst <= 16 * 1024, "a sky of the ceiling's size is " + worst + " bytes at the longest keys");
     }
 
     private static CelestialProjection looking(String path, CelestialKind kind, SkyAppearance appearance) {

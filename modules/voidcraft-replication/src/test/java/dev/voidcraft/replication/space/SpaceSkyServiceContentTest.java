@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.content.ContentCatalog;
@@ -110,6 +111,22 @@ class SpaceSkyServiceContentTest {
 
     private static ContentContents fullPack() {
         return pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()), List.of(firstRock()));
+    }
+
+    /**
+     * A 25 km belt with twenty distributions of one rock type, so that an observer inside it has far more
+     * rocks in range than the per-observer cap and every sky it is sent is as large as the cap allows.
+     */
+    private static ContentContents crowdedBelt() {
+        CelestialKey belt = new CelestialKey("voidcraft", "belt");
+        List<Distribution> distributions = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            distributions.add(new Distribution(new CelestialKey("voidcraft", "rocks_" + i), belt, ROCK, 350, 1,
+                    100L + i));
+        }
+        return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
+                List.of(rock()), List.of(new DiscRegion(belt, 3_600_000, 0, 25_000)), distributions, List.of(),
+                ContentTuning.none(), ContentLimits.standard());
     }
 
     @BeforeEach
@@ -272,7 +289,7 @@ class SpaceSkyServiceContentTest {
         void beforeApply() {
             SpaceSkyService fresh = SpaceSkyService.standard();
             fresh.boot(Optional.empty(), at(0));
-            assertThrows(IllegalStateException.class, () -> fresh.reloadContent(fullPack(), at(1)));
+            assertThrows(IllegalStateException.class, () -> fresh.reloadContent(fullPack(), fullPack(), at(1)));
         }
 
         @Test
@@ -284,9 +301,9 @@ class SpaceSkyServiceContentTest {
                     "nothing changed, so nothing is sent");
             long contentBefore = service.contentRevision();
 
-            SpaceSkyService.ContentReport report = service.reloadContent(
-                    pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
-                            List.of(firstRock(), new CuratedObject(SECOND, ROCK, 150_100, 128, 100, 10))), at(3));
+            ContentContents withSecond = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
+                    List.of(firstRock(), new CuratedObject(SECOND, ROCK, 150_100, 128, 100, 10)));
+            SpaceSkyService.ContentReport report = service.reloadContent(withSecond, withSecond, at(3));
 
             assertTrue(report.applied());
             assertTrue(service.contentRevision() > contentBefore);
@@ -298,7 +315,7 @@ class SpaceSkyServiceContentTest {
         @DisplayName("a reload keeps the pin, so a rock keeps its key across it")
         void reloadKeepsThePin() {
             SkyProjection before = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
-            service.reloadContent(fullPack(), at(2));
+            service.reloadContent(fullPack(), fullPack(), at(2));
             service.leave(WATCHER, at(2));
             SkyProjection after = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
             assertEquals(before.bodies(), after.bodies());
@@ -315,7 +332,7 @@ class SpaceSkyServiceContentTest {
                             new CelestialKey("voidcraft", "no"), new CelestialKey("voidcraft", "no_type"), 500, 2, 1L)),
                     List.of(), ContentTuning.none(), ContentLimits.standard());
 
-            SpaceSkyService.ContentReport report = service.reloadContent(hopeless, at(5));
+            SpaceSkyService.ContentReport report = service.reloadContent(hopeless, hopeless, at(5));
 
             assertFalse(report.applied());
             assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.UNKNOWN_REGION));
@@ -324,13 +341,81 @@ class SpaceSkyServiceContentTest {
             assertEquals(registryBefore, service.registryRevision());
         }
 
+        /**
+         * What production hands the service: the operator's file laid over the pack. The pack's own
+         * elements are always admitted, which is why the guard must count the operator's alone.
+         */
+        private ContentContents laid(ContentContents operator) {
+            ContentContents base = fullPack();
+            List<Distribution> distributions = new java.util.ArrayList<>(base.distributions());
+            distributions.addAll(operator.distributions());
+            List<DiscRegion> regions = new java.util.ArrayList<>(base.regions());
+            regions.addAll(operator.regions());
+            List<CuratedObject> curated = new java.util.ArrayList<>(base.curated());
+            curated.addAll(operator.curated());
+            return new ContentContents(base.systems(), base.bodies(), base.appearances(), base.types(), regions,
+                    distributions, curated, base.tuning(), base.limits());
+        }
+
+        private ContentContents operatorFile(List<DiscRegion> regions, List<Distribution> distributions) {
+            return new ContentContents(List.of(), List.of(), Map.of(), List.of(), regions, distributions, List.of(),
+                    ContentTuning.none(), ContentLimits.standard());
+        }
+
+        @Test
+        @DisplayName("an operator file whose every element is refused changes nothing, though the pack under "
+                + "it is fine")
+        void typoedOperatorFileChangesNothing() {
+            // A review found the guard counted the pack's own elements, which are always admitted, so
+            // it could never fire: a typo in the only distribution of an operator file wiped the
+            // operator's previous fields from every player's sky.
+            DiscRegion field = new DiscRegion(new CelestialKey("op", "field"), 160_000, 0, 2_000);
+            Distribution rocks = new Distribution(new CelestialKey("op", "rocks"), field.key(), ROCK, 500, 2, 7L);
+            ContentContents operator = operatorFile(List.of(field), List.of(rocks));
+            service.reloadContent(laid(operator), operator, at(4));
+            ContentCatalog withField = service.catalog().orElseThrow();
+            assertTrue(withField.region(field.key()).isPresent(), "the fixture's first reload should apply");
+            long contentBefore = service.contentRevision();
+            long registryBefore = service.registryRevision();
+
+            Distribution typoed = new Distribution(rocks.key(), new CelestialKey("op", "feild"), ROCK, 500, 2, 7L);
+            ContentContents mistaken = operatorFile(List.of(), List.of(typoed));
+            SpaceSkyService.ContentReport report = service.reloadContent(laid(mistaken), mistaken, at(5));
+
+            assertFalse(report.applied(), "everything the operator declared was refused");
+            assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.UNKNOWN_REGION));
+            assertSame(withField, service.catalog().orElseThrow(), "op:field must survive an operator's typo");
+            assertEquals(contentBefore, service.contentRevision());
+            assertEquals(registryBefore, service.registryRevision());
+        }
+
+        @Test
+        @DisplayName("an operator file with one good element and one refused applies, and a file that declares "
+                + "nothing returns to the pack")
+        void goodElementAppliesAndEmptyFileReverts() {
+            DiscRegion field = new DiscRegion(new CelestialKey("op", "field"), 160_000, 0, 2_000);
+            Distribution good = new Distribution(new CelestialKey("op", "rocks"), field.key(), ROCK, 500, 2, 7L);
+            Distribution typoed = new Distribution(new CelestialKey("op", "more"), new CelestialKey("op", "feild"),
+                    ROCK, 500, 2, 8L);
+            ContentContents operator = operatorFile(List.of(field), List.of(good, typoed));
+
+            SpaceSkyService.ContentReport mixed = service.reloadContent(laid(operator), operator, at(4));
+            assertTrue(mixed.applied());
+            assertTrue(service.catalog().orElseThrow().region(field.key()).isPresent());
+
+            ContentContents nothing = operatorFile(List.of(), List.of());
+            SpaceSkyService.ContentReport reverted = service.reloadContent(laid(nothing), nothing, at(5));
+            assertTrue(reverted.applied(), "deleting the operator's file is not a mistake");
+            assertTrue(service.catalog().orElseThrow().region(field.key()).isEmpty());
+        }
+
         @Test
         @DisplayName("a partly refused reload applies the valid part and reports the rest")
         void partlyRefused() {
             ContentContents partly = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
                     List.of(firstRock(),
                             new CuratedObject(SECOND, new CelestialKey("voidcraft", "ghost"), 0, 100, 0, 5)));
-            SpaceSkyService.ContentReport report = service.reloadContent(partly, at(6));
+            SpaceSkyService.ContentReport report = service.reloadContent(partly, partly, at(6));
             assertTrue(report.applied());
             assertEquals(1, report.refusals().size());
             assertEquals(SpaceFaultCode.UNKNOWN_TYPE, report.refusals().get(0).code());
@@ -358,6 +443,46 @@ class SpaceSkyServiceContentTest {
             assertTrue(stats.lastCellsVisited() > 0);
             assertTrue(stats.cachedCells() > 0 && stats.cachedCells() <= stats.cacheCapacity());
             assertEquals(stats.cacheMisses(), stats.cachedCells() + 0L);
+        }
+    }
+
+    @Nested
+    @DisplayName("bandwidth while moving (the 32 m resend)")
+    class MovingBandwidth {
+
+        @Test
+        @DisplayName("a fast observer in a crowded belt stays within the sky's byte budget and the hard 8 KiB/s, "
+                + "and is still sent")
+        void movementCannotExceedTheBudget() {
+            // A review measured the movement resend (every 10 ticks, not every 40) at up to 2.4 times
+            // ADR-0003 D5's mean while the only bandwidth test divided by the refresh interval and so
+            // could not see it. This one flies 100 m/s through a belt for two minutes and counts bytes.
+            service.boot(Optional.empty(), at(0));
+            service.applyContent(crowdedBelt(), PIN, at(0));
+            ActorKey pilot = new ActorKey(77);
+            int seconds = 120;
+            long ticks = seconds * 20L;
+            long bytes = 0;
+            int sends = 0;
+            int largest = 0;
+            for (long tick = 0; tick < ticks; tick++) {
+                WorldPoint where = new WorldPoint(3_594_000 + 5.0 * tick, 150, 0);
+                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick));
+                if (sky.isPresent()) {
+                    int size = SkyProjectionCodec.encodedBytes(sky.get());
+                    bytes += size;
+                    largest = Math.max(largest, size);
+                    sends++;
+                }
+            }
+            assertTrue(largest > 3_000, "the fixture should send a large sky, the largest was " + largest);
+            // A token bucket's guarantee: the burst it starts with, the rate over the window, and one send
+            // that was larger than the one before it.
+            double bound = 2 * SkyProjector.BURST_BYTES + SkyProjector.SKY_BYTES_PER_TICK * ticks;
+            assertTrue(bytes <= bound, "sent " + bytes + " bytes in " + seconds + " s; the budget allows " + bound);
+            assertTrue(bytes / (double) seconds <= 8 * 1024,
+                    "the sky used " + bytes / (double) seconds + " B/s, over ADR-0003 D5's hard 8 KiB/s");
+            assertTrue(sends >= seconds / 2, "a moving observer must still be sent a sky, got " + sends + " sends");
         }
     }
 
@@ -415,6 +540,26 @@ class SpaceSkyServiceContentTest {
                     .filter(object -> object.key().equals(FIRST)).findFirst().orElseThrow();
             assertFalse(far.projected());
             assertTrue(far.note().contains("4000"), far.note());
+        }
+
+        @Test
+        @DisplayName("an object the cell budget cut says so, rather than blaming the per-observer cap")
+        void budgetCutIsNamed() {
+            // A review found that an object missing from the sky because the query ran out of cells was
+            // reported as "cut by the per-observer cap of 64", sending an operator to the wrong limit.
+            SpaceSkyService busy = SpaceSkyService.standard();
+            busy.boot(Optional.empty(), at(0));
+            busy.applyContent(crowdedBelt(), PIN, at(0));
+
+            List<String> cutNotes = busy.objectsNear(new WorldPoint(3_600_000, 150, 0), 4_000, 5_000, 1L).stream()
+                    .filter(object -> !object.projected()).map(SpaceSkyService.NearbyObject::note)
+                    .filter(note -> note.startsWith("not told: cut by")).toList();
+
+            assertFalse(cutNotes.isEmpty(), "the fixture should leave some objects untold");
+            assertTrue(busy.contentStats().orElseThrow().cellCapHits() >= 1, "the fixture should reach the cell cap");
+            for (String note : cutNotes) {
+                assertTrue(note.contains("cell budget"), note);
+            }
         }
 
         @Test

@@ -298,6 +298,47 @@ class ContentInterestTest {
         }
 
         @Test
+        @DisplayName("the cell budget is shared fairly: every distribution's nearby rocks are told, and a cap is "
+                + "counted once per query")
+        void budgetIsSharedAcrossDistributions() {
+            // A review found one distribution's ring walk could spend the whole budget, so the
+            // distributions after it told the observer nothing, including rocks a few hundred metres away.
+            List<Distribution> distributions = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                distributions.add(new Distribution(new CelestialKey("voidcraft", "rocks_" + i), BELT, ROCK, 350, 1,
+                        100L + i));
+            }
+            ContentCatalog catalog = catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)),
+                    distributions, List.of(), ContentTuning.none(), ContentLimits.standard(), 4_000));
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            ContentInterest interest = interestOver(catalog);
+            WorldPoint observer = new WorldPoint(BELT_X, 150, 0);
+
+            Set<CelestialKey> told = interest.project(observer, 2).entries().stream()
+                    .map(CelestialProjection::key).collect(Collectors.toSet());
+
+            Set<CelestialKey> nearby = new HashSet<>();
+            for (Distribution distribution : distributions) {
+                int cxLast = ObjectPlanner.cellIndex(BELT_X + 1_000.0);
+                for (int cx = ObjectPlanner.cellIndex(BELT_X - 1_000.0); cx <= cxLast; cx++) {
+                    for (int cz = ObjectPlanner.cellIndex(-1_000.0); cz <= ObjectPlanner.cellIndex(1_000.0); cz++) {
+                        for (SpaceObject object : planner.planCell(distribution, cx, cz)) {
+                            double distance = object.position().distanceTo(observer);
+                            if (distance > 0.0 && distance <= 1_000.0) {
+                                nearby.add(object.key());
+                            }
+                        }
+                    }
+                }
+            }
+            assertTrue(nearby.size() >= 40, "the fixture should put rocks near the observer, found " + nearby.size());
+            Set<CelestialKey> missing = new HashSet<>(nearby);
+            missing.removeAll(told);
+            assertEquals(Set.of(), missing, "rocks within 1 km that were not told");
+            assertEquals(1L, interest.cellCapHits(), "one capped query is one cap hit, however many distributions");
+        }
+
+        @Test
         @DisplayName("an uncapped query reports how many cells it visited and no cap hit")
         void noCapHit() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));

@@ -1,5 +1,7 @@
 package dev.voidcraft.model.content;
 
+import dev.voidcraft.model.celestial.LodPolicy;
+
 /**
  * The operational caps on content (ADR-0108 D12): configurable, with safe defaults and hard
  * ceilings.
@@ -42,8 +44,16 @@ public record ContentLimits(
     /** The hard ceiling on {@link #maxAddressableObjects}. */
     public static final long CEILING_ADDRESSABLE_OBJECTS = 250_000L;
 
-    /** The hard ceiling on {@link #projectedPerObserver}: the sky wire's own cap. */
-    public static final int CEILING_PROJECTED_PER_OBSERVER = 256;
+    /**
+     * The hard ceiling on {@link #projectedPerObserver}: the most the standard {@link LodPolicy} lets one
+     * observer be told, 64.
+     *
+     * <p>It was the wire's own cap of 256 until a review found that a setting above 64 changed nothing,
+     * because the interest manager takes the lower of this and the policy's cap, and that 256 entries at
+     * the longest keys are 38,672 bytes, over ADR-0003 D5's 16 KiB per tick. Raising it means raising
+     * the policy first, and answering the per-tick limit.
+     */
+    public static final int CEILING_PROJECTED_PER_OBSERVER = LodPolicy.standard().maxProjectedBodies();
 
     /** The hard ceiling on {@link #plannedCellCache}. */
     public static final int CEILING_PLANNED_CELL_CACHE = 65_536;

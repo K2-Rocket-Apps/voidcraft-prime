@@ -163,6 +163,18 @@ appearance. It is never told a position, and it has no way to ask for one.
   kilometre away changes direction visibly while the 2-second refresh is still counting. **The 32 m
   threshold, the 10-tick gap and the 2-second refresh are provisional implementation and test values.**
   Slice 4 measures them against ADR-0003's network budget before they become accepted defaults.
+- **A per-observer byte budget enforces the hard limit.** The 10-tick gap alone lets a moving observer be
+  sent a sky every half second, which for 64 bodies at the longest keys (9,680 bytes) is 19,360 B/s: 2.4
+  times ADR-0003 D5's 8 KiB/s mean, because movement, not the refresh interval, is what sends. A review
+  measured 7,420 B/s with the default pack crossing a belt at 100 m/s. So `SkyProjector` gives each
+  observer a token bucket that refills at 245.76 bytes a tick (60% of 8 KiB/s, divided over 20 ticks),
+  holds at most one worst-case sky, and defers a resend it cannot pay for, retrying every tick against the
+  size of the last send before anything is built. Over any window the bytes sent are at most two
+  worst-case skies plus 245.76 times the ticks, so the mean is bounded however the observer moves. A
+  small sky, the usual case, never notices; a very large one under fast movement is refreshed less often
+  than every 10 ticks, at worst about every 2 seconds, which is the time to refill a worst-case sky. The
+  60% share and the burst are provisional like the other values, and slice 4 measures them; the 8 KiB/s
+  they are a share of is not provisional.
 - **Wire v2** appends one `SkyAppearance` byte per entry and the new kinds. The codec reads only
   version 2, as version 1 was the only one it read before. Appearance is chosen by the content pack and
   looked up on the server, so persisted bodies need no new field.
@@ -267,7 +279,7 @@ An object is **ACTIVE** when something it could affect is near it.
 | Cap | Default | Hard ceiling |
 |---|---|---|
 | `maxAddressableObjects` | 100,000 | 250,000 |
-| `projectedPerObserver` | 64 | 256 (the wire cap) |
+| `projectedPerObserver` | 64 | 64 (`LodPolicy.standard()`'s cap; see the note below the table) |
 | `maxActiveObjects` | 32 | 64 |
 | `realizationBlocksPerTick` | 2,048 | 4,096 |
 | `activationRangeMetres` | 192 | 512 |
@@ -276,6 +288,11 @@ An object is **ACTIVE** when something it could affect is near it.
 | `plannedCellCache` | 8,192 | 65,536 |
 | `cellsPerQuery` | 4,096 | 16,384 |
 
+- **`projectedPerObserver` cannot exceed 64**, `LodPolicy.standard()`'s own cap. The interest manager
+  takes the lower of the two, so a larger setting would do nothing, and 256 entries at the longest keys
+  are 38,672 bytes, over the 16 KiB per-tick ceiling. A value above 64 falls back to the default with a
+  warning like any other. Raising the cap means raising the policy and answering the per-tick limit
+  first.
 - **Provisional test budgets**, to be confirmed or revised by slice 4's measurements rather than
   forced: the defaults above and a space-system tick of **2 ms at p95**. ADR-0003's S-Patrol network
   limits stay hard: **8 KiB/s mean and a 16 KiB per-tick ceiling**. No figure is raised to make a
