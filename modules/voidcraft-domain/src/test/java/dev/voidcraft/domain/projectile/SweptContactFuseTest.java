@@ -12,6 +12,7 @@ import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.lock.LockQualityProvider;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
@@ -45,6 +46,7 @@ import dev.voidcraft.model.projectile.WarheadSpec;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldBoundary;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -55,9 +57,12 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ShipBlockSite;
+import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
@@ -254,6 +259,7 @@ class SweptContactFuseTest {
         ShieldBankSnapshot bank = shields.snapshot(TARGET_SHIP).orElseThrow();
         shields.setEmitters(TARGET_SHIP, bank.revision(), ShieldRegion.STARBOARD, List.of(emitter.key()))
                 .orElseThrow();
+        shields.bindActiveFrames(world, world, new TickStamp(0L));
         ShieldFieldLookup targetField = shields.fieldLookup();
         ShipSegmentSweep.FieldContact entry = ShipSegmentSweep.firstField(
                 world, world, targetField, OVERWORLD, new WorldPoint(72, 0.5, 0.5),
@@ -330,6 +336,103 @@ class SweptContactFuseTest {
                 "the empty nearer face is transparent to the later active field");
         assertTrue(contact.holding());
         assertEquals(ShieldRegion.STARBOARD, contact.region());
+    }
+
+    @Test
+    @DisplayName("a capital shield tip is found using the live bubble extent, beyond the old 48 metre hull margin")
+    void capitalBubbleTipBeyondHullMarginIsStillAContact() {
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(
+                ModelPoint.ORIGIN, new ModelVector(260.0, 8.0, 8.0),
+                1.0e-6, 8.0, ShieldFieldGeometry.standard().interiorPolicy(),
+                ShieldFieldGeometry.standard().outsidePolicy(), ShieldRegion.DEFAULT_TIE_ORDER);
+        double tip = ShieldBubbleShape.around(capital).radii().x();
+        double targetX = 100.0;
+        ShieldFieldLookup fields = ship -> ship.equals(TARGET_SHIP)
+                ? Optional.of(new ShieldFieldLookup.Field(capital, Set.of(ShieldRegion.PORT)))
+                : Optional.empty();
+        assertTrue(world.activeShips().stream().anyMatch(ship -> ship.ship().equals(TARGET_SHIP)));
+        assertTrue(ShieldBubbleShape.around(capital).segmentSpan(
+                new ModelPoint(tip + 2.0, 0.0, 0.0),
+                new ModelPoint(tip - 2.0, 0.0, 0.0)).isPresent());
+
+        ShipSegmentSweep.FieldContact contact = ShipSegmentSweep.firstField(
+                world, world, fields, OVERWORLD,
+                new WorldPoint(targetX + tip + 2.0, 0.0, 0.0),
+                new WorldPoint(targetX + tip - 2.0, 0.0, 0.0), ship -> true).orElseThrow();
+
+        assertEquals(TARGET_SHIP, contact.ship().ship());
+        assertEquals(ShieldRegion.PORT, contact.region());
+        assertEquals(0.5, contact.entry(), 1.0e-6);
+    }
+
+    @Test
+    @DisplayName("an indexed capital bubble tip is found without enumerating active ships per shot")
+    void indexedBubbleCandidatesAvoidAnActiveShipScan() {
+        activateTargetShieldPower();
+        ComponentRecord emitter = registry.register(
+                        TARGET_SHIP, ShieldEmitterTypes.EMITTER,
+                        new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(1, 0, 0)),
+                        new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                        Optional.empty(), ComponentCause.FIXTURE, new TickStamp(0L))
+                .orElseThrow();
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(
+                ModelPoint.ORIGIN, new ModelVector(260.0, 8.0, 8.0),
+                1.0e-6, 8.0, ShieldFieldGeometry.standard().interiorPolicy(),
+                ShieldFieldGeometry.standard().outsidePolicy(), ShieldRegion.DEFAULT_TIE_ORDER);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(TARGET_SHIP, 10_000.0);
+        shields.install(new ShieldBankSnapshot(
+                bank.ship(), bank.revision(), capital, bank.regions(), bank.colour()));
+        bank = shields.snapshot(TARGET_SHIP).orElseThrow();
+        shields.setEmitters(TARGET_SHIP, bank.revision(), ShieldRegion.PORT, List.of(emitter.key()))
+                .orElseThrow();
+        shields.bindActiveFrames(world, world, new TickStamp(0L));
+        ShipLocatorPort noEnumeration = new ShipLocatorPort() {
+            @Override
+            public Set<ShipHandle> activeShips() {
+                throw new AssertionError("a shot must query bubble bounds instead of every active ship");
+            }
+
+            @Override
+            public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+                return world.shipManagingChunkAt(dimension, point);
+            }
+
+            @Override
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+                return world.shipOwningPlacedBlock(dimension, placement);
+            }
+
+            @Override
+            public dev.voidcraft.model.fault.ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
+                return world.shipsIntersecting(box);
+            }
+
+            @Override
+            public double maxIntersectionEdgeMetres() {
+                return world.maxIntersectionEdgeMetres();
+            }
+        };
+        double tip = ShieldBubbleShape.around(capital).radii().x();
+
+        ShipSegmentSweep.FieldContact contact = ShipSegmentSweep.firstField(
+                noEnumeration, world, shields.fieldLookup(), OVERWORLD,
+                new WorldPoint(100.0 + tip + 2.0, 0, 0),
+                new WorldPoint(100.0 + tip - 2.0, 0, 0), ignored -> true).orElseThrow();
+
+        assertEquals(TARGET_SHIP, contact.ship().ship());
+        assertEquals(ShieldRegion.PORT, contact.region());
+
+        world.moveShip(TARGET_SHIP, new WorldPoint(200, 0, 0));
+        shields.bindActiveFrames(world, world, new TickStamp(1L));
+        assertTrue(ShipSegmentSweep.firstField(
+                noEnumeration, world, shields.fieldLookup(), OVERWORLD,
+                new WorldPoint(100.0 + tip + 2.0, 0, 0),
+                new WorldPoint(100.0 + tip - 2.0, 0, 0), ignored -> true).isEmpty(),
+                "the previous tick's bounds are no longer queried after the ship moves");
+        assertEquals(TARGET_SHIP, ShipSegmentSweep.firstField(
+                noEnumeration, world, shields.fieldLookup(), OVERWORLD,
+                new WorldPoint(200.0 + tip + 2.0, 0, 0),
+                new WorldPoint(200.0 + tip - 2.0, 0, 0), ignored -> true).orElseThrow().ship().ship());
     }
 
     @Test

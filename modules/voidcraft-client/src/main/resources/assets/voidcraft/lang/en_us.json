@@ -1305,6 +1305,7 @@
   "voidcraft.fire.outcome.hit_shield": "HIT SHIELD",
   "voidcraft.fire.outcome.hit_hull": "HIT HULL",
   "voidcraft.fire.outcome.hit_own_hull": "HIT OWN HULL",
+  "voidcraft.fire.outcome.hit_world_block": "HIT TERRAIN",
   "voidcraft.fire.outcome.miss": "MISS",
   "voidcraft.fire.outcome.not_authorised": "NOT AUTHORISED",
   "voidcraft.fire.outcome.unresolved": "NOT RESOLVED",

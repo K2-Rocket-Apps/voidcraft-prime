@@ -17,6 +17,7 @@ import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldBoundary;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.shield.ShieldClassification;
 import dev.voidcraft.model.shield.ShieldColour;
@@ -37,6 +38,7 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
@@ -81,6 +83,8 @@ public final class ShieldSystem
     private final Optional<ShipBlockPort> blocks;
     private final Map<ShipKey, ShieldBankSnapshot> banks = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
+    private ShieldBubbleBoundsIndex bubbleBounds = ShieldBubbleBoundsIndex.of(List.of());
+    private boolean bubbleBoundsDirty = true;
     private final Map<ShipKey, ShieldHitResult> lastHit = new LinkedHashMap<>();
     private final Map<ShipKey, Long> nextHitSequence = new LinkedHashMap<>();
     private final Map<ShipKey, Long> bindVersions = new LinkedHashMap<>();
@@ -145,6 +149,7 @@ public final class ShieldSystem
         Objects.requireNonNull(snapshot, "snapshot");
         ShieldBankSnapshot sanitized = sanitizeEmitters(snapshot);
         banks.put(sanitized.ship(), sanitized);
+        bubbleBoundsDirty = true;
         dirty.add(sanitized.ship());
         retired.remove(sanitized.ship());
     }
@@ -158,6 +163,7 @@ public final class ShieldSystem
         Objects.requireNonNull(ship, "ship");
         banks.remove(ship);
         views.remove(ship);
+        bubbleBoundsDirty = true;
         lastHit.remove(ship);
         nextHitSequence.remove(ship);
         bindVersions.remove(ship);
@@ -182,6 +188,7 @@ public final class ShieldSystem
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }
         views.put(ship.ship(), new BoundView(ship, frameVersion, frame));
+        bubbleBoundsDirty = true;
     }
 
     /**
@@ -192,6 +199,7 @@ public final class ShieldSystem
     public void unbind(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         views.remove(ship);
+        bubbleBoundsDirty = true;
     }
 
     /**
@@ -263,6 +271,18 @@ public final class ShieldSystem
             WorldPoint impact,
             ShieldHitCause cause,
             String causeRef) {
+        return resolveBoundary(ship, expectedFrameVersion, origin, impact, cause, causeRef, false);
+    }
+
+    /** Allows a physical explosion inside the visible bubble to bypass its collision surface. */
+    public ShieldResult<Optional<ShieldHitPlan>> resolveBoundary(
+            ShipHandle ship,
+            long expectedFrameVersion,
+            WorldPoint origin,
+            WorldPoint impact,
+            ShieldHitCause cause,
+            String causeRef,
+            boolean visibleBubbleInteriorBypasses) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(impact, "impact");
@@ -278,7 +298,7 @@ public final class ShieldSystem
         }
         BoundView view = bound.orElseThrow();
         ShieldResult<Optional<ShieldClassification>> crossing = ShieldBoundary.externalCrossing(
-                bank.geometry(), view.frame(), origin, impact);
+                bank.geometry(), view.frame(), origin, impact, visibleBubbleInteriorBypasses);
         if (!crossing.isAvailable()) {
             return ShieldResult.unavailable(crossing.fault().orElseThrow());
         }
@@ -595,6 +615,7 @@ public final class ShieldSystem
         ShieldBankSnapshot next = new ShieldBankSnapshot(
                 ship, previous.revision() + 1L, geometry, previous.regions(), previous.colour());
         banks.put(ship, next);
+        bubbleBoundsDirty = true;
         dirty.add(ship);
         return ShieldResult.of(next);
     }
@@ -652,28 +673,52 @@ public final class ShieldSystem
      * @return the lookup, reading the live banks each time it is asked
      */
     public dev.voidcraft.domain.ship.ShieldFieldLookup fieldLookup() {
-        return ship -> {
-            ShieldBankSnapshot bank = banks.get(ship);
-            if (bank == null) {
-                return Optional.empty();
-            }
-            java.util.EnumSet<ShieldRegion> holding = java.util.EnumSet.noneOf(ShieldRegion.class);
-            boolean shielded = false;
-            for (ShieldRegionState state : bank.regions().values()) {
-                // A face without an emitter is the unpowered placeholder every bank starts with,
-                // not a field; it is neither met nor holding.
-                if (state.emitters().isEmpty()) {
-                    continue;
+        return new dev.voidcraft.domain.ship.ShieldFieldLookup() {
+            @Override
+            public Optional<Field> fieldOf(ShipKey ship) {
+                ShieldBankSnapshot bank = banks.get(ship);
+                if (bank == null) {
+                    return Optional.empty();
                 }
-                shielded = true;
-                if (state.enabled() && !state.collapsed() && state.charge() > 0.0) {
-                    holding.add(state.region());
+                java.util.EnumSet<ShieldRegion> holding = java.util.EnumSet.noneOf(ShieldRegion.class);
+                boolean shielded = false;
+                for (ShieldRegionState state : bank.regions().values()) {
+                    // A face without an emitter is an unpowered placeholder, not a field.
+                    if (state.emitters().isEmpty()) {
+                        continue;
+                    }
+                    shielded = true;
+                    if (state.enabled() && !state.collapsed() && state.charge() > 0.0) {
+                        holding.add(state.region());
+                    }
                 }
+                return shielded ? Optional.of(new Field(bank.geometry(), holding)) : Optional.empty();
             }
-            return shielded
-                    ? Optional.of(new dev.voidcraft.domain.ship.ShieldFieldLookup.Field(bank.geometry(), holding))
-                    : Optional.empty();
+
+            @Override
+            public Optional<List<ShipHandle>> candidates(WorldAabb box) {
+                if (bubbleBoundsDirty) {
+                    rebuildBubbleBounds();
+                }
+                return Optional.of(bubbleBounds.intersecting(box));
+            }
         };
+    }
+
+    private void rebuildBubbleBounds() {
+        List<ShieldBubbleBoundsIndex.Entry> entries = new ArrayList<>(views.size());
+        for (Map.Entry<ShipKey, BoundView> viewEntry : views.entrySet()) {
+            ShieldBankSnapshot bank = banks.get(viewEntry.getKey());
+            BoundView view = viewEntry.getValue();
+            if (bank == null || !view.frame().isUnitScale()) {
+                continue;
+            }
+            entries.add(new ShieldBubbleBoundsIndex.Entry(view.handle(),
+                    ShieldBubbleBoundsIndex.boundsOf(
+                            ShieldBubbleShape.around(bank.geometry()), view.frame())));
+        }
+        bubbleBounds = ShieldBubbleBoundsIndex.of(entries);
+        bubbleBoundsDirty = false;
     }
 
     /**
@@ -784,8 +829,28 @@ public final class ShieldSystem
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(state, "state");
         beginTick(tick);
-        for (ShipHandle ship : directory.activeShips()) {
-            ensureBank(ship);
+        bindActiveFrames(directory, state, true);
+    }
+
+    /**
+     * Refreshes physical bubble positions on a vanilla tick skipped by the simulation clock.
+     * This only binds frames; it does not advance shield power or clear the current simulation
+     * tick's committed results. Vanilla TNT still moves on those ticks.
+     */
+    public void refreshExternalFrames(ShipDirectory directory, ShipStatePort state) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(state, "state");
+        bindActiveFrames(directory, state, false);
+    }
+
+    private void bindActiveFrames(ShipDirectory directory, ShipStatePort state, boolean ensureBanks) {
+        Set<ShipHandle> active = directory.activeShips();
+        Set<ShipKey> activeKeys = new LinkedHashSet<>();
+        for (ShipHandle ship : active) {
+            activeKeys.add(ship.ship());
+            if (ensureBanks) {
+                ensureBank(ship);
+            }
             var frame = state.frameOf(ship);
             if (!frame.isAvailable()) {
                 unbind(ship.ship());
@@ -794,6 +859,8 @@ public final class ShieldSystem
             long version = bindVersions.merge(ship.ship(), 1L, Long::sum);
             bindFrame(ship, version, frame.orElseThrow());
         }
+        views.keySet().removeIf(ship -> !activeKeys.contains(ship));
+        bubbleBoundsDirty = true;
     }
 
     /**

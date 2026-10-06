@@ -716,11 +716,13 @@ does — and that no run ever called `fixture install`.
 [ADR-0064](decisions/0064-generalized-shield-damage-boundary.md). It boots one dedicated server,
 assembles two real Valkyrien Skies ships, commits the target's six-deck cascade hull as ordinary
 blocks, authorizes only the explicit server-world environmental actor, and summons vanilla TNT
-above the active DORSAL face. A vanilla TNT carries 64 energy (the catalog's own TNT blast), and the
-issue21 profile's DORSAL face holds 96. The run asserts a first blast is held (96 to 32) without a
-durable breach, a second collapses the face, a later blast breaches the block-built hull through
-the collapsed face, and an inside-envelope TNT blast bypasses charge. `inspect shield` also proves the
-committed explosion hit was anchored on the exterior DORSAL field entry rather than the hull.
+outside the visible bubble with enough downward motion to cross its DORSAL shell in one tick. A
+vanilla TNT carries 64 energy (the catalog's own TNT blast), and the issue21 profile's DORSAL face
+holds 96. The run asserts one moving contact is held (96 to 32) without a durable breach, a second
+collapses the face, and a later blast breaches the block-built hull through the down face. It also
+spawns TNT inside the visible bubble's gap above the roof and inside the hull, checking that both
+damage nearby hull stone without a shield hit. `inspect shield` proves the moving TNT's committed
+contact was anchored outside the hull with the primed-TNT contact cause.
 
 `scripts/explosion-ingress-smoke.sh` is the same boundary and nothing else, headless and with no
 client, plus the scale: it fires creepers of radius 4, 16, 32 and 64 (`ExplosionRadius` in the

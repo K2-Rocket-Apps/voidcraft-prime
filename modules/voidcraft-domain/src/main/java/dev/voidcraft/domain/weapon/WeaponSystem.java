@@ -2,6 +2,7 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -23,6 +24,8 @@ import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.PenetrationMath;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.power.PowerAllocationView;
@@ -48,6 +51,7 @@ import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTickResult;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,6 +87,8 @@ public final class WeaponSystem {
     private final Optional<WeaponFireEffectHook> hook;
     private final ServerAutomationActors automationActors;
     private final ShieldFieldLookup fields;
+    private WorldBlockImpactPort worldBlocks = WorldBlockImpactPort.none();
+    private final MaterialCatalog worldMaterials = ProductionMaterialCatalog.create();
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private final List<WeaponShotObserver> shotObservers = new ArrayList<>();
     private long fireHookFailures;
@@ -159,6 +165,11 @@ public final class WeaponSystem {
      */
     public void useDistribution(PowerDistributionLookup lookup) {
         this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /** Installs the authoritative ordinary-world collision adapter before the first tick. */
+    public void useWorldBlocks(WorldBlockImpactPort worldBlocks) {
+        this.worldBlocks = Objects.requireNonNull(worldBlocks, "worldBlocks");
     }
 
     /**
@@ -468,13 +479,22 @@ public final class WeaponSystem {
             Optional<WeaponRaycast.Hit> ownHit = own.hit();
             ModelPoint ownEndpointModel = ownHit.map(WeaponRaycast.Hit::localImpact)
                     .orElseGet(() -> missEndpoint(originModel, fire.aimDirectionModel(), fire.maxRangeCells()));
+            WorldPoint pathFrom = frame.toWorld(originModel);
+            WorldPoint pathTo = frame.toWorld(ownEndpointModel);
+            // Damage needs the own-hull point slightly inside its first solid cell. That nudge
+            // extends the shared sweep past the true boundary, so compare other contacts with
+            // the boundary distance rather than the nudged endpoint.
+            double ownBoundaryEntry = ownHit.map(hit ->
+                    hit.boundaryDistanceMetres() * frame.scale() / pathFrom.distanceTo(pathTo))
+                    .orElse(Double.POSITIVE_INFINITY);
             // A cell of the firing ship that could not be read is not a clear path out of it: the
             // shot is a miss, exactly as it was before other ships could be struck at all.
             Optional<ShipSegmentSweep.Contact> foreign = own.readable()
                     ? ShipSegmentSweep.firstContact(
                             locator, shipState, blocks, frame.dimension(),
-                            frame.toWorld(originModel), frame.toWorld(ownEndpointModel),
+                            pathFrom, pathTo,
                             candidate -> !candidate.equals(ship.ship()))
+                            .filter(contact -> contact.entry() < ownBoundaryEntry)
                     : Optional.empty();
 
             // A charged shield face a shot crosses before it reaches any block is where the shot
@@ -483,13 +503,39 @@ public final class WeaponSystem {
             // block, and a charged face let it through untouched. A face that is down stops
             // nothing, so the shot goes on to whatever block its line really meets — which may be
             // another ship beyond a clear line through this one — exactly as it did before.
-            WorldPoint pathFrom = frame.toWorld(originModel);
-            WorldPoint pathTo = frame.toWorld(ownEndpointModel);
             Optional<ShipSegmentSweep.FieldContact> field = own.readable()
                     ? ShipSegmentSweep.firstField(locator, shipState, fields, frame.dimension(), pathFrom, pathTo,
                             candidate -> !candidate.equals(ship.ship()))
+                            .filter(contact -> contact.entry() < ownBoundaryEntry)
                             .filter(contact -> foreign.map(block -> contact.entry() <= block.entry()).orElse(true))
                     : Optional.empty();
+
+            Optional<WorldBlockImpactPort.Hit> world = own.readable()
+                    ? worldBlocks.firstHit(frame.dimension(), pathFrom, pathTo)
+                    : Optional.empty();
+            if (world.isPresent()
+                    && world.orElseThrow().entry() < ownBoundaryEntry
+                    && field.map(contact -> world.orElseThrow().entry() < contact.entry()).orElse(true)
+                    && foreign.map(contact -> world.orElseThrow().entry() < contact.entry()).orElse(true)) {
+                WorldBlockImpactPort.Hit hit = world.orElseThrow();
+                // Terrain has no persistent integrity. One packet either defeats a fresh material
+                // profile or stops here; the adapter rechecks breakability and world protection.
+                if (hit.breakable() && hit.blockType().isPresent()
+                        && PenetrationMath.strike(
+                                fire.shotEnergyCost(), worldMaterials.profileOf(hit.blockType().orElseThrow()))
+                                .destroyed()) {
+                    worldBlocks.breakBlock(frame.dimension(), hit, fire.provenance());
+                }
+                notifyFire(new WeaponFireEvent(
+                        ship.ship(), fire.weapon(), extension.kind(), originModel, frame.toModel(hit.point()),
+                        true, tick, fire.sequence()));
+                notifyShot(new WeaponShotObserver.Shot(
+                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
+                        WeaponShotObserver.End.WORLD_BLOCK, Optional.empty(), Optional.empty(),
+                        Optional.of(pathFrom), Optional.of(frame.toWorld(record.placement().forward())),
+                        fire.maxRangeCells(), tick));
+                continue;
+            }
 
             Optional<Strike> strike;
             ModelPoint endpointModel;

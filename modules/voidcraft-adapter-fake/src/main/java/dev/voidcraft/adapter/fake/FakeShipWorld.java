@@ -1172,6 +1172,11 @@ public final class FakeShipWorld {
     private final class Locator implements ShipLocatorPort {
 
         @Override
+        public Set<ShipHandle> activeShips() {
+            return directory().activeShips();
+        }
+
+        @Override
         public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
             Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(point, "point");
