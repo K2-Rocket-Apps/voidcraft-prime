@@ -758,13 +758,14 @@ live once. The client is not involved. The budget is per ship, and a fleet of ca
 | What re-enabling costs | `verification/issue-338-drag-queue/drain-cost.sh 10`, twice (`-Xmx2G`) | `evidence/drain-cost-run-1.txt` and `-2.txt`; the figures are the table above |
 | The live soak | `CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=<on or off> scripts/capital-hull-server-compare.sh tempest sandbox`, and the Cosco at `-Xmx6G` with 80 cycles | 13 live runs on the final adapter code and 3 of `b4de350` (the code this work was based on), raw outputs under `verification/issue-338-drag-queue/evidence/soak/`; the tables above are read from them |
 
-**Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh`; a soak of hours; a periodic
-re-enable on a live server. **Review:** two independent same-family reviewers with different briefs read the first
-version of this change; they found the race above and the gaps in the tests and the documents, and the second round of
-this change fixed them and re-ran the harnesses and mutations above. **No reviewer has read the second round.** The
-work was stopped by the user before its author's last step, a full build of the change on its own, and its results
-were folded into the pull request that carries the Tempest: the build and the capital tests of the tree that contains
-both this change and Issue #340's are recorded in that pull request's thread, not here.
+**Not run for these original measurements.** `scripts/torpedo-cascade-smoke.sh` and
+`scripts/gate-failure-experiments.sh`; a soak of hours; a periodic re-enable on a live server. **Review at the time:**
+two independent same-family reviewers with different briefs read the first version of this change; they found the race
+above and gaps in the tests and documents. The second round fixed those findings and re-ran the harnesses and mutations
+above, but had not yet received independent review. Issue #390's independent second-round review later found that the
+mutation runner could misclassify a failed Gradle run and that two figures in ADR-0082 did not match the raw samples.
+Those findings were fixed. `test_mutate.py` and the combined-head mutation run reverified the runner; the corrected
+figures were checked against the raw evidence. For combined-head verification and reviewer disposition, see PR #339.
 
 ## Live runs
 
@@ -794,11 +795,15 @@ two smokes ran on the merged branch (after it, `checkFormat` and the new tests w
 | The same two harnesses with the clamps off | `FLEET_TEMPEST_CLAMP_OFF=1 ...` and `TEMPEST_TOUR_CLAMP=off ...` | Fleet **21 of 22** twice (exit 1): the new floor check fails, her box's floor moving from -59.0 to -65.2 and ending at -63.7, and to -65.4 and -64.1 (#337's run read -65.5 and -63.9). Tour **49 of 57** (exit 1): the first maneuver started with her pitched -1.43° and rolled -1.60° (the numbers #337's tour found), the server's pose had moved 5.89 m and tilted 2.75°, the engine had not pinned her, this client drew her 5.51 m and 2.3° from the briefing, and the Tactical step timed out because the console was not where the briefing said (the failure `rebase` used to mask). Those eight are the checks that fail there by design. Both on the branch merged with #339's head |
 | Dedicated server boots; development client starts | `scripts/dedicated-server-smoke.sh`; `scripts/client-smoke.sh` | `PASS: dedicated server booted and shut down cleanly`; `PASS: development client started, rendered, and was stopped without errors` (audio unavailable on this host; Minecraft disabled sound and went on). Both on the branch merged with #339's head |
 
-**Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` (nothing here touches either);
+**Not run for these original measurements.** `scripts/torpedo-cascade-smoke.sh` and
+`scripts/gate-failure-experiments.sh` (nothing here touches either);
 `verification/uss-cosco/capture.sh` and `verification/fleet-cosco/capture.sh` (the Cosco's behaviour is unchanged and was
 measured on a dedicated server instead); the other `verification/` harnesses; a real client with a GPU; GitHub's CI on this
-branch (see the pull request). Review: the work was reviewed by no separate agent context, so AGENTS.md's review bar is
-not met; I reviewed it myself.
+branch at the time (see the pull request). At the time of these runs, the clamp had only its author's review. Issue #390's
+independent clamp review later found that a one-tick actuator frame could reach physics before the hull was released and
+that an ended scenario could leave a retained hull clamped against its first later push. Both were fixed and reverified by
+`DrydockClampTest`, the current-head build and `capitalScenarioTest`. For fresh live rest-pose and fleet checks on the
+combined head, see PR #339.
 
 ### #337's runs (before Issue #340)
 
