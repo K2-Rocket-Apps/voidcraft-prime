@@ -295,12 +295,18 @@ stats() {
 # 23.6 s server stall when an Endeavour was built on chunks generated on demand with both players
 # arriving at once. LIVE_PREGEN=0 skips it, to measure the difference.
 pregen() {
-    local dimension="$1" x0="$2" z0="$3" x1="$4" z1="$5" from waited=0
+    local dimension="$1" x0="$2" z0="$3" x1="$4" z1="$5" from waited=0 tx tz
     [ "${LIVE_PREGEN:-1}" = 1 ] || return 0
-    console "execute in ${dimension} run forceload add ${x0} ${z0} ${x1} ${z1}"
-    while [ "${waited}" -lt 180 ]; do
+    # /forceload takes at most 256 chunks a command (the first R710 run of this step asked for 756
+    # and got nothing), so the area goes in 240-block tiles, which touch at most 16 x 16 chunks however they are aligned.
+    for (( tx = x0; tx <= x1; tx += 240 )); do
+        for (( tz = z0; tz <= z1; tz += 240 )); do
+            console "execute in ${dimension} run forceload add ${tx} ${tz} $(( tx + 239 < x1 ? tx + 239 : x1 )) $(( tz + 239 < z1 ? tz + 239 : z1 ))"
+        done
+    done
+    while [ "${waited}" -lt 240 ]; do
         from="$(server_lines)"
-        console "execute in ${dimension} if loaded ${x0} 0 ${z0} if loaded ${x1} 0 ${z1} if loaded $(( (x0 + x1) / 2 )) 0 $(( (z0 + z1) / 2 )) run say PREGEN-READY"
+        console "execute in ${dimension} if loaded ${x0} 0 ${z0} if loaded ${x1} 0 ${z1} if loaded ${x0} 0 ${z1} if loaded ${x1} 0 ${z0} if loaded $(( (x0 + x1) / 2 )) 0 $(( (z0 + z1) / 2 )) run say PREGEN-READY"
         sleep 2; waited=$((waited + 2))
         if server_grep 'PREGEN-READY' "${from}" | grep -q .; then
             record "pregen ${dimension} ${x0},${z0}..${x1},${z1} loaded after ${waited}s"
@@ -311,8 +317,13 @@ pregen() {
 }
 
 pregen_release() {
+    local dimension="$1" x0="$2" z0="$3" x1="$4" z1="$5" tx tz
     [ "${LIVE_PREGEN:-1}" = 1 ] || return 0
-    console "execute in $1 run forceload remove $2 $3 $4 $5"
+    for (( tx = x0; tx <= x1; tx += 240 )); do
+        for (( tz = z0; tz <= z1; tz += 240 )); do
+            console "execute in ${dimension} run forceload remove ${tx} ${tz} $(( tx + 239 < x1 ? tx + 239 : x1 )) $(( tz + 239 < z1 ? tz + 239 : z1 ))"
+        done
+    done
 }
 
 ship_id=""
