@@ -105,6 +105,11 @@ atomically, and a failed parse keeps the previous snapshot. This record follows 
   curated landmark rock. An operator file `<world>/voidcraft/space-content.json` adds to it, replaces
   entries by key, and carries tuning: a density multiplier, disabled types and the operational caps of
   D12.
+- **The default pack's coordinates are chosen for evidence, not for reach.** The Sun's projected disc has a
+  world radius of 6,960 m at the origin, so content near the origin lies inside or against it. The Cradle
+  Field sits 150 km out, the same geometry as the #37 live run's "near Sol" rung. That is a ship-scale
+  distance: a player drifting at 3 m/s would need about 13.9 hours, so slice 1's live proof uses a dev
+  teleport, and whether slice 2 needs a nearer test field is decided in slice 2.
 - **The parser lives in `voidcraft-bootstrap`**, because the inward modules may not name Gson and
   `adapter-fabric` cannot see domain types. **Validation is pure domain code.**
 - **A file is refused whole** when it is not valid JSON, is over 1 MiB, or has an unknown key,
@@ -155,7 +160,9 @@ appearance. It is never told a position, and it has no way to ask for one.
   64, with the count dropped disclosed as `truncated`.
 - **A resend is triggered by movement as well as by the clock.** An observer who has moved 32 m since
   their last sky is sent a new one, subject to the existing 10-tick minimum gap, because a rock a
-  kilometre away changes direction visibly while the 2-second refresh is still counting.
+  kilometre away changes direction visibly while the 2-second refresh is still counting. **The 32 m
+  threshold, the 10-tick gap and the 2-second refresh are provisional implementation and test values.**
+  Slice 4 measures them against ADR-0003's network budget before they become accepted defaults.
 - **Wire v2** appends one `SkyAppearance` byte per entry and the new kinds. The codec reads only
   version 2, as version 1 was the only one it read before. Appearance is chosen by the content pack and
   looked up on the server, so persisted bodies need no new field.

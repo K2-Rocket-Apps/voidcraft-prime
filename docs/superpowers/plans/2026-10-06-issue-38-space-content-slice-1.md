@@ -49,6 +49,12 @@ decisions D1 to D5, D8 (schema 1), D11 (renderer), D12 and D13. Read it first.
 - **No client-to-server channel is added.** The server decides everything; the client sends nothing.
 - **Provisional budgets** (ADR-0108 D12): defaults 100,000 addressable, 64 projected per observer,
   4,096 cells per query, 8,192 cached cells. The network limits are hard: 8 KiB/s mean, 16 KiB per tick.
+  **The 32 m movement resend, the 10-tick minimum gap and the 2-second (40-tick) refresh are provisional
+  implementation and test values.** Slice 4 measures them against that network budget before they become
+  accepted defaults. Do not describe them as settled anywhere in code comments or docs.
+- **Scope:** slice 1 only. Do not build activation, realization, chunk tickets, stations, derelicts,
+  anomalies, vessels, discovery or `SpaceLod.SIMULATED`. A class, field or code path that nothing in slice 1
+  produces or reads is a placeholder and AGENTS.md forbids it.
 - **Branch and PR:** work on `issue-38-space-environment`; the PR targets `main`; **one Opus 5.5
   reviewer reviews the diff and its findings are fixed and re-verified before anything is pushed.**
 - **Do not link new issue numbers in `VISION.md` or `docs/GITHUB_PROJECT_PLAN.md`.** CI requires exactly
@@ -853,7 +859,14 @@ Element shapes:
   envelope at the 1:100,000 scale and are omitted.
 - Type `voidcraft:rock`: asteroid, radius 6 to 40, `rock_dark`, individual range 4,000.
 - Region `voidcraft:cradle` centred `(150000, 0)` radius 3,000, distribution `voidcraft:cradle_rocks` density
-  500 over 2 slots, salt 11 (about 54 rocks, reachable by a player drifting at 3 m/s).
+  500 over 2 slots, salt 11 (about 54 rocks). **Why 150 km, stated plainly:** the Sun's projected disc has a
+  world radius of 6,960 m at the origin, so a field near the origin lies inside or against it; the #37 live
+  run's "near Sol" rung used 100 to 200 km, so this keeps the same geometry as that evidence. It is a
+  **ship-scale** distance and is **not reachable by a player drifting at 3 m/s** (that would take about 13.9
+  hours). An Endeavour's main engines give about 4 m/s^2 (`docs/helm-console.md`), which makes it minutes of
+  flight in principle, but no cruise speed over that distance has been measured here, so none is claimed.
+  Slice 1's live proof reaches it by a dev teleport. Whether slice 2, where a player first wants to touch a
+  rock, needs a nearer test field is decided in slice 2's design check, not here.
 - Eight regions `voidcraft:belt_a` to `voidcraft:belt_h` of radius 25,000 centred 3,600,000 m from the origin at
   angles 0, 45, 90, 135, 180, 225, 270, 315 degrees, each with a distribution `voidcraft:belt_a_rocks` and so
   on at density 350 over 4 slots, salts 21 to 28 (about 21,000 rocks in all).
@@ -1058,7 +1071,9 @@ git commit -m "Issue #38: Fabric sky renderer registered through DimensionRender
   `scripts/dedicated-server-smoke.sh`
 
 - [ ] **Step 1: Write `docs/space-content.md`.** Sections: what a content pack is; the file format with the
-  example above and every field's bounds; the operational caps and their ceilings (ADR-0108 D12); how the
+  example above and every field's bounds; **why the default pack's coordinates are where they are** (the
+  Cradle Field's rationale exactly as stated in Task 8, including that it is ship-scale and not reachable by a
+  player on foot); the operational caps and their ceilings (ADR-0108 D12); how the
   default pack and the operator file combine and that saved-only registry entries are retained (so a body
   removed from a pack stays in existing worlds, and why); the generation pin and what an unsupported generation
   does; reload; every diagnostic command with sample output; the slab limit; and the honest gaps.
