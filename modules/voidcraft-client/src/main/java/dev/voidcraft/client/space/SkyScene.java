@@ -1,0 +1,184 @@
+package dev.voidcraft.client.space;
+
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ContentRandom;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The sky as pure data (ADR-0108 D14): a projection and some settings become a list of draw
+ * primitives.
+ *
+ * <p>Nothing here knows about Minecraft, so the level-of-detail ladder, the pixel floor, the dust and
+ * the accessibility rules are all tested without a game. The Fabric renderer only emits what this
+ * returns, camera-relative and in {@code float}, which is safe because every entry is a unit direction
+ * and an angle: a body 1e13 m away has no representable {@code float} position but has both of those.
+ *
+ * <p>The output is a pure function of its two arguments and is identical on every call. Draws are
+ * ordered stars, then dust, then bodies, so a body is never hidden by the dust of a region behind it.
+ * A frame never exceeds {@link #MAX_DRAWS}.
+ *
+ * <p><b>A region (a {@code FIELD} entry) is drawn as dust.</b> Every point in a horizontal disc is
+ * {@code normalize(u + tan(a) * r * (cos t, 0, sin t))}, with {@code u} the direction to its centre
+ * and {@code a} its angular radius, so the grains are placed from those two numbers and the region's
+ * key alone. A region draws no body of its own: a circular glow would be the wrong shape for a flat
+ * disc.
+ */
+public final class SkyScene {
+
+    /** The most draws one frame holds: 2,400 stars, 600 grains of dust and 200 bodies, with room to trade. */
+    public static final int MAX_DRAWS = 3_200;
+
+    /** The most grains of dust one frame holds. */
+    static final int MAX_DUST = 600;
+
+    /** Stars in the fancy sky; the fast sky and a secondary pass draw {@link #FAST_STARS}. */
+    static final int FANCY_STARS = 2_400;
+
+    /** Stars in the fast sky and in the viewscreen's nested pass. */
+    static final int FAST_STARS = 800;
+
+    /**
+     * Below this an entry is not drawn at all. The server already omits anything under 2e-5 rad, so this
+     * is a defensive floor far beneath it: the pixel-size clamp must not resurrect what the server
+     * decided was invisible.
+     */
+    static final double MIN_DRAWN_RADIANS = 1.0e-6;
+
+    private static final double GRAIN_PER_RADIAN = 1.0 / 0.0004;
+    private static final int MIN_GRAINS = 24;
+
+    /**
+     * One frame's draws.
+     *
+     * @param draws everything to draw, back to front: stars, dust, bodies
+     * @param starCount how many of {@code draws} are stars
+     * @param dustCount how many follow as dust
+     * @param bodyCount how many projection entries were drawn, a region counting as one although it is
+     *     drawn as {@code dustCount} grains
+     */
+    public record Frame(List<SkyDraw> draws, int starCount, int dustCount, int bodyCount) {
+
+        public Frame {
+            draws = List.copyOf(draws);
+        }
+    }
+
+    private SkyScene() {
+    }
+
+    /**
+     * @param sky what the server last sent, possibly omitted
+     * @param settings this frame's settings
+     * @return the draws
+     */
+    public static Frame build(SkyProjection sky, SkySettings settings) {
+        Objects.requireNonNull(sky, "sky");
+        Objects.requireNonNull(settings, "settings");
+        boolean rich = settings.fancy() && !settings.secondaryPass();
+        double minRadius = 0.75 * settings.pixelAngleRadians();
+        boolean twinkles = !settings.motionReduced() && !settings.flashReduced();
+
+        List<SkyDraw> draws = new ArrayList<>();
+        List<SkyDraw.Point> stars =
+                Starfield.generate(rich ? FANCY_STARS : FAST_STARS, settings.colorSafePalette());
+        for (SkyDraw.Point star : stars) {
+            draws.add(adjusted(star, minRadius, twinkles));
+        }
+
+        List<CelestialProjection> drawable = new ArrayList<>();
+        if (sky.available()) {
+            for (CelestialProjection body : sky.bodies()) {
+                if (body.angularRadiusRadians() >= MIN_DRAWN_RADIANS) {
+                    drawable.add(body);
+                }
+            }
+        }
+        int bodyDraws = 0;
+        Optional<WorldVector> light = Optional.empty();
+        for (CelestialProjection body : drawable) {
+            if (body.kind() != CelestialKind.FIELD) {
+                bodyDraws++;
+            }
+            if (light.isEmpty() && body.kind() == CelestialKind.STAR) {
+                light = Optional.of(body.direction());
+            }
+        }
+
+        int dustBudget = Math.max(0, Math.min(MAX_DUST, MAX_DRAWS - stars.size() - bodyDraws));
+        int grainCeiling = rich ? MAX_DUST : 200;
+        int dustCount = 0;
+        for (CelestialProjection body : drawable) {
+            if (body.kind() == CelestialKind.FIELD && dustCount < dustBudget) {
+                int wanted = Math.max(MIN_GRAINS, Math.min(grainCeiling,
+                        (int) Math.round(body.angularRadiusRadians() * GRAIN_PER_RADIAN)));
+                int grains = Math.min(wanted, dustBudget - dustCount);
+                dust(body, grains, minRadius, settings, draws);
+                dustCount += grains;
+            }
+        }
+
+        for (CelestialProjection body : drawable) {
+            if (body.kind() != CelestialKind.FIELD) {
+                draws.add(drawBody(body, minRadius, settings, light));
+            }
+        }
+        return new Frame(draws, stars.size(), dustCount, drawable.size());
+    }
+
+    private static SkyDraw.Point adjusted(SkyDraw.Point star, double minRadius, boolean twinkles) {
+        double radius = Math.max(star.radiusRadians(), minRadius);
+        boolean twinkle = star.twinkle() && twinkles;
+        if (radius == star.radiusRadians() && twinkle == star.twinkle()) {
+            return star;
+        }
+        return new SkyDraw.Point(star.direction(), radius, star.rgb(), star.alpha(), twinkle);
+    }
+
+    private static SkyDraw drawBody(CelestialProjection body, double minRadius, SkySettings settings,
+            Optional<WorldVector> light) {
+        double radius = Math.max(body.angularRadiusRadians(), minRadius);
+        int rgb = SkyPalette.rgbOf(body.appearance(), settings.colorSafePalette());
+        if (body.lod() == SpaceLod.IMPOSTOR) {
+            return new SkyDraw.Point(body.direction(), radius, rgb, 1.0f, false);
+        }
+        boolean star = body.kind() == CelestialKind.STAR;
+        return new SkyDraw.Disc(body.direction(), radius, rgb, 1.0f, star, star ? Optional.empty() : light);
+    }
+
+    private static void dust(CelestialProjection region, int grains, double minRadius, SkySettings settings,
+            List<SkyDraw> out) {
+        WorldVector u = region.direction();
+        // The disc is at distance d and radius R, so R / d = tan(a). The angle is clamped well short of
+        // a right angle only so that a hand-built projection cannot make the tangent explode.
+        double t = Math.tan(Math.min(region.angularRadiusRadians(), 1.55));
+        long seed = ContentRandom.fnv1a(region.key().toString());
+        int rgb = SkyPalette.rgbOf(region.appearance(), settings.colorSafePalette());
+        for (int i = 0; i < grains; i++) {
+            long h = ContentRandom.mix(seed + i * 0x9E3779B97F4A7C15L);
+            double r = Math.sqrt(ContentRandom.unit(ContentRandom.mix(h + 1)));
+            double theta = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 2));
+            double x = u.x() + t * r * Math.cos(theta);
+            double y = u.y();
+            double z = u.z() + t * r * Math.sin(theta);
+            double length = Math.sqrt(x * x + y * y + z * z);
+            if (!(length > 1.0e-12)) {
+                // A horizon-level region's grain landed exactly opposite its centre: fall back to the
+                // centre rather than divide by zero. It has measure zero, and must still not be a NaN.
+                x = u.x();
+                y = u.y();
+                z = u.z();
+                length = Math.sqrt(x * x + y * y + z * z);
+            }
+            float alpha = (float) (0.3 + 0.5 * ContentRandom.unit(ContentRandom.mix(h + 3)));
+            out.add(new SkyDraw.Point(new WorldVector(x / length, y / length, z / length), minRadius, rgb, alpha,
+                    false));
+        }
+    }
+}
