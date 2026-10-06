@@ -253,7 +253,7 @@ Four is the smallest clearance that was clean, with two blocks of margin over th
 choice, not a derived one; I do not know why a hull in contact with six one-metre columns will not rise against 1.8 g of
 lift, and a root cause would replace this number with a reason.
 
-**What it measures now.** `scripts/capital-rest-pose.sh tempest` on the code as it is: a fresh dedicated server per run
+**What Issue #340 measured.** `scripts/capital-rest-pose.sh tempest` on that code: a fresh dedicated server per run
 (`-Xmx4G`), the one build command, the pose read every four seconds for 120 s after the briefing, then `up` held for 24 s.
 Fourteen runs: two batches of six (A, B), then two with four busy processes beside the server (L). Evidence:
 `verification/capital-rest-pose/tempest-held.txt`.
@@ -342,6 +342,13 @@ faster than 0.05 m/s, a Tempest that is not held (or a Cosco that is), a Tempest
 that does not come to rest in 60 s, or an `up` that does not lift her 5 m. It prints the tolerance it used and, per run,
 how many "Too many game frames" warnings the engine's physics thread gave. A held run whose pose comparison is unreadable
 because the physics reader lagged is reported as INCONCLUSIVE and exits 3, not as a pass.
+For a held Tempest, the current harness first records preflight inspections until two consecutive physics frames have
+consumed their published frames and report the same static pose within 0.1 m. It then starts the full 120 s rest window;
+preflight poses stay in the log and are excluded from window drift. If physics does not synchronize within 90 s, the run
+fails. This guards the brief spawn handoff that Issue #390 found even without a Valkyrien Skies lag warning (published
+frame 603 versus consumed frame 27 in one raw run). The historical #340 table above used the earlier immediate window.
+The current summary requires the full timed window, its expected pose count, and a successful server task before it can
+report a pass.
 
 ### Both hulls, over N dedicated-server runs
 

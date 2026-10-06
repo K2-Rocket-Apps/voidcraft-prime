@@ -10,8 +10,10 @@
 #      lifts her clear of them. With CAPITAL_REST_CLAMP=off the Tempest is let go on pylons that touch her and waits for
 #      her to rest as the Cosco is, which is how the free rest on those pylons is measured (and why `up` raises her
 #      0.2 m in 24 s there, so a free Tempest fails the lift check by design);
-#   2. the console reads the server's own `inspect flight` every few seconds for a window, from the moment the ship is
-#      the player's (pose from line 9, whether the engine has the body pinned static from line 7);
+#   2. for a held Tempest, the console first probes until two consecutive physics frames have consumed their published
+#      frames and report the same static pose (within 0.1 m). Those spawn catch-up probes stay in the log outside the
+#      measured window. The console then reads the server's own `inspect flight` every few seconds for a full window
+#      (pose from line 9, whether the engine has the body pinned static from line 7);
 #   3. it then flies her: `helm <key> up` for a few seconds and an Emergency Stop, and reads the same lines again, to
 #      show that a hull the clamps hold lets go of the first command and rises.
 #
@@ -27,7 +29,7 @@
 # A run is outside the tolerance when she did not come to rest within the scenario's bound, when she rests with |pitch|
 # or |roll| over the tilt limit, when the window moves her anchor over the drift limit or faster than the speed limit,
 # when the Tempest is not held with the clamps on (or the Cosco is, or the Tempest is with them off), or when `up` does
-# not lift her. The defaults are
+# not lift her. A marked run also fails if its full window or server task does not finish. The defaults are
 # ADR-0107 D9's amendment (Issue #340); the output prints the tolerance it used, so a run made with others says so.
 #
 # Usage: scripts/capital-rest-pose.sh <cosco|tempest> [runs]       (6 runs by default)
@@ -193,6 +195,32 @@ PROPERTIES
         local key
         key="$(sed -n 's/.*ship \([0-9]*\) to \/voidcraftdev.*/\1/p' "${log}" | tail -1)"
         echo "SHIP_KEY=${key}" >> "${state}"
+        if [ "${ship}" = "tempest" ] && [ "${clamp}" = "on" ]; then
+            echo "say MARKER-preflight-start"
+            local probe=0 ready=0 ready_deadline
+            ready_deadline=$(( $(date +%s) + 90 ))
+            while [ "$(date +%s)" -lt "${ready_deadline}" ]; do
+                probe=$((probe + 1))
+                echo "voidcraftdev inspect flight ${key}"
+                echo "say MARKER-physics-probe-${probe}"
+                if ! wait_for_line "MARKER-physics-probe-${probe}" 15; then
+                    break
+                fi
+                if python3 "${repository_root}/scripts/capital-rest-pose-ready.py" "${log}" "${probe}"; then
+                    ready=1
+                    break
+                fi
+                sleep 1
+            done
+            echo "READY_PROBES=${probe}" >> "${state}"
+            if [ "${ready}" -ne 1 ]; then
+                echo "PHYSICS_NOT_READY=1" >> "${state}"
+                echo "stop"
+                return 0
+            fi
+            echo "T_READY=$(now)" >> "${state}"
+        fi
+        echo "say MARKER-window-start"
         local sampled=0
         while [ "${sampled}" -le "${window}" ]; do
             echo "voidcraftdev inspect flight ${key}"

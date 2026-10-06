@@ -41,6 +41,14 @@ pose_re = re.compile(r"\[(\d\d):(\d\d):(\d\d)\][^\n]*?\b9 pose: at \(([-\d.]+), 
 body_re = re.compile(r"\b7 body: static=(true|false) sleeping=(true|false)")
 rest_re = re.compile(r"(at rest on her drydock after|still moving on her drydock after|never seen to move after being let go, after) ([\d.]+) s")
 held_re = re.compile(r"held (level )?on her drydock clamps")
+clock_re = re.compile(r"\[(\d\d):(\d\d):(\d\d)\]")
+
+
+def clock_second(line):
+    match = clock_re.search(line)
+    return (int(match.group(1)) * 3600 + int(match.group(2)) * 60 + int(match.group(3))) if match else None
+
+
 for n in range(1, runs + 1):
     log_path = os.path.join(out, f"run-{n}.log")
     state_path = os.path.join(out, f"run-{n}.state")
@@ -49,6 +57,10 @@ for n in range(1, runs + 1):
     problems = []
     if "BUILD_TIMEOUT" in state or "T_BUILT" not in state:
         problems.append("the ship was not built within the limit")
+    if "PHYSICS_NOT_READY" in state:
+        problems.append("physics frames did not synchronize before the readiness deadline")
+    if state.get("GRADLE_STATUS", "0") != "0":
+        problems.append(f"the server's Gradle task exited {state['GRADLE_STATUS']}")
     setup = float(state["T_BUILT"]) - float(state["T_COMMAND"]) if "T_BUILT" in state and "T_COMMAND" in state else float("nan")
     rest_match = rest_re.search(log)
     rest_seconds = float("nan")
@@ -65,11 +77,22 @@ for n in range(1, runs + 1):
             problems.append(f"rest took {rest_seconds} s")
     else:
         problems.append("the scenario never said whether she came to rest")
-    window_samples, command_samples, stopped_samples = [], [], []
-    phase = window_samples
+    preflight_samples, window_samples, command_samples, stopped_samples = [], [], [], []
+    # Older evidence has no preflight marker and begins its measurement at the first inspect.
+    phase = preflight_samples if "MARKER-preflight-start" in log else window_samples
+    marked_window = "MARKER-window-start" in log
+    window_start_second = window_end_second = None
     static = None
     for line in log.splitlines():
+        if "MARKER-preflight-start" in line:
+            phase = preflight_samples
+            continue
+        if "MARKER-window-start" in line:
+            window_start_second = clock_second(line)
+            phase = window_samples
+            continue
         if "MARKER-window-end" in line:
+            window_end_second = clock_second(line)
             phase = command_samples
             continue
         if "MARKER-estop" in line:
@@ -88,11 +111,22 @@ for n in range(1, runs + 1):
                               static=static))
             static = None
     with open(os.path.join(out, f"run-{n}.poses.txt"), "w") as series:
-        for label, group in (("window", window_samples), ("up", command_samples), ("stopped", stopped_samples)):
+        for label, group in (("preflight", preflight_samples), ("window", window_samples),
+                             ("up", command_samples), ("stopped", stopped_samples)):
             for s in group:
                 series.write(f"{label} {s['t']} x={s['x']:.2f} y={s['y']:.2f} z={s['z']:.2f} heading={s['heading']:.1f} "
                              f"pitch={s['pitch']:+.2f} roll={s['roll']:+.2f} speed={s['speed']:.4f} omega={s['omega']:.5f} "
                              f"static={s['static']}\n")
+    if marked_window:
+        if window_start_second is None or window_end_second is None:
+            problems.append("window did not finish (missing a timed MARKER-window-end)")
+        else:
+            elapsed = (window_end_second - window_start_second) % (24 * 3600)
+            if elapsed < int(window):
+                problems.append(f"window lasted {elapsed} s, under {window} s")
+        expected_samples = int(window) // int(every) + 1
+        if len(window_samples) < expected_samples:
+            problems.append(f"only {len(window_samples)} of {expected_samples} expected window poses")
     if len(window_samples) < 3:
         problems.append(f"only {len(window_samples)} pose samples in the window")
         say(f"{n:>3d} " + "; ".join(problems))
@@ -160,12 +194,12 @@ for n in range(1, runs + 1):
     rest_text = "   held" if clamped else f"{rest_seconds:6.1f}s"
     say(f"{n:>3d} {setup:6.1f}s {rest_text:>7s} {first['pitch']:+7.2f} {first['roll']:+7.2f} {worst_tilt:7.2f} {drift:6.2f}m "
         f"{dhead:5.1f} {vmax:7.4f} {held:>5s} {stuck} {heap_mb:5.0f}M {lag:4d}  {verdict}")
+    if preflight_samples:
+        say(f"note run {n}: {len(preflight_samples)} preflight pose(s) retained outside the full {window} s rest window")
     if stale:
         inconclusive.append(f"run {n}: " + "; ".join(pose_problems))
     elif problems:
         failures.append(f"run {n}: " + "; ".join(problems))
-    if state.get("GRADLE_STATUS", "0") != "0":
-        say(f"note run {n}: the server's Gradle task exited {state.get('GRADLE_STATUS')}")
     for pat in (r"unexpected error:", r"Exception in server tick loop", r"NoClassDefFoundError", r"Failed to start the minecraft server"):
         if re.search(pat, log):
             failures.append(f"run {n}: '{pat}' in the server log")

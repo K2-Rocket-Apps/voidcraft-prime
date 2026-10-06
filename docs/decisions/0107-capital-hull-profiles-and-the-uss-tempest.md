@@ -192,6 +192,10 @@ machine allows (the Cosco's six took 46 minutes), and these runs guard a mechani
 free Tempest failed outright in one run of eight, so six runs of a defect that frequent show it only 55% of the time and
 bound no failure rate; what makes the held pose trustworthy is that it is a rigid body's static flag, held by
 `DrydockClampTest` and the capital integration tests, and the runs show the flag working on a real engine.
+For the held Tempest, the current harness records spawn preflight poses and waits up to 90 s for two consecutive
+published physics frames to be consumed with the same static pose within 0.1 m. Only then does its full 120 s window
+start. This avoids mistaking an older spawn transform for movement during the hold while retaining the early samples in
+the log. A failure to synchronize fails the run; Cosco and free-Tempest measurements retain their original start rule.
 
 **Results on Issue #340's code.** The held Tempest, fourteen dedicated-server runs (two batches of six and two under four
 busy processes): pitch and roll 0.00° in every sample of every run, static in every sample, speed and spin 0, the same
