@@ -73,7 +73,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * degrees of pitch or roll is reported to the player. The Tempest, with a fifth of the mass on the same kind of
  * column, does not rest the same way twice when she is let go (she slides, and on a server that falls behind she is
  * left tilted and metres off), so she is not let go: she stays held, level, where her build left her, until the
- * first push published for her frees her ({@link DrydockClamp}, Issue #340, ADR-0107 D9).
+ * first push published for her frees her ({@link DrydockClamp}, Issue #340, ADR-0109 D9).
  */
 final class CoscoSandbox {
 
@@ -141,7 +141,7 @@ final class CoscoSandbox {
     static final int REST_LIMIT_TICKS = 1_200;
 
     /**
-     * How many blocks short of her plating the pylons of a hull the drydock clamps hold stop (Issue #340, ADR-0107 D9).
+     * How many blocks short of her plating the pylons of a hull the drydock clamps hold stop (Issue #340, ADR-0109 D9).
      * A Tempest held level on pylons that touch her does not answer her Helm on a dedicated server: the force reaches
      * the engine (1.8 times her weight) and she does not move. Held clear of them she lifts straight up at the Helm's
      * ten metres a second. Measured on a dedicated server, one run per clearance unless said: touching (0 blocks),
@@ -455,7 +455,7 @@ final class CoscoSandbox {
      * Lets her go once she is whole (task #54): her streamed build held her still, and her weight now stands over
      * the pylons raised for it. Then she is told how she stands. A hull the drydock clamps hold (the Tempest:
      * {@link HullProfile#clampedOnDrydock}) is not let go at all: she stays held, level, exactly where her build left
-     * her, until something pushes her (Issue #340, {@link DrydockClamp}, ADR-0107 D9).
+     * her, until something pushes her (Issue #340, {@link DrydockClamp}, ADR-0109 D9).
      *
      * @param profile which hull
      * @param clamp the drydock clamps of this run

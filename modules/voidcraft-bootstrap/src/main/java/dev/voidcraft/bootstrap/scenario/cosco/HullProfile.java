@@ -72,7 +72,7 @@ public enum HullProfile {
 
     /**
      * Whether a scenario keeps her held on her drydock, where her build left her, until something pushes her
-     * (Issue #340, ADR-0107 D9). The Tempest's fifth of the Cosco's mass on the same six columns of packed ice does
+     * (Issue #340, ADR-0109 D9). The Tempest's fifth of the Cosco's mass on the same six columns of packed ice does
      * not rest the same way twice once she is let go; the Cosco's pylons hold her level without any clamp, and her
      * rest is pinned unchanged.
      *

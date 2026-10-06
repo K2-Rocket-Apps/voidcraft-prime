@@ -1,7 +1,7 @@
 # Issue #340: where a capital hull rests on her drydock
 
 Evidence for [`docs/uss-tempest.md`](../../docs/uss-tempest.md) ("Her rest pose on her drydock") and
-[ADR-0107](../../docs/decisions/0107-capital-hull-profiles-and-the-uss-tempest.md) D9 as amended. Every file is
+[ADR-0109](../../docs/decisions/0109-capital-hull-profiles-and-the-uss-tempest.md) D9 as amended. Every file is
 the output of `scripts/capital-rest-pose.sh` on a real headless dedicated server (a fresh boot and a fresh superflat
 world per run, the one build command `voidcraftdev scenario sandbox ship <id> 0 -60 0`, the server's own
 `inspect flight` read every four seconds), on this VM (4 CPUs, 15 GB, JDK 17, shared with other work, so a server that

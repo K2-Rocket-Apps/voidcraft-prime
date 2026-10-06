@@ -69,7 +69,7 @@ use at any collection at 978 MB, and each run's recording is `fleet.jfr` in its 
   the other two ran about three times slower on identical code. The dedicated-server table in `docs/uss-tempest.md`
   is the clean measure of what a hull costs; this run is what a player with a software renderer sees, where eight
   shielded corvettes and the renderer are most of the tick.
-- Earlier runs, on the narrow drydock base she had before ADR-0107 D9, passed 21/21 as well but showed her
+- Earlier runs, on the narrow drydock base she had before ADR-0109 D9, passed 21/21 as well but showed her
   slow to settle: at render distance 24 she was at rest after 14.7 s, and at 12 the rest wait ran out at 90 s
   (it is 60 s now) and the scenario went on with her pose as it was.
   `docs/uss-tempest.md` ("Her rest pose") records what was tried and what holds her now.
