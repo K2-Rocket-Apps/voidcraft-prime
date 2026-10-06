@@ -1,9 +1,13 @@
 package dev.voidcraft.adapter.fabric.space;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Which players the server currently treats as weightless, and which are holding their breath in
@@ -17,6 +21,7 @@ public final class SpaceWeightless {
 
     private static final Set<UUID> WEIGHTLESS = new HashSet<>();
     private static final Set<UUID> IN_VACUUM = new HashSet<>();
+    private static final Map<UUID, Vec3> IMPULSES = new HashMap<>();
 
     private SpaceWeightless() {
     }
@@ -56,16 +61,39 @@ public final class SpaceWeightless {
         }
     }
 
+    /**
+     * The server sent a weightless player a velocity — knockback, an explosion, a decompression
+     * gust, a teleport — which the drift check must take as their new line rather than as a cheat.
+     *
+     * @param player the player
+     * @param velocity the velocity sent, metres per tick
+     */
+    public static void noteImpulse(ServerPlayer player, Vec3 velocity) {
+        if (isWeightless(player)) {
+            IMPULSES.put(player.getUUID(), velocity);
+        }
+    }
+
+    /**
+     * @param player a player
+     * @return the last velocity the server sent them since this was last asked, if any
+     */
+    public static Optional<Vec3> takeImpulse(ServerPlayer player) {
+        return Optional.ofNullable(IMPULSES.remove(player.getUUID()));
+    }
+
     /** @param player a player who left, or stopped being tracked */
     public static void forget(UUID player) {
         WEIGHTLESS.remove(player);
         IN_VACUUM.remove(player);
+        IMPULSES.remove(player);
     }
 
     /** Forget everyone: the server stopped. */
     public static void clear() {
         WEIGHTLESS.clear();
         IN_VACUUM.clear();
+        IMPULSES.clear();
     }
 
     /**
@@ -80,11 +108,19 @@ public final class SpaceWeightless {
      * @param vx the line's velocity, metres per tick
      * @param vy metres per tick
      * @param vz metres per tick
+     * @return whether they were rewound; not when the line's point is inside blocks
      */
-    public static void rewind(ServerPlayer player, double x, double y, double z, double vx, double vy, double vz) {
+    public static boolean rewind(ServerPlayer player, double x, double y, double z, double vx, double vy, double vz) {
+        // Never into blocks: a line extrapolated across a hull's edge can end inside one.
+        net.minecraft.world.phys.AABB there = player.getBoundingBox()
+                .move(x - player.getX(), y - player.getY(), z - player.getZ());
+        if (!player.level().noCollision(player, there)) {
+            return false;
+        }
         player.connection.teleport(x, y, z, player.getYRot(), player.getXRot());
         player.setDeltaMovement(vx, vy, vz);
         player.hurtMarked = true;
+        return true;
     }
 
     /**

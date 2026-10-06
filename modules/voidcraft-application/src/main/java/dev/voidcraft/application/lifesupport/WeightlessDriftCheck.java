@@ -13,26 +13,26 @@ import java.util.Objects;
  * <p>Movement is client-simulated (ADR-0079 D3), so an honest client drifts on a straight line at a
  * steady speed until it touches something, and a modified one could thrust anywhere. The check
  * compares the player's <b>average velocity over {@value #WINDOW_TICKS}-tick windows</b> with the
- * velocity they settled into after leaving contact. Averaging over a window is what makes packet
- * timing harmless: a late packet and the double step after it cancel inside a window, where
- * tick-by-tick acceleration would read them as a kick and its opposite.
+ * one line they are entitled to. Averaging over a window is what makes packet timing harmless: a
+ * late packet and the double step after it cancel inside a window.
+ *
+ * <p><b>Only two things set the line.</b> Leaving contact — touching a block or a hull is how drift
+ * is meant to change, so the next window after contact is adopted as the line — and an
+ * {@link #impulse} the server itself sent (knockback, an explosion, a decompression gust, a
+ * teleport). A review found the first design re-settling on whatever line the player was on after a
+ * strike, which let a client set any velocity twice in ten seconds and never be rewound; nothing
+ * the client does alone changes the line now.
  *
  * <ul>
- *   <li>A window that differs from the reference by more than {@link #TOLERANCE_PER_TICK} plus
- *       {@link #RELATIVE_TOLERANCE} of the reference speed is a <b>strike</b>; the player then
- *       re-settles on whatever line they are now on. One strike is forgiven, because a hit, an
- *       explosion or a decompression gust is one sudden change and then a new straight line.
- *   <li><b>Three strikes inside {@value #STRIKE_WINDOW_TICKS} ticks</b> is sustained thrust, and the
- *       verdict is {@link Verdict#REWIND}: put the player back where the old line says they are.
- *   <li>Touching something — or anything the caller counts as a legitimate push, such as being hurt
- *       — is not free, and resets everything: pushing off a hull is how drift is meant to change.
- *   <li>A window in which the player did not move for {@value #LAG_TICKS} ticks while drifting is a
- *       lag spike, and is skipped rather than judged.
+ *   <li>A window that differs from the line by more than {@link #TOLERANCE_PER_TICK} plus
+ *       {@link #RELATIVE_TOLERANCE} of its speed is a <b>strike</b>; the line is kept.
+ *   <li><b>{@value #STRIKES_TO_REWIND} strikes inside {@value #STRIKE_WINDOW_TICKS} ticks</b> rewind
+ *       the player to where the line says they are. Strikes are not cleared by a rewind, so a client
+ *       that keeps thrusting keeps being rewound.
+ *   <li>A window that would end in a stall — no movement on its last tick, as when packets are
+ *       late — waits for the next movement, up to three windows, rather than judging a position
+ *       that is behind. A review found that skipping lagged windows outright could be farmed.
  * </ul>
- *
- * <p>What it leaves open is deliberate and bounded: a client can change its velocity by about
- * {@link #TOLERANCE_PER_TICK} (1 m/s) plus a tenth of its speed between touches without a strike,
- * and once per {@value #STRIKE_WINDOW_TICKS} ticks by any amount. That is far from flight.
  */
 public final class WeightlessDriftCheck {
 
@@ -42,8 +42,11 @@ public final class WeightlessDriftCheck {
     /** Absolute velocity change a window may show without a strike: 1 m/s. */
     public static final double TOLERANCE_PER_TICK = 0.05;
 
-    /** Velocity change a window may show, as a share of the reference speed: packet jitter. */
-    public static final double RELATIVE_TOLERANCE = 0.1;
+    /**
+     * Velocity change a window may show, as a share of the line's speed: a window's ends can each be
+     * a packet or two off at speed, and that error scales with speed.
+     */
+    public static final double RELATIVE_TOLERANCE = 0.25;
 
     /** How many strikes inside the strike window rewind the player. */
     public static final int STRIKES_TO_REWIND = 3;
@@ -51,14 +54,14 @@ public final class WeightlessDriftCheck {
     /** How long a strike counts: ten seconds. */
     public static final int STRIKE_WINDOW_TICKS = 200;
 
-    /** How many ticks without movement, while drifting, mark a window as lagged. */
-    public static final int LAG_TICKS = 5;
+    /** The longest a window may wait for a stalled player to move again, in windows. */
+    private static final int MAX_WAIT_WINDOWS = 3;
 
     /** What the caller should do. */
     public enum Verdict {
         /** Nothing. */
         OK,
-        /** Teleport the player to {@link #rewindTo()}. */
+        /** Teleport the player to {@link #rewindTo()} with {@link #referenceVelocity()}. */
         REWIND
     }
 
@@ -66,11 +69,12 @@ public final class WeightlessDriftCheck {
 
     private Phase phase = Phase.CONTACT;
     private WorldPoint windowStart;
+    /** Where the line says the player was at the window's start. */
+    private WorldPoint lineStart;
     private long windowStartTick;
     private WorldVector reference = WorldVector.ZERO;
     private WorldPoint lastPosition;
-    private int stillRun;
-    private int longestStillRun;
+    private boolean stalled;
     private final Deque<Long> strikes = new ArrayDeque<>();
     private int violations;
     private WorldPoint rewindTo;
@@ -79,63 +83,68 @@ public final class WeightlessDriftCheck {
      * One tick of one player.
      *
      * @param position where the server holds them now
-     * @param free whether they are weightless, touch nothing, and took no legitimate push this tick
+     * @param free whether they are weightless and touch nothing
      * @param tick a monotonic tick counter
      * @return what to do
      */
     public Verdict observe(WorldPoint position, boolean free, long tick) {
         Objects.requireNonNull(position, "position");
+        stalled = lastPosition != null && position.minus(lastPosition).length() < 1.0e-6;
+        lastPosition = position;
         if (!free) {
             phase = Phase.CONTACT;
-            lastPosition = position;
             return Verdict.OK;
         }
         if (phase == Phase.CONTACT) {
-            startWindow(position, tick, Phase.SETTLING);
+            startWindow(position, position, tick, Phase.SETTLING);
             return Verdict.OK;
         }
-        if (lastPosition != null && position.minus(lastPosition).length() < 1.0e-6) {
-            stillRun++;
-            longestStillRun = Math.max(longestStillRun, stillRun);
-        } else {
-            stillRun = 0;
-        }
-        lastPosition = position;
         long elapsed = tick - windowStartTick;
-        if (elapsed < WINDOW_TICKS) {
+        if (elapsed < WINDOW_TICKS || (stalled && elapsed < (long) WINDOW_TICKS * MAX_WAIT_WINDOWS)) {
             return Verdict.OK;
         }
         WorldVector average = position.minus(windowStart).scaled(1.0 / elapsed);
-        boolean lagged = longestStillRun >= LAG_TICKS && reference.length() > 0.01;
-        if (lagged) {
-            startWindow(position, tick, phase);
-            return Verdict.OK;
-        }
         if (phase == Phase.SETTLING) {
             reference = average;
-            startWindow(position, tick, Phase.TRACKING);
+            startWindow(position, position, tick, Phase.TRACKING);
             return Verdict.OK;
         }
+        WorldPoint onTheLine = lineStart.plus(reference.scaled(elapsed));
         double allowed = TOLERANCE_PER_TICK + RELATIVE_TOLERANCE * reference.length();
         if (average.minus(reference).length() <= allowed) {
-            startWindow(position, tick, Phase.TRACKING);
+            startWindow(position, position, tick, Phase.TRACKING);
             return Verdict.OK;
         }
         violations++;
-        WorldPoint onTheLine = windowStart.plus(reference.scaled(elapsed));
         strikes.addLast(tick);
         while (!strikes.isEmpty() && strikes.peekFirst() <= tick - STRIKE_WINDOW_TICKS) {
             strikes.removeFirst();
         }
         if (strikes.size() >= STRIKES_TO_REWIND) {
-            strikes.clear();
             rewindTo = onTheLine;
-            startWindow(onTheLine, tick, Phase.TRACKING);
+            startWindow(onTheLine, onTheLine, tick, Phase.TRACKING);
             lastPosition = onTheLine;
             return Verdict.REWIND;
         }
-        startWindow(position, tick, Phase.SETTLING);
+        // The line is kept and so is where it says they are: the next window is judged from here
+        // against the same velocity.
+        startWindow(position, onTheLine, tick, Phase.TRACKING);
         return Verdict.OK;
+    }
+
+    /**
+     * The server sent this player a velocity: knockback, an explosion, a decompression gust, or a
+     * teleport (with the velocity it left them). That is the new line, from where they are now.
+     *
+     * @param position where the server holds them
+     * @param velocity the velocity sent, metres per tick
+     * @param tick the tick counter
+     */
+    public void impulse(WorldPoint position, WorldVector velocity, long tick) {
+        Objects.requireNonNull(position, "position");
+        Objects.requireNonNull(velocity, "velocity");
+        reference = velocity;
+        startWindow(position, position, tick, Phase.TRACKING);
     }
 
     /** @return where the last {@link Verdict#REWIND} said to put the player */
@@ -153,12 +162,11 @@ public final class WeightlessDriftCheck {
         return violations;
     }
 
-    private void startWindow(WorldPoint position, long tick, Phase next) {
+    private void startWindow(WorldPoint position, WorldPoint line, long tick, Phase next) {
         windowStart = position;
+        lineStart = line;
         windowStartTick = tick;
         lastPosition = position;
-        stillRun = 0;
-        longestStillRun = 0;
         phase = next;
     }
 }

@@ -5,6 +5,7 @@
   "mixins": [
     "LivingEntityAirSupplyMixin",
     "PlayerTravelWeightlessMixin",
+    "ServerEntityImpulseMixin",
     "ServerGamePacketListenerWeightlessMixin"
   ],
   "injectors": {

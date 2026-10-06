@@ -592,6 +592,70 @@ public final class VsShipAdapter {
     }
 
     /**
+     * ADR-0107 D6: whether a player's box, moved {@code margin} metres in any of the six world
+     * directions, touches a ship's blocks. The server's mirror of the client's weightless contact
+     * probe: ship blocks live in the shipyard, so the box is taken into each nearby ship's frame (the
+     * axis-aligned bound of its transformed corners) and the level is asked about the shipyard
+     * cells there. A review found the drift check counting only world blocks and "aboard", so an
+     * honest player pushing off the outside of a hull was rewound for it.
+     *
+     * @param player the player
+     * @param margin how close counts as touching, metres
+     * @return whether they touch any ship's blocks
+     */
+    public boolean touchesShip(ServerPlayer player, double margin) {
+        Objects.requireNonNull(player, "player");
+        net.minecraft.world.phys.AABB box = player.getBoundingBox().inflate(margin);
+        org.joml.primitives.AABBd query = new org.joml.primitives.AABBd(
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(player.level(), query)) {
+            org.joml.Matrix4dc worldToShip = ship.getTransform().getWorldToShip();
+            org.joml.Vector3d corner = new org.joml.Vector3d();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < 8; i++) {
+                worldToShip.transformPosition(corner.set((i & 1) == 0 ? box.minX : box.maxX,
+                        (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ));
+                minX = Math.min(minX, corner.x);
+                minY = Math.min(minY, corner.y);
+                minZ = Math.min(minZ, corner.z);
+                maxX = Math.max(maxX, corner.x);
+                maxY = Math.max(maxY, corner.y);
+                maxZ = Math.max(maxZ, corner.z);
+            }
+            if (!player.level().noCollision(new net.minecraft.world.phys.AABB(minX, minY, minZ, maxX, maxY, maxZ))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * ADR-0107 D2: whether the player stands inside the voxel bound of a ship this adapter does not
+     * yet treat as active — one still loading, assembling, or reconciling. A review found such a
+     * crew read as "not aboard", which in space is vacuum, so they could die in the seconds a hull
+     * takes to load after a login.
+     *
+     * @param player the player
+     * @return whether a not-yet-active ship's bound holds them
+     */
+    public boolean insidePendingShip(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        for (Ship candidate : ValkyrienSkies.getShipsIntersecting(
+                player.level(), player.getX(), player.getY(), player.getZ())) {
+            VsShipRecord record = byEngineId.get(candidate.getId());
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The membership rule {@link #shipCarrying} applies to one candidate.
      *
      * @return the candidate's voxel volume when the point is aboard it, or {@code -1} when it is not an

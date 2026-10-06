@@ -75,14 +75,42 @@ class WeightlessDriftCheckTest {
     }
 
     @Test
-    @DisplayName("one impulse — a hit, a decompression gust — is a new line, not a rewind")
-    void oneImpulseIsForgiven() {
+    @DisplayName("a server-sent impulse — a hit, an explosion, a decompression gust — is the new line")
+    void serverImpulseIsTheNewLine() {
         WeightlessDriftCheck check = new WeightlessDriftCheck();
         check.observe(at(0), false, 0);
         drift(check, 0.1, 0.1, 1, 40);
-        // A single sudden change of velocity, then steady drift on the new line.
-        assertEquals(WeightlessDriftCheck.Verdict.OK, drift(check, 4.0 + 1.0, 1.0, 41, 400));
-        assertTrue(check.violations() <= 1);
+        check.impulse(at(4.0), new dev.voidcraft.model.space.WorldVector(1.0, 0, 0), 40);
+        assertEquals(WeightlessDriftCheck.Verdict.OK, drift(check, 5.0, 1.0, 41, 400));
+        assertEquals(0, check.violations());
+    }
+
+    @Test
+    @DisplayName("a velocity change the server never sent is not adopted after the strike, so it is rewound")
+    void unexplainedChangeIsNotAdopted() {
+        // A review found the first design re-settled on whatever line the player was on after a
+        // strike, so a client could set any velocity twice in ten seconds and never be rewound.
+        WeightlessDriftCheck check = new WeightlessDriftCheck();
+        check.observe(at(0), false, 0);
+        drift(check, 0.1, 0.1, 1, 40);
+        assertEquals(WeightlessDriftCheck.Verdict.REWIND, drift(check, 5.0, 1.0, 41, 400));
+        assertEquals(0.1, check.referenceVelocity().x(), 1e-9, "the line kept is the last legitimate one");
+    }
+
+    @Test
+    @DisplayName("a stall at a window's end waits for the next movement rather than being judged or skipped")
+    void stallAtWindowEndWaits() {
+        WeightlessDriftCheck check = new WeightlessDriftCheck();
+        check.observe(at(0), false, 0);
+        double x = 0;
+        for (int tick = 1; tick <= 400; tick++) {
+            boolean stalled = tick % 60 >= 35 && tick % 60 < 45; // ten ticks of no packets, then catch-up
+            if (!stalled) {
+                x = 0.5 * tick;
+            }
+            assertEquals(WeightlessDriftCheck.Verdict.OK, check.observe(at(x), true, tick), "tick " + tick);
+        }
+        assertEquals(0, check.violations());
     }
 
     @Test
@@ -100,19 +128,21 @@ class WeightlessDriftCheckTest {
     }
 
     @Test
-    @DisplayName("strikes older than the window expire, so years of jitter never add up to a rewind")
-    void strikesExpire() {
+    @DisplayName("server impulses never strike, however many and however large")
+    void impulsesNeverStrike() {
         WeightlessDriftCheck check = new WeightlessDriftCheck();
         check.observe(at(0), false, 0);
         long tick = 1;
         double x = 0;
         double v = 0.1;
         for (int impulse = 0; impulse < 10; impulse++) {
-            v += 0.5; // a single kick
-            for (int i = 0; i < WeightlessDriftCheck.STRIKE_WINDOW_TICKS; i++) {
+            v += 0.5;
+            check.impulse(at(x), new dev.voidcraft.model.space.WorldVector(v, 0, 0), tick);
+            for (int i = 0; i < 100; i++) {
                 x += v;
                 assertEquals(WeightlessDriftCheck.Verdict.OK, check.observe(at(x), true, tick++));
             }
         }
+        assertEquals(0, check.violations());
     }
 }

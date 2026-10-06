@@ -96,6 +96,8 @@ public final class SpaceRuntime {
     private long skyBytes;
     private int aggregateMaxTickBytes;
     private boolean overBudget;
+    private boolean shipPassFailing;
+    private boolean sectorsFailing;
     private int maxSkyBytes;
 
     private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store) {
@@ -168,8 +170,12 @@ public final class SpaceRuntime {
                     }
                 }
                 service.retainShips(present, tick);
+                shipPassFailing = false;
             } catch (RuntimeException failure) {
-                LOGGER.error("Voidcraft space could not place its hulls this pass", failure);
+                if (!shipPassFailing) {
+                    LOGGER.error("Voidcraft space could not place its hulls; said once until it recovers", failure);
+                }
+                shipPassFailing = true;
             }
         }
 
@@ -238,8 +244,12 @@ public final class SpaceRuntime {
             if (server.getTickCount() % SAVE_CHECK_INTERVAL_TICKS == 0) {
                 saveIfChanged();
             }
+            sectorsFailing = false;
         } catch (RuntimeException failure) {
-            LOGGER.error("Voidcraft space could not advance its sectors this tick", failure);
+            if (!sectorsFailing) {
+                LOGGER.error("Voidcraft space could not advance its sectors; said once until it recovers", failure);
+            }
+            sectorsFailing = true;
         }
         aggregateMaxTickBytes = Math.max(aggregateMaxTickBytes, tickBytes);
         costNanos[costNext] = System.nanoTime() - started;

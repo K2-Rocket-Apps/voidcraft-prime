@@ -315,8 +315,9 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     /**
      * ADR-0107 D5: one tick of crew breathing the air of the rooms they stand in.
      *
-     * <p>The caller decides who counts — anyone breathing room air rather than a sealed suit's tank
-     * — and calls this once per server tick with a headcount per compartment. Each breather turns
+     * <p>The caller decides who counts — anyone breathing room air, and any suit tank filling from
+     * it — and passes person-ticks per compartment: one breather for one tick is one, and a caller
+     * that charges every few ticks passes the ticks it is charging for. Each person-tick turns
      * {@link CrewRespiration#oxygenMolesPerTick} of the room's oxygen into inert gas, so the room's
      * pressure holds and its oxygen share falls. Like {@link #transfer}, it is invisible to ADR-0034
      * D3's conservation identity: no mole enters or leaves the ship, so no ledger term is needed.

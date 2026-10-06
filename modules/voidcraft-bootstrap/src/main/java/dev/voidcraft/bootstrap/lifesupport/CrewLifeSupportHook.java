@@ -66,8 +66,15 @@ public final class CrewLifeSupportHook {
     /** The longest run of "not known yet" that is given the benefit of the doubt: ten seconds. */
     static final int UNKNOWN_GRACE_TICKS = 200;
 
-    /** How far around a weightless player a world block counts as something to push against. */
+    /** How far around a weightless player a block counts as something to push against. */
     private static final double DRIFT_CONTACT_MARGIN = 0.3;
+
+    /**
+     * How long after the last contact a weightless player still counts as touching: a push-off and
+     * the packets around it can arrive bunched, and a review found contact read only on the one tick
+     * could miss it.
+     */
+    private static final int CONTACT_MEMORY_TICKS = 10;
 
     /** Charges compartments for the oxygen breathed in them. */
     @FunctionalInterface
@@ -86,6 +93,8 @@ public final class CrewLifeSupportHook {
     private final Respirator respirator;
     private final Map<UUID, Breath> breaths = new HashMap<>();
     private final Set<UUID> failedOnce = new HashSet<>();
+    /** Person-ticks of oxygen owed by each compartment since it was last charged. */
+    private final Map<ShipKey, Map<CompartmentId, Integer>> owed = new LinkedHashMap<>();
     private long ticks;
 
     /** One player's state between ticks. */
@@ -96,6 +105,8 @@ public final class CrewLifeSupportHook {
         int unknownRun;
         int shownAir = -1;
         final WeightlessDriftCheck drift = new WeightlessDriftCheck();
+        WorldPoint lastPosition;
+        long lastContactTick = Long.MIN_VALUE / 2;
     }
 
     /**
@@ -121,7 +132,6 @@ public final class CrewLifeSupportHook {
     public void tick(MinecraftServer server) {
         ticks++;
         boolean judge = ticks % AIR_EVERY_TICKS == 0;
-        Map<ShipKey, Map<CompartmentId, Integer>> breathing = new LinkedHashMap<>();
         Set<UUID> online = new HashSet<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             UUID id = player.getUUID();
@@ -137,23 +147,32 @@ public final class CrewLifeSupportHook {
                 }
                 Breath breath = breaths.computeIfAbsent(id, unused -> new Breath());
                 boolean inSpace = player.level().dimension().equals(SpaceDimension.LEVEL);
-                boolean weightless = inSpace && !heldByGravity.test(player);
+                // The same exclusions the client applies: riders, elytra, flight, water and lava keep
+                // vanilla, and a review found the server policing an honest boat passenger.
+                boolean weightless = inSpace && !heldByGravity.test(player) && !player.isPassenger()
+                        && !player.isFallFlying() && !player.getAbilities().flying
+                        && !player.isInWater() && !player.isInLava();
                 if (judge || breath.reading == null) {
-                    breath.reading = air.breathe(aboard(player), bodyOf(player), inSpace);
-                    breath.unknownRun = breath.reading.air() == CrewAir.Air.UNKNOWN
-                            ? breath.unknownRun + AIR_EVERY_TICKS : 0;
-                    if (breath.reading.room().isPresent()) {
-                        breathing.computeIfAbsent(breath.reading.ship().orElseThrow(), unused -> new HashMap<>())
-                                .merge(breath.reading.room().get(), AIR_EVERY_TICKS, Integer::sum);
+                    breath.reading = read(player, inSpace);
+                    // Only real air ends the benefit of the doubt: a review found a vacuum reading
+                    // between two unknown ones re-armed it, so bobbing out of a hull's bound once
+                    // every ten seconds was endless air.
+                    if (breath.reading.air() == CrewAir.Air.UNKNOWN) {
+                        breath.unknownRun += AIR_EVERY_TICKS;
+                    } else if (breath.reading.air() == CrewAir.Air.BREATHABLE) {
+                        breath.unknownRun = 0;
                     }
                 }
                 boolean breathable = breath.reading.air() == CrewAir.Air.BREATHABLE
                         || (breath.reading.air() == CrewAir.Air.UNKNOWN && breath.unknownRun <= UNKNOWN_GRACE_TICKS);
                 SpaceWeightless.record(player, weightless, !breathable);
-                breathe(player, breath, breathable);
-                if (weightless) {
-                    police(player, breath, server.getTickCount());
+                int refilled = breathe(player, breath, breathable);
+                if (breath.reading.room().isPresent()) {
+                    // Breathing the room's air, and filling a tank from it, both take its oxygen.
+                    owed.computeIfAbsent(breath.reading.ship().orElseThrow(), unused -> new HashMap<>())
+                            .merge(breath.reading.room().get(), 1 + refilled, Integer::sum);
                 }
+                police(player, breath, weightless, server.getTickCount());
                 failedOnce.remove(id);
             } catch (RuntimeException failure) {
                 if (failedOnce.add(id)) {
@@ -162,13 +181,16 @@ public final class CrewLifeSupportHook {
                 }
             }
         }
-        for (Map.Entry<ShipKey, Map<CompartmentId, Integer>> ship : breathing.entrySet()) {
-            try {
-                respirator.respire(ship.getKey(), ship.getValue());
-            } catch (RuntimeException failure) {
-                LOGGER.error("Voidcraft life support could not charge {} for its crew's oxygen", ship.getKey(),
-                        failure);
+        if (judge) {
+            for (Map.Entry<ShipKey, Map<CompartmentId, Integer>> ship : owed.entrySet()) {
+                try {
+                    respirator.respire(ship.getKey(), ship.getValue());
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft life support could not charge {} for its crew's oxygen", ship.getKey(),
+                            failure);
+                }
             }
+            owed.clear();
         }
         for (UUID gone : new ArrayList<>(breaths.keySet())) {
             if (!online.contains(gone)) {
@@ -198,7 +220,8 @@ public final class CrewLifeSupportHook {
         SpaceWeightless.clear();
     }
 
-    private void breathe(ServerPlayer player, Breath breath, boolean breathable) {
+    /** @return how many ticks of air the tank took from the room this tick */
+    private int breathe(ServerPlayer player, Breath breath, boolean breathable) {
         ItemStack chest = SpaceSuitRegistrations.wornTank(player).orElse(ItemStack.EMPTY);
         if (chest != breath.tankStack) {
             // A stack emptied by a move was copied away with its last written level; SuitTankLedger
@@ -212,7 +235,9 @@ public final class CrewLifeSupportHook {
                     chest.isEmpty() ? VacuumExposure.NO_TANK : SpaceSuitItem.tankTicks(chest)));
         }
         boolean sealed = SpaceSuitRegistrations.isSealed(player);
+        int before = breath.tank.tankTicks();
         VacuumExposure.Step step = breath.tank.breathe(breathable, sealed);
+        int refilled = breathable && before != VacuumExposure.NO_TANK ? Math.max(0, step.tankTicks() - before) : 0;
         writeTo(breath.tankStack, breath.tank.dueWrite());
         int shown = breathable ? -1 : VacuumExposure.airSupply(
                 sealed ? breath.tank.tankTicks() : VacuumExposure.NO_TANK, player.getMaxAirSupply());
@@ -226,6 +251,7 @@ public final class CrewLifeSupportHook {
             SpaceSuitRegistrations.warnNoAir(player, sealed);
             player.hurt(player.damageSources().source(SpaceSuitRegistrations.VACUUM), VacuumExposure.DAMAGE);
         }
+        return refilled;
     }
 
     private static void writeTo(ItemStack stack, OptionalInt level) {
@@ -242,19 +268,51 @@ public final class CrewLifeSupportHook {
     }
 
     /** ADR-0107 D6: a weightless player who touches nothing must be drifting. */
-    private void police(ServerPlayer player, Breath breath, long tick) {
-        boolean pushedLegitimately = player.hurtTime > 0 || player.invulnerableTime > 0;
-        boolean touching = SpaceWeightless.touchesWorldBlock(player, DRIFT_CONTACT_MARGIN)
-                || ships.shipCarrying(player).isPresent();
+    private void police(ServerPlayer player, Breath breath, boolean weightless, long tick) {
         WorldPoint at = new WorldPoint(player.getX(), player.getY(), player.getZ());
-        if (breath.drift.observe(at, !touching && !pushedLegitimately, tick)
-                == WeightlessDriftCheck.Verdict.REWIND) {
+        WorldPoint previous = breath.lastPosition;
+        breath.lastPosition = at;
+        if (!weightless) {
+            // Held, or out of space: whatever line they had is over.
+            breath.drift.observe(at, false, tick);
+            return;
+        }
+        Optional<net.minecraft.world.phys.Vec3> impulse = SpaceWeightless.takeImpulse(player);
+        if (impulse.isPresent()) {
+            net.minecraft.world.phys.Vec3 v = impulse.get();
+            breath.drift.impulse(at, new WorldVector(v.x, v.y, v.z), tick);
+        }
+        if (previous != null && !player.hurtMarked) {
+            // The server's copy of a weightless player's velocity is what they are actually doing:
+            // vanilla's travel no longer runs for them, and a review found the stale value it left
+            // being sent with the next knockback. Not while a hurt is about to be sent, which would
+            // erase the knockback itself.
+            WorldVector moved = at.minus(previous);
+            player.setDeltaMovement(moved.x(), moved.y(), moved.z());
+        }
+        if (SpaceWeightless.touchesWorldBlock(player, DRIFT_CONTACT_MARGIN)
+                || ships.touchesShip(player, DRIFT_CONTACT_MARGIN) || ships.shipCarrying(player).isPresent()) {
+            breath.lastContactTick = tick;
+        }
+        boolean free = tick - breath.lastContactTick > CONTACT_MEMORY_TICKS;
+        if (breath.drift.observe(at, free, tick) == WeightlessDriftCheck.Verdict.REWIND) {
             WorldPoint back = breath.drift.rewindTo();
             WorldVector line = breath.drift.referenceVelocity();
-            LOGGER.warn("Voidcraft rewound {}: weightless with nothing to push off, but not drifting",
-                    player.getGameProfile().getName());
-            SpaceWeightless.rewind(player, back.x(), back.y(), back.z(), line.x(), line.y(), line.z());
+            if (SpaceWeightless.rewind(player, back.x(), back.y(), back.z(), line.x(), line.y(), line.z())) {
+                breath.lastPosition = back;
+                LOGGER.warn("Voidcraft rewound {}: weightless with nothing to push off, but not drifting",
+                        player.getGameProfile().getName());
+            }
         }
+    }
+
+    /** What a player breathes; a hull that is still loading around them is not known yet. */
+    private CrewAir.Reading read(ServerPlayer player, boolean inSpace) {
+        Optional<ShipHandle> aboard = aboard(player);
+        if (inSpace && aboard.isEmpty() && ships.insidePendingShip(player)) {
+            return new CrewAir.Reading(CrewAir.Air.UNKNOWN, Optional.empty(), Optional.empty());
+        }
+        return air.breathe(aboard, bodyOf(player), inSpace);
     }
 
     private Optional<ShipHandle> aboard(ServerPlayer player) {
