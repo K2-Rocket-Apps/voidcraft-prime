@@ -4,6 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.ObjectPlanner;
+import dev.voidcraft.domain.content.PlannedCells;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.DiscRegion;
+import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
@@ -19,6 +33,8 @@ import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.WorldPoint;
 import java.lang.reflect.RecordComponent;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -245,6 +261,86 @@ class SpaceInterestManagerTest {
                     samples[iterations - 1] / 1_000L);
             assertEquals(2, visible,
                     "200 systems anchored elsewhere must add nothing to the interest set");
+        }
+    }
+
+    @Nested
+    @DisplayName("with content")
+    class WithContent {
+
+        private final CelestialKey rockType = new CelestialKey("voidcraft", "rock");
+        private final CelestialKey cradle = new CelestialKey("voidcraft", "cradle");
+
+        private SpaceInterestManager managerWith(int densityMilli, int slots, ContentLimits limits) {
+            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
+                    List.of(new DiscRegion(cradle, 150_000, 0, 3_000)),
+                    List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
+                            densityMilli, slots, 11L)),
+                    List.of(), ContentTuning.none(), limits);
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());
+            content.install(catalog, Optional.of(new PlannedCells(
+                    ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));
+            AppearanceTable table = new AppearanceTable();
+            table.replace(Map.of(EARTH, SkyAppearance.OCEAN_BLUE));
+            return new SpaceInterestManager(registry, LAYOUT, LodPolicy.standard(), content, table);
+        }
+
+        @Test
+        @DisplayName("celestial and content entries are merged and sorted by apparent size, then key")
+        void mergedAndSorted() {
+            SpaceInterestManager manager = managerWith(50, 1, ContentLimits.standard());
+            InterestSet set = manager.project(new WorldPoint(150_000, 128, 0), 2, 0L).orElseThrow();
+            List<CelestialProjection> bodies = set.bodies();
+            assertTrue(bodies.stream().anyMatch(body -> body.kind() == CelestialKind.ASTEROID));
+            assertEquals(SOL, bodies.get(0).key(), "the Sun is by far the largest thing in this sky");
+            for (int i = 1; i < bodies.size(); i++) {
+                CelestialProjection previous = bodies.get(i - 1);
+                CelestialProjection current = bodies.get(i);
+                assertTrue(previous.angularRadiusRadians() >= current.angularRadiusRadians());
+                if (previous.angularRadiusRadians() == current.angularRadiusRadians()) {
+                    assertTrue(previous.key().toString().compareTo(current.key().toString()) < 0);
+                }
+            }
+            CelestialProjection earth = bodies.stream().filter(body -> body.key().equals(EARTH)).findFirst()
+                    .orElseThrow();
+            assertEquals(SkyAppearance.OCEAN_BLUE, earth.appearance());
+            assertEquals(SkyAppearance.STAR_YELLOW, bodies.get(0).appearance());
+            assertEquals(0, set.truncated());
+        }
+
+        @Test
+        @DisplayName("the catalog's projectedPerObserver caps the list and the rest is counted as truncated")
+        void truncatedAtTheCatalogLimit() {
+            ContentLimits five = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
+            InterestSet capped = managerWith(2_000, 2, five)
+                    .project(new WorldPoint(150_000, 128, 0), 2, 0L).orElseThrow();
+            InterestSet roomy = managerWith(2_000, 2, ContentLimits.standard())
+                    .project(new WorldPoint(150_000, 128, 0), 2, 0L).orElseThrow();
+            assertEquals(5, capped.bodies().size());
+            assertEquals(roomy.bodies().subList(0, 5), capped.bodies());
+            assertEquals(roomy.bodies().size() + roomy.truncated() - 5, capped.truncated());
+            assertTrue(capped.truncated() > 0);
+        }
+
+        @Test
+        @DisplayName("the standard policy's 64 still caps the list when the catalog allows more")
+        void policyCapStillApplies() {
+            ContentLimits roomy = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 256, 8_192, 4_096);
+            InterestSet set = managerWith(2_000, 2, roomy).project(new WorldPoint(150_000, 128, 0), 2, 0L)
+                    .orElseThrow();
+            assertEquals(64, set.bodies().size());
+            assertTrue(set.truncated() > 0);
+        }
+
+        @Test
+        @DisplayName("with no content installed the sky is the celestial sky, with each body's default look")
+        void noContentIsUnchanged() {
+            InterestSet set = interest.project(new WorldPoint(100_000, 0, 0), 1, 0L).orElseThrow();
+            assertEquals(List.of(SOL, EARTH), set.bodies().stream().map(CelestialProjection::key).toList());
+            assertEquals(SkyAppearance.STAR_YELLOW, set.bodies().get(0).appearance());
+            assertEquals(SkyAppearance.ROCKY_GREY, set.bodies().get(1).appearance());
         }
     }
 }

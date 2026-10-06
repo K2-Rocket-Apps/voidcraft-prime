@@ -433,4 +433,62 @@ class CelestialRegistryTest {
             assertTrue(registry.positionOf(LUNA, 0L).isAvailable());
         }
     }
+
+    @Nested
+    @DisplayName("reload")
+    class Reload {
+
+        @Test
+        @DisplayName("reload replaces the content and the revision only ever grows")
+        void replacesContent() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            long first = registry.revision();
+            RegistryLoadReport report = registry.reload(List.of(solSystem()), List.of(star(), earth()));
+            assertEquals(2, registry.bodyCount());
+            assertEquals(2, report.bodiesAccepted());
+            assertTrue(registry.revision() > first);
+            long second = registry.revision();
+            registry.reload(List.of(solSystem()), List.of());
+            assertEquals(0, registry.bodyCount());
+            assertEquals(1, registry.systemCount());
+            assertTrue(registry.revision() > second);
+        }
+
+        @Test
+        @DisplayName("positions after a reload equal a fresh registry's, and the old memo is gone")
+        void positionsMatchAFreshRegistry() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            registry.addBody(earth());
+            registry.positionOf(EARTH, 100L);
+            registry.reload(List.of(solSystem()), List.of(star(), earth()));
+            CelestialRegistry fresh = new CelestialRegistry(RegistryLimits.standard());
+            fresh.load(List.of(solSystem()), List.of(star(), earth()));
+            assertEquals(fresh.positionOf(EARTH, 100L).orElseThrow(), registry.positionOf(EARTH, 100L).orElseThrow());
+            assertEquals(fresh.worldPositionOf(EARTH, 100L, LAYOUT).orElseThrow(),
+                    registry.worldPositionOf(EARTH, 100L, LAYOUT).orElseThrow());
+        }
+
+        @Test
+        @DisplayName("quarantined bodies and refused systems of the earlier load are not carried over")
+        void clearsQuarantine() {
+            registry.load(List.of(solSystem()), List.of(luna()));
+            assertEquals(1, registry.quarantined().size());
+            registry.reload(List.of(solSystem()), List.of(star(), earth(), luna()));
+            assertTrue(registry.quarantined().isEmpty());
+            assertTrue(registry.refusedSystems().isEmpty());
+            assertEquals(3, registry.bodyCount());
+        }
+
+        @Test
+        @DisplayName("the sector index follows the reload")
+        void indexFollows() {
+            registry.defineSystem(solSystem());
+            registry.reload(List.of(), List.of());
+            assertTrue(registry.systemsAnchoredIn(SectorIndex.ORIGIN).isEmpty());
+            registry.reload(List.of(solSystem()), List.of());
+            assertEquals(List.of(SOL), registry.systemsAnchoredIn(SectorIndex.ORIGIN));
+        }
+    }
 }
