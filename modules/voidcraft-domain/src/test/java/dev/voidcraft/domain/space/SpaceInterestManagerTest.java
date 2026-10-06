@@ -97,11 +97,15 @@ class SpaceInterestManagerTest {
                     java.util.Arrays.stream(CelestialProjection.class.getRecordComponents())
                             .map(RecordComponent::getName)
                             .toList();
-            assertEquals(List.of("key", "kind", "direction", "angularRadiusRadians", "lod"),
+            // Issue #38 added `appearance`, an enum naming a look. It is not a position or a range,
+            // so the rule this pins still holds; the list is edited to name it, never loosened.
+            assertEquals(List.of("key", "kind", "direction", "angularRadiusRadians", "lod", "appearance"),
                     components);
             for (RecordComponent component : CelestialProjection.class.getRecordComponents()) {
                 assertFalse(CelestialPoint.class.isAssignableFrom(component.getType()),
                         "a client must never receive a registry position: " + component.getName());
+                assertFalse(component.getType() == double.class && !component.getName().equals("angularRadiusRadians"),
+                        "no double other than the angular radius: " + component.getName());
             }
         }
 
