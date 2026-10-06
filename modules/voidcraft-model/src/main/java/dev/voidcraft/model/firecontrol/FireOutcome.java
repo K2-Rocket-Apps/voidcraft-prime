@@ -34,7 +34,9 @@ public enum FireOutcome {
     /** A round was destroyed in flight by point defense. */
     INTERCEPTED,
     /** A round reached the end of its range without meeting anything. */
-    EXPIRED;
+    EXPIRED,
+    /** A shot or armed round ended at an ordinary world block. */
+    HIT_WORLD_BLOCK;
 
     /** @return whether this outcome can still change: a shot or round whose end is not known yet */
     public boolean interim() {

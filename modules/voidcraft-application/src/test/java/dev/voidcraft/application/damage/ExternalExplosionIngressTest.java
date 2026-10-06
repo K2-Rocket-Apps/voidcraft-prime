@@ -29,18 +29,22 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -177,6 +181,228 @@ class ExternalExplosionIngressTest {
         assertFalse(fixture.sampleTarget().solid(),
                 "what the face could not absorb (" + (TNT_ENERGY - held) + " of " + TNT_ENERGY
                         + ") still outweighs a stone cell");
+    }
+
+    @Test
+    void movingPrimedTntDetonatesAtTheFirstHoldingBubbleContact() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        WorldPoint from = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        WorldPoint to = fixture.targetWorldPoint();
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.TntContact contact = fixture.ingress()
+                .contactPrimedTnt(FakeShipWorld.OVERWORLD, from, to).orElseThrow();
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(fixture.ship(), contact.ship());
+        assertTrue(contact.detonation().distanceTo(from) < from.distanceTo(to));
+        assertTrue(contact.detonation().distanceTo(to) > 0.5,
+                "the fuse detonates at the visible shell before the hull");
+        assertEquals(before - TNT_ENERGY, fixture.dorsalCharge(), 1.0e-9);
+        assertTrue(fixture.sampleTarget().solid());
+        assertEquals(1, fixture.submitted().size());
+        assertEquals(TNT_ENERGY, fixture.submitted().get(0).energy());
+        assertEquals(Optional.of(contact.detonation()), fixture.submitted().get(0).blastCentre());
+    }
+
+    @Test
+    void tntContactOnSkippedSimulationTicksUsesTheMovingBubbleAndRetainsItsFace() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        ShipFrame original = fixture.world().frameOf(fixture.ship());
+        WorldPoint movedAnchor = new WorldPoint(original.worldAnchor().x() + 200,
+                original.worldAnchor().y(), original.worldAnchor().z());
+        fixture.world().reposition(fixture.ship(), movedAnchor, original.rotation());
+        fixture.shields().refreshExternalFrames(fixture.world().directory(), fixture.world().state());
+        fixture.driver().refreshExternalFrames();
+        WorldPoint from = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        WorldPoint to = fixture.targetWorldPoint();
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.TntContact contact = fixture.ingress()
+                .contactPrimedTnt(FakeShipWorld.OVERWORLD, from, to).orElseThrow();
+        assertTrue(contact.submitted(), "the refreshed damage frame accepts the shell contact");
+        assertEquals(1, fixture.submitted().size());
+
+        // Physics keeps moving before the next admitted simulation tick. The shield contact's
+        // crossing follows its original ship-local face, but the physical blast stays where it was.
+        fixture.world().reposition(fixture.ship(), new WorldPoint(
+                movedAnchor.x(), movedAnchor.y() + 30, movedAnchor.z()), original.rotation());
+        fixture.shields().refreshExternalFrames(fixture.world().directory(), fixture.world().state());
+        fixture.driver().refreshExternalFrames();
+        fixture.shields().bindActiveFrames(
+                fixture.world().directory(), fixture.world().state(), fixture.world().tick());
+        fixture.driver().begin(fixture.world().tick());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(before - TNT_ENERGY, fixture.dorsalCharge(), 1.0e-9);
+        assertEquals(Optional.of(contact.detonation()), fixture.submitted().get(0).blastCentre());
+        assertTrue(fixture.sampleTarget().solid(), "a now-distant blast cannot reach the moved hull");
+    }
+
+    @Test
+    void aDownFaceDoesNotDetonateMovingTnt() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.fallen());
+
+        assertTrue(fixture.ingress().contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, fixture.exteriorOrigin(ShieldRegion.DORSAL),
+                fixture.targetWorldPoint()).isEmpty());
+        assertTrue(fixture.submitted().isEmpty());
+    }
+
+    @Test
+    void aPrimedTntAlreadyInsideTheBubbleCanDamageHullMissingFromVanillasList() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        BlockCell nearbyHull = new BlockCell(7, 8, 8);
+        ShieldFieldGeometry geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
+        ModelPoint localGap = new ModelPoint(
+                nearbyHull.centreInModel().x(),
+                geometry.origin().y() + geometry.halfExtents().y() + 0.1,
+                nearbyHull.centreInModel().z());
+        assertTrue(ShieldBubbleShape.around(geometry).contains(localGap));
+        assertTrue(localGap.y() > geometry.origin().y() + geometry.halfExtents().y(),
+                "the TNT is outside the field box while inside the rendered bubble");
+        WorldPoint insideGap = fixture.world().frameOf(fixture.ship()).toWorld(localGap);
+        assertTrue(insideGap.distanceTo(fixture.world().frameOf(fixture.ship())
+                .toWorld(nearbyHull.centreInModel())) <= 4.0,
+                "the hull is within the TNT's ordinary blast radius");
+        double before = fixture.totalShieldCharge();
+        List<BlockCell> vanillaAffected = new ArrayList<>();
+
+        assertTrue(fixture.ingress().contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, insideGap,
+                fixture.world().frameOf(fixture.ship()).toWorld(nearbyHull.centreInModel())).isEmpty(),
+                "a TNT spawned inside the visible field never strikes that field from within");
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, insideGap, 4.0F, vanillaAffected,
+                ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.empty());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(1, result.submittedShipCount());
+        assertFalse(fixture.world().blocks().sample(fixture.handle(), nearbyHull).orElseThrow().solid(),
+                "the Ship API finds the resistant hull block");
+        assertEquals(before, fixture.totalShieldCharge(), 1.0e-9);
+    }
+
+    @Test
+    void terrainWarheadRetainsItsEnergyAndAttackerWhenVanillaOmitsResistantHull() {
+        Fixture fixture = fixture(Hull.CAPITAL_ARMOUR_SLAB, Face.fallen());
+        DamageProvenance attacker = DamageProvenance.automation(new ActorKey(17L), fixture.ship());
+        List<BlockCell> vanillaAffected = new ArrayList<>();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, fixture.targetWorldPoint(), 4.0F, vanillaAffected,
+                ExternalExplosionIngress.SourceKind.valueOf("WORLD_WARHEAD"), Optional.empty(),
+                Optional.of(new ExternalExplosionIngress.BlastOverride(2000, Optional.of(attacker))));
+
+        assertEquals(1, result.submittedShipCount());
+        assertEquals(2000, result.blastEnergy());
+        assertEquals(1, fixture.submitted().size());
+        assertEquals(2000, fixture.submitted().get(0).energy());
+        assertEquals(Optional.of(attacker), fixture.submitted().get(0).provenance());
+    }
+
+    @Test
+    void unattributedTerrainWarheadDoesNotBorrowTheEnvironmentActor() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.fallen());
+
+        fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, fixture.targetWorldPoint(), 2.0F, new ArrayList<>(),
+                ExternalExplosionIngress.SourceKind.WORLD_WARHEAD, Optional.empty(),
+                Optional.of(new ExternalExplosionIngress.BlastOverride(800, Optional.empty())));
+
+        assertEquals(1, fixture.submitted().size());
+        assertTrue(fixture.submitted().get(0).provenance().isEmpty(),
+                "a projectile with no resolved attacker cannot inherit environmental claim rights");
+    }
+
+    @Test
+    void vanillaExplosionAfterShellContactDoesNotChargeThatShipTwice() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        WorldPoint from = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        ExternalExplosionIngress ingress = fixture.ingress();
+        ExternalExplosionIngress.TntContact contact = ingress.contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, from, fixture.targetWorldPoint()).orElseThrow();
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(TARGET));
+
+        ExternalExplosionIngress.IngressResult result = ingress.intercept(
+                FakeShipWorld.OVERWORLD, contact.detonation(), 4.0F, vanillaAffected,
+                ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.of(contact.ship()));
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(1, result.protectedBlockCount());
+        assertEquals(0, result.submittedShipCount());
+        assertTrue(vanillaAffected.isEmpty());
+        assertEquals(1, fixture.submitted().size(), "the shield contact owns this TNT's one request");
+    }
+
+    @Test
+    void aCollapsingShieldTipCannotDamageHullBeyondTheTntBlastRadius() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.holding(10.0));
+        ShieldBankSnapshot bank = fixture.shields().snapshot(fixture.ship()).orElseThrow();
+        ShieldFieldGeometry wide = new ShieldFieldGeometry(
+                bank.geometry().origin(), new ModelVector(9.5, 260.0, 9.5),
+                bank.geometry().surfaceEpsilonMetres(), bank.geometry().maxNormalizedDistance(),
+                bank.geometry().interiorPolicy(), bank.geometry().outsidePolicy(),
+                bank.geometry().tieOrder());
+        fixture.shields().install(new ShieldBankSnapshot(
+                bank.ship(), bank.revision() + 1, wide, bank.regions(), bank.colour()));
+        ModelPoint tip = ShieldBubbleShape.around(wide).surface(0.0, 1.0, 0.0);
+        ModelPoint from = tip.plus(new ModelVector(0.0, 2.0, 0.0));
+        ModelPoint to = tip.plus(new ModelVector(0.0, -2.0, 0.0));
+        WorldPoint worldFrom = fixture.world().frameOf(fixture.ship()).toWorld(from);
+        WorldPoint worldTo = fixture.world().frameOf(fixture.ship()).toWorld(to);
+
+        ExternalExplosionIngress.TntContact contact = fixture.ingress().contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, worldFrom, worldTo).orElseThrow();
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertTrue(fixture.dorsalCollapsed(), "the contact overwhelms the ten-energy face");
+        assertTrue(fixture.sampleTarget().solid(), "the hull lies far outside the four-metre blast");
+        assertTrue(contact.detonation().distanceTo(fixture.targetWorldPoint()) > 4.0);
+    }
+
+    @Test
+    void aTntAfterCollapsingTheFaceCanPassThroughIt() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.holding(10.0));
+        WorldPoint from = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+
+        assertTrue(fixture.ingress().contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, from, fixture.targetWorldPoint()).isPresent());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertTrue(fixture.dorsalCollapsed());
+        assertTrue(fixture.ingress().contactPrimedTnt(
+                FakeShipWorld.OVERWORLD, from, fixture.targetWorldPoint()).isEmpty(),
+                "a collapsed face no longer presents a collision surface");
+    }
+
+    @Test
+    void shellBlastRemainderDamagesOnlyNearbyHullWhenFaceCollapses() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.holding(10.0));
+        BlockCell nearbyHull = new BlockCell(7, 8, 8);
+        ShieldFieldGeometry geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
+        ModelPoint shell = ShieldBubbleShape.around(geometry).surface(0.0, 1.0, 0.0);
+        WorldPoint from = fixture.world().frameOf(fixture.ship())
+                .toWorld(shell.plus(new ModelVector(0.0, 2.0, 0.0)));
+        WorldPoint to = fixture.world().frameOf(fixture.ship())
+                .toWorld(nearbyHull.centreInModel());
+
+        ExternalExplosionIngress.TntContact contact = fixture.ingress()
+                .contactPrimedTnt(FakeShipWorld.OVERWORLD, from, to).orElseThrow();
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertTrue(fixture.dorsalCollapsed());
+        assertTrue(contact.detonation().distanceTo(fixture.world().frameOf(fixture.ship())
+                .toWorld(nearbyHull.centreInModel())) <= 4.0);
+        assertFalse(fixture.world().blocks().sample(fixture.handle(), nearbyHull).orElseThrow().solid(),
+                "the unabsorbed TNT energy reaches hull within four metres of the shell");
     }
 
     // -----------------------------------------------------------------------------------------
@@ -627,7 +853,8 @@ class ExternalExplosionIngressTest {
             List<dev.voidcraft.model.damage.DamageRequest> submitted) {
 
         ExternalExplosionIngress ingress() {
-            return new ExternalExplosionIngress(world.locator(), world.state(), world.blocks(), driver);
+            return new ExternalExplosionIngress(
+                    world.locator(), world.state(), world.blocks(), driver, shields.fieldLookup());
         }
 
         ShipHandle handle() {

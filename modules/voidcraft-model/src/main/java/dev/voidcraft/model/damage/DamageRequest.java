@@ -12,7 +12,9 @@ import java.util.Optional;
  *
  * <p>The attacker frequency is a server-known weapon stimulus, never sensor information sent to a
  * client. A primary request carries its physical origin; the shared shield boundary decides
- * whether that origin crosses inward before any hull damage resolves. The one internal-secondary
+ * whether that origin crosses inward before any hull damage resolves. A blast may separately
+ * declare its detonation centre, so the field is tested against the path to the target while hull
+ * sampling remains within the explosion's actual radius. The one internal-secondary
  * value is minted only from a committed source cell by the damage engine; public submitters cannot
  * use it to choose a shield-bypass verdict.
  */
@@ -30,7 +32,8 @@ public record DamageRequest(
         int maxTravelCells,
         String causeRef,
         long sequence,
-        Optional<DamageProvenance> provenance) {
+        Optional<DamageProvenance> provenance,
+        Optional<WorldPoint> blastCentre) {
 
     public DamageRequest {
         Objects.requireNonNull(ship, "ship");
@@ -41,6 +44,10 @@ public record DamageRequest(
         Objects.requireNonNull(ingress, "ingress");
         Objects.requireNonNull(causeRef, "causeRef");
         Objects.requireNonNull(provenance, "provenance");
+        Objects.requireNonNull(blastCentre, "blastCentre");
+        if (!kind.enumeratesVolume() && blastCentre.isPresent()) {
+            throw new IllegalArgumentException("only a blast may declare a separate blast centre");
+        }
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive");
         }
@@ -72,12 +79,30 @@ public record DamageRequest(
             throw new IllegalArgumentException(
                     "only a secondary blast may use the internal ingress");
         }
+        if ((ingress == DamageIngress.PRIMED_TNT
+                || ingress == DamageIngress.PRIMED_TNT_SHIELD_CONTACT)
+                && (kind != DamageKind.BLAST || blastCentre.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "primed TNT requires a direct blast with its physical detonation centre");
+        }
         if (causeRef.isBlank() || causeRef.length() > 256) {
             throw new IllegalArgumentException("cause reference must contain 1..256 characters");
         }
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+    }
+
+    /** Preserves the original impact-centred blast contract for existing producers. */
+    public DamageRequest(
+            ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming,
+            int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
+                provenance, Optional.empty());
     }
 
     /** Primary request convenience overload for callers with no attacker provenance. */
@@ -88,6 +113,6 @@ public record DamageRequest(
             int blastRadiusCells, int maxTravelCells, String causeRef, long sequence) {
         this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
-                Optional.empty());
+                Optional.empty(), Optional.empty());
     }
 }

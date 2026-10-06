@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.projectile.ProjectileImpactEvent;
+import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
+import dev.voidcraft.domain.projectile.ProjectileWorldDudEvent;
 import dev.voidcraft.domain.station.BankFireObserver;
 import dev.voidcraft.domain.weapon.WeaponShotObserver;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.BankSelector;
@@ -22,7 +26,14 @@ import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectilePhase;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.SessionKey;
@@ -94,6 +105,35 @@ class FireResultLedgerTest {
         List<FireResult> results = ledger.resultsOf(SEAT);
         assertEquals(FireOutcome.MISS, results.get(0).outcome());
         assertEquals(FireOutcome.UNRESOLVED, results.get(1).outcome());
+    }
+
+    @Test
+    @DisplayName("a world-block shot ends at terrain without waiting for ship damage or naming a ship")
+    void worldBlockShotSettlesAtTerrain() {
+        ledger.onWeaponFireCommand(SEAT, 3L, SHIP, new ComponentKey(9L), Optional.empty(), NOW);
+        ledger.onShotResolved(shot(3L, WeaponShotObserver.End.WORLD_BLOCK));
+
+        FireResult result = ledger.resultsOf(SEAT).get(0);
+        assertEquals(FireOutcome.HIT_WORLD_BLOCK, result.outcome());
+        assertEquals(dev.voidcraft.model.firecontrol.FireTargetRelation.NONE, result.relation());
+        assertTrue(result.contact().isEmpty());
+        assertEquals(0, ledger.pending());
+    }
+
+    @Test
+    @DisplayName("an armed round at terrain settles as a world hit, while an unarmed round is a dud")
+    void roundsAtTerrainHaveDistinctOutcomes() {
+        DimensionKey dimension = new DimensionKey("minecraft", "overworld");
+        WorldPoint impact = new WorldPoint(2, 3, 4);
+        launchRound(4L, 40L);
+        ledger.onImpact(new ProjectileImpactEvent(new ProjectileKey(40L), dimension, impact, NOW, true));
+        assertEquals(FireOutcome.HIT_WORLD_BLOCK, ledger.resultsOf(SEAT).get(0).outcome());
+        assertEquals(0, ledger.pending());
+
+        launchRound(5L, 50L);
+        ledger.onWorldDud(new ProjectileWorldDudEvent(new ProjectileKey(50L), dimension, impact, NOW));
+        assertEquals(FireOutcome.DUD, ledger.resultsOf(SEAT).get(1).outcome());
+        assertEquals(0, ledger.pending());
     }
 
     @Test
@@ -181,6 +221,16 @@ class FireResultLedgerTest {
         return new WeaponShotObserver.Shot(SHIP, new ComponentKey(mount), sequence,
                 Optional.of(DamageProvenance.station(new ActorKey(1L), SHIP, SEAT)), end, Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), 128, NOW);
+    }
+
+    private void launchRound(long sequence, long projectileKey) {
+        ComponentKey launcher = new ComponentKey(7L);
+        ledger.onLaunchCommand(SEAT, sequence, SHIP, launcher, Optional.empty(), Optional.empty(), NOW);
+        ProjectileState round = new ProjectileState(new ProjectileKey(projectileKey), SHIP, launcher,
+                ProjectileTuning.missileDefaults(), Optional.empty(), new WorldPoint(0, 0, 0),
+                new WorldVector(1, 0, 0), 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT, NOW, sequence,
+                Optional.of(DamageProvenance.station(new ActorKey(1L), SHIP, SEAT)));
+        ledger.launched(List.of(ProjectileRegistryResult.of(round)), NOW);
     }
 
     private static WeaponShotObserver.Shot shot(long sequence, WeaponShotObserver.End end) {

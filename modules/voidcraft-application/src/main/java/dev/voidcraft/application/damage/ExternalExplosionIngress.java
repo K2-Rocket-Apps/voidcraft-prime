@@ -1,7 +1,9 @@
 package dev.voidcraft.application.damage;
 
 import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageIngress;
@@ -21,6 +23,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldAabb;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +42,9 @@ import java.util.Optional;
  * it can; whatever the face cannot hold, or all of it once the face has collapsed or is off, reaches
  * the hull. An origin inside the field is not a shield event at all.
  *
- * <p>One explosion produces at most one request per affected ship. The source engine has already
- * bounded its affected-block list; this class only groups that existing list and chooses, in a
- * stable order, the nearest listed cell that holds a block. It neither scans a hull nor expands a
- * world-space query.
+ * <p>One explosion produces at most one request per affected ship. Ordinary explosions group only
+ * the source engine's affected-block list. For primed TNT, the source list can omit resistant ship
+ * blocks, so a small Ship API query and a four-metre local scan also admit nearby occupied cells.
  *
  * <h2>Where it hit</h2>
  *
@@ -98,13 +100,86 @@ public final class ExternalExplosionIngress {
     private final ShipStatePort state;
     private final ShipBlockPort blocks;
     private final DamageTickDriver damage;
+    private final ShieldFieldLookup fields;
+
+    /** Direct explosions sample nearby resistant hull cells the engine omitted from its list. */
+    public enum SourceKind {
+        OTHER,
+        PRIMED_TNT,
+        WORLD_WARHEAD
+    }
+
+    /** Native energy and attacker of an armed round that detonated at a world block. */
+    public record BlastOverride(int energy, Optional<DamageProvenance> provenance) {
+        public BlastOverride {
+            Objects.requireNonNull(provenance, "provenance");
+            if (energy < 1 || energy > MaterialProfile.MAX_ENERGY) {
+                throw new IllegalArgumentException("blast energy is outside the damage limit");
+            }
+        }
+    }
+
+    /** The first charged field reached by a moving primed TNT, and its physical detonation point. */
+    public record TntContact(ShipKey ship, WorldPoint detonation, boolean submitted) {
+        public TntContact {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(detonation, "detonation");
+        }
+    }
 
     public ExternalExplosionIngress(
             ShipLocatorPort locator, ShipStatePort state, ShipBlockPort blocks, DamageTickDriver damage) {
+        this(locator, state, blocks, damage, ShieldFieldLookup.none());
+    }
+
+    public ExternalExplosionIngress(
+            ShipLocatorPort locator, ShipStatePort state, ShipBlockPort blocks,
+            DamageTickDriver damage, ShieldFieldLookup fields) {
         this.locator = Objects.requireNonNull(locator, "locator");
         this.state = Objects.requireNonNull(state, "state");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
+        this.fields = Objects.requireNonNull(fields, "fields");
+    }
+
+    /**
+     * Detects a TNT's swept entry before vanilla's fuse has elapsed. A holding field is a physical
+     * contact surface: one request is submitted here and the caller detonates vanilla TNT at the
+     * returned shell point. The resulting vanilla explosion must exclude this ship from a second
+     * request, while retaining its ordinary-world effects and any other ship it reaches.
+     */
+    public Optional<TntContact> contactPrimedTnt(
+            DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        Optional<ShipSegmentSweep.FieldContact> entered = ShipSegmentSweep.firstField(
+                locator, state, fields, dimension, from, to, ignored -> true);
+        if (entered.isEmpty()) {
+            return Optional.empty();
+        }
+        ShipSegmentSweep.FieldContact contact = entered.orElseThrow();
+        WorldPoint detonation = pointAlong(from, to, contact.entry());
+        Optional<Long> frameVersion = damage.boundFrameVersion(contact.ship());
+        if (frameVersion.isEmpty()) {
+            return Optional.of(new TntContact(contact.ship().ship(), detonation, false));
+        }
+        DamageRequest request = new DamageRequest(
+                contact.ship(), frameVersion.orElseThrow(), contact.strikePoint(from, to), from,
+                Optional.empty(), REFERENCE_ENERGY,
+                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ, DamageKind.BLAST,
+                DamageIngress.PRIMED_TNT_SHIELD_CONTACT, (int) REFERENCE_RADIUS, 0,
+                "minecraft:primed_tnt:shield_contact", damage.mintRequestSequence(contact.ship()),
+                Optional.of(DamageProvenance.environment()), Optional.of(detonation));
+        return Optional.of(new TntContact(contact.ship().ship(), detonation,
+                damage.submit(DamageOrigin.SERVER, request).isAvailable()));
+    }
+
+    private static WorldPoint pointAlong(WorldPoint from, WorldPoint to, double fraction) {
+        return new WorldPoint(
+                from.x() + (to.x() - from.x()) * fraction,
+                from.y() + (to.y() - from.y()) * fraction,
+                from.z() + (to.z() - from.z()) * fraction);
     }
 
     /**
@@ -134,9 +209,38 @@ public final class ExternalExplosionIngress {
             WorldPoint sourceOrigin,
             float radius,
             List<BlockCell> affectedStoredBlocks) {
+        return intercept(dimension, sourceOrigin, radius, affectedStoredBlocks,
+                SourceKind.OTHER, Optional.empty());
+    }
+
+    public IngressResult intercept(
+            DimensionKey dimension,
+            WorldPoint sourceOrigin,
+            float radius,
+            List<BlockCell> affectedStoredBlocks,
+            SourceKind source,
+            Optional<ShipKey> alreadyCharged) {
+        return intercept(dimension, sourceOrigin, radius, affectedStoredBlocks, source,
+                alreadyCharged, Optional.empty());
+    }
+
+    public IngressResult intercept(
+            DimensionKey dimension,
+            WorldPoint sourceOrigin,
+            float radius,
+            List<BlockCell> affectedStoredBlocks,
+            SourceKind source,
+            Optional<ShipKey> alreadyCharged,
+            Optional<BlastOverride> blastOverride) {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(sourceOrigin, "origin");
         Objects.requireNonNull(affectedStoredBlocks, "affectedStoredBlocks");
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(alreadyCharged, "alreadyCharged");
+        Objects.requireNonNull(blastOverride, "blastOverride");
+        if ((source == SourceKind.WORLD_WARHEAD) != blastOverride.isPresent()) {
+            throw new IllegalArgumentException("a world warhead carries exactly one blast override");
+        }
         WorldPoint origin = worldOriginOf(dimension, sourceOrigin);
 
         // One pass. The list is the source engine's, and a large explosion's can hold every cell of a
@@ -153,18 +257,33 @@ public final class ExternalExplosionIngress {
                 return false;
             }
             ShipBlockSite site = owned.get();
-            targets.computeIfAbsent(site.ship().ship(), ignored -> new ShipTargets(site.ship(), origin, state))
-                    .offer(site.cell(), blocks);
+            ShipTargets target = targets.computeIfAbsent(
+                    site.ship().ship(), ignored -> new ShipTargets(site.ship(), origin, state));
+            if (source != SourceKind.OTHER) {
+                target.offerWithin(site.cell(), blocks, radius);
+            } else {
+                target.offer(site.cell(), blocks);
+            }
             return true;
         });
         int protectedBlocks = listed - affectedStoredBlocks.size();
+
+        if (source != SourceKind.OTHER) {
+            sampleNearbyDirectBlastHull(dimension, origin, radius, targets);
+        }
 
         int submitted = 0;
         int refused = 0;
         int unoccupied = 0;
         int blastRadius = radiusCells(radius);
-        int energy = energy(radius);
+        int energy = blastOverride.map(BlastOverride::energy).orElseGet(() -> energy(radius));
+        Optional<DamageProvenance> provenance = source == SourceKind.WORLD_WARHEAD
+                ? blastOverride.orElseThrow().provenance()
+                : Optional.of(DamageProvenance.environment());
         for (ShipTargets target : targets.values()) {
+            if (alreadyCharged.equals(Optional.of(target.ship().ship()))) {
+                continue;
+            }
             Optional<Long> frameVersion = damage.boundFrameVersion(target.ship());
             if (target.frame().isEmpty() || frameVersion.isEmpty()) {
                 refused++;
@@ -183,12 +302,13 @@ public final class ExternalExplosionIngress {
                     energy,
                     ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
                     DamageKind.BLAST,
-                    DamageIngress.PRIMARY,
+                    source == SourceKind.PRIMED_TNT ? DamageIngress.PRIMED_TNT : DamageIngress.PRIMARY,
                     blastRadius,
                     0,
                     "minecraft:explosion",
                     damage.mintRequestSequence(target.ship()),
-                    Optional.of(DamageProvenance.environment()));
+                    provenance,
+                    source == SourceKind.OTHER ? Optional.empty() : Optional.of(origin));
             if (damage.submit(DamageOrigin.SERVER, request).isAvailable()) {
                 submitted++;
             } else {
@@ -196,6 +316,48 @@ public final class ExternalExplosionIngress {
             }
         }
         return new IngressResult(protectedBlocks, submitted, refused, unoccupied, energy);
+    }
+
+    /**
+     * TNT and terrain warheads can omit blast-resistant hull cells from Minecraft's affected
+     * list. Inspect only nearby ship extents through the Ship API, capped at the shipped heavy
+     * torpedo's six-cell radius so the local scan stays bounded.
+     */
+    private void sampleNearbyDirectBlastHull(
+            DimensionKey dimension, WorldPoint origin, float radius, Map<ShipKey, ShipTargets> targets) {
+        if (!Float.isFinite(radius) || radius <= 0.0F || radius > 6.0F) {
+            return;
+        }
+        var candidates = locator.shipsIntersecting(WorldAabb.around(dimension, origin, radius + 1.0));
+        if (!candidates.isAvailable()) {
+            return;
+        }
+        for (ShipHandle handle : candidates.orElseThrow()) {
+            ShipTargets target = targets.computeIfAbsent(
+                    handle.ship(), ignored -> new ShipTargets(handle, origin, state));
+            if (target.frame().isEmpty()) {
+                continue;
+            }
+            var extent = blocks.extentOf(handle);
+            if (!extent.isAvailable()) {
+                continue;
+            }
+            var hull = extent.orElseThrow();
+            ModelPoint local = target.originInShip;
+            int minX = Math.max(hull.min().x(), (int) Math.floor(local.x() - radius));
+            int minY = Math.max(hull.min().y(), (int) Math.floor(local.y() - radius));
+            int minZ = Math.max(hull.min().z(), (int) Math.floor(local.z() - radius));
+            int maxX = Math.min(hull.max().x(), (int) Math.floor(local.x() + radius));
+            int maxY = Math.min(hull.max().y(), (int) Math.floor(local.y() + radius));
+            int maxZ = Math.min(hull.max().z(), (int) Math.floor(local.z() + radius));
+            for (int x = minX; x <= maxX; x++) {
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        target.offerWithin(new BlockCell(x, y, z), blocks, radius);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -332,6 +494,18 @@ public final class ExternalExplosionIngress {
             if (nearer && holdsABlock(blocks, cell)) {
                 nearestOccupied = cell;
                 nearestDistanceSquared = distanceSquared;
+            }
+        }
+
+        void offerWithin(BlockCell cell, ShipBlockPort blocks, float radius) {
+            if (originInShip == null) {
+                return;
+            }
+            double dx = Math.max(0.0, Math.abs(cell.x() + 0.5 - originInShip.x()) - 0.5);
+            double dy = Math.max(0.0, Math.abs(cell.y() + 0.5 - originInShip.y()) - 0.5);
+            double dz = Math.max(0.0, Math.abs(cell.z() + 0.5 - originInShip.z()) - 0.5);
+            if (dx * dx + dy * dy + dz * dz <= (double) radius * radius) {
+                offer(cell, blocks);
             }
         }
 

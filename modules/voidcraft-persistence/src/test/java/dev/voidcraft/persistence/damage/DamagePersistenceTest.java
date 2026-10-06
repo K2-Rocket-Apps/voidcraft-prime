@@ -72,6 +72,34 @@ class DamagePersistenceTest {
     }
 
     @Test
+    void queuedBlastRetainsItsSeparateDetonationCentreAcrossRestart() {
+        WorldPoint impact = new WorldPoint(12, 20, 30);
+        WorldPoint origin = new WorldPoint(0, 20, 30);
+        WorldPoint detonation = new WorldPoint(8, 20, 30);
+        DamageCodec codec = new DamageCodec();
+        for (DamageIngress ingress : List.of(
+                DamageIngress.PRIMED_TNT, DamageIngress.PRIMED_TNT_SHIELD_CONTACT)) {
+            DamageRequest blast = new DamageRequest(
+                    HANDLE, 13L, impact, origin, Optional.empty(), 64, 400,
+                    DamageKind.BLAST, ingress, 4, 0,
+                    "minecraft:explosion", 1L, Optional.empty(), Optional.of(detonation));
+            DamageStateSnapshot queued = new DamageStateSnapshot(
+                    DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L, 2L, 1L, 0L,
+                    List.of(), List.of(new QueuedDamage(
+                            1L, blast, new ModelPoint(12, 20, 30),
+                            new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(),
+                            1L, 0)));
+
+            byte[] bytes = codec.encode(queued);
+            DamageStateSnapshot restored = codec.decode(bytes);
+
+            assertEquals(queued, restored);
+            assertEquals(Optional.of(detonation), restored.queued().get(0).request().blastCentre());
+            assertArrayEquals(bytes, codec.encode(restored));
+        }
+    }
+
+    @Test
     void versionOneQueuedShotMigratesAsUnknownAttackerRatherThanInventingPermission()
             throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -150,6 +178,48 @@ class DamagePersistenceTest {
                 .provenance().orElseThrow().sourceShip());
         assertEquals(new ActorKey(91L), migrated.queued().get(0).request()
                 .provenance().orElseThrow().actor());
+    }
+
+    @Test
+    void versionFourQueuedBlastMigratesWithImpactCentredRadius() throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(body)) {
+            out.writeLong(SHIP.value());
+            out.writeLong(7L); // generation
+            out.writeLong(2L); // next queue id
+            out.writeLong(2L); // next attempt
+            out.writeLong(1L); // last accepted
+            out.writeLong(0L); // last committed
+            out.writeInt(0); // integrity
+            out.writeInt(1); // queue
+            out.writeLong(1L); // queue id
+            out.writeLong(SHIP.value());
+            out.writeLong(HANDLE.epoch().value());
+            out.writeLong(13L); // frame
+            writePoint(out, 10, 20, 30); // impact
+            writePoint(out, 0, 20, 30); // origin
+            out.writeBoolean(false); // incoming
+            out.writeInt(64); out.writeInt(400); // energy, frequency
+            out.writeInt(DamageKind.BLAST.ordinal());
+            out.writeInt(DamageIngress.PRIMARY.ordinal());
+            out.writeInt(4); out.writeInt(0); // radius, range
+            out.writeUTF("minecraft:explosion");
+            out.writeLong(1L); // sequence
+            out.writeBoolean(false); // provenance
+            writePoint(out, 10, 20, 30); // local impact
+            writePoint(out, 0, 20, 30); // local origin
+            out.writeBoolean(false); // local incoming
+            out.writeBoolean(false); // internal cell
+            out.writeLong(1L); // eligible tick
+            out.writeInt(0); // attempts
+        }
+
+        DamageStateSnapshot migrated = new DamageCodec().decode(DamageCodec.frame(4, body.toByteArray()));
+
+        DamageRequest request = migrated.queued().get(0).request();
+        assertEquals(new WorldPoint(10, 20, 30), request.impact());
+        assertEquals(new WorldPoint(0, 20, 30), request.origin());
+        assertTrue(request.blastCentre().isEmpty());
     }
 
     @Test

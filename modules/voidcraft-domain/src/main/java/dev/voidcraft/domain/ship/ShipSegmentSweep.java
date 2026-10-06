@@ -17,6 +17,8 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,16 +129,6 @@ public final class ShipSegmentSweep {
     /** How far inside a bubble a strike on it lands. */
     static final double STRIKE_DEPTH_METRES = 0.5;
 
-    /**
-     * How far a field query grows each piece's box, in metres. A bubble encloses its hull's bounding
-     * box ({@link ShieldBubbleShape#around}), so it stands off that box by up to {@code 0.73} of the
-     * hull's half-extent on an axis plus a few metres: 48 m finds the bubble of any hull up to about
-     * 120 m on its longest axis. A longer hull's bubble tip is still met when the path also passes
-     * within 48 m of its bounding box, and a shot that misses the tip strikes the hull by its blocks
-     * and is weighed there, as before ADR-0063 D10.
-     */
-    static final double FIELD_MARGIN_METRES = 48.0;
-
     private ShipSegmentSweep() {
     }
 
@@ -164,21 +156,48 @@ public final class ShipSegmentSweep {
             WorldPoint to,
             Predicate<ShipKey> consider) {
         Objects.requireNonNull(fields, "fields");
+        Objects.requireNonNull(locator, "locator");
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        Objects.requireNonNull(consider, "consider");
         FieldContact best = null;
-        for (ShipHandle handle : candidates(locator, dimension, from, to, FIELD_MARGIN_METRES, consider).values()) {
+        // Hull bounds cannot discover a capital bubble tip. Production field lookups index the
+        // actual transformed bubble bounds by dimension; only legacy fixture lookups without an
+        // index enumerate active ships. Exact ellipsoid intersection still follows below.
+        WorldAabb pathBounds = new WorldAabb(dimension,
+                new WorldPoint(Math.min(from.x(), to.x()) - PIECE_MARGIN_METRES,
+                        Math.min(from.y(), to.y()) - PIECE_MARGIN_METRES,
+                        Math.min(from.z(), to.z()) - PIECE_MARGIN_METRES),
+                new WorldPoint(Math.max(from.x(), to.x()) + PIECE_MARGIN_METRES,
+                        Math.max(from.y(), to.y()) + PIECE_MARGIN_METRES,
+                        Math.max(from.z(), to.z()) + PIECE_MARGIN_METRES));
+        List<ShipHandle> active = fields.candidates(pathBounds)
+                .map(ArrayList::new).orElseGet(() -> new ArrayList<>(locator.activeShips()));
+        active.sort(Comparator.comparingLong(handle -> handle.ship().value()));
+        for (ShipHandle handle : active) {
+            if (!consider.test(handle.ship())) {
+                continue;
+            }
             Optional<ShieldFieldLookup.Field> field = fields.fieldOf(handle.ship());
             if (field.isEmpty()) {
                 continue;
             }
             ShipResult<ShipFrame> frame = state.frameOf(handle);
-            if (!frame.isAvailable() || !frame.orElseThrow().isUnitScale()) {
+            if (!frame.isAvailable() || !frame.orElseThrow().isUnitScale()
+                    || !dimension.equals(frame.orElseThrow().dimension())) {
                 continue;
             }
             ShipFrame live = frame.orElseThrow();
             ShieldFieldGeometry box = field.orElseThrow().geometry();
+            ShieldBubbleShape bubble = ShieldBubbleShape.around(box);
+            if (!bubbleBoundsMeetSegment(bubble, live, from, to)) {
+                continue;
+            }
             ModelPoint a = live.toModel(from);
             ModelPoint b = live.toModel(to);
-            Optional<double[]> span = ShieldBubbleShape.around(box).segmentSpan(a, b);
+            Optional<double[]> span = bubble.segmentSpan(a, b);
             if (span.isEmpty() || span.orElseThrow()[0] <= 0.0) {
                 // Missed, or the path starts inside this field.
                 continue;
@@ -204,6 +223,35 @@ public final class ShipSegmentSweep {
             best = new FieldContact(handle, entry, span.orElseThrow()[1], region, true);
         }
         return Optional.ofNullable(best);
+    }
+
+    /** Conservative world AABB of the live ellipsoid, allowing a half-metre degenerate-line margin. */
+    private static boolean bubbleBoundsMeetSegment(
+            ShieldBubbleShape bubble, ShipFrame frame, WorldPoint from, WorldPoint to) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        for (int corner = 0; corner < 8; corner++) {
+            WorldPoint point = frame.toWorld(new ModelPoint(
+                    bubble.centre().x() + (((corner & 1) == 0) ? -bubble.radii().x() : bubble.radii().x()),
+                    bubble.centre().y() + (((corner & 2) == 0) ? -bubble.radii().y() : bubble.radii().y()),
+                    bubble.centre().z() + (((corner & 4) == 0) ? -bubble.radii().z() : bubble.radii().z())));
+            minX = Math.min(minX, point.x());
+            minY = Math.min(minY, point.y());
+            minZ = Math.min(minZ, point.z());
+            maxX = Math.max(maxX, point.x());
+            maxY = Math.max(maxY, point.y());
+            maxZ = Math.max(maxZ, point.z());
+        }
+        return minX <= Math.max(from.x(), to.x()) + PIECE_MARGIN_METRES
+                && maxX >= Math.min(from.x(), to.x()) - PIECE_MARGIN_METRES
+                && minY <= Math.max(from.y(), to.y()) + PIECE_MARGIN_METRES
+                && maxY >= Math.min(from.y(), to.y()) - PIECE_MARGIN_METRES
+                && minZ <= Math.max(from.z(), to.z()) + PIECE_MARGIN_METRES
+                && maxZ >= Math.min(from.z(), to.z()) - PIECE_MARGIN_METRES;
     }
 
     /**

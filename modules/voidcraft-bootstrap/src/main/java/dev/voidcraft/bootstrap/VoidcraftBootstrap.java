@@ -22,6 +22,7 @@ import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
 import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.FabricWorldBlockImpact;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
@@ -936,6 +937,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
+        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(server);
+        weapons.useWorldBlocks(worldBlockImpact);
         weapons.useDistribution(helm);
         // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
         // already publishes, through the ledger, so no second publisher races the physics slot and no
@@ -1066,7 +1069,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addListener(magazineAssociation);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
-                ships.directory(), shields.fieldLookup());
+                ships.directory(), shields.fieldLookup(), worldBlockImpact);
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
         pointDefense.useInterference(interference);
@@ -1615,7 +1618,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // adapter only after the runtime has bound P3 frames, so any external blast enters the
         // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
         VanillaExplosionIngressBridge.install(
-                server, new ExternalExplosionIngress(ships.locator(), ships.state(), ships.blocks(), damageDriver));
+                server, new ExternalExplosionIngress(
+                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1804,6 +1808,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             broadcast.publish(server, clock.scale().thousandths());
         }
         if (clock != null && !clock.advance()) {
+            // Vanilla TNT and VS physics continue on skipped simulation ticks. Keep the bubble
+            // index and the damage admission frame aligned with their current physical placement
+            // before entity ticks run; do not advance any shield or damage simulation work.
+            active.shields().refreshExternalFrames(active.ships().directory(), active.ships().state());
+            active.damageDriver().refreshExternalFrames();
             return;
         }
         active.persistence().drain(active.registry(), failure ->

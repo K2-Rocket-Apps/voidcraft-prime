@@ -10,6 +10,7 @@ import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
+import dev.voidcraft.domain.projectile.ProjectileWorldDudEvent;
 import dev.voidcraft.domain.station.BankFireObserver;
 import dev.voidcraft.domain.station.FireCommandObserver;
 import dev.voidcraft.domain.weapon.WeaponShotObserver;
@@ -511,6 +512,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             case INTERLOCKED -> settle(entry, FireResult.refused(
                     entry.sequence, entry.mount, entry.slot, FireRefusal.OWN_HULL_IN_LINE, 0));
             case MISS -> settle(entry, miss(entry, shot));
+            case WORLD_BLOCK -> settle(entry, plain(entry, FireOutcome.HIT_WORLD_BLOCK, null));
             case OWN_HULL -> {
                 entry.ownHull = true;
                 awaitDamage(entry, shot, plain(entry, FireOutcome.HIT_OWN_HULL, null));
@@ -605,7 +607,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         // The submit observer above has already moved a round whose detonation the pipeline took.
         Entry entry = inFlight.remove(ProjectileSystem.causeRef(event.key()));
         if (entry != null) {
-            settle(entry, plain(entry, FireOutcome.UNRESOLVED, entry.sighting));
+            settle(entry, plain(entry, event.worldBlock() ? FireOutcome.HIT_WORLD_BLOCK : FireOutcome.UNRESOLVED,
+                    event.worldBlock() ? null : entry.sighting));
         }
     }
 
@@ -631,6 +634,14 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         if (entry != null) {
             entry.sighting = contacts.identify(entry.session, entry.ship, event.struck());
             settle(entry, plain(entry, FireOutcome.DUD, entry.sighting));
+        }
+    }
+
+    @Override
+    public void onWorldDud(ProjectileWorldDudEvent event) {
+        Entry entry = inFlight.remove(ProjectileSystem.causeRef(event.key()));
+        if (entry != null) {
+            settle(entry, plain(entry, FireOutcome.DUD, null));
         }
     }
 
@@ -876,7 +887,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             if (entry.bank == null || entry.counted) {
                 return;
             }
-            if (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL) {
+            if (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL
+                    || result.outcome() == FireOutcome.HIT_WORLD_BLOCK) {
                 entry.counted = true;
                 add(entry.bank, SalvoCount.HIT);
             } else if (result.refusal().filter(FireRefusal.OWN_HULL_IN_LINE::equals).isPresent()) {

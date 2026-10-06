@@ -54,7 +54,9 @@ class FireResultCodecTest {
                 FireResult.refused(40L, FireMount.WEAPON, 1, FireRefusal.COOLDOWN, 3),
                 shieldHit(), miss()));
         assertEquals(projection, codec.decode(codec.encode(projection)));
-        FireResultProjection other = new FireResultProjection(List.of(hull()));
+        FireResultProjection other = new FireResultProjection(List.of(hull(),
+                FireResult.plain(44L, FireMount.WEAPON, 1, FireOutcome.HIT_WORLD_BLOCK,
+                        FireTargetRelation.NONE, Optional.empty(), 128)));
         assertEquals(other, codec.decode(codec.encode(other)));
     }
 
