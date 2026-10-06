@@ -51,9 +51,9 @@ public final class SpaceSkyService {
      * How often an unchanged sky is refreshed: every two seconds, so orbits keep moving.
      *
      * <p>This interval is what bounds the sky's <i>mean</i> bandwidth. A review found that at one
-     * second the standard policy's worst case — 64 bodies at the longest keys, about 9.6 KB — was
+     * second the standard policy's worst case — 64 bodies at the longest keys, about 9.7 KB — was
      * more than ADR-0003 D5's whole S-Patrol mean budget of 8 KiB/s on its own. At two seconds it is
-     * under 4.8 KB/s, and a real sky (two bodies, ~85 bytes) is ~42 B/s. Anything that changes the
+     * about 4.8 KB/s, and a real sky (two bodies, ~85 bytes) is ~42 B/s. Anything that changes the
      * sky sooner — a sector crossing, a registry change — is still sent at once.
      */
     public static final long REFRESH_INTERVAL_TICKS = 40L;

@@ -4,6 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.ByteArrayInputStream;
@@ -22,7 +23,7 @@ import java.util.Objects;
  * bounded list of directions and apparent sizes.
  *
  * <p><b>Nothing positional is on the wire.</b> Each body is a key, a kind, a unit direction, an
- * angular radius and a level of detail — exactly {@link CelestialProjection}'s components — so a
+ * angular radius, a level of detail and an appearance — exactly {@link CelestialProjection}'s components — so a
  * client can draw the sky and cannot recover where anything is. The format has no field a later
  * change could quietly fill with a coordinate.
  *
@@ -42,8 +43,12 @@ import java.util.Objects;
  */
 public final class SkyProjectionCodec {
 
-    /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 1;
+    /**
+     * The format version this build writes, and the only one it reads. Version 2 appends one
+     * appearance byte to each body (ADR-0108 D5); a version 1 sky is refused rather than misread,
+     * since the extra byte would shift every field after it.
+     */
+    public static final int VERSION = 2;
 
     /** The longest namespace or path, in characters: {@link CelestialKey}'s replicable cap. */
     public static final int MAX_KEY_PART_CHARS = CelestialKey.MAX_REPLICABLE_PART_CHARS;
@@ -51,8 +56,8 @@ public final class SkyProjectionCodec {
     /** version, available, revision, truncated, count. */
     public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2;
 
-    /** The largest a body can encode to: two capped key parts, kind, direction, angle, level. */
-    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1;
+    /** The largest a body can encode to: two capped key parts, kind, direction, angle, level, appearance. */
+    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1 + 1;
 
     /** The largest payload this codec writes or reads: the absolute body cap at the longest keys. */
     public static final int MAX_ENCODED_BYTES = HEADER_BYTES + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES;
@@ -62,13 +67,14 @@ public final class SkyProjectionCodec {
 
     private static final CelestialKind[] KINDS = CelestialKind.values();
     private static final SpaceLod[] LODS = SpaceLod.values();
+    private static final SkyAppearance[] APPEARANCES = SkyAppearance.values();
 
     /**
      * @param body one projected body
      * @return how many bytes it occupies on the wire
      */
     public static int bodyBytes(CelestialProjection body) {
-        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 4 + 1;
+        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 4 + 1 + 1;
     }
 
     /**
@@ -102,6 +108,7 @@ public final class SkyProjectionCodec {
                 out.writeFloat((float) body.direction().z());
                 out.writeFloat((float) body.angularRadiusRadians());
                 out.writeByte(body.lod().ordinal());
+                out.writeByte(body.appearance().ordinal());
             }
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -153,8 +160,13 @@ public final class SkyProjectionCodec {
                 if (lod >= LODS.length) {
                     throw new MalformedSkyProjectionException("unknown level-of-detail ordinal");
                 }
+                int appearance = in.readUnsignedByte();
+                if (appearance >= APPEARANCES.length) {
+                    throw new MalformedSkyProjectionException("unknown appearance ordinal");
+                }
                 bodies.add(new CelestialProjection(key, KINDS[kind],
-                        new WorldVector(x / length, y / length, z / length), angle, LODS[lod]));
+                        new WorldVector(x / length, y / length, z / length), angle, LODS[lod],
+                        APPEARANCES[appearance]));
             }
             requireEnd(in);
             return new SkyProjection(true, revision, bodies, truncated);
