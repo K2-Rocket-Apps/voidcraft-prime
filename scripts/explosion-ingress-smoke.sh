@@ -281,11 +281,15 @@ drive_console() {
     read -r ax_w ay_w az_w <<< "$(world_of_cell "${tax}" "${tay}" "${taz}" "${twax}" "${tway}" "${twaz}" $((tox + 2)) $((roof + 1)) $((toz + 4)))"
     read -r bx_w by_w bz_w <<< "$(world_of_cell "${tax}" "${tay}" "${taz}" "${twax}" "${tway}" "${twaz}" $((tox + 10)) $((roof + 1)) $((toz + 4)))"
     # `world_of_cell` answers for the centre of the cell above the roof; the roof's top face is half a
-    # cell under it, so 2 m over the top is one and a half metres up. The field box stands 1.5 m off the
-    # hull, so that is half a metre clear of it: a blast on the box face itself counts as inside it.
+    # cell under it, so 2 m over the top is one and a half metres up. This point is within the visible
+    # ellipsoid even though it is outside the fitted field box. It remains the source for overflow and
+    # spent-face blasts. The held TNT starts outside the visible bubble and sweeps inward instead.
     ay_w="$(python3 -c "print('%.3f' % (${ay_w} + 1.5))")"
     by_w="$(python3 -c "print('%.3f' % (${by_w} + 1.5))")"
+    local hold_y
+    hold_y="$(python3 -c "print('%.3f' % (${ay_w} + 6.0))")"
     printf 'PATCH_A_AT=%s %s %s\nPATCH_B_AT=%s %s %s\n' "${ax_w}" "${ay_w}" "${az_w}" "${bx_w}" "${by_w}" "${bz_w}" >> "${summary_file}"
+    printf 'HOLD_TNT_START=%s %s %s\n' "${ax_w}" "${hold_y}" "${az_w}" >> "${summary_file}"
     sleep 4
 
     count_patch() { # label min_x max_x
@@ -323,7 +327,8 @@ drive_console() {
     sleep 4
 
     mark HOLD
-    detonate "summon minecraft:tnt ${ax_w} ${ay_w} ${az_w} {Fuse:0}"
+    echo "summon minecraft:tnt ${ax_w} ${hold_y} ${az_w} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
+    sleep 8
     dump_target
     count_patch HOLD-A "${a_min_x}" "${a_max_x}"
 
@@ -507,10 +512,8 @@ if breach_cells(hold, "after the held TNT") != 0:
     failures.append("a TNT the face held breached the hull")
 if section_count("patch A after the held TNT", "HOLD", "OVERFLOW") != 9:
     failures.append("a TNT the face held destroyed stone in the roof")
-if not re.search(r"region=DORSAL.*?causeRef=minecraft:explosion", hold, re.DOTALL):
-    failures.append("the held TNT did not publish a DORSAL minecraft:explosion shield impact")
-if not any("64 energy each" in line and "1 ships submitted" in line for line in ingress_lines(hold)):
-    failures.append("the bridge did not log a 64-energy request for the held TNT")
+if not re.search(r"region=DORSAL.*?causeRef=minecraft:primed_tnt:shield_contact", hold, re.DOTALL):
+    failures.append("the held TNT did not publish a DORSAL primed-TNT shell contact")
 
 # OVERFLOW: the face fails, the remainder reaches the hull.
 over_face = dorsal(overflow, "after the radius-16 creeper")

@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
 import dev.voidcraft.domain.projectile.ProjectileImpactEvent;
+import dev.voidcraft.domain.projectile.ProjectileWorldDudEvent;
 import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
@@ -88,6 +89,14 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
      */
     @Override
     public void onDud(dev.voidcraft.domain.projectile.ProjectileDudEvent event) {
+        Objects.requireNonNull(event, "event");
+        sendEvent(
+                event.dimension(), event.point(), ProjectileEventKind.MISS, event.key().value(),
+                Optional.empty());
+    }
+
+    @Override
+    public void onWorldDud(ProjectileWorldDudEvent event) {
         Objects.requireNonNull(event, "event");
         sendEvent(
                 event.dimension(), event.point(), ProjectileEventKind.MISS, event.key().value(),

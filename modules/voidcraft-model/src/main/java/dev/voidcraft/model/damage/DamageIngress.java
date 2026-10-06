@@ -25,5 +25,19 @@ public enum DamageIngress {
      * <p>New producers must never use this value. It retains the prior point-classification rule
      * only long enough to drain durable work saved before source origins were persisted.</p>
      */
-    LEGACY_EXTERNAL
+    LEGACY_EXTERNAL,
+
+    /**
+     * A physical primed-TNT detonation. Its source is checked against the rendered bubble before
+     * boundary interception: a detonation inside that bubble is already past its collision surface,
+     * including the space between the shell and the fitted field box.
+     */
+    PRIMED_TNT,
+
+    /**
+     * A primed TNT physically touched a charged shield before detonating. Its original crossing
+     * follows the ship-local face if resolution is deferred while the ship moves; its blast centre
+     * remains the physical world point where Minecraft detonated it.
+     */
+    PRIMED_TNT_SHIELD_CONTACT
 }

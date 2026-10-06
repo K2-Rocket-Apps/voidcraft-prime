@@ -3,11 +3,14 @@ package dev.voidcraft.domain.ship;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.List;
 
 /**
  * Where a ship's shield field stands, for a shot deciding what it meets first.
@@ -45,8 +48,27 @@ public interface ShieldFieldLookup {
      */
     Optional<Field> fieldOf(ShipKey ship);
 
+    /**
+     * Finds fields whose visible bubble bounds meet a world box. An empty Optional means this
+     * lookup has no spatial index, so legacy test lookups may fall back to active-ship enumeration;
+     * a present empty list means the indexed query found no candidate.
+     */
+    default Optional<List<ShipHandle>> candidates(WorldAabb box) {
+        return Optional.empty();
+    }
+
     /** @return a lookup that knows no fields, so every shot finds its target by blocks alone */
     static ShieldFieldLookup none() {
-        return ship -> Optional.empty();
+        return new ShieldFieldLookup() {
+            @Override
+            public Optional<Field> fieldOf(ShipKey ship) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<List<ShipHandle>> candidates(WorldAabb box) {
+                return Optional.of(List.of());
+            }
+        };
     }
 }
