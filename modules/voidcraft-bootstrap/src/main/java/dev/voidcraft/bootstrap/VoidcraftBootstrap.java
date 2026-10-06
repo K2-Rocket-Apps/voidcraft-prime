@@ -595,9 +595,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 }
 
                                 @Override
-                                public List<String> objectsNear(double x, double y, double z, int radiusMetres) {
+                                public List<String> objectsNear(double x, double y, double z, int radiusMetres,
+                                        int limit) {
                                     dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
-                                    return running == null ? List.of() : running.objectsNear(x, y, z, radiusMetres);
+                                    return running == null
+                                            ? List.of()
+                                            : running.objectsNear(x, y, z, radiusMetres, limit);
                                 }
 
                                 @Override

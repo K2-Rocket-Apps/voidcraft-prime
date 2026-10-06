@@ -95,8 +95,6 @@ public final class SpaceRuntime {
     /** The operator's content file, beside {@code space.dat}. */
     static final String OPERATOR_FILE = "space-content.json";
 
-    /** How many objects {@code space objects near} lists at most. */
-    private static final int NEAR_LIMIT = 40;
 
     private final MinecraftServer server;
     private final SpaceSkyService service;
@@ -278,8 +276,8 @@ public final class SpaceRuntime {
         List<String> lines = new ArrayList<>();
         lines.add(statusLine(stats.get()));
         lines.add(cacheLine(stats.get()));
-        lines.add("operator file: " + directory.resolve(OPERATOR_FILE) + (Files.exists(directory.resolve(OPERATOR_FILE))
-                ? "" : " (none)"));
+        Path operatorFile = directory.resolve(OPERATOR_FILE).normalize();
+        lines.add("operator file: " + operatorFile + (Files.exists(operatorFile) ? "" : " (none)"));
         return lines;
     }
 
@@ -306,18 +304,19 @@ public final class SpaceRuntime {
      * @param y the position's y
      * @param z the position's z
      * @param radiusMetres how far to look
+     * @param limit the most objects to list
      * @return one line per object, nearest first
      */
-    public List<String> objectsNear(double x, double y, double z, int radiusMetres) {
+    public List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit) {
         if (service.catalog().isEmpty()) {
             return List.of("space content is not running; see the server log");
         }
         List<SpaceSkyService.NearbyObject> near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres,
-                NEAR_LIMIT, celestialTick(server).tick());
+                limit, celestialTick(server).tick());
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT,
                 "%d object(s) within %d m of (%.1f, %.1f, %.1f), nearest first, at most %d",
-                near.size(), radiusMetres, x, y, z, NEAR_LIMIT));
+                near.size(), radiusMetres, x, y, z, limit));
         for (SpaceSkyService.NearbyObject object : near) {
             lines.add(String.format(Locale.ROOT, "%s %s %.1f m %.6f rad lod=%s %s", object.key(), object.kind(),
                     object.distanceMetres(), object.angularRadiusRadians(),

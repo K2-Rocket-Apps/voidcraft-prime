@@ -28,10 +28,11 @@ public interface SpaceDiagnostics {
      * @param y the asking position's y
      * @param z the asking position's z
      * @param radiusMetres how far to look
+     * @param limit the most objects to list
      * @return the content objects around the position, nearest first, with LOD and why each is or is
      *     not told to an observer there
      */
-    List<String> objectsNear(double x, double y, double z, int radiusMetres);
+    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit);
 
     /**
      * @param key {@code namespace:path} of a region, type, curated object or procedural object

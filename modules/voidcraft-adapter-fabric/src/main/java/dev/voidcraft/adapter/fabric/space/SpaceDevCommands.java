@@ -19,8 +19,8 @@ import net.minecraft.world.phys.Vec3;
  *       heap, and since Issue #38 the content's counts and planned-cell cache.
  *   <li>{@code space content status} and {@code space content reload}: what the content is, and
  *       re-reading the operator's {@code space-content.json}.
- *   <li>{@code space objects near [radius]}: the content objects around the executor, nearest first,
- *       with their level of detail and why each is or is not told to an observer there.
+ *   <li>{@code space objects near [radius [limit]]}: the content objects around the executor, nearest
+ *       first, with their level of detail and why each is or is not told to an observer there.
  *   <li>{@code space objects inspect <key>}: everything the server knows about one key.
  * </ul>
  *
@@ -35,6 +35,12 @@ public final class SpaceDevCommands {
 
     /** The most {@code space objects near} may be asked to look, in metres. */
     public static final int MAX_RADIUS_METRES = 4_000;
+
+    /** How many objects {@code space objects near} lists when no limit is given. */
+    public static final int DEFAULT_LIMIT = 40;
+
+    /** The most objects {@code space objects near} may be asked to list. */
+    public static final int MAX_LIMIT = 500;
 
     private SpaceDevCommands() {
     }
@@ -59,20 +65,27 @@ public final class SpaceDevCommands {
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentReload()))))
                         .then(Commands.literal("objects")
                                 .then(Commands.literal("near")
-                                        .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES))
+                                        .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES,
+                                                DEFAULT_LIMIT))
                                         .then(Commands.argument("radius",
                                                         IntegerArgumentType.integer(1, MAX_RADIUS_METRES))
                                                 .executes(ctx -> near(ctx.getSource(), diagnostics,
-                                                        IntegerArgumentType.getInteger(ctx, "radius")))))
+                                                        IntegerArgumentType.getInteger(ctx, "radius"),
+                                                        DEFAULT_LIMIT))
+                                                .then(Commands.argument("limit",
+                                                                IntegerArgumentType.integer(1, MAX_LIMIT))
+                                                        .executes(ctx -> near(ctx.getSource(), diagnostics,
+                                                                IntegerArgumentType.getInteger(ctx, "radius"),
+                                                                IntegerArgumentType.getInteger(ctx, "limit"))))))
                                 .then(Commands.literal("inspect")
                                         .then(Commands.argument("key", StringArgumentType.greedyString())
                                                 .executes(ctx -> inspect(ctx.getSource(), diagnostics,
                                                         StringArgumentType.getString(ctx, "key"))))))));
     }
 
-    private static int near(CommandSourceStack source, SpaceDiagnostics diagnostics, int radius) {
+    private static int near(CommandSourceStack source, SpaceDiagnostics diagnostics, int radius, int limit) {
         Vec3 at = source.getPosition();
-        return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius));
+        return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius, limit));
     }
 
     private static int inspect(CommandSourceStack source, SpaceDiagnostics diagnostics, String key) {

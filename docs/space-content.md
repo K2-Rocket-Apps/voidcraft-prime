@@ -167,21 +167,22 @@ All behind `-Dvoidcraft.devCommands=true` and permission level 4; see [`dev-comm
 ```
 > /voidcraftdev space content status
 space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 procedural=on fingerprint=67a1638ec04c4a2b revision=1
-space content cache: cells=312/8192 hits=1840 misses=312 hitRate=0.855 lastCellsVisited=289 cellCapHits=0
-operator file: <world>/voidcraft/space-content.json (none)
+space content cache: cells=144/8192 hits=144 misses=144 hitRate=0.500 lastCellsVisited=144 cellCapHits=0
+operator file: voidcraft-space-content/voidcraft/space-content.json (none)
 
-> /voidcraftdev space objects near 400
-7 object(s) within 400 m of (150000.0, 128.0, 0.0), nearest first, at most 40
-voidcraft:cradle_rocks/g1/292.0.1 asteroid 61.4 m 0.261800 rad lod=NEAR_FIELD told to this observer
+> /voidcraftdev space objects near 4000 500
+64 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
+voidcraft:cradle_rocks/g1/293.0.1 asteroid 259.5 m 0.099873 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_rocks/g1/292.0.0 asteroid 343.9 m 0.052294 rad lod=NEAR_FIELD told to this observer
+voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+voidcraft:cradle_rocks/g1/292.1.1 asteroid 546.7 m 0.025603 rad lod=NEAR_FIELD told to this observer
 ...
-
-> /voidcraftdev space objects inspect voidcraft:first_rock
-object voidcraft:first_rock: asteroid of type voidcraft:rock, curated, centre (150300.5, 128.5, -199.5), radius 24 m, seed ..., sector sector(0,0,0)
-  from you: 360.9 m away, 0.066408 rad, level of detail NEAR_FIELD, individual range 4000 m
 ```
 
-The numbers above are the shape of the output, not a measurement. `objects near` and `objects inspect` read the same
-planner, cache and interest a real sky is built from, so a report cannot disagree with what is sent.
+That output was captured from a real dedicated server by `scripts/space-content-smoke.sh` (see
+[`verification/issue-38-space-content/`](../verification/issue-38-space-content/README.md)). The rocks and their keys
+depend on the world's random seed: a fresh world places them differently, but the same world places them identically
+after every restart, which that run asserts.
 
 ## The default pack, and why its coordinates are where they are
 
@@ -201,6 +202,10 @@ planner, cache and interest a real sky is built from, so a report cannot disagre
 - **Nothing is built from blocks or simulated yet.** An asteroid is a direction and a size; mining it, stations,
   derelicts, the ion-current anomaly and vessels are slices 2 and 3.
 - **Planets are placeholders** (a lit disc), not the detailed planets of Issue #40.
+- **A region's dust is a thin sheet, though its rocks fill the slab.** The wire carries a direction and an angle and
+  deliberately no radius or distance, so the client cannot derive a thickness: seen from beside the slab, the dust is
+  a line and the rocks scatter a few degrees above and below it (`verification/issue-38-space-content/pr1/rim.png`).
+  Giving the sheet the slab's thickness would need a deliberate disclosure decision.
 - **Block-built content can only exist in the 384 m build slab.** A taller dimension affects saved worlds and is a
   follow-up.
 - **Vessels cannot be spawned in production**, only tracked; spawning is a follow-up.
