@@ -285,8 +285,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-338-drag-queue/drain-cost.sh` costs turning the controller back on instead. The adapter's own
   code names no Valkyrien Skies implementation class (it finds the queue by shape on the live controller) but does
   read a private field of one, which ADR-0082 D6 records as an exception to ADR-0001; `VsCapitalDragRealControllerTest`
-  is the one test that names the class, and `module-rules.txt` permits that one class for `voidcraft-adapter-vs` as a
-  whole, so that only a test uses it is held by review, not by the gate.
+  is the one test that names the class, and `module-rules.txt` carries one `permit-test` line for it, which applies only
+  under `voidcraft-adapter-vs`'s own `src/test/` tree: a production class that names it fails both architecture gates
+  (Issue #390, after the owner confirmed the exception).
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

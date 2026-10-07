@@ -411,7 +411,7 @@ figures and wording the evidence did not support. Their findings, and what was d
   and the options table. The first version's claim that the queue was shared "safely" was wrong, and the
   measurement it was built on (the server thread's drain taking the Cosco's early flood) did not survive the fix.
 - The controller was only ever checked once (D9); the shape lookup could throw into the lifecycle (D5); the
-  `permit` line was described as a test's exception and is module-wide (D6); the switch accepted only `off` (D11).
+  `permit` line was described as a test's exception and was module-wide (D6; Issue #390 narrowed it to `permit-test`); the switch accepted only `off` (D11).
 - Several mutations of the drain survived the first tests (the slice, the budget, the property, the wiring); each now
   has a test that fails without the code (Verification).
 - The first measurements were rewritten from new runs rather than amended: `docs/uss-tempest.md` says which of the
