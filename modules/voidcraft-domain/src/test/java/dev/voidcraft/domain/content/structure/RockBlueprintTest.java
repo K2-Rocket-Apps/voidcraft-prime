@@ -87,6 +87,38 @@ class RockBlueprintTest {
     }
 
     @Test
+    @DisplayName("what a player sees of a rock is mottled: its exposed blocks are stone, tuff and dark deepslate")
+    void theSkinIsMottled() {
+        RockBlueprint rock = new RockBlueprint(GOLDEN_SEED, 40);
+        BlockBox box = rock.bounds();
+        Map<SpaceMaterial, Long> exposed = new java.util.EnumMap<>(SpaceMaterial.class);
+        int[][] axes = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    Optional<SpaceMaterial> cell = rock.materialAt(x, y, z);
+                    if (cell.isEmpty()) {
+                        continue;
+                    }
+                    for (int[] axis : axes) {
+                        if (rock.materialAt(x + axis[0], y + axis[1], z + axis[2]).isEmpty()) {
+                            exposed.merge(cell.get(), 1L, Long::sum);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        long total = exposed.values().stream().mapToLong(Long::longValue).sum();
+        for (SpaceMaterial material : new SpaceMaterial[] {SpaceMaterial.ROCK_STONE, SpaceMaterial.ROCK_TUFF,
+            SpaceMaterial.ROCK_DEEP}) {
+            long share = exposed.getOrDefault(material, 0L);
+            assertTrue(share > total / 10, material + " is only " + share + " of " + total + " exposed blocks");
+        }
+        assertEquals(3, exposed.size(), "no ore is exposed: " + exposed);
+    }
+
+    @Test
     @DisplayName("a rock is not a sphere: its surface is lumpy, so the radii at the six axis tips differ")
     void lumpy() {
         RockBlueprint rock = new RockBlueprint(GOLDEN_SEED, 40);
@@ -118,9 +150,9 @@ class RockBlueprintTest {
     void golden() {
         Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(GOLDEN_SEED, 24));
         assertEquals(22_715L, Cells.total(census));
-        assertEquals(4_626L, census.get(SpaceMaterial.ROCK_STONE));
-        assertEquals(13_045L, census.get(SpaceMaterial.ROCK_DEEP));
-        assertEquals(4_826L, census.get(SpaceMaterial.ROCK_TUFF));
+        assertEquals(4_668L, census.get(SpaceMaterial.ROCK_STONE));
+        assertEquals(12_169L, census.get(SpaceMaterial.ROCK_DEEP));
+        assertEquals(5_660L, census.get(SpaceMaterial.ROCK_TUFF));
         assertEquals(133L, census.get(SpaceMaterial.ORE_IRON));
         assertEquals(85L, census.get(SpaceMaterial.ORE_COPPER));
         assertNotEquals(census, Cells.census(new RockBlueprint(GOLDEN_SEED + 1, 24)));

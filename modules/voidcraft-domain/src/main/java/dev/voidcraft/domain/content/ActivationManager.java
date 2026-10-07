@@ -452,6 +452,7 @@ public final class ActivationManager implements RealizationView {
                 release(victim, ActivationCause.CAP_EVICTED, "to admit " + object.key(), tick);
             }
         }
+        ObjectState state = record.orElseGet(() -> table.begin(object));
         Entry entry = demand.deferred() != null ? demand.deferred() : new Entry(object, demand.type());
         ActivationState from = demand.deferred() != null ? ActivationState.DEFERRED : ActivationState.DISTANT;
         entry.chunks = chunks;
@@ -460,7 +461,6 @@ public final class ActivationManager implements RealizationView {
         entry.protectedNow = true;
         entry.lastRenewed = -1L;
         entries.put(object.key(), entry);
-        ObjectState state = record.orElseGet(() -> table.begin(object));
         if (state.realized() && state.modified()) {
             entry.working = false;
             decide(entry, from, ActivationState.ACTIVE, ActivationCause.RESTORED_FROM_SAVE,
@@ -475,11 +475,10 @@ public final class ActivationManager implements RealizationView {
         }
         entry.working = true;
         entry.verifying = verify;
-        ObjectState begun = state;
         SpaceObject built = table.effective(object);
-        placer.enqueue(new PlacementJob(object.key(), begun.centreX(), begun.centreY(), begun.centreZ(),
+        placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(),
                 Blueprints.of(demand.type().contentClass(), built.key(), built.seed(), built.radiusMetres()),
-                !begun.modified()));
+                !state.modified()));
         decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
                 verify ? "verifying what an earlier run built" : "realizing", tick);

@@ -10,20 +10,23 @@ import java.util.Optional;
  *
  * <p>The shape is an ellipsoid whose three axes are 75 to 100 percent of the radius, pushed in and out by
  * smooth noise so that its surface is lumpy, with a little per-block roughness. The surface is never
- * farther than the radius, and the noise only ever pulls it in, which is what the bounds promise. The rim is
- * pale stone, the body dark deepslate with patches of tuff, and ore (iron 1.4 percent, copper 0.8 percent of
- * the blocks) only lies at least {@value #ORE_MIN_DEPTH} cells under the surface, so a rock is never
- * mined for ore by breaking its skin alone.
+ * farther than the radius, and the noise only ever pulls it in, which is what the bounds promise. The skin,
+ * {@value #RIM_DEPTH} cells deep, is what a player sees, so it is mottled: pale stone with patches of tuff and of
+ * dark deepslate, which is what gives a rock in the dark of space something to be seen by. Under it the body is
+ * deepslate with patches of tuff, and ore (iron 1.4 percent, copper 0.8 percent of the blocks) only lies at least
+ * {@value #ORE_MIN_DEPTH} cells under the surface, so a rock is never mined for ore by breaking its skin alone.
  */
 public final class RockBlueprint implements StructureBlueprint {
 
     /** How deep under the surface ore may lie. */
     static final double ORE_MIN_DEPTH = 5.0;
 
-    private static final double RIM_DEPTH = 1.5;
+    private static final double RIM_DEPTH = 3.0;
     private static final double IRON_CHANCE = 0.014;
     private static final double COPPER_CHANCE = 0.008;
     private static final double TUFF_THRESHOLD = 0.30;
+    private static final double SKIN_TUFF = 0.35;
+    private static final double SKIN_DARK = -0.35;
 
     private final int radius;
     private final double ax;
@@ -97,10 +100,13 @@ public final class RockBlueprint implements StructureBlueprint {
                 return StructureBlueprint.some(SpaceMaterial.ORE_COPPER);
             }
         }
-        if (depth < RIM_DEPTH) {
-            return StructureBlueprint.some(SpaceMaterial.ROCK_STONE);
-        }
         double patch = Noise.value(materialSeed, dx / materialScale, dy / materialScale, dz / materialScale);
+        if (depth < RIM_DEPTH) {
+            if (patch > SKIN_TUFF) {
+                return StructureBlueprint.some(SpaceMaterial.ROCK_TUFF);
+            }
+            return StructureBlueprint.some(patch < SKIN_DARK ? SpaceMaterial.ROCK_DEEP : SpaceMaterial.ROCK_STONE);
+        }
         return StructureBlueprint.some(patch > TUFF_THRESHOLD ? SpaceMaterial.ROCK_TUFF : SpaceMaterial.ROCK_DEEP);
     }
 }
