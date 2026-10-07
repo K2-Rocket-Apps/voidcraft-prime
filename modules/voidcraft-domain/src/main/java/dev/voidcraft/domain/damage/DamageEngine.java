@@ -92,6 +92,8 @@ public final class DamageEngine implements ShipLifecycleListener {
     private long submitObserverFailures;
     private long outcomeObserverFailures;
     private int roundRobinOffset;
+    private int interactionsThisTick;
+    private final Map<ShipKey, Long> attemptedHeadsThisTick = new LinkedHashMap<>();
 
     public DamageEngine(
             ShipDirectory directory,
@@ -263,6 +265,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         tick = Objects.requireNonNull(now, "now");
         resolved.clear();
         invalidationReservations.clear();
+        interactionsThisTick = 0;
+        attemptedHeadsThisTick.clear();
         serverBudget.beginTick(now);
         Set<ShipHandle> active = directory.activeShips();
         List<ShipHandle> ordered = active.stream()
@@ -332,10 +336,14 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
     }
 
-    /** Resolves at most one FIFO interaction per active ship under the global queue budget. */
+    /** Resolves one FIFO interaction per active ship in this round under the global queue budget. */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public void resolveQueued() {
-        int remaining = state.config().maxInteractionsPerTick();
+        resolveRound();
+    }
+
+    private void resolveRound() {
+        int remaining = state.config().maxInteractionsPerTick() - interactionsThisTick;
         List<ShipKey> ordered = pipelines.keySet().stream()
                 .sorted(Comparator.comparingLong(ShipKey::value))
                 .toList();
@@ -355,6 +363,12 @@ public final class DamageEngine implements ShipLifecycleListener {
             if (next.isEmpty()) {
                 continue;
             }
+            long headId = next.orElseThrow().id();
+            if (Objects.equals(attemptedHeadsThisTick.get(ship), headId)) {
+                continue;
+            }
+            attemptedHeadsThisTick.put(ship, headId);
+            interactionsThisTick++;
             if (!serverBudget.fits(1)) {
                 serverBudget.countDeferred();
                 traceFault(next.orElseThrow(), DamageFaultCode.SERVER_BUDGET_DEFERRED,
@@ -394,7 +408,21 @@ public final class DamageEngine implements ShipLifecycleListener {
     @CalledIn(TickPhase.P8_COMMIT)
     public void commitResolved() {
         try {
-            commitResolvedPlans();
+            // A committed head exposes the next FIFO request. Resolve it against the newly
+            // committed hull and shield state, within the existing per-ship and server budgets.
+            // Planning an entire volley before any shield commit would use stale bank revisions.
+            while (true) {
+                int before = interactionsThisTick;
+                commitResolvedPlans();
+                invalidationReservations.clear();
+                if (interactionsThisTick >= state.config().maxInteractionsPerTick()) {
+                    break;
+                }
+                resolveRound();
+                if (interactionsThisTick == before) {
+                    break;
+                }
+            }
         } finally {
             // A listener that threw must not leave a committed plan in the queue to be re-run
             // against state it has already changed. Found by independent review.
@@ -407,7 +435,9 @@ public final class DamageEngine implements ShipLifecycleListener {
         resolved.sort(Comparator
                 .comparingLong((Resolved value) -> value.queued().request().ship().ship().value())
                 .thenComparingLong(value -> value.queued().id()));
-        for (Resolved value : List.copyOf(resolved)) {
+        List<Resolved> batch = List.copyOf(resolved);
+        resolved.clear();
+        for (Resolved value : batch) {
             ShipKey ship = value.queued().request().ship().ship();
             DamagePipeline pipeline = pipelines.get(ship);
             if (pipeline == null) {

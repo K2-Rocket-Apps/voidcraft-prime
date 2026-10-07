@@ -94,7 +94,7 @@ public final class DamagePipeline {
     /** Tick-local component-health overlay from plans admitted but not yet committed. */
     private final Map<ComponentKey, ComponentHealth> pendingHealth = new LinkedHashMap<>();
     /** Tick-local remaining-integrity overlay from plans admitted this tick. */
-    private final Map<BlockCell, Integer> pendingIntegrity = new LinkedHashMap<>();
+    private final Map<BlockCell, PendingIntegrity> pendingIntegrity = new LinkedHashMap<>();
     /** What each staged plan overwrote in the overlay, so a plan that dies can be unstaged. */
     private final Map<Long, List<Undo>> stagedUndo = new LinkedHashMap<>();
     private final Map<Long, DamagePlan> stagedPlans = new LinkedHashMap<>();
@@ -235,13 +235,14 @@ public final class DamagePipeline {
     }
 
     /**
-     * Resolve a server-authored hit into a P7 plan. Commits nothing.
+     * Resolve a server-authored hit into a plan. P7 starts the queue; P8 may resolve the next
+     * FIFO head after committing its predecessor so shields and hull state stay current.
      *
      * @param origin who offered the command
      * @param hit the hit
      * @return a plan, or a named fault
      */
-    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    @CalledIn({TickPhase.P7_RESOLVE_INTERACTIONS, TickPhase.P8_COMMIT})
     public DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(hit, "hit");
@@ -662,7 +663,8 @@ public final class DamagePipeline {
         for (BlockIntegrityChange change : plan.integrityChanges()) {
             undo.add(new Undo.StagedIntegrity(
                     change.cell(), pendingIntegrity.get(change.cell())));
-            pendingIntegrity.put(change.cell(), change.after());
+            pendingIntegrity.put(change.cell(), new PendingIntegrity(
+                    change.type(), change.maximum(), change.after()));
         }
         stagedUndo.put(plan.hitId(), undo);
         stagedPlans.put(plan.hitId(), plan);
@@ -801,12 +803,21 @@ public final class DamagePipeline {
 
     private int remainingIntegrity(
             BlockCell cell, BlockTypeId type, MaterialProfile profile) {
-        Integer staged = pendingIntegrity.get(cell);
-        if (staged != null) {
-            return staged;
+        PendingIntegrity staged = pendingIntegrity.get(cell);
+        if (staged != null && staged.type().equals(type)
+                && staged.maximum() == profile.integrity()) {
+            return staged.remaining();
+        }
+        if (pendingBlocks.containsKey(cell)) {
+            // A staged replacement starts with its own full integrity. The old cell's overlay
+            // and any dormant durable entry for this type belong to earlier block identities.
+            return profile.integrity();
         }
         return damageState.remainingIntegrity(
                 hull.handle().ship(), cell, type, profile.integrity());
+    }
+
+    private record PendingIntegrity(BlockTypeId type, int maximum, int remaining) {
     }
 
     private void journal(DamageCommit committed, TickStamp tick, DamageHit admittedHit) {
@@ -904,7 +915,7 @@ public final class DamagePipeline {
         }
 
         /** {@code previous} is null when the overlay had no entry for the cell. */
-        record StagedIntegrity(BlockCell cell, Integer previous) implements Undo {
+        record StagedIntegrity(BlockCell cell, PendingIntegrity previous) implements Undo {
         }
 
         record Integrity(
