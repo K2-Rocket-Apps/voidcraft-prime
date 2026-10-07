@@ -26,13 +26,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The orientation dialog's menu: which block, which facings it allows, and — on the server — the
+ * The orientation dialog's menu: which block, which facings it allows, and, on the server, the
  * one thing a click may do, which is to turn that block.
  *
  * <p>A button id is a {@link Direction}'s ordinal. The server never trusts the client for anything
  * but the choice: it re-reads the block at the position the dialog opened on, refuses a facing the
  * block does not allow, refuses a player who may not build there or is out of reach of where the block
- * is now — aboard a flying ship, its current world position, not where the dialog was opened — and
+ * is now, aboard a flying ship, its current world position, not where the dialog was opened, and
  * then sets the block state exactly as placing the block turned that way would have.
  */
 public final class OrientationMenu extends AbstractContainerMenu {
