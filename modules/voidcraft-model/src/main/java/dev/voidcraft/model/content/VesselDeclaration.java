@@ -12,7 +12,8 @@ import java.util.Objects;
  * big, is the ship's, read each pass through the Ship API; what content states is only that the vessel exists and what
  * it looks like. Nothing here can spawn a ship (Issue #414).
  *
- * @param key the vessel's identity, which a binding and a sky entry both carry
+ * @param key the vessel's identity, which a binding and a sky entry both carry; whether a client can be told about it
+ *     is the catalog's decision, as for every other element
  * @param appearance how a client draws it from afar
  */
 public record VesselDeclaration(CelestialKey key, SkyAppearance appearance) {
@@ -20,8 +21,5 @@ public record VesselDeclaration(CelestialKey key, SkyAppearance appearance) {
     public VesselDeclaration {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(appearance, "appearance");
-        if (!key.isReplicable()) {
-            throw new IllegalArgumentException("a vessel's key must be one a client can be told about: " + key);
-        }
     }
 }

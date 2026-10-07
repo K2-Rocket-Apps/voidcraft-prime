@@ -273,7 +273,10 @@ class SectorLayoutTest {
                             "GENERATION_UNSUPPORTED",
                             // Issue #38 slice 2: produced by ContentCatalog for a curated station or derelict
                             // too small for its design.
-                            "RADIUS_BELOW_CLASS_MINIMUM"),
+                            "RADIUS_BELOW_CLASS_MINIMUM",
+                            // Issue #38 slice 3: produced by ContentCatalog for a distribution of a class that is
+                            // not made of blocks, which only a curated entry can place.
+                            "CLASS_NOT_DISTRIBUTABLE"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

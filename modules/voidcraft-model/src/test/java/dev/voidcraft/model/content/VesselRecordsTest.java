@@ -22,12 +22,12 @@ class VesselRecordsTest {
     private static final WorldPoint AT = new WorldPoint(1, 2, 3);
 
     @Test
-    @DisplayName("a declaration needs a replicable key and a look")
+    @DisplayName("a declaration needs a key and a look; whether the key is replicable is the catalog's to refuse")
     void declaration() {
         assertEquals(SkyAppearance.VESSEL_HULL, new VesselDeclaration(KEY, SkyAppearance.VESSEL_HULL).appearance());
         assertThrows(NullPointerException.class, () -> new VesselDeclaration(null, SkyAppearance.VESSEL_HULL));
         assertThrows(NullPointerException.class, () -> new VesselDeclaration(KEY, null));
-        assertThrows(IllegalArgumentException.class, () -> new VesselDeclaration(LOUD, SkyAppearance.VESSEL_HULL));
+        assertEquals(LOUD, new VesselDeclaration(LOUD, SkyAppearance.VESSEL_HULL).key());
     }
 
     @Test

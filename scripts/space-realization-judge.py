@@ -190,9 +190,9 @@ if "A" in stages:
     check("stage A: the server exited cleanly", status_a == "0", "exit " + status_a)
     status_line = "\n".join(capture(log_a, "status"))
     boot = re.search(r"space content: types=(\d+) regions=(\d+) distributions=(\d+) curated=(\d+)", status_line)
-    check("the default pack booted with the station, the wreck and the rock: 3 types, 9 regions, 10 distributions, "
-          "3 curated, procedural placement on",
-          bool(boot) and boot.groups() == ("3", "9", "10", "3") and "procedural=on" in status_line, status_line[:140])
+    check("the default pack booted with the station, the wreck, the rock and the ion current: 4 types, 9 regions, "
+          "10 distributions, 4 curated, procedural placement on",
+          bool(boot) and boot.groups() == ("4", "9", "10", "4") and "procedural=on" in status_line, status_line[:140])
     check("no content refusal was logged", "Voidcraft space content refused" not in log_a)
     idle = activity(capture(log_a, "activity_boot"))
     check("with nobody in the dimension nothing is held and nothing has been built",

@@ -15,6 +15,7 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.content.VesselDeclaration;
 import dev.voidcraft.model.space.SectorIndex;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,7 +61,7 @@ public final class SpaceContentFiles {
     private static final String DEFAULT_PACK = "/data/voidcraft/space/default-pack.json";
 
     private static final Set<String> ROOT_KEYS = Set.of("schema", "systems", "bodies", "types", "regions",
-            "distributions", "curated", "tuning", "limits");
+            "distributions", "curated", "tuning", "limits", "vessels");
 
     private SpaceContentFiles() {
     }
@@ -186,7 +187,8 @@ public final class SpaceContentFiles {
                 replaceByKey(base.distributions(), overlay.distributions(), Distribution::key),
                 replaceByKey(base.curated(), overlay.curated(), CuratedObject::key),
                 overlay.tuning().equals(ContentTuning.none()) ? base.tuning() : overlay.tuning(),
-                overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits());
+                overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits(),
+                replaceByKey(base.vessels(), overlay.vessels(), VesselDeclaration::key));
     }
 
     private static <T> List<T> replaceByKey(List<T> base, List<T> overlay, Function<T, CelestialKey> key) {
@@ -255,6 +257,7 @@ public final class SpaceContentFiles {
             List<DiscRegion> regions = elements(root, "regions", this::region, DiscRegion::key);
             List<Distribution> distributions = elements(root, "distributions", this::distribution, Distribution::key);
             List<CuratedObject> curated = elements(root, "curated", this::curated, CuratedObject::key);
+            List<VesselDeclaration> vessels = elements(root, "vessels", this::vessel, VesselDeclaration::key);
             ContentTuning tuning = section(root, "tuning", this::tuning).orElse(ContentTuning.none());
             ContentLimits limits = section(root, "limits", this::limits).orElse(ContentLimits.standard());
             List<String> errors = new ArrayList<>(fatal);
@@ -269,7 +272,7 @@ public final class SpaceContentFiles {
                 entry.look().ifPresent(look -> appearances.putIfAbsent(entry.body().key(), look));
             }
             return new ParseResult(Optional.of(new ContentContents(systems, bodies, appearances, types, regions,
-                    distributions, curated, tuning, limits)), errors, warnings, droppedElements);
+                    distributions, curated, tuning, limits, vessels)), errors, warnings, droppedElements);
         }
 
         /**
@@ -452,6 +455,16 @@ public final class SpaceContentFiles {
             return new CuratedObject(key(id), key(typeText), at[0], at[1], at[2], radius);
         }
 
+        private VesselDeclaration vessel(Fields f) {
+            f.known(Set.of("id", "appearance"));
+            String id = f.string("id");
+            Optional<String> lookText = f.optString("appearance");
+            CelestialKey key = key(id);
+            SkyAppearance look = lookText.map(this::appearance)
+                    .orElse(SkyAppearance.defaultFor(ContentClass.VESSEL.celestialKind()));
+            return new VesselDeclaration(key, look);
+        }
+
         private ContentTuning tuning(Fields f) {
             f.known(Set.of("density_multiplier_permille", "disabled_types"));
             int multiplier = 1_000;
@@ -481,7 +494,7 @@ public final class SpaceContentFiles {
             f.known(Set.of("max_types", "max_regions", "max_distributions", "max_curated", "max_addressable_objects",
                     "projected_per_observer", "planned_cell_cache", "cells_per_query", "max_active_objects",
                     "realization_blocks_per_tick", "activation_range_m", "ticketed_chunks",
-                    "durable_state_records"));
+                    "durable_state_records", "max_vessels", "naked_eye_range_m"));
             ContentLimits standard = ContentLimits.standard();
             return new ContentLimits(
                     (int) limit(f, "max_types", standard.maxTypes(), ContentLimits.CEILING_TYPES),
@@ -505,7 +518,10 @@ public final class SpaceContentFiles {
                     (int) limit(f, "ticketed_chunks", standard.ticketedChunks(),
                             ContentLimits.CEILING_TICKETED_CHUNKS),
                     (int) limit(f, "durable_state_records", standard.durableStateRecords(),
-                            ContentLimits.CEILING_DURABLE_STATE_RECORDS));
+                            ContentLimits.CEILING_DURABLE_STATE_RECORDS),
+                    (int) limit(f, "max_vessels", standard.maxVessels(), ContentLimits.CEILING_VESSELS),
+                    (int) limit(f, "naked_eye_range_m", standard.nakedEyeRangeMetres(),
+                            ContentLimits.CEILING_NAKED_EYE_RANGE_METRES));
         }
 
         private long limit(Fields f, String name, long standard, long ceiling) {
@@ -551,6 +567,9 @@ public final class SpaceContentFiles {
                 case "asteroid" -> ContentClass.ASTEROID;
                 case "station" -> ContentClass.STATION;
                 case "derelict" -> ContentClass.DERELICT;
+                case "anomaly" -> ContentClass.ANOMALY;
+                case "vessel" -> throw new ElementError(
+                        "class \"vessel\" is not a type: a vessel is declared under \"vessels\"");
                 default -> throw new ElementError("unknown class \"" + text + "\"");
             };
         }

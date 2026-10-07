@@ -94,6 +94,14 @@
       "max_radius_m": 26,
       "appearance": "derelict_rust",
       "individual_range_m": 6000
+    },
+    {
+      "id": "voidcraft:ion_current",
+      "class": "anomaly",
+      "min_radius_m": 96,
+      "max_radius_m": 96,
+      "appearance": "ion_current",
+      "individual_range_m": 8000
     }
   ],
   "regions": [
@@ -243,6 +251,12 @@
       "type": "voidcraft:wreck",
       "at": [149600, 150, 250],
       "radius_m": 22
+    },
+    {
+      "id": "voidcraft:cradle_current",
+      "type": "voidcraft:ion_current",
+      "at": [150000, 128, 400],
+      "radius_m": 96
     }
   ]
 }
