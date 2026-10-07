@@ -44,8 +44,8 @@ public final class OrientationMenu extends AbstractContainerMenu {
     private final Level level;
     private final Placement placement;
 
-    private record Placement(InteractionHand hand, BlockHitResult hit, BlockPos placementPos, ItemStack stack,
-            BlockState state) {
+    record Placement(InteractionHand hand, BlockHitResult hit, BlockPos targetPos, BlockState targetState,
+            BlockPos placementPos, ItemStack stack, BlockState state) {
     }
 
     private OrientationMenu(int syncId, BlockPos pos, Block block, boolean onShip, List<Direction> choices,
@@ -79,14 +79,19 @@ public final class OrientationMenu extends AbstractContainerMenu {
         ItemStack stack = player.getItemInHand(hand).copy();
         BlockPlaceContext context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), hit);
         BlockState proposed = item.getBlock().getStateForPlacement(context);
+        BlockPos targetPos = hit.getBlockPos().immutable();
+        BlockState targetState = player.level().getBlockState(targetPos);
+        BlockPos placementPos = context.getClickedPos().immutable();
         boolean onShip = OrientationRegistrations.onShip((ServerLevel) player.level(), hit.getBlockPos());
         return new ExtendedScreenHandlerFactory() {
             @Override
             public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
-                buf.writeBlockPos(hit.getBlockPos());
+                buf.writeBlockPos(targetPos);
                 buf.writeBoolean(onShip);
                 buf.writeBoolean(true);
                 buf.writeVarInt(Block.getId(proposed));
+                buf.writeVarInt(Block.getId(targetState));
+                buf.writeBlockPos(placementPos);
                 buf.writeEnum(hand);
                 buf.writeBlockPos(hit.getBlockPos());
                 buf.writeEnum(hit.getDirection());
@@ -104,9 +109,9 @@ public final class OrientationMenu extends AbstractContainerMenu {
 
             @Override
             public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player opener) {
-                return new OrientationMenu(syncId, hit.getBlockPos(), item.getBlock(), onShip,
+                return new OrientationMenu(syncId, targetPos, item.getBlock(), onShip,
                         OrientationChoices.facingOf(proposed).map(OrientationChoices::choices).orElse(List.of()),
-                        opener.level(), new Placement(hand, hit, context.getClickedPos(), stack, proposed));
+                    opener.level(), new Placement(hand, hit, targetPos, targetState, placementPos, stack, proposed));
             }
         };
     }
@@ -125,6 +130,8 @@ public final class OrientationMenu extends AbstractContainerMenu {
         Level level = inventory.player.level();
         if (buf.readBoolean()) {
             BlockState state = Block.stateById(buf.readVarInt());
+            BlockState targetState = Block.stateById(buf.readVarInt());
+            BlockPos placementPos = buf.readBlockPos();
             InteractionHand hand = buf.readEnum(InteractionHand.class);
             BlockPos clicked = buf.readBlockPos();
             Direction face = buf.readEnum(Direction.class);
@@ -134,7 +141,7 @@ public final class OrientationMenu extends AbstractContainerMenu {
             List<Direction> choices = OrientationChoices.facingOf(state).map(OrientationChoices::choices)
                     .orElse(List.of());
             return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level,
-                    new Placement(hand, hit, clicked, stack, state));
+                    new Placement(hand, hit, pos, targetState, placementPos, stack, state));
         }
         BlockState state = level.getBlockState(pos);
         List<Direction> choices = OrientationChoices.facingOf(state).map(OrientationChoices::choices)
@@ -217,10 +224,10 @@ public final class OrientationMenu extends AbstractContainerMenu {
             if (!(player instanceof ServerPlayer serverPlayer) || level.isClientSide()) {
                 return true;
             }
-            return serverPlayer.getItemInHand(placement.hand()).getItem() == placement.stack().getItem()
-                    && withinReach(player.getX(), player.getY(), player.getZ(),
-                            Optional.of(new WorldPoint(placement.hit().getLocation().x,
-                                    placement.hit().getLocation().y, placement.hit().getLocation().z)));
+            return placementSnapshotMatches(serverPlayer.getItemInHand(placement.hand()), placement)
+                && withinReach(player.getX(), player.getY(), player.getZ(),
+                    OrientationRegistrations.worldCentre(serverPlayer.serverLevel(), placement.targetPos(),
+                        onShip));
         }
         if (level.getBlockState(pos).getBlock() != block) {
             return false;
@@ -237,21 +244,37 @@ public final class OrientationMenu extends AbstractContainerMenu {
         if (level.isClientSide() || placement == null) {
             return true;
         }
+        ServerPlayer serverPlayer = (ServerPlayer) player;
         ItemStack held = player.getItemInHand(placement.hand());
-        if (held.getItem() != placement.stack().getItem() || held.isEmpty()) {
+        if (!placementSnapshotMatches(held, placement) || !player.mayInteract(level, placement.targetPos())) {
             return false;
         }
-        InteractionResult result = held.useOn(new net.minecraft.world.item.context.UseOnContext(
-                player, placement.hand(), placement.hit()));
+        BlockState currentTarget = level.getBlockState(placement.targetPos());
+        BlockPlaceContext context = new BlockPlaceContext(player, placement.hand(), held, placement.hit());
+        BlockState proposed = ((BlockItem) held.getItem()).getBlock().getStateForPlacement(context);
+        BlockPos placementPos = context.getClickedPos().immutable();
+        if (proposed == null || !placementSnapshotMatches(currentTarget, placement, placementPos, proposed)) {
+            return false;
+        }
+        InteractionResult result = ((BlockItem) held.getItem()).place(context);
         if (!result.consumesAction()) {
             return false;
         }
-        BlockPos placedPos = placement.placementPos();
-        BlockState placed = level.getBlockState(placedPos);
+        BlockState placed = level.getBlockState(placementPos);
         OrientationChoices.withFacing(placed, wanted).ifPresent(state ->
-                level.setBlock(placedPos, state, Block.UPDATE_ALL));
-        ((ServerPlayer) player).closeContainer();
+                level.setBlock(placementPos, state, Block.UPDATE_ALL));
+        serverPlayer.closeContainer();
         return true;
+    }
+
+    static boolean placementSnapshotMatches(ItemStack current, Placement placement) {
+        return !current.isEmpty() && ItemStack.matches(current, placement.stack());
+    }
+
+    static boolean placementSnapshotMatches(BlockState currentTarget, Placement placement, BlockPos placementPos,
+            BlockState proposed) {
+        return currentTarget.equals(placement.targetState()) && placementPos.equals(placement.placementPos())
+                && proposed.equals(placement.state());
     }
 
     /**
