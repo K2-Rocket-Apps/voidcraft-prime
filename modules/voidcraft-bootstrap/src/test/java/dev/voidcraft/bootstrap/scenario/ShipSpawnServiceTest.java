@@ -143,6 +143,65 @@ class ShipSpawnServiceTest {
         assertEquals(ScenarioLifecycle.RUNNING, rig.scenario.lifecycle());
     }
 
+    /**
+     * Every kind the service can spawn is built by its own steps, and by no other kind's. The map is
+     * exhaustive over {@link ShipSpawnService.Kind}: a kind added without an entry fails here, as it would
+     * fail to compile in the service's switch, instead of quietly being built as a drone.
+     */
+    @Test
+    void everyKindIsBuiltByItsOwnSteps() {
+        java.util.Map<ShipSpawnService.Kind, String> marker = new java.util.EnumMap<>(ShipSpawnService.Kind.class);
+        marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
+        marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
+        marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
+        assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
+                "a build marker for every kind the service spawns");
+        assertEquals(java.util.Set.copyOf(marker.values()).size(), marker.size(), "the markers tell kinds apart");
+
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        harness.spawns = spawns;
+        harness.step(null);
+        assertEquals(List.of("endeavour", "drone", "tempest"), spawns.kinds());
+        for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
+            List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+            int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+            List<String> labels = spawns.labels(number);
+            assertTrue(labels.contains("survey") && labels.contains("spawned") && labels.contains("stands"),
+                    kind + " surveys, reports and stands: " + labels);
+            for (java.util.Map.Entry<ShipSpawnService.Kind, String> each : marker.entrySet()) {
+                assertEquals(each.getKey() == kind, labels.contains(each.getValue()),
+                        kind + " is built by the " + each.getKey() + " steps only: " + labels);
+            }
+            spawns.despawn("all");
+        }
+        // The Tempest's steps are the Tempest's, not the Cosco's under another name: the steps both capital hulls
+        // share are labelled for the hull they build.
+        List<String> told = spawns.spawn("tempest", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+        int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+        List<String> labels = spawns.labels(number);
+        assertTrue(labels.contains("uss-tempest-fit")
+                && labels.stream().noneMatch(each -> each.contains("cosco-assemble")),
+                "the Tempest is assembled and fitted as the Tempest: " + labels);
+        spawns.despawn("all");
+    }
+
+    @Test
+    void theTempestIsSpawnedInAnArenaThatHoldsHerAndNothingElse() {
+        ArenaPlan arena = ShipSpawnService.Kind.TEMPEST.arena;
+        dev.voidcraft.model.space.BlockRegion hull = new dev.voidcraft.bootstrap.scenario.cosco.CoscoShape(
+                dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST.length(),
+                dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST.tuning()).bounds();
+        assertTrue(arena.minDx() <= hull.min().x() - CoscoSandbox.ARENA_MARGIN
+                && arena.maxDx() >= hull.max().x() + CoscoSandbox.ARENA_MARGIN, "her beam and a margin: " + arena);
+        assertTrue(arena.minDz() <= hull.min().z() - CoscoSandbox.ARENA_MARGIN
+                && arena.maxDz() >= hull.max().z() + CoscoSandbox.ARENA_MARGIN, "her length and a margin: " + arena);
+        assertTrue(arena.maxDz()
+                < CoscoSandbox.arena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST).maxDz(),
+                "no drone line off her bow when she is spawned alone");
+    }
+
     @Test
     void refusalsSayWhy() {
         ScenarioHarness harness = new ScenarioHarness();
@@ -153,7 +212,7 @@ class ShipSpawnServiceTest {
 
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
-        assertTrue(unknown.getMessage().contains("endeavour, drone"), unknown.getMessage());
+        assertTrue(unknown.getMessage().contains("endeavour, drone, tempest"), unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
         DevCommandException busy = assertThrows(DevCommandException.class,

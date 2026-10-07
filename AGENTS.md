@@ -53,7 +53,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/space-content-smoke.sh` | Issue #38's live acceptance for the space content ([ADR-0109](docs/decisions/0109-space-content-framework.md)), on a dedicated server with one real client under Xvfb. It decides, with PASS/FAIL per assertion: the default pack boots with nothing refused; a client teleported around the Cradle Field holds the dust (angular radius `atan(3000 / 10000)`) from afar, the dust and individual rocks at the rim, and only the rocks inside; its framebuffers show stars, the Sun's disc and corona, and four different images; the server's told set equals the client's asteroids exactly; and a restart changes no key, no fingerprint and no byte of `space-objects.dat`. Set `SPACE_CONTENT_EVIDENCE=1` to keep the screenshots under `verification/issue-38-space-content/pr1/`. Software rendering, so no frame time is recorded |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
-  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
+  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - **Independent review by a separate agent context is the review bar, and it is
@@ -260,6 +260,35 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded instead. `verification/fleet-cosco/capture.sh`
   (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
   records the server with JFR.
+- `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
+  build the USS Tempest (Issue #337, [ADR-0109](docs/decisions/0109-capital-hull-profiles-and-the-uss-tempest.md)):
+  the Cosco's smaller sister, 243,707 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
+  offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
+  scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
+  of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
+  measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
+  `verification/uss-tempest/capture.sh` (57 checks, all twelve flight axes) and
+  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She is not let go after her
+  build (Issue #340, ADR-0109 D9 as amended): her drydock clamps (`DrydockClamp`) hold her level until the first thrust
+  is published for her, and her pylons stop four blocks short of her plating so she lifts clear of them.
+  `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` reads either hull's rest pose from a real dedicated server over
+  N boots and fails outside a 1.0 degree tolerance; `-Dvoidcraft.scenario.drydockClamp=off` (`CAPITAL_REST_CLAMP=off`)
+  restores the free release it was measured against. `docs/uss-tempest.md` ("Her rest pose") has the numbers.
+  `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
+  Since Issue #338 (ADR-0082 Amendment 2) the adapter also empties, up to 32,768 events or 2 ms a tick per ship and
+  never while the engine's own step could still be taking them (it waits for the physics callback to fire four times
+  after the disable), the block-change queue Valkyrien Skies keeps filling on a capital hull's disabled drag
+  controller. Bounded by argument, and measured over 829,440 block changes (about 11 minutes) on the Tempest: nothing
+  here ran for days. `-Dvoidcraft.capitalDragQueue=off` (or `false`) leaves the queue alone, as before;
+  `CAPITAL_SOAK_CYCLES=N CAPITAL_DRAG_QUEUE=<on|off> scripts/capital-hull-server-compare.sh <cosco|tempest> sandbox` places
+  and breaks a cube of plating N times on a real dedicated server and reports the queue, the live set and the physics
+  thread, with and without the drain (`docs/uss-tempest.md`, "The disabled controller's queue"), and
+  `verification/issue-338-drag-queue/drain-cost.sh` costs turning the controller back on instead. The adapter's own
+  code names no Valkyrien Skies implementation class (it finds the queue by shape on the live controller) but does
+  read a private field of one, which ADR-0082 D6 records as an exception to ADR-0001; `VsCapitalDragRealControllerTest`
+  is the one test that names the class, and `module-rules.txt` carries one `permit-test` line for it, which applies only
+  under `voidcraft-adapter-vs`'s own `src/test/` tree: a production class that names it fails both architecture gates
+  (Issue #390, after the owner confirmed the exception).
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

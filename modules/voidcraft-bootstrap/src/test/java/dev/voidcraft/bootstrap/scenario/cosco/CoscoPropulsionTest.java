@@ -19,7 +19,8 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * She flies on every axis, as the game's own allocator would fly her: her actuators are authored from
@@ -44,8 +45,8 @@ class CoscoPropulsionTest {
         final double[] inertia = new double[3];
         final List<ActuatorSample> samples = new ArrayList<>();
 
-        Ship() {
-            CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+        Ship(HullProfile profile) {
+            CoscoRaster raster = CoscoRaster.of(profile);
             mass = raster.hull.massKg();
             double[] c = raster.hull.centreOfMass();
             com = new ModelPoint(c[0], c[1], c[2]);
@@ -119,48 +120,54 @@ class CoscoPropulsionTest {
         }
     }
 
-    private static Ship ship;
+    /** The largest acceleration, in metres per second squared, the bisections search up to. */
+    private static final double CEILING = 40.0;
 
-    private static synchronized Ship ship() {
-        if (ship == null) {
-            ship = new Ship();
-        }
-        return ship;
+    private static final java.util.Map<HullProfile, Ship> SHIPS = new java.util.EnumMap<>(HullProfile.class);
+
+    private static synchronized Ship ship(HullProfile profile) {
+        return SHIPS.computeIfAbsent(profile, Ship::new);
     }
 
-    @Test
-    void sheHoversAtOnePointTwoGeesBalancedOverHerCentreOfMass() {
-        Ship s = ship();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void sheHoversAtOnePointTwoGeesBalancedOverHerCentreOfMass(HullProfile profile) {
+        Ship s = ship(profile);
         double g = s.largest(k -> s.translates(ModelVector.ZERO, new ModelVector(0, k * s.mass * G, 0)), 5.0);
-        System.out.println("COSCO FLIGHT balanced lift " + g + " g");
+        System.out.println(profile + " FLIGHT balanced lift " + g + " g");
         assertTrue(g >= 1.2, "balanced lift " + g + " g");
     }
 
-    @Test
-    void sheAcceleratesForeAftAndToEitherSideWhileHovering() {
-        Ship s = ship();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void sheAcceleratesForeAftAndToEitherSideWhileHovering(HullProfile profile) {
+        Ship s = ship(profile);
         ModelVector weight = new ModelVector(0, s.mass * G, 0);
-        double fore = s.largest(a -> s.translates(weight, new ModelVector(0, 0, s.mass * a)), 10.0);
-        double aft = s.largest(a -> s.translates(weight, new ModelVector(0, 0, -s.mass * a)), 10.0);
-        double port = s.largest(a -> s.translates(weight, new ModelVector(s.mass * a, 0, 0)), 10.0);
-        double starboard = s.largest(a -> s.translates(weight, new ModelVector(-s.mass * a, 0, 0)), 10.0);
+        // The search ceiling is above what either hull delivers, so the figure printed is the allocator's, not the
+        // ceiling (the Tempest's fore acceleration was once read as exactly 10.0, the old ceiling).
+        double fore = s.largest(a -> s.translates(weight, new ModelVector(0, 0, s.mass * a)), CEILING);
+        double aft = s.largest(a -> s.translates(weight, new ModelVector(0, 0, -s.mass * a)), CEILING);
+        double port = s.largest(a -> s.translates(weight, new ModelVector(s.mass * a, 0, 0)), CEILING);
+        double starboard = s.largest(a -> s.translates(weight, new ModelVector(-s.mass * a, 0, 0)), CEILING);
         String got = "fore " + fore + ", aft " + aft + ", port " + port + ", starboard " + starboard + " m/s^2";
-        System.out.println("COSCO FLIGHT " + got);
+        System.out.println(profile + " FLIGHT " + got);
         assertTrue(fore >= 1.0 && aft >= 1.0, got);
         assertTrue(port >= 0.5 && starboard >= 0.5, got);
     }
 
-    @Test
-    void herDorsalEnginesPushHerDownOnThrustAlone() {
-        Ship s = ship();
-        double down = s.largest(a -> s.translates(ModelVector.ZERO, new ModelVector(0, -s.mass * a, 0)), 10.0);
-        System.out.println("COSCO FLIGHT down " + down + " m/s^2");
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herDorsalEnginesPushHerDownOnThrustAlone(HullProfile profile) {
+        Ship s = ship(profile);
+        double down = s.largest(a -> s.translates(ModelVector.ZERO, new ModelVector(0, -s.mass * a, 0)), CEILING);
+        System.out.println(profile + " FLIGHT down " + down + " m/s^2");
         assertTrue(down >= 0.5, "down " + down + " m/s^2 without gravity's help");
     }
 
-    @Test
-    void sheTurnsAboutEveryAxisWhileHovering() {
-        Ship s = ship();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void sheTurnsAboutEveryAxisWhileHovering(HullProfile profile) {
+        Ship s = ship(profile);
         ModelVector weight = new ModelVector(0, s.mass * G, 0);
         ModelVector[] axes = {new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelVector(0, 0, 1)};
         String[] names = {"pitch", "yaw", "roll"};
@@ -172,7 +179,7 @@ class CoscoPropulsionTest {
             got.append(names[i]).append(' ').append(alpha).append(" rad/s^2; ");
             all &= alpha >= ROTATION_TARGET;
         }
-        System.out.println("COSCO FLIGHT " + got);
+        System.out.println(profile + " FLIGHT " + got);
         assertTrue(all, got.toString());
     }
 }

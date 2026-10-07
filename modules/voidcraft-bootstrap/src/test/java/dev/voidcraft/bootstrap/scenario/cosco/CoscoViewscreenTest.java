@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * ADR-0083: each of the Cosco's bridges carries a massive main viewscreen across its front wall — one legal
@@ -31,9 +33,11 @@ class CoscoViewscreenTest {
         assertEquals(ViewscreenPanel.MAX_HEIGHT, BridgeDeck.MAX_SCREEN_HEIGHT);
     }
 
-    @Test
-    void bothBridgesCarryAMassivePanelAcrossTheirFrontWall() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void bothBridgesCarryAMassivePanelAcrossTheirFrontWall(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         Map<String, List<BlockCell>> screens = new TreeMap<>();
         for (CoscoLayout.Reservation r : raster.hull.layout().reservations(CoscoLayout.ReservationKind.VIEWSCREEN)) {
             screens.computeIfAbsent(r.group(), g -> new ArrayList<>()).add(r.cell());
@@ -44,13 +48,18 @@ class CoscoViewscreenTest {
         ViewscreenPanel battle = panelOf("Battle Bridge", screens.get("Battle Bridge"), raster);
         // The main bridge's wall is widest at the deck and narrows under the dome; the largest rectangle on it
         // is sixteen tiles by eight. Issue #215's panels were at most eight by five, and hers were eight by three.
-        assertEquals(16, main.width(), "the main bridge's screen width");
-        assertEquals(8, main.height(), "the main bridge's screen height");
+        assertEquals(expect.mainScreenWidth(), main.width(), "the main bridge's screen width");
+        assertEquals(expect.mainScreenHeight(), main.height(), "the main bridge's screen height");
         // The battle bridge is one deck under the secondary hull's skin: deck to deckhead, doorway to doorway.
-        assertEquals(12, battle.width(), "the battle bridge's screen width");
-        assertEquals(4, battle.height(), "the battle bridge's screen height");
-        assertEquals(1024, ViewscreenImage.forPanel(main.width(), main.height()).width(), "1024×576 for her main");
-        assertEquals(768, ViewscreenImage.forPanel(battle.width(), battle.height()).width(), "768×432 for her battle");
+        assertEquals(expect.battleScreenWidth(), battle.width(), "the battle bridge's screen width");
+        assertEquals(expect.battleScreenHeight(), battle.height(), "the battle bridge's screen height");
+        ViewscreenImage mainImage = ViewscreenImage.forPanel(main.width(), main.height());
+        ViewscreenImage battleImage = ViewscreenImage.forPanel(battle.width(), battle.height());
+        assertTrue(mainImage.width() > 0 && battleImage.width() > 0, "each screen has an image to draw into");
+        if (profile == HullProfile.COSCO) {
+            assertEquals(1024, mainImage.width(), "1024×576 for her main");
+            assertEquals(768, battleImage.width(), "768×432 for her battle");
+        }
     }
 
     private static ViewscreenPanel panelOf(String bridge, List<BlockCell> cells, CoscoRaster raster) {

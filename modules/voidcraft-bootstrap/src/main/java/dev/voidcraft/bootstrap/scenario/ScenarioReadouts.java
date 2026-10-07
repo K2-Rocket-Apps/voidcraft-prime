@@ -240,6 +240,58 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * What {@link RestWatch} reads of a ship: its speed, its spin and where its frame anchor is, all at once.
+     *
+     * @param ship the ship
+     * @return the reading, or empty when the engine cannot be asked about the ship (unlike {@link #speed}, which
+     *         answers zero then)
+     */
+    Optional<RestWatch.Reading> restReading(ScenarioShip ship) {
+        return ship.handle(systems.directory()).flatMap(handle -> {
+            var kinematics = systems.state().kinematicsOf(handle);
+            var framed = systems.state().frameOf(handle);
+            if (!kinematics.isAvailable() || !framed.isAvailable()) {
+                return Optional.empty();
+            }
+            WorldVector v = kinematics.orElseThrow().linearVelocityMetresPerSecond();
+            WorldVector w = kinematics.orElseThrow().angularVelocityRadiansPerSecond();
+            var at = framed.orElseThrow().worldAnchor();
+            return Optional.of(new RestWatch.Reading(Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z()),
+                    Math.sqrt(w.x() * w.x() + w.y() * w.y() + w.z() * w.z()), at.x(), at.y(), at.z()));
+        });
+    }
+
+    /**
+     * How far a ship stands from level, from the frame the Ship API reports for her.
+     *
+     * @param ship the ship
+     * @return her pitch and roll, or empty when the engine cannot be asked about her
+     */
+    Optional<RestPose> restPose(ScenarioShip ship) {
+        return ship.handle(systems.directory()).flatMap(handle -> {
+            var framed = systems.state().frameOf(handle);
+            return framed.isAvailable() ? Optional.of(RestPose.of(framed.orElseThrow())) : Optional.empty();
+        });
+    }
+
+    /**
+     * A ship's angular speed.
+     *
+     * @param ship the ship
+     * @return radians per second, zero when unreadable
+     */
+    public double spin(ScenarioShip ship) {
+        return ship.handle(systems.directory()).map(handle -> {
+            var kinematics = systems.state().kinematicsOf(handle);
+            if (!kinematics.isAvailable()) {
+                return 0.0;
+            }
+            WorldVector w = kinematics.orElseThrow().angularVelocityRadiansPerSecond();
+            return Math.sqrt(w.x() * w.x() + w.y() * w.y() + w.z() * w.z());
+        }).orElse(0.0);
+    }
+
+    /**
      * A ship-local cell's centre, in the world, through the ship's current frame.
      *
      * @param ship the ship

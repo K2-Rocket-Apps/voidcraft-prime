@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
@@ -105,6 +106,7 @@ public final class CoscoLayout {
     }
 
     private final CoscoShape shape;
+    private final HullProfile profile;
     final SaucerPlan saucer;
     final SecondaryPlan secondary;
     final NeckPlan neck;
@@ -123,7 +125,7 @@ public final class CoscoLayout {
     final List<BlockRegion> hullDoors = new ArrayList<>();
     final List<HullLettering.Decal> decals = new ArrayList<>();
     final List<Room> rooms = new ArrayList<>();
-    final List<Reservation> reservations = new ArrayList<>();
+    final ReservationLedger ledger = new ReservationLedger();
     final List<ConduitChannel> channels = new ArrayList<>();
     final List<LiftBank> liftBanks = new ArrayList<>();
     final List<Zone> zoneList = new ArrayList<>();
@@ -140,7 +142,26 @@ public final class CoscoLayout {
      * @param shape the silhouette
      */
     public CoscoLayout(CoscoShape shape) {
+        this(shape, HullProfile.COSCO);
+    }
+
+    /**
+     * The plan for a hull wearing a profile's name.
+     *
+     * @param shape the silhouette
+     * @param profile whose name and registry the hull carries
+     */
+    public CoscoLayout(CoscoShape shape, HullProfile profile) {
         this.shape = shape;
+        this.profile = profile;
+        if (!shape.tuning().equals(profile.tuning())) {
+            throw new IllegalArgumentException("a shape drawn with " + shape.tuning() + " cannot wear " + profile
+                    + ", whose plan is drawn with " + profile.tuning());
+        }
+        if (profile.tuning().compactPlan() && shape.length() < ScaleTuning.COMPACT_MIN_LENGTH) {
+            throw new IllegalArgumentException("a compact plan needs a hull at least " + ScaleTuning.COMPACT_MIN_LENGTH
+                    + " long, not " + shape.length());
+        }
         if (shape.length() < CoscoSpec.MIN_LENGTH) {
             throw new IllegalArgumentException("the Cosco's plan needs a hull at least " + CoscoSpec.MIN_LENGTH
                     + " long, not " + shape.length());
@@ -167,6 +188,9 @@ public final class CoscoLayout {
         planCrawlway(shape.starboardPylon(), starboardNacelle, "Starboard pylon crawlway");
         planSecondaryStairwells();
         planKeelStair();
+        if (shape.tuning().compactPlan()) {
+            planFrameDecks();
+        }
         planNacelleStairwells();
         planBridgeDeck();
         planSecondaryRooms();
@@ -187,6 +211,11 @@ public final class CoscoLayout {
     }
 
     // ------------------------------------------------------------------ public reads
+
+    /** @return whose name and registry the hull carries */
+    public HullProfile profile() {
+        return profile;
+    }
 
     /** @return the silhouette */
     public CoscoShape shape() {
@@ -230,7 +259,7 @@ public final class CoscoLayout {
 
     /** @return every reserved cell */
     public List<Reservation> reservations() {
-        return Collections.unmodifiableList(reservations);
+        return ledger.all();
     }
 
     /**
@@ -240,7 +269,7 @@ public final class CoscoLayout {
      * @return those reservations
      */
     public List<Reservation> reservations(ReservationKind kind) {
-        return reservations.stream().filter(r -> r.kind() == kind).toList();
+        return ledger.all().stream().filter(r -> r.kind() == kind).toList();
     }
 
     /** @return the airlocks */
@@ -706,6 +735,13 @@ public final class CoscoLayout {
     private void planSecondaryStairwells() {
         int engineeringZone = LayoutFit.engineeringZone(secondary);
         for (int zone = 1; zone < secondary.zoneCount(); zone++) {
+            if (shape.tuning().compactPlan() && zone == engineeringZone) {
+                // A short frame is all hall: main engineering fills it, so a stair here would stand inside it.
+                // Its galleries carry every deck from the frames either side through to the other.
+                notes.add("secondary hull frame " + (zone + 1) + " has no stairwell: main engineering fills the "
+                        + "frame, and the stairs of the frames either side serve every deck");
+                continue;
+            }
             int[] rows = secondary.roomRows(zone);
             int z0 = zone == engineeringZone ? rows[1] - 7 : rows[0] + 2;
             if (z0 - 2 < rows[0] || z0 + 7 > rows[1] + 1) {
@@ -741,6 +777,42 @@ public final class CoscoLayout {
     }
 
     /**
+     * The decks each frame of a short secondary hull keeps in its own pressure zone: those its stairs climb to and,
+     * for the frame main engineering fills, the hall's three. Every other deck of the frame belongs to the frame
+     * after it ({@link CoscoZones#setFrameDecks}), so no zone is split in two bodies of air with no stair between.
+     */
+    private void planFrameDecks() {
+        int frames = secondary.zoneCount();
+        int[] low = new int[frames];
+        int[] high = new int[frames];
+        java.util.Arrays.fill(low, Integer.MAX_VALUE);
+        java.util.Arrays.fill(high, Integer.MIN_VALUE);
+        for (Stairwell well : stairwells) {
+            if (well.name().startsWith("Secondary hull stairwell") || well.name().equals("Keel stair")) {
+                int frame = secondary.zoneAt(well.z0() + 3);
+                low[frame] = Math.min(low[frame], well.lowFloor());
+                high[frame] = Math.max(high[frame], well.highFloor());
+            }
+        }
+        int hall = LayoutFit.engineeringZone(secondary);
+        int hallFloor = CoscoSpec.nearestFloor(shape.secondary().cy() - 2.5) - 2 * CoscoSpec.DECK_PITCH;
+        low[hall] = hallFloor;
+        high[hall] = hallFloor + 3 * CoscoSpec.DECK_PITCH;
+        boolean[] serves = new boolean[frames];
+        for (int frame = 0; frame < frames; frame++) {
+            serves[frame] = low[frame] <= high[frame] && frame != hall && frame != 0;
+        }
+        for (int frame = 0; frame < frames; frame++) {
+            if (low[frame] > high[frame] || frame == 0) {
+                // The stern frame, or one with no stair: it keeps every deck it has.
+                low[frame] = Integer.MIN_VALUE;
+                high[frame] = Integer.MAX_VALUE;
+            }
+        }
+        zones.setFrameDecks(low, high, serves);
+    }
+
+    /**
      * The keel stair: a stairwell in the spine at the secondary hull's fullest section, from the deck
      * above the keel down to the keel deck, whose rooms house the lift engines' plant.
      */
@@ -771,18 +843,32 @@ public final class CoscoLayout {
 
     private void planNacelleStairwells() {
         for (NacellePlan plan : List.of(portNacelle, starboardNacelle)) {
-            int[] rows = plan.roomRows(1);
-            int z0 = rows[0] + 2;
             int localLane = plan.axis() + 3;
             int lane = plan.mirrored() ? -1 - (localLane + 1) : localLane;
             int low = CoscoSpec.floorOf((int) Math.floor(plan.capsule().cy() - plan.capsule().radius()));
-            int[] range = stairRange(lane, z0, low, low + 60);
-            if (range == null) {
+            int[] cross = plan.pylonCross();
+            Stairwell well = null;
+            // The first room of the amidships frame, as it always was. Where a shorter nacelle's stairwell
+            // would stand across the cross corridor the pylon's crawlway arrives in (shutting the corridor off
+            // from the airlock at its end), a hull that asks for it takes the next room that clears it.
+            boolean search = shape.tuning().compactPlan();
+            for (int zone : search ? new int[] {1, 0, 2} : new int[] {1}) {
+                for (int index = 0; index < (search ? plan.roomsIn(zone) : 1) && well == null; index++) {
+                    int z0 = plan.roomSpan(zone, index)[0] + 2;
+                    if (search && z0 - 2 <= cross[1] && z0 + 7 >= cross[0]) {
+                        continue;
+                    }
+                    int[] range = stairRange(lane, z0, low, low + 60);
+                    if (range != null) {
+                        well = new Stairwell((plan.mirrored() ? "Starboard" : "Port") + " nacelle stairwell", lane, z0,
+                                range[0], range[1], Stairwell.Doors.BOTH_SIDES);
+                    }
+                }
+            }
+            if (well == null) {
                 notes.add((plan.mirrored() ? "starboard" : "port") + " nacelle too slender for a stairwell");
                 continue;
             }
-            Stairwell well = new Stairwell((plan.mirrored() ? "Starboard" : "Port") + " nacelle stairwell", lane, z0,
-                    range[0], range[1], Stairwell.Doors.BOTH_SIDES);
             stairwells.add(well);
             keepOut.add(well.box());
         }
@@ -974,7 +1060,7 @@ public final class CoscoLayout {
     public String summary() {
         return String.format(Locale.ROOT, "%d decks, %d rooms, %d zones, %d stairwells, %d airlocks, %d reservations,"
                         + " %d lift banks", deckList.size(), rooms.size(), zoneList.size(), stairwells.size(),
-                airlocks.size(), reservations.size(), liftBanks.size());
+                airlocks.size(), ledger.all().size(), liftBanks.size());
     }
 
     List<CoscoFeature> features() {
@@ -989,5 +1075,49 @@ public final class CoscoLayout {
      */
     public List<String> omissions() {
         return Collections.unmodifiableList(notes);
+    }
+
+    /**
+     * The rooms the plan gave a purpose to that never stood: a computer core merged out of the saucer's rings and
+     * then refused every anchor, a shield generator room whose door found no walkable ring. Named so that a
+     * missing room is never a surprise.
+     *
+     * @return those assignments, with the place each was made for
+     */
+    public List<String> unplacedRooms() {
+        return Collections.unmodifiableList(fit.unplaced);
+    }
+
+    /**
+     * What a compact plan moved or trimmed to keep a room it was asked for: a shield generator room on the
+     * other half of its sector where a merged room stands, a computer core with the decks the hull can hold.
+     * Each entry names the room, where it went and why. The Cosco's list is empty.
+     *
+     * @return those adaptations
+     */
+    public List<String> adaptations() {
+        return Collections.unmodifiableList(fit.adaptations);
+    }
+
+    /**
+     * Rooms with furniture templates that no template fits, by room kind: the rooms left bare. A room kind with
+     * no templates at all is not counted. Empty when every furnishable room has furniture.
+     */
+    final Map<String, Integer> bareRooms = new TreeMap<>();
+
+    /** @return the rooms left bare, by room kind, in kind order */
+    public Map<String, Integer> bareRooms() {
+        return Collections.unmodifiableMap(bareRooms);
+    }
+
+    /**
+     * The exterior sites the plan wanted and refused, each named with the reason: where a phaser ring, a
+     * point-defence row or a sensor fell on skin that would not take it. A refusal is not itself a fault (a
+     * ring of sixteen may seat fifteen); it is the account of what a count is short by.
+     *
+     * @return the refusals
+     */
+    public List<String> refusals() {
+        return Collections.unmodifiableList(fit.refusals());
     }
 }

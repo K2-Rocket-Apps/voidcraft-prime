@@ -1,0 +1,158 @@
+package dev.voidcraft.adapter.vs;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Proxy;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3i;
+import org.joml.primitives.AABBi;
+import org.valkyrienskies.core.api.ships.DragController;
+import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.ships.ShipPhysicsListener;
+import org.valkyrienskies.core.api.world.PhysLevel;
+
+/**
+ * Issue #338: the race between the server thread's drain and the engine's own physics step, against the pinned
+ * controller's real {@code physTick} on a real second thread. Not part of the mod; not compiled by the build.
+ * {@code drain-race.sh} compiles it into this package (it needs the package-private drain) and runs it.
+ *
+ * <p>The "physics thread" runs seven steps of the real controller. The first began with the controller enabled
+ * and is inside its event loop ({@code while (!queue.isEmpty()) { queue.poll() ...}}, no null test) when the
+ * server thread switches the controller off; the steps after it find it off. Two arms, the same trials:
+ * <ul>
+ *   <li>UNGATED: {@code disableDrag()} and then {@code VsDisabledDragQueue.drain()} every few microseconds, the
+ *       first design (commit {@code fcf64c8}). A drain that takes the last event between {@code isEmpty()} and
+ *       {@code poll()} makes the engine's step throw a NullPointerException, which ends the VS physics pipeline.
+ *   <li>GATED: {@code VsCapitalDragState.reconcile} with the physics-callback firing count the adapter keeps,
+ *       as shipped. The thread bumps that count at the start of each step, as the engine's callback does.
+ * </ul>
+ * Arguments: trials, events queued before the step starts, and the pause between two drain attempts (ns).
+ */
+public final class DrainRace {
+
+    static final Class<?> EH;
+    static final Constructor<?> NEW_EVENT;
+    static final Object STATE;
+
+    static {
+        try {
+            EH = Class.forName("org.valkyrienskies.core.impl.shadow.Eh");
+            NEW_EVENT = Class.forName("org.valkyrienskies.core.impl.shadow.Ef").getConstructors()[0];
+            STATE = NEW_EVENT.getParameterTypes()[1].getConstructors()[0].newInstance(null, null);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    static final PhysLevel LEVEL = (PhysLevel) Proxy.newProxyInstance(DrainRace.class.getClassLoader(),
+            new Class<?>[] {PhysLevel.class}, (p, m, a) -> m.getName().equals("getDimension")
+                    ? "minecraft:overworld" : null);
+    static final PhysShip SHIP = (PhysShip) Proxy.newProxyInstance(DrainRace.class.getClassLoader(),
+            new Class<?>[] {PhysShip.class}, (p, m, a) -> {
+                Class<?> r = m.getReturnType();
+                if (r == boolean.class) {
+                    return false;
+                }
+                return Vector3dc.class.isAssignableFrom(r) ? new Vector3d() : null;
+            });
+    static final AABBi CAPITAL = new AABBi(-67, 1, -84, 67, 86, 175);
+
+    static String firstNpe;
+
+    static DragController controller(int preload) throws Exception {
+        DragController eh = (DragController) EH.getConstructor().newInstance();
+        EH.getField("b").set(eh, new AABBi(0, 0, 0, 10, 10, 10));
+        for (int i = 0; i < preload; i++) {
+            EH.getDeclaredMethod("a", NEW_EVENT.getDeclaringClass()).invoke(eh,
+                    NEW_EVENT.newInstance(new Vector3i(1000 + i, 1000, 1000), STATE, false));
+        }
+        return eh;
+    }
+
+    /** @return "NPE", "OK" or "OTHER:..." */
+    static String trial(boolean gated, int preload, long cadenceNanos) throws Exception {
+        DragController eh = controller(preload);
+        AtomicLong firings = new AtomicLong();
+        AtomicBoolean started = new AtomicBoolean();
+        AtomicReference<Throwable> outcome = new AtomicReference<>();
+        Thread physics = new Thread(() -> {
+            try {
+                for (int step = 0; step < 7; step++) {
+                    firings.incrementAndGet();
+                    started.set(true);
+                    ((ShipPhysicsListener) eh).physTick(SHIP, LEVEL);
+                }
+            } catch (Throwable t) {
+                outcome.set(t);
+            }
+        }, "physics");
+        VsDisabledDragQueue observer = VsDisabledDragQueue.attach(eh, 1);
+        physics.start();
+        while (!started.get() || observer.sizeSlow() >= preload) {
+            Thread.onSpinWait();
+        }
+        // The engine has taken its first event: its step is past the flag and inside the loop.
+        VsCapitalDragState state = new VsCapitalDragState("race", true, VsDisabledDragQueue.DRAIN_BUDGET,
+                VsDisabledDragQueue.DRAIN_SLICE_NANOS, System::nanoTime);
+        VsDisabledDragQueue direct = null;
+        long t0 = System.nanoTime();
+        if (!gated) {
+            VsCapitalAerodynamics.disable(eh);
+            direct = VsDisabledDragQueue.attach(eh, VsDisabledDragQueue.DRAIN_BUDGET,
+                    VsDisabledDragQueue.DRAIN_SLICE_NANOS, System::nanoTime);
+        }
+        while (physics.isAlive()) {
+            if (gated) {
+                state.reconcile(CAPITAL, () -> eh, firings::get);
+            } else {
+                direct.drain();
+            }
+            long until = System.nanoTime() + cadenceNanos;
+            while (System.nanoTime() < until && physics.isAlive()) {
+                Thread.onSpinWait();
+            }
+            if (System.nanoTime() - t0 > 5_000_000_000L) {
+                break;
+            }
+        }
+        physics.join();
+        Throwable t = outcome.get();
+        if (t instanceof NullPointerException) {
+            if (firstNpe == null) {
+                firstNpe = t + " @ " + t.getStackTrace()[0];
+            }
+            return "NPE";
+        }
+        return t == null ? "OK" : "OTHER:" + t;
+    }
+
+    public static void main(String[] args) throws Exception {
+        int trials = Integer.parseInt(args[0]);
+        int preload = Integer.parseInt(args[1]);
+        long cadence = Long.parseLong(args[2]);
+        for (boolean gated : new boolean[] {false, true}) {
+            int ok = 0;
+            int npe = 0;
+            int other = 0;
+            String firstOther = null;
+            for (int i = 0; i < trials; i++) {
+                String r = trial(gated, preload, cadence);
+                switch (r) {
+                    case "OK" -> ok++;
+                    case "NPE" -> npe++;
+                    default -> {
+                        other++;
+                        firstOther = firstOther == null ? r : firstOther;
+                    }
+                }
+            }
+            System.out.println((gated ? "GATED   " : "UNGATED ") + "trials=" + trials + " preload=" + preload
+                    + " cadenceNs=" + cadence + " ok=" + ok + " npe=" + npe + " other=" + other
+                    + (firstOther == null ? "" : " firstOther=" + firstOther));
+        }
+        System.out.println("FIRST_NPE=" + firstNpe);
+    }
+}

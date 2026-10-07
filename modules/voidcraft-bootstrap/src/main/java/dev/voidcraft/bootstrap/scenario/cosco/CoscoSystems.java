@@ -410,6 +410,9 @@ final class CoscoSystems {
         List<Powered> powered = new ArrayList<>();
         placeComponents(powered);
         route = routableCells();
+        if (layout.shape().tuning().compactPlan()) {
+            lintelGaps();
+        }
         for (Powered p : powered) {
             BlockCell c = p.reservation().cell();
             if (!layout.interiorAt(c.x(), c.y(), c.z())) {
@@ -970,6 +973,30 @@ final class CoscoSystems {
             }
         }
         return cells;
+    }
+
+    /**
+     * Where a door's leaf is the top of a doorway whose ceiling lies one cell above it, the cell of air over the
+     * leaf is the door's lintel, left open because the roof steps up across the bulkhead there. No player stands
+     * in it, a cell above the head of anyone passing under, and no structure beside the leaf can carry a conduit
+     * to it. A feed may take that cell, and so end a run in it, never passing along it (it is a door side). A
+     * cell nothing takes stays air.
+     */
+    private void lintelGaps() {
+        for (int index = 0; index < base.codes.length; index++) {
+            if (base.codes[index] != CoscoBlocks.Block.BLAST_DOOR.code()) {
+                continue;
+            }
+            int x = base.x(index);
+            int y = base.y(index) + 1;
+            int z = base.z(index);
+            if (!base.inGrid(x, y + 1, z) || base.at(x, y, z) != null || base.at(x, y + 1, z) == null
+                    || !layout.inside(x, y, z)) {
+                continue;
+            }
+            int gap = base.index(x, y, z);
+            route[gap >>> 6] |= 1L << gap;
+        }
     }
 
     /**

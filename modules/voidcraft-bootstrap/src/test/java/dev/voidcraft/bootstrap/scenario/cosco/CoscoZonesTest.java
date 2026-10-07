@@ -13,7 +13,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Her pressure zones hold air: with the doors in every zone bulkhead and in her hull shut and the doors
@@ -26,14 +27,16 @@ class CoscoZonesTest {
 
     private static final SealCatalog SEALS = ProductionSealCatalog.create();
 
-    @Test
-    void everyZoneIsSealedFromTheOthersAndFromSpaceWithItsDoorsShut() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyZoneIsSealedFromTheOthersAndFromSpaceWithItsDoorsShut(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         long[] seen = new long[(raster.blocks.length >>> 6) + 1];
         long interiorAir = countInteriorAir(raster, layout);
         long flooded = 0;
-        assertTrue(layout.zones().size() >= 20, "a capital hull is many zones: " + layout.zones().size());
+        assertTrue(layout.zones().size() >= HullExpectations.of(profile).minZones(),
+                "a capital hull is many zones: " + layout.zones().size());
         Set<Integer> ids = new HashSet<>();
         for (CoscoLayout.Zone zone : layout.zones()) {
             assertTrue(ids.add(zone.id()), "zone ids are unique: " + zone.id());
@@ -102,13 +105,23 @@ class CoscoZonesTest {
         }
         if (block.role() == CoscoBlocks.Role.DOOR) {
             // Inside a zone its doors stand open; in a zone's bulkhead or the hull they are shut.
-            return !layout.onZoneBand(x, y, z) && !opensToSpace(layout, x, y, z);
+            return !layout.onZoneBand(x, y, z) && !opensToSpace(layout, x, y, z) && !outerDoor(layout, x, y, z);
         }
         boolean fills = block.role() != CoscoBlocks.Role.COVERING && block.role() != CoscoBlocks.Role.PLANT;
         CellSubstance substance = SEALS.classify(new BlockSample(new BlockCell(x, y, z), block.id(), fills))
                 .substance();
         return substance == CellSubstance.AIR || substance == CellSubstance.VENT
                 || substance == CellSubstance.DOOR_OPEN || substance == CellSubstance.BREACH;
+    }
+
+    /** An airlock's outer door is a hull door whatever stands in front of it: a skin one block thick is cut for it. */
+    private static boolean outerDoor(CoscoLayout layout, int x, int y, int z) {
+        for (AirlockModule lock : layout.airlocks()) {
+            if (lock.outerDoor().contains(new BlockCell(x, y, z))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean opensToSpace(CoscoLayout layout, int x, int y, int z) {

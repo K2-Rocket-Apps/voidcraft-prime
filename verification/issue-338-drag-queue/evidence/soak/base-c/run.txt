@@ -1,0 +1,5 @@
+name=base-c ship=cosco heap=6G cycles=0 drag=off
+started 2026-10-04T02:04:42Z load 1.82 2.05 2.01 1/114 21977
+head b4de350a (the #339 head this branch is based on), with this branch's capital-hull-server-compare.sh
+exit 0
+finished 2026-10-04T02:11:09Z load 2.22 2.34 2.19 1/113 23602

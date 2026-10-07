@@ -19,6 +19,14 @@ public final class CommandShips {
             "capital flagship, 523 m, 29 decks, 1.18M blocks: two bridges, eight airlocks, turbolifts;"
                     + " minutes to build, needs 6 GB of server heap");
 
+    /**
+     * The USS Tempest (Issue #337): the Cosco's sister at about a fifth of her blocks, with the same
+     * silhouette and the same capital systems. See {@code docs/uss-tempest.md}.
+     */
+    public static final ShipOption TEMPEST = new ShipOption("tempest", "USS Tempest",
+            "capital sister ship, 259 m, 15 decks, 244,000 blocks: two bridges, eight airlocks, turbolifts;"
+                    + " a fifth of the Cosco's size");
+
     private CommandShips() {
     }
 }

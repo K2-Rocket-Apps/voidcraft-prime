@@ -58,7 +58,7 @@ final class SecondaryPlan {
         this.stern = (int) Math.floor(hull.sternZ());
         this.bow = (int) Math.ceil(hull.bowZ());
         int length = bow - stern;
-        int zones = Math.max(2, (int) Math.round(length / (double) ZONE_TARGET));
+        int zones = Math.max(shape.tuning().minFrames(), (int) Math.round(length / (double) ZONE_TARGET));
         boundaries = new int[zones - 1];
         for (int j = 1; j < zones; j++) {
             boundaries[j - 1] = stern + (int) Math.round(j * length / (double) zones);

@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ public final class ScenarioRun {
     private final ScenarioMetrics metrics = new ScenarioMetrics();
     private final List<String> beats = new ArrayList<>();
     private final List<java.util.function.Consumer<ScenarioRun>> monitors = new ArrayList<>();
+    private final List<java.util.function.Consumer<ActuatorFrame>> actuatorObservers = new ArrayList<>();
     private List<ScenarioStep> steps = List.of();
     private ScenarioLifecycle lifecycle = ScenarioLifecycle.SETUP;
     private int index;
@@ -177,6 +179,20 @@ public final class ScenarioRun {
      */
     public void monitor(java.util.function.Consumer<ScenarioRun> monitor) {
         monitors.add(Objects.requireNonNull(monitor, "monitor"));
+    }
+
+    /** Registers a game-thread observer called immediately before a P10 actuator frame is published. */
+    public void beforeActuatorFrame(java.util.function.Consumer<ActuatorFrame> observer) {
+        actuatorObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** Gives the active scenario its frame before the physics bridge receives it. */
+    void observeActuatorFrame(ActuatorFrame frame) {
+        if (lifecycle.advancing() || lifecycle.ended()) {
+            for (var observer : List.copyOf(actuatorObservers)) {
+                observer.accept(frame);
+            }
+        }
     }
 
     /**

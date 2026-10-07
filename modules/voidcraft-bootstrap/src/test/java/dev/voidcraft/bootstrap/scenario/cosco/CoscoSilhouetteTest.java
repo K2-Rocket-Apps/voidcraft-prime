@@ -8,7 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Renders the USS Cosco headless from the blocks the generator emits — her six orthographic views, an
@@ -19,9 +20,10 @@ import org.junit.jupiter.api.Test;
  */
 class CoscoSilhouetteTest {
 
-    @Test
-    void herViewsRenderToTheBuildReports() throws IOException {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herViewsRenderToTheBuildReports(HullProfile profile) throws IOException {
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoRender render = new CoscoRender(raster);
         CoscoLayout layout = raster.hull.layout();
         Map<String, BufferedImage> views = new LinkedHashMap<>();
@@ -33,10 +35,10 @@ class CoscoSilhouetteTest {
         views.put("stern", render.view('z', false, 2));
         views.put("isometric", render.isometric(1));
         views.put("cutaway", render.cutaway(0, 2));
-        for (int deck : new int[] {1, 5, 20}) {
+        for (int deck : new int[] {1, 5, Math.min(20, layout.decks().size() - 2)}) {
             views.put("plan-deck-" + deck, render.plan(layout.floorOfDeck(deck) + 1, 2));
         }
-        Path out = reports();
+        Path out = profile == HullProfile.COSCO ? reports() : reports().resolve(profile.id());
         Files.createDirectories(out);
         for (Map.Entry<String, BufferedImage> view : views.entrySet()) {
             CoscoRender.write(view.getValue(), out.resolve(view.getKey() + ".png"));

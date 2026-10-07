@@ -51,6 +51,9 @@ public final class BytecodeBoundaryCheck {
     private static final String ORIGIN_SIGNATURE = "BYTECODE_PUBLIC_SIGNATURE";
     private static final String ORIGIN_PACKAGE = "PACKAGE";
 
+    private record ClassRoot(Path path, boolean testSource) {
+    }
+
     private BytecodeBoundaryCheck() {
     }
 
@@ -61,7 +64,16 @@ public final class BytecodeBoundaryCheck {
      * skipped rather than judged against rules that were never written for them.
      */
     public static List<Violation> analyse(ModuleRules rules, List<Path> classRoots) throws IOException {
+        return analyse(rules, classRoots, List.of());
+    }
+
+    /** Test roots may use only the rules explicitly marked `permit-test`. */
+    static List<Violation> analyse(ModuleRules rules, List<Path> classRoots, List<Path> testClassRoots)
+            throws IOException {
         List<Violation> violations = new ArrayList<>();
+        List<ClassRoot> roots = new ArrayList<>();
+        classRoots.forEach(root -> roots.add(new ClassRoot(root, false)));
+        testClassRoots.forEach(root -> roots.add(new ClassRoot(root, true)));
 
         // The first package segment every declared module shares. A class under
         // that root that no module owns is a misplaced Voidcraft file, not a
@@ -72,7 +84,8 @@ public final class BytecodeBoundaryCheck {
             voidcraftRoots.add(firstSegment(module.packagePrefix()));
         }
 
-        for (Path root : classRoots) {
+        for (ClassRoot classRoot : roots) {
+            Path root = classRoot.path();
             if (!Files.isDirectory(root)) {
                 continue;
             }
@@ -105,7 +118,7 @@ public final class BytecodeBoundaryCheck {
                 }
 
                 for (String reference : parsed.referencedTypes()) {
-                    ModuleRules.Decision decision = rules.resolve(module, reference);
+                    ModuleRules.Decision decision = rules.resolve(module, reference, classRoot.testSource());
                     if (!decision.allowed()) {
                         violations.add(new Violation(parsed.binaryName(), decision.code(),
                                 module.id(), reference, ORIGIN_REFERENCE));
@@ -158,6 +171,7 @@ public final class BytecodeBoundaryCheck {
         Path reportFile = null;
         Path expectFile = null;
         List<Path> classRoots = new ArrayList<>();
+        List<Path> testClassRoots = new ArrayList<>();
 
         for (int index = 0; index < args.length; index += 2) {
             if (index + 1 >= args.length) {
@@ -167,6 +181,7 @@ public final class BytecodeBoundaryCheck {
             switch (args[index]) {
                 case "--rules" -> rulesFile = Path.of(value);
                 case "--classes" -> classRoots.add(Path.of(value));
+                case "--test-classes" -> testClassRoots.add(Path.of(value));
                 case "--report" -> reportFile = Path.of(value);
                 case "--expect" -> expectFile = Path.of(value);
                 default -> throw new IllegalArgumentException("unknown option " + args[index]);
@@ -181,7 +196,7 @@ public final class BytecodeBoundaryCheck {
 
         ModuleRules rules = ModuleRules.parse(rulesFile);
         long startNanos = System.nanoTime();
-        List<Violation> violations = analyse(rules, classRoots);
+        List<Violation> violations = analyse(rules, classRoots, testClassRoots);
         long elapsedNanos = System.nanoTime() - startNanos;
 
         List<String> report = new ArrayList<>();
@@ -190,6 +205,9 @@ public final class BytecodeBoundaryCheck {
         report.add("classRoots: " + classRoots.size());
         for (Path root : classRoots) {
             report.add("  root: " + root);
+        }
+        for (Path root : testClassRoots) {
+            report.add("  testRoot: " + root);
         }
         report.add("violations: " + violations.size());
         report.add("elapsedMillis: " + (elapsedNanos / 1_000_000));

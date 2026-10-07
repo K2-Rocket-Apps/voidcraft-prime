@@ -513,6 +513,11 @@ final class FakeScenarioStage implements ScenarioStage {
         return pads.size();
     }
 
+    /** @return the pads and pylons standing now, in the order they were laid */
+    List<LaidPad> padsLaid() {
+        return List.copyOf(pads);
+    }
+
     int worldBlocks() {
         return worldBlocks.size();
     }
