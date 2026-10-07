@@ -1,0 +1,31 @@
+# Output of slug-persistence-experiment.sh, its fourth and last version. The commands it typed, in order:
+#   boot 1: voidcraftdev ship spawnfixture 8 -60 8 | vs rename @v[id=4] vessel-probe-a | save-all flush | stop
+#   boot 2: voidcraftdev ship list | vs rename @v[slug=vessel-probe-a] vessel-probe-a2 | spawnfixture 40 -60 8 and 72 -60 8
+#           | vs rename @v[id=10] vessel-probe-c | ship list | save-all flush | kill -KILL of the process group
+#   boot 3: voidcraftdev ship list | vs rename @v[slug=vessel-probe-a2] vessel-probe-a3
+#           | vs rename @v[slug=vessel-probe-c] vessel-probe-c2 | vs rename @v[slug=vessel-probe-a] vessel-probe-should-not-exist
+# A rename that finds a ship prints nothing, and one that finds none prints "Ship not found". There is none in boot 2, and
+# the one in boot 3 is the third rename, the control: A no longer has that name.
+==> boot 1: make ship A, name it, save, stop gracefully
+==> boot 2: restart, does A's name survive, make B and C, name C, save, KILL
+==> boot 3: restart after the kill
+
+engine ids: A=4 B=9 C=10
+==== what each boot said ====
+--- build/reports/runtime/vessel-experiment-1.log
+(VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 4 from a 7x7 minecraft:stone plate at 8 -60 8 in minecraft:overworld
+(Minecraft) assembled Valkyrien Skies ship 4 from a 7x7 stone plate (49 blocks) at 8 -60 8 in minecraft:overworld; it is discovered on a following tick, so run 'ship list' or stand on it and run 'ship here' in a moment to get its Voidcraft 
+(Minecraft) active ships: ship#1@3
+--- build/reports/runtime/vessel-experiment-2.log
+(Minecraft) active ships: ship#1@3
+(VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 9 from a 7x7 minecraft:stone plate at 40 -60 8 in minecraft:overworld
+(Minecraft) assembled Valkyrien Skies ship 9 from a 7x7 stone plate (49 blocks) at 40 -60 8 in minecraft:overworld; it is discovered on a following tick, so run 'ship list' or stand on it and run 'ship here' in a moment to get its Voidcraft
+(Minecraft) active ships: ship#1@3 ship#2@3
+(VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 10 from a 7x7 minecraft:stone plate at 72 -60 8 in minecraft:overworld
+(Minecraft) assembled Valkyrien Skies ship 10 from a 7x7 stone plate (49 blocks) at 72 -60 8 in minecraft:overworld; it is discovered on a following tick, so run 'ship list' or stand on it and run 'ship here' in a moment to get its Voidcraf
+(Minecraft) active ships: ship#1@3 ship#2@3 ship#3@3
+(Minecraft) active ships: ship#1@3 ship#2@3 ship#3@3
+--- build/reports/runtime/vessel-experiment-3.log
+(Minecraft) active ships: ship#2@3 ship#1@3 ship#3@3
+(Minecraft) Ship not found
+exit=0

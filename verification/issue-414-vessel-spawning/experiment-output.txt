@@ -1,0 +1,41 @@
+== 1-3: determinism, round trip and size, for the repository's own hulls ==
+PASS escape_pod    blocks=46      hash=49a3f897165f8785 deterministic=true encodingDeterministic=true roundTrip=identical ops=15 bytes=1015 gzip=319
+PASS shuttle       blocks=203     hash=54a7a5ed4a5a40f1 deterministic=true encodingDeterministic=true roundTrip=identical ops=79 bytes=4735 gzip=809
+PASS target_drone  blocks=917     hash=5dca7731fc6e1b74 deterministic=true encodingDeterministic=true roundTrip=identical ops=143 bytes=7885 gzip=1254
+PASS warship       blocks=1279    hash=129e53bbf2413a81 deterministic=true encodingDeterministic=true roundTrip=identical ops=78 bytes=4787 gzip=884
+PASS tender        blocks=1722    hash=1a163df165dd064b deterministic=true encodingDeterministic=true roundTrip=identical ops=101 bytes=5855 gzip=930
+PASS endeavour     blocks=2356    hash=26d7710636174f84 deterministic=true encodingDeterministic=true roundTrip=identical ops=469 bytes=26591 gzip=3411
+== 4: the quarter turn, matrix form against Blueprint.turned ==
+PASS turn target_drone toward EAST 
+PASS turn endeavour toward EAST 
+PASS turn target_drone toward SOUTH
+PASS turn endeavour toward SOUTH
+PASS turn target_drone toward WEST 
+PASS turn endeavour toward WEST 
+PASS turn target_drone toward NORTH
+PASS turn endeavour toward NORTH
+== 4b: declared bow direction against HangarCraft.turnedBowToward (the shipped bow turn) ==
+PASS bow toward SOUTH matches HangarCraft.turnedBowToward=true bowStep=true
+PASS bow toward WEST  matches HangarCraft.turnedBowToward=true bowStep=true
+PASS bow toward NORTH matches HangarCraft.turnedBowToward=true bowStep=true
+PASS bow toward EAST  matches HangarCraft.turnedBowToward=true bowStep=true
+== 5: the decoder's named refusals ==
+PASS unknown root key -> REFUSED: unknown key "extra"
+PASS schema 2 -> REFUSED: schema must be 1, got 2
+PASS wrong id -> REFUSED: id exp:other is not the key it is filed under, exp:t
+PASS undeclared palette entry -> REFUSED: op 0 uses palette entry "b", which is not declared
+PASS unused palette entry -> REFUSED: palette entry "z" is declared and never used
+PASS coordinate out of range -> REFUSED: op 0 has a cell (65, 1, 0) outside x and z within 64 and y -32..127 of the plate centre
+PASS fraction -> REFUSED: not acceptable JSON: a number must be an integer with no fraction or exponent: 0.5
+PASS air in the palette -> REFUSED: palette "a" is air; use a remove operation to empty a cell
+PASS bad facing -> REFUSED: palette "a" has facing sideways; expected north, south, east, west, up or down
+PASS empty ops -> REFUSED: ops must be an array of 1 to 4096 operations
+PASS duplicate key -> REFUSED: not acceptable JSON: the key "schema" appears twice in one object
+PASS unknown op -> REFUSED: op 0 is "paint"; expected set, fill or remove
+PASS too many cells in one fill -> REFUSED: op 0 covers 2130048 cells; one operation may cover at most 25000 and the operations together at most 100000
+PASS the minimal template is accepted
+== 6: the worked example ==
+PASS survey_skiff parses: blocks=299 hash=1ab308639c5b9cd1 bounds x -3..3 y 0..5 z -7..6
+     by block: {voidcraft:helm_console=1, voidcraft:hull_plating=284, voidcraft:light_strip=5, voidcraft:main_engine=1, voidcraft:power_conduit=2, voidcraft:power_generator=1, voidcraft:pressure_door=2, voidcraft:viewport_panel=3}
+PASS survey_skiff re-encodes and decodes to itself
+ALL PASS
