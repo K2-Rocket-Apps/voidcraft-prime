@@ -392,7 +392,7 @@ public final class ActivationManager implements RealizationView {
                         entry.unprotectedSince = tick;
                     }
                     entry.releaseAt = tick + ActivationPolicy.GRACE_TICKS;
-                    transition(entry, ActivationState.RELEASING, ActivationCause.GRACE,
+                    decide(entry, entry.state, ActivationState.RELEASING, ActivationCause.GRACE,
                             "nothing within the release range", tick);
                 }
             }
@@ -463,14 +463,14 @@ public final class ActivationManager implements RealizationView {
         ObjectState state = record.orElseGet(() -> table.begin(object));
         if (state.realized() && state.modified()) {
             entry.working = false;
-            transitionFrom(entry, from, ActivationState.ACTIVE, ActivationCause.RESTORED_FROM_SAVE,
+            decide(entry, from, ActivationState.ACTIVE, ActivationCause.RESTORED_FROM_SAVE,
                     "a player touched it: the world is taken as it stands", tick);
             return;
         }
         boolean verify = state.realized();
         if (verify && verified.contains(object.key())) {
             entry.working = false;
-            transitionFrom(entry, from, ActivationState.ACTIVE, entry.trigger, "already verified this run", tick);
+            decide(entry, from, ActivationState.ACTIVE, entry.trigger, "already verified this run", tick);
             return;
         }
         entry.working = true;
@@ -480,7 +480,7 @@ public final class ActivationManager implements RealizationView {
         placer.enqueue(new PlacementJob(object.key(), begun.centreX(), begun.centreY(), begun.centreZ(),
                 Blueprints.of(demand.type().contentClass(), built.key(), built.seed(), built.radiusMetres()),
                 !begun.modified()));
-        transitionFrom(entry, from, ActivationState.ACTIVATING,
+        decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
                 verify ? "verifying what an earlier run built" : "realizing", tick);
     }
@@ -491,9 +491,9 @@ public final class ActivationManager implements RealizationView {
             entry = new Entry(demand.object(), demand.type());
             entry.chunks = 0;
             entries.put(demand.object().key(), entry);
-            transitionFrom(entry, ActivationState.DISTANT, ActivationState.DEFERRED, cause, detail, tick);
+            decide(entry, ActivationState.DISTANT, ActivationState.DEFERRED, cause, detail, tick);
         } else if (entry.cause != cause) {
-            transitionFrom(entry, ActivationState.DEFERRED, ActivationState.DEFERRED, cause, detail, tick);
+            decide(entry, ActivationState.DEFERRED, ActivationState.DEFERRED, cause, detail, tick);
         }
         entry.detail = detail;
     }
@@ -538,7 +538,9 @@ public final class ActivationManager implements RealizationView {
         placer.cancel(entry.object.key());
         entries.remove(entry.object.key());
         record(new ActivationEvent(tick, entry.object.key(), entry.state, ActivationState.DISTANT, cause, detail));
-        count(cause);
+        if (cause == ActivationCause.CAP_EVICTED) {
+            count(cause);
+        }
     }
 
     private void finish(Entry entry, long tick) {
@@ -552,18 +554,25 @@ public final class ActivationManager implements RealizationView {
         }
     }
 
+    /** A change of state that is not a new decision (a return from the grace, a finished build): not counted. */
     private void transition(Entry entry, ActivationState to, ActivationCause cause, String detail, long tick) {
-        transitionFrom(entry, entry.state, to, cause, detail, tick);
+        move(entry, entry.state, to, cause, detail, tick);
     }
 
-    private void transitionFrom(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
+    /** A change of state that is a decision (an activation, a deferral, a start of the grace): counted by cause. */
+    private void decide(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
+            String detail, long tick) {
+        move(entry, from, to, cause, detail, tick);
+        count(cause);
+    }
+
+    private void move(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
             String detail, long tick) {
         entry.state = to;
         entry.cause = cause;
         entry.detail = detail;
         entry.since = tick;
         record(new ActivationEvent(tick, entry.object.key(), from, to, cause, detail));
-        count(cause);
     }
 
     private void record(ActivationEvent event) {

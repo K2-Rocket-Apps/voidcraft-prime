@@ -350,4 +350,40 @@ class SkySceneTest {
             assertThrows(IllegalArgumentException.class, () -> new SkySettings(true, false, 0.0, false, false, false));
         }
     }
+
+    @Nested
+    @DisplayName("an object that is real blocks")
+    class Simulated {
+
+        @Test
+        @DisplayName("a SIMULATED entry draws nothing and is not counted, while a neighbour of the same size still "
+                + "draws")
+        void noGlyphForRealBlocks() {
+            CelestialProjection real = entry("real_rock", CelestialKind.ASTEROID, unit(1, 0, 0), 0.2,
+                    SpaceLod.SIMULATED, SkyAppearance.ROCK_DARK);
+            CelestialProjection glyph = entry("far_rock", CelestialKind.ASTEROID, unit(0, 0, 1), 0.2,
+                    SpaceLod.NEAR_FIELD, SkyAppearance.ROCK_DARK);
+            SkyScene.Frame without = SkyScene.build(sky(glyph), FANCY);
+            SkyScene.Frame with = SkyScene.build(sky(real, glyph), FANCY);
+            assertEquals(without.bodyCount(), with.bodyCount());
+            assertEquals(without.draws(), with.draws());
+            assertEquals(1, bodiesOnly(with).size());
+            SkyScene.Frame onlyReal = SkyScene.build(sky(real), FANCY);
+            assertEquals(0, onlyReal.bodyCount());
+            assertEquals(0, bodiesOnly(onlyReal).size());
+        }
+
+        @Test
+        @DisplayName("a SIMULATED entry does not become the light the other bodies are shaded by")
+        void notALightSource() {
+            CelestialProjection sun = entry("sun", CelestialKind.STAR, unit(0, 1, 0), 0.01, SpaceLod.NEAR_FIELD,
+                    SkyAppearance.STAR_YELLOW);
+            CelestialProjection rock = entry("rock", CelestialKind.ASTEROID, unit(1, 0, 0), 0.05,
+                    SpaceLod.NEAR_FIELD, SkyAppearance.ROCK_DARK);
+            CelestialProjection real = entry("station", CelestialKind.STATION, unit(0, 0, 1), 0.2,
+                    SpaceLod.SIMULATED, SkyAppearance.STATION_STEEL);
+            assertEquals(SkyScene.build(sky(sun, rock), FANCY).draws(),
+                    SkyScene.build(sky(sun, rock, real), FANCY).draws());
+        }
+    }
 }

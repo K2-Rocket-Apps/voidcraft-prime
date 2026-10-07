@@ -4,14 +4,15 @@ package dev.voidcraft.model.celestial;
  * How much of a celestial object a client is asked to draw (ADR-0025 D6).
  *
  * <p>The ladder exists so that "the whole system is visible" never means "the whole system is
- * loaded". <b>No level here corresponds to loaded chunks</b>, and that is the point: a celestial
- * object is drawn, never simulated. Hulls and emplaced stations occupy blocks, and they are
+ * loaded". <b>The first three levels do not correspond to loaded chunks</b>, and that is the point: a
+ * celestial object is drawn, not simulated. Hulls and emplaced stations occupy blocks, and they are
  * tracked by {@code SectorActivity} rather than by this enum.
  *
- * <p>An earlier revision carried a fourth constant, {@code SIMULATED}, for exactly that case.
- * Nothing could produce it — {@code SectorActivity} does not deal in levels of detail — so a
- * review called it what it was, a placeholder, and it was removed. When a later issue gives a
- * celestial object real loaded blocks, the constant comes back with the code that assigns it.
+ * <p>{@link #SIMULATED} is the exception, and it has a history. An earlier revision carried it with nothing
+ * able to produce it, and a review called it a placeholder and removed it. It came back in Issue #38 slice 2
+ * (ADR-0109 D6) with the code that assigns it: an observer is told an object is {@code SIMULATED} when it exists
+ * as real blocks, is held, and the observer is within its activation range, and a client then draws no glyph for
+ * it, because the world draws it.
  *
  * <p><b>Append-only.</b> {@code SpaceCodec} does not persist this today, but a projection codec
  * would; treat the order as fixed.
@@ -25,5 +26,12 @@ public enum SpaceLod {
     SHELL,
 
     /** Real geometry placed at the projected world position. Still no block world. */
-    NEAR_FIELD
+    NEAR_FIELD,
+
+    /**
+     * The object exists as real blocks near this observer, so the client draws no glyph for it. It is told
+     * only for an object that is realized and held, to an observer within its activation range, never for an
+     * object whose blocks are not all placed.
+     */
+    SIMULATED
 }

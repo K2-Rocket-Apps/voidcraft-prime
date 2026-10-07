@@ -5,6 +5,7 @@ import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
@@ -60,6 +61,7 @@ public final class ContentInterest implements ObjectIndex {
     private ContentCatalog catalog = ContentCatalog.empty();
     private Optional<PlannedCells> cells = Optional.empty();
     private Map<SectorIndex, List<SpaceObject>> curatedBySector = Map.of();
+    private RealizationView realization = RealizationView.NONE;
     private long revision;
     private long cellCapHits;
     private int lastCellsVisited;
@@ -101,6 +103,24 @@ public final class ContentInterest implements ObjectIndex {
         this.cells = newCells;
         this.curatedBySector = bySector;
         this.revision++;
+    }
+
+    /**
+     * Tell this interest which objects stand as blocks and where they really are (ADR-0109 D6, D7). Until
+     * a view is attached no object is simulated and every object has its planned geometry.
+     *
+     * @param view what activation knows
+     */
+    public void attach(RealizationView view) {
+        this.realization = Objects.requireNonNull(view, "view");
+    }
+
+    /**
+     * @return a number that moves whenever content is installed or what stands changes, which is what a sky's
+     *     coalescing key needs: an object becoming real must be sent promptly, not at the next refresh
+     */
+    public long coalescingRevision() {
+        return revision + realization.version();
     }
 
     /**
@@ -417,7 +437,8 @@ public final class ContentInterest implements ObjectIndex {
         return new Walked(visited, false);
     }
 
-    private Optional<CelestialProjection> individual(SpaceObject object, ContentType type, WorldPoint observer) {
+    private Optional<CelestialProjection> individual(SpaceObject planned, ContentType type, WorldPoint observer) {
+        SpaceObject object = realization.effective(planned);
         WorldVector separation = object.position().minus(observer);
         double distance = separation.length();
         if (!(distance > 0.0) || distance > type.individualRangeMetres()) {
@@ -427,6 +448,13 @@ public final class ContentInterest implements ObjectIndex {
         Optional<SpaceLod> level = lod.lodFor(angular);
         if (level.isEmpty()) {
             return Optional.empty();
+        }
+        // An object that stands as blocks, seen by an observer within its activation range of its edge, is the
+        // world's to draw, so the client is told and draws no glyph. Beyond that range it is a glyph again, which
+        // is what a realized object far from the observer needs: its blocks are not loaded on their client.
+        if (realization.simulated(object.key())
+                && distance - object.radiusMetres() <= ActivationPolicy.playerRange(type, catalog.limits())) {
+            level = Optional.of(SpaceLod.SIMULATED);
         }
         return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
                 unit(separation.scaled(1.0 / distance)), angular, level.get(), type.appearance()));

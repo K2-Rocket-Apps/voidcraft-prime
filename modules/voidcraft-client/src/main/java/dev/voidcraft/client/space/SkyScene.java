@@ -95,7 +95,9 @@ public final class SkyScene {
         List<CelestialProjection> drawable = new ArrayList<>();
         if (sky.available()) {
             for (CelestialProjection body : sky.bodies()) {
-                if (body.angularRadiusRadians() >= MIN_DRAWN_RADIANS) {
+                // A SIMULATED object is real blocks near the observer: the world draws it, so the sky draws no
+                // glyph (ADR-0109 D6).
+                if (body.angularRadiusRadians() >= MIN_DRAWN_RADIANS && body.lod() != SpaceLod.SIMULATED) {
                     drawable.add(body);
                 }
             }
