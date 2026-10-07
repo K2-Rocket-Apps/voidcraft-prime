@@ -3,18 +3,27 @@ package dev.voidcraft.adapter.fabric.orientation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The orientation dialog's menu: which block, which facings it allows, and — on the server — the
@@ -33,15 +42,21 @@ public final class OrientationMenu extends AbstractContainerMenu {
     private final boolean onShip;
     private final List<Direction> choices;
     private final Level level;
+    private final Placement placement;
+
+    private record Placement(InteractionHand hand, BlockHitResult hit, BlockPos placementPos, ItemStack stack,
+            BlockState state) {
+    }
 
     private OrientationMenu(int syncId, BlockPos pos, Block block, boolean onShip, List<Direction> choices,
-            Level level) {
+            Level level, Placement placement) {
         super(OrientationRegistrations.menuType(), syncId);
         this.pos = pos;
         this.block = block;
         this.onShip = onShip;
         this.choices = List.copyOf(choices);
         this.level = level;
+        this.placement = placement;
     }
 
     /**
@@ -56,7 +71,44 @@ public final class OrientationMenu extends AbstractContainerMenu {
     static Optional<OrientationMenu> server(int syncId, Player player, BlockPos pos, boolean onShip) {
         BlockState state = player.level().getBlockState(pos);
         return OrientationChoices.facingOf(state).map(property -> new OrientationMenu(syncId, pos.immutable(),
-                state.getBlock(), onShip, OrientationChoices.choices(property), player.level()));
+                state.getBlock(), onShip, OrientationChoices.choices(property), player.level(), null));
+    }
+
+    static ExtendedScreenHandlerFactory placementFactory(ServerPlayer player, InteractionHand hand,
+            BlockHitResult hit, BlockItem item) {
+        ItemStack stack = player.getItemInHand(hand).copy();
+        BlockPlaceContext context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), hit);
+        BlockState proposed = item.getBlock().getStateForPlacement(context);
+        boolean onShip = OrientationRegistrations.onShip((ServerLevel) player.level(), hit.getBlockPos());
+        return new ExtendedScreenHandlerFactory() {
+            @Override
+            public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
+                buf.writeBlockPos(hit.getBlockPos());
+                buf.writeBoolean(onShip);
+                buf.writeBoolean(true);
+                buf.writeVarInt(Block.getId(proposed));
+                buf.writeEnum(hand);
+                buf.writeBlockPos(hit.getBlockPos());
+                buf.writeEnum(hit.getDirection());
+                buf.writeDouble(hit.getLocation().x);
+                buf.writeDouble(hit.getLocation().y);
+                buf.writeDouble(hit.getLocation().z);
+                buf.writeBoolean(hit.isInside());
+                buf.writeItem(stack);
+            }
+
+            @Override
+            public Component getDisplayName() {
+                return Component.translatable("screen.voidcraft.orientation.place.title");
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player opener) {
+                return new OrientationMenu(syncId, hit.getBlockPos(), item.getBlock(), onShip,
+                        OrientationChoices.facingOf(proposed).map(OrientationChoices::choices).orElse(List.of()),
+                        opener.level(), new Placement(hand, hit, context.getClickedPos(), stack, proposed));
+            }
+        };
     }
 
     /**
@@ -71,10 +123,23 @@ public final class OrientationMenu extends AbstractContainerMenu {
         BlockPos pos = buf.readBlockPos();
         boolean onShip = buf.readBoolean();
         Level level = inventory.player.level();
+        if (buf.readBoolean()) {
+            BlockState state = Block.stateById(buf.readVarInt());
+            InteractionHand hand = buf.readEnum(InteractionHand.class);
+            BlockPos clicked = buf.readBlockPos();
+            Direction face = buf.readEnum(Direction.class);
+            Vec3 location = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
+            BlockHitResult hit = new BlockHitResult(location, face, clicked, buf.readBoolean());
+            ItemStack stack = buf.readItem();
+            List<Direction> choices = OrientationChoices.facingOf(state).map(OrientationChoices::choices)
+                    .orElse(List.of());
+            return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level,
+                    new Placement(hand, hit, clicked, stack, state));
+        }
         BlockState state = level.getBlockState(pos);
         List<Direction> choices = OrientationChoices.facingOf(state).map(OrientationChoices::choices)
                 .orElse(List.of());
-        return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level);
+        return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level, null);
     }
 
     /** @return where the block is stored */
@@ -85,6 +150,11 @@ public final class OrientationMenu extends AbstractContainerMenu {
     /** @return whether the block is aboard a ship, so its sides are named by the ship's */
     public boolean onShip() {
         return onShip;
+    }
+
+    /** @return whether this screen is choosing a facing before the block is placed */
+    public boolean placing() {
+        return placement != null;
     }
 
     /** @return the facings the block allows, in the order the dialog offers them */
@@ -99,11 +169,17 @@ public final class OrientationMenu extends AbstractContainerMenu {
 
     /** @return the block's live state, which shows the facing the server last committed */
     public BlockState liveState() {
+        if (placement != null) {
+            return placement.state();
+        }
         return level.getBlockState(pos);
     }
 
     /** @return the block's current facing, empty once it is no longer the block the dialog opened on */
     public Optional<Direction> currentFacing() {
+        if (placement != null) {
+            return OrientationChoices.facingOf(placement.state()).map(placement.state()::getValue);
+        }
         BlockState state = liveState();
         if (state.getBlock() != block) {
             return Optional.empty();
@@ -121,19 +197,31 @@ public final class OrientationMenu extends AbstractContainerMenu {
                 || !player.mayInteract(level, pos)) {
             return false;
         }
+        if (placement != null) {
+            return place(player, wanted);
+        }
         BlockState state = level.getBlockState(pos);
         Optional<DirectionProperty> property = OrientationChoices.facingOf(state);
         if (property.isEmpty() || state.getValue(property.orElseThrow()) == wanted) {
             return false;
         }
         if (!level.isClientSide()) {
-            level.setBlock(pos, state.setValue(property.orElseThrow(), wanted), Block.UPDATE_ALL);
+            level.setBlock(pos, OrientationChoices.withFacing(state, wanted).orElseThrow(), Block.UPDATE_ALL);
         }
         return true;
     }
 
     @Override
     public boolean stillValid(Player player) {
+        if (placement != null) {
+            if (!(player instanceof ServerPlayer serverPlayer) || level.isClientSide()) {
+                return true;
+            }
+            return serverPlayer.getItemInHand(placement.hand()).getItem() == placement.stack().getItem()
+                    && withinReach(player.getX(), player.getY(), player.getZ(),
+                            Optional.of(new WorldPoint(placement.hit().getLocation().x,
+                                    placement.hit().getLocation().y, placement.hit().getLocation().z)));
+        }
         if (level.getBlockState(pos).getBlock() != block) {
             return false;
         }
@@ -143,6 +231,27 @@ public final class OrientationMenu extends AbstractContainerMenu {
         }
         return withinReach(player.getX(), player.getY(), player.getZ(),
                 OrientationRegistrations.worldCentre(server, pos, onShip));
+    }
+
+    private boolean place(Player player, Direction wanted) {
+        if (level.isClientSide() || placement == null) {
+            return true;
+        }
+        ItemStack held = player.getItemInHand(placement.hand());
+        if (held.getItem() != placement.stack().getItem() || held.isEmpty()) {
+            return false;
+        }
+        InteractionResult result = held.useOn(new net.minecraft.world.item.context.UseOnContext(
+                player, placement.hand(), placement.hit()));
+        if (!result.consumesAction()) {
+            return false;
+        }
+        BlockPos placedPos = placement.placementPos();
+        BlockState placed = level.getBlockState(placedPos);
+        OrientationChoices.withFacing(placed, wanted).ifPresent(state ->
+                level.setBlock(placedPos, state, Block.UPDATE_ALL));
+        ((ServerPlayer) player).closeContainer();
+        return true;
     }
 
     /**

@@ -1,11 +1,13 @@
 package dev.voidcraft.adapter.fabric.orientation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import org.junit.jupiter.api.DisplayName;
@@ -47,5 +49,14 @@ class OrientationChoicesTest {
         assertEquals(List.of(Direction.SOUTH, Direction.NORTH, Direction.EAST, Direction.WEST),
                 OrientationChoices.choices(
                 DirectionProperty.create("facing", Direction.Plane.HORIZONTAL)));
+    }
+
+    @Test
+    @DisplayName("pre-placement selection accepts only a direction the block allows")
+    void selectionRejectsUnsupportedDirection() {
+        DirectionProperty horizontal = DirectionProperty.create("facing", Direction.Plane.HORIZONTAL);
+
+        assertEquals(Optional.of(Direction.EAST), OrientationChoices.select(horizontal, Direction.EAST));
+        assertTrue(OrientationChoices.select(horizontal, Direction.UP).isEmpty());
     }
 }
