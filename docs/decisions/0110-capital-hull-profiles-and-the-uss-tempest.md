@@ -1,15 +1,16 @@
-# ADR-0109: Capital hull profiles, and the USS Tempest as the Cosco's smaller sister
+# ADR-0110: Capital hull profiles, and the USS Tempest as the Cosco's smaller sister
 
 - **Status:** **Accepted**
 - **Decision date:** 2026-10-03
 - **Owning issue:** #337 (the USS Tempest), under #269. D9 is amended by #340 (her rest pose on her drydock), below.
 - **Amends:** [ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) (the capital cutoff, in its
   own Amendment 1) and [ADR-0074](0074-scenario-ship-picker.md) (the picker offers a third ship).
-- **Number:** 0109. This draft began at 0102 when `main` ended at 0099. Main then took 0100 and 0101 (#341), while
+- **Number:** 0110. This draft began at 0102 when `main` ended at 0099. Main then took 0100 and 0101 (#341), while
   the cluster proposal (#362) claimed 0102 to 0105, so this draft moved to 0106 on 2026-10-03. Those cluster
   records are now on `main`; #407's combat decision landed there as ADR-0106 on 2026-10-05, and #411's crew-in-space
-  decision as ADR-0107 on 2026-10-06. #413's shield-contact decision then landed as ADR-0108 on 2026-10-06, so the
-  Tempest record is 0109. Re-check at merge if another record lands first.
+  decision as ADR-0107 on 2026-10-06. #413's shield-contact decision then landed as ADR-0108 on 2026-10-06, and #416's
+  space-content framework as ADR-0109 on 2026-10-07, so the Tempest record is 0110. Re-check at merge if another record
+  lands first.
 - **Verification:**
   - `CapitalFamilyInvariantsTest`, `CoscoOutputPinTest`, `ReservationLedgerTest` and the `cosco` package's static
     tests, run over both hulls (`./gradlew build`).

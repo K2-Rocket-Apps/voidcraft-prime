@@ -5,7 +5,7 @@
 #
 #   1. the console types the one build command (`scenario sandbox ship <id> 0 -60 0`); the scenario raises her
 #      pylons and builds her held still. The Cosco is then let go and waits for her to rest (RestWatch); the Tempest
-#      is not let go: her drydock clamps hold her level, where her build left her, until the first push (ADR-0109
+#      is not let go: her drydock clamps hold her level, where her build left her, until the first push (ADR-0110
 #      D9), and her pylons stop CoscoSandbox.CLAMP_CLEARANCE_BLOCKS short of her plating so the thrust that frees her
 #      lifts her clear of them. With CAPITAL_REST_CLAMP=off the Tempest is let go on pylons that touch her and waits for
 #      her to rest as the Cosco is, which is how the free rest on those pylons is measured (and why `up` raises her
@@ -30,7 +30,7 @@
 # or |roll| over the tilt limit, when the window moves her anchor over the drift limit or faster than the speed limit,
 # when the Tempest is not held with the clamps on (or the Cosco is, or the Tempest is with them off), or when `up` does
 # not lift her. A marked run also fails if its full window or server task does not finish. The defaults are
-# ADR-0109 D9's amendment (Issue #340); the output prints the tolerance it used, so a run made with others says so.
+# ADR-0110 D9's amendment (Issue #340); the output prints the tolerance it used, so a run made with others says so.
 #
 # Usage: scripts/capital-rest-pose.sh <cosco|tempest> [runs]       (6 runs by default)
 # Environment:

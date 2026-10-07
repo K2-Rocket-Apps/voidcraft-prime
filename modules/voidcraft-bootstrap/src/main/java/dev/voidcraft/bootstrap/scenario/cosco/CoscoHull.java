@@ -306,7 +306,7 @@ public final class CoscoHull implements HullSource {
         // centre line) the Tempest rocked, or rested pitched by up to 12 degrees and rolled by up to 10, after she
         // was let go; on this one (saucer pylons at 0.45, keel pylons twelve cells out) she rested level, to a third
         // of a degree, at the moment she was called at rest, in each of the three runs made; she then slid about
-        // 0.7 m and 0.9 degrees (Issue #337, docs/uss-tempest.md, ADR-0109 D9 and its amendment).
+        // 0.7 m and 0.9 degrees (Issue #337, docs/uss-tempest.md, ADR-0110 D9 and its amendment).
         boolean wide = shape.tuning().compactPlan();
         double dx = wide ? 0.45 * shape.saucer().radius() : d;
         for (double[] offset : new double[][] {{dx, d}, {-dx, d}, {dx, -d}, {-dx, -d}}) {
