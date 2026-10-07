@@ -3,6 +3,7 @@ package dev.voidcraft.model.content;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
  * What one kind of content object is, as content data states it (ADR-0109 D3).
@@ -18,6 +19,8 @@ import java.util.Objects;
  * @param appearance how a client draws one from afar
  * @param individualRangeMetres how near an observer must be to be told about one individually; farther
  *     away its region's aggregate stands in
+ * @param activationRangeMetres how near a player must be to an object's edge to activate it, when this
+ *     type overrides the configured default (ADR-0109 D6); empty for the default
  */
 public record ContentType(
         CelestialKey key,
@@ -25,7 +28,8 @@ public record ContentType(
         long minRadiusMetres,
         long maxRadiusMetres,
         SkyAppearance appearance,
-        long individualRangeMetres) {
+        long individualRangeMetres,
+        OptionalLong activationRangeMetres) {
 
     /**
      * The largest radius a type may name. Twice this plus the slab margins fits the 384 m slab, so a
@@ -39,8 +43,33 @@ public record ContentType(
     /** The longest individual range a type may name. */
     public static final long MAX_INDIVIDUAL_RANGE_METRES = 20_000;
 
+    /** The longest activation range a type may name: ADR-0109 D6's 512 m. */
+    public static final long MAX_ACTIVATION_RANGE_METRES = ContentLimits.CEILING_ACTIVATION_RANGE_METRES;
+
+    /**
+     * A type with no activation range of its own.
+     *
+     * @param key the type's identity
+     * @param contentClass what the objects are
+     * @param minRadiusMetres the smallest radius an object of this type gets
+     * @param maxRadiusMetres the largest radius an object of this type gets
+     * @param appearance how a client draws one from afar
+     * @param individualRangeMetres how near an observer must be to be told about one individually
+     */
+    public ContentType(CelestialKey key, ContentClass contentClass, long minRadiusMetres, long maxRadiusMetres,
+            SkyAppearance appearance, long individualRangeMetres) {
+        this(key, contentClass, minRadiusMetres, maxRadiusMetres, appearance, individualRangeMetres,
+                OptionalLong.empty());
+    }
+
     public ContentType {
         Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(activationRangeMetres, "activationRangeMetres");
+        if (activationRangeMetres.isPresent() && (activationRangeMetres.getAsLong() < 1
+                || activationRangeMetres.getAsLong() > MAX_ACTIVATION_RANGE_METRES)) {
+            throw new IllegalArgumentException("activationRangeMetres must be in [1, " + MAX_ACTIVATION_RANGE_METRES
+                    + "], got " + activationRangeMetres.getAsLong());
+        }
         Objects.requireNonNull(contentClass, "contentClass");
         Objects.requireNonNull(appearance, "appearance");
         if (minRadiusMetres < 1 || maxRadiusMetres < minRadiusMetres || maxRadiusMetres > MAX_RADIUS_METRES) {

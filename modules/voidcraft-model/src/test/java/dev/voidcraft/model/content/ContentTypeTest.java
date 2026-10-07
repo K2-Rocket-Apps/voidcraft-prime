@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,25 @@ class ContentTypeTest {
                 () -> type(6, 40, ContentType.MAX_INDIVIDUAL_RANGE_METRES + 1));
         assertDoesNotThrow(() -> type(6, 40, ContentType.MIN_INDIVIDUAL_RANGE_METRES));
         assertDoesNotThrow(() -> type(6, 40, ContentType.MAX_INDIVIDUAL_RANGE_METRES));
+    }
+
+    @Test
+    @DisplayName("an activation range override is one to 512 m, and a type without one has none")
+    void activationRange() {
+        assertEquals(OptionalLong.empty(), type(6, 40, 4_000).activationRangeMetres());
+        assertEquals(512, ContentType.MAX_ACTIVATION_RANGE_METRES);
+        assertThrows(IllegalArgumentException.class, () -> withRange(0));
+        assertThrows(IllegalArgumentException.class, () -> withRange(-1));
+        assertThrows(IllegalArgumentException.class, () -> withRange(ContentType.MAX_ACTIVATION_RANGE_METRES + 1));
+        assertEquals(OptionalLong.of(1), withRange(1).activationRangeMetres());
+        assertEquals(OptionalLong.of(512), withRange(512).activationRangeMetres());
+        assertThrows(NullPointerException.class, () -> new ContentType(
+                ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000, null));
+    }
+
+    private static ContentType withRange(long range) {
+        return new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                OptionalLong.of(range));
     }
 
     @Test

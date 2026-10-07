@@ -293,6 +293,21 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("a type's activation_range_m is one to 512 m: more is dropped by name, less is kept")
+        void typeActivationRange() {
+            String type = "{\"id\":\"voidcraft:%s\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                    + "\"individual_range_m\":4000,\"activation_range_m\":%d}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"types\":["
+                    + String.format(type, "wide", 513) + "," + String.format(type, "ok", 300) + ","
+                    + String.format(type, "none", 0) + "]}");
+            List<ContentType> types = result.contents().orElseThrow().types();
+            assertEquals(List.of(key("voidcraft:ok")), types.stream().map(ContentType::key).toList());
+            assertEquals(java.util.OptionalLong.of(300), types.get(0).activationRangeMetres());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:wide")));
+        }
+
+        @Test
         @DisplayName("a body of kind field is dropped: a field is a content region, and the sky draws it as flat dust")
         void fieldIsNotABodyKind() {
             // A review found a registry body of kind field was drawn as horizontal slab dust, which is wrong
@@ -574,6 +589,33 @@ class SpaceContentFilesTest {
             assertEquals(256, limits.plannedCellCache());
             assertEquals(ContentLimits.standard().maxAddressableObjects(), limits.maxAddressableObjects());
             assertEquals(List.of(), result.warnings());
+        }
+
+        @Test
+        @DisplayName("the slice 2 caps parse at their ceilings and fall back, with a warning each, one past them")
+        void slice2Caps() {
+            String[][] keys = {
+                {"max_active_objects", "64"}, {"realization_blocks_per_tick", "4096"},
+                {"activation_range_m", "512"}, {"ticketed_chunks", "2048"}, {"durable_state_records", "262144"}};
+            for (String[] key : keys) {
+                SpaceContentFiles.ParseResult atCeiling = parse(
+                        "{\"schema\":1,\"limits\":{\"" + key[0] + "\":" + key[1] + "}}");
+                assertEquals(List.of(), atCeiling.warnings(), key[0]);
+                SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"" + key[0] + "\":"
+                        + (Integer.parseInt(key[1]) + 1) + "}}");
+                assertEquals(ContentLimits.standard(), past.contents().orElseThrow().limits(), key[0]);
+                assertEquals(1, past.warnings().size(), key[0]);
+                assertTrue(past.warnings().get(0).contains(key[0]), past.warnings().get(0));
+                assertEquals(List.of(), past.errors(), key[0]);
+            }
+            ContentLimits all = parse("{\"schema\":1,\"limits\":{\"max_active_objects\":1,"
+                    + "\"realization_blocks_per_tick\":64,\"activation_range_m\":100,\"ticketed_chunks\":16,"
+                    + "\"durable_state_records\":3}}").contents().orElseThrow().limits();
+            assertEquals(1, all.maxActiveObjects());
+            assertEquals(64, all.realizationBlocksPerTick());
+            assertEquals(100, all.activationRangeMetres());
+            assertEquals(16, all.ticketedChunks());
+            assertEquals(3, all.durableStateRecords());
         }
 
         @Test
