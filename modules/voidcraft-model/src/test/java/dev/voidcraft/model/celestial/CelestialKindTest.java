@@ -13,7 +13,8 @@ class CelestialKindTest {
     @DisplayName("the order is pinned: space.dat and the sky wire write the ordinal, so append only")
     void orderIsPinned() {
         assertEquals(
-                List.of("STAR", "PLANET", "MOON", "FIELD", "STATION", "WAYPOINT", "ASTEROID", "DERELICT"),
+                List.of("STAR", "PLANET", "MOON", "FIELD", "STATION", "WAYPOINT", "ASTEROID", "DERELICT",
+                        "ANOMALY", "VESSEL"),
                 Arrays.stream(CelestialKind.values()).map(Enum::name).toList());
     }
 }

@@ -30,10 +30,24 @@ class BlueprintsTest {
     @DisplayName("the key is part of the design: the same seed under two keys builds two different things")
     void keyMatters() {
         for (ContentClass contentClass : ContentClass.values()) {
+            if (!contentClass.blockBuilt()) {
+                continue;
+            }
             Map<SpaceMaterial, Long> a = Cells.census(Blueprints.of(contentClass, KEY, 5L, 24));
             Map<SpaceMaterial, Long> b = Cells.census(Blueprints.of(contentClass, OTHER, 5L, 24));
             assertTrue(!a.equals(b), contentClass + " ignores the key");
             assertEquals(a, Cells.census(Blueprints.of(contentClass, KEY, 5L, 24)), contentClass + " is not stable");
+        }
+    }
+
+    @Test
+    @DisplayName("an anomaly and a vessel are not made of blocks, so asking for their blueprint is refused")
+    void notMadeOfBlocks() {
+        for (ContentClass contentClass : ContentClass.values()) {
+            if (!contentClass.blockBuilt()) {
+                assertThrows(IllegalArgumentException.class, () -> Blueprints.of(contentClass, KEY, 5L, 24),
+                        contentClass + " has no blueprint");
+            }
         }
     }
 

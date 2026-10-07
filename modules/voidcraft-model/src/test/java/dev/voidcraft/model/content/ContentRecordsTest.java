@@ -83,6 +83,48 @@ class ContentRecordsTest {
             assertEquals(192, limits.activationRangeMetres());
             assertEquals(512, limits.ticketedChunks());
             assertEquals(65_536, limits.durableStateRecords());
+            assertEquals(32, limits.maxVessels());
+            assertEquals(20_000, limits.nakedEyeRangeMetres());
+        }
+
+        @Test
+        @DisplayName("the two slice 3 caps have their ceilings, and each refuses zero and a value past its ceiling")
+        void slice3Ceilings() {
+            assertEquals(256, ContentLimits.CEILING_VESSELS);
+            assertEquals(100_000, ContentLimits.CEILING_NAKED_EYE_RANGE_METRES);
+            for (int cap = 0; cap < 2; cap++) {
+                int which = cap;
+                int[] ceilings = {ContentLimits.CEILING_VESSELS, ContentLimits.CEILING_NAKED_EYE_RANGE_METRES};
+                assertDoesNotThrow(() -> slice3(which, ceilings[which]));
+                assertThrows(IllegalArgumentException.class, () -> slice3(which, 0));
+                assertThrows(IllegalArgumentException.class, () -> slice3(which, -5));
+                assertThrows(IllegalArgumentException.class, () -> slice3(which, ceilings[which] + 1));
+            }
+        }
+
+        @Test
+        @DisplayName("the slice 2 constructor carries the two slice 3 caps at their defaults")
+        void slice2Constructor() {
+            ContentLimits base = ContentLimits.standard();
+            ContentLimits slice2 = new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
+                    base.plannedCellCache(), base.cellsPerQuery(), base.maxActiveObjects(),
+                    base.realizationBlocksPerTick(), base.activationRangeMetres(), base.ticketedChunks(),
+                    base.durableStateRecords());
+            assertEquals(32, slice2.maxVessels());
+            assertEquals(20_000, slice2.nakedEyeRangeMetres());
+            assertEquals(base, slice2);
+        }
+
+        private ContentLimits slice3(int which, int value) {
+            ContentLimits base = ContentLimits.standard();
+            int[] caps = {base.maxVessels(), base.nakedEyeRangeMetres()};
+            caps[which] = value;
+            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
+                    base.plannedCellCache(), base.cellsPerQuery(), base.maxActiveObjects(),
+                    base.realizationBlocksPerTick(), base.activationRangeMetres(), base.ticketedChunks(),
+                    base.durableStateRecords(), caps[0], caps[1]);
         }
 
         @Test
@@ -191,6 +233,7 @@ class ContentRecordsTest {
             assertTrue(empty.regions().isEmpty());
             assertTrue(empty.distributions().isEmpty());
             assertTrue(empty.curated().isEmpty());
+            assertTrue(empty.vessels().isEmpty());
             assertEquals(ContentTuning.none(), empty.tuning());
             assertEquals(ContentLimits.standard(), empty.limits());
         }
@@ -204,6 +247,20 @@ class ContentRecordsTest {
             regions.clear();
             assertEquals(1, contents.regions().size());
             assertThrows(UnsupportedOperationException.class, () -> contents.regions().clear());
+        }
+
+        @Test
+        @DisplayName("the vessels are copied too, and the nine-argument form holds none")
+        void vessels() {
+            List<VesselDeclaration> declared = new ArrayList<>(
+                    List.of(new VesselDeclaration(KEY, dev.voidcraft.model.celestial.SkyAppearance.VESSEL_HULL)));
+            ContentContents contents = new ContentContents(List.of(), List.of(), java.util.Map.of(), List.of(),
+                    List.of(), List.of(), List.of(), ContentTuning.none(), ContentLimits.standard(), declared);
+            declared.clear();
+            assertEquals(1, contents.vessels().size());
+            assertThrows(UnsupportedOperationException.class, () -> contents.vessels().clear());
+            assertTrue(new ContentContents(List.of(), List.of(), java.util.Map.of(), List.of(), List.of(),
+                    List.of(), List.of(), ContentTuning.none(), ContentLimits.standard()).vessels().isEmpty());
         }
     }
 }

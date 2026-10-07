@@ -25,11 +25,14 @@ public final class Blueprints {
      *
      * @param contentClass what the object is
      * @param radiusMetres the radius it would be built at
-     * @return why it cannot be built, or empty when it can: a radius below the class's minimum (an object
+     * @return why it cannot be built, or empty when it can: a class that is not made of blocks, a radius below the class's minimum (an object
      *     recorded when its type was another class) or past the slab's 128 m
      */
     public static Optional<String> refusal(ContentClass contentClass, long radiusMetres) {
         Objects.requireNonNull(contentClass, "contentClass");
+        if (!contentClass.blockBuilt()) {
+            return Optional.of("a " + contentClass + " is not made of blocks, so it has no blueprint");
+        }
         if (radiusMetres < contentClass.minimumRadiusMetres() || radiusMetres > ContentType.MAX_RADIUS_METRES) {
             return Optional.of("a " + contentClass + " is built at a radius of " + contentClass.minimumRadiusMetres()
                     + " to " + ContentType.MAX_RADIUS_METRES + " m, got " + radiusMetres);
@@ -56,6 +59,7 @@ public final class Blueprints {
             case ASTEROID -> new RockBlueprint(designSeed, radiusMetres);
             case STATION -> new StationBlueprint(designSeed, radiusMetres);
             case DERELICT -> new DerelictBlueprint(designSeed, radiusMetres);
+            case ANOMALY, VESSEL -> throw new IllegalStateException("not block built: " + contentClass);
         };
     }
 }

@@ -52,6 +52,9 @@ public record ContentType(
         Objects.requireNonNull(contentClass, "contentClass");
         Objects.requireNonNull(appearance, "appearance");
         Objects.requireNonNull(activationRangeMetres, "activationRangeMetres");
+        if (contentClass == ContentClass.VESSEL) {
+            throw new IllegalArgumentException("a vessel is declared under \"vessels\", not as a type");
+        }
         if (minRadiusMetres < 1 || maxRadiusMetres < minRadiusMetres || maxRadiusMetres > MAX_RADIUS_METRES) {
             throw new IllegalArgumentException("radius must satisfy 1 <= min <= max <= " + MAX_RADIUS_METRES
                     + ", got " + minRadiusMetres + ".." + maxRadiusMetres);
