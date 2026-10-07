@@ -69,10 +69,10 @@ class SpaceContentFilesTest {
             ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
             assertEquals(List.of(), admission.refusals());
             ContentCatalog catalog = admission.catalog();
-            assertEquals(1, catalog.types().size());
+            assertEquals(3, catalog.types().size());
             assertEquals(9, catalog.regions().size());
-            assertEquals(9, catalog.distributions().size());
-            assertEquals(1, catalog.curated().size());
+            assertEquals(10, catalog.distributions().size());
+            assertEquals(3, catalog.curated().size());
             long expected = 21_100;
             assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
                     "addressable objects " + catalog.addressableObjects());
@@ -118,6 +118,37 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("the pack carries one example of each block-built class: a station and a wreck, beside the "
+                + "Cradle's landmark rock, and wrecks scattered among its rocks")
+        void stationAndWreck() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentType yard = catalog.type(key("voidcraft:waystation")).orElseThrow();
+            ContentType wreck = catalog.type(key("voidcraft:wreck")).orElseThrow();
+            assertEquals(dev.voidcraft.model.content.ContentClass.STATION, yard.contentClass());
+            assertEquals(28, yard.minRadiusMetres());
+            assertEquals(44, yard.maxRadiusMetres());
+            assertEquals(dev.voidcraft.model.content.ContentClass.DERELICT, wreck.contentClass());
+            assertEquals(16, wreck.minRadiusMetres());
+            assertEquals(26, wreck.maxRadiusMetres());
+            var station = catalog.curated().stream().filter(o -> o.key().path().equals("cradle_station"))
+                    .findFirst().orElseThrow();
+            assertEquals(key("voidcraft:waystation"), station.type());
+            assertEquals(150_700, station.x());
+            assertEquals(140, station.y());
+            assertEquals(150, station.z());
+            assertEquals(40, station.radiusMetres());
+            var oldWreck = catalog.curated().stream().filter(o -> o.key().path().equals("cradle_wreck"))
+                    .findFirst().orElseThrow();
+            assertEquals(key("voidcraft:wreck"), oldWreck.type());
+            assertEquals(22, oldWreck.radiusMetres());
+            var wrecks = catalog.distributions().stream().filter(d -> d.type().equals(key("voidcraft:wreck")))
+                    .toList();
+            assertEquals(1, wrecks.size());
+            assertEquals(key("voidcraft:cradle"), wrecks.get(0).region());
+        }
+
+        @Test
         @DisplayName("the eight belt segments are 3,600 km from the origin at 45 degree steps")
         void belts() {
             ContentContents pack = SpaceContentFiles.defaultPack();
@@ -137,7 +168,7 @@ class SpaceContentFilesTest {
             assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
         }
 
-        private static final long EXPECTED_DEFAULT_FINGERPRINT = 7467359121919724075L;
+        private static final long EXPECTED_DEFAULT_FINGERPRINT = 8101947665980972701L;
 
         private String readDefaultPack() {
             try (var in = SpaceContentFiles.class.getResourceAsStream("/data/voidcraft/space/default-pack.json")) {

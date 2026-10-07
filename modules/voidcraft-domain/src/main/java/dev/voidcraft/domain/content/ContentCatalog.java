@@ -439,6 +439,10 @@ public final class ContentCatalog {
             h = fold(fold(fold(fold(fold(fold(h, type.key().toString()), type.contentClass().ordinal()),
                     type.minRadiusMetres()), type.maxRadiusMetres()), type.appearance().ordinal()),
                     type.individualRangeMetres());
+            // Folded only when the type names a range, so a type without one fingerprints as it always did.
+            if (type.activationRangeMetres().isPresent()) {
+                h = fold(h, type.activationRangeMetres().getAsLong());
+            }
         }
         for (DiscRegion region : sorted(regions.values(), DiscRegion::key)) {
             h = fold(fold(fold(fold(h, region.key().toString()), region.centreX()), region.centreZ()),

@@ -498,6 +498,25 @@ class ContentCatalogTest {
         }
 
         @Test
+        @DisplayName("a type's activation range is part of the fingerprint when it has one, and a type without one "
+                + "fingerprints exactly as it did before the field existed")
+        void activationRangeCounts() {
+            ContentType plain = rock("rock");
+            ContentType wide = new ContentType(key("rock"), ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK,
+                    4_000, java.util.OptionalLong.of(300));
+            ContentType wider = new ContentType(key("rock"), ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK,
+                    4_000, java.util.OptionalLong.of(301));
+            long none = ContentCatalog.admit(contents(List.of(plain), List.of(), List.of(), List.of()), LAYOUT)
+                    .catalog().fingerprint();
+            long first = ContentCatalog.admit(contents(List.of(wide), List.of(), List.of(), List.of()), LAYOUT)
+                    .catalog().fingerprint();
+            long second = ContentCatalog.admit(contents(List.of(wider), List.of(), List.of(), List.of()), LAYOUT)
+                    .catalog().fingerprint();
+            assertNotEquals(none, first);
+            assertNotEquals(first, second);
+        }
+
+        @Test
         @DisplayName("the fingerprint is stable across runs: this literal changes only when admitted content does")
         void stableAcrossRuns() {
             long fingerprint = ContentCatalog.admit(valid(), LAYOUT).catalog().fingerprint();
