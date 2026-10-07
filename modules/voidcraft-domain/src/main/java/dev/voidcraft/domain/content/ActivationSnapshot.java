@@ -75,6 +75,8 @@ public record ActivationSnapshot(
      * @param detail what the cause does not say
      * @param sinceTick when it last changed state
      * @param chunks how many chunks it keeps resident while held, 0 when it is deferred
+     * @param residentChunks how many of them were loaded when its tickets were last renewed: below {@code chunks}, the
+     *     tickets are not holding the footprint
      * @param job how far its placer job has got, empty when it has none
      * @param realized whether its record says it is built
      * @param modified whether its record says a player touched it
@@ -87,6 +89,7 @@ public record ActivationSnapshot(
             String detail,
             long sinceTick,
             int chunks,
+            int residentChunks,
             Optional<BudgetedPlacer.Progress> job,
             boolean realized,
             boolean modified) {

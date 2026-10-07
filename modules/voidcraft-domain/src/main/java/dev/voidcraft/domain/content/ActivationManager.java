@@ -75,6 +75,7 @@ public final class ActivationManager implements RealizationView {
         long unprotectedSince = -1L;
         long releaseAt = -1L;
         int chunks;
+        int residentChunks;
         long lastRenewed = -1L;
         boolean working;
         boolean verifying;
@@ -221,11 +222,18 @@ public final class ActivationManager implements RealizationView {
                     (long) ActivationPolicy.TICKET_RENEW_TICKS);
             if (entry.lastRenewed < 0 || Math.floorMod(tick, (long) ActivationPolicy.TICKET_RENEW_TICKS) == phase) {
                 ChunkRect rect = ChunkRect.of(entry.object);
+                int resident = 0;
                 for (int cx = rect.minX(); cx <= rect.maxX(); cx++) {
                     for (int cz = rect.minZ(); cz <= rect.maxZ(); cz++) {
+                        // Counted before the renewal, so it says what the earlier tickets kept and not what this
+                        // call is about to ask for.
+                        if (world.isResident(cx, cz)) {
+                            resident++;
+                        }
                         world.keepResident(cx, cz);
                     }
                 }
+                entry.residentChunks = resident;
                 entry.lastRenewed = tick;
                 renewalSets++;
             }
@@ -316,7 +324,7 @@ public final class ActivationManager implements RealizationView {
             }
             Optional<ObjectState> record = table.get(entry.object.key());
             views.add(new ActivationSnapshot.EntryView(entry.object.key(), entry.object.contentClass(), entry.state,
-                    entry.cause, entry.detail, entry.since, entry.chunks,
+                    entry.cause, entry.detail, entry.since, entry.chunks, entry.residentChunks,
                     placer.progress(entry.object.key()), record.map(ObjectState::realized).orElse(false),
                     record.map(ObjectState::modified).orElse(false)));
         }

@@ -33,14 +33,14 @@ class SpaceActivityReportTest {
         counters.put(ActivationCause.CAP_EVICTED, 2L);
         return new ActivationSnapshot(1_234L, List.of(
                 new ActivationSnapshot.EntryView(key("cradle_station"), ContentClass.STATION, ActivationState.ACTIVE,
-                        ActivationCause.PLAYER_RANGE, "its blocks are in the world", 1_100L, 25, Optional.empty(),
+                        ActivationCause.PLAYER_RANGE, "its blocks are in the world", 1_100L, 25, 25, Optional.empty(),
                         true, false),
                 new ActivationSnapshot.EntryView(key("first_rock"), ContentClass.ASTEROID,
-                        ActivationState.ACTIVATING, ActivationCause.BUDGET_BACKLOG, "realizing", 1_200L, 9,
+                        ActivationState.ACTIVATING, ActivationCause.BUDGET_BACKLOG, "realizing", 1_200L, 9, 4,
                         Optional.of(new BudgetedPlacer.Progress(1_200L, 45_000L, 600L)), false, false),
                 new ActivationSnapshot.EntryView(key("second_rock"), ContentClass.ASTEROID,
                         ActivationState.DEFERRED, ActivationCause.CAP_DEFERRED, "needs 1 of 1 object slots", 1_210L,
-                        0, Optional.empty(), false, false)),
+                        0, 0, Optional.empty(), false, false)),
                 counters, 32, 2, 1, 34, 512, 1, 2_048, 2_048, 123_456L, 234_567L, 3, 65_536, 1, 1, 0, 77L,
                 List.of(new ActivationEvent(1_210L, key("second_rock"), ActivationState.DISTANT,
                         ActivationState.DEFERRED, ActivationCause.CAP_DEFERRED, "needs 1 of 1 object slots")));
@@ -62,12 +62,12 @@ class SpaceActivityReportTest {
     @DisplayName("each tracked object is one line: key, class, state, cause, since, chunks, realized, modified, job")
     void entryLines() {
         List<String> lines = SpaceActivityReport.lines(snapshot());
-        assertEquals("  voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=1100 chunks=25 realized=true "
-                + "modified=false job=- : its blocks are in the world", lines.get(3));
-        assertEquals("  voidcraft:first_rock asteroid ACTIVATING BUDGET_BACKLOG since=1200 chunks=9 realized=false "
-                + "modified=false job=1200/45000 placed=600 : realizing", lines.get(4));
-        assertEquals("  voidcraft:second_rock asteroid DEFERRED CAP_DEFERRED since=1210 chunks=0 realized=false "
-                + "modified=false job=- : needs 1 of 1 object slots", lines.get(5));
+        assertEquals("  voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=1100 chunks=25 resident=25 "
+                + "realized=true modified=false job=- : its blocks are in the world", lines.get(3));
+        assertEquals("  voidcraft:first_rock asteroid ACTIVATING BUDGET_BACKLOG since=1200 chunks=9 resident=4 "
+                + "realized=false modified=false job=1200/45000 placed=600 : realizing", lines.get(4));
+        assertEquals("  voidcraft:second_rock asteroid DEFERRED CAP_DEFERRED since=1210 chunks=0 resident=0 "
+                + "realized=false modified=false job=- : needs 1 of 1 object slots", lines.get(5));
     }
 
     @Test

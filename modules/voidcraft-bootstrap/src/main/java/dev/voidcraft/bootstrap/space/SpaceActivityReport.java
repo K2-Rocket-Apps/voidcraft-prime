@@ -42,9 +42,9 @@ final class SpaceActivityReport {
         lines.add(causes.toString());
         for (ActivationSnapshot.EntryView entry : snapshot.entries()) {
             lines.add(String.format(Locale.ROOT,
-                    "  %s %s %s %s since=%d chunks=%d realized=%b modified=%b job=%s : %s", entry.key(),
+                    "  %s %s %s %s since=%d chunks=%d resident=%d realized=%b modified=%b job=%s : %s", entry.key(),
                     entry.contentClass().name().toLowerCase(Locale.ROOT), entry.state(), entry.cause(),
-                    entry.sinceTick(), entry.chunks(), entry.realized(), entry.modified(),
+                    entry.sinceTick(), entry.chunks(), entry.residentChunks(), entry.realized(), entry.modified(),
                     entry.job().map(job -> job.examined() + "/" + job.total() + " placed=" + job.placed())
                             .orElse("-"), LogText.safe(entry.detail())));
         }

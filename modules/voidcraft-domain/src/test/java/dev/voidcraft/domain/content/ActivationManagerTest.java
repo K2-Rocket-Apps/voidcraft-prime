@@ -565,9 +565,13 @@ class ActivationManagerTest {
             assertTrue(rig.manager.snapshot().counters().get(ActivationCause.CHUNKS_NOT_RESIDENT) >= 5);
             assertEquals(0, rig.world.blocks.size());
             assertEquals(List.of(), rig.world.violations);
+            assertEquals(0, rig.view("a").orElseThrow().residentChunks(), "none of its chunks is loaded yet");
+            assertTrue(rig.view("a").orElseThrow().chunks() > 0);
             rig.world.nonResident.clear();
-            rig.steps(3);
+            rig.steps(25);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(rig.view("a").orElseThrow().chunks(), rig.view("a").orElseThrow().residentChunks(),
+                    "every chunk of the footprint is loaded and reported so");
         }
 
         @Test
