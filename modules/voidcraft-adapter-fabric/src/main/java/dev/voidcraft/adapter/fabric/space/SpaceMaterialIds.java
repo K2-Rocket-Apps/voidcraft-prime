@@ -28,11 +28,9 @@ final class SpaceMaterialIds {
             case ORE_COPPER -> "minecraft:deepslate_copper_ore";
             case HULL_PLATE -> "voidcraft:hull_plate";
             case HULL_RIB -> "voidcraft:structural_rib";
-            case HULL_PANEL -> "voidcraft:wall_panel";
             case HULL_WINDOW -> "voidcraft:viewport_panel";
             case HULL_LIGHT -> "voidcraft:light_strip";
             case WALKWAY -> "voidcraft:catwalk";
-            case GRATING -> "voidcraft:grate";
             case SLAG -> "voidcraft:slag";
             case LOOT_CHEST -> "minecraft:chest";
         };

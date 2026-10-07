@@ -303,12 +303,12 @@ class BudgetedPlacerTest {
                 + "and gets no loot")
         void occupiedChestCell() {
             FakeRealizationWorld world = new FakeRealizationWorld();
-            world.build(100, 10, 100, SpaceMaterial.HULL_PANEL);
+            world.build(100, 10, 100, SpaceMaterial.WALKWAY);
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
                     BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), true));
             drain(placer, world, 10);
-            assertEquals(SpaceMaterial.HULL_PANEL, world.at(100, 10, 100));
+            assertEquals(SpaceMaterial.WALKWAY, world.at(100, 10, 100));
             assertTrue(world.loot.isEmpty());
             assertEquals(List.of(), world.violations);
         }

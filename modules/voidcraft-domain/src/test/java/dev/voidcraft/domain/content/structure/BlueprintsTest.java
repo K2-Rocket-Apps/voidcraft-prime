@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.SpaceMaterial;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,5 +44,21 @@ class BlueprintsTest {
         assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 0));
         assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 129));
         assertTrue(Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 1).bounds().volume() >= 1);
+    }
+
+    @Test
+    @DisplayName("every material has a producer: some blueprint of some class places it (AGENTS.md: nothing "
+            + "without a producer)")
+    void everyMaterialIsProduced() {
+        Set<SpaceMaterial> produced = EnumSet.noneOf(SpaceMaterial.class);
+        for (ContentClass contentClass : ContentClass.values()) {
+            long radius = contentClass == ContentClass.ASTEROID ? 30 : 40;
+            for (long seed = 1; seed <= 6; seed++) {
+                produced.addAll(Cells.census(Blueprints.of(contentClass, KEY, seed, radius)).keySet());
+            }
+        }
+        Set<SpaceMaterial> unproduced = EnumSet.allOf(SpaceMaterial.class);
+        unproduced.removeAll(produced);
+        assertEquals(Set.of(), unproduced, "constants no blueprint places");
     }
 }

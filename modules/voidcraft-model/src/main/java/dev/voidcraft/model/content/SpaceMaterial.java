@@ -30,9 +30,6 @@ public enum SpaceMaterial {
     /** A structural rib at a hull's corners and a mast. */
     HULL_RIB,
 
-    /** Interior wall panelling. */
-    HULL_PANEL,
-
     /** A window. */
     HULL_WINDOW,
 
@@ -41,9 +38,6 @@ public enum SpaceMaterial {
 
     /** A floor you can walk on inside a structure. */
     WALKWAY,
-
-    /** An open grating. */
-    GRATING,
 
     /** Burnt, fused hull. */
     SLAG,

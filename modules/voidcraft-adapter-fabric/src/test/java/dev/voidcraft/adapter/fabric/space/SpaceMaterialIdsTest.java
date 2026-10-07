@@ -32,11 +32,9 @@ class SpaceMaterialIdsTest {
         assertEquals("minecraft:deepslate_copper_ore", SpaceMaterialIds.of(SpaceMaterial.ORE_COPPER));
         assertEquals("voidcraft:hull_plate", SpaceMaterialIds.of(SpaceMaterial.HULL_PLATE));
         assertEquals("voidcraft:structural_rib", SpaceMaterialIds.of(SpaceMaterial.HULL_RIB));
-        assertEquals("voidcraft:wall_panel", SpaceMaterialIds.of(SpaceMaterial.HULL_PANEL));
         assertEquals("voidcraft:viewport_panel", SpaceMaterialIds.of(SpaceMaterial.HULL_WINDOW));
         assertEquals("voidcraft:light_strip", SpaceMaterialIds.of(SpaceMaterial.HULL_LIGHT));
         assertEquals("voidcraft:catwalk", SpaceMaterialIds.of(SpaceMaterial.WALKWAY));
-        assertEquals("voidcraft:grate", SpaceMaterialIds.of(SpaceMaterial.GRATING));
         assertEquals("voidcraft:slag", SpaceMaterialIds.of(SpaceMaterial.SLAG));
         assertEquals("minecraft:chest", SpaceMaterialIds.of(SpaceMaterial.LOOT_CHEST));
     }
