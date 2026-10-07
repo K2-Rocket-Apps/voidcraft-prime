@@ -28,3 +28,9 @@ component changes: its health, charge and power are its own.
 
 Placing still picks a facing as it always did (a mount faces the way you look, a nozzle's exhaust
 back at you); the dialog is how to fix it without breaking the block.
+
+Before placing a directional Voidcraft block, right-click the surface with its item. The same dialog
+opens before anything is placed, shows the actual block in a 3D preview, and offers only the facings
+that block supports. The server re-checks the held item, build permission, reach, target and selected
+side, then performs vanilla placement and commits the selected facing. If the item or target changes
+while the dialog is open, no block is placed.

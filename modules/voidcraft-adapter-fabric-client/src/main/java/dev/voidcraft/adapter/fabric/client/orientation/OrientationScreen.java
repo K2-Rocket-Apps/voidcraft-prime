@@ -90,7 +90,9 @@ public final class OrientationScreen extends AbstractContainerScreen<Orientation
         for (int i = 0; i < sides.size(); i++) {
             sides.get(i).active = facing.isPresent() && facing.orElseThrow() != sideDirections.get(i);
         }
-        graphics.drawString(font, Component.translatable("screen.voidcraft.orientation.title")
+        String titleKey = menu.placing() ? "screen.voidcraft.orientation.place.title"
+            : "screen.voidcraft.orientation.title";
+        graphics.drawString(font, Component.translatable(titleKey)
                 .append(" - ").append(menu.block().getName()), leftPos + 8, topPos + 8, TEXT, false);
         Component meaning = facing.map(this::meaning)
                 .orElse(Component.translatable("voidcraft.orientation.gone"));

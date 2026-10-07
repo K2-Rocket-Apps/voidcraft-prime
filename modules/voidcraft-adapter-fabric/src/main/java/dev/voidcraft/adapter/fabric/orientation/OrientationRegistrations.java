@@ -23,6 +23,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * The orientation dialog: sneak and right-click a Voidcraft block that faces a way, with an empty
@@ -60,7 +63,7 @@ public final class OrientationRegistrations {
     private OrientationRegistrations() {
     }
 
-    /** Registers the menu type and the sneak-use interaction, once at common initialization. */
+    /** Registers the menu type and the orientation interactions, once at common initialization. */
     public static void registerAll() {
         menuType = Registry.register(BuiltInRegistries.MENU, MENU,
                 new ExtendedScreenHandlerType<>(OrientationMenu::client));
@@ -97,9 +100,23 @@ public final class OrientationRegistrations {
     }
 
     private static InteractionResult use(Player player, net.minecraft.world.level.Level level, InteractionHand hand,
-            net.minecraft.world.phys.BlockHitResult hit) {
-        if (hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()
-                || player.isSpectator()) {
+            BlockHitResult hit) {
+        if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
+            return InteractionResult.PASS;
+        }
+        if (player.getItemInHand(hand).getItem() instanceof BlockItem item
+                && OrientationChoices.facingOf(item.getBlock().defaultBlockState()).isPresent()) {
+            BlockPlaceContext context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), hit);
+            if (item.getBlock().getStateForPlacement(context) == null) {
+                return InteractionResult.PASS;
+            }
+            if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer
+                    && serverPlayer.mayBuild() && serverPlayer.mayInteract(server, hit.getBlockPos())) {
+                serverPlayer.openMenu(OrientationMenu.placementFactory(serverPlayer, hand, hit, item));
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (!player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()) {
             return InteractionResult.PASS;
         }
         BlockPos pos = hit.getBlockPos();
@@ -117,6 +134,7 @@ public final class OrientationRegistrations {
                 public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
                     buf.writeBlockPos(pos);
                     buf.writeBoolean(onShip);
+                    buf.writeBoolean(false);
                 }
 
                 @Override
@@ -138,7 +156,7 @@ public final class OrientationRegistrations {
         return new DimensionKey(location.getNamespace(), location.getPath());
     }
 
-    private static boolean onShip(ServerLevel level, BlockPos pos) {
+    static boolean onShip(ServerLevel level, BlockPos pos) {
         DimensionKey dimension = dimensionOf(level);
         BlockCell cell = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
         return BridgeStationBridge.gateway()
