@@ -1,0 +1,952 @@
+package dev.voidcraft.domain.content;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ActivationCause;
+import dev.voidcraft.model.content.ActivationPolicy;
+import dev.voidcraft.model.content.ActivationState;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.SpaceMaterial;
+import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0109 D6 and D7: activation is per object, with hysteresis and a grace, and protection beats the cap;
+ * realization is held by renewed tickets and built through the placer; and what is remembered is exactly
+ * enough to resume, verify and never duplicate.
+ */
+class ActivationManagerTest {
+
+    private static final SectorLayout LAYOUT = SectorLayout.standard();
+    private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
+    private static final CelestialKey WRECK = new CelestialKey("voidcraft", "wreck");
+
+    private static CelestialKey key(String path) {
+        return new CelestialKey("voidcraft", path);
+    }
+
+    private static WorldPoint pt(double x, double z) {
+        return new WorldPoint(x, 100.5, z);
+    }
+
+    /** A point on the x axis, level with objects centred at z = 0. */
+    private static WorldPoint at(double x) {
+        return pt(x + 0.5, 0.5);
+    }
+
+    private static ContentLimits limits(int maxActive, int blocksPerTick, int ticketedChunks, int records) {
+        ContentLimits base = ContentLimits.standard();
+        return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(), base.maxCurated(),
+                base.maxAddressableObjects(), base.projectedPerObserver(), base.plannedCellCache(),
+                base.cellsPerQuery(), maxActive, blocksPerTick, base.activationRangeMetres(), ticketedChunks, records);
+    }
+
+    private static ContentCatalog catalog(ContentLimits limits) {
+        ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(
+                new ContentType(ROCK, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000),
+                new ContentType(WRECK, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000)),
+                List.of(), List.of(), List.of(), ContentTuning.none(), limits);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+        assertEquals(List.of(), admission.refusals());
+        return admission.catalog();
+    }
+
+    /** Everything one scenario needs: objects, a table, a manager, a world, observers and a clock. */
+    private static final class Rig {
+
+        final List<SpaceObject> objects = new ArrayList<>();
+        final List<WorldPoint> players = new ArrayList<>();
+        final List<WorldPoint> hulls = new ArrayList<>();
+        final FakeRealizationWorld world = new FakeRealizationWorld();
+        final ObjectStateTable table;
+        ActivationManager manager;
+        long now = 1_000;
+
+        Rig(ContentLimits limits) {
+            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.manager = newManager(limits);
+        }
+
+        ActivationManager newManager(ContentLimits limits) {
+            ObjectIndex index = (at, radius) -> objects.stream()
+                    .filter(object -> object.position().distanceTo(at) <= radius + object.radiusMetres()).toList();
+            ActivationManager created = new ActivationManager(index, table);
+            created.install(catalog(limits));
+            return created;
+        }
+
+        SpaceObject rock(String path, double x, double z, long radius) {
+            SpaceObject object = new SpaceObject(key(path), ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(x + 0.5, 100.5, z + 0.5), radius, 1_000L + path.hashCode(), 0);
+            objects.add(object);
+            return object;
+        }
+
+        SpaceObject wreck(String path, double x, double z, long radius) {
+            SpaceObject object = new SpaceObject(key(path), WRECK, ContentClass.DERELICT,
+                    new WorldPoint(x + 0.5, 100.5, z + 0.5), radius, 2_000L + path.hashCode(), 0);
+            objects.add(object);
+            return object;
+        }
+
+        void step() {
+            now++;
+            world.startTick();
+            manager.update(now, players, hulls);
+            manager.advance(now, world);
+            world.endTick();
+        }
+
+        void steps(int count) {
+            for (int i = 0; i < count; i++) {
+                step();
+            }
+        }
+
+        Optional<ActivationSnapshot.EntryView> view(String path) {
+            return manager.snapshot().entries().stream().filter(entry -> entry.key().equals(key(path))).findFirst();
+        }
+
+        ActivationState state(String path) {
+            return view(path).map(ActivationSnapshot.EntryView::state).orElse(ActivationState.DISTANT);
+        }
+
+        ActivationCause cause(String path) {
+            return view(path).orElseThrow().cause();
+        }
+    }
+
+    @Nested
+    @DisplayName("states, hysteresis and the grace")
+    class States {
+
+        @Test
+        @DisplayName("a player approaches, the object builds and goes active; at 230 m it is held by hysteresis; "
+                + "beyond 256 m it is released after exactly 200 ticks")
+        void lifecycle() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(2_000));
+            rig.steps(3);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            assertEquals(List.of(), rig.manager.snapshot().entries());
+
+            rig.players.set(0, at(150));
+            rig.step();
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            rig.steps(30);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            assertTrue(rig.table.get(key("a")).orElseThrow().realized());
+
+            rig.players.set(0, at(250));
+            rig.step();
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationCause.HYSTERESIS, rig.cause("a"));
+
+            rig.players.set(0, at(330));
+            rig.step();
+            assertEquals(ActivationState.RELEASING, rig.state("a"));
+            assertEquals(ActivationCause.GRACE, rig.cause("a"));
+            for (int tick = 1; tick <= ActivationPolicy.GRACE_TICKS - 1; tick++) {
+                rig.step();
+                assertEquals(ActivationState.RELEASING, rig.state("a"), "tick " + tick + " of the grace");
+            }
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "gone at exactly 200 ticks");
+            assertEquals(0, rig.manager.snapshot().ticketedChunks());
+            assertTrue(rig.table.get(key("a")).orElseThrow().realized(), "released, not forgotten");
+        }
+
+        @Test
+        @DisplayName("coming back during the grace returns to active with no second realization")
+        void returnDuringGrace() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(150));
+            rig.steps(30);
+            long placed = rig.manager.snapshot().placerTotalPlaced();
+            int blocks = rig.world.blocks.size();
+            rig.players.set(0, at(330));
+            rig.steps(151);
+            assertEquals(ActivationState.RELEASING, rig.state("a"));
+            rig.players.set(0, at(150));
+            rig.step();
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            rig.steps(300);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(placed, rig.manager.snapshot().placerTotalPlaced());
+            assertEquals(blocks, rig.world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("an object released before it was finished stops building, and nothing more is written")
+        void releaseCancelsTheJob() {
+            Rig rig = new Rig(limits(32, 50, 512, 65_536));
+            rig.rock("a", 0, 0, 40);
+            rig.players.add(at(150));
+            rig.steps(5);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            rig.players.set(0, at(5_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 2);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            int written = rig.world.blocks.size();
+            assertTrue(written > 0 && written < 50_000, "it was part built: " + written);
+            assertEquals(0, rig.manager.snapshot().placerBacklog());
+            rig.steps(50);
+            assertEquals(written, rig.world.blocks.size());
+            assertFalse(rig.table.get(key("a")).orElseThrow().realized(), "an unfinished object is not realized");
+        }
+
+        @Test
+        @DisplayName("the trigger is the object's edge, not its centre: 192 m from the edge is in, 193 m is not")
+        void edgeNotCentre() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(212));
+            rig.step();
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "212 - 20 = 192");
+            Rig outside = new Rig(ContentLimits.standard());
+            outside.rock("a", 0, 0, 20);
+            outside.players.add(at(213));
+            outside.step();
+            assertEquals(ActivationState.DISTANT, outside.state("a"));
+        }
+
+        @Test
+        @DisplayName("a type's own range replaces the default, and a limit changes the default")
+        void ranges() {
+            ContentLimits base = ContentLimits.standard();
+            ContentLimits shortRange = new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
+                    base.plannedCellCache(), base.cellsPerQuery(), 32, 2_048, 100, 512, 65_536);
+            Rig rig = new Rig(shortRange);
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(150));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "150 - 20 = 130 is past a 100 m range");
+            rig.players.set(0, at(119));
+            rig.step();
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the cap: protection beats it")
+    class Cap {
+
+        private Rig threeObjects(int maxActive) {
+            Rig rig = new Rig(limits(maxActive, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 6);
+            rig.rock("b", 2_000, 0, 6);
+            rig.rock("c", 4_000, 0, 6);
+            return rig;
+        }
+
+        @Test
+        @DisplayName("with the cap full of protected objects a new demand is deferred once, and neither protected "
+                + "object is ever evicted; when one loses its protection it is evicted for the demand")
+        void protectedIsNeverEvicted() {
+            Rig rig = threeObjects(2);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationState.ACTIVE, rig.state("b"));
+            rig.manager.drainEvents();
+            rig.players.add(at(4_100));
+            rig.steps(100);
+            assertEquals(ActivationState.DEFERRED, rig.state("c"));
+            assertEquals(ActivationCause.CAP_DEFERRED, rig.cause("c"));
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationState.ACTIVE, rig.state("b"));
+            List<ActivationEvent> events = rig.manager.drainEvents();
+            assertEquals(1, events.stream().filter(ActivationEvent::isDeferral).count(), "one warning, not one a pass");
+            assertEquals(0, events.stream().filter(ActivationEvent::isEviction).count());
+            assertEquals(1L, rig.manager.snapshot().counters().get(ActivationCause.CAP_DEFERRED));
+
+            rig.players.set(0, at(100_000));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            assertEquals(ActivationState.ACTIVE, rig.state("b"), "b is still protected");
+            assertTrue(rig.state("c") == ActivationState.ACTIVE || rig.state("c") == ActivationState.ACTIVATING);
+            ActivationEvent eviction = rig.manager.drainEvents().stream().filter(ActivationEvent::isEviction)
+                    .findFirst().orElseThrow();
+            assertEquals(key("a"), eviction.key());
+            assertEquals(ActivationCause.CAP_EVICTED, eviction.cause());
+            assertTrue(eviction.detail().contains("voidcraft:c"), eviction.detail());
+            assertEquals(1L, rig.manager.snapshot().counters().get(ActivationCause.CAP_EVICTED));
+        }
+
+        @Test
+        @DisplayName("the unprotected object that has been unprotected the longest is evicted first, whichever key "
+                + "it has")
+        void longestUnprotectedFirst() {
+            for (boolean aFirst : new boolean[] {true, false}) {
+                Rig rig = threeObjects(2);
+                rig.players.add(at(100));
+                rig.players.add(at(2_100));
+                rig.steps(3);
+                int first = aFirst ? 0 : 1;
+                int second = aFirst ? 1 : 0;
+                rig.players.set(first, at(first == 0 ? 250 : 2_250));
+                rig.steps(11);
+                rig.players.set(second, at(second == 0 ? 250 : 2_250));
+                rig.steps(2);
+                assertEquals(ActivationCause.HYSTERESIS, rig.cause("a"));
+                assertEquals(ActivationCause.HYSTERESIS, rig.cause("b"));
+                rig.players.add(at(4_100));
+                rig.step();
+                String evicted = aFirst ? "a" : "b";
+                String kept = aFirst ? "b" : "a";
+                assertEquals(ActivationState.DISTANT, rig.state(evicted), evicted + " has been unprotected longer");
+                assertEquals(ActivationState.ACTIVE, rig.state(kept));
+                assertNotNull(rig.view("c"));
+            }
+        }
+
+        @Test
+        @DisplayName("two objects that lost their protection on the same tick: the lower key is evicted")
+        void tieGoesToTheKey() {
+            Rig rig = threeObjects(2);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            rig.players.set(0, at(250));
+            rig.players.set(1, at(2_250));
+            rig.steps(2);
+            rig.players.add(at(4_100));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            assertEquals(ActivationState.ACTIVE, rig.state("b"));
+        }
+
+        @Test
+        @DisplayName("demands are served nearest first and then by key, and the rest are deferred")
+        void nearestFirst() {
+            Rig rig = new Rig(limits(1, 2_048, 512, 65_536));
+            rig.rock("a_far", 130, 0, 6);
+            rig.rock("z_near", 100, 0, 6);
+            rig.players.add(pt(0.5, 0.5));
+            rig.step();
+            assertTrue(rig.state("z_near") != ActivationState.DEFERRED, "the nearer one is admitted");
+            assertEquals(ActivationState.DEFERRED, rig.state("a_far"));
+
+            Rig tie = new Rig(limits(1, 2_048, 512, 65_536));
+            tie.rock("e2", 100, 0, 6);
+            tie.rock("e1", -100, 0, 6);
+            tie.players.add(pt(0.5, 0.5));
+            tie.step();
+            assertTrue(tie.state("e1") != ActivationState.DEFERRED, "equally near: the lower key");
+            assertEquals(ActivationState.DEFERRED, tie.state("e2"));
+        }
+
+        @Test
+        @DisplayName("a deferred object is admitted when a slot frees, and dropped when its observer leaves")
+        void deferredIsRetried() {
+            Rig rig = new Rig(limits(1, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 6);
+            rig.rock("b", 2_000, 0, 6);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationState.DEFERRED, rig.state("b"));
+            rig.players.set(0, at(100_000));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "evicted for b");
+            assertTrue(rig.state("b") != ActivationState.DEFERRED);
+            Rig leaving = new Rig(limits(1, 2_048, 512, 65_536));
+            leaving.rock("a", 0, 0, 6);
+            leaving.rock("b", 2_000, 0, 6);
+            leaving.players.add(at(100));
+            leaving.players.add(at(2_100));
+            leaving.steps(3);
+            leaving.players.set(1, at(100_000));
+            leaving.step();
+            assertEquals(ActivationState.DISTANT, leaving.state("b"));
+            assertEquals(ActivationState.ACTIVE, leaving.state("a"));
+        }
+
+        @Test
+        @DisplayName("evicting is only done if it makes room: a demand bigger than the ticket cap evicts nobody")
+        void evictionMustMakeRoom() {
+            Rig rig = new Rig(limits(32, 2_048, 2, 65_536));
+            rig.rock("a", 8, 8, 6);
+            rig.rock("d", 1_000, 1_000, 40);
+            rig.players.add(pt(108.5, 0.5));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(1, rig.manager.snapshot().ticketedChunks());
+            rig.players.set(0, pt(250.5, 0.5));
+            rig.steps(2);
+            assertEquals(ActivationCause.HYSTERESIS, rig.cause("a"));
+            rig.players.add(pt(1_100.5, 1_000.5));
+            rig.steps(5);
+            assertEquals(ActivationState.DEFERRED, rig.state("d"));
+            assertEquals(ActivationCause.CAP_DEFERRED, rig.cause("d"));
+            assertTrue(rig.view("d").orElseThrow().detail().contains("chunks"), rig.view("d").orElseThrow().detail());
+            assertEquals(ActivationState.ACTIVE, rig.state("a"), "a was not evicted in vain");
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.CAP_EVICTED, 0L));
+        }
+
+        @Test
+        @DisplayName("a reload that lowers the cap evicts the unprotected, and never a protected one")
+        void reloadLowersTheCap() {
+            Rig rig = threeObjects(3);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.players.add(at(4_100));
+            rig.steps(3);
+            rig.players.set(0, at(250));
+            rig.players.set(1, at(2_250));
+            rig.steps(2);
+            rig.manager.install(catalog(limits(1, 2_048, 512, 65_536)));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            assertEquals(ActivationState.DISTANT, rig.state("b"));
+            assertEquals(ActivationState.ACTIVE, rig.state("c"), "c is protected and stays");
+            assertEquals(2L, rig.manager.snapshot().counters().get(ActivationCause.CAP_EVICTED));
+            rig.players.set(2, at(4_100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVE, rig.state("c"), "still never evicted over the lowered cap");
+            assertEquals(ActivationState.DEFERRED, rig.state("b"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a hull and a player on one object")
+    class Hull {
+
+        @Test
+        @DisplayName("a hull alone holds with HULL_RANGE out to 320 m of the edge and hysteresis out to 384 m")
+        void hullRanges() {
+            Rig inside = new Rig(ContentLimits.standard());
+            inside.rock("a", 0, 0, 6);
+            inside.hulls.add(at(326));
+            inside.step();
+            assertTrue(inside.state("a") != ActivationState.DISTANT, "326 - 6 = 320");
+            assertEquals(ActivationCause.HULL_RANGE, inside.cause("a"));
+            Rig outside = new Rig(ContentLimits.standard());
+            outside.rock("a", 0, 0, 6);
+            outside.hulls.add(at(327));
+            outside.step();
+            assertEquals(ActivationState.DISTANT, outside.state("a"), "a player would have activated it, a hull "
+                    + "just out of range does not");
+            inside.steps(3);
+            inside.hulls.set(0, at(380));
+            inside.step();
+            assertEquals(ActivationState.ACTIVE, inside.state("a"));
+            assertEquals(ActivationCause.HYSTERESIS, inside.cause("a"));
+            inside.hulls.set(0, at(391));
+            inside.step();
+            assertEquals(ActivationState.RELEASING, inside.state("a"));
+        }
+
+        @Test
+        @DisplayName("the player is the cause shown, the hull keeps it when the player leaves, and it never "
+                + "flaps through RELEASING")
+        void playerThenHull() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 6);
+            rig.hulls.add(at(300));
+            rig.players.add(at(100));
+            rig.steps(3);
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            rig.players.clear();
+            Set<ActivationState> seen = EnumSet.noneOf(ActivationState.class);
+            for (int i = 0; i < 60; i++) {
+                rig.step();
+                seen.add(rig.state("a"));
+            }
+            assertEquals(Set.of(ActivationState.ACTIVE), seen);
+            assertEquals(ActivationCause.HULL_RANGE, rig.cause("a"));
+        }
+    }
+
+    @Nested
+    @DisplayName("two observers, one object")
+    class TwoObservers {
+
+        @Test
+        @DisplayName("two players near one object make one entry, one build and the same ticket renewals as one")
+        void oneEntryOneBuild() {
+            Rig one = new Rig(ContentLimits.standard());
+            one.rock("a", 8, 8, 20);
+            one.players.add(at(100));
+            Rig two = new Rig(ContentLimits.standard());
+            two.rock("a", 8, 8, 20);
+            two.players.add(at(100));
+            two.players.add(at(120));
+            one.steps(100);
+            two.steps(100);
+            assertEquals(1, two.manager.snapshot().entries().size());
+            assertEquals(one.world.blocks.size(), two.world.blocks.size());
+            assertEquals(one.manager.snapshot().placerTotalPlaced(), two.manager.snapshot().placerTotalPlaced());
+            assertEquals(one.world.renewals, two.world.renewals);
+            assertEquals(one.manager.snapshot().renewalSets(), two.manager.snapshot().renewalSets());
+            long sets = two.manager.snapshot().renewalSets();
+            assertTrue(sets >= 5 && sets <= 6, "one set a second for 100 ticks, got " + sets);
+            assertEquals(1, two.table.size());
+        }
+    }
+
+    @Nested
+    @DisplayName("the durable-state cap")
+    class StateCap {
+
+        @Test
+        @DisplayName("at the cap an object with no record defers with STATE_CAP once, and objects that have a "
+                + "record still activate")
+        void deferralAtTheCap() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 3));
+            for (String name : List.of("x", "y", "z")) {
+                SpaceObject object = rig.rock(name, name.charAt(0) * 100, 0, 6);
+                rig.table.begin(object);
+                rig.table.complete(object.key());
+            }
+            rig.rock("w", 5_000, 0, 6);
+            rig.players.add(at(5_100));
+            rig.players.add(at('x' * 100 + 100));
+            rig.steps(50);
+            assertEquals(ActivationState.DEFERRED, rig.state("w"));
+            assertEquals(ActivationCause.STATE_CAP, rig.cause("w"));
+            assertEquals(ActivationState.ACTIVE, rig.state("x"), "x has a record, so it is not a new realization");
+            assertEquals(3, rig.table.size(), "nothing was added and nothing was lost");
+            List<ActivationEvent> events = rig.manager.drainEvents();
+            assertEquals(1, events.stream().filter(ActivationEvent::isDeferral).count());
+            assertEquals(1L, rig.manager.snapshot().counters().get(ActivationCause.STATE_CAP));
+            assertTrue(rig.view("w").orElseThrow().detail().contains("3"), rig.view("w").orElseThrow().detail());
+        }
+    }
+
+    @Nested
+    @DisplayName("stalls: chunks and budget")
+    class Stalls {
+
+        @Test
+        @DisplayName("an object whose chunks are not resident says so, and finishes when they arrive")
+        void chunksNotResident() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, 6);
+            for (int cx = -2; cx <= 2; cx++) {
+                for (int cz = -2; cz <= 2; cz++) {
+                    rig.world.nonResident.add(FakeRealizationWorld.chunkKey(cx, cz));
+                }
+            }
+            rig.players.add(at(100));
+            rig.steps(5);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.CHUNKS_NOT_RESIDENT, rig.cause("a"));
+            assertTrue(rig.manager.snapshot().counters().get(ActivationCause.CHUNKS_NOT_RESIDENT) >= 5);
+            assertEquals(0, rig.world.blocks.size());
+            assertEquals(List.of(), rig.world.violations);
+            rig.world.nonResident.clear();
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+        }
+
+        @Test
+        @DisplayName("an object whose job the placer has not reached says BUDGET_BACKLOG")
+        void budgetBacklog() {
+            Rig rig = new Rig(limits(32, 10, 512, 65_536));
+            rig.rock("a", 8, 8, 20);
+            rig.rock("b", 8, 300, 20);
+            rig.players.add(pt(108.5, 150.5));
+            rig.steps(2);
+            assertEquals(ActivationCause.BUDGET_BACKLOG, rig.cause("b"));
+            assertEquals(ActivationState.ACTIVATING, rig.state("b"));
+            assertTrue(rig.manager.snapshot().counters().get(ActivationCause.BUDGET_BACKLOG) >= 1);
+            assertEquals(10, rig.manager.snapshot().placerBudget());
+        }
+    }
+
+    @Nested
+    @DisplayName("resuming an interrupted realization")
+    class Resume {
+
+        @Test
+        @DisplayName("it builds from the radius, seed and centre it began with, not from an edited type or a moved "
+                + "plan, and a block a player placed survives")
+        void recordedGeometry() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("r", 500, 500, 30);
+            SpaceObject began = new SpaceObject(key("r"), ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(10.5, 100.5, 10.5), 6, 777L, 0);
+            rig.table.begin(began);
+            rig.world.build(12, 100, 10, SpaceMaterial.HULL_PLATE);
+            rig.players.add(at(100));
+            rig.steps(20);
+            assertEquals(ActivationState.ACTIVE, rig.state("r"));
+            assertNull(rig.world.at(500, 100, 500), "nothing is built at the planned position");
+            assertTrue(rig.world.at(10, 100, 10) != null);
+            assertEquals(SpaceMaterial.HULL_PLATE, rig.world.at(12, 100, 10), "the player's block survives");
+            for (long[] write : rig.world.writes) {
+                double distance = Math.sqrt(Math.pow(write[0] - 10, 2) + Math.pow(write[1] - 100, 2)
+                        + Math.pow(write[2] - 10, 2));
+                assertTrue(distance <= 6.0, "a write " + distance + " m from the recorded centre");
+            }
+            assertTrue(rig.table.get(key("r")).orElseThrow().realized());
+        }
+
+        @Test
+        @DisplayName("an object a player has touched is resumed without its loot, and one nobody touched gets it")
+        void lootOnlyWhenUntouched() {
+            for (boolean modified : new boolean[] {false, true}) {
+                Rig rig = new Rig(ContentLimits.standard());
+                SpaceObject object = rig.wreck("w", 0, 0, 20);
+                ObjectState began = new ObjectState(object.key(), false, modified, 20, object.seed(), 0, 100, 0);
+                rig.table.restore(List.of(began));
+                rig.players.add(at(100));
+                rig.steps(40);
+                assertEquals(ActivationState.ACTIVE, rig.state("w"));
+                boolean chest = rig.world.blocks.containsValue(SpaceMaterial.LOOT_CHEST);
+                assertEquals(!modified, chest, "modified=" + modified);
+            }
+        }
+
+        @Test
+        @DisplayName("a mined-out cell of an unfinished object is filled again on resume: stated behaviour")
+        void minedCellOfAnUnfinishedObject() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject object = rig.rock("r", 0, 0, 6);
+            rig.table.begin(object);
+            rig.players.add(at(100));
+            rig.steps(5);
+            rig.world.mine(0, 100, 0);
+            rig.table.restore(List.of(new ObjectState(object.key(), false, false, 6, object.seed(), 0, 100, 0)));
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.steps(10);
+            assertTrue(rig.world.at(0, 100, 0) != null);
+        }
+    }
+
+    @Nested
+    @DisplayName("recorded geometry of a finished object")
+    class RecordedGeometry {
+
+        @Test
+        @DisplayName("an object realized at radius 6 keeps it after the plan says 30: effective geometry, "
+                + "activation range and simulated all follow the record")
+        void keepsTheRadius() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject planned = rig.rock("a", 0, 0, 30);
+            rig.table.restore(List.of(new ObjectState(planned.key(), true, false, 6, 5L, 0, 100, 0)));
+            assertEquals(6, rig.manager.effective(planned).radiusMetres());
+            assertEquals(5L, rig.manager.effective(planned).seed());
+            rig.players.add(at(200));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "200 - 6 = 194 is out of range, 200 - 30 is not");
+            rig.players.set(0, at(198));
+            rig.step();
+            assertTrue(rig.state("a") != ActivationState.DISTANT, "198 - 6 = 192 is in range");
+            assertTrue(rig.manager.simulated(planned.key()), "realized and held");
+        }
+
+        @Test
+        @DisplayName("simulated is false while a first realization is still building, true once it completes, and "
+                + "false again once the object is released")
+        void simulatedFollowsCompletion() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject object = rig.rock("a", 0, 0, 20);
+            assertFalse(rig.manager.simulated(object.key()));
+            rig.players.add(at(150));
+            rig.step();
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertFalse(rig.manager.simulated(object.key()), "a rock that is half built is not simulated");
+            long version = rig.manager.version();
+            rig.steps(30);
+            assertTrue(rig.manager.simulated(object.key()));
+            assertTrue(rig.manager.version() > version, "the version moved when it flipped");
+            rig.players.set(0, at(5_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 2);
+            assertFalse(rig.manager.simulated(object.key()));
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the modified bit")
+    class Touch {
+
+        @Test
+        @DisplayName("a block inside the footprint plus one marks the object, one two outside does not, and a second "
+                + "touch changes nothing")
+        void footprint() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject object = rig.rock("a", 0, 0, 10);
+            rig.table.begin(object);
+            rig.table.complete(object.key());
+            long version = rig.table.version();
+            assertEquals(List.of(), rig.manager.touch(13, 100, 0));
+            assertEquals(List.of(), rig.manager.touch(12, 100, 0));
+            assertFalse(rig.table.get(object.key()).orElseThrow().modified());
+            assertEquals(List.of(object.key()), rig.manager.touch(11, 100, 0));
+            assertEquals(version + 1, rig.table.version());
+            assertEquals(List.of(), rig.manager.touch(0, 100, 0));
+            assertEquals(version + 1, rig.table.version());
+            assertTrue(rig.table.snapshot().get(0).modified());
+            assertEquals(List.of(), rig.manager.touch(0, 112, 0), "y is part of the footprint too");
+        }
+
+        @Test
+        @DisplayName("an object that has not begun has no blocks and nothing to mark")
+        void notBegun() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 10);
+            assertEquals(List.of(), rig.manager.touch(0, 100, 0));
+            assertEquals(0, rig.table.size());
+        }
+
+        @Test
+        @DisplayName("an object whose height the plan has since changed by up to the slab's height is still found at "
+                + "its recorded centre, held or not")
+        void heightEditedPlan() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject planned = new SpaceObject(key("a"), ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(0.5, 300.5, 0.5), 10, 1L, 0);
+            rig.objects.add(planned);
+            rig.table.restore(List.of(new ObjectState(planned.key(), true, false, 10, 1L, 0, 100, 0)));
+            assertEquals(List.of(planned.key()), rig.manager.touch(0, 100, 0), "not held, found through the index");
+            Rig held = new Rig(ContentLimits.standard());
+            held.objects.add(planned);
+            held.table.restore(List.of(new ObjectState(planned.key(), true, false, 10, 1L, 0, 100, 0)));
+            held.players.add(at(100));
+            held.steps(3);
+            assertEquals(ActivationState.ACTIVE, held.state("a"));
+            assertEquals(List.of(planned.key()), held.manager.touch(0, 100, 0), "held, found through its entry");
+        }
+
+        @Test
+        @DisplayName("a touch is remembered across a restart: it is in the snapshot a table restores from")
+        void persisted() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject object = rig.rock("a", 0, 0, 10);
+            rig.table.begin(object);
+            rig.manager.touch(0, 100, 0);
+            ObjectStateTable restored = new ObjectStateTable(100);
+            restored.restore(rig.table.snapshot());
+            assertTrue(restored.get(object.key()).orElseThrow().modified());
+        }
+    }
+
+    @Nested
+    @DisplayName("verifying what an earlier run built")
+    class Verify {
+
+        private Rig realized() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, 6);
+            rig.players.add(at(100));
+            rig.steps(10);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            return rig;
+        }
+
+        @Test
+        @DisplayName("after a restart an intact unmodified object is verified, writes nothing, and says it was "
+                + "restored from the save")
+        void intact() {
+            Rig rig = realized();
+            int blocks = rig.world.blocks.size();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.manager.drainEvents();
+            rig.players.set(0, at(100));
+            rig.step();
+            ActivationEvent first = rig.manager.drainEvents().get(0);
+            assertEquals(ActivationState.ACTIVATING, first.to());
+            assertEquals(ActivationCause.RESTORED_FROM_SAVE, first.cause());
+            rig.steps(10);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(0, rig.manager.snapshot().placerTotalPlaced());
+            assertTrue(rig.manager.snapshot().placerTotalExamined() > 0, "it did look");
+            assertEquals(blocks, rig.world.blocks.size());
+            assertEquals(1, rig.table.size(), "no second record, no second object");
+        }
+
+        @Test
+        @DisplayName("an object whose chunks a crash lost is rebuilt by the verification, air only")
+        void lostChunks() {
+            Rig rig = realized();
+            int blocks = rig.world.blocks.size();
+            rig.world.blocks.clear();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.players.set(0, at(100));
+            rig.steps(10);
+            assertEquals(blocks, rig.world.blocks.size());
+            assertEquals(blocks, rig.manager.snapshot().placerTotalPlaced());
+        }
+
+        @Test
+        @DisplayName("a modified object is taken as the world has it: nothing is verified, nothing refilled")
+        void modifiedIsLeftAlone() {
+            Rig rig = realized();
+            rig.manager.touch(8, 100, 8);
+            rig.world.blocks.clear();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.manager.drainEvents();
+            rig.players.set(0, at(100));
+            rig.step();
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationCause.RESTORED_FROM_SAVE, rig.manager.drainEvents().get(0).cause());
+            rig.steps(10);
+            assertEquals(0, rig.world.blocks.size());
+            assertEquals(0, rig.manager.snapshot().placerTotalExamined());
+        }
+
+        @Test
+        @DisplayName("an object is verified once a run: the second activation does not scan it again")
+        void onceARun() {
+            Rig rig = realized();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.players.set(0, at(100));
+            rig.steps(10);
+            long examined = rig.manager.snapshot().placerTotalExamined();
+            assertTrue(examined > 0);
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            rig.players.set(0, at(100));
+            rig.steps(10);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(examined, rig.manager.snapshot().placerTotalExamined());
+        }
+    }
+
+    @Nested
+    @DisplayName("tickets")
+    class Tickets {
+
+        @Test
+        @DisplayName("held chunks are the sum of the held objects' footprints, and a released object is never "
+                + "renewed again")
+        void renewalsStopOnRelease() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, 6);
+            rig.rock("b", 2_008, 8, 20);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(5);
+            ChunkRect a = ChunkRect.around(8, 8, 6);
+            ChunkRect b = ChunkRect.around(2_008, 8, 20);
+            assertEquals(a.count() + b.count(), rig.manager.snapshot().ticketedChunks());
+            long chunkOfA = FakeRealizationWorld.chunkKey(0, 0);
+            assertTrue(rig.world.renewals.containsKey(chunkOfA));
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 2);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            rig.world.renewals.clear();
+            rig.steps(100);
+            assertFalse(rig.world.renewals.containsKey(chunkOfA), "a was renewed after it was released");
+            assertEquals(b.count(), rig.manager.snapshot().ticketedChunks());
+        }
+
+        @Test
+        @DisplayName("every chunk of the footprint is renewed about once a second, and the first renewal is on "
+                + "the tick of admission")
+        void cadence() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, 6);
+            rig.players.add(at(100));
+            rig.step();
+            assertTrue(rig.world.renewals.containsKey(FakeRealizationWorld.chunkKey(0, 0)));
+            rig.steps(199);
+            int renewals = rig.world.renewals.get(FakeRealizationWorld.chunkKey(0, 0));
+            assertTrue(renewals >= 10 && renewals <= 11, "200 ticks gave " + renewals);
+        }
+
+        @Test
+        @DisplayName("a deferred object holds no tickets")
+        void deferredHoldsNone() {
+            Rig rig = new Rig(limits(1, 2_048, 512, 65_536));
+            rig.rock("a", 8, 8, 6);
+            rig.rock("b", 2_008, 8, 6);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(5);
+            assertEquals(ActivationState.DEFERRED, rig.state("b"));
+            assertEquals(0, rig.view("b").orElseThrow().chunks());
+            assertFalse(rig.world.renewals.containsKey(FakeRealizationWorld.chunkKey(125, 0)));
+        }
+    }
+
+    @Nested
+    @DisplayName("identity and events")
+    class Identity {
+
+        @Test
+        @DisplayName("approach, retreat, restart and approach again: the same key and the same realized radius, "
+                + "built once")
+        void sameKeyThroughout() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject object = rig.rock("a", 8, 8, 20);
+            rig.players.add(at(100));
+            rig.steps(30);
+            int blocks = rig.world.blocks.size();
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            ObjectStateTable restored = new ObjectStateTable(1_000);
+            restored.restore(rig.table.snapshot());
+            ActivationManager reborn = new ActivationManager((at, radius) -> rig.objects.stream()
+                    .filter(o -> o.position().distanceTo(at) <= radius + o.radiusMetres()).toList(), restored);
+            reborn.install(catalog(ContentLimits.standard()));
+            rig.players.set(0, at(100));
+            for (int i = 0; i < 30; i++) {
+                rig.now++;
+                reborn.update(rig.now, rig.players, rig.hulls);
+                reborn.advance(rig.now, rig.world);
+            }
+            assertEquals(1, reborn.snapshot().entries().size());
+            assertEquals(object.key(), reborn.snapshot().entries().get(0).key());
+            assertEquals(20, restored.get(object.key()).orElseThrow().radiusMetres());
+            assertEquals(blocks, rig.world.blocks.size(), "nothing was built twice");
+        }
+
+        @Test
+        @DisplayName("events are drained once, and the recent list is bounded")
+        void eventsAreBounded() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, 6);
+            for (int cycle = 0; cycle < 60; cycle++) {
+                rig.players.clear();
+                rig.players.add(at(100));
+                rig.steps(2);
+                rig.players.clear();
+                rig.players.add(at(50_000));
+                rig.steps(ActivationPolicy.GRACE_TICKS + 1);
+            }
+            ActivationSnapshot snapshot = rig.manager.snapshot();
+            assertTrue(snapshot.recentEvents().size() <= 64, "recent: " + snapshot.recentEvents().size());
+            List<ActivationEvent> drained = rig.manager.drainEvents();
+            assertFalse(drained.isEmpty());
+            assertTrue(drained.size() <= 1_024);
+            assertEquals(List.of(), rig.manager.drainEvents());
+        }
+    }
+}

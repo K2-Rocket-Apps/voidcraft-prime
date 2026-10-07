@@ -453,6 +453,105 @@ class ContentInterestTest {
     }
 
     @Nested
+    @DisplayName("what is near a point: activation's question")
+    class Near {
+
+        private ContentInterest interest;
+        private PlannedCells cells;
+
+        private ContentCatalog install(ContentCatalog catalog) {
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            cells = new PlannedCells(planner, 8_192);
+            interest = new ContentInterest(LAYOUT, LOD);
+            interest.install(catalog, Optional.of(cells));
+            return catalog;
+        }
+
+        @Test
+        @DisplayName("every object whose edge is within the radius is found and no other: the same set as a brute "
+                + "force walk of the cells")
+        void matchesBruteForce() {
+            ContentCatalog catalog = install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            WorldPoint at = new WorldPoint(BELT_X + 50.5, SlabBand.CENTRE_Y, -30.5);
+            long radius = 700;
+            Set<String> found = interest.near(at, radius).stream().map(o -> o.key().toString())
+                    .collect(Collectors.toSet());
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            Set<String> expected = new HashSet<>();
+            Distribution distribution = catalog.distributions().get(0);
+            for (int cx = ObjectPlanner.cellIndex(at.x() - 900); cx <= ObjectPlanner.cellIndex(at.x() + 900); cx++) {
+                for (int cz = ObjectPlanner.cellIndex(at.z() - 900); cz <= ObjectPlanner.cellIndex(at.z() + 900);
+                        cz++) {
+                    for (SpaceObject object : planner.planCell(distribution, cx, cz)) {
+                        if (object.position().distanceTo(at) <= radius + object.radiusMetres()) {
+                            expected.add(object.key().toString());
+                        }
+                    }
+                }
+            }
+            assertTrue(expected.size() > 5, "the brute force found only " + expected.size());
+            assertEquals(expected, found);
+            assertEquals(found.size(), interest.near(at, radius).size(), "each at most once");
+        }
+
+        @Test
+        @DisplayName("a curated object is found by its edge, not its centre: 480 m reaches a radius-24 rock at 500 m")
+        void curatedByItsEdge() {
+            ContentCatalog catalog = install(catalog(contents(List.of(), List.of(),
+                    List.of(new CuratedObject(new CelestialKey("voidcraft", "landmark"), ROCK, 500, 128, 0, 24)),
+                    ContentTuning.none(), ContentLimits.standard(), 4_000)));
+            WorldPoint origin = new WorldPoint(0.5, 128.5, 0.5);
+            assertEquals(List.of(), interest.near(origin, 400));
+            assertEquals(1, interest.near(origin, 480).size());
+            assertEquals(new CelestialKey("voidcraft", "landmark"), interest.near(origin, 480).get(0).key());
+            assertEquals(1, catalog.curated().size());
+        }
+
+        @Test
+        @DisplayName("a disabled type is never found")
+        void disabledTypes() {
+            ContentCatalog catalog = install(catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)),
+                    List.of(new Distribution(DIST, BELT, ROCK, 1_000, 4, 11L)),
+                    List.of(new CuratedObject(new CelestialKey("voidcraft", "landmark"), ROCK, BELT_X, 128, 0, 24)),
+                    new ContentTuning(1_000, Set.of(ROCK)), ContentLimits.standard(), 4_000)));
+            assertEquals(1, catalog.curated().size());
+            assertEquals(List.of(), interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700));
+        }
+
+        @Test
+        @DisplayName("asking is real work: it fills the cache, but it does not touch the interest query's own "
+                + "last-cells counter")
+        void countedButNotTheSkyStats() {
+            install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            assertEquals(0, cells.size());
+            interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700);
+            assertTrue(cells.size() > 0, "the cells were cached");
+            assertTrue(cells.hits() + cells.misses() > 0);
+            assertEquals(0, interest.lastCellsVisited());
+        }
+
+        @Test
+        @DisplayName("a query that runs out of cells says so in the cell-cap counter and still answers with what it "
+                + "reached")
+        void cellCap() {
+            ContentLimits one = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 1);
+            install(beltCatalog(1_000, 4_000, one));
+            assertEquals(0, interest.cellCapHits());
+            interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700);
+            assertEquals(1, interest.cellCapHits());
+        }
+
+        @Test
+        @DisplayName("a point outside the envelope, and a world with no planner, find nothing and do not throw")
+        void degenerate() {
+            install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            assertEquals(List.of(), interest.near(new WorldPoint(1.0e12, 0, 0), 700));
+            ContentInterest bare = new ContentInterest(LAYOUT, LOD);
+            assertEquals(List.of(), bare.near(new WorldPoint(0, 0, 0), 700));
+        }
+    }
+
+    @Nested
     @DisplayName("degenerate observers")
     class Degenerate {
 

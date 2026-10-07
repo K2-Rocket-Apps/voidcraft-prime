@@ -41,7 +41,7 @@ import java.util.Optional;
  *
  * <p>Thread ownership: the server game thread. {@link #install} swaps the content whole.
  */
-public final class ContentInterest {
+public final class ContentInterest implements ObjectIndex {
 
     /**
      * What a query found.
@@ -152,6 +152,63 @@ public final class ContentInterest {
             cellCapHits++;
         }
         return new Result(entries);
+    }
+
+    /**
+     * The objects near a point, for activation (ADR-0109 D6): curated objects of the point's neighbourhood and
+     * the procedural objects of the cells within reach, found through the same index, ring walk and cell
+     * budget a sky is built from, so activation costs the same however much content exists elsewhere.
+     *
+     * <p>It is real work and counted as such: it fills the cache and moves its hit and miss counts, and when it
+     * runs out of cells it counts a cell-cap hit. It does not touch the last-query cell count, which describes
+     * the sky's own queries.
+     *
+     * @param at a world position
+     * @param radiusMetres how far to look
+     * @return the objects whose centre is within {@code radiusMetres} plus their own radius of the point, each
+     *     at most once; empty, never an exception, for a point outside the envelope
+     */
+    @Override
+    public List<SpaceObject> near(WorldPoint at, long radiusMetres) {
+        Objects.requireNonNull(at, "at");
+        SpaceResult<SectorIndex> located = layout.sectorOf(at);
+        if (!located.isAvailable()) {
+            return List.of();
+        }
+        SpaceResult<List<SectorIndex>> around = layout.neighbourhood(located.orElseThrow(), 1);
+        if (!around.isAvailable()) {
+            return List.of();
+        }
+        List<SpaceObject> found = new ArrayList<>();
+        List<Walk> walks = new ArrayList<>();
+        boolean placing = catalog.densityMultiplierPermille() > 0;
+        for (SectorIndex sector : around.orElseThrow()) {
+            for (SpaceObject object : curatedBySector.getOrDefault(sector, List.of())) {
+                if (within(object, at, radiusMetres)) {
+                    found.add(object);
+                }
+            }
+            if (cells.isPresent() && placing) {
+                for (DiscRegion region : catalog.regionsAnchoredIn(sector)) {
+                    for (Distribution distribution : activeDistributions(region)) {
+                        ContentType type = catalog.type(distribution.type()).orElseThrow();
+                        walkOf(region, distribution, type, at, radiusMetres + type.maxRadiusMetres())
+                                .ifPresent(walks::add);
+                    }
+                }
+            }
+        }
+        Walked walked = walkRings(walks, catalog.limits().cellsPerQuery(), true,
+                (walk, objects) -> objects.stream().filter(object -> within(object, at, radiusMetres))
+                        .forEach(found::add));
+        if (walked.budgetReached()) {
+            cellCapHits++;
+        }
+        return found;
+    }
+
+    private static boolean within(SpaceObject object, WorldPoint at, long radiusMetres) {
+        return object.position().distanceTo(at) <= radiusMetres + object.radiusMetres();
     }
 
     /**

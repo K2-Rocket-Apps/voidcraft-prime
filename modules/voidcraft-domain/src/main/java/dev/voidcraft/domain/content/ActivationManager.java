@@ -1,0 +1,622 @@
+package dev.voidcraft.domain.content;
+
+import dev.voidcraft.domain.content.structure.Blueprints;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ActivationCause;
+import dev.voidcraft.model.content.ActivationPolicy;
+import dev.voidcraft.model.content.ActivationState;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentRandom;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Activation, realization and the tickets that hold them (ADR-0109 D6, D7): which objects near a player or a
+ * hull are made real, how many may be, and what holds their chunks.
+ *
+ * <p><b>Triggers.</b> A player within the object's activation range of its <i>edge</i>, or a hull anchor
+ * within the hull range ({@link ActivationPolicy}). Once held, an object is let go only when nothing is within
+ * the release range, and then after a grace of {@link ActivationPolicy#GRACE_TICKS}; coming back during either
+ * holds it again. An object is one entry however many observers are near it, and carries one job and one set of
+ * tickets.
+ *
+ * <p><b>Protection beats the cap.</b> An object is <i>protected</i> while an observer is within its activation
+ * range. A protected object is never evicted. At the cap a new demand is deferred, nearest first and then by
+ * key; only an object held by hysteresis or grace may be evicted to make room for a protected demand, the one
+ * unprotected the longest first and then by key, and only if evicting them makes room at all. Every deferral and
+ * eviction is an {@link ActivationEvent} with its cause, and a deferral is one event, not one a pass.
+ *
+ * <p><b>Realization.</b> Admitting an object records the geometry it is built at ({@link ObjectStateTable}),
+ * queues a {@link PlacementJob} through the {@link BudgetedPlacer}, and renews a ticket on each chunk of its
+ * footprint about once a second; releasing an object just stops renewing, and the tickets lapse. An object whose
+ * record says it was realized in an earlier run is verified once, air only, the first time it is held after a
+ * boot (a crash can lose chunks the file says were built) unless a player touched it, in which case the world is
+ * taken as it stands.
+ *
+ * <p>The geometry of a tracked or recorded object is always its record's, so an edit to a type's radius range
+ * cannot move or resize what stands.
+ *
+ * <p>Thread ownership: the server game thread.
+ */
+public final class ActivationManager implements RealizationView {
+
+    private static final int RECENT_EVENTS = 64;
+    private static final int UNDRAINED_EVENTS = 1_024;
+
+    /** The farthest an object's edge can be from an observer and still matter: a hull's release range. */
+    private static final long MAX_REACH = (long) ContentLimits.CEILING_ACTIVATION_RANGE_METRES
+            + ActivationPolicy.HULL_MARGIN_METRES + ActivationPolicy.HYSTERESIS_METRES;
+
+    private static final class Entry {
+
+        final SpaceObject object;
+        final ContentType type;
+        ActivationState state;
+        ActivationCause cause;
+        String detail = "";
+        long since;
+        long unprotectedSince = -1L;
+        long releaseAt = -1L;
+        int chunks;
+        long lastRenewed = -1L;
+        boolean working;
+        boolean verifying;
+        ActivationCause trigger = ActivationCause.PLAYER_RANGE;
+        BudgetedPlacer.JobStatus jobStatus = BudgetedPlacer.JobStatus.RUNNING;
+        boolean protectedNow;
+
+        Entry(SpaceObject object, ContentType type) {
+            this.object = object;
+            this.type = type;
+        }
+
+        boolean held() {
+            return state == ActivationState.ACTIVATING || state == ActivationState.ACTIVE
+                    || state == ActivationState.RELEASING;
+        }
+    }
+
+    /** How near the observers are to one object. */
+    private record Proximity(boolean inRange, boolean holding, ActivationCause source, double nearest) {
+    }
+
+    /** An object that is wanted: something is within its activation range and it is not held. */
+    private record Demand(SpaceObject object, ContentType type, Proximity proximity, Entry deferred) {
+    }
+
+    private final ObjectIndex index;
+    private final ObjectStateTable table;
+    private final BudgetedPlacer placer;
+    private final Map<CelestialKey, Entry> entries = new HashMap<>();
+    private final Set<CelestialKey> verified = new HashSet<>();
+    private final Map<ActivationCause, Long> counters = new EnumMap<>(ActivationCause.class);
+    private final Deque<ActivationEvent> recent = new ArrayDeque<>();
+    private final List<ActivationEvent> undrained = new ArrayList<>();
+    private ContentCatalog catalog = ContentCatalog.empty();
+    private Set<CelestialKey> simulated = Set.of();
+    private long simulatedVersion;
+    private long renewalSets;
+    private long lastTick;
+
+    /**
+     * @param index finds the objects near a point
+     * @param table the durable records, which this manager begins, completes and touches
+     */
+    public ActivationManager(ObjectIndex index, ObjectStateTable table) {
+        this.index = Objects.requireNonNull(index, "index");
+        this.table = Objects.requireNonNull(table, "table");
+        this.placer = new BudgetedPlacer(ContentLimits.standard().realizationBlocksPerTick());
+    }
+
+    /**
+     * Take the content's caps and types, now and after every reload. A lowered cap takes effect at the next
+     * pass, by evicting objects nothing protects.
+     *
+     * @param newCatalog the admitted content
+     */
+    public void install(ContentCatalog newCatalog) {
+        this.catalog = Objects.requireNonNull(newCatalog, "newCatalog");
+        ContentLimits limits = newCatalog.limits();
+        placer.setBlocksPerTick(limits.realizationBlocksPerTick());
+        table.setCapacity(limits.durableStateRecords());
+    }
+
+    @Override
+    public SpaceObject effective(SpaceObject planned) {
+        return table.effective(planned);
+    }
+
+    @Override
+    public boolean simulated(CelestialKey key) {
+        return simulated.contains(key);
+    }
+
+    @Override
+    public long version() {
+        return simulatedVersion + table.version();
+    }
+
+    /**
+     * One activation pass: who is near what, what to hold, what to let go, what to defer.
+     *
+     * @param tick the server tick
+     * @param players the authoritative positions of the players in the dimension
+     * @param hulls the authoritative anchors of the hulls in the dimension
+     */
+    public void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls) {
+        Objects.requireNonNull(players, "players");
+        Objects.requireNonNull(hulls, "hulls");
+        lastTick = tick;
+        ContentLimits limits = catalog.limits();
+
+        Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
+        for (List<WorldPoint> group : List.of(players, hulls)) {
+            for (WorldPoint observer : group) {
+                for (SpaceObject object : index.near(observer, MAX_REACH)) {
+                    candidates.putIfAbsent(object.key(), object);
+                }
+            }
+        }
+
+        List<Demand> demands = new ArrayList<>();
+        for (Entry entry : sorted(entries.values())) {
+            Proximity proximity = proximity(entry.object, entry.type, players, hulls, limits);
+            followObservers(entry, proximity, tick, demands);
+        }
+        enforceCaps(tick, limits);
+        for (SpaceObject planned : candidates.values()) {
+            if (entries.containsKey(planned.key())) {
+                continue;
+            }
+            Optional<ContentType> type = catalog.type(planned.type());
+            if (type.isEmpty()) {
+                continue;
+            }
+            SpaceObject effective = table.effective(planned);
+            Proximity proximity = proximity(effective, type.get(), players, hulls, limits);
+            if (proximity.inRange()) {
+                demands.add(new Demand(effective, type.get(), proximity, null));
+            }
+        }
+        demands.sort(Comparator.<Demand>comparingDouble(demand -> demand.proximity().nearest())
+                .thenComparing(demand -> demand.object().key().toString()));
+        for (Demand demand : demands) {
+            admit(demand, tick, limits);
+        }
+        updateSimulated();
+    }
+
+    /**
+     * Everything that happens every tick: renew the tickets that are due, run the placer, and finish what it
+     * completed.
+     *
+     * @param tick the server tick
+     * @param world the world to keep resident and to write to
+     */
+    public void advance(long tick, RealizationWorld world) {
+        Objects.requireNonNull(world, "world");
+        lastTick = tick;
+        for (Entry entry : sorted(entries.values())) {
+            if (!entry.held()) {
+                continue;
+            }
+            long phase = Math.floorMod(ContentRandom.fnv1a(entry.object.key().toString()),
+                    (long) ActivationPolicy.TICKET_RENEW_TICKS);
+            if (entry.lastRenewed < 0 || Math.floorMod(tick, (long) ActivationPolicy.TICKET_RENEW_TICKS) == phase) {
+                ChunkRect rect = ChunkRect.of(entry.object);
+                for (int cx = rect.minX(); cx <= rect.maxX(); cx++) {
+                    for (int cz = rect.minZ(); cz <= rect.maxZ(); cz++) {
+                        world.keepResident(cx, cz);
+                    }
+                }
+                entry.lastRenewed = tick;
+                renewalSets++;
+            }
+        }
+        BudgetedPlacer.TickReport report = placer.run(world);
+        for (Map.Entry<CelestialKey, BudgetedPlacer.JobStatus> status : report.statuses().entrySet()) {
+            Entry entry = entries.get(status.getKey());
+            if (entry != null) {
+                entry.jobStatus = status.getValue();
+            }
+        }
+        for (CelestialKey done : report.completed()) {
+            Entry entry = entries.get(done);
+            if (entry != null) {
+                finish(entry, tick);
+            }
+        }
+        for (Entry entry : entries.values()) {
+            if (entry.state == ActivationState.ACTIVATING && entry.working) {
+                if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_CHUNKS) {
+                    entry.cause = ActivationCause.CHUNKS_NOT_RESIDENT;
+                    count(ActivationCause.CHUNKS_NOT_RESIDENT);
+                } else if (entry.jobStatus == BudgetedPlacer.JobStatus.WAITING_BUDGET) {
+                    entry.cause = ActivationCause.BUDGET_BACKLOG;
+                    count(ActivationCause.BUDGET_BACKLOG);
+                } else {
+                    entry.cause = entry.verifying ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger;
+                }
+            }
+        }
+        updateSimulated();
+    }
+
+    /**
+     * A player changed a block. If it is inside the footprint of an object that has begun, and that object was
+     * untouched, it is marked modified.
+     *
+     * <p>The footprint is the object's cube of its radius about its centre block, grown by one block: a superset
+     * of what its blueprint fills, so that a player's block placed against it counts. An object is found
+     * through the objects held now and through the index, which looks a slab's height beyond the block, so that
+     * an object whose height an edit to its type's radius range has since changed is still found by the
+     * geometry its record holds. An object an operator moved sideways in a file is not: it stays where it was
+     * built and is no longer offered there.
+     *
+     * @param x the block's {@code x}
+     * @param y the block's {@code y}
+     * @param z the block's {@code z}
+     * @return the objects newly marked, in key order
+     */
+    public List<CelestialKey> touch(int x, int y, int z) {
+        WorldPoint at = new WorldPoint(x + 0.5, y + 0.5, z + 0.5);
+        Map<CelestialKey, SpaceObject> near = new LinkedHashMap<>();
+        for (Entry entry : entries.values()) {
+            near.put(entry.object.key(), entry.object);
+        }
+        for (SpaceObject planned : index.near(at, ContentType.MAX_RADIUS_METRES + 2 + SlabBand.HEIGHT)) {
+            near.putIfAbsent(planned.key(), planned);
+        }
+        List<CelestialKey> marked = new ArrayList<>();
+        for (SpaceObject candidate : near.values()) {
+            Optional<ObjectState> record = table.get(candidate.key());
+            if (record.isEmpty() || record.get().modified()) {
+                continue;
+            }
+            ObjectState state = record.get();
+            long reach = state.radiusMetres() + 1;
+            if (Math.abs((long) x - state.centreX()) <= reach && Math.abs((long) y - state.centreY()) <= reach
+                    && Math.abs((long) z - state.centreZ()) <= reach && table.touch(state.key())) {
+                marked.add(state.key());
+            }
+        }
+        marked.sort(Comparator.comparing(CelestialKey::toString));
+        return marked;
+    }
+
+    /** @return what diagnostics report */
+    public ActivationSnapshot snapshot() {
+        List<ActivationSnapshot.EntryView> views = new ArrayList<>();
+        int held = 0;
+        int deferred = 0;
+        int chunks = 0;
+        for (Entry entry : sorted(entries.values())) {
+            if (entry.held()) {
+                held++;
+                chunks += entry.chunks;
+            } else {
+                deferred++;
+            }
+            Optional<ObjectState> record = table.get(entry.object.key());
+            views.add(new ActivationSnapshot.EntryView(entry.object.key(), entry.object.contentClass(), entry.state,
+                    entry.cause, entry.detail, entry.since, entry.chunks,
+                    placer.progress(entry.object.key()), record.map(ObjectState::realized).orElse(false),
+                    record.map(ObjectState::modified).orElse(false)));
+        }
+        ContentLimits limits = catalog.limits();
+        Map<ActivationCause, Long> counts = new EnumMap<>(ActivationCause.class);
+        counts.putAll(counters);
+        return new ActivationSnapshot(lastTick, views, counts, limits.maxActiveObjects(), held, deferred, chunks,
+                limits.ticketedChunks(), placer.backlog(), placer.blocksPerTick(), placer.maxPlacedInOneTick(),
+                placer.totalPlaced(), placer.totalExamined(), table.size(), table.capacity(), table.realized(),
+                table.modified(), table.unappliedGenerations(), renewalSets, List.copyOf(recent));
+    }
+
+    /** @return every event since the last call, oldest first; the next call starts empty */
+    public List<ActivationEvent> drainEvents() {
+        List<ActivationEvent> drained = List.copyOf(undrained);
+        undrained.clear();
+        return drained;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private Proximity proximity(SpaceObject object, ContentType type, List<WorldPoint> players,
+            List<WorldPoint> hulls, ContentLimits limits) {
+        long playerRange = ActivationPolicy.playerRange(type, limits);
+        long release = ActivationPolicy.releaseRange(type, limits);
+        long hullRange = ActivationPolicy.hullRange(type, limits);
+        long hullRelease = ActivationPolicy.hullReleaseRange(type, limits);
+        boolean playerIn = false;
+        boolean playerHold = false;
+        boolean hullIn = false;
+        boolean hullHold = false;
+        double nearest = Double.MAX_VALUE;
+        for (WorldPoint player : players) {
+            double edge = player.distanceTo(object.position()) - object.radiusMetres();
+            nearest = Math.min(nearest, edge);
+            playerIn |= edge <= playerRange;
+            playerHold |= edge <= release;
+        }
+        for (WorldPoint hull : hulls) {
+            double edge = hull.distanceTo(object.position()) - object.radiusMetres();
+            nearest = Math.min(nearest, edge);
+            hullIn |= edge <= hullRange;
+            hullHold |= edge <= hullRelease;
+        }
+        ActivationCause source = playerIn ? ActivationCause.PLAYER_RANGE
+                : hullIn ? ActivationCause.HULL_RANGE : null;
+        return new Proximity(playerIn || hullIn, playerHold || hullHold, source, nearest);
+    }
+
+    /** Move one tracked entry according to who is near it now. */
+    private void followObservers(Entry entry, Proximity proximity, long tick, List<Demand> demands) {
+        entry.protectedNow = proximity.inRange();
+        if (proximity.source() != null) {
+            entry.trigger = proximity.source();
+        }
+        switch (entry.state) {
+            case ACTIVATING, ACTIVE -> {
+                if (proximity.inRange()) {
+                    entry.unprotectedSince = -1L;
+                    if (entry.state == ActivationState.ACTIVE) {
+                        entry.cause = proximity.source();
+                    }
+                } else if (proximity.holding()) {
+                    if (entry.unprotectedSince < 0) {
+                        entry.unprotectedSince = tick;
+                        count(ActivationCause.HYSTERESIS);
+                    }
+                    if (entry.state == ActivationState.ACTIVE) {
+                        entry.cause = ActivationCause.HYSTERESIS;
+                    }
+                } else {
+                    if (entry.unprotectedSince < 0) {
+                        entry.unprotectedSince = tick;
+                    }
+                    entry.releaseAt = tick + ActivationPolicy.GRACE_TICKS;
+                    transition(entry, ActivationState.RELEASING, ActivationCause.GRACE,
+                            "nothing within the release range", tick);
+                }
+            }
+            case RELEASING -> {
+                if (proximity.inRange() || proximity.holding()) {
+                    entry.unprotectedSince = proximity.inRange() ? -1L : tick;
+                    ActivationCause cause = proximity.inRange() ? proximity.source() : ActivationCause.HYSTERESIS;
+                    transition(entry, entry.working ? ActivationState.ACTIVATING : ActivationState.ACTIVE, cause,
+                            "something came back", tick);
+                } else if (tick >= entry.releaseAt) {
+                    release(entry, ActivationCause.GRACE, "the grace ended", tick);
+                }
+            }
+            case DEFERRED -> {
+                if (proximity.inRange()) {
+                    demands.add(new Demand(entry.object, entry.type, proximity, entry));
+                } else {
+                    entries.remove(entry.object.key());
+                    record(new ActivationEvent(tick, entry.object.key(), ActivationState.DEFERRED,
+                            ActivationState.DISTANT, entry.cause, "no longer wanted"));
+                }
+            }
+            default -> throw new IllegalStateException("a tracked entry is never " + entry.state);
+        }
+    }
+
+    /** Evict what nothing protects until the held objects are within both caps, as a lowered cap requires. */
+    private void enforceCaps(long tick, ContentLimits limits) {
+        while (heldCount() > limits.maxActiveObjects() || heldChunks() > limits.ticketedChunks()) {
+            List<Entry> evictable = evictable();
+            if (evictable.isEmpty()) {
+                return;
+            }
+            release(evictable.get(0), ActivationCause.CAP_EVICTED, "the cap was lowered", tick);
+        }
+    }
+
+    private void admit(Demand demand, long tick, ContentLimits limits) {
+        SpaceObject object = demand.object();
+        Optional<ObjectState> record = table.get(object.key());
+        if (record.isEmpty() && !table.canCreate()) {
+            defer(demand, ActivationCause.STATE_CAP, "the durable state holds " + table.size() + " of "
+                    + table.capacity() + " records", tick);
+            return;
+        }
+        int chunks = ChunkRect.of(object).count();
+        if (!fits(chunks, limits)) {
+            List<Entry> plan = evictionPlan(chunks, limits);
+            if (plan == null) {
+                defer(demand, ActivationCause.CAP_DEFERRED, "needs 1 of " + limits.maxActiveObjects() + " object slots"
+                        + " and " + chunks + " chunks of " + limits.ticketedChunks() + "; "
+                        + heldCount() + " objects and " + heldChunks() + " chunks are held by protected objects",
+                        tick);
+                return;
+            }
+            for (Entry victim : plan) {
+                release(victim, ActivationCause.CAP_EVICTED, "to admit " + object.key(), tick);
+            }
+        }
+        Entry entry = demand.deferred() != null ? demand.deferred() : new Entry(object, demand.type());
+        ActivationState from = demand.deferred() != null ? ActivationState.DEFERRED : ActivationState.DISTANT;
+        entry.chunks = chunks;
+        entry.trigger = demand.proximity().source();
+        entry.unprotectedSince = -1L;
+        entry.protectedNow = true;
+        entry.lastRenewed = -1L;
+        entries.put(object.key(), entry);
+        ObjectState state = record.orElseGet(() -> table.begin(object));
+        if (state.realized() && state.modified()) {
+            entry.working = false;
+            transitionFrom(entry, from, ActivationState.ACTIVE, ActivationCause.RESTORED_FROM_SAVE,
+                    "a player touched it: the world is taken as it stands", tick);
+            return;
+        }
+        boolean verify = state.realized();
+        if (verify && verified.contains(object.key())) {
+            entry.working = false;
+            transitionFrom(entry, from, ActivationState.ACTIVE, entry.trigger, "already verified this run", tick);
+            return;
+        }
+        entry.working = true;
+        entry.verifying = verify;
+        ObjectState begun = state;
+        SpaceObject built = table.effective(object);
+        placer.enqueue(new PlacementJob(object.key(), begun.centreX(), begun.centreY(), begun.centreZ(),
+                Blueprints.of(demand.type().contentClass(), built.key(), built.seed(), built.radiusMetres()),
+                !begun.modified()));
+        transitionFrom(entry, from, ActivationState.ACTIVATING,
+                verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
+                verify ? "verifying what an earlier run built" : "realizing", tick);
+    }
+
+    private void defer(Demand demand, ActivationCause cause, String detail, long tick) {
+        Entry entry = demand.deferred();
+        if (entry == null) {
+            entry = new Entry(demand.object(), demand.type());
+            entry.chunks = 0;
+            entries.put(demand.object().key(), entry);
+            transitionFrom(entry, ActivationState.DISTANT, ActivationState.DEFERRED, cause, detail, tick);
+        } else if (entry.cause != cause) {
+            transitionFrom(entry, ActivationState.DEFERRED, ActivationState.DEFERRED, cause, detail, tick);
+        }
+        entry.detail = detail;
+    }
+
+    private boolean fits(int chunks, ContentLimits limits) {
+        return heldCount() < limits.maxActiveObjects() && heldChunks() + chunks <= limits.ticketedChunks();
+    }
+
+    /**
+     * Who to evict to make room for a demand: the held objects nothing protects, the one unprotected the
+     * longest first and then by key, as few as make room; or null when evicting every one of them still would not.
+     */
+    private List<Entry> evictionPlan(int chunks, ContentLimits limits) {
+        int count = heldCount();
+        int held = heldChunks();
+        List<Entry> plan = new ArrayList<>();
+        for (Entry candidate : evictable()) {
+            if (count < limits.maxActiveObjects() && held + chunks <= limits.ticketedChunks()) {
+                break;
+            }
+            plan.add(candidate);
+            count--;
+            held -= candidate.chunks;
+        }
+        return count < limits.maxActiveObjects() && held + chunks <= limits.ticketedChunks() ? plan : null;
+    }
+
+    private List<Entry> evictable() {
+        List<Entry> list = new ArrayList<>();
+        for (Entry entry : entries.values()) {
+            if (entry.held() && !entry.protectedNow) {
+                list.add(entry);
+            }
+        }
+        list.sort(Comparator.<Entry>comparingLong(entry -> entry.unprotectedSince)
+                .thenComparing(entry -> entry.object.key().toString()));
+        return list;
+    }
+
+    /** Let an entry go: its job is cancelled, its tickets are no longer renewed, and it is no longer tracked. */
+    private void release(Entry entry, ActivationCause cause, String detail, long tick) {
+        placer.cancel(entry.object.key());
+        entries.remove(entry.object.key());
+        record(new ActivationEvent(tick, entry.object.key(), entry.state, ActivationState.DISTANT, cause, detail));
+        count(cause);
+    }
+
+    private void finish(Entry entry, long tick) {
+        entry.working = false;
+        entry.verifying = false;
+        table.complete(entry.object.key());
+        verified.add(entry.object.key());
+        if (entry.state == ActivationState.ACTIVATING) {
+            ActivationCause cause = entry.unprotectedSince < 0 ? entry.trigger : ActivationCause.HYSTERESIS;
+            transition(entry, ActivationState.ACTIVE, cause, "its blocks are in the world", tick);
+        }
+    }
+
+    private void transition(Entry entry, ActivationState to, ActivationCause cause, String detail, long tick) {
+        transitionFrom(entry, entry.state, to, cause, detail, tick);
+    }
+
+    private void transitionFrom(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
+            String detail, long tick) {
+        entry.state = to;
+        entry.cause = cause;
+        entry.detail = detail;
+        entry.since = tick;
+        record(new ActivationEvent(tick, entry.object.key(), from, to, cause, detail));
+        count(cause);
+    }
+
+    private void record(ActivationEvent event) {
+        recent.addLast(event);
+        while (recent.size() > RECENT_EVENTS) {
+            recent.removeFirst();
+        }
+        undrained.add(event);
+        while (undrained.size() > UNDRAINED_EVENTS) {
+            undrained.remove(0);
+        }
+    }
+
+    private void count(ActivationCause cause) {
+        counters.merge(cause, 1L, Long::sum);
+    }
+
+    private int heldCount() {
+        int count = 0;
+        for (Entry entry : entries.values()) {
+            if (entry.held()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private int heldChunks() {
+        int chunks = 0;
+        for (Entry entry : entries.values()) {
+            if (entry.held()) {
+                chunks += entry.chunks;
+            }
+        }
+        return chunks;
+    }
+
+    private void updateSimulated() {
+        Set<CelestialKey> now = new HashSet<>();
+        for (Entry entry : entries.values()) {
+            if (entry.held() && table.get(entry.object.key()).map(ObjectState::realized).orElse(false)) {
+                now.add(entry.object.key());
+            }
+        }
+        if (!now.equals(simulated)) {
+            simulated = now;
+            simulatedVersion++;
+        }
+    }
+
+    private static List<Entry> sorted(java.util.Collection<Entry> source) {
+        List<Entry> list = new ArrayList<>(source);
+        list.sort(Comparator.comparing(entry -> entry.object.key().toString()));
+        return list;
+    }
+}
