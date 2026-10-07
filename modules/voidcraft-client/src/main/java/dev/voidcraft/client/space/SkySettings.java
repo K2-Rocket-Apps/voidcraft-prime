@@ -2,6 +2,7 @@ package dev.voidcraft.client.space;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import java.util.Objects;
+import java.util.OptionalDouble;
 
 /**
  * What the sky needs to know about this frame and this player, with no Minecraft type in it
@@ -29,6 +30,24 @@ public record SkySettings(
             throw new IllegalArgumentException(
                     "pixelAngleRadians must be positive and finite, got " + pixelAngleRadians);
         }
+    }
+
+    /**
+     * The vertical field of view of a perspective projection, read off its second diagonal element, which is
+     * {@code 1 / tan(fov / 2)}.
+     *
+     * <p>A frame can arrive with no projection to read: the first one after a player logs in straight into the
+     * space dimension has a {@code NaN} one. That is not a failure of the sky, and nothing can be drawn against
+     * it, so it is an empty result and not an exception; the next frame has a real projection.
+     *
+     * @param projectionScale the projection matrix's {@code m11}
+     * @return the field of view in radians, or empty when {@code projectionScale} is not finite and positive
+     */
+    public static OptionalDouble verticalFovOf(double projectionScale) {
+        if (!Double.isFinite(projectionScale) || projectionScale <= 0.0) {
+            return OptionalDouble.empty();
+        }
+        return OptionalDouble.of(2.0 * Math.atan(1.0 / projectionScale));
     }
 
     /**

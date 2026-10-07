@@ -16,6 +16,7 @@ import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
+import java.util.OptionalDouble;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.GraphicsStatus;
@@ -62,6 +63,11 @@ public final class SpaceSkyRenderer {
 
     private static boolean failedOnce;
 
+    /** Frames in a row with no usable projection, and how many of them are worth a warning. */
+    private static final int UNUSABLE_FRAMES_BEFORE_WARNING = 120;
+
+    private static int unusableFrames;
+
     private SpaceSkyRenderer() {
     }
 
@@ -87,9 +93,20 @@ public final class SpaceSkyRenderer {
     private static void draw(WorldRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         boolean fancy = client.options.graphicsMode().get() != GraphicsStatus.FAST;
-        double verticalFov = 2.0 * Math.atan(1.0 / context.projectionMatrix().m11());
-        SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(), verticalFov,
-                Math.max(1, RenderPass.viewportHeightPixels()));
+        OptionalDouble usableFov = SkySettings.verticalFovOf(context.projectionMatrix().m11());
+        if (usableFov.isEmpty()) {
+            // The first frame after logging in straight into this dimension has a NaN projection. There is nothing to
+            // draw against, the next frame has a real one, and that is not worth a stack trace; but a projection that
+            // stayed unusable would leave the player with no sky, so that is said once.
+            if (++unusableFrames == UNUSABLE_FRAMES_BEFORE_WARNING) {
+                LOGGER.warn("The space sky has had no usable projection for {} frames running and is not drawn",
+                        UNUSABLE_FRAMES_BEFORE_WARNING);
+            }
+            return;
+        }
+        unusableFrames = 0;
+        SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(),
+                usableFov.getAsDouble(), Math.max(1, RenderPass.viewportHeightPixels()));
         SkyScene.Frame frame = SCENES.frame(SkyProjectionClientState.current(), settings);
         double seconds = (context.world().getGameTime() + (double) context.tickDelta()) / 20.0;
 
