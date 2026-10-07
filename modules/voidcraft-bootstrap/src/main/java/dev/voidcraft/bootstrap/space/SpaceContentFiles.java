@@ -417,7 +417,8 @@ public final class SpaceContentFiles {
             OptionalLong activationRange = f.optInteger("activation_range_m");
             CelestialKey key = key(id);
             ContentClass contentClass = contentClass(classText);
-            SkyAppearance look = lookText.map(this::appearance).orElse(SkyAppearance.ROCK_DARK);
+            SkyAppearance look = lookText.map(this::appearance)
+                    .orElse(SkyAppearance.defaultFor(contentClass.celestialKind()));
             return new ContentType(key, contentClass, minRadius, maxRadius, look, range, activationRange);
         }
 
@@ -546,10 +547,12 @@ public final class SpaceContentFiles {
         }
 
         private ContentClass contentClass(String text) {
-            if (text.equalsIgnoreCase("asteroid")) {
-                return ContentClass.ASTEROID;
-            }
-            throw new ElementError("unknown class \"" + text + "\"");
+            return switch (text.toLowerCase(Locale.ROOT)) {
+                case "asteroid" -> ContentClass.ASTEROID;
+                case "station" -> ContentClass.STATION;
+                case "derelict" -> ContentClass.DERELICT;
+                default -> throw new ElementError("unknown class \"" + text + "\"");
+            };
         }
 
         private SkyAppearance appearance(String id) {

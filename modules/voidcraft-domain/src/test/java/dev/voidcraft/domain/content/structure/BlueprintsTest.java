@@ -1,0 +1,46 @@
+package dev.voidcraft.domain.content.structure;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.SpaceMaterial;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class BlueprintsTest {
+
+    private static final CelestialKey KEY = new CelestialKey("voidcraft", "thing");
+    private static final CelestialKey OTHER = new CelestialKey("voidcraft", "other");
+
+    @Test
+    @DisplayName("each class gets its own blueprint")
+    void dispatch() {
+        assertTrue(Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 20) instanceof RockBlueprint);
+        assertTrue(Blueprints.of(ContentClass.STATION, KEY, 5L, 30) instanceof StationBlueprint);
+        assertTrue(Blueprints.of(ContentClass.DERELICT, KEY, 5L, 20) instanceof DerelictBlueprint);
+    }
+
+    @Test
+    @DisplayName("the key is part of the design: the same seed under two keys builds two different things")
+    void keyMatters() {
+        for (ContentClass contentClass : ContentClass.values()) {
+            Map<SpaceMaterial, Long> a = Cells.census(Blueprints.of(contentClass, KEY, 5L, 24));
+            Map<SpaceMaterial, Long> b = Cells.census(Blueprints.of(contentClass, OTHER, 5L, 24));
+            assertTrue(!a.equals(b), contentClass + " ignores the key");
+            assertEquals(a, Cells.census(Blueprints.of(contentClass, KEY, 5L, 24)), contentClass + " is not stable");
+        }
+    }
+
+    @Test
+    @DisplayName("a radius a class cannot honour, and a radius past the slab's 128 m, are refused")
+    void radii() {
+        assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.STATION, KEY, 5L, 15));
+        assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 0));
+        assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 129));
+        assertTrue(Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 1).bounds().volume() >= 1);
+    }
+}

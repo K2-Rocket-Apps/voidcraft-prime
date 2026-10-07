@@ -5,7 +5,6 @@ import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
-import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
@@ -372,14 +371,8 @@ public final class ContentInterest {
         if (level.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new CelestialProjection(object.key(), kindOf(object.contentClass()),
+        return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
                 unit(separation.scaled(1.0 / distance)), angular, level.get(), type.appearance()));
-    }
-
-    private static CelestialKind kindOf(ContentClass contentClass) {
-        return switch (contentClass) {
-            case ASTEROID -> CelestialKind.ASTEROID;
-        };
     }
 
     /**

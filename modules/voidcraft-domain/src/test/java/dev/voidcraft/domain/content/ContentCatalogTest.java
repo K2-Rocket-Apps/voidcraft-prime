@@ -287,6 +287,24 @@ class ContentCatalogTest {
         }
 
         @Test
+        @DisplayName("a curated station or derelict below its class's minimum radius is refused, a rock of 1 m is not")
+        void curatedBelowTheClassMinimum() {
+            ContentType yard = new ContentType(new CelestialKey("voidcraft", "yard"),
+                    ContentClass.STATION, 20, 40, SkyAppearance.STATION_STEEL, 4_000);
+            ContentContents base = contents(List.of(new ContentType(new CelestialKey("voidcraft", "rock"),
+                    ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000), yard),
+                    List.of(), List.of(), List.of(
+                            new CuratedObject(new CelestialKey("voidcraft", "small_yard"), yard.key(), 0, 100, 0, 15),
+                            new CuratedObject(new CelestialKey("voidcraft", "ok_yard"), yard.key(), 500, 100, 0, 16),
+                            new CuratedObject(new CelestialKey("voidcraft", "pebble"),
+                                    new CelestialKey("voidcraft", "rock"), 900, 100, 0, 1)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(base, LAYOUT);
+            assertTrue(refused(admission, "curated", "small_yard", SpaceFaultCode.RADIUS_BELOW_CLASS_MINIMUM));
+            assertEquals(2, admission.catalog().curated().size());
+            assertEquals(1, admission.refusals().size());
+        }
+
+        @Test
         @DisplayName("a curated object must sit inside the envelope and, with its radius and margin, the slab")
         void curatedPlacement() {
             ContentContents contents = contents(List.of(rock("rock")), List.of(), List.of(),

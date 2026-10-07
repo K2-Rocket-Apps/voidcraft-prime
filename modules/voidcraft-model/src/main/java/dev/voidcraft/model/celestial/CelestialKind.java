@@ -35,5 +35,12 @@ public enum CelestialKind {
      * One rock of a content region (ADR-0109). It is never a registry body: the registry's caps and
      * its save-everything persistence suit stars and planets, not a hundred thousand rocks.
      */
-    ASTEROID
+    ASTEROID,
+
+    /**
+     * A wrecked station (ADR-0109): a block-built structure with salvage in it, drawn from afar as a dull
+     * lit disc. It is its own kind so a client and, later, a navigation display can tell a wreck from a
+     * working station.
+     */
+    DERELICT
 }

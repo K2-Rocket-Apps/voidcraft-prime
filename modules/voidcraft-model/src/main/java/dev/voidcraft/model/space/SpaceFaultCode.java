@@ -191,7 +191,15 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0109 D2).
      */
-    GENERATION_UNSUPPORTED(FaultClass.DEGRADED);
+    GENERATION_UNSUPPORTED(FaultClass.DEGRADED),
+
+    /**
+     * A curated station or derelict whose radius is below the minimum its class can be built at.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 2): a ring, spokes and a hub do not
+     * fit in a few metres, and a blueprint refuses a radius it cannot honour.
+     */
+    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

@@ -254,6 +254,10 @@ public final class ContentCatalog {
                         "catalog holds " + curated.size() + " curated objects");
             } else if (!types.containsKey(object.type())) {
                 refuse(refusals, "curated", key, SpaceFaultCode.UNKNOWN_TYPE, "no admitted type " + object.type());
+            } else if (object.radiusMetres() < types.get(object.type()).contentClass().minimumRadiusMetres()) {
+                refuse(refusals, "curated", key, SpaceFaultCode.RADIUS_BELOW_CLASS_MINIMUM,
+                        "radius " + object.radiusMetres() + " is below the " + types.get(object.type()).contentClass()
+                                + " minimum of " + types.get(object.type()).contentClass().minimumRadiusMetres());
             } else if (!inside(object.x(), envelope) || !inside(object.z(), envelope)) {
                 refuse(refusals, "curated", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
                         "position (" + object.x() + ", " + object.z() + ") is outside the envelope");

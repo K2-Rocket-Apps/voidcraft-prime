@@ -2,6 +2,7 @@ package dev.voidcraft.model.content;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalLong;
 
@@ -64,22 +65,27 @@ public record ContentType(
 
     public ContentType {
         Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(activationRangeMetres, "activationRangeMetres");
-        if (activationRangeMetres.isPresent() && (activationRangeMetres.getAsLong() < 1
-                || activationRangeMetres.getAsLong() > MAX_ACTIVATION_RANGE_METRES)) {
-            throw new IllegalArgumentException("activationRangeMetres must be in [1, " + MAX_ACTIVATION_RANGE_METRES
-                    + "], got " + activationRangeMetres.getAsLong());
-        }
         Objects.requireNonNull(contentClass, "contentClass");
         Objects.requireNonNull(appearance, "appearance");
+        Objects.requireNonNull(activationRangeMetres, "activationRangeMetres");
         if (minRadiusMetres < 1 || maxRadiusMetres < minRadiusMetres || maxRadiusMetres > MAX_RADIUS_METRES) {
             throw new IllegalArgumentException("radius must satisfy 1 <= min <= max <= " + MAX_RADIUS_METRES
                     + ", got " + minRadiusMetres + ".." + maxRadiusMetres);
+        }
+        if (minRadiusMetres < contentClass.minimumRadiusMetres()) {
+            throw new IllegalArgumentException("a " + contentClass.name().toLowerCase(Locale.ROOT)
+                    + " needs a radius of at least " + contentClass.minimumRadiusMetres() + " m, got a minimum of "
+                    + minRadiusMetres);
         }
         if (individualRangeMetres < MIN_INDIVIDUAL_RANGE_METRES
                 || individualRangeMetres > MAX_INDIVIDUAL_RANGE_METRES) {
             throw new IllegalArgumentException("individualRangeMetres must be in [" + MIN_INDIVIDUAL_RANGE_METRES
                     + ", " + MAX_INDIVIDUAL_RANGE_METRES + "], got " + individualRangeMetres);
+        }
+        if (activationRangeMetres.isPresent() && (activationRangeMetres.getAsLong() < 1
+                || activationRangeMetres.getAsLong() > MAX_ACTIVATION_RANGE_METRES)) {
+            throw new IllegalArgumentException("activationRangeMetres must be in [1, " + MAX_ACTIVATION_RANGE_METRES
+                    + "], got " + activationRangeMetres.getAsLong());
         }
     }
 }

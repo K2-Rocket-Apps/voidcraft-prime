@@ -42,7 +42,13 @@ public enum SkyAppearance {
     ROCK_DARK("rock_dark"),
 
     /** Grey dust, the look of a whole asteroid region seen from afar. */
-    DUST_GREY("dust_grey");
+    DUST_GREY("dust_grey"),
+
+    /** Cool steel, the look of a working station. */
+    STATION_STEEL("station_steel"),
+
+    /** Rust and soot, the look of a derelict. */
+    DERELICT_RUST("derelict_rust");
 
     private final String id;
 
@@ -82,7 +88,9 @@ public enum SkyAppearance {
             case PLANET, MOON -> ROCKY_GREY;
             case FIELD -> DUST_GREY;
             case ASTEROID -> ROCK_DARK;
-            case STATION, WAYPOINT -> DEFAULT;
+            case STATION -> STATION_STEEL;
+            case DERELICT -> DERELICT_RUST;
+            case WAYPOINT -> DEFAULT;
         };
     }
 }

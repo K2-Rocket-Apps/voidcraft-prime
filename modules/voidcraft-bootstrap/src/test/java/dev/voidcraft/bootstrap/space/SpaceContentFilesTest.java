@@ -293,6 +293,33 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("a station and a derelict are classes: each gets the look of its kind unless it names one")
+        void stationAndDerelictTypes() {
+            String type = "{\"id\":\"voidcraft:%s\",\"class\":\"%s\",\"min_radius_m\":%d,\"max_radius_m\":44,"
+                    + "\"individual_range_m\":8000}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"types\":["
+                    + String.format(type, "yard", "station", 28) + "," + String.format(type, "wreck", "derelict", 16)
+                    + "," + String.format(type, "tiny", "station", 15) + "," + String.format(type, "hab", "habitat", 28)
+                    + "]}");
+            List<ContentType> types = result.contents().orElseThrow().types();
+            assertEquals(List.of(key("voidcraft:yard"), key("voidcraft:wreck")),
+                    types.stream().map(ContentType::key).toList());
+            assertEquals(dev.voidcraft.model.content.ContentClass.STATION, types.get(0).contentClass());
+            assertEquals(SkyAppearance.STATION_STEEL, types.get(0).appearance());
+            assertEquals(dev.voidcraft.model.content.ContentClass.DERELICT, types.get(1).contentClass());
+            assertEquals(SkyAppearance.DERELICT_RUST, types.get(1).appearance());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:tiny")
+                    && error.contains("16")), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:hab")
+                    && error.contains("habitat")), result.errors().toString());
+            SpaceContentFiles.ParseResult named = parse("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:x\","
+                    + "\"class\":\"station\",\"min_radius_m\":20,\"max_radius_m\":30,\"appearance\":\"rocky_grey\","
+                    + "\"individual_range_m\":5000}]}");
+            assertEquals(SkyAppearance.ROCKY_GREY, named.contents().orElseThrow().types().get(0).appearance());
+        }
+
+        @Test
         @DisplayName("a type's activation_range_m is one to 512 m: more is dropped by name, less is kept")
         void typeActivationRange() {
             String type = "{\"id\":\"voidcraft:%s\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
