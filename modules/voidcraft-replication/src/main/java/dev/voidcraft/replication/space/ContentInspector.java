@@ -6,6 +6,8 @@ import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.content.ObjectStateTable;
+import dev.voidcraft.domain.content.structure.Blueprints;
+import dev.voidcraft.domain.content.structure.DerelictBlueprint;
 import dev.voidcraft.domain.content.PlannedCells;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SpaceInterestManager;
@@ -13,7 +15,9 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
@@ -241,12 +245,37 @@ final class ContentInspector {
         lines.add("  activation: " + held.map(entry -> entry.state() + " (" + entry.cause() + ") since tick "
                 + entry.sinceTick() + ", " + entry.chunks() + " chunks: " + entry.detail())
                 .orElse("DISTANT: nothing near it"));
+        describeChests(state, object, lines);
         Optional<ObjectState> record = state.states().get(object.key());
         lines.add(record.map(saved -> String.format(Locale.ROOT,
                 "  record: %s%s, built at radius %d m, seed %d, centre block (%d, %d, %d)",
                 saved.realized() ? "realized" : "begun, not finished", saved.modified() ? ", modified by a player" : "",
                 saved.radiusMetres(), saved.seed(), saved.centreX(), saved.centreY(), saved.centreZ()))
                 .orElse("  record: none, realization has not begun"));
+    }
+
+    /** Where a derelict's chests are and what each holds, at the geometry the object is, or will be, built at. */
+    private static void describeChests(State state, SpaceObject planned, List<String> lines) {
+        if (planned.contentClass() != ContentClass.DERELICT) {
+            return;
+        }
+        SpaceObject built = state.states().effective(planned);
+        if (!(Blueprints.of(built.contentClass(), built.key(), built.seed(), built.radiusMetres())
+                instanceof DerelictBlueprint wreck)) {
+            return;
+        }
+        int centreX = (int) Math.floor(built.position().x());
+        int centreY = (int) Math.floor(built.position().y());
+        int centreZ = (int) Math.floor(built.position().z());
+        for (DerelictBlueprint.Chest chest : wreck.chests()) {
+            StringBuilder stacks = new StringBuilder();
+            for (LootStack stack : chest.stacks()) {
+                stacks.append(stacks.length() == 0 ? "" : ", ").append(stack.count()).append(" x ")
+                        .append(stack.itemId());
+            }
+            lines.add(String.format(Locale.ROOT, "  chest at (%d, %d, %d): %d stacks: %s", centreX + chest.dx(),
+                    centreY + chest.dy(), centreZ + chest.dz(), chest.stacks().size(), stacks));
+        }
     }
 
     private static OptionalInt asInt(String digits) {

@@ -317,6 +317,26 @@ class SpaceSkyServiceActivationTest {
         }
 
         @Test
+        @DisplayName("inspecting a derelict says where its chests are and what each holds, so loot can be found "
+                + "without digging for it")
+        void inspectNamesTheChests() {
+            CelestialKey wreck = new CelestialKey("voidcraft", "wreck");
+            ContentContents contents = new ContentContents(List.of(SolSeed.SYSTEM),
+                    List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
+                    List.of(new ContentType(wreck, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000)),
+                    List.of(), List.of(), List.of(new CuratedObject(new CelestialKey("voidcraft", "hulk"), wreck,
+                            150_000, 150, 250, 22)), ContentTuning.none(), ContentLimits.standard());
+            service.applyContent(contents, PIN, new TickStamp(0));
+            List<String> lines = service.inspect(new CelestialKey("voidcraft", "hulk"),
+                    new WorldPoint(150_000.5, 150.5, 250.5), tick);
+            List<String> chests = lines.stream().filter(line -> line.startsWith("  chest at (")).toList();
+            assertTrue(chests.size() >= 1 && chests.size() <= 3, lines.toString());
+            for (String chest : chests) {
+                assertTrue(chest.matches("  chest at \\(-?\\d+, -?\\d+, -?\\d+\\): [2-4] stacks: .+"), chest);
+            }
+        }
+
+        @Test
         @DisplayName("the activity report counts what happened and names what is held")
         void activityReport() {
             service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
