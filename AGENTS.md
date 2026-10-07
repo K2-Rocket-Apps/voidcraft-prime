@@ -50,6 +50,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
   | `scripts/world-block-weapons-smoke.sh` | Issue #410's dedicated-server and real-client check: a beam removes one ordinary glass world block, an unbreakable bedrock wall stops the next shot intact, and both authoritative tracer endpoints land at the wall. |
+  | `scripts/space-content-smoke.sh` | Issue #38's live acceptance for the space content ([ADR-0109](docs/decisions/0109-space-content-framework.md)), on a dedicated server with one real client under Xvfb. It decides, with PASS/FAIL per assertion: the default pack boots with nothing refused; a client teleported around the Cradle Field holds the dust (angular radius `atan(3000 / 10000)`) from afar, the dust and individual rocks at the rim, and only the rocks inside; its framebuffers show stars, the Sun's disc and corona, and four different images; the server's told set equals the client's asteroids exactly; and a restart changes no key, no fingerprint and no byte of `space-objects.dat`. Set `SPACE_CONTENT_EVIDENCE=1` to keep the screenshots under `verification/issue-38-space-content/pr1/`. Software rendering, so no frame time is recorded |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
@@ -384,6 +385,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
+- `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,
+  [ADR-0109](docs/decisions/0109-space-content-framework.md)) show and reload the data-driven space content: the
+  default pack in the jar plus an operator's `<world>/voidcraft/space-content.json`, validated strictly, placed
+  deterministically under a generation pinned in `space-objects.dat`, and projected to each player as directions
+  and apparent sizes. `objects near` and `objects inspect` report what is around you, at what level of detail, and
+  *why* an object is or is not told to an observer. See [`docs/space-content.md`](docs/space-content.md) for the
+  file format, the operational caps and their ceilings, and the honest gaps; the dedicated-server smoke asserts
+  the content boots with nothing refused.
 - **Client-side evidence harnesses** exist for judging things a test cannot: how something
   looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
   source tree to run and reverted afterwards, and is deliberately not part of the mod and not a

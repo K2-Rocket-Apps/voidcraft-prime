@@ -1,0 +1,45 @@
+package dev.voidcraft.adapter.fabric.space;
+
+import java.util.List;
+
+/**
+ * What {@code /voidcraftdev space ...} asks of the space runtime, as plain display lines.
+ *
+ * <p>The commands live in {@code adapter-fabric}, which may not see domain types, so the runtime in
+ * {@code voidcraft-bootstrap} answers in strings. An implementation returns an empty list for a
+ * question when space is not running, and the command says so.
+ */
+public interface SpaceDiagnostics {
+
+    /** @return the runtime's own cost, the sky bytes it queued, the server's tick time and heap */
+    List<String> stats();
+
+    /** @return one line confirming the stats window was reset */
+    List<String> resetStats();
+
+    /** @return what the content is: counts, the pinned generation, the fingerprint, the cell cache */
+    List<String> contentStatus();
+
+    /** @return what re-reading the operator's content file did */
+    List<String> contentReload();
+
+    /**
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @param radiusMetres how far to look
+     * @param limit the most objects to list
+     * @return the content objects around the position, nearest first, with LOD and why each is or is
+     *     not told to an observer there
+     */
+    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit);
+
+    /**
+     * @param key {@code namespace:path} of a region, type, curated object or procedural object
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @return what the server knows about the key, or why it names nothing
+     */
+    List<String> inspect(String key, double x, double y, double z);
+}

@@ -8,8 +8,14 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.space.WorldVector;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -38,6 +44,7 @@ class SkyProjectionCodecTest {
             assertEquals(want.key(), got.key());
             assertEquals(want.kind(), got.kind());
             assertEquals(want.lod(), got.lod());
+            assertEquals(want.appearance(), got.appearance());
             // Apparent size travels as a float, like the direction: an exact double plus a body
             // radius the client knows is an exact distance, which ADR-0025 D8 keeps server-side.
             assertEquals((float) want.angularRadiusRadians(), (float) got.angularRadiusRadians());
@@ -188,5 +195,139 @@ class SkyProjectionCodecTest {
         assertEquals(codec.encode(a).length, codec.encode(b).length);
         assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.bodyBytes(a.bodies().get(0)),
                 codec.encode(a).length);
+    }
+
+    @Test
+    @DisplayName("encodedBytes is exactly the length encode produces, for an omitted, an empty and a full sky")
+    void encodedBytesIsTheEncodedLength() {
+        List<SkyProjection> skies = List.of(
+                SkyProjection.omitted(),
+                new SkyProjection(true, 3L, List.of(), 0),
+                new SkyProjection(true, 7L, List.of(body("sol/earth", 0.3, -0.2, 0.9, 4.2e-5),
+                        body("a_much_longer_path_than_the_first/g1/7031.-1.0", 1, 0, 0, 1.0e-3)), 5));
+        for (SkyProjection sky : skies) {
+            assertEquals(codec.encode(sky).length, SkyProjectionCodec.encodedBytes(sky), sky.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("the most an operator may set projected_per_observer to fits ADR-0003 D5's 16 KiB per tick")
+    void theConfigurableCeilingFitsOneTick() {
+        // A review found the ceiling was 256, which is 38,672 bytes at the longest keys: a setting that
+        // either did nothing or, had the interest manager's own cap been lifted, threw on encode and left
+        // the player with no sky at all.
+        int worst = SkyProjectionCodec.HEADER_BYTES
+                + ContentLimits.CEILING_PROJECTED_PER_OBSERVER * SkyProjectionCodec.MAX_BODY_BYTES;
+        assertTrue(worst <= 16 * 1024, "a sky of the ceiling's size is " + worst + " bytes at the longest keys");
+    }
+
+    private static CelestialProjection looking(String path, CelestialKind kind, SkyAppearance appearance) {
+        return new CelestialProjection(new CelestialKey("voidcraft", path), kind, new WorldVector(0, 1, 0), 1.0e-3,
+                SpaceLod.SHELL, appearance);
+    }
+
+    /** What a version 1 sky looked like on the wire: no appearance byte after the level of detail. */
+    private static byte[] versionOnePayload() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeByte(1);
+            out.writeBoolean(true);
+            out.writeLong(2L);
+            out.writeInt(0);
+            out.writeShort(1);
+            out.writeShort("voidcraft".length());
+            out.writeBytes("voidcraft");
+            out.writeShort("sol/earth".length());
+            out.writeBytes("sol/earth");
+            out.writeByte(CelestialKind.PLANET.ordinal());
+            out.writeFloat(0f);
+            out.writeFloat(1f);
+            out.writeFloat(0f);
+            out.writeFloat(1.0e-4f);
+            out.writeByte(SpaceLod.SHELL.ordinal());
+        }
+        return bytes.toByteArray();
+    }
+
+    @Test
+    @DisplayName("wire v2: every appearance and the asteroid kind round-trip exactly")
+    void appearanceAndAsteroidRoundTrip() {
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (SkyAppearance appearance : SkyAppearance.values()) {
+            bodies.add(looking("look_" + appearance.id(), CelestialKind.ASTEROID, appearance));
+        }
+        SkyProjection sky = new SkyProjection(true, 11L, bodies, 0);
+        SkyProjection decoded = codec.decode(codec.encode(sky));
+        assertSameSky(sky, decoded);
+        for (int i = 0; i < bodies.size(); i++) {
+            assertEquals(SkyAppearance.values()[i], decoded.bodies().get(i).appearance());
+            assertEquals(CelestialKind.ASTEROID, decoded.bodies().get(i).kind());
+        }
+    }
+
+    @Test
+    @DisplayName("the codec is version 2, and a version 1 sky is refused rather than misread")
+    void versionOneIsRefused() throws IOException {
+        assertEquals(2, SkyProjectionCodec.VERSION);
+        byte[] v1 = versionOnePayload();
+        MalformedSkyProjectionException refusal =
+                assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
+        assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        assertEquals(2, good[0]);
+        byte[] v3 = good.clone();
+        v3[0] = 3;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v3));
+        byte[] v0 = good.clone();
+        v0[0] = 0;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
+    }
+
+    @Test
+    @DisplayName("an appearance ordinal no enum has is refused")
+    void unknownAppearanceIsRefused() {
+        byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
+        byte[] bad = good.clone();
+        bad[bad.length - 1] = (byte) SkyAppearance.values().length;
+        MalformedSkyProjectionException refusal =
+                assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(bad));
+        assertTrue(refusal.getMessage().contains("appearance"), refusal.getMessage());
+        bad[bad.length - 1] = (byte) 0xff;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(bad))
+                .getMessage().contains("appearance"));
+    }
+
+    @Test
+    @DisplayName("worst case: 64 bodies at the longest keys encode to exactly header + 64 bodies and fit 16 KiB")
+    void worstCaseIsExact() {
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            bodies.add(new CelestialProjection(
+                    new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS),
+                            String.format("%0" + SkyProjectionCodec.MAX_KEY_PART_CHARS + "d", i)),
+                    CelestialKind.ASTEROID, new WorldVector(0, 0, 1), 1.0e-4, SpaceLod.IMPOSTOR,
+                    SkyAppearance.DUST_GREY));
+        }
+        byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE));
+        assertEquals(SkyProjectionCodec.HEADER_BYTES + 64 * SkyProjectionCodec.MAX_BODY_BYTES, bytes.length);
+        assertEquals(16 + 64 * 151, bytes.length);
+        assertTrue(bytes.length <= 16 * 1024, bytes.length + " bytes is over the 16 KiB per-tick ceiling");
+        assertEquals(SkyProjectionCodec.MAX_BODY_BYTES, SkyProjectionCodec.bodyBytes(bodies.get(0)));
+    }
+
+    @Test
+    @DisplayName("the projection and the contract's sky declare no field that could hold a position or a range")
+    void noPositionalFieldAnywhere() {
+        for (Class<?> type : List.of(CelestialProjection.class, SkyProjection.class)) {
+            for (RecordComponent component : type.getRecordComponents()) {
+                String name = component.getName().toLowerCase(java.util.Locale.ROOT);
+                for (String forbidden : List.of("position", "distance", "range", "coordinate", "point")) {
+                    assertTrue(!name.contains(forbidden), type.getSimpleName() + "." + component.getName());
+                }
+                assertTrue(component.getType() != double.class
+                        || component.getName().equals("angularRadiusRadians"),
+                        "a double other than the angular radius: " + component.getName());
+            }
+        }
     }
 }

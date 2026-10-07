@@ -212,6 +212,33 @@ public final class CelestialRegistry {
     }
 
     /**
+     * Replace everything this registry holds, then load new content with the quarantine semantics of
+     * {@link #load}.
+     *
+     * <p>This is how a content reload and a pack applied over a saved registry reach a running
+     * registry (ADR-0109 D3). The revision only ever grows across it, so a sky built before the reload
+     * can never be mistaken for one built after, and the per-tick memo is discarded.
+     *
+     * @param newSystems the systems to hold
+     * @param newBodies the bodies to hold
+     * @return what was admitted and what was not
+     */
+    public RegistryLoadReport reload(
+            Iterable<SystemDescriptor> newSystems, Iterable<CelestialBody> newBodies) {
+        Objects.requireNonNull(newSystems, "newSystems");
+        Objects.requireNonNull(newBodies, "newBodies");
+        systems.clear();
+        bodies.clear();
+        bodiesBySystem.clear();
+        systemsBySector.clear();
+        quarantine.clear();
+        refusedSystemDescriptors.clear();
+        revision++;
+        invalidateMemo();
+        return load(newSystems, newBodies);
+    }
+
+    /**
      * Where a body is at a tick.
      *
      * @param key the body

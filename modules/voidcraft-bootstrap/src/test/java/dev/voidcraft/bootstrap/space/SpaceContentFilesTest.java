@@ -1,0 +1,690 @@
+package dev.voidcraft.bootstrap.space;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.space.CelestialRegistry;
+import dev.voidcraft.domain.space.RegistryLimits;
+import dev.voidcraft.domain.space.RegistryLoadReport;
+import dev.voidcraft.model.celestial.CelestialBody;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.model.space.SpaceFaultCode;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * ADR-0109 D3: a content file is parsed strictly and refused whole when it is malformed, an element
+ * that cannot be built is dropped and named, and the default pack in the jar is itself valid.
+ */
+class SpaceContentFilesTest {
+
+    private static final SectorLayout LAYOUT = SectorLayout.standard();
+
+    private static SpaceContentFiles.ParseResult parse(String json) {
+        return SpaceContentFiles.parse(json, "test");
+    }
+
+    private static ContentContents contents(String json) {
+        SpaceContentFiles.ParseResult result = parse(json);
+        assertTrue(result.contents().isPresent(), "refused: " + result.errors());
+        return result.contents().orElseThrow();
+    }
+
+    private static CelestialKey key(String key) {
+        int colon = key.indexOf(':');
+        return new CelestialKey(key.substring(0, colon), key.substring(colon + 1));
+    }
+
+    @Nested
+    @DisplayName("the default pack")
+    class Default {
+
+        @Test
+        @DisplayName("it parses cleanly and the catalog admits all of it with no refusals")
+        void parsesAndAdmits() {
+            SpaceContentFiles.ParseResult result = SpaceContentFiles.parse(readDefaultPack(), "default-pack.json");
+            assertEquals(List.of(), result.errors());
+            assertEquals(List.of(), result.warnings());
+            ContentContents pack = result.contents().orElseThrow();
+            assertEquals(pack, SpaceContentFiles.defaultPack());
+            ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
+            assertEquals(List.of(), admission.refusals());
+            ContentCatalog catalog = admission.catalog();
+            assertEquals(1, catalog.types().size());
+            assertEquals(9, catalog.regions().size());
+            assertEquals(9, catalog.distributions().size());
+            assertEquals(1, catalog.curated().size());
+            long expected = 21_100;
+            assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
+                    "addressable objects " + catalog.addressableObjects());
+        }
+
+        @Test
+        @DisplayName("Sol and its four planets load into a registry cleanly and each has a world position")
+        void celestialBodies() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            assertEquals(1, pack.systems().size());
+            assertEquals(Set.of("voidcraft:sol", "voidcraft:sol/mercury", "voidcraft:sol/venus",
+                            "voidcraft:sol/earth", "voidcraft:sol/mars"),
+                    pack.bodies().stream().map(body -> body.key().toString()).collect(Collectors.toSet()));
+            CelestialRegistry registry = new CelestialRegistry(RegistryLimits.standard());
+            RegistryLoadReport report = registry.load(pack.systems(), pack.bodies());
+            assertTrue(report.isClean(), report.toString());
+            for (CelestialBody body : pack.bodies()) {
+                assertTrue(registry.worldPositionOf(body.key(), 0L, LAYOUT).isAvailable(), body.key().toString());
+                assertTrue(registry.worldPositionOf(body.key(), 123_456L, LAYOUT).isAvailable(), body.key().toString());
+            }
+            assertEquals(SkyAppearance.OCEAN_BLUE, pack.appearances().get(key("voidcraft:sol/earth")));
+            assertEquals(SkyAppearance.ROCKY_RED, pack.appearances().get(key("voidcraft:sol/mars")));
+            assertEquals(SkyAppearance.CLOUDY_PALE, pack.appearances().get(key("voidcraft:sol/venus")));
+            assertEquals(SkyAppearance.ROCKY_GREY, pack.appearances().get(key("voidcraft:sol/mercury")));
+            assertEquals(SkyAppearance.STAR_YELLOW, pack.appearances().get(key("voidcraft:sol")));
+        }
+
+        @Test
+        @DisplayName("the Cradle Field and the landmark rock are where the ADR says, 150 km out")
+        void cradleAndLandmark() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            var cradle = pack.regions().stream().filter(r -> r.key().toString().equals("voidcraft:cradle"))
+                    .findFirst().orElseThrow();
+            assertEquals(150_000, cradle.centreX());
+            assertEquals(0, cradle.centreZ());
+            assertEquals(3_000, cradle.radiusMetres());
+            var first = pack.curated().get(0);
+            assertEquals("voidcraft:first_rock", first.key().toString());
+            assertEquals(150_300, first.x());
+            assertEquals(128, first.y());
+            assertEquals(-200, first.z());
+            assertEquals(24, first.radiusMetres());
+        }
+
+        @Test
+        @DisplayName("the eight belt segments are 3,600 km from the origin at 45 degree steps")
+        void belts() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            var belts = pack.regions().stream().filter(r -> r.key().path().startsWith("belt_")).toList();
+            assertEquals(8, belts.size());
+            for (var belt : belts) {
+                double distance = Math.hypot(belt.centreX(), belt.centreZ());
+                assertEquals(3_600_000.0, distance, 2.0, belt.key().toString());
+                assertEquals(25_000, belt.radiusMetres());
+            }
+        }
+
+        @Test
+        @DisplayName("the admitted default pack has a frozen fingerprint, so an accidental edit is visible")
+        void fingerprintIsFrozen() {
+            long fingerprint = ContentCatalog.admit(SpaceContentFiles.defaultPack(), LAYOUT).catalog().fingerprint();
+            assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
+        }
+
+        private static final long EXPECTED_DEFAULT_FINGERPRINT = 7467359121919724075L;
+
+        private String readDefaultPack() {
+            try (var in = SpaceContentFiles.class.getResourceAsStream("/data/voidcraft/space/default-pack.json")) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException | NullPointerException failure) {
+                throw new AssertionError("the default pack is not on the classpath", failure);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("refusals: the whole file (Review Focus 2)")
+    class Refusals {
+
+        private void refused(String json) {
+            SpaceContentFiles.ParseResult result = parse(json);
+            assertEquals(java.util.Optional.empty(), result.contents(), "should have been refused: " + json);
+            assertFalse(result.errors().isEmpty(), "a refusal must say why: " + json);
+        }
+
+        @Test
+        @DisplayName("not JSON, empty, a bare array, text after the document, a trailing comma, and truncation")
+        void notAWellFormedDocument() {
+            refused("not json");
+            refused("");
+            refused("   ");
+            refused("[1]");
+            refused("{\"schema\":1} {\"schema\":1}");
+            refused("{\"schema\":1,}");
+            refused("{\"schema\":1,\"systems\":[");
+            refused("{\"schema\":1");
+        }
+
+        @Test
+        @DisplayName("a file over the size limit is refused before it is parsed, and says so")
+        void oversize() {
+            String padded = "{\"schema\":1}" + " ".repeat(SpaceContentFiles.MAX_FILE_BYTES);
+            SpaceContentFiles.ParseResult result = parse(padded);
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertTrue(result.errors().get(0).toLowerCase(java.util.Locale.ROOT).contains("size")
+                    || result.errors().get(0).toLowerCase(java.util.Locale.ROOT).contains("large"),
+                    result.errors().get(0));
+        }
+
+        @Test
+        @DisplayName("an unknown key anywhere refuses the file: a typo that silently does nothing is worse")
+        void unknownKeys() {
+            refused("{\"schema\":1,\"bogus\":[]}");
+            refused("{\"schema\":1,\"types\":[{\"id\":\"v:r\",\"class\":\"asteroid\",\"min_radius_m\":6,"
+                    + "\"max_radius_m\":40,\"individual_range_m\":4000,\"colour\":\"red\"}]}");
+            refused("{\"schema\":1,\"limits\":{\"max_everything\":5}}");
+            refused("{\"schema\":1,\"tuning\":{\"density\":5}}");
+            // Both position and orbit is itself an element error; the unknown key must still be found.
+            refused("{\"schema\":1,\"bodies\":[{\"id\":\"v:s\",\"kind\":\"star\",\"system\":\"v:s\","
+                    + "\"position\":[0,0,0],\"radius_m\":1,\"orbit\":{\"parent\":\"v:s\",\"radius_m\":1,"
+                    + "\"period_ticks\":1,\"phase_ticks\":0,\"speed\":3}}]}");
+            // And with a valid orbit alone, the unknown key is the only problem.
+            refused("{\"schema\":1,\"bodies\":[{\"id\":\"v:p\",\"kind\":\"planet\",\"system\":\"v:s\","
+                    + "\"radius_m\":1,\"orbit\":{\"parent\":\"v:s\",\"radius_m\":1,"
+                    + "\"period_ticks\":1,\"phase_ticks\":0,\"speed\":3}}]}");
+        }
+
+        @Test
+        @DisplayName("a duplicate key is refused, because JSON parsers silently keep the last one")
+        void duplicateKeys() {
+            refused("{\"schema\":1,\"schema\":1}");
+            refused("{\"schema\":1,\"regions\":[{\"id\":\"v:a\",\"centre\":[0,0],\"radius_m\":5,\"radius_m\":6}]}");
+        }
+
+        @Test
+        @DisplayName("the schema must be present and exactly 1")
+        void schema() {
+            refused("{}");
+            refused("{\"schema\":2}");
+            refused("{\"schema\":0}");
+            refused("{\"schema\":\"1\"}");
+            refused("{\"schema\":1.0}");
+            assertTrue(parse("{\"schema\":1}").contents().isPresent());
+        }
+
+        @Test
+        @DisplayName("NaN, a fractional, a string and an exponent where an integer belongs are refused")
+        void numbers() {
+            String region = "{\"schema\":1,\"regions\":[{\"id\":\"v:a\",\"centre\":[0,0],\"radius_m\":%s}]}";
+            refused(String.format(region, "NaN"));
+            refused(String.format(region, "Infinity"));
+            refused(String.format(region, "12.5"));
+            refused(String.format(region, "\"12\""));
+            refused(String.format(region, "1e3"));
+            refused(String.format(region, "99999999999999999999"));
+            refused(String.format(region, "null"));
+            refused(String.format(region, "true"));
+        }
+
+        @Test
+        @DisplayName("nesting deeper than 16 is refused and the error says how deep")
+        void depth() {
+            String deep = "{\"schema\":1,\"systems\":" + "[".repeat(18) + "1" + "]".repeat(18) + "}";
+            SpaceContentFiles.ParseResult result = parse(deep);
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("deep")), result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("an element of the wrong shape refuses the file")
+        void wrongShapes() {
+            refused("{\"schema\":1,\"systems\":{}}");
+            refused("{\"schema\":1,\"types\":[5]}");
+            refused("{\"schema\":1,\"regions\":[{\"id\":5,\"centre\":[0,0],\"radius_m\":5}]}");
+            refused("{\"schema\":1,\"regions\":[{\"id\":\"v:a\",\"centre\":[0],\"radius_m\":5}]}");
+            refused("{\"schema\":1,\"regions\":[{\"id\":\"v:a\",\"centre\":[0,0,0],\"radius_m\":5}]}");
+            refused("{\"schema\":1,\"tuning\":{\"disabled_types\":[5]}}");
+            refused("{\"schema\":1,\"tuning\":[]}");
+        }
+
+        @Test
+        @DisplayName("a refusal lists every schema error it found, not only the first")
+        void listsEveryError() {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bogus\":1,\"also_bogus\":2}");
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertTrue(result.errors().size() >= 2, result.errors().toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("elements: one that cannot be built is dropped and named")
+    class Elements {
+
+        @Test
+        @DisplayName("a region with radius 0 is dropped, naming it, while its siblings load")
+        void badRegion() {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:bad\",\"centre\":[0,0],\"radius_m\":0},"
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[10,10],\"radius_m\":50}]}");
+            ContentContents loaded = result.contents().orElseThrow();
+            assertEquals(List.of(key("voidcraft:good")), loaded.regions().stream().map(r -> r.key()).toList());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:bad")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("a body of kind nonsense or asteroid is dropped: content objects are never registry bodies")
+        void badBodyKinds() {
+            String body = "{\"id\":\"voidcraft:%s\",\"kind\":\"%s\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(body, "a", "nonsense") + "," + String.format(body, "b", "asteroid") + ","
+                    + String.format(body, "c", "waypoint") + "]}");
+            assertEquals(List.of(key("voidcraft:c")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertEquals(CelestialKind.WAYPOINT, result.contents().orElseThrow().bodies().get(0).kind());
+        }
+
+        @Test
+        @DisplayName("a body of kind field is dropped: a field is a content region, and the sky draws it as flat dust")
+        void fieldIsNotABodyKind() {
+            // A review found a registry body of kind field was drawn as horizontal slab dust, which is wrong
+            // for a body that is not a flat disc in the build slab.
+            String body = "{\"id\":\"voidcraft:%s\",\"kind\":\"%s\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(body, "a", "field") + "," + String.format(body, "b", "station") + "]}");
+            assertEquals(List.of(key("voidcraft:b")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("regions")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("an unknown key inside orbit refuses the file even when the same body has another error")
+        void unknownOrbitKeyIsNotHidden() {
+            // A review found the orbit's keys were checked after the id, kind, system and appearance, so a
+            // misspelt orbit key escaped refuse-whole whenever one of those threw first.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + "{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                    + "\"appearance\":\"rocky_gray\",\"radius_m\":5,"
+                    + "\"orbit\":{\"parent\":\"voidcraft:sol\",\"radius_m\":1000,\"perod_ticks\":100,"
+                    + "\"phase_ticks\":0}}]}");
+            assertEquals(java.util.Optional.empty(), result.contents(), "the file must be refused whole");
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("perod_ticks")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("a key with a newline, a control code or DEL is admitted by the parser and refused by the catalog")
+        void controlCharactersInAKey() {
+            for (String escape : List.of("\\n[ERROR] forged", "\\u0000", "\\u001b[31m", "\\u007f")) {
+                ContentContents loaded = contents("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:rock" + escape
+                        + "\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                        + "\"individual_range_m\":4000}]}");
+                assertEquals(1, loaded.types().size());
+                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+                assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code(), escape);
+            }
+        }
+
+        @Test
+        @DisplayName("a body with neither a position nor an orbit, or both, is dropped")
+        void positionXorOrbit() {
+            String orbit = "\"orbit\":{\"parent\":\"voidcraft:sol\",\"radius_m\":1000,\"period_ticks\":100,"
+                    + "\"phase_ticks\":0}";
+            String head = "{\"id\":\"voidcraft:%s\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\",\"radius_m\":5,";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(head, "neither") + "\"appearance\":\"default\"},"
+                    + String.format(head, "both") + "\"position\":[0,0,0]," + orbit + "},"
+                    + String.format(head, "orbiting") + orbit + "}]}");
+            assertEquals(List.of(key("voidcraft:orbiting")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("an unknown appearance id, a key with no colon and a 25-character distribution id are dropped")
+        void otherBadElements() {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,"
+                    + "\"bodies\":[{\"id\":\"voidcraft:look\",\"kind\":\"star\",\"system\":\"voidcraft:look\","
+                    + "\"position\":[0,0,0],\"radius_m\":5,\"appearance\":\"neon\"}],"
+                    + "\"types\":[{\"id\":\"nocolon\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                    + "\"individual_range_m\":4000}],"
+                    + "\"distributions\":[{\"id\":\"voidcraft:" + "d".repeat(25) + "\",\"region\":\"voidcraft:r\","
+                    + "\"type\":\"voidcraft:t\",\"density_milli\":10,\"slots\":1,\"salt\":1}]}");
+            ContentContents loaded = result.contents().orElseThrow();
+            assertTrue(loaded.bodies().isEmpty());
+            assertTrue(loaded.types().isEmpty());
+            assertTrue(loaded.distributions().isEmpty());
+            assertEquals(3, result.errors().size(), result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("a key that is not ASCII is admitted by the parser and refused by the catalog")
+        void nonAsciiKey() {
+            ContentContents loaded = contents("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:r\\u00f6ck\","
+                    + "\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,\"individual_range_m\":4000}]}");
+            assertEquals(1, loaded.types().size());
+            ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code());
+        }
+
+        @Test
+        @DisplayName("a repeated id in one file keeps the first and names the second, for every kind of element")
+        void repeatedIdsAreNamed() {
+            // A review found the overlay dropped a repeated id without a word, so a copy-pasted element
+            // whose id was not renamed silently did nothing: the failure the parser exists to prevent.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,"
+                    + "\"systems\":[{\"id\":\"voidcraft:sol\",\"origin\":[0,0,0],\"anchor_sector\":[0,0,0],"
+                    + "\"metres_per_world_metre\":100000},"
+                    + "{\"id\":\"voidcraft:sol\",\"origin\":[0,0,0],\"anchor_sector\":[0,0,0],"
+                    + "\"metres_per_world_metre\":7}],"
+                    + "\"bodies\":[{\"id\":\"voidcraft:sun\",\"kind\":\"star\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":696000000},"
+                    + "{\"id\":\"voidcraft:sun\",\"kind\":\"star\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}],"
+                    + "\"types\":[{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":6,"
+                    + "\"max_radius_m\":40,\"appearance\":\"rock_dark\",\"individual_range_m\":4000},"
+                    + "{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":7,"
+                    + "\"max_radius_m\":40,\"appearance\":\"rock_dark\",\"individual_range_m\":4000}],"
+                    + "\"regions\":[{\"id\":\"voidcraft:cradle\",\"centre\":[150000,0],\"radius_m\":3000},"
+                    + "{\"id\":\"voidcraft:cradle\",\"centre\":[150000,0],\"radius_m\":50}],"
+                    + "\"distributions\":[{\"id\":\"voidcraft:cr\",\"region\":\"voidcraft:cradle\","
+                    + "\"type\":\"voidcraft:rock\",\"density_milli\":500,\"slots\":2,\"salt\":11},"
+                    + "{\"id\":\"voidcraft:cr\",\"region\":\"voidcraft:cradle\","
+                    + "\"type\":\"voidcraft:rock\",\"density_milli\":500,\"slots\":2,\"salt\":12}],"
+                    + "\"curated\":[{\"id\":\"voidcraft:first\",\"type\":\"voidcraft:rock\","
+                    + "\"at\":[150300,128,-200],\"radius_m\":24},"
+                    + "{\"id\":\"voidcraft:first\",\"type\":\"voidcraft:rock\","
+                    + "\"at\":[150300,128,-200],\"radius_m\":10}]}");
+
+            ContentContents loaded = result.contents().orElseThrow();
+            assertEquals(1, loaded.systems().size());
+            assertEquals(100_000L, loaded.systems().get(0).metresPerWorldMetre());
+            assertEquals(1, loaded.bodies().size());
+            assertEquals(696_000_000L, loaded.bodies().get(0).radiusMetres());
+            assertEquals(1, loaded.types().size());
+            assertEquals(6, loaded.types().get(0).minRadiusMetres());
+            assertEquals(1, loaded.regions().size());
+            assertEquals(3_000, loaded.regions().get(0).radiusMetres());
+            assertEquals(1, loaded.distributions().size());
+            assertEquals(11L, loaded.distributions().get(0).salt());
+            assertEquals(1, loaded.curated().size());
+            assertEquals(24, loaded.curated().get(0).radiusMetres());
+            List<String> named = result.errors().stream().filter(error -> error.contains("already used")).toList();
+            assertEquals(6, named.size(), result.errors().toString());
+            for (String id : List.of("voidcraft:sol", "voidcraft:sun", "voidcraft:rock", "voidcraft:cradle",
+                    "voidcraft:cr", "voidcraft:first")) {
+                assertTrue(named.stream().anyMatch(error -> error.contains("\"" + id + "\"")), id + " in " + named);
+            }
+        }
+
+        @Test
+        @DisplayName("a wrong-shape value refuses the file even when the same element has an earlier value error")
+        void wrongShapeIsNotHiddenByAnEarlierError() {
+            // The second review found the same mechanism as the orbit-key case: an id with no colon (a value
+            // error that drops the element) was checked before a field of the wrong shape, which is a
+            // refusal of the whole file, so the refusal never happened.
+            for (String element : List.of(
+                    "\"bodies\":[{\"id\":\"voidcraft:a\",\"kind\":\"asteroid\",\"system\":\"voidcraft:sol\","
+                            + "\"position\":[0,0,0],\"radius_m\":\"5\"}]",
+                    "\"bodies\":[{\"id\":\"nocolon\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"position\":[0,0],\"radius_m\":5}]",
+                    "\"regions\":[{\"id\":\"nocolon\",\"centre\":\"here\",\"radius_m\":50}]",
+                    "\"bodies\":[{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"radius_m\":5,\"orbit\":{\"parent\":\"sol\",\"radius_m\":1000,"
+                            + "\"period_ticks\":\"100\",\"phase_ticks\":0}}]",
+                    "\"bodies\":[{\"id\":\"voidcraft:p\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                            + "\"radius_m\":5,\"position\":[0,0],\"orbit\":{\"parent\":\"voidcraft:sol\","
+                            + "\"radius_m\":1000,\"period_ticks\":100,\"phase_ticks\":0}}]")) {
+                SpaceContentFiles.ParseResult result = parse("{\"schema\":1," + element + "}");
+                assertEquals(java.util.Optional.empty(), result.contents(), "must be refused whole: " + element);
+                assertFalse(result.errors().isEmpty(), element);
+            }
+        }
+
+        @Test
+        @DisplayName("a body may not take the key shape reserved for generated objects")
+        void generatedShapeIsReservedForBodies() {
+            // The second review found a registry body could still be given a key a planned object also has.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + "{\"id\":\"voidcraft:cradle_rocks/g1/293.0.1\",\"kind\":\"waypoint\","
+                    + "\"system\":\"voidcraft:sol\",\"position\":[0,0,0],\"radius_m\":5},"
+                    + "{\"id\":\"voidcraft:fine\",\"kind\":\"waypoint\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5}]}");
+            assertEquals(List.of(key("voidcraft:fine")),
+                    result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("reserved")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("every element the parser drops is counted, so a reload can tell a mistake from an empty file")
+        void droppedElementsAreCounted() {
+            SpaceContentFiles.ParseResult clean = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[10,10],\"radius_m\":50}]}");
+            assertEquals(0, clean.droppedElements());
+
+            SpaceContentFiles.ParseResult mistaken = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"nocolon\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:zero\",\"centre\":[0,0],\"radius_m\":0},"
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[10,10],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:good\",\"centre\":[20,20],\"radius_m\":50}]}");
+            assertEquals(3, mistaken.droppedElements(), "a bad id, a zero radius and a repeated id");
+            assertEquals(1, mistaken.contents().orElseThrow().regions().size());
+        }
+
+        @Test
+        @DisplayName("text from the file reaches the errors with its control characters escaped")
+        void errorsCarryNoRawControlCharacters() {
+            // The second review found a newline in a key or an id reached the log as a forged line.
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:r\\r\\nFAKE\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"voidcraft:r\\r\\nFAKE\",\"centre\":[0,0],\"radius_m\":50},"
+                    + "{\"id\":\"nocolon\\n[ERROR] forged\",\"centre\":[0,0],\"radius_m\":50}]}");
+            assertFalse(result.errors().isEmpty());
+            for (String error : result.errors()) {
+                assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
+            }
+            SpaceContentFiles.ParseResult refused = parse("{\"schema\":1,\"bad\\nkey\":1}");
+            assertEquals(java.util.Optional.empty(), refused.contents());
+            for (String error : refused.errors()) {
+                assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
+            }
+        }
+
+        @Test
+        @DisplayName("a full set of element shapes builds exactly the records the data model defines")
+        void everyShape() {
+            ContentContents loaded = contents("{\"schema\":1,"
+                    + "\"systems\":[{\"id\":\"voidcraft:sol\",\"origin\":[0,0,0],\"anchor_sector\":[0,0,0],"
+                    + "\"metres_per_world_metre\":100000}],"
+                    + "\"bodies\":[{\"id\":\"voidcraft:sol\",\"kind\":\"star\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":696000000,\"appearance\":\"star_yellow\"},"
+                    + "{\"id\":\"voidcraft:sol/e\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                    + "\"orbit\":{\"parent\":\"voidcraft:sol\",\"radius_m\":149597870700,\"period_ticks\":24000,"
+                    + "\"phase_ticks\":7,\"inclination_mrad\":5,\"node_mrad\":9},\"radius_m\":6371000}],"
+                    + "\"types\":[{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":6,"
+                    + "\"max_radius_m\":40,\"appearance\":\"rock_dark\",\"individual_range_m\":4000}],"
+                    + "\"regions\":[{\"id\":\"voidcraft:cradle\",\"centre\":[150000,-20],\"radius_m\":3000}],"
+                    + "\"distributions\":[{\"id\":\"voidcraft:cr\",\"region\":\"voidcraft:cradle\","
+                    + "\"type\":\"voidcraft:rock\",\"density_milli\":500,\"slots\":2,\"salt\":11}],"
+                    + "\"curated\":[{\"id\":\"voidcraft:first\",\"type\":\"voidcraft:rock\","
+                    + "\"at\":[150300,128,-200],\"radius_m\":24}],"
+                    + "\"tuning\":{\"density_multiplier_permille\":1500,\"disabled_types\":[\"voidcraft:other\"]}}");
+            assertEquals(100_000L, loaded.systems().get(0).metresPerWorldMetre());
+            CelestialBody planet = loaded.bodies().get(1);
+            assertEquals(5, planet.orbit().orElseThrow().inclinationMilliradians());
+            assertEquals(9, planet.orbit().orElseThrow().ascendingNodeMilliradians());
+            assertEquals(7, planet.orbit().orElseThrow().phaseTicksAtEpoch());
+            ContentType type = loaded.types().get(0);
+            assertEquals(SkyAppearance.ROCK_DARK, type.appearance());
+            assertEquals(-20, loaded.regions().get(0).centreZ());
+            assertEquals(11L, loaded.distributions().get(0).salt());
+            assertEquals(-200, loaded.curated().get(0).z());
+            assertEquals(new ContentTuning(1_500, Set.of(key("voidcraft:other"))), loaded.tuning());
+            assertEquals(SkyAppearance.STAR_YELLOW, loaded.appearances().get(key("voidcraft:sol")));
+        }
+    }
+
+    @Nested
+    @DisplayName("limits fall back with a warning and never stop the content loading")
+    class Limits {
+
+        @Test
+        @DisplayName("an over-ceiling, zero or negative limit falls back to its default and warns")
+        void fallsBack() {
+            for (String value : List.of("99999999", "0", "-1")) {
+                SpaceContentFiles.ParseResult result =
+                        parse("{\"schema\":1,\"limits\":{\"max_addressable_objects\":" + value + "}}");
+                assertEquals(ContentLimits.standard(), result.contents().orElseThrow().limits(), value);
+                assertEquals(1, result.warnings().size(), value);
+                assertTrue(result.warnings().get(0).contains("max_addressable_objects"), result.warnings().get(0));
+                assertEquals(List.of(), result.errors());
+            }
+        }
+
+        @Test
+        @DisplayName("projected_per_observer above what an observer can be told is reported, not silently ignored")
+        void projectedPerObserverAboveWhatIsSent() {
+            SpaceContentFiles.ParseResult result =
+                    parse("{\"schema\":1,\"limits\":{\"projected_per_observer\":128}}");
+            assertEquals(ContentLimits.standard(), result.contents().orElseThrow().limits());
+            assertEquals(1, result.warnings().size(), result.warnings().toString());
+            assertTrue(result.warnings().get(0).contains("projected_per_observer"), result.warnings().get(0));
+            assertEquals(5, parse("{\"schema\":1,\"limits\":{\"projected_per_observer\":5}}")
+                    .contents().orElseThrow().limits().projectedPerObserver(), "lowering it still works");
+        }
+
+        @Test
+        @DisplayName("a valid limit is applied, and the others keep their defaults")
+        void validLimit() {
+            SpaceContentFiles.ParseResult result = parse(
+                    "{\"schema\":1,\"limits\":{\"cells_per_query\":512,\"planned_cell_cache\":256}}");
+            ContentLimits limits = result.contents().orElseThrow().limits();
+            assertEquals(512, limits.cellsPerQuery());
+            assertEquals(256, limits.plannedCellCache());
+            assertEquals(ContentLimits.standard().maxAddressableObjects(), limits.maxAddressableObjects());
+            assertEquals(List.of(), result.warnings());
+        }
+
+        @Test
+        @DisplayName("the tuning multiplier out of range is a dropped tuning with a warning, not a refusal")
+        void tuningOutOfRange() {
+            SpaceContentFiles.ParseResult result =
+                    parse("{\"schema\":1,\"tuning\":{\"density_multiplier_permille\":5000}}");
+            assertEquals(ContentTuning.none(), result.contents().orElseThrow().tuning());
+            assertEquals(1, result.warnings().size());
+        }
+    }
+
+    @Nested
+    @DisplayName("overlay")
+    class Overlay {
+
+        private static final String BASE = "{\"schema\":1,\"types\":["
+                + "{\"id\":\"voidcraft:rock\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                + "\"individual_range_m\":4000}],"
+                + "\"regions\":[{\"id\":\"voidcraft:a\",\"centre\":[0,0],\"radius_m\":100},"
+                + "{\"id\":\"voidcraft:b\",\"centre\":[500,0],\"radius_m\":100}],"
+                + "\"tuning\":{\"density_multiplier_permille\":800}}";
+
+        @Test
+        @DisplayName("an overlay entry replaces the base entry in place, and a new key is appended")
+        void replacesAndAppends() {
+            ContentContents overlay = contents("{\"schema\":1,\"regions\":["
+                    + "{\"id\":\"voidcraft:a\",\"centre\":[1,1],\"radius_m\":999},"
+                    + "{\"id\":\"voidcraft:c\",\"centre\":[900,0],\"radius_m\":50}]}");
+            ContentContents merged = SpaceContentFiles.overlay(contents(BASE), overlay);
+            assertEquals(List.of("voidcraft:a", "voidcraft:b", "voidcraft:c"),
+                    merged.regions().stream().map(r -> r.key().toString()).toList());
+            assertEquals(999, merged.regions().get(0).radiusMetres());
+            assertEquals(1, merged.types().size());
+        }
+
+        @Test
+        @DisplayName("an overlay that declares tuning wins, and one that does not leaves the base's alone")
+        void tuning() {
+            ContentContents base = contents(BASE);
+            ContentContents declared = contents("{\"schema\":1,\"tuning\":{\"density_multiplier_permille\":2000}}");
+            assertEquals(2_000, SpaceContentFiles.overlay(base, declared).tuning().densityMultiplierPermille());
+            assertEquals(800, SpaceContentFiles.overlay(base, contents("{\"schema\":1}"))
+                    .tuning().densityMultiplierPermille());
+        }
+
+        @Test
+        @DisplayName("an empty overlay returns the base exactly")
+        void emptyOverlay() {
+            ContentContents base = contents(BASE);
+            assertEquals(base, SpaceContentFiles.overlay(base, ContentContents.empty()));
+        }
+
+        @Test
+        @DisplayName("an overlay of a different limit applies it")
+        void limits() {
+            ContentContents base = contents(BASE);
+            ContentContents overlay = contents("{\"schema\":1,\"limits\":{\"cells_per_query\":99}}");
+            assertEquals(99, SpaceContentFiles.overlay(base, overlay).limits().cellsPerQuery());
+            assertNotEquals(99, base.limits().cellsPerQuery());
+        }
+    }
+
+    @Nested
+    @DisplayName("the operator file")
+    class OperatorFile {
+
+        @Test
+        @DisplayName("a missing file is empty content and no errors: the operator simply has none")
+        void missing(@TempDir Path dir) {
+            SpaceContentFiles.ParseResult result =
+                    SpaceContentFiles.readOperatorFile(dir.resolve("space-content.json"));
+            assertEquals(ContentContents.empty(), result.contents().orElseThrow());
+            assertEquals(List.of(), result.errors());
+        }
+
+        @Test
+        @DisplayName("a valid file is parsed")
+        void valid(@TempDir Path dir) throws IOException {
+            Path file = dir.resolve("space-content.json");
+            Files.writeString(file, "{\"schema\":1,\"regions\":[{\"id\":\"voidcraft:x\",\"centre\":[0,0],"
+                    + "\"radius_m\":5}]}");
+            assertEquals(1, SpaceContentFiles.readOperatorFile(file).contents().orElseThrow().regions().size());
+        }
+
+        @Test
+        @DisplayName("an unreadable path is refused with an error naming the file")
+        void unreadable(@TempDir Path dir) {
+            SpaceContentFiles.ParseResult result = SpaceContentFiles.readOperatorFile(dir);
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertTrue(result.errors().get(0).contains(dir.toString()), result.errors().get(0));
+        }
+
+        @Test
+        @DisplayName("a file over the size limit is refused without reading it all")
+        void oversize(@TempDir Path dir) throws IOException {
+            Path file = dir.resolve("space-content.json");
+            Files.write(file, new byte[SpaceContentFiles.MAX_FILE_BYTES + 1]);
+            SpaceContentFiles.ParseResult result = SpaceContentFiles.readOperatorFile(file);
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertFalse(result.errors().isEmpty());
+        }
+
+        @Test
+        @DisplayName("a malformed file is refused and the error names it")
+        void malformed(@TempDir Path dir) throws IOException {
+            Path file = dir.resolve("space-content.json");
+            Files.writeString(file, "{\"schema\":1,");
+            SpaceContentFiles.ParseResult result = SpaceContentFiles.readOperatorFile(file);
+            assertEquals(java.util.Optional.empty(), result.contents());
+            assertTrue(result.errors().get(0).contains("space-content.json"), result.errors().get(0));
+        }
+    }
+}

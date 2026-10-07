@@ -24,9 +24,11 @@ import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -254,5 +256,83 @@ class SkyProjectorTest {
         assertThrows(IllegalArgumentException.class, () -> new SkyProjector(
                 registry, activity,
                 new SpaceInterestManager(registry, LAYOUT, LodPolicy.standard()), 0L));
+    }
+
+    @Nested
+    @DisplayName("movement and content revision (ADR-0109 D5, provisional values)")
+    class MovementAndContent {
+
+        private static final long LONG_INTERVAL = 1_000L;
+        private final AtomicLong contentRevision = new AtomicLong();
+        private ActorKey observer;
+        private SkyProjector slow;
+
+        @BeforeEach
+        void place() {
+            // A long refresh interval keeps the bucket from turning, so only movement, the minimum
+            // gap and the content revision can cause a resend; and an observer whose phase leaves
+            // at least 500 ticks in its bucket, so the ticks below are all in one bucket.
+            long key = 1;
+            while (SkyProjector.phaseOf(new ActorKey(key), LONG_INTERVAL) > LONG_INTERVAL - 500) {
+                key++;
+            }
+            observer = new ActorKey(key);
+            slow = new SkyProjector(registry, activity,
+                    new SpaceInterestManager(registry, LAYOUT, LodPolicy.standard()), LONG_INTERVAL,
+                    contentRevision::get);
+            activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L).orElseThrow().available());
+        }
+
+        private WorldPoint east(double metres) {
+            return new WorldPoint(STANDPOINT.x() + metres, STANDPOINT.y(), STANDPOINT.z());
+        }
+
+        @Test
+        @DisplayName("the move threshold is 32 metres")
+        void thresholdValue() {
+            assertEquals(32.0, SkyProjector.MOVE_RESEND_METRES);
+        }
+
+        @Test
+        @DisplayName("31 m is not enough to resend and 33 m is, once the minimum gap has passed")
+        void thirtyOneVersusThirtyThree() {
+            assertEquals(Optional.empty(), slow.project(observer, east(31), 1, 20L));
+            assertTrue(slow.project(observer, east(33), 1, 21L).isPresent());
+        }
+
+        @Test
+        @DisplayName("the minimum gap still holds against movement: a 100 m jump at tick 5 waits until tick 10")
+        void gapStillHolds() {
+            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 5L));
+            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 9L));
+            assertTrue(slow.project(observer, east(100), 1, 10L).isPresent());
+        }
+
+        @Test
+        @DisplayName("movement is measured from the last send, so a slow drift is still caught")
+        void measuredFromTheLastSend() {
+            assertEquals(Optional.empty(), slow.project(observer, east(20), 1, 20L));
+            assertTrue(slow.project(observer, east(40), 1, 40L).isPresent(),
+                    "40 m from the last send must resend even though no single step was 32 m");
+            assertEquals(Optional.empty(), slow.project(observer, east(60), 1, 60L),
+                    "20 m from the new last send is not enough");
+        }
+
+        @Test
+        @DisplayName("a changed content revision forces a resend at once")
+        void contentRevisionResends() {
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 20L));
+            contentRevision.incrementAndGet();
+            assertTrue(slow.project(observer, STANDPOINT, 1, 21L).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 42L));
+        }
+
+        @Test
+        @DisplayName("a content revision change inside the minimum gap is still not suppressed")
+        void contentRevisionBeatsTheGap() {
+            contentRevision.incrementAndGet();
+            assertTrue(slow.project(observer, STANDPOINT, 1, 2L).isPresent());
+        }
     }
 }

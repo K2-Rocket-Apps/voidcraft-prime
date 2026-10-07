@@ -152,7 +152,46 @@ public enum SpaceFaultCode {
      * <p>Produced by system and body registration, and so by load, which quarantines the body or
      * holds the system rather than dropping it (Issue #37).
      */
-    KEY_NOT_REPLICABLE(FaultClass.DEGRADED);
+    KEY_NOT_REPLICABLE(FaultClass.DEGRADED),
+
+    /**
+     * A distribution or curated object names a content type the catalog does not hold.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38, ADR-0109 D3), which quarantines the
+     * element and reports it rather than refusing the pack.
+     */
+    UNKNOWN_TYPE(FaultClass.DEGRADED),
+
+    /**
+     * A distribution names a region the catalog does not hold.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     */
+    UNKNOWN_REGION(FaultClass.DEGRADED),
+
+    /**
+     * A distribution would take the catalog's expected object count past
+     * {@code ContentLimits.maxAddressableObjects}, and so is refused.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     */
+    ADDRESSABLE_OVER_BUDGET(FaultClass.DEGRADED),
+
+    /**
+     * A curated object's height would put part of it outside the dimension's build slab, where no
+     * block can exist.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     */
+    NOT_IN_SLAB(FaultClass.DEGRADED),
+
+    /**
+     * A world is pinned to a placement generation this build does not implement, so procedural
+     * objects cannot be planned and curated ones continue alone.
+     *
+     * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0109 D2).
+     */
+    GENERATION_UNSUPPORTED(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

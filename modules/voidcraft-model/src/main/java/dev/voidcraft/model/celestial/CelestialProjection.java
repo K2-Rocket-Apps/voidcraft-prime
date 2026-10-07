@@ -29,22 +29,43 @@ import java.util.Objects;
  * @param direction a unit vector in world axes from the observer towards the object
  * @param angularRadiusRadians the object's apparent radius; positive
  * @param lod how much of it to draw
+ * @param appearance which look to draw it with; chosen by content data, never by the client
  */
 public record CelestialProjection(
         CelestialKey key,
         CelestialKind kind,
         WorldVector direction,
         double angularRadiusRadians,
-        SpaceLod lod) {
+        SpaceLod lod,
+        SkyAppearance appearance) {
 
     /** How far a unit direction may drift from unit length before it is refused. */
     public static final double UNIT_TOLERANCE = 1.0e-9;
+
+    /**
+     * A projection with the default appearance, for callers that predate appearance.
+     *
+     * @param key which object this is
+     * @param kind what it is
+     * @param direction a unit vector in world axes from the observer towards the object
+     * @param angularRadiusRadians the object's apparent radius; positive
+     * @param lod how much of it to draw
+     */
+    public CelestialProjection(
+            CelestialKey key,
+            CelestialKind kind,
+            WorldVector direction,
+            double angularRadiusRadians,
+            SpaceLod lod) {
+        this(key, kind, direction, angularRadiusRadians, lod, SkyAppearance.DEFAULT);
+    }
 
     public CelestialProjection {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(direction, "direction");
         Objects.requireNonNull(lod, "lod");
+        Objects.requireNonNull(appearance, "appearance");
         double length = direction.length();
         if (Math.abs(length - 1.0) > UNIT_TOLERANCE) {
             throw new IllegalArgumentException(

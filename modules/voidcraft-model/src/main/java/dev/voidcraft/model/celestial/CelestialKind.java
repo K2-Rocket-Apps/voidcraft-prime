@@ -29,5 +29,11 @@ public enum CelestialKind {
     STATION,
 
     /** A navigation waypoint with no body — a jump point, a survey marker, a rendezvous. */
-    WAYPOINT
+    WAYPOINT,
+
+    /**
+     * One rock of a content region (ADR-0109). It is never a registry body: the registry's caps and
+     * its save-everything persistence suit stars and planets, not a hundred thousand rocks.
+     */
+    ASTEROID
 }

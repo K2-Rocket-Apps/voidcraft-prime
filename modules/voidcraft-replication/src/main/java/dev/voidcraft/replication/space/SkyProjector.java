@@ -1,11 +1,13 @@
 package dev.voidcraft.replication.space;
 
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SectorActivity;
 import dev.voidcraft.domain.space.SpaceInterestManager;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
@@ -13,17 +15,43 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /**
  * Builds one observer's sky projection, and sends nothing when nothing changed (ADR-0025 D8).
  *
  * <p>Two things bound what this costs. The interest manager already caps how many objects an
  * observer is told about; this class additionally coalesces on
- * {@code (registry revision, observer sector, interest radius, refresh bucket)}, so an observer
- * sitting still in an unchanged system is sent one projection and then nothing until either the
- * registry changes or their refresh interval elapses. Orbits keep moving, so a projection is never
- * permanently suppressed — but a sky whose fastest object crosses a pixel in several seconds does
- * not need one update a tick either.
+ * {@code (registry revision, content revision, observer sector, interest radius, refresh bucket)},
+ * so an observer sitting still in an unchanged system is sent one projection and then nothing until
+ * the registry or the content changes or their refresh interval elapses. Orbits keep moving, so a
+ * projection is never permanently suppressed — but a sky whose fastest object crosses a pixel in
+ * several seconds does not need one update a tick either.
+ *
+ * <p><b>Movement also causes a resend</b> (ADR-0109 D5): a rock a kilometre away changes direction
+ * visibly while the refresh interval is still counting, so an observer who has moved
+ * {@link #MOVE_RESEND_METRES} since their <i>last send</i> is sent a new sky, subject to the minimum
+ * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
+ * the gap and the refresh interval are provisional values until slice 4 measures them against
+ * ADR-0003's network budget.
+ *
+ * <p><b>A byte budget enforces that network budget, and a review is why.</b> The gap alone bounds a
+ * moving observer at one sky per 10 ticks, which for a sky of 64 bodies is 2.4 times ADR-0003 D5's
+ * 8 KiB/s mean, and the refresh interval cannot help because movement is what sends. So each observer
+ * also has a token bucket: it refills at {@link #SKY_BYTES_PER_TICK} (the sky's 60% share of that mean),
+ * holds at most {@link #BURST_BYTES} (one worst-case sky of the standard policy), and a resend that the
+ * bucket cannot pay for is deferred, not dropped: it is retried every tick, cheaply, because the cost
+ * is judged against the size of the last send before anything is built. Over any window of {@code t}
+ * ticks the bytes sent to one observer are at most {@code 2 * BURST_BYTES + SKY_BYTES_PER_TICK * t}: one
+ * burst to start with, and one more because a sky is allowed to be bigger than the one before it, which
+ * is what the gate is judged against. A small sky, the usual case, never notices the budget at all, and a
+ * sky that has just shrunk waits for the bucket to cover the size of the one before it.
+ *
+ * <p><b>The bucket is not the coalescing key, and leaving the envelope forgets only the key.</b> A review
+ * found the budget was forgotten with it, so an observer stepping out of the dimension and back sent a
+ * full sky on every re-entry. {@link #forget} drops the coalescing key, so the next sky is a full one;
+ * the bucket lives until {@link #release}, which is a disconnect. The bound above therefore holds
+ * however the observer moves, for as long as they stay connected.
  *
  * <p><b>The observer's sector and radius are part of the key, and a review is why.</b> An earlier
  * revision keyed on revision and bucket alone, so a ship that crossed five sectors mid-bucket kept
@@ -40,7 +68,9 @@ public final class SkyProjector {
     private final SectorActivity activity;
     private final SpaceInterestManager interest;
     private final long refreshIntervalTicks;
+    private final LongSupplier contentRevision;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
+    private final Map<ActorKey, Bucket> buckets = new HashMap<>();
 
     /**
      * The fewest ticks between two skies for one observer when only their sector or radius changed:
@@ -49,11 +79,52 @@ public final class SkyProjector {
      */
     public static final long MIN_RESEND_GAP_TICKS = 10L;
 
-    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket, long tick) {
+    /**
+     * How far an observer must have moved since their last sky for another to be sent: 32 m. A
+     * provisional value (ADR-0109 D5), to be measured against the network budget in slice 4.
+     */
+    public static final double MOVE_RESEND_METRES = 32.0;
+
+    /**
+     * What one observer's sky may cost per tick on average: 60% of ADR-0003 D5's 8 KiB/s S-Patrol mean,
+     * 245.76 bytes, leaving the rest for everything else Voidcraft sends. A provisional share until
+     * slice 4 measures it, but the 8 KiB/s it is a share of is a hard limit.
+     */
+    public static final double SKY_BYTES_PER_TICK = 8.0 * 1024.0 * 0.6 / 20.0;
+
+    /**
+     * The most a bucket holds, and so the largest burst: a worst-case sky of the standard policy, 64
+     * bodies at the longest keys (9,680 bytes), which is under ADR-0003 D5's 16 KiB per tick.
+     */
+    public static final double BURST_BYTES = SkyProjectionCodec.HEADER_BYTES
+            + (double) LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
+
+    private record Sent(long revision, long contentRevision, SectorIndex sector, int radiusSectors, long bucket,
+            long tick, WorldPoint at) {
 
         boolean sameKey(Sent other) {
-            return other != null && revision == other.revision && sector.equals(other.sector)
-                    && radiusSectors == other.radiusSectors && bucket == other.bucket;
+            return other != null && revision == other.revision && contentRevision == other.contentRevision
+                    && sector.equals(other.sector) && radiusSectors == other.radiusSectors && bucket == other.bucket;
+        }
+
+        boolean movedSince(Sent other) {
+            return at.distanceTo(other.at) >= MOVE_RESEND_METRES;
+        }
+    }
+
+    /**
+     * One observer's byte budget: what the bucket held right after their last send, when that was, and how
+     * big that send was.
+     *
+     * @param tick when the last sky was sent
+     * @param tokens what the bucket held just after it, negative when that sky was bigger than it could pay
+     * @param bytes how big that sky was, which is what the next send is judged against
+     */
+    private record Bucket(long tick, double tokens, int bytes) {
+
+        /** The bucket's level at {@code now}: what it held after the last send, refilled since, capped. */
+        double tokensAt(long now) {
+            return Math.min(BURST_BYTES, tokens + Math.max(0L, now - tick) * SKY_BYTES_PER_TICK);
         }
     }
 
@@ -70,6 +141,26 @@ public final class SkyProjector {
             SectorActivity activity,
             SpaceInterestManager interest,
             long refreshIntervalTicks) {
+        this(registry, activity, interest, refreshIntervalTicks, () -> 0L);
+    }
+
+    /**
+     * A projector that also resends when content changes.
+     *
+     * @param registry the authoritative registry
+     * @param activity the sector residency record, which is what places an observer
+     * @param interest the per-observer interest manager
+     * @param refreshIntervalTicks how many ticks between refreshes of an unchanged sky; positive
+     * @param contentRevision the content's revision, which joins the coalescing key so a reload is
+     *     sent promptly, subject to the byte budget
+     */
+    public SkyProjector(
+            CelestialRegistry registry,
+            SectorActivity activity,
+            SpaceInterestManager interest,
+            long refreshIntervalTicks,
+            LongSupplier contentRevision) {
+        this.contentRevision = Objects.requireNonNull(contentRevision, "contentRevision");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.activity = Objects.requireNonNull(activity, "activity");
         this.interest = Objects.requireNonNull(interest, "interest");
@@ -99,13 +190,22 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
-        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket, tick);
+        Sent current = new Sent(registry.revision(), contentRevision.getAsLong(), sector.get(), radiusSectors,
+                bucket, tick, at);
         Sent previous = lastSent.get(observer);
-        if (current.sameKey(previous)) {
+        if (current.sameKey(previous) && !current.movedSince(previous)) {
             return Optional.empty();
         }
-        if (previous != null && previous.revision == current.revision && previous.bucket == current.bucket
+        if (previous != null && previous.revision == current.revision
+                && previous.contentRevision == current.contentRevision && previous.bucket == current.bucket
                 && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
+            return Optional.empty();
+        }
+        Bucket held = buckets.get(observer);
+        double tokens = held == null ? BURST_BYTES : held.tokensAt(tick);
+        if (held != null && tokens < Math.min(held.bytes(), BURST_BYTES)) {
+            // The bucket cannot pay for another sky like the last one yet. Nothing is built and nothing
+            // is recorded, so the next tick asks again from the same last send.
             return Optional.empty();
         }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);
@@ -114,9 +214,11 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         InterestSet set = projected.orElseThrow();
+        SkyProjection sky = new SkyProjection(true, registry.revision(), set.bodies(), set.truncated());
+        int bytes = SkyProjectionCodec.encodedBytes(sky);
         lastSent.put(observer, current);
-        return Optional.of(
-                new SkyProjection(true, registry.revision(), set.bodies(), set.truncated()));
+        buckets.put(observer, new Bucket(tick, tokens - bytes, bytes));
+        return Optional.of(sky);
     }
 
     /**
@@ -140,8 +242,9 @@ public final class SkyProjector {
     }
 
     /**
-     * Forget an observer, because they disconnected. The next projection after a reconnect is a
-     * full one, which is what a client that lost its state needs.
+     * Forget what an observer was last sent, so their next projection is a full one: they left the
+     * dimension, or the server lost their position. Their byte budget is kept, because stepping out and
+     * back must not refill it; {@link #release} is for a disconnect.
      *
      * @param observer the observer
      */
@@ -149,8 +252,25 @@ public final class SkyProjector {
         lastSent.remove(Objects.requireNonNull(observer, "observer"));
     }
 
+    /**
+     * Forget an observer entirely, because they disconnected: what they were last sent and their byte
+     * budget. The next projection after a reconnect is a full one, which is what a client that lost its
+     * state needs.
+     *
+     * @param observer the observer
+     */
+    public void release(ActorKey observer) {
+        forget(observer);
+        buckets.remove(observer);
+    }
+
     /** @return how many observers this projector holds coalescing state for */
     public int trackedObservers() {
         return lastSent.size();
+    }
+
+    /** @return how many observers this projector holds a byte budget for; dropped only by {@link #release} */
+    public int trackedBudgets() {
+        return buckets.size();
     }
 }

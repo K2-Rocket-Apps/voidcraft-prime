@@ -1,0 +1,175 @@
+package dev.voidcraft.model.content;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+class ContentRecordsTest {
+
+    private static final CelestialKey KEY = new CelestialKey("voidcraft", "thing");
+
+    @Nested
+    @DisplayName("disc regions")
+    class Regions {
+
+        @Test
+        @DisplayName("a radius from one metre to 200 km is accepted and anything else is refused")
+        void radius() {
+            assertThrows(IllegalArgumentException.class, () -> new DiscRegion(KEY, 0, 0, 0));
+            assertThrows(IllegalArgumentException.class, () -> new DiscRegion(KEY, 0, 0, -5));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new DiscRegion(KEY, 0, 0, DiscRegion.MAX_RADIUS_METRES + 1));
+            assertDoesNotThrow(() -> new DiscRegion(KEY, -150_000, 99, 1));
+            assertDoesNotThrow(() -> new DiscRegion(KEY, 0, 0, DiscRegion.MAX_RADIUS_METRES));
+            assertEquals(200_000, DiscRegion.MAX_RADIUS_METRES);
+        }
+    }
+
+    @Nested
+    @DisplayName("space objects")
+    class Objects {
+
+        @Test
+        @DisplayName("an object keeps its fields, and generation zero means curated")
+        void fields() {
+            SpaceObject object = new SpaceObject(KEY, KEY, ContentClass.ASTEROID,
+                    new WorldPoint(1.5, 2.5, 3.5), 12, 99L, 0);
+            assertEquals(12, object.radiusMetres());
+            assertEquals(0, object.generation());
+            assertEquals(new WorldPoint(1.5, 2.5, 3.5), object.position());
+        }
+
+        @Test
+        @DisplayName("a non-positive radius and a negative generation are refused")
+        void bounds() {
+            WorldPoint at = new WorldPoint(0, 0, 0);
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SpaceObject(KEY, KEY, ContentClass.ASTEROID, at, 0, 1L, 1));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SpaceObject(KEY, KEY, ContentClass.ASTEROID, at, 5, 1L, -1));
+        }
+    }
+
+    @Nested
+    @DisplayName("limits")
+    class Limits {
+
+        @Test
+        @DisplayName("the standard limits are the ADR's defaults")
+        void standard() {
+            ContentLimits limits = ContentLimits.standard();
+            assertEquals(256, limits.maxTypes());
+            assertEquals(1_024, limits.maxRegions());
+            assertEquals(2_048, limits.maxDistributions());
+            assertEquals(4_096, limits.maxCurated());
+            assertEquals(100_000L, limits.maxAddressableObjects());
+            assertEquals(64, limits.projectedPerObserver());
+            assertEquals(8_192, limits.plannedCellCache());
+            assertEquals(4_096, limits.cellsPerQuery());
+        }
+
+        @Test
+        @DisplayName("each cap refuses zero, a negative, and a value past its hard ceiling")
+        void ceilings() {
+            ContentLimits base = ContentLimits.standard();
+            assertThrows(IllegalArgumentException.class, () -> withAddressable(base, 0));
+            assertThrows(IllegalArgumentException.class, () -> withAddressable(base, -1));
+            assertThrows(IllegalArgumentException.class,
+                    () -> withAddressable(base, ContentLimits.CEILING_ADDRESSABLE_OBJECTS + 1));
+            assertDoesNotThrow(() -> withAddressable(base, ContentLimits.CEILING_ADDRESSABLE_OBJECTS));
+            assertEquals(250_000L, ContentLimits.CEILING_ADDRESSABLE_OBJECTS);
+            // A review found 256 here was a setting that did nothing above 64: the interest manager takes
+            // the lower of this and the LOD policy's cap. The ceiling is what an observer can be told.
+            assertEquals(LodPolicy.standard().maxProjectedBodies(), ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
+            assertEquals(64, ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
+            assertEquals(65_536, ContentLimits.CEILING_PLANNED_CELL_CACHE);
+            assertEquals(16_384, ContentLimits.CEILING_CELLS_PER_QUERY);
+            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+                    256, 1_024, 2_048, 4_096, 100_000L,
+                    ContentLimits.CEILING_PROJECTED_PER_OBSERVER + 1, 8_192, 4_096));
+            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+                    256, 1_024, 2_048, 4_096, 100_000L, 64,
+                    ContentLimits.CEILING_PLANNED_CELL_CACHE + 1, 4_096));
+            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+                    256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192,
+                    ContentLimits.CEILING_CELLS_PER_QUERY + 1));
+            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+                    0, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096));
+        }
+
+        private ContentLimits withAddressable(ContentLimits base, long addressable) {
+            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), addressable, base.projectedPerObserver(), base.plannedCellCache(),
+                    base.cellsPerQuery());
+        }
+    }
+
+    @Nested
+    @DisplayName("tuning")
+    class Tuning {
+
+        @Test
+        @DisplayName("none() is a multiplier of 1000 and nothing disabled")
+        void none() {
+            ContentTuning none = ContentTuning.none();
+            assertEquals(1_000, none.densityMultiplierPermille());
+            assertTrue(none.disabledTypes().isEmpty());
+        }
+
+        @Test
+        @DisplayName("the multiplier is 0 to 4000 and the disabled set is copied")
+        void bounds() {
+            assertDoesNotThrow(() -> new ContentTuning(0, Set.of()));
+            assertDoesNotThrow(() -> new ContentTuning(4_000, Set.of()));
+            assertThrows(IllegalArgumentException.class, () -> new ContentTuning(-1, Set.of()));
+            assertThrows(IllegalArgumentException.class, () -> new ContentTuning(4_001, Set.of()));
+            Set<CelestialKey> source = new java.util.HashSet<>(Set.of(KEY));
+            ContentTuning tuning = new ContentTuning(1_000, source);
+            source.clear();
+            assertEquals(Set.of(KEY), tuning.disabledTypes());
+        }
+    }
+
+    @Nested
+    @DisplayName("contents")
+    class Contents {
+
+        @Test
+        @DisplayName("empty() holds nothing and the standard limits")
+        void empty() {
+            ContentContents empty = ContentContents.empty();
+            assertTrue(empty.systems().isEmpty());
+            assertTrue(empty.bodies().isEmpty());
+            assertTrue(empty.appearances().isEmpty());
+            assertTrue(empty.types().isEmpty());
+            assertTrue(empty.regions().isEmpty());
+            assertTrue(empty.distributions().isEmpty());
+            assertTrue(empty.curated().isEmpty());
+            assertEquals(ContentTuning.none(), empty.tuning());
+            assertEquals(ContentLimits.standard(), empty.limits());
+        }
+
+        @Test
+        @DisplayName("the lists are defensively copied, so a later edit cannot change admitted content")
+        void defensiveCopies() {
+            List<DiscRegion> regions = new ArrayList<>(List.of(new DiscRegion(KEY, 0, 0, 10)));
+            ContentContents contents = new ContentContents(List.of(), List.of(), java.util.Map.of(), List.of(),
+                    regions, List.of(), List.of(), ContentTuning.none(), ContentLimits.standard());
+            regions.clear();
+            assertEquals(1, contents.regions().size());
+            assertThrows(UnsupportedOperationException.class, () -> contents.regions().clear());
+        }
+    }
+}

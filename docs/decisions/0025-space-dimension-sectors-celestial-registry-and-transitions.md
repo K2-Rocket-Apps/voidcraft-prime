@@ -9,6 +9,8 @@
   re-verified by execution; see [`review/`](../../verification/issue-37-space-architecture/review/README.md).
   The repository owner waived cross-model review for this issue (2026-10-05). What is still not
   built is in Honest gaps.
+- **Consumer:** [ADR-0109](0109-space-content-framework.md) is Issue #38's binding of this record to data-driven
+  content, placement, interest and a sky renderer.
 - **Decision date:** 2026-08-17
 - **Owner:** [Issue #37](https://github.com/CrazyMan28/voidcraft-prime/issues/37)
 - **Prerequisites:** [ADR-0001](0001-toolchain-vs-physics-baseline.md),

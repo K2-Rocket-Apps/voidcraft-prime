@@ -17,7 +17,7 @@ public final class SkyProjectionPacket {
     /**
      * The most a sky may put on the wire for one observer in one tick: ADR-0003 D5's smallest hard
      * per-tick ceiling. The codec's own cap is the absolute 256-body worst case and is larger; the
-     * standard policy's worst case is about 9.6 KB, so this refuses only a misconfigured policy.
+     * standard policy's worst case is about 9.7 KB, so this refuses only a misconfigured policy.
      */
     public static final int MAX_SEND_BYTES = 16 * 1024;
 
