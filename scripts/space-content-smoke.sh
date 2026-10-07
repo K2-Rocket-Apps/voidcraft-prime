@@ -18,7 +18,8 @@
 #   4. asks the server, at the inside position, which rocks it says it tells an observer there, and
 #      requires the client to hold exactly those;
 #   5. stops the server, starts it again on the same world with no client, and requires the same rocks, the
-#      same fingerprint, the same generation and a byte-identical space-objects.dat.
+#      same fingerprint, the same generation and a byte-identical space-objects.dat (the file the first run left,
+#      which since slice 2 holds a record for every object the client's visit made real).
 #
 # What it does NOT show, and says so: the clients run under Xvfb with Mesa's software rasteriser, so frame
 # times from this run mean nothing for a player's hardware and are not recorded; and whether the sky is
@@ -239,7 +240,6 @@ drive_first_boot() {
     # What the server says is around the Cradle's centre, before any client has connected.
     ask baseline "execute positioned ${inside_x} ${stand_y} ${stand_z} run voidcraftdev space objects near 4000 500"
     ask status "voidcraftdev space content status"
-    sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" > "${report_dir}/space-objects.before.sha" 2>/dev/null || true
 
     start_client || { echo "stop"; return 0; }
     wait_for_client_line 'CONTENT-WITNESS JOINED' 480 || { echo "stop"; return 0; }
@@ -293,6 +293,9 @@ drive_first_boot | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.d
     | tee -a "${log_file}"
 first_status="${PIPESTATUS[1]}"
 set -e
+# The file as the first run left it: since slice 2 it holds a record for every object the client's visit made real,
+# and the restart must leave exactly that file alone.
+sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" > "${report_dir}/space-objects.before.sha" 2>/dev/null || true
 
 pkill -TERM -g "$(grep -E '^CLIENT_GROUP=' "${summary_file}" | tail -1 | cut -d= -f2-)" 2>/dev/null || true
 sleep 3
