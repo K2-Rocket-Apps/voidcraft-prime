@@ -110,7 +110,7 @@ A segment the skin or another fitting refuses shortens its strip.
 - **Now:** it steps through Next Target until the designation names the flagship, and only then presses Launch.
 - **Gunships** fire along a turret laid on her, as before.
 
-**D7. A hull whose bubble is longer than 96 m lights each hit as a local dome on her skin.**
+**D7. Large capital fields light each hit as a local dome on the hull.**
 - **The problem.** The bubble encloses a hull's bounding box. For the Cosco it stands hundreds of metres off her
   skin, so a hit lit a patch of it out beyond the corvette that fired. That read as the corvette hitting its own
   shield, and nothing lit on her.
@@ -120,6 +120,12 @@ A segment the skin or another fitting refuses shortens its strip.
   first block the client holds. This is the line the anchor was moved out along.
 - **Cost.** The walk is bounded (640 blocks) and is made once per anchor, not once per frame.
 - **Other hulls.** Smaller hulls keep the whole bubble.
+
+**Tempest follow-up (2026-10-07).** The 96 m cutoff also caught the later 259 m USS Tempest,
+whose fitted shield bubble has a longest radius of about 220 m. Her shield therefore appeared as
+individual impact domes even though server collision used the full bubble. The renderer cutoff is
+now 300 m: Tempest draws the same full shape used for collision, while the 523 m Cosco (longest
+radius about 450 m) retains the local domes required above. The server's shield geometry is unchanged.
 
 **D8. The Cosco carries tubes on every face.**
 - **The problem.** A tube bears only within 45° of its facing, and her six tubes looked only ahead (four) and
