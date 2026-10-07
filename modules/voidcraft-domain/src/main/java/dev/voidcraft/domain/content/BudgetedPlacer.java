@@ -1,0 +1,346 @@
+package dev.voidcraft.domain.content;
+
+import dev.voidcraft.domain.content.structure.BlockBox;
+import dev.voidcraft.domain.content.structure.StructureBlueprint;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ActivationPolicy;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.SpaceMaterial;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The one writer of realized blocks (ADR-0109 D7): bounded each tick, air only, and never in a chunk that is
+ * not loaded.
+ *
+ * <p><b>The bounds.</b> A tick writes at most {@code blocksPerTick} blocks and examines at most
+ * {@link ActivationPolicy#EXAMINE_FACTOR} times as many cells, all jobs together, however many are queued.
+ * The second bound exists because a verification pass over an object that is already there writes nothing,
+ * so a bound on writes alone would not bound its work. Jobs are served in the order they were queued and a
+ * job that cannot proceed never stops the next one.
+ *
+ * <p><b>The order.</b> A job walks the world's own 16-cube sections, each of which lies in one chunk, in a
+ * fixed order (x, then z, then y, ascending) and the cells of a section y, then z, then x. The order is a
+ * function of the job alone, so two runs on the same world write the same blocks in the same order.
+ *
+ * <p><b>Residency.</b> A section whose chunk is not resident is not read or written, and the job reports
+ * {@link JobStatus#BLOCKED_CHUNKS} and tries again next tick. Nothing here loads a chunk.
+ *
+ * <p><b>Air only.</b> {@link RealizationWorld#placeIfAir} never overwrites a block, so running a job twice
+ * writes nothing the second time, and a job resumed after a restart cannot erase what a player built. A
+ * cell a player mined out of a finished object is air again and a new run fills it: air only protects what is
+ * standing, and that is a stated behaviour, not an accident.
+ *
+ * <p>Thread ownership: the server game thread.
+ */
+public final class BudgetedPlacer {
+
+    /** Why a job did or did not progress this tick. */
+    public enum JobStatus {
+
+        /** It was given budget and used it. */
+        RUNNING,
+
+        /** The tick's budget was spent before the placer reached it. */
+        WAITING_BUDGET,
+
+        /** Its next section is in a chunk that is not resident. */
+        BLOCKED_CHUNKS
+    }
+
+    /**
+     * What one tick did.
+     *
+     * @param placed how many blocks it wrote
+     * @param examined how many cells it asked the blueprints about
+     * @param completed the jobs that finished, in queue order
+     * @param statuses every job that was queued at the start of the tick, in queue order
+     */
+    public record TickReport(int placed, int examined, List<CelestialKey> completed,
+            Map<CelestialKey, JobStatus> statuses) {
+
+        public TickReport {
+            completed = List.copyOf(completed);
+            statuses = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
+        }
+    }
+
+    /**
+     * How far one job has got.
+     *
+     * @param examined the cells of its box the placer has asked about
+     * @param total the cells of its box inside the slab
+     * @param placed the blocks it has written
+     */
+    public record Progress(long examined, long total, long placed) {
+    }
+
+    private static final int SECTION_CELLS = 16 * 16 * 16;
+
+    private static final class Job {
+
+        final PlacementJob spec;
+        final int minX;
+        final int minY;
+        final int minZ;
+        final int maxX;
+        final int maxY;
+        final int maxZ;
+        final int sx0;
+        final int sy0;
+        final int sz0;
+        final int ny;
+        final int nz;
+        final long sections;
+        final long total;
+        long section;
+        int cell;
+        long examined;
+        long placed;
+
+        Job(PlacementJob spec) {
+            this.spec = spec;
+            BlockBox box = spec.blueprint().bounds();
+            this.minX = spec.centreX() + box.minX();
+            this.maxX = spec.centreX() + box.maxX();
+            this.minY = Math.max(SlabBand.MIN_Y, spec.centreY() + box.minY());
+            this.maxY = Math.min(SlabBand.MAX_Y_EXCLUSIVE - 1, spec.centreY() + box.maxY());
+            this.minZ = spec.centreZ() + box.minZ();
+            this.maxZ = spec.centreZ() + box.maxZ();
+            if (minY > maxY) {
+                this.sx0 = 0;
+                this.sy0 = 0;
+                this.sz0 = 0;
+                this.ny = 0;
+                this.nz = 0;
+                this.sections = 0;
+                this.total = 0;
+            } else {
+                this.sx0 = Math.floorDiv(minX, 16);
+                this.sy0 = Math.floorDiv(minY, 16);
+                this.sz0 = Math.floorDiv(minZ, 16);
+                int nx = Math.floorDiv(maxX, 16) - sx0 + 1;
+                this.ny = Math.floorDiv(maxY, 16) - sy0 + 1;
+                this.nz = Math.floorDiv(maxZ, 16) - sz0 + 1;
+                this.sections = (long) nx * ny * nz;
+                this.total = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+            }
+        }
+
+        boolean done() {
+            return section >= sections;
+        }
+
+        int sectionX() {
+            return sx0 + (int) (section / ((long) ny * nz));
+        }
+
+        int sectionZ() {
+            return sz0 + (int) ((section / ny) % nz);
+        }
+
+        int sectionY() {
+            return sy0 + (int) (section % ny);
+        }
+    }
+
+    private final List<Job> jobs = new ArrayList<>();
+    private int blocksPerTick;
+    private int maxPlacedInOneTick;
+    private long totalPlaced;
+    private long totalExamined;
+
+    /**
+     * @param blocksPerTick the most blocks one tick may write, from one to the configured ceiling
+     */
+    public BudgetedPlacer(int blocksPerTick) {
+        setBlocksPerTick(blocksPerTick);
+    }
+
+    /**
+     * Change the budget, as a content reload may.
+     *
+     * @param blocksPerTick the most blocks one tick may write, from one to
+     *     {@link ContentLimits#CEILING_BLOCKS_PER_TICK}
+     */
+    public void setBlocksPerTick(int blocksPerTick) {
+        if (blocksPerTick < 1 || blocksPerTick > ContentLimits.CEILING_BLOCKS_PER_TICK) {
+            throw new IllegalArgumentException("blocksPerTick must be in [1, " + ContentLimits.CEILING_BLOCKS_PER_TICK
+                    + "], got " + blocksPerTick);
+        }
+        this.blocksPerTick = blocksPerTick;
+    }
+
+    /**
+     * @param job what to build
+     * @return false, and nothing changes, when a job for that key is already queued
+     */
+    public boolean enqueue(PlacementJob job) {
+        Objects.requireNonNull(job, "job");
+        for (Job queued : jobs) {
+            if (queued.spec.key().equals(job.key())) {
+                return false;
+            }
+        }
+        jobs.add(new Job(job));
+        return true;
+    }
+
+    /**
+     * @param key a job's object
+     * @return whether a job was queued for it and is now gone; what it had written stays
+     */
+    public boolean cancel(CelestialKey key) {
+        return jobs.removeIf(job -> job.spec.key().equals(key));
+    }
+
+    /** @return how many jobs are queued */
+    public int backlog() {
+        return jobs.size();
+    }
+
+    /**
+     * @param key a job's object
+     * @return how far its job has got, or empty when none is queued
+     */
+    public Optional<Progress> progress(CelestialKey key) {
+        for (Job job : jobs) {
+            if (job.spec.key().equals(key)) {
+                return Optional.of(new Progress(job.examined, job.total, job.placed));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** @return the most blocks any one tick has written since this placer was made */
+    public int maxPlacedInOneTick() {
+        return maxPlacedInOneTick;
+    }
+
+    /** @return how many blocks have been written */
+    public long totalPlaced() {
+        return totalPlaced;
+    }
+
+    /** @return how many cells blueprints have been asked about */
+    public long totalExamined() {
+        return totalExamined;
+    }
+
+    /** @return the budget now, in blocks a tick */
+    public int blocksPerTick() {
+        return blocksPerTick;
+    }
+
+    /**
+     * Run one tick.
+     *
+     * @param world the world to write to
+     * @return what it did
+     */
+    public TickReport run(RealizationWorld world) {
+        Objects.requireNonNull(world, "world");
+        int examineBudget = ActivationPolicy.EXAMINE_FACTOR * blocksPerTick;
+        int placed = 0;
+        int examined = 0;
+        List<CelestialKey> completed = new ArrayList<>();
+        Map<CelestialKey, JobStatus> statuses = new LinkedHashMap<>();
+        Map<Long, Boolean> resident = new HashMap<>();
+        for (Job job : List.copyOf(jobs)) {
+            if (placed >= blocksPerTick || examined >= examineBudget) {
+                statuses.put(job.spec.key(), JobStatus.WAITING_BUDGET);
+                continue;
+            }
+            JobStatus status = JobStatus.RUNNING;
+            while (!job.done()) {
+                int chunkX = job.sectionX();
+                int chunkZ = job.sectionZ();
+                boolean loaded = resident.computeIfAbsent(((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL),
+                        unused -> world.isResident(chunkX, chunkZ));
+                if (!loaded) {
+                    status = JobStatus.BLOCKED_CHUNKS;
+                    break;
+                }
+                int[] spent = examineSection(job, world, blocksPerTick - placed, examineBudget - examined);
+                placed += spent[0];
+                examined += spent[1];
+                if (job.cell < SECTION_CELLS) {
+                    break;
+                }
+                job.section++;
+                job.cell = 0;
+            }
+            statuses.put(job.spec.key(), status);
+            if (job.done()) {
+                completed.add(job.spec.key());
+                jobs.remove(job);
+            }
+        }
+        maxPlacedInOneTick = Math.max(maxPlacedInOneTick, placed);
+        totalPlaced += placed;
+        totalExamined += examined;
+        return new TickReport(placed, examined, completed, statuses);
+    }
+
+    /**
+     * Examine cells of the job's current section from its cursor until the section is finished or a budget is
+     * spent. A cell that needs a write the budget cannot pay for is left for the next tick.
+     *
+     * @return the blocks written and the cells examined
+     */
+    private static int[] examineSection(Job job, RealizationWorld world, int writes, int examineLeft) {
+        StructureBlueprint blueprint = job.spec.blueprint();
+        int baseX = job.sectionX() * 16;
+        int baseY = job.sectionY() * 16;
+        int baseZ = job.sectionZ() * 16;
+        int placed = 0;
+        int examined = 0;
+        while (job.cell < SECTION_CELLS) {
+            int cell = job.cell;
+            int x = baseX + (cell & 15);
+            int z = baseZ + ((cell >> 4) & 15);
+            int y = baseY + (cell >> 8);
+            if (x < job.minX || x > job.maxX || y < job.minY || y > job.maxY || z < job.minZ || z > job.maxZ) {
+                job.cell++;
+                continue;
+            }
+            if (examined >= examineLeft) {
+                break;
+            }
+            int dx = x - job.spec.centreX();
+            int dy = y - job.spec.centreY();
+            int dz = z - job.spec.centreZ();
+            Optional<SpaceMaterial> material = blueprint.materialAt(dx, dy, dz);
+            if (material.isPresent()) {
+                if (placed >= writes) {
+                    break;
+                }
+                SpaceMaterial wanted = material.get();
+                if (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.fillLoot()) {
+                    job.cell++;
+                    job.examined++;
+                    examined++;
+                    continue;
+                }
+                if (world.placeIfAir(x, y, z, wanted)) {
+                    placed++;
+                    job.placed++;
+                    if (wanted == SpaceMaterial.LOOT_CHEST) {
+                        blueprint.lootAt(dx, dy, dz).ifPresent(stacks -> world.fillLoot(x, y, z, stacks));
+                    }
+                }
+            }
+            job.cell++;
+            job.examined++;
+            examined++;
+        }
+        return new int[] {placed, examined};
+    }
+}

@@ -1,0 +1,366 @@
+package dev.voidcraft.domain.content;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ActivationPolicy;
+import dev.voidcraft.model.content.LootStack;
+import dev.voidcraft.model.content.SpaceMaterial;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+class BudgetedPlacerTest {
+
+    private static final CelestialKey A = new CelestialKey("voidcraft", "a");
+    private static final CelestialKey B = new CelestialKey("voidcraft", "b");
+    private static final CelestialKey C = new CelestialKey("voidcraft", "c");
+
+    private static PlacementJob job(CelestialKey key, int x, int y, int z, BoxBlueprint blueprint) {
+        return new PlacementJob(key, x, y, z, blueprint, true);
+    }
+
+    /** Run one tick and keep the fake's per-tick accounting. */
+    private static BudgetedPlacer.TickReport tick(BudgetedPlacer placer, FakeRealizationWorld world) {
+        world.startTick();
+        BudgetedPlacer.TickReport report = placer.run(world);
+        world.endTick();
+        return report;
+    }
+
+    /** @return how many ticks it took for the placer to finish everything, failing past {@code limit} */
+    private static int drain(BudgetedPlacer placer, FakeRealizationWorld world, int limit) {
+        for (int ticks = 1; ticks <= limit; ticks++) {
+            tick(placer, world);
+            if (placer.backlog() == 0) {
+                return ticks;
+            }
+        }
+        throw new AssertionError("still " + placer.backlog() + " jobs after " + limit + " ticks");
+    }
+
+    @Nested
+    @DisplayName("the bounds")
+    class Bounds {
+
+        @Test
+        @DisplayName("a backlog of three 64,000-block jobs never writes more than 2,048 blocks in a tick, or "
+                + "examines more than 16,384 cells")
+        void writeAndExamineBounds() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(19, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 200, 0, 0, BoxBlueprint.cube(19, SpaceMaterial.ROCK_STONE)));
+            placer.enqueue(job(C, 0, 0, 200, BoxBlueprint.cube(19, SpaceMaterial.ROCK_TUFF)));
+            long cells = 3L * 39 * 39 * 39;
+            int ticks = 0;
+            while (placer.backlog() > 0 && ticks < 500) {
+                BudgetedPlacer.TickReport report = tick(placer, world);
+                ticks++;
+                assertTrue(report.placed() <= 2_048, "tick " + ticks + " placed " + report.placed());
+                assertTrue(report.examined() <= 16_384, "tick " + ticks + " examined " + report.examined());
+                assertEquals(world.writesThisTick, report.placed());
+            }
+            assertEquals(0, placer.backlog());
+            assertEquals(2_048, placer.maxPlacedInOneTick());
+            assertEquals(2_048, world.maxWritesInOneTick);
+            assertEquals(cells, placer.totalPlaced());
+            assertEquals(cells, world.blocks.size());
+            assertEquals(List.of(), world.violations);
+            assertTrue(ticks >= cells / 2_048 && ticks <= cells / 2_048 + 3, "took " + ticks + " ticks");
+        }
+
+        @Test
+        @DisplayName("a budget of seven never writes eight, and the box is still finished exactly")
+        void smallBudget() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(7);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(2, SpaceMaterial.ROCK_DEEP)));
+            while (placer.backlog() > 0) {
+                assertTrue(tick(placer, world).placed() <= 7);
+            }
+            assertEquals(125, world.blocks.size());
+            assertEquals(7, world.maxWritesInOneTick);
+        }
+
+        @Test
+        @DisplayName("a pass over an object that is already there writes nothing and examines at most 8 cells a "
+                + "block of budget")
+        void verificationPass() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint blueprint = BoxBlueprint.cube(19, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer first = new BudgetedPlacer(4_096);
+            first.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(first, world, 100);
+            world.writes.clear();
+            BudgetedPlacer second = new BudgetedPlacer(2_048);
+            second.enqueue(job(A, 0, 0, 0, blueprint));
+            int ticks = 0;
+            while (second.backlog() > 0) {
+                BudgetedPlacer.TickReport report = tick(second, world);
+                ticks++;
+                assertTrue(report.examined() <= ActivationPolicy.EXAMINE_FACTOR * 2_048L);
+                assertEquals(0, report.placed());
+            }
+            assertEquals(List.of(), world.writes.stream().map(w -> w[0]).toList());
+            assertEquals(4, ticks, "59,319 cells at 16,384 a tick");
+        }
+
+        @Test
+        @DisplayName("the budget can be changed live, and a value outside 1 to 4,096 is refused")
+        void reconfigure() {
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.setBlocksPerTick(100);
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP)));
+            assertEquals(100, tick(placer, world).placed());
+            assertThrows(IllegalArgumentException.class, () -> placer.setBlocksPerTick(0));
+            assertThrows(IllegalArgumentException.class, () -> placer.setBlocksPerTick(4_097));
+            assertThrows(IllegalArgumentException.class, () -> new BudgetedPlacer(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("chunks that are not resident")
+    class Residency {
+
+        @Test
+        @DisplayName("a job in a chunk that is not loaded is never written to nor read, does not stop another job, "
+                + "and resumes when the chunk arrives")
+        void blockedThenResumed() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            // Chunk (0,0) is blocked; job A sits wholly in it, job B far away.
+            world.nonResident.add(FakeRealizationWorld.chunkKey(0, 0));
+            BoxBlueprint blocked = new BoxBlueprint(0, 0, 0, 7, 7, 7, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0, blocked));
+            placer.enqueue(job(B, 300, 0, 300, BoxBlueprint.cube(5, SpaceMaterial.ROCK_STONE)));
+            for (int i = 0; i < 10; i++) {
+                BudgetedPlacer.TickReport report = tick(placer, world);
+                if (report.statuses().containsKey(A)) {
+                    assertEquals(BudgetedPlacer.JobStatus.BLOCKED_CHUNKS, report.statuses().get(A));
+                }
+            }
+            assertEquals(0, blocked.asked.get(), "a blocked job examined a cell");
+            assertEquals(List.of(), world.violations);
+            assertEquals(1, placer.backlog(), "B finished while A waited");
+            assertEquals(11 * 11 * 11, world.blocks.size());
+            world.nonResident.clear();
+            drain(placer, world, 10);
+            assertEquals(11 * 11 * 11 + 8 * 8 * 8, world.blocks.size());
+            assertEquals(SpaceMaterial.ROCK_DEEP, world.at(7, 7, 7));
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("a job that spans two chunks stops at the one that is missing, keeps its place, and does not "
+                + "write past it")
+        void midJobBlock() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.nonResident.add(FakeRealizationWorld.chunkKey(1, 0));
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 8, 0, 8, new BoxBlueprint(-8, 0, -8, 23, 3, 7, SpaceMaterial.ROCK_DEEP)));
+            for (int i = 0; i < 5; i++) {
+                tick(placer, world);
+            }
+            assertEquals(List.of(), world.violations);
+            assertTrue(world.blocks.size() > 0 && world.blocks.size() < 32 * 4 * 16);
+            for (long[] write : world.writes) {
+                assertTrue(Math.floorDiv((int) write[0], 16) != 1, "wrote into chunk 1,0");
+            }
+            world.nonResident.clear();
+            drain(placer, world, 10);
+            assertEquals(32 * 4 * 16, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("jobs get the budget in the order they were queued, and the ones the budget does not reach "
+                + "say so")
+        void waitingForBudget() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(10);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 100, 0, 0, BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP)));
+            BudgetedPlacer.TickReport report = tick(placer, world);
+            assertEquals(BudgetedPlacer.JobStatus.RUNNING, report.statuses().get(A));
+            assertEquals(BudgetedPlacer.JobStatus.WAITING_BUDGET, report.statuses().get(B));
+            assertEquals(List.of(A, B), new ArrayList<>(report.statuses().keySet()));
+        }
+    }
+
+    @Nested
+    @DisplayName("air only")
+    class AirOnly {
+
+        @Test
+        @DisplayName("a block a player placed in the footprint is never overwritten, and the job still finishes")
+        void playerBuiltBlockSurvives() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.build(1, 1, 1, SpaceMaterial.HULL_PLATE);
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(3, SpaceMaterial.ROCK_DEEP)));
+            drain(placer, world, 10);
+            assertEquals(SpaceMaterial.HULL_PLATE, world.at(1, 1, 1));
+            assertEquals(7 * 7 * 7, world.blocks.size());
+            assertEquals(7 * 7 * 7 - 1, placer.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("running a finished job again writes nothing, so a resume after a restart changes nothing "
+                + "that is there")
+        void secondRunWritesNothing() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint blueprint = BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer first = new BudgetedPlacer(2_048);
+            first.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(first, world, 10);
+            world.writes.clear();
+            BudgetedPlacer second = new BudgetedPlacer(2_048);
+            second.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(second, world, 10);
+            assertEquals(0, world.writes.size());
+            assertEquals(0, second.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("a cell mined out of a finished object is filled again by a second run: air-only protects what "
+                + "stands, not what is absent")
+        void minedCellIsRefilled() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint blueprint = BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer first = new BudgetedPlacer(2_048);
+            first.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(first, world, 10);
+            world.mine(0, 0, 0);
+            BudgetedPlacer second = new BudgetedPlacer(2_048);
+            second.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(second, world, 10);
+            assertEquals(SpaceMaterial.ROCK_DEEP, world.at(0, 0, 0));
+            assertEquals(1, second.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("two runs on identical worlds write the same blocks in the same order")
+        void deterministicOrder() {
+            List<List<Long>> orders = new ArrayList<>();
+            for (int run = 0; run < 2; run++) {
+                FakeRealizationWorld world = new FakeRealizationWorld();
+                BudgetedPlacer placer = new BudgetedPlacer(300);
+                placer.enqueue(job(A, -20, 5, 17, BoxBlueprint.cube(9, SpaceMaterial.ROCK_DEEP)));
+                placer.enqueue(job(B, 40, -3, -40, BoxBlueprint.cube(6, SpaceMaterial.ROCK_STONE)));
+                drain(placer, world, 100);
+                List<Long> order = new ArrayList<>();
+                for (long[] write : world.writes) {
+                    order.add(FakeRealizationWorld.key((int) write[0], (int) write[1], (int) write[2]));
+                }
+                orders.add(order);
+            }
+            assertEquals(orders.get(0), orders.get(1));
+            assertFalse(orders.get(0).isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("loot")
+    class Loot {
+
+        private final List<LootStack> stacks = List.of(new LootStack("minecraft:iron_ingot", 3));
+
+        @Test
+        @DisplayName("a chest the placer writes is filled with what the blueprint says")
+        void chestIsFilled() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(new PlacementJob(A, 100, 10, 100,
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), true));
+            drain(placer, world, 10);
+            assertEquals(SpaceMaterial.LOOT_CHEST, world.at(100, 10, 100));
+            assertEquals(stacks, world.loot.get(FakeRealizationWorld.key(100, 10, 100)));
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("with fillLoot off the chest cell is not written at all: no chest and no loot")
+        void noLootAfterATouch() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(new PlacementJob(A, 100, 10, 100,
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), false));
+            drain(placer, world, 10);
+            assertNull(world.at(100, 10, 100));
+            assertTrue(world.loot.isEmpty());
+            assertEquals(124, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("a chest cell a player has already filled with something else keeps what the player put there "
+                + "and gets no loot")
+        void occupiedChestCell() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.build(100, 10, 100, SpaceMaterial.HULL_PANEL);
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(new PlacementJob(A, 100, 10, 100,
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), true));
+            drain(placer, world, 10);
+            assertEquals(SpaceMaterial.HULL_PANEL, world.at(100, 10, 100));
+            assertTrue(world.loot.isEmpty());
+            assertEquals(List.of(), world.violations);
+        }
+    }
+
+    @Nested
+    @DisplayName("the slab and the queue")
+    class SlabAndQueue {
+
+        @Test
+        @DisplayName("a blueprint that reaches past the slab is clipped to it: nothing above 319 or below -64")
+        void slab() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 315, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 100, -60, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP)));
+            drain(placer, world, 20);
+            assertEquals(List.of(), world.violations);
+            assertTrue(world.blocks.size() > 0);
+            assertEquals(21 * 21 * 15 * 2, world.blocks.size(), "y 305..319 and y -64..-50");
+        }
+
+        @Test
+        @DisplayName("a second job for a key that is queued is ignored, and a cancelled job writes no more")
+        void duplicatesAndCancel() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(100);
+            assertTrue(placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP))));
+            assertFalse(placer.enqueue(job(A, 50, 0, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP))));
+            assertEquals(1, placer.backlog());
+            tick(placer, world);
+            int written = world.blocks.size();
+            assertTrue(placer.cancel(A));
+            assertFalse(placer.cancel(A));
+            assertEquals(0, placer.backlog());
+            tick(placer, world);
+            assertEquals(written, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("progress is reported for a queued job: how many cells it has examined of how many")
+        void progress() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(100);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP)));
+            assertEquals(0, placer.progress(A).orElseThrow().examined());
+            tick(placer, world);
+            BudgetedPlacer.Progress progress = placer.progress(A).orElseThrow();
+            assertEquals(21L * 21 * 21, progress.total());
+            assertTrue(progress.examined() > 0 && progress.examined() <= 800);
+            assertEquals(100, progress.placed());
+            assertTrue(placer.progress(B).isEmpty());
+        }
+    }
+}
