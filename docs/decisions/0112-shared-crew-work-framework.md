@@ -9,17 +9,21 @@
 - **Verification:**
   - `./gradlew build`, which runs every test below and every gate.
   - Model: `CrewModelTest` (the state machine table, invariants, revisions, the knowledge shape).
-  - Scheduler: `CrewSchedulerTest` (17 deterministic cases), `CrewLifecycleTest` (reassign, death, disconnect,
-    dismissal, unload, retirement, restart), `CrewIsolationTest` (the direct-mutation negative test, over bytecode,
+  - Scheduler: `CrewSchedulerTest` (21 deterministic cases), `CrewLifecycleTest` (reassign, death, disconnect,
+    dismissal, unload, retirement, restart, a snapshot that cannot all be restored), `CrewIsolationTest` (the direct-mutation negative test, over bytecode,
     with a seeded violator) and `CrewSchedulerBenchmarkTest` (the actor × task × station tiers).
   - Application: `StationCrewActionsTest` (a player seat and a crew seat issue the same valid and invalid commands
-    and get the same answers), `CrewViewsTest` (knowledge and permission leakage), `DamageControlCrewFeedTest`
+    and get the same answers; humans first at every console of a role, exclusive or shared),
+    `CrewApplicationIsolationTest` (the application-side direct-mutation negative test), `CrewViewsTest` (knowledge and permission leakage), `DamageControlCrewFeedTest`
     (create, update, resolve, stale prerequisite) and `CrewTickDriverTest` (the real pipeline end to end).
   - Persistence: `CrewCodecTest` (round trip, closure, pinned format, unknown version, corruption, a byte-flip fuzz)
-    and `CrewPersistenceTest` (file store, unreadable file, restart).
+    and `CrewPersistenceTest` (file store, an unreadable file set aside, restart, identities that outlive their
+    owners, shutdown, a ship not yet installed).
   - Diagnostics: `CrewInspectorTest`.
   - Composition: `CrewFrameworkIntegrationTest` (the sandbox *Endeavour*, composed as `VoidcraftBootstrap` composes
-    it: a crew Helm order, a player taking the Helm, a crew repair of a real hit) and `DevCrewTest`.
+    it: a crew Helm order, a player holding the Helm, a crew repair of a real hit), `DevCrewTest`, and
+    `EngageAllIntegrationTest.aCrewSeatAtTacticalDoesNotKeepReturnFireFromAnswering`.
+  - Live: `scripts/crew-work-smoke.sh` (two dedicated-server boots, below).
 
 ## Context
 
@@ -61,7 +65,10 @@ A producer posts a `CrewTaskReport`: a source key unique on the ship, a role, th
 a station command kind, target and payload — or `CrewWork.DamageControl` — a Damage Control task with its tool),
 a `CrewPriority` (urgency and consequence, 0 to 1000 each), an optional deadline, a `CrewReachability`, and the
 source's own version. Re-posting the same key updates that task: the same content is `UNCHANGED`; different
-content keeps the task id and bumps its **revision**. Withdrawing the key cancels it with `SOURCE_WITHDRAWN`.
+content keeps the task id. Only a change to the **work** or its **location** bumps the task's **revision** (what an
+actor would do, or where); a new priority, deadline, reachability or source version re-scores and re-indexes the task
+in place, so an answer already in flight still completes it. Re-posting a key for a different role is a producer
+bug and throws. Withdrawing the key cancels it with `SOURCE_WITHDRAWN`.
 `sync(ship, prefix, reports)` posts a whole producer's list and withdraws what it no longer lists, so a producer
 never has to remember what it posted. A full board (`maxTasksPerShip`, 256) refuses the post by name and evicts
 nothing.
@@ -91,14 +98,23 @@ anything else. Actors move `ACTIVE ↔ SUSPENDED | DISCONNECTED | DEAD`, and los
 Event-driven and bounded. An actor is planned only when something it could act on changed: it was enlisted,
 resumed or reassigned; its task ended; a task of one of its roles opened; a retry came due; a console was bound or
 unbound. At most `actorsPlannedPerTick` (16) actors are planned a tick server-wide, first come first served; the
-rest keep their place and are counted as deferred. One actor's plan scores at most `candidatesPerActor` heads of
-each role index it holds. Nothing iterates every task, every actor or anything of the ship's.
+rest keep their place and are counted as deferred. One actor's plan scores at most `candidatesPerActor` takeable
+heads of each role index it holds, walking at most four times that many entries of each index to find them, so a run
+of work this actor cannot take (the wrong tool, someone else's reservation) does not hide work it can. Nothing
+iterates every task, every actor or anything of the ship's.
+
+**Parked work.** An open task that is `UNREACHABLE`, or that no role policy acts on (a decompression or hazard
+task, D6), is kept out of the open indexes entirely and wakes nobody when it is posted; it re-enters them, and wakes
+the role's actors, the moment a re-post makes it actionable. An idle actor journals why it is idle, naming parked
+work by its reason (`UNREACHABLE`, `NO_ACTION_AVAILABLE`), so a crew standing still beside a blocked breach says so.
 
 The score is `urgencyWeight·urgency + consequenceWeight·consequence + deadline pressure + aging − unknown-route
 penalty`. Deadline pressure rises to `deadlineWeight` inside `deadlineWindowTicks`; aging earns a point per
 `agingTicks` up to `maxAging`, which is what stops low-priority work starving behind a steady stream of higher work
-(asserted with and without aging). Ties break on task id, then actor key, and every collection is insertion- or
-comparator-ordered, so the same posts, answers and ticks always give the same decisions (asserted by replay).
+(asserted with and without aging). Between tasks, ties break on task id. Between actors, the one woken first is
+planned first and takes the task, so the order actors are woken in is part of the outcome; every collection is
+insertion- or comparator-ordered, and the same posts, answers and ticks always give the same decisions, dispatches
+and board (asserted by replaying a whole run and comparing all three).
 
 Eligibility is the role the task names, the equipment its work needs, and reachability (`UNREACHABLE` is never
 taken; `UNKNOWN` costs a penalty). Every rejection is named. A task is reserved by one actor; a reservation lapses
@@ -124,10 +140,15 @@ things:
 commands — a throttle, a handler refusal, a reactor scram from the wrong console, a throttle from Tactical — and
 asserts identical answers.
 
-**Humans first, and crew outrank no automation.** A crew seat never takes a console another session holds: it
-submits without the lease and is told `NO_CONTROL_LEASE`, which is retryable. When a player claims a console a crew
-seat holds, the seat yields (`LeaseYield`), its action in flight is answered as `INTERRUPTED` with
-`STATION_YIELDED`, and the queued order never applies. The lease-yield chain is
+**Humans first, by role, and crew outrank no automation.** A crew seat takes no console while anybody but the crew
+— a player, ENGAGE ALL, return fire, a kept course — holds a live lease at any console of the same role on the same
+ship, exclusive or shared: it submits without the lease and is told `NO_CONTROL_LEASE`, which is retryable. When
+anybody but the crew claims any console of a role, every crew seat at a console of that role on that ship yields
+(`LeaseYield`), because a ship's Helm flight control and her engagement are one per ship, not one per console
+([ADR-0100](0100-engage-all-and-kept-courses-hold-the-ships-role.md)). Its action in flight is answered as
+`INTERRUPTED` with the fault `STATION_YIELDED`, and the queued order never applies. Return fire counts a seat that
+yields to it as no crew at all (`StationGateway.yieldingSeat`), so a crew seat at Tactical does not keep it from
+answering. The lease-yield chain is
 `crewActions.over(LeaseYield.first(engageAll, courseKeeper, returnFire))`: `over` refuses to stand any automation
 down for a crew seat's own claim, so a crew actor cannot evict ENGAGE ALL or a kept course from a console, while a
 player's claim still stands both down.
@@ -142,8 +163,10 @@ to post (flying a course, picking a target, rerouting power) is #45's, #46's and
 decompression, hazard and repair systems' own tasks — under `dc:<kind>:<x>,<y>,<z>[:p<path>][:c<component>]`, and
 withdraws what they stop listing. It re-reads a ship only when one of the three systems' versions moved, and only for
 a ship with a Damage Control actor aboard. Repair work orders carry the recipe's tool and become a repair started
-with that tool. Decompression and hazard tasks have no crew action a bodyless actor can apply yet; the policy refuses
-them by name (`NO_ACTION_AVAILABLE`) rather than inventing one.
+with that tool. Decompression and hazard tasks have no crew action a bodyless actor can apply yet; the policy says so
+(`CrewRolePolicy.acts`), so they are parked (D4) and journalled by name (`NO_ACTION_AVAILABLE`) rather than given an
+invented action. A task's urgency is its severity banded to steps of 100 permille, so a hit that moves a severity by
+a few hundredths re-scores nothing and wakes nobody.
 
 ### D7. Knowledge: what an actor's seat was told, and no more
 
@@ -162,48 +185,66 @@ never races an automation seat for a console in the same tick — and before the
 crew actor starts advances that tick. In order: collect the drained answers and report them; retire ships the
 lifecycle retired; mark each crewed ship active or inactive from the directory; sync Damage Control work for active
 ships with a Damage Control actor; nudge ships whose consoles changed; plan. A ship that is not loaded keeps its crew
-and board, holds nothing, and plans nothing.
+and board, holds nothing, and plans nothing. Its own cost a tick is one directory read per crewed ship and one
+version check per ship with a Damage Control actor (at most 32 actors a ship), plus the planning budget; the Damage
+Control lists are re-read only when one of their systems' versions moved.
 
 ### D9. Diagnostics
 
 Every scheduling decision is journalled per ship (bounded at `journalPerShip`, 64), each with a `CrewReason`:
 `POSTED`, `SELECTED`, `REJECTED` with the rejection, `PREEMPTED`, `DISPATCHED`, `RESULT` with the outcome and fault,
 `RETRY`, `COMPLETED`, `FAILED`, `CANCELLED`, `RELEASED`, `IDLE` with the reason (journalled when it changes, not
-every look), `ACTOR` for an enlistment, reassignment or lifecycle change, and `RECOVERED`. `/voidcraftdev inspect crew <ship>` prints the header
+every look), `ACTOR` for an enlistment, reassignment or lifecycle change, `RECOVERED`, and `NOT_RESTORED` for
+anything a stored file held that could not be installed, with why. `/voidcraftdev inspect crew <ship>` prints the header
 counts, every actor's hold, pending answer or idle reason, every task with its state, score, due tick, holder and last
 outcome, the ended tasks and the journal, each list capped and the cap reported. It reads; it changes nothing.
 `/voidcraftdev crew <ship> ...` enlists, dismisses, suspends, disconnects or resumes an actor, posts a Helm throttle
-order, or cancels a task — each one of the framework's own public operations. See
+order, or cancels a task — each one of the framework's own public operations, and each scoped to the ship it names:
+an actor or task of another ship is not reached. See
 [`docs/dev-commands.md`](../dev-commands.md) ("Crew work").
 
 ### D10. Persistence and staleness
 
 Each ship's roster and board are saved to `<world>/voidcraft/crew/ship-<key>.dat` by `CrewPersister` from P10 when they
 changed and on shutdown, atomically (write, then move); an empty ship deletes its file, and a retired ship's file is
-deleted. Everything is loaded once at start, before any ship is active, and every stored actor and task identity is
-reserved before a new one can be minted; each ship's state is installed only when the ship is active again. A file
-that cannot be read is reported and left in place.
+deleted. On shutdown every ship is written, not only the changed ones, so each file's `savedTick` is the server's last
+tick and a restart rebases by exactly the time it was down. Everything is loaded once at start, before any ship is
+active, and every stored actor and task identity is reserved before a new one can be minted; each ship's state is
+installed only when the ship is active again, and until then the ship is never saved over, so a ship that stays
+unloaded keeps her file. A file that cannot be read is reported and moved aside (`ship-<key>.dat.unreadable`, then
+`.unreadable-2` and so on), where nothing the server writes later can overwrite it.
+
+The identity high-water marks — the next actor serial and the next task id — are saved in
+`<world>/voidcraft/crew/identities.dat` whenever they move, and reserved at load beside every stored identity, so a
+dismissed actor's key and an ended task's id are not minted again after a restart even when no ship's file still
+names them.
 
 Held work is saved as `OPEN` with its original `openSince`, because the seat or repair it was held through does not
 survive a restart. Install rebases every stored tick by `now − savedTick`, clamped at zero, journals `RECOVERED`, and
 wakes the role's actors.
 
 `CrewCodec` is `RecordCodec` over a closed set of shapes, with a CRC32 and version frame. `CrewCodecTest` pins a
-SHA-256 of the shape string of every reachable record, enum and sealed family. Adding a component or an enum
-constant at the end is additive and only re-pins the hash; renaming, reordering or removing one must bump
-`CrewCodec.VERSION`. An unknown version or a corrupt frame is refused with its own exception, and a byte-flip fuzz
+SHA-256 of the shape string of every reachable record, enum and sealed family, and any change at all to it fails
+the pin. Adding an enum constant at the end is additive: old files still read, so it re-pins the hash and keeps
+`CrewCodec.VERSION` (as `NOT_RESTORED` did). Adding, renaming, reordering or removing a record component, or
+renaming, reordering or removing a constant, changes what old files mean and must bump `CrewCodec.VERSION`. An unknown version or a corrupt frame is refused with its own exception, and a byte-flip fuzz
 over a sample file yields only a success or `CorruptCrewDataException`.
 
 **Revisions, not source versions, decide staleness.** Source versions reset when a ship reloads, so they are kept
-for diagnostics only. Every content change bumps the task's revision, and an answer for an older revision than the
-task now carries is `STALE_RESULT`: the actor is released with `SOURCE_CHANGED` and the new revision is offered
-again. No separate stale state was added; a stale prerequisite is handled the same way (`DamageControlCrewFeedTest`).
+for diagnostics only. A change to the work or its location bumps the task's revision (D2), and an answer for an older
+revision than the task now carries is `STALE_RESULT`: the actor is released with `SOURCE_CHANGED` and the new
+revision is offered again. No separate stale state was added; a stale prerequisite is handled the same way:
+`DamageControlCrewFeedTest` changes the tool a repair needs while one is in flight, and the actor is stood down; a
+blocked task is parked with the reason journalled, and clearing it re-dispatches the work.
 
 ### D11. Identities
 
-Crew actors are `ActorKey(4_000_000_000_000_000_000 + serial)`; crew seat sessions are
-`Long.MAX_VALUE − 2²³ + serial`. Both ranges are disjoint from players' UUID-derived keys and from the automation
-seats', and serials are never reused across dismissal or restart.
+Crew actors are `ActorKey(4_700_000_000_000_000_000 + serial)`, strictly below `5_000_000_000_000_000_000`; a
+stored actor outside that range is not restored. A player's key is the low 63 bits of a version 3 or 4 UUID, whose
+bit 62 is always clear, so every player key is below 2⁶² (about `4_611_…`); return fire, the course keeper and the
+scripted scenario crews start at 5, 6 and 7 × 10¹⁸. The crew range lies between the two. Crew seat sessions are `Long.MAX_VALUE − 2²³ + slot`, where a slot is a free one of 2²² that no
+open crew seat holds, so a slot is reused only once its seat is closed. Actor serials are never reused across
+dismissal or restart (D10).
 
 ## Measurements
 
@@ -213,12 +254,15 @@ fake action port, 2026-10-08:
 
 | Tier | Ships × actors × tasks × stations | Tick p50 / p95 / p99 / max | Per planning turn | Plans a tick (max) | Wait for an actor, mean / max |
 |---|---|---|---|---|---|
-| small | 1 × 4 × 32 × 4 | 0.6 / 61 / 92 / 965 µs | 14.5 µs | 4 | 47 / 741 ticks |
-| corvette | 1 × 16 × 128 × 8 | 0.4 / 187 / 226 / 3,401 µs | 10.0 µs | 16 | 14 / 369 ticks |
-| capital | 1 × 32 × 256 × 16 | 138 / 231 / 274 / 354 µs | 9.5 µs | 16 | 47 / 1,629 ticks |
-| fleet | 16 × 256 × 2,048 × 128 | 164 / 250 / 310 / 393 µs | 10.9 µs | 16 | 177 / 1,798 ticks |
+| small | 1 × 4 × 32 × 4 | 0.0 / 36 / 43 / 86 µs | 6.9 µs | 4 | 47 / 741 ticks |
+| corvette | 1 × 16 × 128 × 8 | 0.1 / 169 / 203 / 292 µs | 9.4 µs | 16 | 14 / 369 ticks |
+| capital | 1 × 32 × 256 × 16 | 175 / 276 / 334 / 2,698 µs | 11.9 µs | 16 | 47 / 1,629 ticks |
+| fleet | 16 × 256 × 2,048 × 128 | 177 / 255 / 313 / 2,338 µs | 11.6 µs | 16 | 177 / 1,798 ticks |
 
-A board sixteen times larger (16 → 256 tasks) costs a planning turn 9.8 → 12.8 µs. The test asserts the planning
+These were measured after the review fixes (the parked set and the bounded takeable scan). A board sixteen times
+larger (16 → 256 tasks) costs a planning turn 10.9 → 14.3 µs. The isolated maxima are single samples that do not
+recur between runs (a run before the fixes saw 3,401 µs on the corvette tier and 354 µs on the capital); no profiler
+was attached, so they are not attributed. The test asserts the planning
 budget is never exceeded, work completes, p99 stays under 20 ms, and the 256-task turn costs under eight times the
 16-task one. Small tiers' p50 is near zero because most ticks plan nobody. The fleet tier's wait is the planning
 budget, not the cost: 256 actors share 16 plans a tick. Raising `actorsPlannedPerTick` trades tick time for latency,
@@ -242,9 +286,22 @@ and #47's multi-ship validation should set it against a measured server.
   enlists someone.
 - **Decompression and hazard tasks** are on the board and refused with `NO_ACTION_AVAILABLE`; there is no crew remedy for
   them until #45.
-- **No live smoke script** drives `crew` on a dedicated server. The composition is asserted in process by
-  `CrewFrameworkIntegrationTest`, and `scripts/dedicated-server-smoke.sh` asserts the server boots and shuts down
-  with the framework wired in.
-- **Review.** Reviewed by separate same-family agent contexts with different briefs (see the pull request). This is
-  not a cross-model review. The issue's `review:cross-model` label is not required unless the owner asks for one,
-  per `AGENTS.md`.
+- **Standing down a crew Helm seat can end a course it was flying.** A crew seat that set the autopilot holds the
+  Helm's flight token like any other seat, so when it yields or stands down the course keeper's rules (ADR-0091)
+  apply to it as to a player who leaves. #45, which gives crew a reason to fly a course, has to decide whether a
+  crew course should be kept.
+- **Live run.** `scripts/crew-work-smoke.sh` drives the dev verbs on a real dedicated server over two boots: a crew
+  Helm actor carries out a throttle order on the fixture cascade hull through the station pipeline, a suspended actor
+  takes nothing, the roster, board and identity marks survive a restart, and a new actor after the restart gets a
+  key that was never minted before. It does not exercise a crew repair, for the body reason above.
+- **Review.** Two separate same-family agent contexts reviewed the branch with different briefs: one on authority,
+  permission and the direct-mutation boundary, one on lifecycle, persistence, determinism and scale. Between them
+  they found a role-wide humans-first gap (the blocker), crew seats holding a shared console beside a player, crew
+  seats keeping return fire off Tactical, an isolation test scoped to too few packages, the actor key range sitting
+  inside the automation range, session slots that could collide on wrap, dev verbs reaching other ships' crews,
+  revisions that a re-scoring bumped, work hidden behind work an actor could not take, Damage Control urgency
+  churn, identities re-minted after a restart, a shutdown that did not refresh `savedTick`, an unreadable file
+  that the next save overwrote, and a not-yet-installed ship saved over. Each was fixed and re-verified by running
+  the tests named above and both smokes; the Helm-course item above is recorded rather than fixed. This is not a
+  cross-model review. The issue's `review:cross-model` label is not required unless the owner asks for one, per
+  `AGENTS.md`.
