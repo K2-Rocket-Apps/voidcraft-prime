@@ -447,6 +447,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
   world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
   name, from a real development client.
+  `verification/block-render-audit/` photographs every registered `voidcraft:` block in-world, fails
+  on a block that bakes to the missing model or a `missingno` quad, logs each block's baked quad count,
+  and times a dense interior, a dense exterior and a solid mass of open models; run it against the
+  commit a model or texture change replaces (`TREE=<worktree>`) so the #424–#427 kits arrive with
+  their render cost measured.
   `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
   synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
   overlapping or misaligned text with the client's own font
@@ -553,11 +558,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   block-entity ticker lists hold. See
   [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
   (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
-- `python3 scripts/render-visual-language.py` rebuilds Issue #139's production block textures and the
+- `python3 scripts/render-visual-language.py` rebuilds Issue #139's interim block textures and the
   models a cube cannot carry (grate, catwalk, rib, conduits, nozzles, consoles), then re-derives the
-  light and capital class variants. The language, the 16×16 atlas budget, and the emissive rules are
-  in [`docs/visual-language.md`](docs/visual-language.md). Reactor heat and conduit load are written
-  onto block light from the committed thermal view, at most 32 block updates a tick.
+  light and capital class variants. [`docs/visual-language.md`](docs/visual-language.md) describes that
+  interim pass; it is not the approved art direction and does not bind the #424–#427 3D kits. Reactor
+  heat and conduit load are written onto block light from the committed thermal view, at most 32 block
+  updates a tick.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
