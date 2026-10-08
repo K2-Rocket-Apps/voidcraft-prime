@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
 #
-# Issue #139's real-client evidence: every voidcraft: block photographed in-world, one hull section
-# close, medium and far, reactor heat and conduit load at night, and client frame times in a dense
-# interior, a dense exterior and a worst case of open models.
+# Block render audit: every voidcraft: block photographed in-world with its baked quad count, one
+# sample section close, medium and far by day and at night, and client frame times in a dense
+# interior, a dense exterior and a solid mass of open models.
 #
 # This is evidence tooling, not a gate. README.md says what it proves and what it does not. The
 # harness is installed for the run and removed afterwards, including when the run fails, so the mod
 # source tree is never left with a class that is not part of the mod.
 #
-# Run it against two trees to get a like-for-like comparison: the placeholder assets before Issue
-# #139 (TREE=<worktree at 46d95788>) and the production pass. The harness file always comes from this
-# directory, so both runs execute the same code.
+# Run it against two trees to compare a model or texture change with what it replaces
+# (TREE=<worktree at the old commit>). The harness file always comes from this directory, so both
+# runs execute the same code.
 #
 # It needs a JDK 17 toolchain (under a newer JDK the build asks for an unpinned lwjgl and dependency
-# verification refuses it). By default it runs under xvfb-run with software rendering, which is the
-# environment docs/visual-language.md states its budget for; VISUALLANG_DISPLAY=host uses $DISPLAY.
+# verification refuses it). By default it runs under xvfb-run with software rendering;
+# BLOCKAUDIT_DISPLAY=host uses $DISPLAY and the real GPU.
 #
 # Usage: [TREE=<repo>] capture.sh [output-dir]
 # Exit:  0 only when the harness reported DONE, no voidcraft: model logged a missing texture, every
-#        block shot exists, and all three frame-time scenes reported.
+#        block resolved, every shot exists, and all three frame-time scenes reported after settling.
 
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="${TREE:-$(cd "${here}/../.." && pwd)}"
 root="$(cd "${root}" && pwd)"
-out="${1:-${root}/build/reports/visual-language}"
+out="${1:-${root}/build/reports/block-render-audit}"
 mkdir -p "${out}"
 out="$(cd "${out}" && pwd)"
 log="${out}/client.log"
-timeout_seconds="${VISUALLANG_TIMEOUT:-3600}"
+timeout_seconds="${BLOCKAUDIT_TIMEOUT:-3600}"
 
 if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
     for candidate in /usr/lib/jvm/java-17-openjdk-amd64 /usr/lib/jvm/java-17-openjdk \
@@ -50,10 +50,10 @@ java_major="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | hea
 
 cd "${root}"
 
-src="${here}/VisualLanguagePreview.java.txt"
+src="${here}/BlockRenderAudit.java.txt"
 client_root="${root}/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
-dest_dir="${client_root}/visual"
-dest="${dest_dir}/VisualLanguagePreview.java"
+dest_dir="${client_root}/audit"
+dest="${dest_dir}/BlockRenderAudit.java"
 bootstrap="${client_root}/VoidcraftClientBootstrap.java"
 backup="$(mktemp)"
 options_backup="$(mktemp)"
@@ -77,20 +77,20 @@ install_harness() {
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text()
-import_line = "import dev.voidcraft.adapter.fabric.client.visual.VisualLanguagePreview;\n"
+import_line = "import dev.voidcraft.adapter.fabric.client.audit.BlockRenderAudit;\n"
 if import_line not in text:
     anchor = "import net.fabricmc.api.ClientModInitializer;\n"
     if anchor not in text:
         raise SystemExit("bootstrap import anchor missing")
     text = text.replace(anchor, import_line + anchor, 1)
-call = "        VisualLanguagePreview.register();\n"
+call = "        BlockRenderAudit.register();\n"
 if call not in text:
     anchor = "        ThrusterLoopClient.registerAll();\n"
     if anchor not in text:
         raise SystemExit("bootstrap register anchor missing")
     text = text.replace(
         anchor,
-        anchor + "        // Issue #139 capture harness. capture.sh installs this and removes it.\n" + call,
+        anchor + "        // Block render audit. capture.sh installs this and removes it.\n" + call,
         1,
     )
 path.write_text(text)
@@ -119,7 +119,7 @@ trap 'exit 130' INT TERM HUP
 install_harness || exit 1
 
 rm -f "${log}"
-rm -rf run/saves/visual-language run/screenshots
+rm -rf run/saves/block-render-audit run/screenshots
 
 mkdir -p run
 cat > run/options.txt <<'OPTIONS'
@@ -148,13 +148,13 @@ OPTIONS
 } > "${out}/host.txt"
 
 launcher=(./gradlew runClient --no-daemon --console=plain)
-if [ "${VISUALLANG_DISPLAY:-xvfb}" != "host" ] || [ -z "${DISPLAY:-}" ]; then
+if [ "${BLOCKAUDIT_DISPLAY:-xvfb}" != "host" ] || [ -z "${DISPLAY:-}" ]; then
     echo "==> running under xvfb-run with software rendering"
     unset DISPLAY WAYLAND_DISPLAY
     launcher=(xvfb-run -a --server-args="-screen 0 1280x720x24" "${launcher[@]}")
 fi
 
-echo "==> launching the development client in ${root} with the Issue #139 harness installed"
+echo "==> launching the development client in ${root} with the block render audit installed"
 setsid "${launcher[@]}" > "${log}" 2>&1 &
 launcher_pid=$!
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
@@ -170,7 +170,7 @@ cleanup_process() {
 trap cleanup_process EXIT
 
 deadline=$(( SECONDS + timeout_seconds ))
-until grep -qE "VISUALLANG (DONE|FAILED)" "${log}" 2>/dev/null; do
+until grep -qE "BLOCKAUDIT (DONE|FAILED)" "${log}" 2>/dev/null; do
     if ! kill -0 "${launcher_pid}" 2>/dev/null; then
         echo "FAIL: the client exited before the harness finished" >&2
         tail -50 "${log}" >&2
@@ -185,12 +185,12 @@ until grep -qE "VISUALLANG (DONE|FAILED)" "${log}" 2>/dev/null; do
 done
 
 sleep 2
-grep -E "VISUALLANG" "${log}" | sed 's/^.*VISUALLANG/VISUALLANG/' > "${out}/shots.txt"
-grep -E "VISUALLANG FRAMES" "${out}/shots.txt" > "${out}/frames.txt" || true
+grep -E "BLOCKAUDIT" "${log}" | sed 's/^.*BLOCKAUDIT/BLOCKAUDIT/' > "${out}/shots.txt"
+grep -E "BLOCKAUDIT FRAMES" "${out}/shots.txt" > "${out}/frames.txt" || true
 
-if grep -q "VISUALLANG FAILED" "${log}"; then
+if grep -q "BLOCKAUDIT FAILED" "${log}"; then
     echo "FAIL: the harness reported a failure" >&2
-    grep "VISUALLANG FAILED" "${log}" >&2
+    grep "BLOCKAUDIT FAILED" "${log}" >&2
     exit 1
 fi
 
@@ -201,12 +201,12 @@ if grep -q "Missing textures in model voidcraft:" "${log}"; then
 fi
 
 missing=0
-blocks="$(sed -n 's/^VISUALLANG blocks [0-9]* //p' "${out}/shots.txt" | tr ',' ' ')"
+blocks="$(sed -n 's/^BLOCKAUDIT blocks [0-9]* //p' "${out}/shots.txt" | tr ',' ' ')"
 [ -n "${blocks}" ] || {
     echo "FAIL: the harness never listed the registered blocks" >&2
     exit 1
 }
-names=(gallery-overview emissive-night section-close section-medium section-far
+names=(gallery-overview section-close section-medium section-far section-night
     scene-interior scene-exterior scene-worst)
 for block in ${blocks}; do
     names+=("block-${block}")

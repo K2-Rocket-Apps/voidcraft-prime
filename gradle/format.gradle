@@ -159,12 +159,12 @@ def scannedPaths = [
     "verification/issue-126-repair-assets/README.md",
     "verification/issue-126-repair-assets/capture.sh",
     "verification/issue-126-repair-assets/RepairAssetPreview.java.txt",
-    // Issue #139's in-world contact sheet and frame-cost captures, on the same footing. The
-    // evidence/ directory beside them is machine-written.
-    "verification/issue-139-visual-language/README.md",
-    "verification/issue-139-visual-language/capture.sh",
-    "verification/issue-139-visual-language/compose.py",
-    "verification/issue-139-visual-language/VisualLanguagePreview.java.txt",
+    // The block render audit, on the same footing: prose, a capture script, a layout script, and a
+    // harness this repository authors. Its output is attached to pull requests, not committed.
+    "verification/block-render-audit/README.md",
+    "verification/block-render-audit/capture.sh",
+    "verification/block-render-audit/compose.py",
+    "verification/block-render-audit/BlockRenderAudit.java.txt",
     "verification/issue-134-layered-hull/README.md",
     "verification/issue-134-layered-hull/capture.sh",
     "verification/issue-134-layered-hull/HullPreview.java.txt",

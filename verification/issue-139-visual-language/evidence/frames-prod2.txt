@@ -1,3 +1,0 @@
-VISUALLANG FRAMES scene=interior n=399 meanMs=37.52 p50Ms=35.43 p95Ms=48.43 p99Ms=52.98 maxMs=56.97 fps=26.66 over50=9 settled=true load='18.49 15.47 14.06 35/7353 2546396' chunks='C: 227/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
-VISUALLANG FRAMES scene=exterior n=762 meanMs=19.69 p50Ms=19.28 p95Ms=23.60 p99Ms=26.24 maxMs=29.47 fps=50.78 over50=0 settled=true load='16.49 15.27 14.03 29/7362 2548155' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
-VISUALLANG FRAMES scene=worst n=269 meanMs=55.61 p50Ms=51.77 p95Ms=76.51 p99Ms=85.92 maxMs=89.21 fps=17.98 over50=200 settled=true load='16.24 15.37 14.10 11/7449 2550253' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'

@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.fabric.client.visual;
+package dev.voidcraft.adapter.fabric.client.audit;
 
 import com.mojang.blaze3d.platform.GlUtil;
 import java.io.IOException;
@@ -43,26 +43,28 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * TEMPORARY evidence harness for Issue #139. It is never part of the mod: it lives in
- * {@code verification/issue-139-visual-language/} as a {@code .java.txt}, {@code capture.sh} copies
- * it in, calls {@link #register()} from the client bootstrap, and removes both edits on exit.
+ * Block render audit. It is never part of the mod: it lives in {@code verification/block-render-audit/}
+ * as a {@code .java.txt}, {@code capture.sh} copies it in, calls {@link #register()} from the client
+ * bootstrap, and removes both edits on exit.
  *
  * <p>Once per launch, from the client tick, it creates a superflat creative world and:
  * <ol>
- *   <li>places every registered {@code voidcraft:} block in a gallery and photographs each one;</li>
- *   <li>photographs reactor heat 0-3 and conduit load 0-3 at midnight;</li>
- *   <li>builds one hull section and photographs it close, medium, and far;</li>
- *   <li>builds a dense interior, a dense exterior hull, and a worst-case block of open models, waits
- *       for every chunk section to compile, and times frames in each.</li>
+ *   <li>places every registered {@code voidcraft:} block in a gallery, fails the run if its baked model
+ *       is the missing model, has no quads, or draws any quad with the missing sprite, logs its quad
+ *       count, and photographs it;</li>
+ *   <li>builds one sample section of hull, machinery and structure and photographs it close, medium,
+ *       and far by day, and once at night;</li>
+ *   <li>builds a dense interior, a dense exterior hull, and a solid mass of open models, waits for every
+ *       chunk section to compile, and times frames in each.</li>
  * </ol>
- * The same harness runs against the placeholder assets and the production assets, so every number
- * and frame it logs has a baseline beside it. A missing model or missing sprite fails the run.
+ * It judges nothing about appearance. Run it against two trees to compare a model change with what it
+ * replaces: the quad counts, the atlas, and the frame times then have a baseline beside them.
  */
-public final class VisualLanguagePreview {
+public final class BlockRenderAudit {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/visual-language-preview");
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/block-render-audit");
 
-    private static final String TAG = "VISUALLANG";
+    private static final String TAG = "BLOCKAUDIT";
 
     private static final int GROUND_Y = -60;
 
@@ -115,13 +117,13 @@ public final class VisualLanguagePreview {
 
     private static int frameCount;
 
-    private VisualLanguagePreview() {
+    private BlockRenderAudit() {
     }
 
     /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
     public static void register() {
         LOGGER.info("{} harness installed", TAG);
-        ClientTickEvents.END_CLIENT_TICK.register(VisualLanguagePreview::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(BlockRenderAudit::tick);
         WorldRenderEvents.END.register(context -> frame());
     }
 
@@ -166,10 +168,10 @@ public final class VisualLanguagePreview {
         GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
         LOGGER.info("{} creating a superflat creative world", TAG);
         LevelSettings settings = new LevelSettings(
-                "visual-language", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                "block-render-audit", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                 new GameRules(), WorldDataConfiguration.DEFAULT);
         client.createWorldOpenFlows().createFreshLevel(
-                "visual-language",
+                "block-render-audit",
                 settings,
                 new WorldOptions(139L, false, false),
                 registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
@@ -279,15 +281,6 @@ public final class VisualLanguagePreview {
         STEPS.add(new Step("gallery-overview", 20, () -> grab(client, "gallery-overview",
                 "every voidcraft block in one frame")));
 
-        STEPS.add(new Step("build-emissive", 20, () -> buildEmissive(client)));
-        STEPS.add(new Step("settle-emissive", 1, () -> beginSettle("emissive")));
-        STEPS.add(new Step("night", 20, () -> command(client, "time set midnight")));
-        STEPS.add(new Step("pose-emissive", 40,
-                () -> pose(client, 5.5, GROUND_Y + 0.5, -20, 5.5, GROUND_Y + 3.5, -28)));
-        STEPS.add(new Step("emissive-night", 10, () -> grab(client, "emissive-night",
-                "reactor heat 0..3 (back row) and conduit load 0..3 (front row) at midnight")));
-        STEPS.add(new Step("day", 10, () -> command(client, "time set noon")));
-
         STEPS.add(new Step("build-section", 20, () -> buildSection(client)));
         STEPS.add(new Step("settle-section", 1, () -> beginSettle("section")));
         STEPS.add(new Step("pose-close", 30, () -> pose(client, 7.5, -55.5, 80, 9.5, -54.5, 75.5)));
@@ -296,6 +289,11 @@ public final class VisualLanguagePreview {
         STEPS.add(new Step("section-medium", 20, () -> grab(client, "section-medium", "hull section at about 14 m")));
         STEPS.add(new Step("pose-far", 30, () -> pose(client, 7.5, -55.5, 80, 7.5, -46, 40)));
         STEPS.add(new Step("section-far", 20, () -> grab(client, "section-far", "hull section at about 40 m")));
+        STEPS.add(new Step("night", 10, () -> command(client, "time set midnight")));
+        STEPS.add(new Step("pose-night", 40, () -> pose(client, 7.5, -55.5, 80, 7.5, -53, 66)));
+        STEPS.add(new Step("section-night", 20, () -> grab(client, "section-night",
+                "hull section at about 14 m at midnight")));
+        STEPS.add(new Step("day", 10, () -> command(client, "time set noon")));
 
         addScene(client, "interior", () -> buildInterior(client),
                 new double[] {316.5, -58, 31, 316.5, -57.4, 1.5});
@@ -341,14 +339,6 @@ public final class VisualLanguagePreview {
 
     // ------------------------------------------------------------------ scenes
 
-    private static void buildEmissive(Minecraft client) {
-        for (int band = 0; band < 4; band++) {
-            int x = band * 3 + 1;
-            command(client, "setblock " + x + " " + GROUND_Y + " -18 voidcraft:reactor_core" + band("heat", band));
-            command(client, "setblock " + x + " " + GROUND_Y + " -22 voidcraft:power_conduit" + band("load", band));
-        }
-    }
-
     /** {@code voidcraft:<id>[facing=<dir>]}, or the plain block when it has no facing property. */
     private static String facing(String id, String direction) {
         Block block = BuiltInRegistries.BLOCK.get(new ResourceLocation("voidcraft", id));
@@ -358,18 +348,6 @@ public final class VisualLanguagePreview {
             }
         }
         return "voidcraft:" + id;
-    }
-
-    /** Placeholder blocks before Issue #139 have no heat or load property; they get the plain block. */
-    private static String band(String name, int value) {
-        Block block = BuiltInRegistries.BLOCK.get(new ResourceLocation("voidcraft",
-                "heat".equals(name) ? "reactor_core" : "power_conduit"));
-        for (Property<?> property : block.defaultBlockState().getProperties()) {
-            if (name.equals(property.getName())) {
-                return "[" + name + "=" + value + "]";
-            }
-        }
-        return "";
     }
 
     private static void buildSection(Minecraft client) {
@@ -450,8 +428,8 @@ public final class VisualLanguagePreview {
 
     private static void buildWorst(Minecraft client) {
         String[] layers = {
-            "grate", "catwalk", "structural_rib", "power_conduit" + band("load", 3), "coolant_conduit",
-            "grate", "catwalk", "structural_rib", "power_conduit" + band("load", 3), "coolant_conduit",
+            "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
+            "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
             "grate", "catwalk",
         };
         for (int i = 0; i < layers.length; i++) {

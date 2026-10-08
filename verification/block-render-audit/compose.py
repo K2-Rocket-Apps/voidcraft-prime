@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Composes Issue #139's contact sheets and comparisons from two capture.sh runs.
+"""Lays out block render audit runs for review.
 
-Usage: compose.py <production-dir>[+<production-dir>...] [<baseline-dir>[+<baseline-dir>...]] <output-dir>
+Usage: compose.py <candidate-dir>[+<candidate-dir>...] [<baseline-dir>[+<baseline-dir>...]] <output-dir>
 
 Pictures come from the first directory of each side; the frame table has a row per run, so
-alternating runs (production, baseline, production, baseline) show how far the machine moved them.
+alternating runs (candidate, baseline, candidate, baseline) show how far the machine moved them.
 
-Writes, as JPEG so the evidence stays small enough to commit:
-  contact-sheet.jpg           every voidcraft: block, photographed in-world, production assets
-  contact-sheet-baseline.jpg  the same frames with the Layer 1 placeholder assets (if a baseline is given)
-  section-<close|medium|far>.jpg  baseline above production at each distance (production alone otherwise)
-  emissive-night.jpg, scene-<interior|exterior|worst>.jpg  production frames, scaled
-  frames.md                   the frame-time table, baseline beside production, against the 50 ms budget
+Writes, as JPEG so a reviewer can attach them to a pull request without the PNGs:
+  contact-sheet.jpg, contact-sheet-baseline.jpg  every voidcraft: block, photographed in-world
+  section-<close|medium|far|night>.jpg           baseline above candidate (candidate alone otherwise)
+  scene-<interior|exterior|worst>[-baseline].jpg each timed scene as it was measured
+  frames.md   the frame-time table against --budget-ms (default 50), per run
+  quads.md    every block's baked quad count, baseline beside candidate, largest first
 
 Nothing here judges the pictures; it only lays them out. Every input is a real client screenshot.
 """
@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 TILE = (256, 180)
 COLUMNS = 10
 LABEL = 20
-BUDGET_MS = 50.0
+SCENES = ("interior", "exterior", "worst")
 
 
 def font(size):
@@ -36,11 +36,24 @@ def font(size):
     return ImageFont.load_default()
 
 
+def shots(run):
+    return (run / "shots.txt").read_text().splitlines()
+
+
 def blocks(run):
-    for line in (run / "shots.txt").read_text().splitlines():
-        if line.startswith("VISUALLANG blocks "):
+    for line in shots(run):
+        if line.startswith("BLOCKAUDIT blocks "):
             return line.split(" ", 3)[3].split(",")
     raise SystemExit(f"{run}: shots.txt lists no blocks")
+
+
+def quads(run):
+    result = {}
+    for line in shots(run):
+        match = re.search(r"BLOCKAUDIT resolved (\S+) .* quads=(\d+)", line)
+        if match:
+            result[match.group(1)] = int(match.group(2))
+    return result
 
 
 def tile(path):
@@ -67,7 +80,7 @@ def contact_sheet(run, names, title, out):
     sheet.save(out, quality=88)
 
 
-def scaled(path, width=1280):
+def scaled(path, width=960):
     image = Image.open(path).convert("RGB")
     if image.width != width:
         image = image.resize((width, int(image.height * width / image.width)), Image.LANCZOS)
@@ -102,27 +115,27 @@ def frames(run):
 
 
 def host(run):
-    shots = (run / "shots.txt").read_text()
-    match = re.search(r"VISUALLANG host (.*)", shots)
-    atlas = re.search(r"VISUALLANG atlas (.*)", shots)
+    text = "\n".join(shots(run))
+    match = re.search(r"BLOCKAUDIT host (.*)", text)
+    atlas = re.search(r"BLOCKAUDIT atlas (.*)", text)
     return (match.group(1) if match else "?"), (atlas.group(1) if atlas else "?")
 
 
-def frame_table(productions, baselines):
+def frame_table(candidates, baselines, budget):
     lines = [
-        f"| Scene | Assets | Run | Frames | Mean ms | p50 | p95 | p99 | Max | Over 50 ms | 1-min load | Settled |"
-        f" Within {BUDGET_MS:.0f} ms mean |",
+        f"| Scene | Tree | Run | Frames | Mean ms | p50 | p95 | p99 | Max | Over 50 ms | 1-min load |"
+        f" Settled | Within {budget:g} ms mean |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
     ]
-    sides = (("placeholder", baselines), ("production", productions))
-    for scene in ("interior", "exterior", "worst"):
+    sides = (("baseline", baselines), ("candidate", candidates))
+    for scene in SCENES:
         for label, runs in sides:
             for index, run in enumerate(runs, start=1):
                 row = frames(run).get(scene)
                 if row is None:
                     lines.append(f"| {scene} | {label} | {index} | missing | | | | | | | | | |")
                     continue
-                ok = "yes" if float(row["meanMs"]) <= BUDGET_MS else "**no**"
+                ok = "yes" if float(row["meanMs"]) <= budget else "**no**"
                 lines.append(f"| {scene} | {label} | {index} | {row['n']} | {row['meanMs']} | {row['p50Ms']} |"
                              f" {row['p95Ms']} | {row['p99Ms']} | {row['maxMs']} | {row['over50']} |"
                              f" {row['load1']} | {row['settled']} | {ok} |")
@@ -135,39 +148,59 @@ def frame_table(productions, baselines):
     return "\n".join(lines) + "\n"
 
 
+def quad_table(candidate, baseline):
+    now = quads(candidate)
+    before = quads(baseline) if baseline is not None else {}
+    order = sorted(now, key=lambda name: (-now[name], name))
+    lines = ["| Block | Baseline quads | Candidate quads | Change |", "|---|---:|---:|---:|"]
+    for name in order:
+        old = before.get(name)
+        change = "new" if old is None else f"{now[name] - old:+d}"
+        lines.append(f"| {name} | {'' if old is None else old} | {now[name]} | {change} |")
+    for name in sorted(set(before) - set(now)):
+        lines.append(f"| {name} | {before[name]} | | removed |")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv):
-    if len(argv) not in (3, 4):
+    budget = 50.0
+    args = []
+    for arg in argv[1:]:
+        if arg.startswith("--budget-ms="):
+            budget = float(arg.split("=", 1)[1])
+        else:
+            args.append(arg)
+    if len(args) not in (2, 3):
         raise SystemExit(__doc__)
-    productions = [pathlib.Path(part) for part in argv[1].split("+")]
-    baselines = [pathlib.Path(part) for part in argv[2].split("+")] if len(argv) == 4 else []
-    production = productions[0]
+    candidates = [pathlib.Path(part) for part in args[0].split("+")]
+    baselines = [pathlib.Path(part) for part in args[1].split("+")] if len(args) == 3 else []
+    candidate = candidates[0]
     baseline = baselines[0] if baselines else None
-    out = pathlib.Path(argv[-1])
+    out = pathlib.Path(args[-1])
     out.mkdir(parents=True, exist_ok=True)
 
-    names = blocks(production)
-    contact_sheet(production, names,
-                  f"Voidcraft visual language: all {len(names)} voidcraft: blocks in-world (production)",
+    names = blocks(candidate)
+    contact_sheet(candidate, names, f"All {len(names)} voidcraft: blocks in-world (candidate)",
                   out / "contact-sheet.jpg")
     if baseline is not None:
-        contact_sheet(baseline, blocks(baseline),
-                      "Layer 1 placeholder assets, same harness and camera (baseline)",
+        contact_sheet(baseline, blocks(baseline), "Same harness and camera (baseline)",
                       out / "contact-sheet-baseline.jpg")
 
-    for distance in ("close", "medium", "far"):
+    for view in ("close", "medium", "far", "night"):
         panels = []
         if baseline is not None:
-            panels.append(labelled(scaled(baseline / f"section-{distance}.png", 960),
-                                   f"placeholder, {distance}"))
-        panels.append(labelled(scaled(production / f"section-{distance}.png", 960), f"production, {distance}"))
-        stack(panels).save(out / f"section-{distance}.jpg", quality=88)
+            panels.append(labelled(scaled(baseline / f"section-{view}.png"), f"baseline, {view}"))
+        panels.append(labelled(scaled(candidate / f"section-{view}.png"), f"candidate, {view}"))
+        stack(panels).save(out / f"section-{view}.jpg", quality=88)
 
-    for name in ("emissive-night", "scene-interior", "scene-exterior", "scene-worst", "gallery-overview"):
-        scaled(production / f"{name}.png", 960).save(out / f"{name}.jpg", quality=88)
-        if baseline is not None and name.startswith("scene-"):
-            scaled(baseline / f"{name}.png", 960).save(out / f"{name}-baseline.jpg", quality=88)
+    for scene in SCENES:
+        scaled(candidate / f"scene-{scene}.png").save(out / f"scene-{scene}.jpg", quality=88)
+        if baseline is not None:
+            scaled(baseline / f"scene-{scene}.png").save(out / f"scene-{scene}-baseline.jpg", quality=88)
+    scaled(candidate / "gallery-overview.png").save(out / "gallery-overview.jpg", quality=88)
 
-    (out / "frames.md").write_text(frame_table(productions, baselines))
+    (out / "frames.md").write_text(frame_table(candidates, baselines, budget))
+    (out / "quads.md").write_text(quad_table(candidate, baseline))
     print(f"wrote {out}")
 
 

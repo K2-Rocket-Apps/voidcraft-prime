@@ -1,5 +1,17 @@
 # Voidcraft visual language
 
+> **Status: interim, not the approved art direction.** This document describes the generated 16×16
+> pass that Issue #139 put on the blocks while the Blockbench/Blender kits (#424–#427) are built. Its
+> palette values, materials, 16×16 resolution, cube-by-default rule and model list bind only the
+> interim assets that `scripts/render-visual-language.py` writes; they do not bind the 3D kits, which
+> set their own geometry, materials, texture resolution and budgets, and the owner has not approved
+> them as the final look. `ProductionVisualAssetsTest` pins these interim assets and is to be
+> replaced, not followed, when a kit replaces them. What does carry forward is not art: glow and other
+> state-driven appearance derive from committed server state (AGENTS.md; "Emissive rules" below
+> describes the shipped mechanism), and the colour-safe palette must still keep every semantic
+> distinction apart. Measure any replacement's render cost with
+> [`verification/block-render-audit/`](../verification/block-render-audit/README.md).
+
 Issue #139. This is the art direction for every registered Voidcraft block, and the workflow that
 keeps the next block in the same language. Textures are generated. Do not hand-edit a PNG.
 
@@ -16,14 +28,8 @@ resolution. The acceptable client-cost threshold for this pass, stated before me
 - custom models are only the shapes listed under "Where a cube fails"; hull plating stays a cube
 
 `ProductionVisualAssetsTest` enforces the 16×16 rule and that plating is not a flat fill.
-[`verification/issue-139-visual-language/`](../verification/issue-139-visual-language/README.md)
-measures the budget in a real client, alternating runs against the placeholder assets with the same
-harness. On llvmpipe the dense exterior ran at about a 20 ms mean frame, the same as the
-placeholders, and the dense interior at about 38 ms against their 23 ms: within budget, but the open
-models below cost about 1.7 times as much where a room is built from them. A deliberate worst case,
-a solid mass of those open models, ran at about 54 ms against 19 ms, because an open model hides
-nothing behind it. That case is reported, not budgeted. The same directory holds the in-world
-contact sheet of every block and the close, medium, and far comparison shots.
+The 50 ms figure is the budget for a later client capture. This change does not measure frame
+time, and it does not include that capture.
 
 `docs/visual-language-contact.png` is the generic painter's tile sheet, twelve columns of the
 textures `paint()` would draw. It is not an in-world render, and it is not a dump of the files
