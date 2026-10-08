@@ -50,6 +50,14 @@ public final class OrientationScreen extends AbstractContainerScreen<Orientation
     private static final int CARD_HOVER_EDGE = 0xFF9FD8F0;
     private static final int RULE = 0xFF1E3C50;
 
+    /**
+     * In front of the preview. A GUI fill defaults to z 0, and under the screen's orthographic
+     * projection that is farther than the block, which is posed at z 120. {@code RenderType.gui()}
+     * keeps a less-or-equal depth test, so an arrow at z 0 is hidden by the cube and only the tip
+     * past the model survives. 400 clears any block model and stays inside the GUI near plane.
+     */
+    private static final int ARROW_Z = 400;
+
     private final List<SideKey> sides = new ArrayList<>();
     private OrientationLayout layout = OrientationLayout.of(EnumSet.noneOf(Rose.class));
     private ConsoleButton close;
@@ -200,8 +208,8 @@ public final class OrientationScreen extends AbstractContainerScreen<Orientation
 
     /**
      * The block, held still and looked at from above: {@code +Z} (bow) toward the top of the well
-     * and {@code +X} (port) toward its left, which is where those keys sit. The arrow is drawn over
-     * it in the same frame, so the two cannot disagree.
+     * and {@code +X} (port) toward its left, which is where those keys sit. The arrow is drawn in
+     * front of this pose, at {@link #ARROW_Z}, so the cube's depth does not hide it.
      */
     private void renderBlock(GuiGraphics graphics, BlockState state, int wellX, int wellY, int wellW, int wellH) {
         int centreX = wellX + wellW / 2;
@@ -249,7 +257,7 @@ public final class OrientationScreen extends AbstractContainerScreen<Orientation
         for (int i = 0; i <= steps; i++) {
             int x = x0 + dx * i / steps;
             int y = y0 + dy * i / steps;
-            graphics.fill(x - 1, y - 1, x + 2, y + 2, MARK);
+            graphics.fill(x - 1, y - 1, x + 2, y + 2, ARROW_Z, MARK);
         }
         double len = Math.hypot(dx, dy);
         double ux = dx / len;
@@ -267,7 +275,7 @@ public final class OrientationScreen extends AbstractContainerScreen<Orientation
         for (int i = 0; i <= steps; i++) {
             int x = x1 + dx * i / steps;
             int y = y1 + dy * i / steps;
-            graphics.fill(x, y, x + 2, y + 2, MARK);
+            graphics.fill(x, y, x + 2, y + 2, ARROW_Z, MARK);
         }
     }
 
