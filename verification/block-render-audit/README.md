@@ -55,14 +55,17 @@ python3 verification/block-render-audit/compose.py /tmp/cand1+/tmp/cand2 /tmp/ba
 `capture.sh` needs Java 17 (it looks in `JAVA_HOME`, `/usr/lib/jvm` and `~/.gradle/jdks`) and
 `xvfb-run`; `BLOCKAUDIT_DISPLAY=host` uses `$DISPLAY` and the real GPU instead, which is what a kit
 issue that asks for named-GPU numbers needs. `--budget-ms=<n>` on `compose.py` sets the mean-frame
-budget the table checks (default 50). Attach the composed output to the pull request; it is not
+budget the table checks; the default of 50 is the interim pass's stated budget, so a kit issue
+should pass its own. Attach the composed output to the pull request; it is not
 committed, because the pictures of today's blocks stop being true the day the blocks change.
 
 ## What it found first
 
-Its first use compared #447's interim models with the placeholders they replaced (alternating runs,
-llvmpipe, 2026-10-08). The dense interior went from about 23 ms to 38 ms a frame and the solid mass of
-open models from about 19 ms to 54 ms; the exterior did not change. `quads.md` showed why: every
+Its first use compared #447's interim models (`9fd5d47e`) with the placeholders they replaced
+(`46d95788`) on llvmpipe, 2026-10-08, in four alternating runs: mean frame time in the dense interior
+went from about 23 ms to 38 ms, and in the solid mass of open models from about 19 ms to 54 ms; the
+exterior did not get slower (about 22 ms to 20 ms). A later single pair with this reduced harness
+agreed: 21.9 to 32.8 ms, 22.4 to 53.3 ms, and 26.1 to 21.2 ms. `quads.md` showed why: every
 #447 model draws its faces unconditionally — none declares a `cullface`, so no face is skipped when a
 neighbour hides it — and `grate` is 15 elements, 90 quads, where a cube is 6 quads culled to almost
 none inside a solid mass. That is the cost to keep out of the 3D kits.

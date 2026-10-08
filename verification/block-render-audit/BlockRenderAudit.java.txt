@@ -173,7 +173,7 @@ public final class BlockRenderAudit {
         client.createWorldOpenFlows().createFreshLevel(
                 "block-render-audit",
                 settings,
-                new WorldOptions(139L, false, false),
+                new WorldOptions(1L, false, false),
                 registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
                         .getOrThrow(WorldPresets.FLAT)
                         .createWorldDimensions());
@@ -284,11 +284,11 @@ public final class BlockRenderAudit {
         STEPS.add(new Step("build-section", 20, () -> buildSection(client)));
         STEPS.add(new Step("settle-section", 1, () -> beginSettle("section")));
         STEPS.add(new Step("pose-close", 30, () -> pose(client, 7.5, -55.5, 80, 9.5, -54.5, 75.5)));
-        STEPS.add(new Step("section-close", 20, () -> grab(client, "section-close", "hull section at about 4 m")));
+        STEPS.add(new Step("section-close", 20, () -> grab(client, "section-close", "hull section at about 5 m")));
         STEPS.add(new Step("pose-medium", 30, () -> pose(client, 7.5, -55.5, 80, 7.5, -53, 66)));
         STEPS.add(new Step("section-medium", 20, () -> grab(client, "section-medium", "hull section at about 14 m")));
         STEPS.add(new Step("pose-far", 30, () -> pose(client, 7.5, -55.5, 80, 7.5, -46, 40)));
-        STEPS.add(new Step("section-far", 20, () -> grab(client, "section-far", "hull section at about 40 m")));
+        STEPS.add(new Step("section-far", 20, () -> grab(client, "section-far", "hull section at about 41 m")));
         STEPS.add(new Step("night", 10, () -> command(client, "time set midnight")));
         STEPS.add(new Step("pose-night", 40, () -> pose(client, 7.5, -55.5, 80, 7.5, -53, 66)));
         STEPS.add(new Step("section-night", 20, () -> grab(client, "section-night",

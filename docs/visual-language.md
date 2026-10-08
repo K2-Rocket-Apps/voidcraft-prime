@@ -5,19 +5,20 @@
 > palette values, materials, 16×16 resolution, cube-by-default rule and model list bind only the
 > interim assets that `scripts/render-visual-language.py` writes; they do not bind the 3D kits, which
 > set their own geometry, materials, texture resolution and budgets, and the owner has not approved
-> them as the final look. `ProductionVisualAssetsTest` pins these interim assets and is to be
-> replaced, not followed, when a kit replaces them. What does carry forward is not art: glow and other
-> state-driven appearance derive from committed server state (AGENTS.md; "Emissive rules" below
-> describes the shipped mechanism), and the colour-safe palette must still keep every semantic
-> distinction apart. Measure any replacement's render cost with
+> them as the final look. `ProductionVisualAssetsTest`'s texture and model assertions pin these
+> interim assets and are to be replaced, not followed, when a kit replaces them; its `heat`/`load`
+> blockstate check covers the state mechanism and must survive or be ported. What carries forward is
+> not art: glow and other state-driven appearance derive from committed server state (AGENTS.md;
+> "Emissive rules" below describes the shipped mechanism), and the colour-safe palette must still
+> keep every semantic distinction apart. Measure any replacement's render cost with
 > [`verification/block-render-audit/`](../verification/block-render-audit/README.md).
 
-Issue #139. This is the art direction for every registered Voidcraft block, and the workflow that
-keeps the next block in the same language. Textures are generated. Do not hand-edit a PNG.
+Issue #139. This records how the interim block assets were made, so they can be regenerated
+consistently until the 3D kits replace them. Textures are generated. Do not hand-edit a PNG.
 
 ## Resolution
 
-Every block texture is **16×16**, RGBA, no animation frames. That is the standard, and it is the
+Every interim block texture is **16×16**, RGBA, no animation frames. For this pass that is the
 atlas budget: a new block adds one 16×16 texture per face it actually uses, never a higher
 resolution. The acceptable client-cost threshold for this pass, stated before measurement, is:
 
@@ -28,8 +29,8 @@ resolution. The acceptable client-cost threshold for this pass, stated before me
 - custom models are only the shapes listed under "Where a cube fails"; hull plating stays a cube
 
 `ProductionVisualAssetsTest` enforces the 16×16 rule and that plating is not a flat fill.
-The 50 ms figure is the budget for a later client capture. This change does not measure frame
-time, and it does not include that capture.
+[`verification/block-render-audit/`](../verification/block-render-audit/README.md) is the client
+capture that measures it.
 
 `docs/visual-language-contact.png` is the generic painter's tile sheet, twelve columns of the
 textures `paint()` would draw. It is not an in-world render, and it is not a dump of the files
@@ -112,7 +113,10 @@ Hull, armour, plating, and most machinery stay `cube` or `orientable`. These do 
 
 Collision is unchanged on purpose. This issue does not change damage, movement, or simulation.
 
-## Authoring the next block
+## Regenerating an interim block
+
+New block families belong to the #424–#427 kits. Until a kit replaces a block, keep its interim
+asset consistent this way:
 
 1. Pick the material and, if the block is a system, the role, from the tables above.
 2. Add the name to the classifier in `scripts/render-visual-language.py` if the substring rules
@@ -133,6 +137,6 @@ standard textures. Do not paint a class variant by hand.
 5. `./gradlew :voidcraft-model:test --tests dev.voidcraft.model.presentation.*` and
    `./gradlew test --tests dev.voidcraft.client.presentation.VisualPaletteTest --tests dev.voidcraft.bootstrap.assets.ProductionVisualAssetsTest --tests dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest`.
 
-A block made only from this document, without looking at another texture, uses 16×16, the
-material's base and frame, a role stripe only when it has a role, rivets at the inner corners,
+An interim block made only from this document, without looking at another texture, uses 16×16,
+the material's base and frame, a role stripe only when it has a role, rivets at the inner corners,
 and a cube unless it is one of the shapes in the table.
