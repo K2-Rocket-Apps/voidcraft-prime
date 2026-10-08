@@ -2,6 +2,7 @@ package dev.voidcraft.domain.crew;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.actor.ActorKey;
@@ -17,7 +18,9 @@ import dev.voidcraft.model.crew.CrewReason;
 import dev.voidcraft.model.crew.CrewTask;
 import dev.voidcraft.model.crew.CrewTaskId;
 import dev.voidcraft.model.crew.CrewTaskState;
+import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -139,7 +142,7 @@ class CrewSchedulerTest {
         CrewTask failed = rig.crew.endedOf(CrewRig.SHIP).get(0);
         assertEquals(CrewTaskState.FAILED, failed.state());
         assertEquals(CrewReason.RETRIES_EXHAUSTED, failed.endReason().orElseThrow());
-        List<Long> gaps = new java.util.ArrayList<>();
+        List<Long> gaps = new ArrayList<>();
         for (int index = 1; index < rig.dispatched.size(); index++) {
             gaps.add(rig.dispatched.get(index).issuedTick() - rig.dispatched.get(index - 1).issuedTick());
         }
@@ -206,6 +209,75 @@ class CrewSchedulerTest {
         assertEquals(List.of(300, 700), rig.throttles());
         assertTrue(rig.crew.journal(CrewRig.SHIP).stream()
                 .anyMatch(entry -> entry.reason() == CrewReason.STALE_RESULT));
+    }
+
+    @Test
+    @DisplayName("a new priority for an order in flight re-scores it: the answer still completes it, and nothing is"
+            + " sent twice")
+    void priorityOnlyUpdate() {
+        CrewRig rig = new CrewRig();
+        rig.answer = attempt -> CrewOutcome.inProgress(attempt.issuedTick());
+        CrewActor helm = rig.enlist(StationRoles.HELM);
+        CrewTaskId order = rig.post(CrewRig.throttle("order:1", 300, 500));
+        rig.steps(2);
+        CrewAttempt sent = rig.crew.pendingOf(helm.actor()).orElseThrow();
+        rig.crew.post(CrewRig.SHIP, CrewRig.throttle("order:1", 300, 900), rig.tick());
+        assertEquals(0L, rig.crew.task(order).orElseThrow().revision());
+        assertEquals(900, rig.crew.task(order).orElseThrow().priority().urgency());
+        assertTrue(rig.crew.report(helm.actor(), sent.sequence(), CrewOutcome.applied(rig.now), rig.tick()));
+        rig.steps(5);
+        assertEquals(List.of(300), rig.throttles(), "the order was given once");
+        assertEquals(CrewReason.APPLIED, rig.crew.endedOf(CrewRig.SHIP).get(0).endReason().orElseThrow());
+        assertTrue(rig.crew.journal(CrewRig.SHIP).stream().noneMatch(entry -> entry.reason()
+                == CrewReason.SOURCE_CHANGED), "and a re-score is not journalled as changed work");
+    }
+
+    @Test
+    @DisplayName("work an actor can do is found behind any run of work nobody can do, or that it cannot")
+    void workIsNotHiddenBehindIneligibleHeads() {
+        CrewRig rig = new CrewRig();
+        RepairToolId welder = new RepairToolId("voidcraft", "hull_welder");
+        for (int index = 0; index < 40; index++) {
+            rig.post(CrewRig.conduit("dc:seal-" + index, index, 1_000, Optional.empty(), CrewReachability.REACHABLE));
+            rig.post(CrewRig.conduit("dc:weld-" + index, 100 + index, 990, Optional.of(welder),
+                    CrewReachability.REACHABLE));
+            rig.post(CrewRig.conduit("dc:cut-" + index, 200 + index, 1_000, Optional.of(CrewRig.SPLICER),
+                    CrewReachability.BLOCKED));
+        }
+        CrewTaskId doable = rig.post(CrewRig.conduit("dc:splice", 300, 10, Optional.of(CrewRig.SPLICER),
+                CrewReachability.REACHABLE));
+        rig.step();
+        CrewActor splicer = rig.enlistWith(CrewRig.SPLICER, StationRoles.DAMAGE_CONTROL);
+        rig.step();
+        assertEquals(1, rig.dispatched.size(), "40 parked seals, 40 blocked cuts and 40 welds rank above it");
+        assertEquals(doable, rig.dispatched.get(0).task());
+        assertEquals(splicer.actor(), rig.dispatched.get(0).actor());
+    }
+
+    @Test
+    @DisplayName("a source key re-posted for another role is refused: a producer's work does not change hands")
+    void rePostForAnotherRole() {
+        CrewRig rig = new CrewRig();
+        rig.post(CrewRig.throttle("order:1", 300, 500));
+        CrewTaskReport tactical = new CrewTaskReport("order:1", StationRoles.TACTICAL,
+                CrewRig.throttle("order:1", 300, 500).work(), CrewPriority.of(500, 0), Optional.empty(),
+                CrewReachability.REACHABLE, 1L);
+        assertThrows(IllegalArgumentException.class, () -> rig.crew.post(CrewRig.SHIP, tactical, rig.tick()));
+        assertEquals(StationRoles.HELM, rig.crew.taskBySource(CrewRig.SHIP, "order:1").orElseThrow().role());
+    }
+
+    @Test
+    @DisplayName("parked work wakes nobody: posting work no policy can act on plans no actor")
+    void parkedWorkWakesNobody() {
+        CrewRig rig = new CrewRig();
+        rig.enlistWith(CrewRig.SPLICER, StationRoles.DAMAGE_CONTROL);
+        rig.step();
+        assertEquals(0, rig.crew.queued());
+        rig.post(CrewRig.conduit("dc:seal", 1, 900, Optional.empty(), CrewReachability.REACHABLE));
+        rig.post(CrewRig.conduit("dc:cut", 2, 900, Optional.of(CrewRig.SPLICER), CrewReachability.BLOCKED));
+        assertEquals(0, rig.crew.queued(), "nobody is woken for work nobody could take");
+        rig.post(CrewRig.conduit("dc:cut", 2, 900, Optional.of(CrewRig.SPLICER), CrewReachability.REACHABLE));
+        assertEquals(1, rig.crew.queued(), "and the actor is woken the moment it clears");
     }
 
     @Test
@@ -294,26 +366,50 @@ class CrewSchedulerTest {
     }
 
     @Test
-    @DisplayName("the same posts, answers and ticks always produce the same decisions")
+    @DisplayName("the same posts, answers and ticks always produce the same decisions, dispatches and board")
     void deterministic() {
-        assertEquals(scripted(), scripted());
+        List<String> first = scripted();
+        assertTrue(first.size() > 200, "the trace covers the whole run, not the journal's last entries: "
+                + first.size());
+        assertEquals(first, scripted());
     }
 
+    /** Every dispatch, every journal entry as it was made, and the final board and ended list. */
     private static List<String> scripted() {
         CrewRig rig = new CrewRig();
         int[] calls = {0};
         rig.answer = attempt -> ++calls[0] % 3 == 0
                 ? CrewOutcome.refused("RATE_LIMITED", true, attempt.issuedTick())
                 : CrewOutcome.applied(attempt.issuedTick());
+        List<String> trace = new ArrayList<>();
+        long[] journalled = {-1L};
+        Runnable record = () -> {
+            for (CrewDecision entry : rig.crew.journal(CrewRig.SHIP)) {
+                if (entry.tick() > journalled[0]) {
+                    trace.add(entry.toString());
+                }
+            }
+            journalled[0] = rig.now;
+        };
         for (int index = 0; index < 4; index++) {
             rig.enlist(StationRoles.HELM);
+            rig.enlistWith(CrewRig.SPLICER, StationRoles.DAMAGE_CONTROL);
         }
         for (int index = 0; index < 40; index++) {
             rig.post(CrewRig.throttle("order:" + index, 100 + index, (index * 37) % 1000));
+            rig.post(CrewRig.conduit("dc:" + index, index, (index * 53) % 1000,
+                    Optional.of(CrewRig.SPLICER), CrewReachability.REACHABLE));
             rig.step();
+            record.run();
         }
-        rig.steps(400);
-        return rig.crew.journal(CrewRig.SHIP).stream().map(CrewDecision::toString).toList();
+        for (int index = 0; index < 400; index++) {
+            rig.step();
+            record.run();
+        }
+        rig.dispatched.forEach(attempt -> trace.add(attempt.toString()));
+        rig.crew.tasksOf(CrewRig.SHIP).forEach(task -> trace.add(task.toString()));
+        rig.crew.endedOf(CrewRig.SHIP).forEach(task -> trace.add(task.toString()));
+        return trace;
     }
 
     @Test

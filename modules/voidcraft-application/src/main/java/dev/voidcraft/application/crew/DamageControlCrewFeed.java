@@ -43,6 +43,10 @@ import java.util.function.Function;
  * would start. Decompression and hazard tasks carry none: no crew action for them exists yet, and the planner
  * says so rather than inventing one.
  *
+ * <p><b>Urgency is banded.</b> A venting breach's severity follows its pressure gradient, which moves every tick
+ * while a room empties. Its urgency is posted in steps of {@value #URGENCY_BAND} permille, so the board, the
+ * journal and the crew file change when the work becomes meaningfully more or less pressing, not every tick.
+ *
  * <p><b>Cost.</b> Change-driven: a ship is re-read only when one of the three systems' versions for her moved,
  * or her crew first needs her work. Per re-read, one bounded merge and one bounded sync.
  */
@@ -51,6 +55,9 @@ public final class DamageControlCrewFeed {
 
     /** Every damage-control source key starts with this. */
     public static final String PREFIX = "dc:";
+
+    /** The step a task's posted urgency moves in, in permille. */
+    static final int URGENCY_BAND = 100;
 
     private static final Map<DamageControlTaskKind, Integer> CONSEQUENCE = consequences();
 
@@ -93,12 +100,13 @@ public final class DamageControlCrewFeed {
         seen.put(ship, now);
         List<DamageControlTask> repairWork = repairs.damageControlTasks(ship);
         Set<DamageControlTask> fromRepair = new HashSet<>(repairWork);
+        Set<DamageControlTask> fromDecompression = vented.<Set<DamageControlTask>>map(view -> new HashSet<>(
+                view.tasks())).orElse(Set.of());
         List<CrewTaskReport> reports = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (DamageControlTask task : DamageControlWork.merge(vented, burning, repairWork)) {
             boolean repair = fromRepair.contains(task);
-            long version = repair ? now.repair : vented.isPresent() && vented.orElseThrow().tasks().contains(task)
-                    ? now.decompression : now.hazard;
+            long version = repair ? now.repair : fromDecompression.contains(task) ? now.decompression : now.hazard;
             CrewTaskReport report = reportOf(task, repair, version);
             if (keys.add(report.sourceKey())) {
                 reports.add(report);
@@ -128,7 +136,7 @@ public final class DamageControlCrewFeed {
         Optional<RepairToolId> tool = repair ? toolOf(task.context()) : Optional.empty();
         CrewWork.DamageControl work = new CrewWork.DamageControl(task.kind(), task.cell(), task.connection(),
                 task.component(), tool);
-        int urgency = (int) Math.round(task.severity() * 1_000.0);
+        int urgency = (int) Math.round(task.severity() * 1_000.0 / URGENCY_BAND) * URGENCY_BAND;
         CrewPriority priority = CrewPriority.of(urgency, CONSEQUENCE.getOrDefault(task.kind(), 500));
         return new CrewTaskReport(keyOf(task), StationRoles.DAMAGE_CONTROL, work, priority,
                 Optional.of(task.cell()), reachability(task.context()), version);

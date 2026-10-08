@@ -52,6 +52,11 @@ public final class StationOrderPolicy implements CrewRolePolicy {
                 .orElseGet(() -> CrewPlan.none(CrewReason.NO_STATION, "no " + task.role().id() + " console aboard"));
     }
 
+    @Override
+    public boolean acts(CrewTask task) {
+        return task.work() instanceof CrewWork.StationOrder;
+    }
+
     /**
      * The console a task's command is given from: the lowest-numbered one of its role on its ship.
      *

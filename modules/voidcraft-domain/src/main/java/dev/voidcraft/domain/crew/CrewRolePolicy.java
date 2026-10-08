@@ -28,4 +28,17 @@ public interface CrewRolePolicy {
      * @return the action, or why there is none
      */
     CrewPlan plan(CrewActor actor, CrewTask task, CrewView view);
+
+    /**
+     * Whether this policy has an action for a task at all, whoever holds it and whatever they know. A task it has
+     * none for is parked on the board rather than offered (ADR-0112 D9), and {@link #plan} still names why.
+     *
+     * <p>A function of the task alone: the board asks it when the task is indexed and again when it is unindexed.
+     *
+     * @param task the task
+     * @return true unless no actor could ever be planned an action for it
+     */
+    default boolean acts(CrewTask task) {
+        return true;
+    }
 }

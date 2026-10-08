@@ -35,6 +35,7 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,10 +55,13 @@ import java.util.Set;
  * and hazard checks; on a live server that gate refuses an actor with no body, which is the truthful answer until
  * #45 gives crew one.
  *
- * <p><b>Humans first.</b> A crew seat does not take a console another session holds: it submits without a lease
- * and is told {@code NO_CONTROL_LEASE}, which it treats as worth retrying. When a player sits down at a console a
- * crew seat holds, the seat gives it up ({@link LeaseYield}) and the action in flight is answered as interrupted;
- * and a crew seat's own claim stands no automation seat down ({@link #over}).
+ * <p><b>Humans first, by role.</b> A crew seat takes no console while anybody but the crew holds a live lease at
+ * any console of the same role on the same ship — a player, ENGAGE ALL, return fire, a kept course — whether the
+ * console is exclusive or shared: it submits without a lease and is told {@code NO_CONTROL_LEASE}, which it treats
+ * as worth retrying. When anybody but the crew claims a console, every crew seat at a console of that role on that
+ * ship gives its console up ({@link LeaseYield}) and the action in flight is answered as interrupted, because a
+ * ship's Helm flight control and her engagement are one per ship, not one per console (ADR-0100); and a crew
+ * seat's own claim stands no automation seat down ({@link #over}).
  *
  * <p><b>Cost.</b> One seat per working actor at most, opened on the first command and closed when the actor
  * stands down; per tick, one seat renewal per seat, one map read per drained acknowledgement and one result read
@@ -192,9 +196,10 @@ public final class StationCrewActions implements CrewActionPort, LeaseYield {
         if (seatHolders.containsKey(claimant)) {
             return false;
         }
+        Optional<StationDescriptor> claimed = gateway.descriptor(station);
         boolean yielded = false;
         for (Seat seat : List.copyOf(seats.values())) {
-            if (!seat.station.equals(station)) {
+            if (!seat.station.equals(station) && !(claimed.isPresent() && sameRole(claimed.orElseThrow(), seat))) {
                 continue;
             }
             PendingCommand pending = commands.remove(seat.actor);
@@ -262,8 +267,7 @@ public final class StationCrewActions implements CrewActionPort, LeaseYield {
             seat = null;
         }
         if (seat == null) {
-            SessionKey key = new SessionKey(SESSION_BASE + nextSlot, nextIncarnation++);
-            nextSlot = (nextSlot + 1) % SLOTS;
+            SessionKey key = new SessionKey(SESSION_BASE + freeSlot(), nextIncarnation++);
             StationResult<StationSession> opened = gateway.openSession(key, attempt.actor(), ship,
                     command.station(), StationAccessMode.SERVER, tick);
             if (!opened.isAvailable()) {
@@ -288,17 +292,49 @@ public final class StationCrewActions implements CrewActionPort, LeaseYield {
         return answerOf(ack, tick);
     }
 
-    /** Whether a station can be taken without taking it from anybody: nobody else holds a live lease on it. */
+    /**
+     * Whether a station can be taken without taking it, or its role, from anybody: nobody but this seat holds a live
+     * lease on it, and nobody but the crew holds one at any other console of its role on its ship. Two crew seats
+     * may share a shared console's role; an exclusive console is never shared.
+     */
     private boolean free(StationDescriptor station, SessionKey seat, TickStamp tick) {
-        if (station.sharing() != ControlSharing.EXCLUSIVE) {
-            return true;
-        }
         for (ControlLease lease : gateway.leasesAt(station.id())) {
-            if (!lease.holder().equals(seat) && !lease.expiredAt(tick.tick())) {
+            if (!lease.holder().equals(seat) && !lease.expiredAt(tick.tick())
+                    && (station.sharing() == ControlSharing.EXCLUSIVE || !seatHolders.containsKey(lease.holder()))) {
                 return false;
             }
         }
+        for (StationDescriptor other : gateway.stationsOf(station.ship())) {
+            if (other.id().equals(station.id()) || !other.role().equals(station.role())) {
+                continue;
+            }
+            for (ControlLease lease : gateway.leasesAt(other.id())) {
+                if (!seatHolders.containsKey(lease.holder()) && !lease.expiredAt(tick.tick())) {
+                    return false;
+                }
+            }
+        }
         return true;
+    }
+
+    private boolean sameRole(StationDescriptor claimed, Seat seat) {
+        Optional<StationDescriptor> held = gateway.descriptor(seat.station);
+        return held.isPresent() && held.orElseThrow().ship().equals(claimed.ship())
+                && held.orElseThrow().role().equals(claimed.role());
+    }
+
+    /** The next session slot no open crew seat is using; slots wrap, and a live seat's is never handed out again. */
+    private long freeSlot() {
+        Set<Long> live = new HashSet<>();
+        for (Seat seat : seats.values()) {
+            live.add(seat.key.session() - SESSION_BASE);
+        }
+        long slot = nextSlot;
+        while (live.contains(slot)) {
+            slot = (slot + 1) % SLOTS;
+        }
+        nextSlot = (slot + 1) % SLOTS;
+        return slot;
     }
 
     private CrewOutcome repair(CrewAttempt attempt, ShipHandle ship, CrewAction.StartRepair repair, TickStamp tick) {

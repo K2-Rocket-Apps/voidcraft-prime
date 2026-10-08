@@ -404,6 +404,18 @@ public final class StationGateway {
     }
 
     /**
+     * Whether a session is a server seat that gives its station up when claimed — an automation's or a crew
+     * actor's (ADR-0112 D5) — rather than a crew member's own: what an automation asks before it counts a console
+     * as manned.
+     *
+     * @param session the session
+     * @return true for a yielding seat
+     */
+    public boolean yieldingSeat(SessionKey session) {
+        return yielding.ownsSession(Objects.requireNonNull(session, "session"));
+    }
+
+    /**
      * Hands a held lease to another session seated at the same station: how a crew member who orders
      * ENGAGE ALL hands the Tactical console to the automation's seat (ADR-0087).
      *

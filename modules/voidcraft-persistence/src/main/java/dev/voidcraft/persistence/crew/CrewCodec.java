@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.crew;
 
+import dev.voidcraft.model.crew.CrewIdentities;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -12,17 +13,18 @@ import java.util.Objects;
 import java.util.zip.CRC32;
 
 /**
- * Checksum-framed, versioned bytes for one ship's crew and task board (ADR-0112 D10).
+ * Checksum-framed, versioned bytes for one ship's crew and task board, and for the framework's identity marks
+ * (ADR-0112 D10).
  *
- * <p>Frame: a CRC32 of everything after it, the schema version, then the {@link CrewShipSnapshot} written by
- * {@link RecordCodec} in its declared component order. Version 1 is exactly the shape of the crew model records
- * at the time of writing; a change to any of them is a change to this format, which
+ * <p>Frame: a CRC32 of everything after it, the schema version, then the record written by {@link RecordCodec} in
+ * its declared component order, with no field count or tag. Version 1 is exactly the shape of the crew model
+ * records at the time of writing; a change to any of them is a change to this format, which
  * {@code CrewCodecTest.formatIsPinned} makes impossible to miss. A new enum constant or sealed variant is additive
- * and old files still read; a changed, removed or reordered record component is not, and must bump
- * {@link #VERSION}.
+ * and old files still read; a record component added, changed, removed or reordered is not — an old file would
+ * be read with the next value's bytes — and must bump {@link #VERSION}, with a reader for the version before it.
  *
  * <p>A file this runtime cannot read — a later version, a failed checksum, a value its record refuses — is
- * reported and left where it is, never half-applied.
+ * reported, never half-applied.
  */
 public final class CrewCodec {
 
@@ -36,11 +38,44 @@ public final class CrewCodec {
      * @return its bytes
      */
     public byte[] encode(CrewShipSnapshot snapshot) {
-        Objects.requireNonNull(snapshot, "snapshot");
+        return frame(Objects.requireNonNull(snapshot, "snapshot"), CrewShipSnapshot.class);
+    }
+
+    /**
+     * Decodes one complete, checksum-valid crew file.
+     *
+     * @param bytes the file
+     * @return the state it holds
+     * @throws CorruptCrewDataException when it is truncated, fails its checksum or holds an invalid value
+     * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
+     */
+    public CrewShipSnapshot decode(byte[] bytes) {
+        return unframe(bytes, CrewShipSnapshot.class);
+    }
+
+    /**
+     * @param identities the identity marks
+     * @return their bytes
+     */
+    public byte[] encodeIdentities(CrewIdentities identities) {
+        return frame(Objects.requireNonNull(identities, "identities"), CrewIdentities.class);
+    }
+
+    /**
+     * @param bytes an identity file
+     * @return the marks it holds
+     * @throws CorruptCrewDataException when it is truncated, fails its checksum or holds an invalid value
+     * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
+     */
+    public CrewIdentities decodeIdentities(byte[] bytes) {
+        return unframe(bytes, CrewIdentities.class);
+    }
+
+    private static <T extends Record> byte[] frame(T value, Class<T> type) {
         ByteArrayOutputStream payload = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(payload)) {
             out.writeInt(VERSION);
-            RecordCodec.write(out, snapshot, CrewShipSnapshot.class);
+            RecordCodec.write(out, value, type);
         } catch (IOException impossible) {
             throw new AssertionError("writing to memory cannot fail", impossible);
         }
@@ -57,15 +92,7 @@ public final class CrewCodec {
         return framed.toByteArray();
     }
 
-    /**
-     * Decodes one complete, checksum-valid crew file.
-     *
-     * @param bytes the file
-     * @return the state it holds
-     * @throws CorruptCrewDataException when it is truncated, fails its checksum or holds an invalid value
-     * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
-     */
-    public CrewShipSnapshot decode(byte[] bytes) {
+    private static <T extends Record> T unframe(byte[] bytes, Class<T> type) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length < Long.BYTES + Integer.BYTES) {
             throw new CorruptCrewDataException("crew data is truncated");
@@ -87,11 +114,11 @@ public final class CrewCodec {
             if (version != VERSION) {
                 throw new UnsupportedCrewSchemaException("unsupported crew schema " + version);
             }
-            CrewShipSnapshot snapshot = (CrewShipSnapshot) RecordCodec.read(in, CrewShipSnapshot.class);
+            T value = type.cast(RecordCodec.read(in, type));
             if (in.read() != -1) {
                 throw new CorruptCrewDataException("crew data has trailing bytes");
             }
-            return snapshot;
+            return value;
         } catch (EOFException truncated) {
             throw new CorruptCrewDataException("crew data ends early", truncated);
         } catch (IOException impossible) {

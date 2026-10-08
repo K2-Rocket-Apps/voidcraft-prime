@@ -6,6 +6,7 @@ import dev.voidcraft.model.crew.CrewActor;
 import dev.voidcraft.model.crew.CrewActorState;
 import dev.voidcraft.model.crew.CrewAttempt;
 import dev.voidcraft.model.crew.CrewDecision;
+import dev.voidcraft.model.crew.CrewIdentities;
 import dev.voidcraft.model.crew.CrewMetrics;
 import dev.voidcraft.model.crew.CrewOutcome;
 import dev.voidcraft.model.crew.CrewPolicy;
@@ -52,8 +53,11 @@ import java.util.TreeSet;
  * <p><b>Scheduling.</b> Event-driven: an actor is planned only when something it could act on changed — it was
  * enlisted, resumed or reassigned, its task ended, a task of one of its roles opened, a retry came due. Each tick
  * plans at most {@link CrewPolicy#actorsPlannedPerTick} actors, first come first served; the rest keep their
- * place and are counted as deferred. One actor's planning scores at most three bounded index heads per role it
- * holds. Nothing here iterates every task, every actor, or anything of the ship's.
+ * place and are counted as deferred. One actor's planning walks at most {@value #SCAN_FACTOR} times
+ * {@link CrewPolicy#candidatesPerActor} entries of each of three indexes per role it holds, and scores at most
+ * {@link CrewPolicy#candidatesPerActor} from each. Work nobody could take as it stands is parked out of those
+ * indexes (ADR-0112 D9), so it neither hides other work nor wakes anyone. Nothing here iterates every task,
+ * every actor, or anything of the ship's.
  *
  * <p><b>Determinism.</b> Every collection is insertion- or comparator-ordered and ties break on task id, so the
  * same posts, reports and ticks always produce the same assignments.
@@ -61,8 +65,18 @@ import java.util.TreeSet;
 @CalledOn(ThreadRole.GAME)
 public final class CrewSystem {
 
-    /** Crew actor identities this framework mints, clear of players', scenario crews' and other automation's. */
-    public static final long ACTOR_BASE = 4_000_000_000_000_000_000L;
+    /**
+     * Crew actor identities this framework mints start above this. A player's key is the low 63 bits of a version 3
+     * or 4 UUID, whose bit 62 is always clear, so every player key is below 2<sup>62</sup>; return fire, a kept
+     * course and the scripted crews start at 5, 6 and 7 &times; 10<sup>18</sup>.
+     */
+    public static final long ACTOR_BASE = 4_700_000_000_000_000_000L;
+
+    /** Crew actor identities stay below this: return fire's start. */
+    public static final long ACTOR_LIMIT = 5_000_000_000_000_000_000L;
+
+    /** How many times its candidate quota one actor's planning walks into each index before it gives up. */
+    static final int SCAN_FACTOR = 4;
 
     /** How many candidate rejections one actor's turn records in the journal. */
     static final int REJECTIONS_JOURNALLED = 3;
@@ -89,6 +103,7 @@ public final class CrewSystem {
     private final Map<ShipKey, Counters> counters = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Map<ShipKey, CrewShipSnapshot> saved = new HashMap<>();
+    private final Map<ShipKey, Long> written = new HashMap<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
     private long nextActorSerial = 1L;
     private int deferredLastTick;
@@ -106,7 +121,7 @@ public final class CrewSystem {
         this.roles = Objects.requireNonNull(roles, "roles");
         this.actions = Objects.requireNonNull(actions, "actions");
         this.views = Objects.requireNonNull(views, "views");
-        this.board = new CrewTaskBoard(policy);
+        this.board = new CrewTaskBoard(policy, task -> offerable(roles, task));
     }
 
     /** @return the scheduling policy */
@@ -131,7 +146,7 @@ public final class CrewSystem {
             TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
-        if (crewOf(ship).size() >= policy.maxActorsPerShip()) {
+        if (crewOf(ship).size() >= policy.maxActorsPerShip() || ACTOR_BASE + nextActorSerial >= ACTOR_LIMIT) {
             return Optional.empty();
         }
         ActorKey key = new ActorKey(ACTOR_BASE + nextActorSerial);
@@ -250,10 +265,17 @@ public final class CrewSystem {
     /**
      * Posts or re-reports one piece of work.
      *
+     * <p>A re-report that changes the work or where it is moves the task's revision, and is journalled: an answer
+     * to the old revision is stale. One that changes only its priority or reachability re-scores and re-indexes
+     * it and wakes whoever might now want it, without making an answer on its way stale. One that changes only
+     * the source's version is kept for diagnostics and is not, by itself, a reason to save the board.
+     *
      * @param ship the ship
      * @param report the work as its producer reports it
      * @param tick the tick
      * @return what the board did
+     * @throws IllegalArgumentException when the source key is already posted for another role: a producer owns its
+     *     keys, and the same work does not change hands by being re-reported
      */
     public CrewPostResult post(ShipKey ship, CrewTaskReport report, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
@@ -262,18 +284,25 @@ public final class CrewSystem {
         Optional<CrewTask> existing = board.bySource(ship, report.sourceKey());
         if (existing.isPresent()) {
             CrewTask before = existing.orElseThrow();
+            if (!before.role().equals(report.role())) {
+                throw new IllegalArgumentException(report.sourceKey() + " is posted for " + before.role().id()
+                        + ", not " + report.role().id());
+            }
             CrewTask after = before.reported(report.work(), report.priority(), report.location(),
                     report.reachability(), report.sourceVersion());
             if (after == before) {
                 return new CrewPostResult(CrewPostResult.Status.UNCHANGED, Optional.of(before.id()));
             }
             board.put(after);
-            dirty.add(ship);
             if (after.revision() != before.revision()) {
+                dirty.add(ship);
                 journal(ship, tick, after.assignee(), Optional.of(after.id()), CrewDecision.Kind.POSTED,
                         CrewReason.SOURCE_CHANGED, after.work().describe() + " r" + after.revision());
                 after.assignee().ifPresent(wake::add);
-                wakeRole(ship, after.role());
+                wakeIfOfferable(after);
+            } else if (!after.priority().equals(before.priority()) || after.reachability() != before.reachability()) {
+                dirty.add(ship);
+                wakeIfOfferable(after);
             }
             return new CrewPostResult(CrewPostResult.Status.UPDATED, Optional.of(after.id()));
         }
@@ -289,7 +318,7 @@ public final class CrewSystem {
         dirty.add(ship);
         journal(ship, tick, Optional.empty(), Optional.of(task.id()), CrewDecision.Kind.POSTED,
                 CrewReason.HIGHEST_SCORE, task.role().id() + " " + task.work().describe());
-        wakeRole(ship, task.role());
+        wakeIfOfferable(task);
         return new CrewPostResult(CrewPostResult.Status.POSTED, Optional.of(task.id()));
     }
 
@@ -445,6 +474,7 @@ public final class CrewSystem {
         counters.remove(ship);
         dirty.remove(ship);
         saved.remove(ship);
+        written.remove(ship);
         retired.add(ship);
     }
 
@@ -483,10 +513,12 @@ public final class CrewSystem {
             end(task, CrewTaskState.CANCELLED, CrewReason.DEADLINE_PASSED, tick);
         }
         for (CrewTask task : board.dueRetries(now)) {
-            board.put(task.moved(CrewTaskState.OPEN, Optional.empty(), now));
+            CrewTask reopened = task.moved(CrewTaskState.OPEN, Optional.empty(), now);
+            board.put(reopened);
+            dirty.add(task.ship());
             journal(task.ship(), tick, Optional.empty(), Optional.of(task.id()), CrewDecision.Kind.RETRY,
                     CrewReason.WAITING_RETRY, "offered again after " + task.attempts() + " attempt(s)");
-            wakeRole(task.ship(), task.role());
+            wakeIfOfferable(reopened);
         }
         while (!expiries.isEmpty() && expiries.first().expiresTick() < now) {
             CrewReservation lapsed = expiries.first();
@@ -533,7 +565,8 @@ public final class CrewSystem {
 
     /** @param ship a ship @return its crew, in enlistment order */
     public List<CrewActor> actorsOf(ShipKey ship) {
-        return crewOf(ship).stream().map(actors::get).toList();
+        LinkedHashSet<ActorKey> crew = crews.get(Objects.requireNonNull(ship, "ship"));
+        return crew == null ? List.of() : crew.stream().map(actors::get).toList();
     }
 
     /** @param ship a ship @return its live tasks, in id order */
@@ -661,7 +694,7 @@ public final class CrewSystem {
     public List<CrewShipSnapshot> snapshotDirty(TickStamp tick) {
         List<CrewShipSnapshot> snapshots = new ArrayList<>();
         for (ShipKey ship : List.copyOf(dirty)) {
-            CrewShipSnapshot snapshot = snapshot(ship, tick.tick());
+            CrewShipSnapshot snapshot = snapshot(ship, tick.tick(), written.getOrDefault(ship, 0L) + 1L);
             CrewShipSnapshot last = saved.get(ship);
             if (last != null && last.actors().equals(snapshot.actors()) && last.tasks().equals(snapshot.tasks())) {
                 dirty.remove(ship);
@@ -673,6 +706,54 @@ public final class CrewSystem {
     }
 
     /**
+     * Every ship this framework holds crew state for, changed or not: what a clean shutdown writes, so each file's
+     * {@code savedTick} is the tick the server stopped and a restart rebases deadlines, retries and waits by the
+     * time that passed, not by the uptime since the ship last changed.
+     *
+     * @param tick the tick
+     * @return their snapshots
+     */
+    public List<CrewShipSnapshot> snapshotAll(TickStamp tick) {
+        Set<ShipKey> ships = new LinkedHashSet<>();
+        for (Map.Entry<ShipKey, LinkedHashSet<ActorKey>> crew : crews.entrySet()) {
+            if (!crew.getValue().isEmpty()) {
+                ships.add(crew.getKey());
+            }
+        }
+        ships.addAll(board.ships());
+        ships.addAll(dirty);
+        List<CrewShipSnapshot> snapshots = new ArrayList<>();
+        for (ShipKey ship : ships) {
+            if (!retired.contains(ship)) {
+                snapshots.add(snapshot(ship, tick.tick(), written.getOrDefault(ship, 0L) + 1L));
+            }
+        }
+        return snapshots;
+    }
+
+    /**
+     * The identities this framework will mint next. Saved apart from any ship, so a dismissed actor's or an ended
+     * task's identity — which no ship file names any more, but damage provenance and claims may — is not minted
+     * again after a restart.
+     *
+     * @return the next actor serial and the next task identity
+     */
+    public CrewIdentities identities() {
+        return new CrewIdentities(nextActorSerial, board.nextId());
+    }
+
+    /**
+     * Makes sure nothing below stored high-water marks is minted again.
+     *
+     * @param marks the stored marks
+     */
+    public void reserve(CrewIdentities marks) {
+        Objects.requireNonNull(marks, "marks");
+        nextActorSerial = Math.max(nextActorSerial, marks.nextActorSerial());
+        board.reserveFrom(marks.nextTaskId());
+    }
+
+    /**
      * Marks snapshots written.
      *
      * @param snapshots what was written
@@ -680,7 +761,8 @@ public final class CrewSystem {
     public void acknowledge(List<CrewShipSnapshot> snapshots) {
         for (CrewShipSnapshot snapshot : snapshots) {
             saved.put(snapshot.ship(), snapshot);
-            CrewShipSnapshot now = snapshot(snapshot.ship(), snapshot.savedTick());
+            written.merge(snapshot.ship(), snapshot.revision(), Math::max);
+            CrewShipSnapshot now = snapshot(snapshot.ship(), snapshot.savedTick(), snapshot.revision());
             if (now.actors().equals(snapshot.actors()) && now.tasks().equals(snapshot.tasks())) {
                 dirty.remove(snapshot.ship());
             }
@@ -707,9 +789,8 @@ public final class CrewSystem {
             board.reserveThrough(task.id());
         }
         for (CrewActor actor : snapshot.actors()) {
-            long serial = actor.actor().value() - ACTOR_BASE;
-            if (serial > 0L) {
-                nextActorSerial = Math.max(nextActorSerial, Math.addExact(serial, 1L));
+            if (crewKey(actor.actor())) {
+                nextActorSerial = Math.max(nextActorSerial, actor.actor().value() - ACTOR_BASE + 1L);
             }
         }
     }
@@ -718,6 +799,10 @@ public final class CrewSystem {
      * Restores one ship's durable crew state, rebasing its ticks onto now. Tasks that were held come back open:
      * the seat or work they were held through did not survive.
      *
+     * <p>What cannot be restored is journalled as {@link CrewReason#NOT_RESTORED} with why, never silently dropped:
+     * an actor outside the crew identity range or already enlisted, an actor beyond the ship's crew cap, a task
+     * whose identity or source key is already live, or a task beyond the board's capacity.
+     *
      * @param snapshot the snapshot
      * @param tick the installing tick
      * @return how many actors and tasks were restored
@@ -725,17 +810,28 @@ public final class CrewSystem {
     public int install(CrewShipSnapshot snapshot, TickStamp tick) {
         Objects.requireNonNull(snapshot, "snapshot");
         reserveIdentities(snapshot);
+        ShipKey ship = snapshot.ship();
         long delta = tick.tick() - snapshot.savedTick();
         int restored = 0;
         for (CrewActor actor : snapshot.actors()) {
-            if (actors.containsKey(actor.actor())) {
+            String refused = !crewKey(actor.actor()) ? "outside the crew identity range"
+                    : actors.containsKey(actor.actor()) ? "already enlisted"
+                    : crewOf(ship).size() >= policy.maxActorsPerShip() ? "the crew is full" : "";
+            if (!refused.isEmpty()) {
+                journal(ship, tick, Optional.of(actor.actor()), Optional.empty(), CrewDecision.Kind.RECOVERED,
+                        CrewReason.NOT_RESTORED, "actor " + refused);
                 continue;
             }
             admit(actor);
             restored++;
         }
         for (CrewTask task : snapshot.tasks()) {
-            if (board.task(task.id()).isPresent() || board.bySource(snapshot.ship(), task.sourceKey()).isPresent()) {
+            String refused = board.task(task.id()).isPresent() ? "its identity is live"
+                    : board.bySource(ship, task.sourceKey()).isPresent() ? task.sourceKey() + " is posted again"
+                    : board.size(ship) >= policy.maxTasksPerShip() ? "the board is full" : "";
+            if (!refused.isEmpty()) {
+                journal(ship, tick, Optional.empty(), Optional.of(task.id()), CrewDecision.Kind.RECOVERED,
+                        CrewReason.NOT_RESTORED, refused + ": " + task.work().describe());
                 continue;
             }
             CrewTask rebased = rebase(task, delta);
@@ -747,12 +843,16 @@ public final class CrewSystem {
                         rebased.lastOutcome(), Optional.empty());
             }
             board.put(rebased);
-            journal(snapshot.ship(), tick, Optional.empty(), Optional.of(rebased.id()), CrewDecision.Kind.RECOVERED,
+            journal(ship, tick, Optional.empty(), Optional.of(rebased.id()), CrewDecision.Kind.RECOVERED,
                     CrewReason.RECOVERED, rebased.state() + " " + rebased.work().describe());
-            wakeRole(snapshot.ship(), rebased.role());
+            wakeIfOfferable(rebased);
             restored++;
         }
-        saved.put(snapshot.ship(), snapshot(snapshot.ship(), tick.tick()));
+        // What is on disk, not what is in memory now: whatever the install rebased, reopened, merged or refused is
+        // written back at the next save, and so is anything posted for her before she loaded.
+        saved.put(ship, snapshot);
+        written.merge(ship, snapshot.revision(), Math::max);
+        dirty.add(ship);
         return restored;
     }
 
@@ -775,20 +875,23 @@ public final class CrewSystem {
         List<Scored> candidates = new ArrayList<>();
         int rejected = 0;
         int considered = 0;
+        int[] tally = {0, 0};
         for (StationRole role : actor.roles()) {
-            for (CrewTask candidate : board.candidates(actor.ship(), role, policy.candidatesPerActor())) {
-                considered++;
-                Optional<CrewReason> refusal = refusal(actor, candidate, now);
-                if (refusal.isPresent()) {
-                    if (rejected++ < REJECTIONS_JOURNALLED) {
-                        journal(actor.ship(), tick, Optional.of(actor.actor()), Optional.of(candidate.id()),
-                                CrewDecision.Kind.REJECTED, refusal.orElseThrow(), candidate.work().describe());
-                    }
-                    continue;
-                }
+            for (CrewTask candidate : board.candidates(actor.ship(), role, policy.candidatesPerActor(),
+                    SCAN_FACTOR * policy.candidatesPerActor(), task -> {
+                        tally[0]++;
+                        Optional<CrewReason> refusal = refusal(actor, task, now);
+                        if (refusal.isPresent() && tally[1]++ < REJECTIONS_JOURNALLED) {
+                            journal(actor.ship(), tick, Optional.of(actor.actor()), Optional.of(task.id()),
+                                    CrewDecision.Kind.REJECTED, refusal.orElseThrow(), task.work().describe());
+                        }
+                        return refusal.isEmpty();
+                    })) {
                 candidates.add(new Scored(candidate, score(candidate, now)));
             }
         }
+        considered = tally[0];
+        rejected = tally[1];
         candidates.sort(Comparator.comparingLong(Scored::score).reversed()
                 .thenComparingLong(scored -> scored.task().id().value()));
         if (current.isPresent()) {
@@ -820,6 +923,14 @@ public final class CrewSystem {
             if (rejected++ < REJECTIONS_JOURNALLED) {
                 journal(actor.ship(), tick, Optional.of(actor.actor()), Optional.of(candidate.task().id()),
                         CrewDecision.Kind.REJECTED, lastPlanRefusal, lastPlanDetail);
+            }
+        }
+        for (StationRole role : actor.roles()) {
+            considered += board.parkedCount(actor.ship(), role);
+            for (CrewTask parked : board.parked(actor.ship(), role, Math.max(0, REJECTIONS_JOURNALLED - rejected))) {
+                rejected++;
+                journal(actor.ship(), tick, Optional.of(actor.actor()), Optional.of(parked.id()),
+                        CrewDecision.Kind.REJECTED, parkedReason(parked), parked.work().describe());
             }
         }
         actions.standDown(actor.actor(), tick);
@@ -898,7 +1009,7 @@ public final class CrewSystem {
         ActorKey actor = attempt.actor();
         CrewActor crew = actors.get(actor);
         long now = tick.tick();
-        if (outcome.pending()) {
+        if (outcome.pending() && attempt.taskRevision() == task.revision()) {
             CrewReservation held = reservations.get(actor);
             if (held != null) {
                 reserve(held.renewed(now, policy.reservationTicks()));
@@ -907,6 +1018,9 @@ public final class CrewSystem {
         }
         pending.remove(actor);
         if (attempt.taskRevision() != task.revision()) {
+            if (outcome.pending()) {
+                actions.standDown(actor, tick);
+            }
             journal(task.ship(), tick, Optional.of(actor), Optional.of(task.id()), CrewDecision.Kind.RESULT,
                     CrewReason.STALE_RESULT, outcome + " answered r" + attempt.taskRevision() + ", task is r"
                             + task.revision());
@@ -1005,10 +1119,12 @@ public final class CrewSystem {
         }
         Optional<CrewTask> live = board.task(task.id());
         if (live.isPresent() && live.orElseThrow().state().held()) {
-            board.put(live.orElseThrow().moved(CrewTaskState.OPEN, Optional.empty(), tick.tick()));
+            CrewTask reopened = live.orElseThrow().moved(CrewTaskState.OPEN, Optional.empty(), tick.tick());
+            board.put(reopened);
+            dirty.add(task.ship());
             journal(task.ship(), tick, Optional.ofNullable(key), Optional.of(task.id()), CrewDecision.Kind.RELEASED,
                     why, task.work().describe());
-            wakeRole(task.ship(), task.role());
+            wakeIfOfferable(reopened);
         }
     }
 
@@ -1073,6 +1189,31 @@ public final class CrewSystem {
         }
     }
 
+    /** Wakes the role's crew for an open task somebody could take; a parked task wakes nobody. */
+    private void wakeIfOfferable(CrewTask task) {
+        if (task.state() == CrewTaskState.OPEN && offerable(roles, task)) {
+            wakeRole(task.ship(), task.role());
+        }
+    }
+
+    /**
+     * Whether an open task could be taken by somebody as it stands: it is not cut off, and its role's policy has an
+     * action for it. A function of the task alone, which the board indexes by.
+     */
+    private static boolean offerable(CrewRolePolicies roles, CrewTask task) {
+        return task.reachability() != CrewReachability.BLOCKED
+                && roles.of(task.role()).map(rolePolicy -> rolePolicy.acts(task)).orElse(false);
+    }
+
+    private static CrewReason parkedReason(CrewTask task) {
+        return task.reachability() == CrewReachability.BLOCKED ? CrewReason.UNREACHABLE
+                : CrewReason.NO_ACTION_AVAILABLE;
+    }
+
+    private static boolean crewKey(ActorKey actor) {
+        return actor.value() > ACTOR_BASE && actor.value() < ACTOR_LIMIT;
+    }
+
     private void noteIdle(CrewActor actor, CrewReason why, String detail, TickStamp tick) {
         if (idle.put(actor.actor(), why) != why) {
             journal(actor.ship(), tick, Optional.of(actor.actor()), Optional.empty(), CrewDecision.Kind.IDLE, why,
@@ -1093,7 +1234,7 @@ public final class CrewSystem {
         return counters.computeIfAbsent(ship, ignored -> new Counters());
     }
 
-    private CrewShipSnapshot snapshot(ShipKey ship, long tick) {
+    private CrewShipSnapshot snapshot(ShipKey ship, long tick, long revision) {
         List<CrewTask> tasks = new ArrayList<>();
         for (CrewTask task : board.live(ship)) {
             tasks.add(task.state().held()
@@ -1103,7 +1244,7 @@ public final class CrewSystem {
                             task.openSinceTick(), task.revision(), task.lastOutcome(), Optional.empty())
                     : task);
         }
-        return new CrewShipSnapshot(ship, 0L, tick, actorsOf(ship), tasks);
+        return new CrewShipSnapshot(ship, revision, tick, actorsOf(ship), tasks);
     }
 
     private static CrewTask rebase(CrewTask task, long delta) {

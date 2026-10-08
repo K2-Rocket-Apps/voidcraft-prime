@@ -36,7 +36,7 @@ class CrewCodecTest {
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
     private static final String FORMAT_V1 =
-            "8a1ba4f365270af414bd5fde7d94f57165b7b6d42cbc237674981e457defd47d";
+            "68ee94aa4c69fcfa262e651b5b17e18fafc5c29339ac706d10aafeff9b70d813";
 
     private final CrewCodec codec = new CrewCodec();
 

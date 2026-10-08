@@ -45,7 +45,8 @@ import java.util.Optional;
 
 /**
  * A real station pipeline over the fake ship world: registry, protocol, command bus and gateway composed as the
- * server composes them, a Helm (exclusive) and a Tactical console bound on one plate ship, and the real repair
+ * server composes them, two Helms and a Tactical console (exclusive) and an Engineering console (shared) bound on
+ * one plate ship, and the real repair
  * gate. Every handler applies, except a throttle of {@link #REFUSED_THROTTLE}, which the handler refuses — a
  * stand-in for a ship system saying no.
  */
@@ -64,6 +65,8 @@ final class CrewStationRig {
     final StationCrewActions actions;
     final StationDescriptor helm;
     final StationDescriptor tactical;
+    final StationDescriptor helm2;
+    final StationDescriptor engineering;
     final List<AdmittedCommand> applied = new ArrayList<>();
     private long sequence = 1L;
 
@@ -123,6 +126,8 @@ final class CrewStationRig {
         actions = new StationCrewActions(gateway, repairs, world.directory());
         helm = bind(new BlockCell(2, 8, 2), StationRoles.HELM, ControlSharing.EXCLUSIVE);
         tactical = bind(new BlockCell(4, 8, 2), StationRoles.TACTICAL, ControlSharing.EXCLUSIVE);
+        helm2 = bind(new BlockCell(2, 8, 4), StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        engineering = bind(new BlockCell(4, 8, 4), StationRoles.ENGINEERING, ControlSharing.SHARED);
     }
 
     private StationDescriptor bind(BlockCell cell, dev.voidcraft.model.station.StationRole role,

@@ -18,7 +18,8 @@ import java.util.Objects;
  * and carrying the material is that gate's answer, not this policy's. Posted orders (a door, an airlock) are
  * carried out from a Damage Control console like any role's. Damage-control work with no physical remedy a crew
  * member can apply yet — clearing an obstructed bulkhead, isolating a pressure path whose door is not named — is
- * refused by name rather than guessed at.
+ * not acted on ({@link #acts}): the board parks it, and an idle actor names it {@code NO_ACTION_AVAILABLE}, rather
+ * than guessing at a remedy.
  */
 public final class DamageControlPolicy implements CrewRolePolicy {
 
@@ -46,5 +47,11 @@ public final class DamageControlPolicy implements CrewRolePolicy {
             return CrewPlan.none(CrewReason.EQUIPMENT_MISSING, "needs " + damage.tool().orElseThrow());
         }
         return CrewPlan.act(new CrewAction.StartRepair(damage.cell(), damage.tool().orElseThrow()));
+    }
+
+    @Override
+    public boolean acts(CrewTask task) {
+        return task.work() instanceof CrewWork.StationOrder
+                || task.work() instanceof CrewWork.DamageControl damage && damage.tool().isPresent();
     }
 }

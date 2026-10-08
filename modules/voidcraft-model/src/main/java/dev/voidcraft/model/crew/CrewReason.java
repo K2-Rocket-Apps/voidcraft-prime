@@ -72,6 +72,8 @@ public enum CrewReason {
     STATION_YIELDED,
     /** Restored after a restart or a ship reload; whatever was in flight was not. */
     RECOVERED,
+    /** Stored but not restored: its identity or source is already live, or the crew or board is full. */
+    NOT_RESTORED,
     /** The board for this ship is full; the post was refused rather than evicting held work. */
     BOARD_FULL
 }

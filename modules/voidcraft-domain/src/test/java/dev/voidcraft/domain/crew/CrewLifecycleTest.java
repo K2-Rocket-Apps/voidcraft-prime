@@ -13,6 +13,8 @@ import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.crew.CrewTask;
 import dev.voidcraft.model.crew.CrewTaskId;
 import dev.voidcraft.model.crew.CrewTaskState;
+import dev.voidcraft.model.crew.CrewWork;
+import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.List;
 import java.util.Set;
@@ -167,5 +169,24 @@ class CrewLifecycleTest {
         after.steps(2);
         assertEquals(held, after.dispatched.get(0).task(), "the restored crew takes the restored work");
         assertEquals(helm.actor(), after.dispatched.get(0).actor());
+    }
+
+    @Test
+    @DisplayName("what a snapshot holds that cannot be restored is journalled NOT_RESTORED with why, not dropped")
+    void notRestoredIsJournalled() {
+        CrewRig before = new CrewRig();
+        before.enlist(StationRoles.HELM);
+        before.post(CrewRig.throttle("order:clash", 300, 500));
+        CrewShipSnapshot snapshot = before.crew.snapshotDirty(before.tick()).get(0);
+
+        CrewRig after = new CrewRig();
+        after.post(CrewRig.throttle("order:clash", 700, 500));
+        assertEquals(1, after.crew.install(snapshot, after.tick()), "the actor is restored, the clashing task not");
+        assertEquals(700, ((CommandPayload.HelmThrottlePayload) ((CrewWork.StationOrder)
+                after.crew.taskBySource(CrewRig.SHIP, "order:clash").orElseThrow().work()).payload()).permille(),
+                "the live task is kept");
+        List<CrewDecision> journal = after.crew.journal(CrewRig.SHIP);
+        assertTrue(journal.stream().anyMatch(entry -> entry.reason() == CrewReason.NOT_RESTORED
+                && entry.detail().startsWith("its identity is live")), journal.toString());
     }
 }

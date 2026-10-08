@@ -119,6 +119,7 @@ class CrewTickDriverTest {
     void consoleBoundLaterWakesTheActor() {
         Bed bed = new Bed();
         bed.rig.gateway.unbindStation(bed.rig.helm.id(), bed.rig.now());
+        bed.rig.gateway.unbindStation(bed.rig.helm2.id(), bed.rig.now());
         CrewActor helm = bed.crew.enlist(bed.rig.ship, Set.of(StationRoles.HELM), Set.of(), bed.rig.now())
                 .orElseThrow();
         CrewTask task = bed.order("order:throttle", 300);

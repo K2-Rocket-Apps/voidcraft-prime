@@ -6,12 +6,14 @@ package dev.voidcraft.model.crew;
  * <p>Every bound the scheduler works within is here, so a test can tighten one and watch it bite and an
  * operator can see why work waited. The score a candidate earns is
  * {@code urgencyWeight·urgency + consequenceWeight·consequence + deadline pressure + aging − unknown-route
- * penalty}; ties break on task id, then actor key, so the same inputs always give the same assignment.
+ * penalty}; ties between tasks break on task id, and between actors the one woken first is planned first, so the
+ * same inputs always give the same assignment.
  *
  * @param maxTasksPerShip the most live tasks one ship's board holds; a post beyond it is refused by name
  * @param maxActorsPerShip the most actors one ship may enlist
  * @param actorsPlannedPerTick the most actors planned in one tick, server-wide; the rest wait their turn
- * @param candidatesPerActor the most candidates scored per actor per index; bounds one actor's planning
+ * @param candidatesPerActor the most takeable candidates scored per actor per index; with the walk bound
+ *     ({@code CrewSystem}'s scan factor) bounds one actor's planning
  * @param reservationTicks how long a reservation lasts without progress
  * @param preemption whether a held task may be given up for a better one
  * @param preemptionMargin how much better, in score, a candidate must be to preempt

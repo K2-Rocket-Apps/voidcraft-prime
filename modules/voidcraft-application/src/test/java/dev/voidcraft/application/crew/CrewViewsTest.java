@@ -51,8 +51,8 @@ import org.junit.jupiter.api.Test;
 class CrewViewsTest {
 
     private static final ShipKey ENEMY = new ShipKey(4242L);
-    private static final ActorKey CREW = new ActorKey(4_000_000_000_000_000_001L);
-    private static final ActorKey OTHER = new ActorKey(4_000_000_000_000_000_002L);
+    private static final ActorKey CREW = new ActorKey(4_700_000_000_000_000_001L);
+    private static final ActorKey OTHER = new ActorKey(4_700_000_000_000_000_002L);
 
     /** Discloses everything the record holds and counts what it was asked to disclose. */
     private static final class OpenDisclosure implements ContactDisclosure {

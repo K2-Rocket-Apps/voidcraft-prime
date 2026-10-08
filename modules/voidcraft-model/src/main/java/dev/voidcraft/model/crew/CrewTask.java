@@ -13,9 +13,10 @@ import java.util.Optional;
  * One unit of crew work on one ship (ADR-0112 D2, D3).
  *
  * <p>Immutable: the board replaces a task to change it, which is what lets a diagnostic or a persistence
- * snapshot hold one without a lock. Two counters are kept apart. {@code revision} moves only when the
- * <em>work</em> changes — its source re-reported it differently, its priority or location moved — and is what an
- * in-flight action is checked against. The state moves with the scheduler and does not bump it.
+ * snapshot hold one without a lock. Two counters are kept apart. {@code revision} moves only when what an action
+ * is planned from changes — the work itself, or where it is — and is what an in-flight action is checked
+ * against. A new priority or reachability re-scores the task without making an answer already on its way stale:
+ * the order or repair it answers is the same one. The state moves with the scheduler and does not bump it.
  *
  * <p>{@code sourceKey} is the producer's stable name for the work ({@code dc:REPAIR_CONDUIT:4,6,2}, or
  * {@code order:17} for a posted order), unique per ship, so a producer that reports the same work again updates
@@ -129,7 +130,7 @@ public record CrewTask(
     }
 
     /**
-     * This task with new work from its source; the revision moves when anything the work is planned from does.
+     * This task with new work from its source; the revision moves when the work or its location does.
      *
      * @param work the work
      * @param priority the priority
@@ -141,14 +142,14 @@ public record CrewTask(
     public CrewTask reported(
             CrewWork work, CrewPriority priority, Optional<BlockCell> location, CrewReachability reachability,
             long sourceVersion) {
-        boolean changed = !this.work.equals(work) || !this.priority.equals(priority)
-                || !this.location.equals(location) || this.reachability != reachability;
-        if (!changed && this.sourceVersion == sourceVersion) {
+        boolean replanned = !this.work.equals(work) || !this.location.equals(location);
+        if (!replanned && this.priority.equals(priority) && this.reachability == reachability
+                && this.sourceVersion == sourceVersion) {
             return this;
         }
         return new CrewTask(id, ship, role, work, priority, location, reachability, sourceKey, sourceVersion,
                 state, assignee, attempts, notBeforeTick, createdTick, openSinceTick,
-                changed ? revision + 1 : revision, lastOutcome, endReason);
+                replanned ? revision + 1 : revision, lastOutcome, endReason);
     }
 
     /**

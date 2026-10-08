@@ -40,9 +40,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Issue #44's in-process acceptance on the sandbox <i>Endeavour</i>, composed as {@code VoidcraftBootstrap}
- * composes it: a crew actor carries out a Helm order through the station pipeline, a player who takes the Helm
- * stands it down, and a damage-control actor repairs the work orders a hit leaves through the repair system —
- * none of them by touching the state they change.
+ * composes it: a crew actor carries out a Helm order through the station pipeline, a player who holds the Helm
+ * keeps it off the console until they let go, and a damage-control actor repairs the work orders a hit leaves
+ * through the repair system — none of them by touching the state they change.
  */
 class CrewFrameworkIntegrationTest {
 
@@ -94,7 +94,7 @@ class CrewFrameworkIntegrationTest {
     }
 
     @Test
-    @DisplayName("a crew helmsman sets her throttle through the pipeline, and a player taking the Helm stands it down")
+    @DisplayName("a crew helmsman sets her throttle through the pipeline, and waits while a player holds the Helm")
     void aCrewHelmsmanAndAPlayer() {
         Bed bed = new Bed();
         CrewActor helmsman = bed.harness.crew.enlist(bed.ship, Set.of(StationRoles.HELM), Set.of(),

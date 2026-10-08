@@ -1184,6 +1184,29 @@ class EngageAllIntegrationTest {
     }
 
     @Test
+    void aCrewSeatAtTacticalDoesNotKeepReturnFireFromAnswering() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        harness.runUntil(null, 40, () -> !harness.stations.stationsOf(hunter, StationRoles.TACTICAL).isEmpty());
+        // A crew actor (ADR-0112) sits at her Tactical console and holds it after its order is answered.
+        dev.voidcraft.application.crew.StationCrewActions crew = harness.crewDriver.actions();
+        dev.voidcraft.model.actor.ActorKey actor = new dev.voidcraft.model.actor.ActorKey(
+                dev.voidcraft.domain.crew.CrewSystem.ACTOR_BASE + 99L);
+        crew.dispatch(new dev.voidcraft.model.crew.CrewAttempt(1L, actor, hunter,
+                new dev.voidcraft.model.crew.CrewTaskId(1L), 0L, new dev.voidcraft.model.crew.CrewAction.IssueCommand(
+                        station(harness, hunter, StationRoles.TACTICAL).id(), StationCommandKinds.TARGETING_RELEASE,
+                        CommandTarget.NONE, new CommandPayload.TargetReleasePayload()), harness.tick().tick()),
+                harness.tick());
+        assertTrue(crew.seatOf(actor).isPresent(), "the crew seat holds the console");
+
+        run(harness, List.of(attacker), 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), "a crew seat yields to return fire, as it yields to"
+                + " everything: " + harness.returnFire.describe(hunter));
+        assertTrue(crew.seatOf(actor).isEmpty(), "and its seat was closed");
+    }
+
+    @Test
     void aPursuedShipThatFliesOutOfHerSensorsIsLostNotDestroyed() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));

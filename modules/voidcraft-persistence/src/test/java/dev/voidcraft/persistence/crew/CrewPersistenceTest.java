@@ -5,12 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.crew.CrewSystem;
+import dev.voidcraft.domain.crew.CrewTaskReport;
 import dev.voidcraft.model.crew.CrewActor;
+import dev.voidcraft.model.crew.CrewPriority;
+import dev.voidcraft.model.crew.CrewReachability;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.crew.CrewTask;
+import dev.voidcraft.model.crew.CrewTaskId;
 import dev.voidcraft.model.crew.CrewTaskState;
+import dev.voidcraft.model.crew.CrewWork;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import java.io.IOException;
@@ -18,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -50,16 +60,97 @@ class CrewPersistenceTest {
     }
 
     @Test
-    @DisplayName("an unreadable file is reported and left exactly where it was")
-    void unreadableFileStays() throws IOException {
+    @DisplayName("an unreadable file is reported and set aside intact, where the ship's next save cannot overwrite it")
+    void unreadableFileIsSetAside() throws IOException {
         Path corrupt = directory.resolve("ship-77.dat");
         Files.write(corrupt, new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13});
         List<String> reported = new ArrayList<>();
         CrewPersister persister = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
         assertEquals(0, persister.loadAll((file, failure) -> reported.add(file)));
-        assertEquals(List.of("ship-77.dat"), reported);
-        assertTrue(Files.exists(corrupt));
-        assertEquals(13L, Files.size(corrupt));
+        assertEquals(List.of("ship-77.dat.unreadable"), reported);
+        assertFalse(Files.exists(corrupt));
+        assertEquals(13L, Files.size(directory.resolve("ship-77.dat.unreadable")));
+
+        Files.write(corrupt, new byte[] {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9});
+        reported.clear();
+        new CrewPersister(new FileCrewStore(directory, new CrewCodec())).loadAll((file, failure) -> reported.add(file));
+        assertEquals(List.of("ship-77.dat.unreadable-2"), reported, "an earlier one is not overwritten either");
+        assertEquals(13L, Files.size(directory.resolve("ship-77.dat.unreadable")));
+    }
+
+    @Test
+    @DisplayName("a dismissed actor's identity and an ended task's are not minted again after a restart")
+    void identitiesOutliveTheirOwners() {
+        CrewSamples.Port port = new CrewSamples.Port();
+        CrewSystem before = CrewSamples.crew(port);
+        TickStamp start = new TickStamp(5L);
+        before.shipActive(CrewSamples.SHIP, start);
+        before.enlist(CrewSamples.SHIP, Set.of(StationRoles.HELM), Set.of(), start).orElseThrow();
+        CrewActor gone = before.enlist(CrewSamples.SHIP, Set.of(StationRoles.HELM), Set.of(), start).orElseThrow();
+        before.dismiss(gone.actor(), start);
+        before.post(CrewSamples.SHIP, new CrewTaskReport("order:x", StationRoles.HELM,
+                new CrewWork.StationOrder(
+                        StationCommandKinds.HELM_SET_THROTTLE,
+                        CommandTarget.NONE,
+                        new CommandPayload.HelmThrottlePayload(100, false)),
+                CrewPriority.of(500, 500), Optional.empty(),
+                CrewReachability.REACHABLE, 1L), start);
+        CrewTaskId ended = before.tasksOf(CrewSamples.SHIP).get(0).id();
+        before.cancel(ended, start);
+        new CrewPersister(new FileCrewStore(directory, new CrewCodec())).saveDirty(before, start);
+
+        CrewSystem after = CrewSamples.crew(new CrewSamples.Port());
+        CrewPersister loading = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
+        loading.loadAll((file, failure) -> {
+            throw new AssertionError(file, failure);
+        });
+        loading.reservePending(after);
+        TickStamp boot = new TickStamp(1L);
+        after.shipActive(new ShipKey(99L), boot);
+        CrewActor newcomer = after.enlist(new ShipKey(99L), Set.of(StationRoles.HELM),
+                Set.of(), boot).orElseThrow();
+        assertTrue(newcomer.actor().value() > gone.actor().value(),
+                "the dismissed " + gone.actor() + " is not handed to " + newcomer.actor());
+        assertTrue(after.identities().nextTaskId() > ended.value(), "nor is " + ended + " minted again");
+    }
+
+    @Test
+    @DisplayName("a clean shutdown writes every ship, so a restart rebases by the time the server was down")
+    void shutdownRefreshesTheSavedTick() {
+        CrewSystem crew = CrewSamples.populated(new CrewSamples.Port());
+        CrewPersister persister = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
+        persister.saveDirty(crew, new TickStamp(12L));
+        assertEquals(0, persister.saveDirty(crew, new TickStamp(40_000L)), "nothing changed since tick 12");
+        persister.saveAll(crew, new TickStamp(40_000L));
+        CrewShipSnapshot stored = new FileCrewStore(directory, new CrewCodec()).loadAll().get(0).snapshot()
+                .orElseThrow();
+        assertEquals(40_000L, stored.savedTick());
+        assertEquals(2L, stored.revision(), "the second write of this ship's state");
+    }
+
+    @Test
+    @DisplayName("a ship whose stored crew is not installed yet is never saved over; what was posted first is merged")
+    void pendingShipIsNotOverwritten() {
+        CrewSystem before = CrewSamples.populated(new CrewSamples.Port());
+        new CrewPersister(new FileCrewStore(directory, new CrewCodec())).saveDirty(before, new TickStamp(12L));
+        int stored = before.actorsOf(CrewSamples.SHIP).size();
+
+        CrewSystem after = CrewSamples.crew(new CrewSamples.Port());
+        CrewPersister loading = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
+        loading.loadAll((file, failure) -> {
+            throw new AssertionError(file, failure);
+        });
+        loading.reservePending(after);
+        TickStamp boot = new TickStamp(1L);
+        after.enlist(CrewSamples.SHIP, Set.of(StationRoles.SCIENCE), Set.of(), boot).orElseThrow();
+        loading.saveDirty(after, boot);
+        assertEquals(stored, new FileCrewStore(directory, new CrewCodec()).loadAll().get(0).snapshot().orElseThrow()
+                .actors().size(), "the stored crew is still on disk");
+
+        loading.installPending(after, List.of(new ShipHandle(CrewSamples.SHIP, ShipEpoch.INITIAL)), boot);
+        loading.saveDirty(after, new TickStamp(2L));
+        assertEquals(stored + 1, new FileCrewStore(directory, new CrewCodec()).loadAll().get(0).snapshot()
+                .orElseThrow().actors().size(), "and the newcomer joins them once she loads");
     }
 
     @Test
@@ -69,7 +160,7 @@ class CrewPersistenceTest {
         CrewSamples.Port port = new CrewSamples.Port();
         CrewSystem before = CrewSamples.populated(port);
         CrewPersister saving = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
-        assertEquals(1, saving.saveDirty(before, new TickStamp(12L)));
+        assertEquals(2, saving.saveDirty(before, new TickStamp(12L)), "her file and the identity marks");
         assertEquals(0, saving.saveDirty(before, new TickStamp(13L)), "nothing changed: nothing is written");
         List<CrewActor> crewBefore = before.actorsOf(CrewSamples.SHIP);
         List<CrewTask> workBefore = before.tasksOf(CrewSamples.SHIP);

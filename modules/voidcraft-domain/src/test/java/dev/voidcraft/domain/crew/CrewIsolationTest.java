@@ -41,7 +41,7 @@ class CrewIsolationTest {
         Path root = Path.of(CrewSystem.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path crew = root.resolve(CREW);
         List<Path> classes;
-        try (Stream<Path> files = Files.list(crew)) {
+        try (Stream<Path> files = Files.walk(crew)) {
             classes = files.filter(file -> file.toString().endsWith(".class")).sorted().toList();
         }
         assertTrue(classes.size() >= 10, "the scan found the crew classes: " + classes.size());

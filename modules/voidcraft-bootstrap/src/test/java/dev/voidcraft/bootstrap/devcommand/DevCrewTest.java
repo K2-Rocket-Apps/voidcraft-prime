@@ -64,7 +64,7 @@ class DevCrewTest {
         assertTrue(lines.stream().anyMatch(line -> line.contains("dev:helm-throttle")), lines.toString());
 
         assertEquals("cancelled task#1", DevCrew.run(crew, SHIP, "cancel 1", TICK));
-        assertEquals("no live task task#1", DevCrew.run(crew, SHIP, "cancel 1", TICK));
+        assertEquals("no live task task#1 on " + SHIP, DevCrew.run(crew, SHIP, "cancel 1", TICK));
         assertEquals("dismissed " + id, DevCrew.run(crew, SHIP, "dismiss " + id, TICK));
         assertTrue(crew.actorsOf(SHIP).isEmpty());
     }
@@ -74,11 +74,29 @@ class DevCrewTest {
     void refusals() {
         CrewSystem crew = crew();
         for (String bad : List.of("", "fly", "enlist", "enlist pilot", "enlist helm splicer", "order throttle 101",
-                "order throttle -1", "order warp 5", "cancel x", "cancel 0", "dismiss -3", "resume")) {
+                "order throttle -1", "order warp 5", "cancel x", "cancel 0", "dismiss -3", "resume", "enlist ,",
+                "enlist , voidcraft:conduit_splicer")) {
             assertThrows(DevCommandException.class, () -> DevCrew.run(crew, SHIP, bad, TICK), bad);
         }
         assertTrue(crew.actorsOf(SHIP).isEmpty());
         assertTrue(crew.tasksOf(SHIP).isEmpty());
         assertTrue(DevCrew.run(crew, SHIP, "dismiss 5", TICK).startsWith("no crew actor 5"));
+    }
+
+    @Test
+    @DisplayName("every verb is scoped to the ship it names: another ship's actor or task is not reached")
+    void scopedToTheNamedShip() {
+        CrewSystem crew = crew();
+        ShipKey other = new ShipKey(445L);
+        DevCrew.run(crew, SHIP, "enlist helm", TICK);
+        DevCrew.run(crew, SHIP, "order throttle 30", TICK);
+        long id = crew.actorsOf(SHIP).get(0).actor().value();
+        for (String verb : List.of("suspend", "resume", "dismiss")) {
+            assertEquals("no crew actor " + id + " aboard in that state", DevCrew.run(crew, other, verb + " " + id,
+                    TICK), verb);
+        }
+        assertEquals("no live task task#1 on " + other, DevCrew.run(crew, other, "cancel 1", TICK));
+        assertEquals(CrewActorState.ACTIVE, crew.actorsOf(SHIP).get(0).state(), "her actor is untouched");
+        assertEquals(CrewTaskState.OPEN, crew.tasksOf(SHIP).get(0).state(), "and so is her task");
     }
 }

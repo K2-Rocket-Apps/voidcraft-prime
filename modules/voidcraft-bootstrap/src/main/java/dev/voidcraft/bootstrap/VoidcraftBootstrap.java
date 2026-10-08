@@ -1624,7 +1624,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         crewDirectory, new dev.voidcraft.persistence.crew.CrewCodec()));
         try {
             crewSaves.loadAll((file, failure) -> LOGGER.error(
-                    "Voidcraft crew file {} in {} could not be read; it was left in place",
+                    "Voidcraft crew state {} in {} could not be read; a ship's file is set aside under that name",
                     file, crewDirectory, failure));
             crewSaves.reservePending(crewSystem);
         } catch (RuntimeException unreadableDirectory) {
@@ -2262,7 +2262,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 dev.voidcraft.application.crew.CrewTickDriver crew = crews;
                 dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
                 if (crew != null && crewSaves != null) {
-                    crewSaves.saveDirty(crew.crew(), active.ships().tick());
+                    crewSaves.saveAll(crew.crew(), active.ships().tick());
                 }
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);

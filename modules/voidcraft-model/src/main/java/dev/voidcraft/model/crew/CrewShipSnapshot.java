@@ -13,7 +13,7 @@ import java.util.Objects;
  * the installing tick by {@code savedTick}, because the simulation tick restarts with the server.
  *
  * @param ship the ship
- * @param revision the ship's crew-state revision when it was taken
+ * @param revision how many times this ship's crew state had been written, this write included
  * @param savedTick the tick it was taken at
  * @param actors the enlisted actors
  * @param tasks the live tasks

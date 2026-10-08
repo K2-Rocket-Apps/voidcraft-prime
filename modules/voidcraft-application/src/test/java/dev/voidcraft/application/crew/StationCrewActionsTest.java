@@ -11,6 +11,7 @@ import dev.voidcraft.model.crew.CrewAction;
 import dev.voidcraft.model.crew.CrewAttempt;
 import dev.voidcraft.model.crew.CrewOutcome;
 import dev.voidcraft.model.crew.CrewReason;
+import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.station.CommandAcknowledgement;
@@ -36,7 +37,7 @@ import org.junit.jupiter.api.Test;
 class StationCrewActionsTest {
 
     private static final ActorKey CAPTAIN = new ActorKey(77L);
-    private static final ActorKey CREW = new ActorKey(4_000_000_000_000_000_001L);
+    private static final ActorKey CREW = new ActorKey(4_700_000_000_000_000_001L);
 
     private record Case(String name, StationDescriptor station, CrewAction.IssueCommand action) {
     }
@@ -148,6 +149,64 @@ class StationCrewActionsTest {
         assertTrue(rig.gateway.sessionsOf(CREW).isEmpty(), "the crew seat is closed");
         assertTrue(rig.applied.stream().noneMatch(command -> command.session().actor().equals(CREW)),
                 "the order queued before the player sat down never applied");
+    }
+
+    @Test
+    @DisplayName("a player who sits down at a ship's other Helm takes the role: the crew seat at the first yields,"
+            + " and takes neither back while the player holds one")
+    void playerAtTheOtherConsoleOfTheRole() {
+        CrewStationRig rig = new CrewStationRig();
+        rig.world.placeActor(rig.ship, CAPTAIN, new BlockCell(2, 9, 3));
+        rig.gateway.useLeaseYield(rig.actions.over((station, claimant, claim, tick) -> false));
+        CrewAttempt attempt = rig.attempt(CREW, CrewStationRig.throttle(rig.helm, 400));
+        assertTrue(rig.actions.dispatch(attempt, rig.now()).pending());
+
+        SessionKey player = new SessionKey(500L, 1L);
+        rig.gateway.openSession(player, CAPTAIN, rig.handle, rig.helm2.id(), StationAccessMode.PHYSICAL, rig.now())
+                .orElseThrow();
+        assertTrue(rig.gateway.acquire(player, rig.now()).isAvailable(), "the player takes the second Helm");
+        List<StationCrewActions.Answer> answers = rig.actions.collect(rig.drainAndAdvance(), rig.now());
+        assertEquals(1, answers.size());
+        assertEquals("STATION_YIELDED", answers.get(0).outcome().fault());
+        assertEquals(0, rig.actions.seats(), "the crew seat at the first Helm was closed");
+
+        CrewOutcome again = rig.actions.dispatch(rig.attempt(CREW, CrewStationRig.throttle(rig.helm, 450)),
+                rig.now());
+        if (again.pending()) {
+            again = rig.actions.collect(rig.drainAndAdvance(), rig.now()).get(0).outcome();
+        }
+        assertEquals("NO_CONTROL_LEASE", again.fault(), "a crew seat does not fly beside a player at the Helm");
+        assertTrue(again.retryable());
+        assertTrue(rig.gateway.leasesAt(rig.helm.id()).isEmpty());
+        assertTrue(rig.applied.stream().noneMatch(command -> command.session().actor().equals(CREW)));
+    }
+
+    @Test
+    @DisplayName("a shared console is no different: the crew takes no lease beside a player, and yields one")
+    void sharedConsole() {
+        CrewStationRig rig = new CrewStationRig();
+        rig.world.placeActor(rig.ship, CAPTAIN, new BlockCell(4, 9, 3));
+        rig.gateway.useLeaseYield(rig.actions.over((station, claimant, claim, tick) -> false));
+        CrewAction.IssueCommand priority = new CrewAction.IssueCommand(rig.engineering.id(),
+                StationCommandKinds.POWER_SET_PRIORITY, new CommandTarget.OnComponent(new ComponentKey(1L)),
+                new CommandPayload.PowerPriorityPayload(PowerPriority.HIGH));
+        rig.actions.dispatch(rig.attempt(CREW, priority), rig.now());
+        assertEquals(1, rig.gateway.leasesAt(rig.engineering.id()).size(), "alone, the crew seat holds it");
+
+        SessionKey player = new SessionKey(500L, 1L);
+        rig.gateway.openSession(player, CAPTAIN, rig.handle, rig.engineering.id(), StationAccessMode.PHYSICAL,
+                rig.now()).orElseThrow();
+        assertTrue(rig.gateway.acquire(player, rig.now()).isAvailable());
+        rig.actions.collect(rig.drainAndAdvance(), rig.now());
+        assertEquals(0, rig.actions.seats(), "the crew seat yielded the shared console");
+
+        CrewOutcome again = rig.actions.dispatch(rig.attempt(CREW, priority), rig.now());
+        if (again.pending()) {
+            again = rig.actions.collect(rig.drainAndAdvance(), rig.now()).get(0).outcome();
+        }
+        assertEquals("NO_CONTROL_LEASE", again.fault());
+        assertEquals(1, rig.gateway.leasesAt(rig.engineering.id()).size(), "only the player's lease");
+        assertTrue(rig.gateway.leaseOf(player).isPresent());
     }
 
     @Test

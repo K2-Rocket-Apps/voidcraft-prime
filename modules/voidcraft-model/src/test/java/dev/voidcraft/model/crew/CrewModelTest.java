@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKinds;
@@ -77,16 +78,20 @@ class CrewModelTest {
     }
 
     @Test
-    @DisplayName("the revision moves when the work changes, not when only the source version does")
+    @DisplayName("the revision moves when the work or its place changes, not its priority, reachability or version")
     void revision() {
         CrewTask task = posted();
         assertSame(task, task.reported(task.work(), task.priority(), task.location(), task.reachability(), 4L));
         CrewTask bumped = task.reported(task.work(), task.priority(), task.location(), task.reachability(), 5L);
         assertEquals(0L, bumped.revision());
         assertEquals(5L, bumped.sourceVersion());
-        CrewTask changed = bumped.reported(task.work(), CrewPriority.of(900, 200), task.location(),
-                task.reachability(), 6L);
-        assertEquals(1L, changed.revision());
+        CrewTask rescored = bumped.reported(task.work(), CrewPriority.of(900, 200), task.location(),
+                CrewReachability.BLOCKED, 6L);
+        assertEquals(0L, rescored.revision(), "the same order or repair, scored differently: an answer still counts");
+        assertEquals(CrewPriority.of(900, 200), rescored.priority());
+        CrewTask moved = rescored.reported(task.work(), rescored.priority(),
+                Optional.of(new BlockCell(9, 9, 9)), rescored.reachability(), 7L);
+        assertEquals(1L, moved.revision());
     }
 
     @Test
