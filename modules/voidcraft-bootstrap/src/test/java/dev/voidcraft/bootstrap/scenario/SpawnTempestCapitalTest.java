@@ -4,14 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.application.damage.ExternalExplosionIngress;
+import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,7 +38,7 @@ class SpawnTempestCapitalTest {
 
     @Test
     void aTempestIsSpawnedBesideThePlayerBuiltFittedAndTakenAway() {
-        ScenarioHarness harness = new ScenarioHarness();
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
         ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new SandboxScenario()),
@@ -71,6 +77,45 @@ class SpawnTempestCapitalTest {
                 .filter(state -> !state.open() && state.controlMode() == DoorControlMode.AUTOMATIC).count();
         assertEquals(1_009, automatic, "her interior doors rest shut on their automatic policy");
         assertEquals(ScenarioLifecycle.RUNNING, scenario.lifecycle(), "the sandbox did not notice");
+
+        harness.runUntil(manager, 400, () -> harness.shields.snapshot(tempest.key()).orElseThrow()
+                .region(ShieldRegion.DORSAL).charge() >= 64.0);
+        var dorsal = harness.shields.snapshot(tempest.key()).orElseThrow().region(ShieldRegion.DORSAL);
+        assertTrue(dorsal.charge() >= 64.0,
+                "Tempest must have a holding upper face after settling: " + dorsal);
+        var geometry = harness.shields.snapshot(tempest.key()).orElseThrow().geometry();
+        var bubble = ShieldBubbleShape.around(geometry);
+        var frame = harness.world.frameOf(tempest.key());
+        WorldPoint above = frame.toWorld(new ModelPoint(
+                bubble.centre().x(), bubble.centre().y() + bubble.radii().y() + 2.0, bubble.centre().z()));
+        WorldPoint inside = frame.toWorld(new ModelPoint(
+                bubble.centre().x(), bubble.centre().y() + bubble.radii().y() - 2.0, bubble.centre().z()));
+        var ingress = new ExternalExplosionIngress(harness.world.locator(), harness.world.state(),
+                harness.world.blocks(), harness.damageDriver, harness.shields.fieldLookup());
+        var contact = ingress.contactPrimedTnt(FakeShipWorld.OVERWORLD, above, inside).orElseThrow();
+        assertTrue(contact.submitted(), "a real Tempest upper field accepts falling TNT");
+        harness.damageDriver.resolve();
+        harness.damageDriver.commit();
+        assertTrue(harness.shields.snapshot(tempest.key()).orElseThrow()
+                .region(ShieldRegion.DORSAL).charge() < dorsal.charge(),
+                "falling TNT must drain Tempest's DORSAL face; traces="
+                        + harness.damage.traces(tempest.key()) + " from=" + above + " to=" + inside
+                        + " contact=" + contact + " geometry=" + geometry);
+        double afterContact = harness.shields.snapshot(tempest.key()).orElseThrow()
+                .region(ShieldRegion.DORSAL).charge();
+        long contactSequence = harness.shields.lastHit(tempest.key()).orElseThrow().sequence();
+        WorldPoint nearbyBlast = frame.toWorld(new ModelPoint(bubble.centre().x(),
+                bubble.centre().y() + bubble.radii().y() + 2.5, bubble.centre().z()));
+        var shellOnly = ingress.intercept(FakeShipWorld.OVERWORLD, nearbyBlast, 4.0F,
+                new ArrayList<>(), ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.empty());
+        harness.damageDriver.resolve();
+        harness.damageDriver.commit();
+        assertEquals(1, shellOnly.submittedShipCount(),
+                "a blast beside Tempest's fitted bubble reaches its shell without any hull cells");
+        assertTrue(harness.shields.snapshot(tempest.key()).orElseThrow()
+                .region(ShieldRegion.DORSAL).charge() < afterContact);
+        assertTrue(harness.shields.lastHit(tempest.key()).orElseThrow().sequence() > contactSequence,
+                "the shell-only blast must commit a new authoritative impact for client replication");
 
         List<String> lines = spawns.despawn(Integer.toString(number));
         assertTrue(lines.get(0).contains("given back"), lines.toString());

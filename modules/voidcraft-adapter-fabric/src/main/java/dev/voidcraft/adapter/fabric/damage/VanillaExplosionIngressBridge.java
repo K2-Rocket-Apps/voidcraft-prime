@@ -167,6 +167,11 @@ public final class VanillaExplosionIngressBridge {
                 alreadyCharged,
                 isWorldWarhead ? Optional.of(warhead.override()) : Optional.empty());
         if (result.protectedBlockCount() == 0) {
+            // A blast can reach only a shield shell, with no ship blocks in vanilla's list.
+            // It still needs refusal diagnostics when its authoritative request cannot queue.
+            if (result.submittedShipCount() > 0 || result.refusedShipCount() > 0) {
+                report(level, x, y, z, radius, result, System.nanoTime() - startedNanos);
+            }
             return;
         }
         // The ingress removes ship cells and keeps every other entry in order, so what is left of

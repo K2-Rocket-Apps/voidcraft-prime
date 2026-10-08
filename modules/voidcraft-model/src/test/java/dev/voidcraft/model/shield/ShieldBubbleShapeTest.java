@@ -105,6 +105,23 @@ class ShieldBubbleShapeTest {
     }
 
     @Test
+    @DisplayName("an outside blast finds the closest shell point, including off-axis on a long ellipsoid")
+    void nearestExternalShellPoint() {
+        ShieldBubbleShape shape = new ShieldBubbleShape(
+                new ModelPoint(28_000_000.0, 20.0, 12_000.0), new ModelVector(4.0, 2.0, 8.0));
+        ModelPoint above = new ModelPoint(28_000_000.0, 25.0, 12_000.0);
+        assertEquals(new ModelPoint(28_000_000.0, 22.0, 12_000.0),
+                shape.nearestSurfaceFromExterior(above).orElseThrow());
+        ModelPoint oblique = new ModelPoint(28_000_003.0, 22.0, 12_000.0);
+        ModelPoint nearest = shape.nearestSurfaceFromExterior(oblique).orElseThrow();
+        assertEquals(1.0, level(shape, nearest.x(), nearest.y(), nearest.z()), 1.0e-9);
+        assertTrue(nearest.minus(oblique).length() < shape.project(oblique).minus(oblique).length(),
+                "the nearest shell point is closer than a radial projection on a stretched field");
+        assertTrue(shape.nearestSurfaceFromExterior(shape.centre()).isEmpty(),
+                "a blast born inside a bubble does not meet it on the way out");
+    }
+
+    @Test
     @DisplayName("a segment enters the bubble where the ellipsoid really is, and a miss is a miss")
     void segmentsMeetTheEllipsoid() {
         ShieldBubbleShape shape =

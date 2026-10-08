@@ -13,6 +13,8 @@ import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -56,8 +58,10 @@ import java.util.Optional;
  * impact at the origin, so the segment the shield boundary tests was a few centimetres long and never
  * reached the field: an explosion just outside a shielded hull bypassed the shield.
  *
- * <p>A ship none of whose listed cells holds a block is untouched. Nothing the engine selected could
- * have been destroyed, so there is no hull damage and nothing for a shield to intercept.
+ * <p>For ordinary explosions, a ship none of whose listed cells holds a block is untouched. TNT
+ * and world warheads also test the fitted shield shell itself: a blast can reach a capital field
+ * while every hull block is much farther than its radius. Such a blast spends shield charge and
+ * publishes the real impact without inventing any hull damage.
  *
  * <h2>What an explosion is worth</h2>
  *
@@ -102,7 +106,7 @@ public final class ExternalExplosionIngress {
     private final DamageTickDriver damage;
     private final ShieldFieldLookup fields;
 
-    /** Direct explosions sample nearby resistant hull cells the engine omitted from its list. */
+    /** Direct explosions sample resistant hull cells and live shield shells omitted from vanilla's list. */
     public enum SourceKind {
         OTHER,
         PRIMED_TNT,
@@ -270,6 +274,7 @@ public final class ExternalExplosionIngress {
 
         if (source != SourceKind.OTHER) {
             sampleNearbyDirectBlastHull(dimension, origin, radius, targets);
+            sampleNearbyShieldShells(dimension, origin, radius, targets);
         }
 
         int submitted = 0;
@@ -289,14 +294,17 @@ public final class ExternalExplosionIngress {
                 refused++;
                 continue;
             }
-            if (target.nearestOccupied() == null) {
+            if (target.nearestOccupied() == null && target.shellImpact() == null) {
                 unoccupied++;
                 continue;
             }
+            WorldPoint impact = target.nearestOccupied() == null
+                    ? target.shellImpact()
+                    : target.frame().orElseThrow().toWorld(target.nearestOccupied().centreInModel());
             DamageRequest request = new DamageRequest(
                     target.ship(),
                     frameVersion.get(),
-                    target.frame().orElseThrow().toWorld(target.nearestOccupied().centreInModel()),
+                    impact,
                     origin,
                     Optional.empty(),
                     energy,
@@ -316,6 +324,52 @@ public final class ExternalExplosionIngress {
             }
         }
         return new IngressResult(protectedBlocks, submitted, refused, unoccupied, energy);
+    }
+
+    /**
+     * A blast just outside a field can reach its shell while its four-metre radius remains far
+     * from the hull. Vanilla lists no ship blocks in that case, so the field needs its own
+     * bounded candidate query. A ship already reached through occupied hull cells still receives
+     * one request: the hull contact takes precedence, and its ordinary boundary plan sees the
+     * same outside origin.
+     */
+    private void sampleNearbyShieldShells(
+            DimensionKey dimension, WorldPoint origin, float radius, Map<ShipKey, ShipTargets> targets) {
+        if (!Float.isFinite(radius) || radius <= 0.0F) {
+            return;
+        }
+        WorldAabb reach = WorldAabb.around(dimension, origin, radius);
+        List<ShipHandle> candidates = fields.candidates(reach)
+                .orElseGet(() -> List.copyOf(locator.activeShips()));
+        for (ShipHandle handle : candidates) {
+            Optional<ShieldFieldLookup.Field> field = fields.fieldOf(handle.ship());
+            if (field.isEmpty()) {
+                continue;
+            }
+            ShipTargets target = targets.get(handle.ship());
+            if (target == null) {
+                target = new ShipTargets(handle, origin, state);
+            }
+            if (target.frame().isEmpty() || target.nearestOccupied() != null) {
+                continue;
+            }
+            ShieldBubbleShape bubble = ShieldBubbleShape.around(field.orElseThrow().geometry());
+            Optional<ModelPoint> nearest = bubble.nearestSurfaceFromExterior(target.originInShip);
+            if (nearest.isEmpty() || nearest.orElseThrow().minus(target.originInShip).length() > radius) {
+                continue;
+            }
+            ModelPoint shell = nearest.orElseThrow();
+            var region = ShieldClassifier.classifyLocalPoint(field.orElseThrow().geometry(), shell);
+            if (region.isEmpty() || !field.orElseThrow().holding().contains(region.orElseThrow())) {
+                continue;
+            }
+            // Move half a metre inward from the shell so the damage planner unambiguously
+            // classifies an exterior-to-interior crossing, including on a very large bubble.
+            var inward = bubble.centre().minus(shell);
+            ModelPoint inside = shell.plus(inward.scaled(0.5 / inward.length()));
+            target.shellImpact = target.frame().orElseThrow().toWorld(inside);
+            targets.putIfAbsent(handle.ship(), target);
+        }
     }
 
     /**
@@ -449,6 +503,7 @@ public final class ExternalExplosionIngress {
         private final Optional<ShipFrame> frame;
         private final ModelPoint originInShip;
         private BlockCell nearestOccupied;
+        private WorldPoint shellImpact;
         private double nearestDistanceSquared = Double.POSITIVE_INFINITY;
 
         ShipTargets(ShipHandle ship, WorldPoint origin, ShipStatePort state) {
@@ -479,6 +534,10 @@ public final class ExternalExplosionIngress {
         /** The nearest listed cell holding a block, or null when none of the listed cells does. */
         BlockCell nearestOccupied() {
             return nearestOccupied;
+        }
+
+        WorldPoint shellImpact() {
+            return shellImpact;
         }
 
         void offer(BlockCell cell, ShipBlockPort blocks) {

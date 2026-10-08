@@ -185,6 +185,48 @@ public record ShieldBubbleShape(ModelPoint centre, ModelVector radii) {
     }
 
     /**
+     * The nearest point on the ellipsoid to a point outside it. A blast can reach the shield
+     * without its source or any affected hull block entering the bubble; the shortest distance
+     * to this point, rather than a ray toward the centre, decides whether its radius reaches it.
+     */
+    public Optional<ModelPoint> nearestSurfaceFromExterior(ModelPoint exterior) {
+        Objects.requireNonNull(exterior, "exterior");
+        if (contains(exterior)) {
+            return Optional.empty();
+        }
+        double[] delta = {exterior.x() - centre.x(), exterior.y() - centre.y(), exterior.z() - centre.z()};
+        double[] squaredRadii = {radii.x() * radii.x(), radii.y() * radii.y(), radii.z() * radii.z()};
+        // For an external point the Lagrange multiplier is non-negative. The constraint is
+        // monotone in it, so a fixed bisection gives a bounded, stable answer for long hulls too.
+        double low = 0.0;
+        double high = 1.0;
+        while (surfaceConstraint(delta, squaredRadii, high) > 1.0) {
+            high *= 2.0;
+        }
+        for (int i = 0; i < 60; i++) {
+            double middle = (low + high) * 0.5;
+            if (surfaceConstraint(delta, squaredRadii, middle) > 1.0) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        double x = squaredRadii[0] * delta[0] / (high + squaredRadii[0]);
+        double y = squaredRadii[1] * delta[1] / (high + squaredRadii[1]);
+        double z = squaredRadii[2] * delta[2] / (high + squaredRadii[2]);
+        return Optional.of(new ModelPoint(centre.x() + x, centre.y() + y, centre.z() + z));
+    }
+
+    private static double surfaceConstraint(double[] delta, double[] squaredRadii, double multiplier) {
+        double sum = 0.0;
+        for (int i = 0; i < 3; i++) {
+            double denominator = multiplier + squaredRadii[i];
+            sum += squaredRadii[i] * delta[i] * delta[i] / (denominator * denominator);
+        }
+        return sum;
+    }
+
+    /**
      * Where a ship-local segment enters and leaves the bubble.
      *
      * @param from the segment start

@@ -287,6 +287,69 @@ class ExternalExplosionIngressTest {
     }
 
     @Test
+    void tntBlastBesideTheBubbleStrikesTheFieldWithoutReachingAnyHullBlock() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        ShieldFieldGeometry geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(geometry);
+        ModelPoint shell = bubble.surface(0.0, 1.0, 0.0);
+        WorldPoint blast = fixture.world().frameOf(fixture.ship()).toWorld(
+                new ModelPoint(shell.x(), shell.y() + 3.0, shell.z()));
+        double before = fixture.dorsalCharge();
+        List<BlockCell> vanillaAffected = new ArrayList<>();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, blast, 4.0F, vanillaAffected,
+                ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.empty());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(1, result.submittedShipCount(),
+                "the TNT blast reaches the bubble even though vanilla found no ship blocks to break");
+        assertEquals(before - TNT_ENERGY, fixture.dorsalCharge(), 1.0e-9);
+        assertEquals(fixture.hullCells(), fixture.survivingCount(FakeShipWorld.STONE));
+    }
+
+    @Test
+    void tntBlastBeyondItsRadiusFromTheBubbleDoesNotInventAShieldHit() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(
+                fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry());
+        ModelPoint shell = bubble.surface(0.0, 1.0, 0.0);
+        WorldPoint blast = fixture.world().frameOf(fixture.ship()).toWorld(
+                new ModelPoint(shell.x(), shell.y() + 5.0, shell.z()));
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, blast, 4.0F, new ArrayList<>(),
+                ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.empty());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(0, result.submittedShipCount());
+        assertEquals(before, fixture.dorsalCharge(), 1.0e-9);
+    }
+
+    @Test
+    void tntBlastBesideADownFaceDoesNotInventAShieldHit() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.fallen());
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(
+                fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry());
+        ModelPoint shell = bubble.surface(0.0, 1.0, 0.0);
+        WorldPoint blast = fixture.world().frameOf(fixture.ship()).toWorld(
+                new ModelPoint(shell.x(), shell.y() + 3.0, shell.z()));
+        double before = fixture.totalShieldCharge();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, blast, 4.0F, new ArrayList<>(),
+                ExternalExplosionIngress.SourceKind.PRIMED_TNT, Optional.empty());
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(0, result.submittedShipCount());
+        assertEquals(before, fixture.totalShieldCharge(), 1.0e-9);
+    }
+
+    @Test
     void terrainWarheadRetainsItsEnergyAndAttackerWhenVanillaOmitsResistantHull() {
         Fixture fixture = fixture(Hull.CAPITAL_ARMOUR_SLAB, Face.fallen());
         DamageProvenance attacker = DamageProvenance.automation(new ActorKey(17L), fixture.ship());

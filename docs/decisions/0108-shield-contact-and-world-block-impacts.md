@@ -4,6 +4,7 @@
 - **Decision date:** 2026-10-05
 - **Owner:** [Issue #410](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/410)
 - **Related regression:** [Issue #267](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/267)
+- **Shell-blast amendment:** [Issue #423](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/423)
 - **Amends:** [ADR-0064](0064-generalized-shield-damage-boundary.md) for primed TNT,
   [ADR-0028](0028-beam-spinal-weapon-power-heat-and-fire-resolution.md) for ray endpoints,
   and [ADR-0036](0036-guided-weapons-lock-contract-and-point-defense.md) for round endpoints.
@@ -30,6 +31,11 @@ of capital-ship bubbles. Offensive shots and rounds ignored ordinary Minecraft w
    the TNT's normal radius even after a face collapses or a queued request survives restart.
    A queued shell contact retains its original ship-local crossing when physics moves the ship
    before resolution. Its blast centre remains fixed at the original world detonation point.
+   TNT and world-warhead blasts also query indexed shield bubbles. If a blast sphere reaches a
+   holding shell from outside but no hull block lies within its radius, one shield request uses
+   the nearest shell point as its crossing. It drains the face and emits the committed impact
+   without inventing hull damage. An inside-bubble blast, a down face, and an already charged
+   contact retain their existing bypass and duplicate rules.
 3. Active bubble bounds, transformed through each live ship frame, are indexed by dimension when
    shield frames bind. A segment queries that index for candidate bubbles before exact swept
    intersection, so a shot or TNT tick does not enumerate every active ship. A small local blast
@@ -59,4 +65,6 @@ Focused tests cover moving and interior TNT, large bubbles, face collapse, dupli
 radius-limited hull damage, world first-hit ordering, resistant and unbreakable blocks, and armed
 versus unarmed rounds. Live acceptance is exercised by
 `scripts/shield-boundary-tnt-smoke.sh` and `scripts/world-block-weapons-smoke.sh` on a dedicated
-server with a real client.
+server with a real client. Issue #423 adds a shell-only blast regression and
+`scripts/shield-capital-tnt-smoke.sh` for actual Tempest and Endeavour shields, dense TNT waves,
+recovery, and client frame capture.
