@@ -1,4 +1,6 @@
 {
   "parent": "block/cube_all",
-  "textures": { "all": "voidcraft:block/power_conduit_light" }
+  "textures": {
+    "all": "voidcraft:block/life_support_unit_light"
+  }
 }
