@@ -159,6 +159,13 @@ def scannedPaths = [
     "verification/issue-126-repair-assets/README.md",
     "verification/issue-126-repair-assets/capture.sh",
     "verification/issue-126-repair-assets/RepairAssetPreview.java.txt",
+    // Issue #424's authored source, tests, and live capture harness. The screenshots and
+    // machine-written logs are evidence and stay outside this formatter's path list.
+    "art/blockbench/beam_mount",
+    "verification/issue-424-asset-pipeline/README.md",
+    "verification/issue-424-asset-pipeline/capture.sh",
+    "verification/issue-424-asset-pipeline/BeamMountPreview.java.txt",
+    "verification/issue-424-asset-pipeline/test_asset_pipeline.py",
     "verification/issue-134-layered-hull/README.md",
     "verification/issue-134-layered-hull/capture.sh",
     "verification/issue-134-layered-hull/HullPreview.java.txt",

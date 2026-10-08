@@ -388,3 +388,23 @@ apply from: rootProject.file("gradle/conformance-evidence.gradle")
 apply from: rootProject.file("gradle/identity-persistence-evidence.gradle")
 apply from: rootProject.file("gradle/force-evidence.gradle")
 apply from: rootProject.file("gradle/weapon-combat-evidence.gradle")
+
+// Issue #424: keep editor sources and committed client assets in lockstep. The Python
+// exporter uses only the standard library and never runs inside Minecraft.
+tasks.register("testAssetPipeline", Exec) {
+    group = "verification"
+    description = "Runs deterministic export and seeded-defect tests."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "verification/issue-424-asset-pipeline", "-p", "test_*.py", "-v"
+}
+
+tasks.register("checkAssetPipeline", Exec) {
+    group = "verification"
+    description = "Fails when committed client assets differ from their Blockbench sources."
+    dependsOn tasks.named("testAssetPipeline")
+    commandLine "python3", "scripts/asset_pipeline.py", "verify"
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkAssetPipeline")
+}

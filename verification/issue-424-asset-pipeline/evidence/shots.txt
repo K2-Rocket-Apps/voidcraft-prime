@@ -1,0 +1,11 @@
+ASSETPREVIEW installed
+ASSETPREVIEW facing north resolved at BlockPos{x=8, y=-60, z=8}
+ASSETPREVIEW facing east resolved at BlockPos{x=11, y=-60, z=8}
+ASSETPREVIEW facing south resolved at BlockPos{x=14, y=-60, z=8}
+ASSETPREVIEW facing west resolved at BlockPos{x=17, y=-60, z=8}
+ASSETPREVIEW facing up resolved at BlockPos{x=20, y=-60, z=8}
+ASSETPREVIEW facing down resolved at BlockPos{x=23, y=-60, z=8}
+ASSETPREVIEW row camera at (15.5, -60.0, 20.5)
+ASSETPREVIEW shot beam-mount-six-facings: Saved screenshot as beam-mount-six-facings.png
+ASSETPREVIEW shot beam-mount-close: Saved screenshot as beam-mount-close.png
+ASSETPREVIEW DONE
