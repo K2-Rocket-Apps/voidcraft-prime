@@ -463,6 +463,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
     /** ADR-0106: ships shot at answer their attackers. */
     private volatile dev.voidcraft.application.automation.ReturnFireAutomation returnFires;
+    /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
+    private volatile dev.voidcraft.application.crew.CrewTickDriver crews;
+    private volatile dev.voidcraft.persistence.crew.CrewPersister crewPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -1259,10 +1262,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, weaponBanks, iff, engageAll));
-        stationGateway.useLeaseYield(
-                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire));
+        // ADR-0112: crew actors act only through server seats at their ship's consoles and the repair gate a tool
+        // uses, and know only what their own seats are told. A crew seat's claim stands no automation down; a
+        // player's claim stands down both.
+        dev.voidcraft.application.crew.StationCrewActions crewActions =
+                new dev.voidcraft.application.crew.StationCrewActions(stationGateway, repairActions, ships.directory());
+        ContactProjector crewDisclosure = new ContactProjector(DecayPolicy.DEFAULT);
+        dev.voidcraft.domain.crew.CrewSystem crewSystem = new dev.voidcraft.domain.crew.CrewSystem(
+                dev.voidcraft.model.crew.CrewPolicy.standard(), dev.voidcraft.domain.crew.CrewRolePolicies.standard(),
+                crewActions, new dev.voidcraft.application.crew.CrewViews(
+                        stationGateway, ships.directory(), knowledge, crewDisclosure::projectContact));
+        dev.voidcraft.application.crew.CrewTickDriver crewDriver = new dev.voidcraft.application.crew.CrewTickDriver(
+                crewSystem, crewActions, new dev.voidcraft.application.crew.DamageControlCrewFeed(
+                        decompression::last, hazards::last, repairs), ships.directory());
+        ships.lifecycle().addLifecycleListener(crewDriver);
+        stations.addListener(crewDriver);
+        stationGateway.useLeaseYield(crewActions.over(
+                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire)));
         courseKeepers = courseKeeper;
         returnFires = returnFire;
+        crews = crewDriver;
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
@@ -1597,6 +1616,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error("Voidcraft repair task state in {} could not be listed; files were left in place",
                     repairTaskDirectory, unreadableDirectory);
         }
+        Path crewDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("crew");
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = new dev.voidcraft.persistence.crew.CrewPersister(
+                new dev.voidcraft.persistence.crew.FileCrewStore(
+                        crewDirectory, new dev.voidcraft.persistence.crew.CrewCodec()));
+        try {
+            crewSaves.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft crew state {} in {} could not be read; a ship's file is set aside under that name",
+                    file, crewDirectory, failure));
+            crewSaves.reservePending(crewSystem);
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft crew state in {} could not be listed; files were left in place",
+                    crewDirectory, unreadableDirectory);
+        }
+        crewPersister = crewSaves;
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
@@ -1704,6 +1739,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachNavigation(navigableContacts);
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
+            devContext.attachCrew(crewSystem);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1833,6 +1869,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.emergencyCablePersister().installPending(
                 active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
         active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
+        dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+        if (crew != null && crewSaves != null) {
+            // ADR-0112 D10: a ship's saved crew and work come back once she is active again.
+            crewSaves.installPending(crew.crew(), active.ships().directory().activeShips(), active.ships().tick());
+        }
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.stationDriver().bind(active.ships().directory());
@@ -1880,6 +1922,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (answering != null) {
             // ADR-0106: after ENGAGE ALL, so a ship it has just taken is not also answered.
             answering.tick(active.ships().tick());
+        }
+        if (crew != null) {
+            // ADR-0112 D8: after every automation seat, so a crew seat never races one for a console; before the
+            // repair gate advances, so a repair a crew actor starts here advances this tick.
+            crew.tick(drained, active.ships().tick());
         }
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
@@ -2060,6 +2107,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.hazardPersister().saveDirty(active.hazards());
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
+        dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+        if (crew != null && crewSaves != null) {
+            crewSaves.saveDirty(crew.crew(), active.ships().tick());
+        }
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
         // frame is every seated, online crew member, and the coordinator decides which of them
@@ -2134,6 +2186,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
+            crews = null;
+            crewPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             if (stoppingSpace != null) {
@@ -2205,6 +2259,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft repair task persistence did not flush during shutdown", failure);
             }
             try {
+                dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+                dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+                if (crew != null && crewSaves != null) {
+                    crewSaves.saveAll(crew.crew(), active.ships().tick());
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);
+            }
+            try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.
                 active.damagePersistence().flush(active.damageDriver().state(), failure ->
@@ -2248,6 +2311,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewDoors = null;
             courseKeepers = null;
             returnFires = null;
+            crews = null;
+            crewPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             if (stoppingSpace != null) {

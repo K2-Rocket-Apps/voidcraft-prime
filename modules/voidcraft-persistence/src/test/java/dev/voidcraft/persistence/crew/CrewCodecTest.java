@@ -1,0 +1,221 @@
+package dev.voidcraft.persistence.crew;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.crew.CrewSystem;
+import dev.voidcraft.model.crew.CrewIdentities;
+import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.crew.CrewTaskState;
+import dev.voidcraft.model.crew.CrewWork;
+import dev.voidcraft.model.time.TickStamp;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.zip.CRC32;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** ADR-0112 D10: the crew file format. */
+class CrewCodecTest {
+
+    /**
+     * The shape version 1 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
+     * station command payload included. When it changes, decide which kind of change it was before updating it.
+     * A new enum constant or a new sealed variant is additive — no old file names it — so only this value changes.
+     * A record component added, removed, retyped or reordered, or a constant or variant renamed or removed, makes
+     * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
+     */
+    private static final String FORMAT_V1 =
+            "68ee94aa4c69fcfa262e651b5b17e18fafc5c29339ac706d10aafeff9b70d813";
+
+    /**
+     * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
+     * so a snapshot schema bump cannot refuse, then overwrite, the high-water file.
+     */
+    private static final String IDENTITIES_V1 =
+            "0f6ce994326df94da3ea40b422b893913dfd0c91402ac66c5f7a76eabded8588";
+
+    private final CrewCodec codec = new CrewCodec();
+
+    @Test
+    @DisplayName("a ship's whole crew state survives encoding exactly")
+    void roundTrip() {
+        CrewSystem crew = CrewSamples.populated(new CrewSamples.Port());
+        assertTrue(crew.tasksOf(CrewSamples.SHIP).stream().anyMatch(task -> task.state().held()),
+                "the crew holds work in flight");
+        CrewShipSnapshot sample = crew.snapshotDirty(new TickStamp(12L)).get(0);
+        assertTrue(sample.tasks().stream().noneMatch(task -> task.state().held()),
+                "and it is saved open: the seat it was held through does not survive a save");
+        assertTrue(sample.tasks().stream().anyMatch(task -> task.state() == CrewTaskState.WAITING_RETRY));
+        assertTrue(sample.tasks().stream().anyMatch(task -> task.work() instanceof CrewWork.DamageControl));
+        assertEquals(sample, codec.decode(codec.encode(sample)));
+    }
+
+    @Test
+    @DisplayName("every type reachable from the snapshot, every station payload and target included, is encodable")
+    void closure() {
+        List<String> unsupported = new ArrayList<>();
+        RecordCodec.audit(CrewShipSnapshot.class, unsupported);
+        assertEquals(List.of(), unsupported);
+    }
+
+    @Test
+    @DisplayName("the format is pinned: a model change that would change the bytes cannot go unnoticed")
+    void formatIsPinned() throws Exception {
+        StringBuilder shape = new StringBuilder();
+        describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(FORMAT_V1, digest, "the crew file shape changed; bump CrewCodec.VERSION first:\n" + shape);
+    }
+
+    @Test
+    @DisplayName("identity marks survive encoding exactly, on their own schema version")
+    void identitiesRoundTrip() {
+        CrewIdentities marks = new CrewIdentities(3L, 5L);
+        byte[] bytes = codec.encodeIdentities(marks);
+        assertEquals(CrewCodec.IDENTITIES_VERSION, ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+        assertEquals(marks, codec.decodeIdentities(bytes));
+        assertEquals(CrewCodec.VERSION, ByteBuffer.wrap(codec.encode(CrewSamples.sample())).getInt(Long.BYTES),
+                "a snapshot bump is a different constant than the identity file's");
+    }
+
+    @Test
+    @DisplayName("the identity-file shape is pinned on its own, so a snapshot change cannot hide one")
+    void identitiesFormatIsPinned() throws Exception {
+        StringBuilder shape = new StringBuilder();
+        describe(CrewIdentities.class, new LinkedHashSet<>(), shape);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(IDENTITIES_V1, digest, "the identity-file shape changed; bump IDENTITIES_VERSION first:\n"
+                + shape);
+    }
+
+    private static void describe(Type type, Set<Type> seen, StringBuilder out) {
+        if (!seen.add(type)) {
+            return;
+        }
+        Class<?> raw = type instanceof ParameterizedType parameterized
+                ? (Class<?>) parameterized.getRawType() : (Class<?>) type;
+        if (type instanceof ParameterizedType parameterized) {
+            for (Type argument : parameterized.getActualTypeArguments()) {
+                describe(argument, seen, out);
+            }
+            return;
+        }
+        if (raw.isEnum()) {
+            out.append(raw.getName()).append(" enum ").append(Arrays.toString(raw.getEnumConstants())).append('\n');
+        } else if (raw.isRecord()) {
+            out.append(raw.getName()).append(" record");
+            for (RecordComponent component : raw.getRecordComponents()) {
+                out.append(' ').append(component.getName()).append(':').append(component.getGenericType()
+                        .getTypeName());
+            }
+            out.append('\n');
+            for (RecordComponent component : raw.getRecordComponents()) {
+                describe(component.getGenericType(), seen, out);
+            }
+        } else if (raw.isSealed()) {
+            out.append(raw.getName()).append(" sealed");
+            Class<?>[] permitted = raw.getPermittedSubclasses();
+            Arrays.sort(permitted, (a, b) -> a.getName().compareTo(b.getName()));
+            for (Class<?> each : permitted) {
+                out.append(' ').append(each.getSimpleName());
+            }
+            out.append('\n');
+            for (Class<?> each : permitted) {
+                describe(each, seen, out);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a file from a schema this runtime does not know is refused as unsupported, not misread")
+    void unknownVersion() {
+        byte[] bytes = codec.encode(CrewSamples.sample());
+        ByteBuffer.wrap(bytes).putInt(Long.BYTES, CrewCodec.VERSION + 1);
+        reframe(bytes);
+        assertThrows(UnsupportedCrewSchemaException.class, () -> codec.decode(bytes));
+    }
+
+    @Test
+    @DisplayName("an identity file from a schema this runtime does not know is refused as unsupported")
+    void unknownIdentitiesVersion() {
+        byte[] bytes = codec.encodeIdentities(new CrewIdentities(3L, 5L));
+        ByteBuffer.wrap(bytes).putInt(Long.BYTES, CrewCodec.IDENTITIES_VERSION + 1);
+        reframe(bytes);
+        assertThrows(UnsupportedCrewSchemaException.class, () -> codec.decodeIdentities(bytes));
+    }
+
+    @Test
+    @DisplayName("a flipped bit, a truncated file and trailing bytes are each refused as corrupt")
+    void corruption() {
+        byte[] good = codec.encode(CrewSamples.sample());
+
+        byte[] flipped = good.clone();
+        flipped[flipped.length / 2] ^= 0x10;
+        CorruptCrewDataException checksum = assertThrows(CorruptCrewDataException.class,
+                () -> codec.decode(flipped));
+        assertTrue(checksum.getMessage().contains("checksum"));
+
+        assertThrows(CorruptCrewDataException.class, () -> codec.decode(Arrays.copyOf(good, 6)));
+        byte[] truncated = Arrays.copyOf(good, good.length - 5);
+        reframe(truncated);
+        assertThrows(CorruptCrewDataException.class, () -> codec.decode(truncated));
+
+        byte[] trailing = Arrays.copyOf(good, good.length + 1);
+        reframe(trailing);
+        assertThrows(CorruptCrewDataException.class, () -> codec.decode(trailing));
+    }
+
+    @Test
+    @DisplayName("any single corrupted byte behind a valid checksum decodes to a valid state or is refused as corrupt")
+    void everyByteFlip() {
+        byte[] good = codec.encode(CrewSamples.sample());
+        int decoded = 0;
+        int refused = 0;
+        for (int index = Long.BYTES + Integer.BYTES; index < good.length; index++) {
+            for (int mask : new int[] {0x01, 0x80, 0xFF}) {
+                byte[] bad = good.clone();
+                bad[index] ^= (byte) mask;
+                reframe(bad);
+                try {
+                    codec.decode(bad);
+                    decoded++;
+                } catch (CorruptCrewDataException expected) {
+                    refused++;
+                }
+            }
+        }
+        assertTrue(refused > 0 && decoded + refused == 3 * (good.length - Long.BYTES - Integer.BYTES),
+                "nothing but a value or a named corruption: " + decoded + " decoded, " + refused + " refused");
+    }
+
+    @Test
+    @DisplayName("a record that refuses its stored fields is reported as corrupt data")
+    void recordInvariantsRunAgain() {
+        byte[] bytes = codec.encode(CrewSamples.sample());
+        // The snapshot's revision is the second component, right after the ship key's long.
+        ByteBuffer.wrap(bytes).putLong(Long.BYTES + Integer.BYTES + Long.BYTES, -5L);
+        reframe(bytes);
+        CorruptCrewDataException refused = assertThrows(CorruptCrewDataException.class, () -> codec.decode(bytes));
+        assertTrue(refused.getMessage().contains("CrewShipSnapshot"), refused.getMessage());
+    }
+
+    private static void reframe(byte[] bytes) {
+        CRC32 checksum = new CRC32();
+        checksum.update(bytes, Long.BYTES, bytes.length - Long.BYTES);
+        ByteBuffer.wrap(bytes).putLong(0, checksum.getValue());
+    }
+}

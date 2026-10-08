@@ -428,9 +428,14 @@ public final class ReturnFireAutomation implements LeaseYield {
                 answer.station, target, payload), now);
     }
 
-    /** Whether anyone but return fire's own seats holds a console's lease. */
+    /**
+     * Whether a crew member holds a console's lease: anyone but return fire's own seats and the seats that give
+     * their console up when claimed — a crew actor's (ADR-0112 D5) yields to return fire's claim, so it does not
+     * keep return fire from answering.
+     */
     private boolean crewed(StationId station) {
-        return ports.gateway().leasesAt(station).stream().anyMatch(lease -> !ownsSession(lease.holder()));
+        return ports.gateway().leasesAt(station).stream().anyMatch(lease -> !ownsSession(lease.holder())
+                && !ports.gateway().yieldingSeat(lease.holder()));
     }
 
     private boolean current(ShipHandle ship) {

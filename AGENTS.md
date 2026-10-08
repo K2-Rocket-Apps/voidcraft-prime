@@ -347,6 +347,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   pressing seat's lease says ([ADR-0100](docs/decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md);
   `EngageAllIntegrationTest` drives a two-bridge hull). `verification/engage-console/capture.sh` presses the key from a real client and
   counts what the console's screen draws, before and after.
+- `/voidcraftdev crew <ship> enlist|dismiss|suspend|disconnect|resume|order throttle|cancel ...` and
+  `/voidcraftdev inspect crew <ship>` drive and read Issue #44's shared crew framework
+  ([ADR-0112](docs/decisions/0112-shared-crew-work-framework.md)). Producers post tasks to a ship's board, an
+  enlisted actor of the right role takes one, and it acts only from a server seat at her consoles or through the
+  repair gate. It takes no console while anybody but the crew holds one of the same role on her, yields every
+  console of a role the moment anybody else claims one, and its own claim stands no automation down
+  (`StationCrewActions.over`). `inspect crew` names why each task was selected, rejected, retried or left, and
+  why each actor is idle. Boards persist under `<world>/voidcraft/crew/` (an unreadable file is set aside as
+  `.unreadable`). `CrewFrameworkIntegrationTest` is the in-process run on the Endeavour, and
+  `scripts/crew-work-smoke.sh` the live one: a crew Helm order carried out on the fixture cascade hull over two
+  dedicated-server boots; see [`docs/dev-commands.md`](docs/dev-commands.md) ("Crew work"). #45, #46 and #47 post
+  their work onto this board rather than writing their own loops.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
   beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod

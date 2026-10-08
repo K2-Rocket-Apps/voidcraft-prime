@@ -309,6 +309,9 @@ final class ScenarioHarness {
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
     final RepairTickDriver repairDriver;
+    /** ADR-0112: the shared crew framework, and its tick in P3 after every automation. */
+    final dev.voidcraft.domain.crew.CrewSystem crew;
+    final dev.voidcraft.application.crew.CrewTickDriver crewDriver;
     final ServerAutomationActors automationActors;
     final WeaponSystem weapons;
     final dev.voidcraft.domain.tractor.TractorSystem tractors;
@@ -731,8 +734,26 @@ final class ScenarioHarness {
                 new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations, weaponBanks,
                         iff, engageAll));
-        stationGateway.useLeaseYield(
-                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire));
+        // ADR-0112, composed as VoidcraftBootstrap composes it.
+        dev.voidcraft.application.crew.StationCrewActions crewActions =
+                new dev.voidcraft.application.crew.StationCrewActions(stationGateway,
+                        new dev.voidcraft.application.repair.RepairActionGateway(repairs,
+                                new dev.voidcraft.application.repair.RepairLocationGateway(
+                                        world.locator(), world.proximity(), world.state())),
+                        world.directory());
+        dev.voidcraft.replication.sensor.ContactProjector crewDisclosure =
+                new dev.voidcraft.replication.sensor.ContactProjector(DecayPolicy.DEFAULT);
+        crew = new dev.voidcraft.domain.crew.CrewSystem(
+                dev.voidcraft.model.crew.CrewPolicy.standard(), dev.voidcraft.domain.crew.CrewRolePolicies.standard(),
+                crewActions, new dev.voidcraft.application.crew.CrewViews(
+                        stationGateway, world.directory(), knowledge, crewDisclosure::projectContact));
+        crewDriver = new dev.voidcraft.application.crew.CrewTickDriver(
+                crew, crewActions, new dev.voidcraft.application.crew.DamageControlCrewFeed(
+                        decompression::last, hazards::last, repairs), world.directory());
+        world.lifecycle().addLifecycleListener(crewDriver);
+        stations.addListener(crewDriver);
+        stationGateway.useLeaseYield(crewActions.over(
+                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire)));
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
@@ -853,6 +874,7 @@ final class ScenarioHarness {
         time("P3 engageAll.tick", () -> engageAll.tick(answers, tick));
         time("P3 courseKeeper.tick", () -> courseKeeper.tick(tick));
         time("P3 returnFire.tick", () -> returnFire.tick(tick));
+        time("P3 crew.tick", () -> crewDriver.tick(answers, tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P3 crewDoors.observe", () -> {
                 doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));

@@ -187,6 +187,16 @@ public final class StationGateway {
     }
 
     /**
+     * Every station bound on one ship, in station-id order: the consoles a crew member aboard could walk up to.
+     *
+     * @param ship the ship
+     * @return its stations
+     */
+    public java.util.List<StationDescriptor> stationsOf(ShipKey ship) {
+        return stations.stationsOf(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * One station by id.
      *
      * @param station the id
@@ -391,6 +401,18 @@ public final class StationGateway {
     public boolean watchedOnSit(StationId station) {
         return yielding.watchedOnSit(Objects.requireNonNull(station, "station"))
                 && heldOnlyByYieldingSeats(station, null);
+    }
+
+    /**
+     * Whether a session is a server seat that gives its station up when claimed — an automation's or a crew
+     * actor's (ADR-0112 D5) — rather than a crew member's own: what an automation asks before it counts a console
+     * as manned.
+     *
+     * @param session the session
+     * @return true for a yielding seat
+     */
+    public boolean yieldingSeat(SessionKey session) {
+        return yielding.ownsSession(Objects.requireNonNull(session, "session"));
     }
 
     /**

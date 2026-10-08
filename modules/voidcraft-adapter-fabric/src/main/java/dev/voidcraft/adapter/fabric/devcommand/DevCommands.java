@@ -100,6 +100,7 @@ public final class DevCommands {
                 .then(fireCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
+                .then(crewCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
@@ -255,7 +256,8 @@ public final class DevCommands {
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
-                .then(inspectNode("combat"));
+                .then(inspectNode("combat"))
+                .then(inspectNode("crew"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -486,6 +488,21 @@ public final class DevCommands {
                         }))
                         .then(rulesArg);
         return Commands.literal("engage").then(shipArgument("ship", modeArg));
+    }
+
+    /**
+     * {@code crew <ship> <verb> [arguments]}: enlists, dismisses, suspends or resumes a crew actor in ADR-0112's
+     * shared crew framework, or posts or cancels an order on its board. The framework decides what the crew then
+     * does, through the station pipeline; {@code inspect crew} shows why.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> crewCommands() {
+        return Commands.literal("crew").then(Commands.argument("ship", StringArgumentType.word())
+                .then(Commands.argument("request", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.crew(handle, StringArgumentType.getString(ctx, "request"));
+                        }))));
     }
 
     /**
