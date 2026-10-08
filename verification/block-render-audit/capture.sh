@@ -114,6 +114,7 @@ restore_harness() {
     rmdir "${dest_dir}" 2>/dev/null || true
 }
 
+uncommitted="$(git -C "${root}" status --porcelain -- . ':!run' | wc -l)"
 trap restore_harness EXIT
 trap 'exit 130' INT TERM HUP
 install_harness || exit 1
@@ -139,7 +140,7 @@ OPTIONS
 {
     echo "tree: ${root}"
     echo "commit: $(git -C "${root}" rev-parse HEAD)"
-    echo "uncommitted: $(git -C "${root}" status --porcelain -- . ':!run' | wc -l) paths before install"
+    echo "uncommitted: ${uncommitted} paths before install"
     echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "kernel: $(uname -srm)"
     lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|Socket)'
