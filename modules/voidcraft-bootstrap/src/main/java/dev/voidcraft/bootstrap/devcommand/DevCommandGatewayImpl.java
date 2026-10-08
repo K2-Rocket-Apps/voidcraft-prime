@@ -256,8 +256,18 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "combat" -> ctx.engagements()
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());
+            case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public String crew(ShipHandle ship, String request) {
+        return translating(() -> DevCrew.run(crewOf(), ship.ship(), request, ctx.tick()));
+    }
+
+    private dev.voidcraft.domain.crew.CrewSystem crewOf() {
+        return ctx.crew().orElseThrow(() -> new DevCommandException("the crew framework is not composed on this server"));
     }
 
     @Override

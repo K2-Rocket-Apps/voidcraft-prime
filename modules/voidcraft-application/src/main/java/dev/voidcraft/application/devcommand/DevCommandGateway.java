@@ -361,6 +361,18 @@ public interface DevCommandGateway {
     String engage(ShipHandle ship, ActorKey actor, String mode, String rules);
 
     /**
+     * Drives one ship's crew in the shared crew framework (ADR-0112): {@code enlist <roles> [tool]},
+     * {@code dismiss|suspend|disconnect|resume <actor>}, {@code order throttle <0-100>} or {@code cancel <task>}.
+     * Each verb is one of the framework's own operations; what the crew then does is the scheduler's decision,
+     * carried out through the station pipeline or the repair gate. {@code inspect crew} reads it.
+     *
+     * @param ship the ship
+     * @param request the verb and its arguments
+     * @return what was done
+     */
+    String crew(ShipHandle ship, String request);
+
+    /**
      * Sets one tractor emitter's tow length through the Tactical station pipeline (ADR-0081 D2): the tether a
      * TOW beam holds its target at. The server clamps it into the emitter class's standoff and range.
      *
