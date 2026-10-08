@@ -267,7 +267,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     private dev.voidcraft.domain.crew.CrewSystem crewOf() {
-        return ctx.crew().orElseThrow(() -> new DevCommandException("the crew framework is not composed on this server"));
+        return ctx.crew().orElseThrow(
+                () -> new DevCommandException("the crew framework is not composed on this server"));
     }
 
     @Override

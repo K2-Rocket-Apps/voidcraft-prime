@@ -108,8 +108,9 @@ final class CrewRig {
     }
 
     static CrewTaskReport throttle(String key, int permille, CrewPriority priority) {
-        return new CrewTaskReport(key, StationRoles.HELM, new CrewWork.StationOrder(StationCommandKinds.HELM_SET_THROTTLE,
-                CommandTarget.NONE, new CommandPayload.HelmThrottlePayload(permille, false)), priority,
+        return new CrewTaskReport(key, StationRoles.HELM, new CrewWork.StationOrder(
+                StationCommandKinds.HELM_SET_THROTTLE, CommandTarget.NONE,
+                new CommandPayload.HelmThrottlePayload(permille, false)), priority,
                 Optional.empty(), CrewReachability.REACHABLE, 1L);
     }
 

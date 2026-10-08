@@ -204,7 +204,8 @@ class CrewSchedulerTest {
         CrewAttempt second = rig.crew.pendingOf(helm.actor()).orElseThrow();
         assertEquals(1L, second.taskRevision());
         assertEquals(List.of(300, 700), rig.throttles());
-        assertTrue(rig.crew.journal(CrewRig.SHIP).stream().anyMatch(entry -> entry.reason() == CrewReason.STALE_RESULT));
+        assertTrue(rig.crew.journal(CrewRig.SHIP).stream()
+                .anyMatch(entry -> entry.reason() == CrewReason.STALE_RESULT));
     }
 
     @Test

@@ -40,7 +40,8 @@ class DevCrewTest {
     void verbs() {
         CrewSystem crew = crew();
         String enlisted = DevCrew.run(crew, SHIP, "enlist helm,damage_control voidcraft:conduit_splicer", TICK);
-        assertTrue(enlisted.startsWith("enlisted actor " + (CrewSystem.ACTOR_BASE + 1L) + " as [helm, damage_control]"), enlisted);
+        assertTrue(enlisted.startsWith("enlisted actor " + (CrewSystem.ACTOR_BASE + 1L) + " as [helm, damage_control]"),
+                enlisted);
         CrewActor actor = crew.actorsOf(SHIP).get(0);
         assertEquals(Set.of(StationRoles.HELM, StationRoles.DAMAGE_CONTROL), actor.roles());
         assertEquals(Set.of(RepairTools.CONDUIT_SPLICER), actor.equipment());
