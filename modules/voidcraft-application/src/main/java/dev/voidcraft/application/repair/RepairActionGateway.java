@@ -48,6 +48,11 @@ public final class RepairActionGateway {
         return repairs.startEmergencyCable(action, ship, cell, causeRef, tick);
     }
 
+    /** The current result of one action: started, ready, completed, interrupted, or refused. */
+    public Optional<RepairResult> resultOf(RepairActionKey action) {
+        return repairs.resultOf(action);
+    }
+
     /** Interrupts every active action owned by the disconnected actor. */
     public int interruptActor(ActorKey actor, RepairFaultCode fault) {
         return repairs.interruptActor(actor, fault);

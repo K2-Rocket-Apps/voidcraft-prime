@@ -187,6 +187,16 @@ public final class StationGateway {
     }
 
     /**
+     * Every station bound on one ship, in station-id order: the consoles a crew member aboard could walk up to.
+     *
+     * @param ship the ship
+     * @return its stations
+     */
+    public java.util.List<StationDescriptor> stationsOf(ShipKey ship) {
+        return stations.stationsOf(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * One station by id.
      *
      * @param station the id
