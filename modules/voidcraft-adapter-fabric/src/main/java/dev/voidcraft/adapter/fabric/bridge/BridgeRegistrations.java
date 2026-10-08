@@ -427,7 +427,8 @@ public final class BridgeRegistrations {
                 .strength(3.5f, 6.0f)
                 .sound(SoundType.METAL)
                 .lightLevel(state -> state.hasProperty(BridgeStationBlock.ALERT_LEVEL)
-                        ? state.getValue(BridgeStationBlock.ALERT_LEVEL) * 5
+                        ? dev.voidcraft.model.presentation.EmissiveAppearance.alertLight(
+                                state.getValue(BridgeStationBlock.ALERT_LEVEL))
                         : 3)
                 .requiresCorrectToolForDrops();
     }

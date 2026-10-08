@@ -553,6 +553,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   block-entity ticker lists hold. See
   [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
   (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
+- `python3 scripts/render-visual-language.py` rebuilds Issue #139's production block textures and the
+  models a cube cannot carry (grate, catwalk, rib, conduits, nozzles, consoles), then re-derives the
+  light and capital class variants. The language, the 16×16 atlas budget, and the emissive rules are
+  in [`docs/visual-language.md`](docs/visual-language.md). Reactor heat and conduit load are written
+  onto block light from the committed thermal view, at most 32 block updates a tick.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

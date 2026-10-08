@@ -454,6 +454,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
+    private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
@@ -1356,6 +1358,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         // ADR-0079: artificial gravity holds the crew to the deck while a served generator's field
         // reaches them; the rule is CrewGravityService's, the hook tells each client its own state.
+        dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glowProjection =
+                new dev.voidcraft.bootstrap.presentation.EmissiveStateProjection(server, ships);
+        emissive = glowProjection;
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                glowProjection.forget(transition.after().ship());
+            }
+        });
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
@@ -2002,7 +2012,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P8 beside the expiring ones.
             active.powerDriver().solvePower(ship, active.ships().tick())
                     .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
-            active.powerDriver().solveThermal(ship, active.ships().tick());
+            var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
+            if (glow != null) {
+                glow.project(ship, thermal, active.powerDriver().published(ship.ship()));
+            }
             active.shieldDriver().step(ship, active.ships().tick());
             active.weapons().solve(ship, active.ships().tick());
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
@@ -2171,6 +2185,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            emissive = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -2296,6 +2311,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            emissive = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {

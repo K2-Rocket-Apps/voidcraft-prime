@@ -50,8 +50,9 @@ public final class PowerRegistrations {
     public static final Block CONSUMER_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f);
 
     /** A large, warp-core-profile generator. See {@link PowerIds#REACTOR_CORE}. */
-    public static final Block REACTOR_CORE_BLOCK =
-            classed(MapColor.COLOR_CYAN, 6.0f, 14.0f, ComponentClassStats.reactorCore(ComponentGrade.STANDARD));
+    public static final Block REACTOR_CORE_BLOCK = new ReactorCoreBlock(
+            powerProperties(MapColor.COLOR_CYAN, 6.0f, 14.0f),
+            ComponentClassStats.reactorCore(ComponentGrade.STANDARD));
 
     /**
      * Issue #271's classes of the two graded power blocks. A light or capital reactor core runs its
@@ -61,10 +62,12 @@ public final class PowerRegistrations {
             classed(MapColor.COLOR_GREEN, 2.25f, 6.0f, ComponentClassStats.powerStorage(ComponentGrade.LIGHT));
     public static final Block STORAGE_CAPITAL_BLOCK =
             classed(MapColor.COLOR_GREEN, 4.5f, 12.0f, ComponentClassStats.powerStorage(ComponentGrade.CAPITAL));
-    public static final Block REACTOR_CORE_LIGHT_BLOCK =
-            classed(MapColor.COLOR_CYAN, 4.5f, 10.5f, ComponentClassStats.reactorCore(ComponentGrade.LIGHT));
-    public static final Block REACTOR_CORE_CAPITAL_BLOCK =
-            classed(MapColor.COLOR_CYAN, 9.0f, 21.0f, ComponentClassStats.reactorCore(ComponentGrade.CAPITAL));
+    public static final Block REACTOR_CORE_LIGHT_BLOCK = new ReactorCoreBlock(
+            powerProperties(MapColor.COLOR_CYAN, 4.5f, 10.5f),
+            ComponentClassStats.reactorCore(ComponentGrade.LIGHT));
+    public static final Block REACTOR_CORE_CAPITAL_BLOCK = new ReactorCoreBlock(
+            powerProperties(MapColor.COLOR_CYAN, 9.0f, 21.0f),
+            ComponentClassStats.reactorCore(ComponentGrade.CAPITAL));
 
     private static BlockEntityType<PowerBreakerBlockEntity> breakerBlockEntityType;
 
