@@ -455,6 +455,29 @@ class DamageEngineIntegrationTest {
     }
 
     @Test
+    void aFullVolleyDrainsUpToTheConfiguredInteractionBudgetInOneTick() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        for (long sequence = 1; sequence <= 8; sequence++) {
+            fixture.submit(20, DamageKind.RAY, 0, sequence).orElseThrow();
+        }
+
+        fixture.resolveAndCommit();
+
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()),
+                "a capital volley must not spend eight ticks occupying a full target queue");
+        assertEquals(8, fixture.engine().traces(fixture.ship()).size());
+        assertFalse(fixture.sampleTarget().solid());
+
+        fixture.submit(20, DamageKind.RAY, 0, 9L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()),
+                "the ninth same-tick hit waits behind the per-ship resolve limit");
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+    }
+
+    @Test
     void queuedLocalHitRebindsAcrossUnloadAndFrameVersionChange() {
         Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
         fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
@@ -700,8 +723,8 @@ class DamageEngineIntegrationTest {
 
         fixture.resolveAndCommit();
 
-        assertEquals(8, fixture.engine().state().queuedCount(fixture.ship()),
-                "the committed head frees only one of the queue's eight bounded slots");
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()),
+                "the remaining primary volley drains, leaving the one accepted secondary");
         var secondary = fixture.engine().traces(fixture.ship()).get(0).stages().stream()
                 .filter(stage -> stage.stage() == DamageStage.SECONDARY_EXPLOSION)
                 .findFirst().orElseThrow();

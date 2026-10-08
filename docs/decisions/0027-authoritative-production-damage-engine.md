@@ -61,6 +61,12 @@ impact sequences, last-event views, and current-tick hit list. Only after every
 resource succeeds are shield causal and presentation effects published.
 Internal secondary blasts skip the shield explicitly.
 
+The queued FIFO head is first resolved in P7. P8 commits that head, then may
+resolve and commit further heads in bounded rounds. Each successor sees the
+committed shield bank and hull from its predecessor; planning an entire volley
+against one shield revision would make later commits stale. Per-ship and server
+budgets still bound the total work in one tick.
+
 Damage commits before the ordinary shield P8 driver. If an impact advances the
 bank revision, a P5-staged recharge based on the older revision is conservatively
 dropped rather than overwriting the impact.
@@ -70,8 +76,9 @@ dropped rather than overwriting the impact.
 Every non-pristine cell stores `(cell, block type, maximum, remaining)` in
 `DamageState`. A partial hit pays only whole integrity cost; energy below the
 next integrity point is the ledger's `stopped` term rather than being falsely
-reported as toughness. P7 overlays same-tick integrity exactly as it overlays
-block and component state.
+reported as toughness. Resolution overlays same-tick integrity with its block
+type and maximum, exactly as it overlays block and component state. A block
+replaced by slag begins at the slag profile's full integrity on the next hit.
 
 The sparse entry is removed when a cell is destroyed or restored to maximum.
 If the live block type or the material maximum changes, only that cell's stale
@@ -227,7 +234,8 @@ is claimed.
 ## Consequences
 
 - The live bootstrap now owns `DamageEngine`, `DamageTickDriver`, and
-  `AsyncDamagePersistence`; damage resolves in P7, commits first in P8, captures
+  `AsyncDamagePersistence`; damage resolution starts in P7, continues serially
+  with commits first in P8 under the same tick budgets, captures
   persistence in P10, and flushes at shutdown.
 - Clean restart of queued damage rehydrates the head, commits the physical
   consequence once, removes it, and preserves the replay watermark.
