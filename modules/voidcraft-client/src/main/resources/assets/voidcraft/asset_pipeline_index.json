@@ -1,10 +1,10 @@
 {
   "generated": {
     "blockstates/beam_mount.json": "a2766c471f57aa6019c6dc14d6bddf0f6ca71d83e0a4ca5263c87593df03dc9a",
-    "contact_sheets/beam_mount.svg": "77de0eb8b19e9cd98df41fc92d3305131968c5a20f2c80b6698970e78d0c2f68",
+    "contact_sheets/beam_mount.svg": "a48348fc80b2c6ac3dbb8d6be8a9b4a90b4b56d223554c5ff79f6808686cc379",
     "models/block/beam_mount.json": "903d20987ad24eefc012e0ef0284d2255518cf22a1625d772fa69ad2b634340e",
     "models/item/beam_mount.json": "eaee4545ebf0869c76d711aa793dffde22f5b60c1fcea1c2ffafed038fc2ea90",
-    "textures/block/beam_mount_front.png": "a44fe89787da9c61198e63e6be1ba92d644b1ac17b58dda6f4960357f5568b83",
-    "textures/block/beam_mount_side.png": "b86850b5a78c89b2b95e971e05d34559dc1566cb2c78820ce0c4b3c0cf66e4dc"
+    "textures/block/beam_mount_front.png": "5b0ac01e166a2fe76c2651bc0744e9403825d3fe7a8c9347faa069c4be4a4357",
+    "textures/block/beam_mount_side.png": "5b0ac01e166a2fe76c2651bc0744e9403825d3fe7a8c9347faa069c4be4a4357"
   }
 }

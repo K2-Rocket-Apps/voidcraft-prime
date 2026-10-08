@@ -1,6 +1,6 @@
 # Issue #424: deterministic Blockbench asset pipeline
 
-The source of record for the sample is [`art/blockbench/beam_mount/beam_mount.bbmodel`](../../art/blockbench/beam_mount/beam_mount.bbmodel), its two local PNGs, and `asset.json`. The sample uses the already registered `voidcraft:beam_mount` block. No block identity, collision, mass, authority, or gameplay rule changed. Its existing front and side textures are copied byte for byte into the source folder so future edits start from committed Voidcraft art.
+The source of record for the sample is [`art/blockbench/beam_mount/beam_mount.bbmodel`](../../art/blockbench/beam_mount/beam_mount.bbmodel), its two local PNGs, and `asset.json`. The sample uses the already registered `voidcraft:beam_mount` block. No block identity, collision, mass, authority, or gameplay rule changed. Its front and side textures are copied byte for byte from the current Issue #139 visual-language assets into the source folder so future edits start from committed Voidcraft art.
 
 ## Edit and export
 
@@ -32,8 +32,23 @@ The 2026-10-08 run passed: [six facings](evidence/beam-mount-six-facings.png),
 [close view](evidence/beam-mount-close.png), and [client markers](evidence/shots.txt).
 The capture used JDK 17, Fabric 1.20.1, Xvfb 1280×720, and the development client.
 
+## Verification on the current main baseline
+
+All commands below passed on JDK 17 after rebasing onto Issue #139's visual-language change:
+
+```bash
+python3 scripts/asset_pipeline.py verify
+./gradlew build --no-daemon --console=plain
+./gradlew :test --tests dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest
+scripts/dedicated-server-smoke.sh
+scripts/client-smoke.sh
+verification/issue-424-asset-pipeline/capture.sh
+```
+
+The full build includes `checkFormat`, both architecture checks, dependency pin checks, 17 pipeline unit tests, drift verification, and the repository's Java tests. The dedicated server started and saved cleanly; the client built its texture atlas and reported no missing `voidcraft:` texture. The issue-specific capture checked six baked facing models and both expected texture sprites before saving the screenshots.
+
 ## Measurement
 
-On Linux x86-64, AMD Ryzen 7 8845HS (16 logical CPUs), Python 3.14.7, the one-asset sample produced **7 files / 3,386 bytes**, including the ownership index. In 100 runs to separate temporary directories, a clean export took median **0.439 ms**, p95 **0.548 ms**; a second unchanged export into each directory took median **0.301 ms**, p95 **0.386 ms**. The timing used `time.perf_counter_ns`, includes source reads, PNG validation, and output writes/checks, and excludes Gradle and Minecraft startup. The exporter runs off game; it adds no client or server tick work.
+On Linux x86-64, AMD Ryzen 7 8845HS (16 logical CPUs), Python 3.14.7, the one-asset sample produced **7 files / 4,244 bytes**, including the ownership index. In 100 runs to separate temporary directories, a clean export took median **0.430 ms**, p95 **0.624 ms**; a second unchanged export into each directory took median **0.299 ms**, p95 **0.389 ms**. The timing used `time.perf_counter_ns`, includes source reads, PNG validation, and output writes/checks, and excludes Gradle and Minecraft startup. The exporter runs off game; it adds no client or server tick work.
 
 This measures one sample, not a production-scale kit. A later mass-production issue should repeat the timing with its actual asset set.
