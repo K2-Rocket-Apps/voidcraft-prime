@@ -178,6 +178,11 @@ each `component#N`.
 | `/voidcraftdev tractor <ship> <emitter> length <metres>` | Sets the emitter's tow length through the same seat and `TRACTOR_SET_LENGTH` (ADR-0081 D2), in decimetres on the wire. The server clamps it to the class's 12 m standoff and its range (64, 96 or 160 m); `inspect tractor` shows the clamped `towLength=`. A TOW beam reels its tether to it at 2 m/s; a TOW started with none set keeps the length it latched at. `tow` keeps the target on a one-sided tether at that length, free to swing and turn behind the ship; `dock` leads the craft to this ship's dock point, which only a registered hangar bay provides today, and is refused `NO_DOCK_POINT` or `DOCK_UNFIT` by name otherwise. |
 | `/voidcraftdev engage <ship> on\|off [hostile\|all\|pursue-<id>]` | Orders ENGAGE ALL (ADR-0087) on or off, as the Tactical console's key does but from no seat: the order is recorded and `EngageAllAutomation` acts on it on the next tick, seating two server seats (`StationAccessMode.SERVER`) at the ship's own Tactical and Helm consoles with their leases. `hostile` (the default) engages contacts her Tactical seat's sensors read `HOSTILE`; `all` (weapons free, what the Tactical console's key orders since ADR-0096) every classified contact that is not friendly, each spread over and locked at once (ADR-0106); `pursue-<id>` PURSUE & DESTROY that one ship (ADR-0106), ending `TARGET_DESTROYED` when it is gone. Refuses to start, by name in `inspect combat`, with no Helm or Tactical console (`NO_STATIONS`), a pilot who holds the flight token at any Helm console, or a crewed Tactical console (`STATION_CREWED`), or no weapon aboard (`NO_WEAPONS`). `off` stands it down as `DISENGAGED`. See "ENGAGE ALL from the console" below. |
 | `/voidcraftdev inspect combat <ship>` | The automation on one hull: phase and rules, both seats and whether each still holds its lease, the doctrine (which face it holds on a target, what standoff, from her weapon mix), the target (contact, ship, range, sensor state, lock and quality, score terms), the autopilot it ordered and what the Helm reports, its fire and salvo presses and the last salvo answer, hostiles held and targets fought, and its last 12 decisions in words. When off, how its last engagement ended. Names its target's ship, and like the rest of the suite is gated by the flag and permission level 4; it has no separate per-principal audit boundary as `inspect lock` does. |
+| `/voidcraftdev crew <ship> enlist <role[,role...]> [tool]` | Enlists a crew actor in ADR-0112's shared crew framework aboard one ship: one to eight roles (`helm`, `tactical`, `engineering`, `science`, `captain`, `damage_control`, `viewscreen`) and optionally a repair tool as `namespace:path` (`voidcraft:conduit_splicer`). The reply names the actor's key, `4000000000000000001` and up. The actor has no body. It acts only through a server seat at its ship's consoles (`StationAccessMode.SERVER`, which waives proximity and nothing else) or the repair gate a player's tool reaches, and it knows only what its own seats are told. Refused when the ship's crew is full (32). |
+| `/voidcraftdev crew <ship> dismiss\|suspend\|disconnect\|resume <actor>` | Dismisses an actor (their work goes back to the board, and their key is never reused), or suspends, disconnects or resumes them. Losing `ACTIVE` releases whatever they held. |
+| `/voidcraftdev crew <ship> order throttle <0-100>` | Posts one Helm order to the ship's crew board under the source key `dev:helm-throttle`. Posting again with a different value updates that same task and bumps its revision; the same value is `UNCHANGED`. A Helm actor takes it, sits at the lowest-numbered Helm console, and submits `helm.set_throttle` through the station pipeline. The task completes only when the Helm's own handler applies it. A Helm console that a player holds is never taken. |
+| `/voidcraftdev crew <ship> cancel <task>` | Cancels one live task by its number (`task#N` in `inspect crew`); an action in flight is stood down and its late answer is stale. |
+| `/voidcraftdev inspect crew <ship>` | The crew framework on one hull (ADR-0112 D9). It prints the header counts (actors, tasks by state, plans deferred, oldest open wait), then every actor with their roles, tools, state, the task they hold, the action awaiting an answer or why they are idle, then every task with its key, role, state, score, due tick, holder, revision and last outcome, then the ended tasks, then the decision journal. Each list is capped and says how many it left out. It reads and changes nothing. See "Crew work" below. |
 | `/voidcraftdev door <ship> <door> <open\|close\|automatic>` | Commands one pressure or blast door through the Damage Control pipeline from the same kind of server seat; the shipped `AtmosphereDoorHandler` decides it. Refuses `NO_DAMAGE_CONTROL_STATION` on a ship with no Damage Control console. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `pitchup`, `pitchdown`, `rollleft`, `rollright`, `stop`, `estop`, and `idle`. Every one but `idle` arms the hover assist exactly as the console's keys do (weight support: see [`helm-console.md`](helm-console.md)); `idle` releases the stick with support off, so a flying hull falls. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev helm <ship> throttle <0-100>` | Sets the Helm's throttle lever (Issue #283, [ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md)) with the same server-origin grant as `helm <ship> <maneuver>`, bypassing the station lease and nothing else. The lever scales every maneuver's stick and never weight support; see [`helm-console.md`](helm-console.md) ("Throttle"). |
@@ -910,6 +915,40 @@ BETTER, estimate ±2.2 m`): fire control aims at that estimate, so a target much
 missed more often than hit, however good the lock reads. `EngageAllIntegrationTest` is the in-process
 run; `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the one where her own fire
 destroys two targets in turn.
+
+## Crew work (`crew`, `inspect crew`)
+
+ADR-0112's shared crew framework is how crew without a player behind them are given work. Today that means the
+developer's `crew` command; next it is #45's NPC crew and #46's enemy command. Work is posted to a ship's task
+board, an enlisted actor of the right role takes the best-scoring task it can do, and it acts the way a player
+would: from a server seat at one of the ship's consoles, or through the repair gate a tool reaches. Every refusal
+the pipeline gives a player, it gives the actor. From the server console:
+
+1. `scenario sandbox ship endeavour`, or any ship with a Helm console and nobody at it.
+2. `/voidcraftdev crew <her id> enlist helm`. The reply names the actor's key.
+3. `/voidcraftdev crew <her id> order throttle 45`. The reply is `POSTED task#1 (dev:helm-throttle)`.
+4. `/voidcraftdev inspect crew <her id>`. The journal shows the task selected, dispatched and its result applied,
+   and it is listed as `ended task#1 COMPLETED APPLIED`. `inspect helm` shows the lever at 45%.
+5. Sit at her Helm console as a player, then post `order throttle 90`. The task waits as `WAITING_RETRY` with
+   `last=REFUSED NO_CONTROL_LEASE (retryable)`, and the lever does not move. It retries on a doubling backoff from one second.
+   Leave the console within its five attempts (about fifteen seconds) and it is carried out; otherwise it ends
+   `FAILED RETRIES_EXHAUSTED`.
+
+**Damage Control.** An actor enlisted with `damage_control` and a tool sees what her Damage Control console lists,
+posted as `dc:<kind>:<x>,<y>,<z>...` tasks. A repair work order becomes a repair started through the same gate a
+player's tool uses. On a live server that gate asks for a player holding the tool within reach, so a bodyless actor
+is refused there. That is the truthful answer until #45 gives crew a body. Decompression and hazard tasks are
+refused with `NO_ACTION_AVAILABLE`. `CrewFrameworkIntegrationTest` is the in-process run where the repair goes
+through, with the actor admitted by the scripted crew's roster as the developer scenarios are.
+
+**Persistence.** Each ship's crew and board are saved to `<world>/voidcraft/crew/ship-<key>.dat` from P10 and on
+shutdown. Work that was held comes back `OPEN` after a restart, because the seat it was held through did not
+survive. An unreadable file is logged and left in place.
+
+**What reads what.** The journal line for every decision names its reason: `ROLE_NOT_HELD`, `EQUIPMENT_MISSING`,
+`UNREACHABLE`, `RESERVED_BY_OTHER`, `NO_STATION`, `PLANNING_DEFERRED`, `STALE_RESULT`, `STATION_YIELDED` and
+the rest of `CrewReason`. A task that never starts is explained by its rejection or by the actor's idle reason;
+one that started and did not finish is explained by its last outcome and fault.
 
 ## Fighting the Issue #171 engagement
 

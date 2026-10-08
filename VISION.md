@@ -314,7 +314,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 15 — NPC crew and solo automation
 
-- [ ] [#44 Implement shared role, task, action, station, priority, and permission framework](https://github.com/CrazyMan28/voidcraft-prime/issues/44)
+- [x] [#44 Implement shared role, task, action, station, priority, and permission framework](https://github.com/CrazyMan28/voidcraft-prime/issues/44) — one task board per ship that crew, automation, NPC crew and enemy command share ([ADR-0112](docs/decisions/0112-shared-crew-work-framework.md)). An actor acts only through a server seat in the station pipeline or the repair gate a player's tool reaches. It knows only what its own seats are told, never takes a console a player holds, and its board survives unload and restart. Scheduling is bounded and deterministic, and every decision is journalled for `inspect crew`. Live crew repair is refused until #45 gives crew a body
 - [ ] [#45 Implement moving-ship pathfinding and an Engineering/Damage-Control NPC vertical slice](https://github.com/CrazyMan28/voidcraft-prime/issues/45)
 
 ### Phase 16 — Enemy ship AI
