@@ -19,17 +19,25 @@ import java.util.zip.CRC32;
  * <p>Frame: a CRC32 of everything after it, the schema version, then the record written by {@link RecordCodec} in
  * its declared component order, with no field count or tag. Version 1 is exactly the shape of the crew model
  * records at the time of writing; a change to any of them is a change to this format, which
- * {@code CrewCodecTest.formatIsPinned} makes impossible to miss. A new enum constant or sealed variant is additive
- * and old files still read; a record component added, changed, removed or reordered is not — an old file would
- * be read with the next value's bytes — and must bump {@link #VERSION}, with a reader for the version before it.
+ * {@code CrewCodecTest.formatIsPinned} makes impossible to miss. Identity marks are a second frame
+ * ({@link #IDENTITIES_VERSION}), pinned on their own. A new enum constant or sealed variant is additive and old
+ * files still read; a record component added, changed, removed or reordered is not — an old file would be read
+ * with the next value's bytes — and must bump {@link #VERSION} or {@link #IDENTITIES_VERSION} for that file, with
+ * a reader for the version before it.
  *
  * <p>A file this runtime cannot read — a later version, a failed checksum, a value its record refuses — is
  * reported, never half-applied.
  */
 public final class CrewCodec {
 
-    /** The schema this runtime writes and reads. */
+    /** The schema this runtime writes and reads for a ship's roster and board. */
     public static final int VERSION = 1;
+
+    /**
+     * The schema of {@code identities.dat}. Independent of {@link #VERSION} so a snapshot bump cannot refuse the
+     * high-water file and then overwrite it.
+     */
+    public static final int IDENTITIES_VERSION = 1;
 
     /**
      * Encodes one ship's crew state.
@@ -38,7 +46,7 @@ public final class CrewCodec {
      * @return its bytes
      */
     public byte[] encode(CrewShipSnapshot snapshot) {
-        return frame(Objects.requireNonNull(snapshot, "snapshot"), CrewShipSnapshot.class);
+        return frame(Objects.requireNonNull(snapshot, "snapshot"), CrewShipSnapshot.class, VERSION);
     }
 
     /**
@@ -50,7 +58,7 @@ public final class CrewCodec {
      * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
      */
     public CrewShipSnapshot decode(byte[] bytes) {
-        return unframe(bytes, CrewShipSnapshot.class);
+        return unframe(bytes, CrewShipSnapshot.class, VERSION);
     }
 
     /**
@@ -58,7 +66,7 @@ public final class CrewCodec {
      * @return their bytes
      */
     public byte[] encodeIdentities(CrewIdentities identities) {
-        return frame(Objects.requireNonNull(identities, "identities"), CrewIdentities.class);
+        return frame(Objects.requireNonNull(identities, "identities"), CrewIdentities.class, IDENTITIES_VERSION);
     }
 
     /**
@@ -68,13 +76,13 @@ public final class CrewCodec {
      * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
      */
     public CrewIdentities decodeIdentities(byte[] bytes) {
-        return unframe(bytes, CrewIdentities.class);
+        return unframe(bytes, CrewIdentities.class, IDENTITIES_VERSION);
     }
 
-    private static <T extends Record> byte[] frame(T value, Class<T> type) {
+    private static <T extends Record> byte[] frame(T value, Class<T> type, int version) {
         ByteArrayOutputStream payload = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(payload)) {
-            out.writeInt(VERSION);
+            out.writeInt(version);
             RecordCodec.write(out, value, type);
         } catch (IOException impossible) {
             throw new AssertionError("writing to memory cannot fail", impossible);
@@ -92,7 +100,7 @@ public final class CrewCodec {
         return framed.toByteArray();
     }
 
-    private static <T extends Record> T unframe(byte[] bytes, Class<T> type) {
+    private static <T extends Record> T unframe(byte[] bytes, Class<T> type, int expectedVersion) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length < Long.BYTES + Integer.BYTES) {
             throw new CorruptCrewDataException("crew data is truncated");
@@ -111,7 +119,7 @@ public final class CrewCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            if (version != VERSION) {
+            if (version != expectedVersion) {
                 throw new UnsupportedCrewSchemaException("unsupported crew schema " + version);
             }
             T value = type.cast(RecordCodec.read(in, type));

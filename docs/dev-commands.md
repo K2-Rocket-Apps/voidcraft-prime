@@ -945,8 +945,9 @@ through, with the actor admitted by the scripted crew's roster as the developer 
 **Persistence.** Each ship's crew and board are saved to `<world>/voidcraft/crew/ship-<key>.dat` from P10 when they
 change, and every ship's on shutdown. Work that was held comes back `OPEN` after a restart, because the seat it was
 held through did not survive. `identities.dat` beside them keeps the next actor serial and task id, so no key or id is
-minted twice. An unreadable file is logged and moved aside as `ship-<key>.dat.unreadable` (then `.unreadable-2` and so
-on), where nothing overwrites it; a ship whose file has not been installed yet, because she has not been active since
+minted twice. An unreadable file is logged and moved aside as `ship-<key>.dat.unreadable` or
+`identities.dat.unreadable` (then `.unreadable-2` and so on), where nothing overwrites it; a ship whose file has not
+been installed yet, because she has not been active since
 the restart, is never saved over. Anything a file held that could not be installed is journalled `NOT_RESTORED` with
 why.
 

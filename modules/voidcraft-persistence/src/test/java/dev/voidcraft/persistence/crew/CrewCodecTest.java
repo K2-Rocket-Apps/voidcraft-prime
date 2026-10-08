@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.crew.CrewSystem;
+import dev.voidcraft.model.crew.CrewIdentities;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.crew.CrewTaskState;
 import dev.voidcraft.model.crew.CrewWork;
@@ -38,6 +39,13 @@ class CrewCodecTest {
     private static final String FORMAT_V1 =
             "68ee94aa4c69fcfa262e651b5b17e18fafc5c29339ac706d10aafeff9b70d813";
 
+    /**
+     * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
+     * so a snapshot schema bump cannot refuse, then overwrite, the high-water file.
+     */
+    private static final String IDENTITIES_V1 =
+            "0f6ce994326df94da3ea40b422b893913dfd0c91402ac66c5f7a76eabded8588";
+
     private final CrewCodec codec = new CrewCodec();
 
     @Test
@@ -70,6 +78,28 @@ class CrewCodecTest {
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
         assertEquals(FORMAT_V1, digest, "the crew file shape changed; bump CrewCodec.VERSION first:\n" + shape);
+    }
+
+    @Test
+    @DisplayName("identity marks survive encoding exactly, on their own schema version")
+    void identitiesRoundTrip() {
+        CrewIdentities marks = new CrewIdentities(3L, 5L);
+        byte[] bytes = codec.encodeIdentities(marks);
+        assertEquals(CrewCodec.IDENTITIES_VERSION, ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+        assertEquals(marks, codec.decodeIdentities(bytes));
+        assertEquals(CrewCodec.VERSION, ByteBuffer.wrap(codec.encode(CrewSamples.sample())).getInt(Long.BYTES),
+                "a snapshot bump is a different constant than the identity file's");
+    }
+
+    @Test
+    @DisplayName("the identity-file shape is pinned on its own, so a snapshot change cannot hide one")
+    void identitiesFormatIsPinned() throws Exception {
+        StringBuilder shape = new StringBuilder();
+        describe(CrewIdentities.class, new LinkedHashSet<>(), shape);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(IDENTITIES_V1, digest, "the identity-file shape changed; bump IDENTITIES_VERSION first:\n"
+                + shape);
     }
 
     private static void describe(Type type, Set<Type> seen, StringBuilder out) {
@@ -117,6 +147,15 @@ class CrewCodecTest {
         ByteBuffer.wrap(bytes).putInt(Long.BYTES, CrewCodec.VERSION + 1);
         reframe(bytes);
         assertThrows(UnsupportedCrewSchemaException.class, () -> codec.decode(bytes));
+    }
+
+    @Test
+    @DisplayName("an identity file from a schema this runtime does not know is refused as unsupported")
+    void unknownIdentitiesVersion() {
+        byte[] bytes = codec.encodeIdentities(new CrewIdentities(3L, 5L));
+        ByteBuffer.wrap(bytes).putInt(Long.BYTES, CrewCodec.IDENTITIES_VERSION + 1);
+        reframe(bytes);
+        assertThrows(UnsupportedCrewSchemaException.class, () -> codec.decodeIdentities(bytes));
     }
 
     @Test

@@ -49,6 +49,8 @@ public final class CrewPersister {
         try {
             marks = store.loadIdentities();
             savedMarks = marks;
+        } catch (UnreadableCrewFileException unreadable) {
+            onUnreadable.accept(unreadable.file(), unreadable);
         } catch (CorruptCrewDataException | UnsupportedCrewSchemaException unreadable) {
             onUnreadable.accept("identities", unreadable);
         }

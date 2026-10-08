@@ -211,24 +211,27 @@ deleted. On shutdown every ship is written, not only the changed ones, so each f
 tick and a restart rebases by exactly the time it was down. Everything is loaded once at start, before any ship is
 active, and every stored actor and task identity is reserved before a new one can be minted; each ship's state is
 installed only when the ship is active again, and until then the ship is never saved over, so a ship that stays
-unloaded keeps her file. A file that cannot be read is reported and moved aside (`ship-<key>.dat.unreadable`, then
-`.unreadable-2` and so on), where nothing the server writes later can overwrite it.
+unloaded keeps her file. A file that cannot be read is reported and moved aside (`ship-<key>.dat.unreadable` or
+`identities.dat.unreadable`, then `.unreadable-2` and so on), where nothing the server writes later can overwrite it.
 
 The identity high-water marks — the next actor serial and the next task id — are saved in
 `<world>/voidcraft/crew/identities.dat` whenever they move, and reserved at load beside every stored identity, so a
 dismissed actor's key and an ended task's id are not minted again after a restart even when no ship's file still
-names them.
+names them. That file has its own schema version (`CrewCodec.IDENTITIES_VERSION`), so a snapshot bump cannot refuse
+it and then write a fresh low-water file over the bytes a compatible build might still recover.
 
 Held work is saved as `OPEN` with its original `openSince`, because the seat or repair it was held through does not
 survive a restart. Install rebases every stored tick by `now − savedTick`, clamped at zero, journals `RECOVERED`, and
 wakes the role's actors.
 
 `CrewCodec` is `RecordCodec` over a closed set of shapes, with a CRC32 and version frame. `CrewCodecTest` pins a
-SHA-256 of the shape string of every reachable record, enum and sealed family, and any change at all to it fails
-the pin. Adding an enum constant at the end is additive: old files still read, so it re-pins the hash and keeps
-`CrewCodec.VERSION` (as `NOT_RESTORED` did). Adding, renaming, reordering or removing a record component, or
-renaming, reordering or removing a constant, changes what old files mean and must bump `CrewCodec.VERSION`. An unknown version or a corrupt frame is refused with its own exception, and a byte-flip fuzz
-over a sample file yields only a success or `CorruptCrewDataException`.
+SHA-256 of the shape string of every reachable record, enum and sealed family from `CrewShipSnapshot`, and a
+separate pin of `CrewIdentities`. Any change at all to either fails its pin. Adding an enum constant at the end is
+additive: old files still read, so it re-pins the hash and keeps `CrewCodec.VERSION` (as `NOT_RESTORED` did). Adding,
+renaming, reordering or removing a record component, or renaming, reordering or removing a constant, changes what
+old files mean and must bump `CrewCodec.VERSION` or `IDENTITIES_VERSION` for that file. An unknown version or a
+corrupt frame is refused with its own exception, and a byte-flip fuzz over a sample file yields only a success or
+`CorruptCrewDataException`.
 
 **Revisions, not source versions, decide staleness.** Source versions reset when a ship reloads, so they are kept
 for diagnostics only. A change to the work or its location bumps the task's revision (D2), and an answer for an older
@@ -302,6 +305,8 @@ and #47's multi-ship validation should set it against a measured server.
   revisions that a re-scoring bumped, work hidden behind work an actor could not take, Damage Control urgency
   churn, identities re-minted after a restart, a shutdown that did not refresh `savedTick`, an unreadable file
   that the next save overwrote, and a not-yet-installed ship saved over. Each was fixed and re-verified by running
-  the tests named above and both smokes; the Helm-course item above is recorded rather than fixed. This is not a
-  cross-model review. The issue's `review:cross-model` label is not required unless the owner asks for one, per
-  `AGENTS.md`.
+  the tests named above and both smokes; the Helm-course item above is recorded rather than fixed. A later
+  same-family pass on lifecycle and persistence found unreadable `identities.dat` left in place and then overwritten,
+  and the identity shape missing from the format pin; both are fixed (`unreadableIdentitiesAreSetAside`,
+  `identitiesFormatIsPinned`). This is not a cross-model review. The issue's `review:cross-model` label is not
+  required unless the owner asks for one, per `AGENTS.md`.

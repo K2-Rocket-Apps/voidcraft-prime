@@ -16,9 +16,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Atomic per-ship crew files and one identity file. An unreadable ship file is renamed aside to
- * {@code ship-<key>.dat.unreadable} (or {@code .unreadable-2}, {@code -3}, ... when that is taken), so it is kept
- * for a build that can read it and the ship's next save cannot overwrite it.
+ * Atomic per-ship crew files and one identity file. An unreadable ship or identity file is renamed aside to
+ * {@code *.dat.unreadable} (or {@code .unreadable-2}, {@code -3}, ... when that is taken), so it is kept for a
+ * build that can read it and the next save cannot overwrite it.
  */
 public final class FileCrewStore implements CrewStore {
 
@@ -94,11 +94,15 @@ public final class FileCrewStore implements CrewStore {
         if (!Files.exists(file)) {
             return Optional.empty();
         }
+        RuntimeException unreadable;
         try {
             return Optional.of(codec.decodeIdentities(Files.readAllBytes(file)));
+        } catch (CorruptCrewDataException | UnsupportedCrewSchemaException refused) {
+            unreadable = refused;
         } catch (IOException failure) {
-            throw new UncheckedIOException("failed to read " + file, failure);
+            unreadable = new UncheckedIOException("failed to read " + file, failure);
         }
+        throw new UnreadableCrewFileException(setAside(file), unreadable);
     }
 
     @Override

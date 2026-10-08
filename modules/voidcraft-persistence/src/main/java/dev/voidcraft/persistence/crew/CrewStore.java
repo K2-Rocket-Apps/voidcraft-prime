@@ -26,6 +26,7 @@ public interface CrewStore {
 
     /**
      * @return the stored identity marks, empty when none were ever saved
+     * @throws UnreadableCrewFileException when they cannot be read and the file has been set aside
      * @throws CorruptCrewDataException when they cannot be read
      * @throws UnsupportedCrewSchemaException when they were written by a schema this runtime does not know
      */

@@ -25,6 +25,7 @@ import dev.voidcraft.model.time.TickStamp;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -76,6 +77,33 @@ class CrewPersistenceTest {
         new CrewPersister(new FileCrewStore(directory, new CrewCodec())).loadAll((file, failure) -> reported.add(file));
         assertEquals(List.of("ship-77.dat.unreadable-2"), reported, "an earlier one is not overwritten either");
         assertEquals(13L, Files.size(directory.resolve("ship-77.dat.unreadable")));
+    }
+
+    @Test
+    @DisplayName("an unreadable identities file is set aside intact, where the next save cannot overwrite it")
+    void unreadableIdentitiesAreSetAside() throws IOException {
+        Path corrupt = directory.resolve("identities.dat");
+        byte[] garbage = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+        Files.write(corrupt, garbage);
+        List<String> reported = new ArrayList<>();
+        CrewPersister persister = new CrewPersister(new FileCrewStore(directory, new CrewCodec()));
+        assertEquals(0, persister.loadAll((file, failure) -> reported.add(file)));
+        assertEquals(List.of("identities.dat.unreadable"), reported);
+        assertFalse(Files.exists(corrupt));
+        assertEquals(13L, Files.size(directory.resolve("identities.dat.unreadable")));
+
+        CrewSystem crew = CrewSamples.crew(new CrewSamples.Port());
+        persister.saveDirty(crew, new TickStamp(1L));
+        assertTrue(Files.exists(corrupt), "a later save writes a new identities file");
+        assertEquals(13L, Files.size(directory.resolve("identities.dat.unreadable")),
+                "the unreadable marks are not overwritten");
+        assertFalse(Arrays.equals(garbage, Files.readAllBytes(corrupt)));
+
+        Files.write(corrupt, new byte[] {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9});
+        reported.clear();
+        new CrewPersister(new FileCrewStore(directory, new CrewCodec())).loadAll((file, failure) -> reported.add(file));
+        assertEquals(List.of("identities.dat.unreadable-2"), reported, "an earlier one is not overwritten either");
+        assertEquals(13L, Files.size(directory.resolve("identities.dat.unreadable")));
     }
 
     @Test
