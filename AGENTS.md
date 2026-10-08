@@ -447,6 +447,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
   world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
   name, from a real development client.
+  `verification/issue-139-visual-language/` photographs every registered `voidcraft:` block
+  in-world, one hull section close, medium, and far, and reactor heat and conduit load at night; it
+  times a dense interior, a dense exterior, and a worst case of open models, and runs the same harness
+  against the placeholder assets (`TREE=<worktree at 46d95788>`) for the comparison
+  ([`docs/visual-language.md`](docs/visual-language.md)).
   `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
   synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
   overlapping or misaligned text with the client's own font
