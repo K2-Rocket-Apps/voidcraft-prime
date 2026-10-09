@@ -83,6 +83,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- `python3 scripts/asset_pipeline.py export|verify` generates and checks Issue #424's
+  Blockbench sample assets; `./gradlew checkAssetPipeline` runs source/export drift
+  and seeded-defect tests on every build. See
+  [`verification/issue-424-asset-pipeline/README.md`](verification/issue-424-asset-pipeline/README.md)
+  for editing limits and the real-client screenshot harness.
+
 - `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
   published power, propulsion, atmosphere, shield, component, and station views. It reports
   `[PASS]`/`[WARN]`/`[FAIL]` lines with ship-local coordinates and a `LINT_JSON` record, and
