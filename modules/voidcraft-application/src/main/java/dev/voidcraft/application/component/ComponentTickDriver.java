@@ -34,6 +34,12 @@ public final class ComponentTickDriver {
         return discovery.processDiscovery(Objects.requireNonNull(tick, "tick"), discoveryCellBudget);
     }
 
+    /** Retires topology publications after this tick's direct structural consumers have run. */
+    @CalledIn(TickPhase.P2_APPLY_STRUCTURE_EVENTS)
+    public int acknowledgePublishedInvalidations() {
+        return discovery.acknowledgePublishedInvalidations();
+    }
+
     @CalledIn(TickPhase.P8_COMMIT)
     public DiscoveryTickResult commitOwnership(TickStamp tick) {
         return discovery.processOwnership(

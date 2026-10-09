@@ -1886,6 +1886,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewSaves.installPending(crew.crew(), active.ships().directory().activeShips(), active.ships().tick());
         }
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
+        // The published topology outbox has no polling production consumer. Retire published
+        // entries after the direct structure listeners and P2 consumers ran, before damage needs
+        // an exact-region reservation. Otherwise its 64 slots fill permanently during barrages.
+        active.tickDriver().acknowledgePublishedInvalidations();
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
