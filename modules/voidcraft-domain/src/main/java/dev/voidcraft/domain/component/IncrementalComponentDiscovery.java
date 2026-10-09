@@ -525,6 +525,20 @@ public final class IncrementalComponentDiscovery
     }
 
     /**
+     * Retires the bounded publication outbox after the current tick's synchronous consumers ran.
+     * Block and component listeners deliver today's topology changes directly; no production
+     * consumer polls this outbox. Keeping those already-published entries forever fills its 64
+     * slots and prevents damage from reserving an exact dirty region on every later tick.
+     */
+    public int acknowledgePublishedInvalidations() {
+        int acknowledged = 0;
+        while (invalidations.poll().isPresent()) {
+            acknowledged++;
+        }
+        return acknowledged;
+    }
+
+    /**
      * How many sampled cells a registered rule has refused to author for one ship.
      *
      * <p>A refusal is routine rather than a fault — see

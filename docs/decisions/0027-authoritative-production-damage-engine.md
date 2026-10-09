@@ -144,6 +144,19 @@ uses the queue's strict region offer: an incompatible same-ship event defers
 the hit instead of invoking the queue's conservative whole-ship overload
 fallback.
 
+The production tick must acknowledge this outbox after its synchronous block
+and component listeners and P2 topology consumers have run. No shipped system
+polls it for gameplay; leaving published entries in its 64 slots permanently
+made later dirty damage regions defer forever. One such head then blocked the
+durable FIFO for both TNT and weapons, so their shield impacts and alerts never
+committed even though the bubble still physically stopped TNT. P2 now retires
+the bounded published entries before P7 needs another exact-region reservation.
+Any later polling consumer must be wired into this acknowledgment point rather
+than leaving entries resident without a service loop.
+
+The developer inspector's `queued=` value now shows only publications waiting
+for the next P2; the causal journal retains the longer history.
+
 ### D7 — One exact dirty region fans out from committed state only
 
 After a successful commit, the existing `DamageFanOut` produces a versioned
