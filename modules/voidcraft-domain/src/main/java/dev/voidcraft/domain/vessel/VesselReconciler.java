@@ -100,8 +100,8 @@ public final class VesselReconciler {
      *     {@code (key, revision)} is not declared
      * @param record the ledger's record for this {@code (key, revision)}
      * @param labelled the ships carrying the label of this {@code (key, revision)}
-     * @param settled whether the startup grace is over; before it, a decision that depends on whether a ship exists
-     *     waits
+     * @param settled whether the startup grace is over; before it, every decision that depends on the world waits,
+     *     a first build included
      * @return what to do
      */
     public static Decision decide(
@@ -111,7 +111,12 @@ public final class VesselReconciler {
         Objects.requireNonNull(labelled, "labelled");
         boolean declared = currentSpec.isPresent();
         if (record.isEmpty()) {
-            return declared ? new Build() : Nothing.done();
+            if (!declared) {
+                return Nothing.done();
+            }
+            // No record means no ship of this revision can exist, but the site check cannot see a ship the engine
+            // has not loaded yet, so a first build waits out the grace like every other decision about the world.
+            return settled ? new Build() : new Nothing(Optional.of(VesselCause.STARTUP_GRACE));
         }
         VesselLedgerRecord held = record.orElseThrow();
         if (held.state() == VesselRecordState.REMOVED) {

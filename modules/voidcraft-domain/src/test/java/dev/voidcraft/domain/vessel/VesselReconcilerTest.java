@@ -39,11 +39,11 @@ class VesselReconcilerTest {
     }
 
     @Test
-    @DisplayName("declared with no ledger record: build, grace or not, with nothing found or something")
+    @DisplayName("declared with no ledger record: build once the grace is over, whatever the label finds")
     void noRecord() {
         assertEquals(new Build(), declared(Optional.empty(), ships(), true));
-        assertEquals(new Build(), declared(Optional.empty(), ships(), false),
-                "no record means no ship of this revision can exist, so the grace need not be waited out");
+        assertEquals(new Nothing(Optional.of(VesselCause.STARTUP_GRACE)), declared(Optional.empty(), ships(), false),
+                "the site check cannot see a ship the engine has not loaded yet, so a first build waits as well");
         assertEquals(new Build(), declared(Optional.empty(), ships(A), true),
                 "a ship that carries the label with no record is the site check's to refuse, not adopted");
     }
