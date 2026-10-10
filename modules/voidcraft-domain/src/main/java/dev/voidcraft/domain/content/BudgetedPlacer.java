@@ -204,6 +204,9 @@ public final class BudgetedPlacer {
          * for is the occupants of those cells and not of the space between them.
          */
         TreeMap<Long, BitSet> passedOver = new TreeMap<>();
+        /** The bits of the section the cursor is in, kept so that a section of passed-over cells is one lookup. */
+        BitSet bitsOfSection;
+        long bitsOfSectionIndex = -1L;
         /** The sections the sweep now under way visits, in order; null for the first sweep, which visits all. */
         long[] revisit;
         int revisitPos;
@@ -268,7 +271,11 @@ public final class BudgetedPlacer {
 
         /** Remember that the cell under the cursor was passed over for an occupant. */
         void passOver() {
-            passedOver.computeIfAbsent(section, unused -> new BitSet(SECTION_CELLS)).set(cell);
+            if (bitsOfSection == null || bitsOfSectionIndex != section) {
+                bitsOfSection = passedOver.computeIfAbsent(section, unused -> new BitSet(SECTION_CELLS));
+                bitsOfSectionIndex = section;
+            }
+            bitsOfSection.set(cell);
         }
 
         /** Move the cursor to the next section this sweep visits, which is the end when there is none. */
@@ -295,6 +302,7 @@ public final class BudgetedPlacer {
             section = revisit[0];
             cell = 0;
             passedOver = new TreeMap<>();
+            bitsOfSection = null;
             haveWitness = false;
             lapSection = 0;
             lapCell = 0;
