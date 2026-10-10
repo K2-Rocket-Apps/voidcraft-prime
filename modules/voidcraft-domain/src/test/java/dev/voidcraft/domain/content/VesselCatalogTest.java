@@ -14,6 +14,7 @@ import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.VesselDeclaration;
 import dev.voidcraft.model.content.VesselSpawn;
 import dev.voidcraft.model.content.VesselTemplate;
@@ -43,7 +44,7 @@ class VesselCatalogTest {
         return new CelestialKey("test", path);
     }
 
-    /** A hull 7 across, 6 high and 14 long, from y 1: the plate's 7x7 included, x -3..3, y 0..6, z -7..6. */
+    /** A hull 7 across and 14 long on the plate's layer and the one above it: x -3..3, y 0..1, z -7..6. */
     private static VesselTemplate tug(BlockTypeId block, int extra) {
         List<VesselTemplate.Block> blocks = new ArrayList<>();
         for (int x = -3; x <= 3; x++) {
@@ -97,7 +98,12 @@ class VesselCatalogTest {
     }
 
     private static ContentCatalog.Admission admit(ContentContents contents) {
-        return ContentCatalog.admit(contents, LAYOUT, Set.of(), type -> !type.namespace().equals("nonexistent"));
+        return admit(contents, SlabBand.G1);
+    }
+
+    private static ContentCatalog.Admission admit(ContentContents contents, SlabBand band) {
+        return ContentCatalog.admit(contents, LAYOUT, Set.of(), band,
+                type -> !type.namespace().equals("nonexistent"));
     }
 
     @Test
@@ -186,19 +192,41 @@ class VesselCatalogTest {
         }
 
         @Test
-        @DisplayName("a hull whose turned extent leaves the slab: y 319 with a hull 6 high, and a hull sunk below "
-                + "the bottom")
+        @DisplayName("a hull whose turned extent leaves the slab: one a block too high, and one a block sunk below "
+                + "the bottom, with each edge exact")
         void outsideSlab() {
             ContentCatalog.Admission admission = admit(contents(List.of(
-                    vessel("too_high", 150_000, 319, 0, BlockFacing.SOUTH),
-                    vessel("too_low", 150_300, -62, 0, BlockFacing.SOUTH),
-                    vessel("highest_ok", 150_600, 309, 0, BlockFacing.SOUTH),
+                    vessel("too_high", 150_000, 315, 0, BlockFacing.SOUTH),
+                    vessel("too_low", 150_300, -61, 0, BlockFacing.SOUTH),
+                    vessel("highest_ok", 150_600, 314, 0, BlockFacing.SOUTH),
                     vessel("lowest_ok", 150_900, -60, 0, BlockFacing.SOUTH))));
             assertTrue(refused(admission, "too_high", SpaceFaultCode.NOT_IN_SLAB));
             assertTrue(refused(admission, "too_low", SpaceFaultCode.NOT_IN_SLAB));
             assertEquals(List.of(key("highest_ok"), key("lowest_ok")),
                     admission.catalog().vessels().stream().map(VesselDeclaration::key).toList(),
-                    "the edges are exact: a hull of y 0..6 may sit at 309 (top 315) and -60 (bottom -60)");
+                    "the edges are exact: a hull of y 0..1 may sit at 314 (top 315) and -60 (bottom -60)");
+        }
+
+        @Test
+        @DisplayName("the band is the world's: y 400 and y -300 are refused in generation 1 and admitted in "
+                + "generation 2, whose edges are as exact")
+        void theBandIsTheWorlds() {
+            ContentContents tall = contents(List.of(
+                    vessel("high", 150_000, 400, 0, BlockFacing.SOUTH),
+                    vessel("low", 150_300, -300, 0, BlockFacing.SOUTH),
+                    vessel("g2_top", 150_600, 634, 0, BlockFacing.SOUTH),
+                    vessel("g2_over", 150_900, 635, 0, BlockFacing.SOUTH),
+                    vessel("g2_bottom", 151_200, -380, 0, BlockFacing.SOUTH),
+                    vessel("g2_under", 151_500, -381, 0, BlockFacing.SOUTH)));
+            ContentCatalog.Admission first = admit(tall, SlabBand.G1);
+            assertTrue(refused(first, "high", SpaceFaultCode.NOT_IN_SLAB));
+            assertTrue(refused(first, "low", SpaceFaultCode.NOT_IN_SLAB));
+            ContentCatalog.Admission second = admit(tall, SlabBand.G2);
+            assertEquals(List.of(key("high"), key("low"), key("g2_top"), key("g2_bottom")),
+                    second.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+            assertTrue(refused(second, "g2_over", SpaceFaultCode.NOT_IN_SLAB));
+            assertTrue(refused(second, "g2_under", SpaceFaultCode.NOT_IN_SLAB));
+            assertEquals(SlabBand.G2, second.catalog().band());
         }
     }
 

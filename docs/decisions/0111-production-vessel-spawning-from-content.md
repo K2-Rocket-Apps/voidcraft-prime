@@ -1,9 +1,9 @@
 # ADR-0111: Production vessel spawning from content: a template, a place, a ledger and a label
 
-- **Status:** **Proposed.** Phase A of Issue #414: the design, written before any code, with two small throwaway
-  experiments behind it. Phase B implements it after slice 3 of Issue #38 (vessel tracking) has merged, because it
-  consumes slice 3's tracked-vessel reference. Phase B's first task reconciles this record with what slices 2 and 3
-  actually built, and amends it where they differ.
+- **Status:** **Accepted.** Phase B of Issue #414 built it, after slice 3 of Issue #38 and Issue #415 had merged, and
+  reconciled this record with what they built. [As built](#as-built-phase-b) lists every place the text below was
+  superseded by the build; the decisions themselves stand. The values marked **Ruling: GAMEPLAY-VALUE** stay proposed until
+  the human owner rules on them.
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #414](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/414)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -153,12 +153,17 @@ entry without one is slice 3's tracked reference to a ship that already exists.
 - **`at` is the world block coordinate of the plate's centre.** The ship appears there: the template's cell `(0, 0, 0)`
   is the block at `at`. Placement is checked against content at admission, and against the world at spawn (D5), so a
   refusal here never reaches the world:
-  - inside the sector envelope (`OUTSIDE_ENVELOPE`), and the template's cells, turned, inside the build slab with
-    `SlabBand`'s 4 m margin (`NOT_IN_SLAB`). Both read the same constants as every other object, so a taller dimension
-    (Issue #415) widens what is admitted and changes nothing here;
-  - clear of every curated object and every planned object the planner would place within the vessel's turned volume
-    plus 8 m (`SITE_OVERLAPS_CONTENT`), and of every other vessel's (same code). A hull is a rigid body in the world: one
-    spawned inside an asteroid would be shoved out of it, so the catalog refuses the declaration instead.
+  - inside the sector envelope (`OUTSIDE_ENVELOPE`), and the template's cells, turned, inside the world's band with its
+    4 m margin (`NOT_IN_SLAB`). The band is the pinned generation's (Issue #415's `SlabBand`), so a generation 1 world
+    admits what it always did and a generation 2 world the 1,024 m column;
+  - clear of every curated block-built object within the vessel's turned volume plus 8 m, and of every other vessel's
+    (`SITE_OVERLAPS_CONTENT`). A hull is a rigid body in the world: one spawned inside an asteroid would be shoved out of
+    it, so the catalog refuses the declaration instead;
+  - clear of the **procedural** objects the world's seed places, which a catalog cannot know: it is admitted without them.
+    When the catalog is taken, the runtime asks the planner (`ObjectPlanner.blockBuiltReaching`) whether a planned
+    block-built object reaches the hull and its margin, and a vessel with no ship yet that one reaches is **not built**,
+    with the cause `SITE_OVERLAPS_PLANNED` named once at `WARN`. It is a deferral, not a refusal: a reload that changes
+    the density, or a different revision, asks again, and a vessel that already stands is untouched.
 - **A vessel is not confined to the slab, but its spawn is.** ADR-0109 D7 says vessels are not block-form content and are
   not confined to the 384 m slab, which is true of a ship in flight. A spawn is different: the assembler builds the plate
   from world blocks at `at`, and a ship's shipyard cells keep the heights they were made at (the experiment's frame has
@@ -236,8 +241,9 @@ INTENT written and durable -> site: ticket, resident, clear -> assemble + label 
 - **One at a time, with a pause.** At most one vessel builds at once, and attempts are at least 20 ticks apart, so a
   server declaring eight vessels builds them in order over seconds, never in one tick.
 - **Startup grace.** For 200 ticks after boot (the engine rehydrated the ADR-0008 run's ship by tick 18) the spawner
-  decides nothing that depends on whether a ship exists. A vessel with no ledger entry does not need to wait, because no
-  ship of it can exist.
+  decides nothing that depends on whether a ship exists. A first build waits it out too (as built): no ship
+  of the vessel can exist, but the site check cannot see a ship the engine has not loaded yet, and building beside one
+  would be wrong.
 - **Failure.** Before assembly a failure builds nothing and waits. After assembly it deletes the ship, which carries
   the label and has been shown to nobody, and tries again later, at most three times a run; then `GAVE_UP` with the
   cause until the next boot or reload. **A ship with crew aboard is never deleted** by an abort: the build keeps waiting
@@ -300,9 +306,16 @@ waited for it, at the price of a new method on the one adapter with no unit test
 not open. The live proof compares the key before and after a hard kill (assertion 6), and if it ever differs, the barrier
 is the fix, described in Rejected options.
 
-**Honest limit of the pair.** A hard stop after `STANDING` is durable but before the engine's own world save leaves the
-ledger saying `STANDING` for a ship the engine never saved. That reads as `UNRESOLVED` and is never rebuilt (D7). It is
-the price of the rule that absence is not evidence, and the window is one autosave interval at worst.
+**The world is saved before `STANDING` (as built).** A ledger that says `STANDING` must mean the engine has the ship, or a hard
+stop between the ledger's write and the engine's autosave would leave a vessel the ledger knows and the world lost, which the
+rules above never rebuild. So the spawner calls a `WorldSaver` once the ship is whole and before it writes `STANDING`; the
+server's saver is `save-all flush` (every level, flushed). A save that fails is logged and retried 20 ticks later, and the
+ledger still says `SPAWNING` meanwhile, so a crash in the gap adopts the labelled ship or builds again, which is the safe side.
+The cost is one world save per vessel built. The crash harness (`VesselSpawnerCrashTest`) asserts that a vessel the ledger says
+stands has a ship at every crash point, and a mutation that removes the call fails it.
+
+**Honest limit of the pair.** A vessel that is later destroyed, renamed, or lost with a corrupt save still reads
+`UNRESOLVED` and is never rebuilt: it is the price of the rule that absence is not evidence.
 
 ## Decision D7: What a player can do to a vessel, and what content does about it
 
@@ -353,8 +366,8 @@ Slice 1's three layers, extended; each refusal names a reason and lands with the
 |---|---|---|
 | Template file | refused whole, the declarations that name it dropped and named | not valid JSON, over 1 MiB, an unknown key, a duplicate key, a fraction, `schema` not 1, `id` not the key, a palette entry unused or undeclared, air in the palette, a bad facing, a cell outside the bounds, an operation over the cap, no block left, too many blocks. The experiment's decoder produced thirteen of these, each with a one-line reason. |
 | Declaration (parser) | dropped and named, the rest applies | a key with no colon, a revision outside 1 to 9,999, a facing that is not horizontal, a template that cannot be read, a repeated id (the first is kept) |
-| Catalog admission | refused and named, the rest applies | `NOT_IN_SLAB`, `OUTSIDE_ENVELOPE`, `DUPLICATE_KEY`, `KEY_NOT_REPLICABLE`, `REGISTRY_FULL` (over `max_vessels`), and three that this issue adds: `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which would otherwise build as air, fact 10) and `SITE_OVERLAPS_CONTENT` |
-| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP` |
+| Catalog admission | refused and named, the rest applies | `NOT_IN_SLAB`, `OUTSIDE_ENVELOPE`, `DUPLICATE_KEY`, `KEY_NOT_REPLICABLE`, `REGISTRY_FULL` (over `max_spawned_vessels`, or slice 3's `max_vessels` for all declared), and three that this issue adds: `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which would otherwise build as air, fact 10) and `SITE_OVERLAPS_CONTENT` |
+| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP`, `BIND_REFUSED` (the ship stands and slice 3's binding refused it), `SITE_OVERLAPS_PLANNED` (D3) |
 
 **An unreadable ledger disables spawning for the run and nothing else.** Without it a spawn could not be idempotent, so
 none is attempted; the file is never overwritten (as ADR-0109 D8 does for the pin); the status says why; space and the
@@ -372,7 +385,7 @@ issue requires.
 
 | `limits` key | Default | Ceiling | Why |
 |---|---|---|---|
-| `max_vessels` | 8 | 32 | Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
+| `max_spawned_vessels` | 8 | 32 | (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
 | `max_vessel_blocks` | 25,000 | 25,000 | ADR-0003 D2's `ship-patrol`. A larger hull is a capital build (ADR-0069, ADR-0089) and its own issue. |
 | `vessel_blocks_per_tick` | 2,048 | 4,096 | Slice 2's realization default and ceiling. A 25,000-block hull is built in 13 ticks at the default. |
 
@@ -398,6 +411,27 @@ All sit behind `-Dvoidcraft.devCommands=true` and permission level 4, as ADR-010
 | Server authority: a client can never request, place or move a vessel | There is no client channel (`SpaceChannelsAreClientboundOnlyTest` still passes, and an added serverbound channel would fail it). Spawn is decided from the ledger and the catalog; the commands are permission level 4. |
 | Durable state never attaches to a different object | The ledger key is `(id, revision)`; edits are `DRIFTED`; a re-minted key cannot matter because no key is stored; despawn deletes only a ship that carries the label. |
 | No per-tick whole-world work; spawning is budgeted like realization | D5: O(declared vessels) every 200 ticks, one build at a time, a per-tick mutation cap, a site check once per attempt. |
+
+## As built (Phase B)
+
+Where the build differs from the text above. Every difference is listed here, none changes a ruling the record asks the owner for,
+and the unit tests and the live proof pin each.
+
+1. **The port count is two, not one** (D4, D6). `ShipConstructionPort` is as written. `WorldSaver` (`dev.voidcraft.domain.vessel`, one
+   method, `save()`) is new: the spawner calls it between "the ship is whole" and "write `STANDING`" (D6, the save barrier). It is
+   not part of the construction port because saving the world is not specific to ships.
+2. **A first build waits out the startup grace** (D5): the reconciler's table has `STARTUP_GRACE` for a vessel with no ledger record,
+   because the site check cannot see a ship the engine has not loaded yet.
+3. **Procedural objects at the site are a runtime deferral** (D3), `SITE_OVERLAPS_PLANNED`, and not a catalog refusal: the catalog
+   does not know the world's seed. `ContentCatalog.site(key)` gives the volume and `ObjectPlanner.blockBuiltReaching` the answer.
+4. **The limit is `max_spawned_vessels`** (D10), 8 with ceiling 32, beside slice 3's `max_vessels` (32, ceiling 256), which still
+   counts every declared vessel; a spawn vessel counts against both.
+5. **The band is the world's** (D3): `NOT_IN_SLAB` reads `ContentCatalog.band()`, so Issue #415's taller dimension widens what a
+   generation 2 world admits (a vessel at y 400 is admitted there and refused in generation 1; `VesselCatalogTest.theBandIsTheWorlds`).
+6. **`space objects inspect <key>` answers for a vessel key as slice 3 built it** (the binding and the pose), not with the ledger
+   state; the ledger state is in `space vessels status` (D11). One summary line carries the counters as written.
+7. **Slice 2 needed no guard added** (the honest gaps): its `KeepOut` already keeps 64 m round every hull's anchor free of blocks.
+8. **The scenario framework is untouched**: `ShipConstructionPort` is a second caller of `VsTestShipFixture`'s route, not a replacement.
 
 ## Rejected options
 
@@ -426,18 +460,21 @@ All sit behind `-Dvoidcraft.devCommands=true` and permission level 4, as ADR-010
 
 - **Whether a slug Voidcraft set survives a restart is measured on one build** (see Verification). The recovery rests on it.
   A ship renamed by anyone is not found by label and reads `UNRESOLVED`.
-- **A hard stop between two of the engine's saves can lose a ship the ledger knows about.** That reads `UNRESOLVED` and is
-  never rebuilt (D6). The alternative is rebuilding on absence, which D7 forbids.
+- **A ship the engine loses after `STANDING` is never rebuilt.** The world is saved before `STANDING` is written (D6, as
+  built), so a hard stop can no longer cause it; a corrupt or restored-from-backup save can, and reads `UNRESOLVED`. The
+  alternative is rebuilding on absence, which D7 forbids.
 - **A `ShipKey` can in principle change across a hard stop** (fact 5). A vessel is found again by its label and its binding is
   made again, but per-ship state keyed by the old key would not follow. That holds for every ship, and nothing measured shows
   it happening.
 - **Capital-class vessels are not supported** (25,000 blocks). **Interiors are cold**; a vessel has no crew, no power, no cargo.
 - **`at` and `facing` are the only placement.** A quarter turn about the vertical, at rest; no pitch, roll or initial velocity.
-- **A later density raise, or slice 2's realization, could put world blocks into a spawned vessel's volume.** The admission
-  check is complete only at the moment of admission. Slice 2's realizer is expected to refuse a footprint any ship's bounds
-  reach (`ShipLocatorPort.shipsIntersecting`, as `ArenaSurveyor` does); Phase B's first task checks that it does, and adds it if not.
-- **Block commits from P8 are untried for a ship that is still being assembled.** The scenario framework commits from P3 and has
-  never needed P8's discipline. The live proof is the first evidence.
+- **A later density raise could put world blocks into a spawned vessel's volume.** The check against procedural objects
+  runs when the catalog is taken, and only for a vessel with no ship yet (D3). Slice 2's placer keeps a cube of 64 m round every
+  hull's anchor free of its own blocks (`KeepOut`, `HULL_KEEP_OUT_METRES`), which covers the template's 64-cell half-extent
+  from the plate's centre, so a rock that is planned there later is not built into the ship. (This replaces the plan to add a
+  `shipsIntersecting` guard to the realizer: the guard already existed.)
+- **Block commits from P8 for a ship still being assembled are proved on one build.** The scenario framework commits from P3
+  and had never needed P8's discipline; the live proof (Verification) is the first evidence, with one real server.
 - **Despawn needs the developer flag**, like every space operation today. A production verb is a follow-up if the owner wants one.
 - **Build time and the standing cost of a vessel are unmeasured.** The caps are the issue's "provisional until measured".
 - **The experiment did not show that a hand-written hull works aboard.** The worked example parses, round-trips and builds
@@ -458,7 +495,7 @@ Each is a defensible default, listed for review, with what it costs to change.
 | An edited declaration is `DRIFTED` and changes nothing; a removed one is `UNDECLARED` and the ship stays | reported, never acted on | durable state must not attach to a different object | A `reconcile: replace` policy per entry, if wanted |
 | A renamed vessel reads `UNRESOLVED` | the ship is the player's | the label is a recovery tag, not an address | An attachment-based tag (Rejected options) |
 | The default pack declares no vessel | none, and ships `survey_skiff` as a template | a ship should not appear in every world unasked | One JSON element in the default pack |
-| `max_vessels` 8, `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | provisional | D10 | Config, no code |
+| `max_spawned_vessels` 8, `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | provisional | D10 | Config, no code |
 | Template half-extent 64, `y` -32 to 127, plate stays | fixed | D2 | A schema 2 |
 | Despawn refuses while anyone is aboard, with no `force` | refuse | `/vs delete` exists for the rest | One flag |
 

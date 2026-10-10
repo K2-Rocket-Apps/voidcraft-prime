@@ -657,7 +657,8 @@ issue set; each is one constant or one line, named in the cost column.
 - **Hulls are not pushed by the ion current.** Hull forces go through the Ship API and no issue has asked.
 - **The push starts about three seconds after a player at rest lets go** (the drift check's own rule), and a player holding a hull
   or standing on one is not pushed.
-- **A vessel cannot be spawned in production** (Issue #414); the binding is made by a command or a harness.
+- **A vessel that already exists is bound by a command or a harness**; one declared with a `spawn` is built by the server and binds
+  itself (Issue #414, [ADR-0111](0111-production-vessel-spawning-from-content.md)).
 - **A discovered anomaly shows as a glow, not as the real field.** Nothing is built for it, and inside it the world shows the push
   only through the player's motion.
 - **Each tracked-set change resends every observer's sky once.**
@@ -682,8 +683,8 @@ issue set; each is one constant or one line, named in the cost column.
 
 - **Block-built content exists only in the world's band** (384 m in generation 1, 1,024 m in generation 2, ADR-0113). A ship
   flying above or below it meets sky glyphs and virtual content only.
-- **Vessels cannot be spawned in production.** Issue #414 covers a no-player stage and its chunk
-  cost.
+- **A spawned vessel costs about nine world chunks and as many shipyard chunks for ever**, because no ship unloads
+  (ADR-0005 O4): `max_spawned_vessels` bounds it at 8 by default and slice 4 measures it (Issue #414, ADR-0111 D10).
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so
   the client draws bodies largest first. Sending the order from the server would disclose a rank.
 - **A client and a server on different mod versions cannot read each other's sky.** The wire is version 4

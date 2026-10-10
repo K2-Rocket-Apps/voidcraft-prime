@@ -88,7 +88,8 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 | distribution | `density_milli`, `slots` | Expected objects per 512 m cell in thousandths (1 to 4,000), over 1 to 8 slots; a slot holds at most one object, so `density_milli` is at most `slots` times 1,000. |
 | distribution | `salt` | Separates this distribution's pattern from every other's. |
 | curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep a block-built object inside the world's band (an anomaly is not blocks, so it is only kept inside the sector envelope; `y` from the band's minimum `+ radius + 4` up to the first `y` above the band `- radius - 4`, inclusive at both ends: generation 2 is `-384 + radius + 4` to `640 - radius - 4`, so a 1 m rock may sit at y 635 and not at 636, and generation 1 is `-64 + radius + 4` to `320 - radius - 4`; the refusal names the band); radius 1 to 320 (128 in generation 1), and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
-| vessel | `id`, `appearance` | **A declaration, not a ship.** It names a vessel an operator or a test harness may bind to a ship that already exists (see "Vessels"), with the look the sky draws it in (default `vessel_hull`). At most `max_vessels` of them. |
+| vessel | `id`, `appearance`, `spawn` | **A declaration.** Without `spawn` it names a vessel an operator or a test harness may bind to a ship that already exists (see "Vessels"). With `spawn` it also asks for a ship to be **built** from a template, once (see "Spawning a vessel"). `appearance` is the look the sky draws it in (default `vessel_hull`). At most `max_vessels` of them, `max_spawned_vessels` of those with a `spawn`. |
+| vessel `spawn` | `template`, `at`, `facing`, `revision` | `template` is a key (`namespace:path`); `at` is `[x, y, z]`, the block the template's plate centre is built on; `facing` is `north`, `east`, `south` (default) or `west`, the direction the template's bow points; `revision` is 1 to 9,999 (default 1). |
 | tuning | `density_multiplier_permille` | Scales every density: 1000 leaves it alone, 2000 doubles it, 0 places nothing. 0 to 4,000. |
 | tuning | `disabled_types` | Types switched off: nothing of them is placed or told to anyone. |
 
@@ -135,6 +136,9 @@ past its ceiling falls back to its default.
 | `ticketed_chunks` | 512 | 2,048 |
 | `durable_state_records` | 65,536 | 262,144 (now shared by object state, discoveries and vessel bindings) |
 | `max_vessels` | 32 | 256 |
+| `max_spawned_vessels` | 8 | 32 |
+| `max_vessel_blocks` | 25,000 | 25,000 |
+| `vessel_blocks_per_tick` | 2,048 | 4,096 |
 | `naked_eye_range_m` | 20,000 | 100,000 |
 
 The invariants are not configurable: work is bounded and incremental, there is no all-block-per-tick scan,
@@ -149,6 +153,9 @@ identity is stable, and no coordinate ever reaches a client.
 | `realization_blocks_per_tick` | The placer writes no more in a tick and examines at most 8 times as many cells; objects wait their turn (`BUDGET_BACKLOG`). | `space placer: maxPerTick` against `budget` |
 | `durable_state_records` | An object with no record **defers with `STATE_CAP`**; every object that has a record still activates. A file that already holds more is kept whole. **Discoveries and vessel bindings count against the same number**: a new discovery is then not recorded and not sent (the push still acts), and a bind is refused. | `space activity`, `space discoveries`, one `WARN` for each pair |
 | `max_vessels` | A vessel declared past the cap is refused by the catalog (`REGISTRY_FULL`) and named. | the reload reply and the log |
+| `max_spawned_vessels` | A vessel with a `spawn` past the cap is refused (`REGISTRY_FULL`) and named; it is not tracked either. | the reload reply and the log |
+| `max_vessel_blocks` | A template that places more is refused (`VESSEL_TOO_LARGE`), and so is every declaration that names it. | the reload reply and the log |
+| `vessel_blocks_per_tick` | The build commits no more blocks than this in a tick (`BUDGET_BACKLOG`); a 25,000-block hull takes 13 ticks at the default. | `space vessels status` |
 | `naked_eye_range_m` | A value past 100,000 falls back to 20,000 with a warning. | reload reply |
 | `activation_range_m` | A value past 512 falls back to 192 with a warning in the reload reply and the log. | reload reply |
 
@@ -337,10 +344,11 @@ Cradle Field's centre, so a player who has reached the Cradle by a teleport find
 - **It is capped.** A discovery is a durable record. At the cap it is **not recorded and not sent** to that player (the log says
   so once for each pair and connection), and **the push still acts**, because the effect is the server's and the record is a convenience.
 
-## Vessels: tracked references to ships that exist
+## Vessels: ships that content tracks, and ships that content builds
 
-A **vessel** is a name an operator declares (`vessels`) and then binds to a ship that already exists. Nothing spawns a ship:
-**production spawning is not built** (Issue #414).
+A **vessel** is a name an operator declares (`vessels`). It becomes a ship in one of two ways: an operator **binds** it to a ship
+that already exists (below), or the declaration carries a `spawn` and the server **builds** the ship once, from a template (the
+next section). Either way the sky shows it and a sensor can find it by the same rules.
 
 - `space vessels bind <key> <ship>` binds a declared vessel to the ship `ship list` prints; `space vessels unbind <key>` undoes it.
   A vessel must be declared, a ship must exist now, one ship is one vessel and one vessel is one ship (a refusal says which
@@ -356,6 +364,94 @@ A **vessel** is a name an operator declares (`vessels`) and then binds to a ship
   their own hull as a glyph). Within the activation range of its hull (192 m by default) the client is told `SIMULATED`, because
   the real ship is what draws it. Beyond the naked-eye range detection belongs to the sensor system (Issue #35).
 - A bound ship **outside the sector envelope** is not tracked, like a hull outside it; `space vessels` counts them.
+
+## Spawning a vessel (Issue #414)
+
+A vessel declaration with a `spawn` asks the server to build a ship, once, from a **template**: a JSON file that is only
+blocks. ([ADR-0111](decisions/0111-production-vessel-spawning-from-content.md) has the reasons and the rejected options.)
+
+```json
+{"vessels": [{"id": "voidcraft:cradle_skiff", "appearance": "vessel_hull",
+              "spawn": {"template": "voidcraft:survey_skiff", "at": [150000, 128, 900], "facing": "west", "revision": 1}}]}
+```
+
+The default pack ships one template, `voidcraft:survey_skiff` (299 blocks: a hull, a helm, a generator, an engine, two doors),
+and **declares no vessel that uses it**, so no ship appears in a world unasked. `at` is the block the plate's centre is built
+on, so the ship appears there; `facing` is where the template's bow (`+Z`) points.
+
+**Where a template lives.** A template is filed under its key, `namespace:path` with `path` in `[a-z0-9_]+(/[a-z0-9_]+)*`
+(nothing in a key can name a parent directory). The operator's copy is `<world>/voidcraft/vessels/<namespace>/<path>.json`
+and wins over the jar's `data/<namespace>/space/vessels/<path>.json`. A template is read only if a declaration names it.
+
+**The format (schema 1).** One object, read as strictly as every other space file (a duplicate key, a fraction, an exponent or
+nesting past 16 is refused):
+
+| Key | Meaning |
+|---|---|
+| `schema` | Must be `1`. |
+| `id` | Must equal the key the file is filed under. |
+| `title` | Optional, at most 64 characters. |
+| `palette` | 1 to 64 named blocks, each `{"block": "namespace:path", "facing": "north" \| "south" \| "east" \| "west" \| "up" \| "down"}` (`facing` optional). A name is 1 to 16 characters of `a-z0-9_` and must be used. Air is refused: use `remove`. |
+| `ops` | 1 to 4,096 operations applied in order, a later one replacing an earlier one at the same cell: `set` (`at`, `with`), `fill` (`from`, `to`, `with`) and `remove` (`from`, `to`). One operation may cover at most `max_vessel_blocks` cells. |
+
+Coordinates are relative to the plate's centre block, `x` and `z` from -64 to 64 and `y` from -32 to 127. **The 7 by 7 stone
+plate the engine's assembler needs stays** (49 blocks, `y` 0, part of every ship); a template that does not want a plate cell
+says `remove`. A template holds blocks and nothing else: no chest contents, no power, no crew. Voidcraft's discovery finds the
+consoles and conduits from the blocks, exactly as for a ship a player built, and a vessel is **cold and dark**.
+
+**What the server does.**
+
+1. A vessel with a `spawn` is built **eagerly**, once the world has settled (200 ticks after boot), whether or not anyone is near:
+   it must exist before a player is within the 20 km naked-eye range. Builds go one at a time, at least 20 ticks apart, so
+   eight vessels take seconds and never one tick.
+2. It writes the **intent** to `<world>/voidcraft/space-vessels.dat` and waits for it to be durable, then checks the site (the
+   chunks are loaded or are asked to stay, no block, ship or entity in the hull's volume), assembles the plate with the engine's own
+   assembler, and sets the ship's **label** `vessel-<path>-r<revision>-<8 hex>` in the same call.
+3. It commits the template's blocks at most `vessel_blocks_per_tick` a tick, saves the world, writes `STANDING` and binds the ship
+   to the tracked vessel. From then on the sky shows it and `space vessels` tracks it.
+4. A restart finds the ship **by its label** and binds it again; it builds nothing. A kill at any step ends with exactly one
+   ship: an intent without a ship builds again, an intent with one adopts it.
+
+**What it never does.** It never rebuilds, repairs, moves or reverts a vessel that stands, on a restart, a reload or an upgrade:
+what a player did to it stays. A vessel that is destroyed, deleted or renamed is **not built again**: it reads `UNRESOLVED` with
+the cause `NO_SHIP_WITH_LABEL`, because absence is not evidence (a renamed ship and a lost save look the same). To get a new one,
+raise the declaration's `revision`: a new label, a new ledger record, a new ship, and the old record stays. A declaration whose
+template, `at` or `facing` was edited while its ship stands reads `DRIFTED` and changes nothing; a declaration that is removed
+reads `UNDECLARED` and its ship stays. A vessel is **unowned**: the unclaimed-ship policy (`-Dvoidcraft.damage.unclaimed`, default
+`open`) decides who may shoot it, and an operator who wants it protected claims the `ship#` that `space vessels status` prints.
+
+**What is refused, by name** (the rest of the file still applies):
+
+| Where | Refused |
+|---|---|
+| The template file | not valid JSON, over 1 MiB, an unknown key, a duplicate key, a fraction, `schema` not 1, `id` not the key, a palette entry unused or undeclared, air in the palette, a bad facing, a cell outside the bounds, an operation over the cap, no block left. The declarations that name it are dropped and named. |
+| The declaration | a key with no colon, a revision outside 1 to 9,999, a `facing` that is not horizontal, a template that cannot be read, a repeated id. |
+| The catalog | `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which the engine would build as air without a word), `OUTSIDE_ENVELOPE`, `NOT_IN_SLAB` (the hull must be inside the world's band, with its margin), `SITE_OVERLAPS_CONTENT` (the hull and 8 m round it reach a curated object or another vessel), `REGISTRY_FULL`, `DUPLICATE_KEY`. |
+| At run time | `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED` (no progress for 600 ticks; a ship with crew aboard is never deleted by this, and the cause becomes `STUCK`), `GAVE_UP` (three builds abandoned this run), `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `SITE_OVERLAPS_PLANNED` (a procedural object the seed places reaches the hull and its margin, so nothing is built), `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `BIND_REFUSED`. Each is named once in the log and in `space vessels status`. |
+
+An unreadable ledger disables spawning for the run and nothing else (the file is never overwritten, and the status says why).
+
+**The commands** (developer commands on, permission level 4):
+
+- `space vessels status`: one summary line, then a line per declared vessel (and per undeclared ledger record):
+
+```
+vessels: 2 declared with a spawn, 1 built this run, building none, ledger usable
+  voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+  voidcraft:cradle_skiff_b r1 STANDING ship#2 at (150300.5, 130.6, 900.4), 348 blocks now, template 299 blocks
+```
+
+The position is where the ship is now, not `at`, and `blocks now` is what the ship holds: 337 is the first vessel after a hit
+took 11 blocks out, which stayed out across a restart.
+
+- `space vessels despawn <namespace:path>`: deletes the ship that carries the vessel's label, writes `REMOVED` (after the delete
+  succeeds) and unbinds it. It refuses with `VESSEL_UNKNOWN` (not declared), `VESSEL_OCCUPIED` (a player is aboard; use `/vs
+  delete` if you mean it), `VESSEL_NOT_RESOLVED` (the label finds no ship, or several: a wrong key can never delete another ship)
+  and `VESSEL_BUILDING`. The declaration is not changed, so the next boot builds nothing; raise `revision` to bring it back.
+
+**Caps** are `max_spawned_vessels`, `max_vessel_blocks` and `vessel_blocks_per_tick` (see "Operational caps"). Each standing vessel
+keeps about nine world chunks and as many shipyard chunks ticking for ever, because no ship unloads (ADR-0005 O4); the numbers
+are provisional until slice 4 of Issue #38 measures them.
 
 ## Reloading
 
@@ -537,8 +633,8 @@ ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the midd
   There is one anomaly class, one effect and one instance; a second effect is a new class.
 - **A discovery is entering the field, nothing more.** There is no scan, no map and no way to tell another player.
   Discovery does not depend on game mode, so an operator who flies a spectator through the field has discovered it.
-- **A vessel's binding is made by an operator command or a harness**, and no ship is spawned or removed by the framework
-  (Issue #414). `space vessels bind` takes the key as a resource location (a colon and `[a-z0-9_./-]` only), so a declared
+- **A vessel's binding to a ship that already exists is made by an operator command or a harness**; a spawned vessel binds
+  itself. `space vessels bind` takes the key as a resource location (a colon and `[a-z0-9_./-]` only), so a declared
   vessel key outside that set can be tracked but not bound by command.
 - **The push of a player at rest starts about three seconds after they let go**, because the drift check takes a player's line
   only when they have moved for a full 20-tick window (ADR-0107's own rule). A teleported player is pushed at once.
@@ -551,7 +647,9 @@ ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the midd
 - **One change of the dimension's height is guarded, not prevented.** Rolling the dimension type back to 384 m loses every
   block outside y -64 to 319 (a ship built after the change survives it, because growth was symmetric about y 128 and a ship's shipyard is centred there; ADR-0113 D2 and D6), and a test fails if a change would silently misread saved
   heightmaps (D5). A region's dust sheet stays one flat sheet at y 128 while generation 2's rocks fill 1,024 m.
-- **Vessels cannot be spawned in production**, only tracked; spawning is a follow-up.
+- **A spawned vessel is a hull and nothing else.** It has no crew, no power, no cargo and no initial velocity, and `facing` is a
+  quarter turn about the vertical; a capital hull (over 25,000 blocks) is a build of its own.
+- **Despawn is a developer command**, like every space operation today; a production verb is a follow-up if the owner wants one.
 - **A body cannot be removed from an existing world** by editing a file (see above).
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so the
   client draws bodies largest first and a distant small planet in line with the Sun is painted over its disc. Sending
