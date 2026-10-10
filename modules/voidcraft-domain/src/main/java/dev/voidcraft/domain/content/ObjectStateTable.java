@@ -32,26 +32,38 @@ public final class ObjectStateTable {
 
     /** Kept in key order, so a snapshot is a copy and not a sort: it is taken on the server thread. */
     private final Map<CelestialKey, ObjectState> states = new TreeMap<>(CelestialKey.TEXT_ORDER);
-    private int capacity;
+    private final RecordCap cap;
     private boolean durable = true;
     private long version;
     private long geometryVersion;
 
     /**
+     * A table with a cap of its own.
+     *
      * @param capacity the most records a new realization may bring the table to; at least one
      */
     public ObjectStateTable(int capacity) {
-        setCapacity(capacity);
+        this(new RecordCap(capacity));
     }
 
     /**
-     * @param newCapacity the new cap on records, at least one; no record is dropped when it is lowered
+     * A table that shares its cap with the other kinds of durable record (ADR-0109 D8, D12): discoveries and vessel
+     * bindings count against the same {@code durable_state_records}, so a new realization defers when they have
+     * filled it.
+     *
+     * @param cap the shared cap; the table registers its own size with it
+     */
+    public ObjectStateTable(RecordCap cap) {
+        this.cap = Objects.requireNonNull(cap, "cap");
+        cap.add(states::size);
+    }
+
+    /**
+     * @param newCapacity the new cap on records, at least one; no record is dropped when it is lowered. It is the
+     *     shared cap's, so it moves for every kind of record.
      */
     public void setCapacity(int newCapacity) {
-        if (newCapacity < 1) {
-            throw new IllegalArgumentException("capacity must be at least 1, got " + newCapacity);
-        }
-        this.capacity = newCapacity;
+        cap.setCapacity(newCapacity);
     }
 
     /**
@@ -69,7 +81,7 @@ public final class ObjectStateTable {
 
     /** @return the cap on records */
     public int capacity() {
-        return capacity;
+        return cap.capacity();
     }
 
     /**
@@ -99,9 +111,9 @@ public final class ObjectStateTable {
         return Optional.ofNullable(states.get(Objects.requireNonNull(key, "key")));
     }
 
-    /** @return whether a new record may be made: the table is under its capacity */
+    /** @return whether a new record may be made: every kind of record together is under the cap */
     public boolean canCreate() {
-        return states.size() < capacity;
+        return cap.hasRoom();
     }
 
     /**
@@ -117,7 +129,7 @@ public final class ObjectStateTable {
             throw new IllegalStateException("already begun: " + object.key());
         }
         if (!canCreate()) {
-            throw new IllegalStateException("the table is at its capacity of " + capacity);
+            throw new IllegalStateException("the table is at its capacity of " + cap.capacity());
         }
         WorldPoint at = object.position();
         ObjectState state = new ObjectState(object.key(), false, false, object.radiusMetres(), object.seed(),

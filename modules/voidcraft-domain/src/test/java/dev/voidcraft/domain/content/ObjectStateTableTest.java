@@ -178,4 +178,26 @@ class ObjectStateTableTest {
         assertTrue(table.canCreate());
         assertThrows(IllegalArgumentException.class, () -> table.setCapacity(0));
     }
+
+    @Test
+    @DisplayName("a table sharing a cap with other records admits only what room is left, and the plain constructor "
+            + "is unchanged")
+    void sharedCap() {
+        RecordCap cap = new RecordCap(3);
+        cap.add(() -> 2);
+        ObjectStateTable table = new ObjectStateTable(cap);
+        assertTrue(table.canCreate(), "one slot is left");
+        table.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
+        assertFalse(table.canCreate(), "the other holder's two records and this one fill the cap");
+        assertThrows(IllegalStateException.class, () -> table.begin(object("b/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L)));
+        assertEquals(3, table.capacity());
+        table.setCapacity(5);
+        assertEquals(5, cap.capacity(), "the table's capacity is the shared cap's");
+        assertTrue(table.canCreate());
+        ObjectStateTable alone = new ObjectStateTable(2);
+        alone.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
+        assertTrue(alone.canCreate());
+        alone.begin(object("b/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
+        assertFalse(alone.canCreate());
+    }
 }
