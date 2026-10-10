@@ -194,6 +194,23 @@ class RockBlueprintTest {
     }
 
     @Test
+    @DisplayName("the clearance shortcut changes no cell: three more rocks have the counts the brute-force version "
+            + "gave (review m4)")
+    void theShortcutIsExact() {
+        long[][] seedAndRadius = {{7L, 12}, {31L, 16}, {99L, 40}};
+        long[][] expected = {{1_133, 1_267, 487, 2, 1}, {3_669, 4_775, 1_268, 20, 18},
+            {23_246, 89_062, 21_055, 1_123, 609}};
+        for (int i = 0; i < seedAndRadius.length; i++) {
+            Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(seedAndRadius[i][0], seedAndRadius[i][1]));
+            long[] counts = {census.get(SpaceMaterial.ROCK_STONE), census.get(SpaceMaterial.ROCK_DEEP),
+                census.get(SpaceMaterial.ROCK_TUFF), census.get(SpaceMaterial.ORE_IRON),
+                census.get(SpaceMaterial.ORE_COPPER)};
+            assertEquals(java.util.Arrays.toString(expected[i]), java.util.Arrays.toString(counts),
+                    "seed " + seedAndRadius[i][0] + " radius " + seedAndRadius[i][1]);
+        }
+    }
+
+    @Test
     @DisplayName("G-pin: the rock of seed 12345 and radius 24 has these exact block counts")
     void golden() {
         Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(GOLDEN_SEED, 24));
