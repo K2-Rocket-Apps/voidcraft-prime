@@ -31,7 +31,7 @@ public enum SpaceLod {
     /**
      * The object exists as real blocks near this observer, so the client draws no glyph for it. It is told
      * only for an object that is realized and held, to an observer within its activation range, never for an
-     * object whose blocks are not all placed.
+     * object whose blocks are not all placed or are still being verified after a restart.
      */
     SIMULATED
 }
