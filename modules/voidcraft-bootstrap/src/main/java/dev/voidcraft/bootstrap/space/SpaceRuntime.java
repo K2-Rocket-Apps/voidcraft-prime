@@ -1,10 +1,13 @@
 package dev.voidcraft.bootstrap.space;
 
 import dev.voidcraft.adapter.fabric.space.SkyProjectionSend;
+import dev.voidcraft.adapter.fabric.space.SpaceMessages;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.space.SpaceRealizationWorld;
 import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.domain.content.ActivationEvent;
+import dev.voidcraft.domain.content.DiscoveryLedger;
+import dev.voidcraft.domain.content.VesselRegistry;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.SectorTickResult;
@@ -13,12 +16,16 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentRandom;
+import dev.voidcraft.model.content.Discovery;
 import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.VesselBinding;
+import dev.voidcraft.model.content.VesselPose;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.space.DebouncedWriter;
 import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
@@ -35,6 +42,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -105,7 +113,36 @@ public final class SpaceRuntime {
     static final String OPERATOR_FILE = "space-content.json";
 
 
+    /**
+     * What the runtime asks of the Ship API (ADR-0109 D11), supplied by the composition root over the one adapter and
+     * the application's {@code VesselPoses}: nothing here names an engine type, and the runtime writes no ship.
+     */
+    public interface VesselShips {
+
+        /**
+         * @param player a player
+         * @return the ship the server holds them aboard, empty when aboard none
+         */
+        Optional<ShipKey> aboard(ServerPlayer player);
+
+        /**
+         * @param ship a ship's key
+         * @return whether it exists now, in whatever dimension
+         */
+        boolean exists(ShipKey ship);
+
+        /**
+         * @param ships the ships to read
+         * @return the place and extent of each that resolves in the space dimension; the others are absent
+         */
+        Map<ShipKey, VesselPose> poses(Collection<ShipKey> ships);
+    }
+
+    /** How often the bound ships are read: every fifth tick, so a vessel's direction is at most 0.25 s old. */
+    private static final int VESSEL_PASS_INTERVAL_TICKS = 5;
+
     private final MinecraftServer server;
+    private final VesselShips ships;
     private final SpaceSkyService service;
     private final SpaceStore store;
     private final ObjectsPersistence persistence;
@@ -142,12 +179,14 @@ public final class SpaceRuntime {
     private int aggregateMaxTickBytes;
     private boolean overBudget;
     private boolean shipPassFailing;
+    private boolean vesselPassFailing;
     private boolean sectorsFailing;
     private int maxSkyBytes;
 
-    private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store,
+    private SpaceRuntime(MinecraftServer server, VesselShips ships, SpaceSkyService service, SpaceStore store,
             ObjectsPersistence persistence, Path directory) {
         this.server = server;
+        this.ships = ships;
         this.service = service;
         this.store = store;
         this.persistence = persistence;
@@ -158,12 +197,14 @@ public final class SpaceRuntime {
      * Boot space for one server run.
      *
      * @param server the server
+     * @param ships what the runtime may ask of the Ship API
      * @return the running binding
      * @throws RuntimeException when {@code space.dat} cannot be read or was written under another
      *     lattice; the file is left exactly as it was, and the caller runs without space
      */
-    public static SpaceRuntime start(MinecraftServer server) {
+    public static SpaceRuntime start(MinecraftServer server, VesselShips ships) {
         Objects.requireNonNull(server, "server");
+        Objects.requireNonNull(ships, "ships");
         Path directory = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft");
         SpaceStore store = new FileSpaceStore(directory, new SpaceCodec());
         SpaceSkyService service = SpaceSkyService.standard();
@@ -172,7 +213,7 @@ public final class SpaceRuntime {
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
-        SpaceRuntime runtime = new SpaceRuntime(server, service, store,
+        SpaceRuntime runtime = new SpaceRuntime(server, ships, service, store,
                 new ObjectsPersistence(new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()),
                         service.layout(), ObjectsPersistence.QUIET_MILLIS, ObjectsPersistence.MAX_DELAY_MILLIS,
                         objectsWriteLog()),
@@ -229,19 +270,25 @@ public final class SpaceRuntime {
         try {
             SpaceSkyService.ObjectsPin pin = new SpaceSkyService.ObjectsPin(0L, 0, false);
             List<ObjectState> states = List.of();
+            List<Discovery> discoveries = List.of();
+            List<VesselBinding> bindings = List.of();
             Optional<SpaceObjectsSnapshot> loaded = loadOrCreatePin();
             if (loaded.isPresent()) {
                 pinned = loaded.get();
                 pin = new SpaceSkyService.ObjectsPin(pinned.spaceSeed(), pinned.generation(), true);
                 states = pinned.states();
+                discoveries = pinned.discoveries();
+                bindings = pinned.bindings();
             }
             Loaded contents = loadContents();
             SpaceSkyService.ContentReport report = service.applyContent(contents.contents(), pin, states,
-                    celestialTick(server));
+                    discoveries, bindings, celestialTick(server));
             lastPersistedVersion = service.stateVersion();
             logContent(report);
-            LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks",
-                    states.size(), service.activity().map(activity -> activity.unappliedGenerations()).orElse(0));
+            LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks; "
+                            + "{} discoveries, {} vessel bindings", states.size(),
+                    service.activity().map(activity -> activity.unappliedGenerations()).orElse(0),
+                    discoveries.size(), bindings.size());
         } catch (RuntimeException failure) {
             LOGGER.error("Voidcraft space content did not start; the registry's sky still runs", failure);
         }
@@ -461,6 +508,9 @@ public final class SpaceRuntime {
             }
         }
 
+        trackVessels(space != null, tick);
+        boolean vesselsTracked = service.trackingVessels();
+
         Map<ActorKey, UUID> here = new HashMap<>();
         // Every player in the dimension, whether or not their sky works this tick: nobody is built into, observed
         // or not (review m-e). A player whose sky threw is not an observer for a refresh interval.
@@ -479,7 +529,9 @@ public final class SpaceRuntime {
             }
             retryAt.remove(key);
             try {
-                Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
+                // Only asked while a ship is tracked: the ship a player is aboard is never projected to them.
+                Optional<ShipKey> aboard = vesselsTracked ? ships.aboard(player) : Optional.empty();
+                Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick, aboard);
                 if (sky.isPresent()) {
                     tickBytes += send(player, key, sky.get(), tick);
                 }
@@ -517,6 +569,7 @@ public final class SpaceRuntime {
         observed.clear();
         observed.putAll(here);
 
+        announceDiscoveries(here, tick.tick());
         realizeAndRemember(space, tick, everyone);
 
         try {
@@ -543,6 +596,65 @@ public final class SpaceRuntime {
         costNanos[costNext] = System.nanoTime() - started;
         costNext = (costNext + 1) % COST_SAMPLES;
         costCount = Math.min(costCount + 1, COST_SAMPLES);
+    }
+
+    /**
+     * Read the bound ships through the Ship API every few ticks and hand the service where they are (ADR-0109 D11).
+     * A ship that does not resolve is simply not in the answer: its binding is kept and it is tracked again when it
+     * does. A failure is said once and skips the pass.
+     */
+    private void trackVessels(boolean spaceLoaded, TickStamp tick) {
+        if (!spaceLoaded || server.getTickCount() % VESSEL_PASS_INTERVAL_TICKS != 0) {
+            return;
+        }
+        try {
+            Set<ShipKey> bound = service.boundVessels();
+            if (!bound.isEmpty() || service.trackingVessels()) {
+                service.trackVessels(ships.poses(bound), tick);
+            }
+            vesselPassFailing = false;
+        } catch (RuntimeException failure) {
+            if (!vesselPassFailing) {
+                LOGGER.error("Voidcraft space could not read its vessels' ships; said once until it recovers",
+                        failure);
+            }
+            vesselPassFailing = true;
+        }
+    }
+
+    /**
+     * Log every discovery this tick made, and tell the player who made it, once, that they have found something. A
+     * discovery the durable cap refused is warned about and not announced: the player has not been told, and will
+     * not be.
+     */
+    private void announceDiscoveries(Map<ActorKey, UUID> here) {
+        for (SpaceSkyService.DiscoveryEvent event : service.drainDiscoveries()) {
+            UUID uuid = here.get(event.player());
+            ServerPlayer player = uuid == null ? null : server.getPlayerList().getPlayer(uuid);
+            String who = player == null ? event.player().toString()
+                    : LogText.safe(player.getGameProfile().getName());
+            String what = LogText.safe(event.object().toString());
+            if (event.outcome() == DiscoveryLedger.Outcome.RECORDED) {
+                LOGGER.info("Voidcraft space: {} discovered {}", who, what);
+                if (player != null) {
+                    SpaceMessages.ionCurrentEntered(player);
+                }
+            } else {
+                LOGGER.warn("Voidcraft space could not record {}'s discovery of {}: the durable record cap is full "
+                        + "(STATE_CAP). It is not sent to them, and its effect still acts", who, what);
+            }
+        }
+    }
+
+    /**
+     * What the ion currents push a weightless player at a position, per tick: the one thing the life-support hook
+     * asks of space.
+     *
+     * @param at the player's position
+     * @return the velocity change per tick, in metres per tick; zero outside every field
+     */
+    public WorldVector ionAcceleration(WorldPoint at) {
+        return service.ionAccelerationAt(at);
     }
 
     /**
@@ -579,7 +691,8 @@ public final class SpaceRuntime {
         }
         try {
             long version = service.stateVersion();
-            persistence.submit(pinned.withStates(service.stateSnapshot()));
+            persistence.submit(pinned.withRecords(service.stateSnapshot(), service.discoverySnapshot(),
+                    service.vesselBindingSnapshot()));
             lastPersistedVersion = version;
             persistFailing = false;
         } catch (RuntimeException failure) {
@@ -625,6 +738,93 @@ public final class SpaceRuntime {
         } catch (RuntimeException failure) {
             LOGGER.error("Voidcraft space could not record a block change at ({}, {}, {})", x, y, z, failure);
         }
+    }
+
+    /**
+     * @param player the name of an online player, or an empty string for everyone
+     * @return who has discovered what, one line each
+     */
+    public List<String> discoveries(String player) {
+        Map<ActorKey, String> names = new HashMap<>();
+        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            names.put(ActorKeys.fromUuid(online.getUUID()), online.getGameProfile().getName());
+        }
+        Optional<ActorKey> only = Optional.empty();
+        if (!player.isEmpty()) {
+            only = names.entrySet().stream().filter(entry -> entry.getValue().equalsIgnoreCase(player))
+                    .map(Map.Entry::getKey).findFirst();
+            if (only.isEmpty()) {
+                return List.of(LogText.safe("no online player is called " + player));
+            }
+        }
+        return SpaceDiscoveryReport.discoveries(service.discoveryReport(),
+                actor -> names.getOrDefault(actor, actor.toString()), only);
+    }
+
+    /** @return each declared vessel, its binding and what the last pass found, one line each */
+    public List<String> vessels() {
+        int range = service.catalog().map(catalog -> catalog.limits().nakedEyeRangeMetres())
+                .orElse(dev.voidcraft.model.content.ContentLimits.standard().nakedEyeRangeMetres());
+        return SpaceDiscoveryReport.vessels(service.vesselStatus(), service.vesselsOutsideEnvelope(), range);
+    }
+
+    /**
+     * Bind a declared vessel to a ship that exists now.
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param ship the number {@code ship list} prints
+     * @return one reply line
+     */
+    public List<String> bindVessel(String key, long ship) {
+        Optional<CelestialKey> vessel = parseKey(key);
+        if (vessel.isEmpty()) {
+            return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
+        }
+        ShipKey shipKey;
+        try {
+            shipKey = new ShipKey(ship);
+        } catch (IllegalArgumentException invalid) {
+            return List.of("refused: " + ship + " is not a ship number");
+        }
+        if (!ships.exists(shipKey)) {
+            return List.of("refused: no active " + shipKey + " exists now (`/voidcraftdev ship list` shows them)");
+        }
+        VesselRegistry.Bind outcome = service.bindVessel(vessel.get(), shipKey);
+        Optional<ShipKey> boundTo = service.vesselStatus().stream()
+                .filter(line -> line.vessel().equals(vessel.get())).findFirst()
+                .flatMap(VesselRegistry.VesselStatus::ship);
+        Optional<CelestialKey> heldBy = service.vesselStatus().stream()
+                .filter(line -> line.ship().filter(shipKey::equals).isPresent())
+                .map(VesselRegistry.VesselStatus::vessel).findFirst();
+        if (outcome == VesselRegistry.Bind.BOUND) {
+            LOGGER.info("Voidcraft space: vessel {} bound to {}", LogText.safe(vessel.get().toString()), shipKey);
+        }
+        return List.of(SpaceDiscoveryReport.bind(vessel.get(), shipKey, outcome, boundTo, heldBy));
+    }
+
+    /**
+     * @param key {@code namespace:path} of the vessel
+     * @return one reply line
+     */
+    public List<String> unbindVessel(String key) {
+        Optional<CelestialKey> vessel = parseKey(key);
+        if (vessel.isEmpty()) {
+            return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
+        }
+        boolean removed = service.unbindVessel(vessel.get());
+        if (removed) {
+            LOGGER.info("Voidcraft space: vessel {} unbound", LogText.safe(vessel.get().toString()));
+        }
+        return List.of(removed ? "unbound " + LogText.safe(vessel.get().toString())
+                : LogText.safe(vessel.get().toString()) + " was not bound");
+    }
+
+    private static Optional<CelestialKey> parseKey(String key) {
+        int colon = key.indexOf(':');
+        if (colon <= 0 || colon == key.length() - 1) {
+            return Optional.empty();
+        }
+        return Optional.of(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)));
     }
 
     /** @return what activation is doing now, one line each */

@@ -627,6 +627,30 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
                                     return running == null ? List.of() : running.verify(key);
                                 }
+
+                                @Override
+                                public List<String> discoveries(String player) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.discoveries(player);
+                                }
+
+                                @Override
+                                public List<String> vessels() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.vessels();
+                                }
+
+                                @Override
+                                public List<String> bindVessel(String key, long ship) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.bindVessel(key, ship);
+                                }
+
+                                @Override
+                                public List<String> unbindVessel(String key) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.unbindVessel(key);
+                                }
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
@@ -1362,7 +1386,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
         // not load leaves space off for this run and the file untouched, as every store below does.
         try {
-            space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server);
+            // ADR-0109 D11: a tracked vessel's ship is read through the Ship API ports only, here and nowhere else.
+            dev.voidcraft.application.space.VesselPoses vesselPoses = new dev.voidcraft.application.space.VesselPoses(
+                    ships.directory(), ships.state(), ships.blocks(),
+                    dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY);
+            space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server,
+                    new dev.voidcraft.bootstrap.space.SpaceRuntime.VesselShips() {
+                        @Override
+                        public Optional<ShipKey> aboard(net.minecraft.server.level.ServerPlayer player) {
+                            return ships.shipCarrying(player);
+                        }
+
+                        @Override
+                        public boolean exists(ShipKey ship) {
+                            return vesselPoses.exists(ship);
+                        }
+
+                        @Override
+                        public java.util.Map<ShipKey, dev.voidcraft.model.content.VesselPose> poses(
+                                java.util.Collection<ShipKey> wanted) {
+                            return vesselPoses.poses(wanted);
+                        }
+                    });
             // ADR-0109 D7: a player's block change in a realized object marks it modified.
             dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install((x, y, z) -> {
                 dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
@@ -1416,7 +1461,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }),
                 placing::holds,
                 // ADR-0107 D5: crew breathing a compartment's air use up its oxygen.
-                (ship, breathed) -> atmosphereGas.respire(ship, breathed));
+                (ship, breathed) -> atmosphereGas.respire(ship, breathed),
+                // ADR-0109 D10: what the ion currents push a weightless player at a place.
+                point -> {
+                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                    return running == null ? dev.voidcraft.model.space.WorldVector.ZERO
+                            : running.ionAcceleration(point);
+                });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =

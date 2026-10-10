@@ -766,10 +766,12 @@ public final class SpaceSkyService {
      * @param records how many discoveries are recorded
      * @param noLongerDeclared how many are of an object the content no longer declares: inert, and kept
      * @param refusedAtCap how many new discoveries the durable cap has refused
+     * @param durableUsed how many durable records of every kind there are: object state, discoveries and bindings
+     * @param durableCapacity the cap they share
      * @param byPlayer each player's discoveries, sorted by player and then key
      */
-    public record DiscoveryReport(int records, int noLongerDeclared, long refusedAtCap,
-            Map<ActorKey, List<CelestialKey>> byPlayer) {
+    public record DiscoveryReport(int records, int noLongerDeclared, long refusedAtCap, int durableUsed,
+            int durableCapacity, Map<ActorKey, List<CelestialKey>> byPlayer) {
 
         public DiscoveryReport {
             byPlayer = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(byPlayer));
@@ -790,7 +792,8 @@ public final class SpaceSkyService {
         for (ActorKey player : discoveries.countsByPlayer().keySet()) {
             byPlayer.put(player, discoveries.discoveriesOf(player));
         }
-        return new DiscoveryReport(discoveries.size(), stale, discoveries.refusedAtCap(), byPlayer);
+        return new DiscoveryReport(discoveries.size(), stale, discoveries.refusedAtCap(), records.used(),
+                records.capacity(), byPlayer);
     }
 
     /**

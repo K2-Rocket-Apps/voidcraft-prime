@@ -54,4 +54,28 @@ public interface SpaceDiagnostics {
      * @return one line saying how much of the object's blueprint the world holds, read only
      */
     List<String> verify(String key);
+
+    /**
+     * @param player the name of an online player, or empty for everyone
+     * @return who has discovered what, and what the durable cap has refused (Issue #38 slice 3)
+     */
+    List<String> discoveries(String player);
+
+    /** @return each declared vessel: its binding, whether the ship resolves and where, and who can see it */
+    List<String> vessels();
+
+    /**
+     * Bind a declared vessel to a ship that exists now.
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param ship the number {@code ship list} prints
+     * @return what happened, or why it was refused
+     */
+    List<String> bindVessel(String key, long ship);
+
+    /**
+     * @param key {@code namespace:path} of the vessel
+     * @return whether a binding was removed
+     */
+    List<String> unbindVessel(String key);
 }

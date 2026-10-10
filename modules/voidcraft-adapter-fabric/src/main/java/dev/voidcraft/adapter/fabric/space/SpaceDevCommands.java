@@ -2,11 +2,13 @@ package dev.voidcraft.adapter.fabric.space;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,6 +28,11 @@ import net.minecraft.world.phys.Vec3;
  *       used, the placer's counters, how often each cause has happened and the last events, including every
  *       deferral and eviction with its cause.
  *   <li>{@code space objects verify <key>}: how many of one object's blocks the world holds, read only.
+ *   <li>{@code space discoveries [player]}: Issue #38 slice 3's per-player discoveries, what the shared durable cap
+ *       has refused, and how full it is.
+ *   <li>{@code space vessels}: each declared vessel, its binding and whether the ship resolves;
+ *       {@code space vessels bind <key> <ship>} binds a declared vessel to a ship that exists now (the key a resource
+ *       location, the ship the number {@code ship list} prints) and {@code space vessels unbind <key>} undoes it.
  * </ul>
  *
  * <p>Registered only beside the other developer commands, behind the same
@@ -69,6 +76,25 @@ public final class SpaceDevCommands {
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentReload()))))
                         .then(Commands.literal("activity")
                                 .executes(ctx -> print(ctx.getSource(), diagnostics.activity())))
+                        .then(Commands.literal("discoveries")
+                                .executes(ctx -> print(ctx.getSource(), diagnostics.discoveries("")))
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .executes(ctx -> print(ctx.getSource(), diagnostics.discoveries(
+                                                StringArgumentType.getString(ctx, "player"))))))
+                        .then(Commands.literal("vessels")
+                                .executes(ctx -> print(ctx.getSource(), diagnostics.vessels()))
+                                .then(Commands.literal("bind")
+                                        .then(Commands.argument("key", ResourceLocationArgument.id())
+                                                .then(Commands.argument("ship", LongArgumentType.longArg(1))
+                                                        .executes(ctx -> print(ctx.getSource(),
+                                                                diagnostics.bindVessel(ResourceLocationArgument
+                                                                        .getId(ctx, "key").toString(),
+                                                                        LongArgumentType.getLong(ctx, "ship")))))))
+                                .then(Commands.literal("unbind")
+                                        .then(Commands.argument("key", ResourceLocationArgument.id())
+                                                .executes(ctx -> print(ctx.getSource(),
+                                                        diagnostics.unbindVessel(ResourceLocationArgument
+                                                                .getId(ctx, "key").toString()))))))
                         .then(Commands.literal("objects")
                                 .then(Commands.literal("near")
                                         .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES,
@@ -109,8 +135,24 @@ public final class SpaceDevCommands {
             return 0;
         }
         for (String line : lines) {
-            source.sendSuccess(() -> Component.literal(line), false);
+            String oneLine = oneLine(line);
+            source.sendSuccess(() -> Component.literal(oneLine), false);
         }
         return lines.size();
+    }
+
+    /** A reply line is one line, whatever it was made from: a control character becomes a space. */
+    private static String oneLine(String line) {
+        StringBuilder safe = null;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c < 0x20 || c == 0x7f) {
+                if (safe == null) {
+                    safe = new StringBuilder(line);
+                }
+                safe.setCharAt(i, ' ');
+            }
+        }
+        return safe == null ? line : safe.toString();
     }
 }
