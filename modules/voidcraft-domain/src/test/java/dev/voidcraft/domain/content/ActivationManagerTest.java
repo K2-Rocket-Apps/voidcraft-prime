@@ -426,6 +426,38 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("a build that failed and is tried again after a reload is a new build (review m-h)")
+    class RetriedBuild {
+
+        @Test
+        @DisplayName("a build that stalled, threw, and is retried after a reload is told as stalled again when it "
+                + "stalls again: the once-per-build flag belongs to a build, not to the entry that is reused")
+        void aRetriedBuildIsToldAgain() {
+            ContentLimits limits = limits(32, 100, 512, 65_536);
+            Rig rig = new Rig(limits);
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(0));
+            rig.steps(60);
+            assertEquals(1, rig.manager.drainEvents().stream()
+                    .filter(event -> event.cause() == ActivationCause.OCCUPIED).count(), "told for the first build");
+            rig.players.set(0, at(100));
+            rig.world.failWrites = true;
+            rig.steps(3);
+            assertEquals(ActivationState.DEFERRED, rig.state("a"));
+            assertEquals(ActivationCause.ADMISSION_REFUSED, rig.cause("a"));
+            rig.world.failWrites = false;
+            rig.manager.install(catalog(limits));
+            rig.players.set(0, at(0));
+            rig.steps(80);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"), "the retried build stalls again");
+            assertEquals(1, rig.manager.drainEvents().stream()
+                    .filter(event -> event.cause() == ActivationCause.OCCUPIED).count(),
+                    "and is told, once, for the second build");
+        }
+    }
+
+    @Nested
     @DisplayName("the server's tick: a failed pass never stops the placer or the tickets (review I1)")
     class TickIsolation {
 

@@ -27,6 +27,8 @@ final class FakeRealizationWorld implements RealizationWorld {
     int maxWritesInOneTick;
     /** A write at this x throws, as a world that has gone wrong would. */
     int failAtX = Integer.MIN_VALUE;
+    /** Every write throws while this is set, as a world that has gone wrong for a while would. */
+    boolean failWrites;
 
     static long key(int x, int y, int z) {
         return ((long) x & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | ((long) z & 0x3FFFFFF);
@@ -57,7 +59,7 @@ final class FakeRealizationWorld implements RealizationWorld {
 
     @Override
     public boolean placeIfAir(int x, int y, int z, SpaceMaterial material) {
-        if (x == failAtX) {
+        if (failWrites || x == failAtX) {
             throw new IllegalStateException("the world refused a block at " + x + "," + y + "," + z);
         }
         if (!isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) {

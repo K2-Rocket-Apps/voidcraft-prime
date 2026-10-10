@@ -633,6 +633,8 @@ public final class ActivationManager implements RealizationView {
             return;
         }
         entry.working = true;
+        // A new build: a deferred entry reused after its build failed has been told about nothing of this one.
+        entry.occupiedToldThisBuild = false;
         entry.verifying = verify;
         entry.repairing = verify && state.modified();
         // A touched object that was finished is not verified (air only cannot tell a block a player mined from one a
