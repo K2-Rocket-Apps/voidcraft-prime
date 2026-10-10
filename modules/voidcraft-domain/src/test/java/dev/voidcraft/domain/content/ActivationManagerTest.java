@@ -1034,6 +1034,23 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("an object being verified is not SIMULATED until the pass finishes: its blocks may be missing "
+                + "(review M10)")
+        void notSimulatedWhileVerifying() {
+            Rig rig = realized();
+            rig.world.blocks.clear();
+            rig.manager = rig.newManager(limits(32, 50, 512, 65_536));
+            rig.players.set(0, at(100));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "verifying");
+            assertTrue(rig.table.get(key("a")).orElseThrow().realized(), "its record still says realized");
+            assertFalse(rig.manager.simulated(key("a")), "but its blocks are not all there");
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertTrue(rig.manager.simulated(key("a")));
+        }
+
+        @Test
         @DisplayName("an object whose chunks a crash lost is rebuilt by the verification, air only")
         void lostChunks() {
             Rig rig = realized();

@@ -677,7 +677,10 @@ public final class ActivationManager implements RealizationView {
     private void updateSimulated() {
         Set<CelestialKey> now = new HashSet<>();
         for (Entry entry : entries.values()) {
-            if (entry.held() && table.get(entry.object.key()).map(ObjectState::realized).orElse(false)) {
+            // Realized by the record and not being worked on: a verification pass after a restart can still be
+            // refilling blocks a crash lost, and SIMULATED says the blocks are there (review M10).
+            if (entry.held() && !entry.working
+                    && table.get(entry.object.key()).map(ObjectState::realized).orElse(false)) {
                 now.add(entry.object.key());
             }
         }
