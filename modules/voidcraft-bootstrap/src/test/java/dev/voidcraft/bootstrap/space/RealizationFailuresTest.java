@@ -44,7 +44,24 @@ class RealizationFailuresTest {
     }
 
     @Test
-    @DisplayName("a failure that is not a pass (the placer, say) recovers at the next tick that works, and a new "
+    @DisplayName("a ticket renewal that throws every twentieth tick, with the ticks between not throwing but the "
+            + "renewal still failing, is reported once and recovered once (review m-g)")
+    void aRenewalThatRecursOnSomeTicks() {
+        Recorder recorder = new Recorder();
+        RealizationFailures failures = new RealizationFailures(recorder);
+        for (int renewal = 0; renewal < 30; renewal++) {
+            failures.afterTick(new IllegalStateException("keep chunk"), true);
+            for (int between = 0; between < 19; between++) {
+                failures.afterTick(null, true);
+            }
+        }
+        assertEquals(List.of("failed: keep chunk"), recorder.said);
+        failures.afterTick(null, false);
+        assertEquals(List.of("failed: keep chunk", "recovered"), recorder.said);
+    }
+
+    @Test
+    @DisplayName("a failure that nothing says is still failing recovers at the next tick that works, and a new "
             + "failure after that is reported again")
     void aFailureOutsideAPass() {
         Recorder recorder = new Recorder();

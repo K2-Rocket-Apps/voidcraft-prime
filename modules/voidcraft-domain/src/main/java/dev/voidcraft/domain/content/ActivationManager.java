@@ -67,6 +67,7 @@ public final class ActivationManager implements RealizationView {
 
     private static final String OCCUPIED_DETAIL =
             "a player or hull is where its next blocks go; waiting for them to move";
+    private static final int MAX_SUPPRESSED_FAILURES = 8;
     private static final int RECENT_EVENTS = 64;
     private static final int UNDRAINED_EVENTS = 1_024;
 
@@ -170,6 +171,8 @@ public final class ActivationManager implements RealizationView {
     private long lastTick;
     private long lastPass = Long.MIN_VALUE;
     private boolean passFailing;
+    /** The held objects whose last ticket renewal threw, until one works or the object is let go. */
+    private final Set<CelestialKey> renewalFailing = new HashSet<>();
 
     /**
      * @param index finds the objects near a point
@@ -230,29 +233,42 @@ public final class ActivationManager implements RealizationView {
         // Where nobody may be built into is as fresh as the positions this tick was given, not as old as the last
         // pass: a player can walk into an unbuilt object between two passes.
         keepOut = KeepOut.of(players, hulls);
-        try {
-            if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
-                lastPass = tick;
-                try {
-                    update(tick, players, hulls);
-                    passFailing = false;
-                } catch (RuntimeException failure) {
-                    passFailing = true;
-                    throw failure;
-                }
+        RuntimeException failure = null;
+        if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
+            lastPass = tick;
+            try {
+                update(tick, players, hulls);
+                passFailing = false;
+            } catch (RuntimeException thrown) {
+                passFailing = true;
+                failure = thrown;
             }
-        } finally {
+        }
+        // Whatever the pass did, the placer and the ticket renewals run: a failure in deciding what to hold never
+        // stops the objects already held from being kept and built.
+        try {
             advance(tick, world);
+        } catch (RuntimeException thrown) {
+            if (failure == null) {
+                failure = thrown;
+            } else {
+                failure.addSuppressed(thrown);
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 
     /**
-     * @return whether the last activation pass threw and no pass has worked since. The ticks between passes neither
-     *     fail nor recover it, so whoever reports a failing pass can say it once until a pass works, and not on every
-     *     pass for as long as it keeps failing
+     * @return whether something that threw has not worked since: the last activation pass, or the last ticket renewal
+     *     of any held object. A source recovers only when it works itself (a pass at the next pass, a renewal at its
+     *     next try, which comes the next tick), never because an ordinary tick between did not throw, so whoever
+     *     reports a failure can say it once until all of it works again and not at every tick or pass that throws
+     *     (reviews m1, m-g)
      */
-    public boolean passFailing() {
-        return passFailing;
+    public boolean failing() {
+        return passFailing || !renewalFailing.isEmpty();
     }
 
     /**
@@ -323,6 +339,7 @@ public final class ActivationManager implements RealizationView {
     void advance(long tick, RealizationWorld world) {
         Objects.requireNonNull(world, "world");
         lastTick = tick;
+        RuntimeException renewalFailure = null;
         for (Entry entry : sorted(entries.values())) {
             if (!entry.held()) {
                 continue;
@@ -332,19 +349,34 @@ public final class ActivationManager implements RealizationView {
             if (entry.lastRenewed < 0 || Math.floorMod(tick, (long) ActivationPolicy.TICKET_RENEW_TICKS) == phase) {
                 ChunkRect rect = ChunkRect.of(entry.object);
                 int resident = 0;
+                RuntimeException failed = null;
                 for (int cx = rect.minX(); cx <= rect.maxX(); cx++) {
                     for (int cz = rect.minZ(); cz <= rect.maxZ(); cz++) {
-                        // Counted before the renewal, so it says what the earlier tickets kept and not what this
-                        // call is about to ask for.
-                        if (world.isResident(cx, cz)) {
-                            resident++;
+                        // One chunk the world cannot keep must not skip the rest of the object's chunks, let alone
+                        // another object's or the placer (review m-g).
+                        try {
+                            // Counted before the renewal, so it says what the earlier tickets kept and not what
+                            // this call is about to ask for.
+                            if (world.isResident(cx, cz)) {
+                                resident++;
+                            }
+                            world.keepResident(cx, cz);
+                        } catch (RuntimeException thrown) {
+                            failed = firstOf(failed, thrown);
                         }
-                        world.keepResident(cx, cz);
                     }
                 }
                 entry.residentChunks = resident;
-                entry.lastRenewed = tick;
-                renewalSets++;
+                if (failed == null) {
+                    entry.lastRenewed = tick;
+                    renewalSets++;
+                    renewalFailing.remove(entry.object.key());
+                } else {
+                    // Tried again at the next tick and not a second from now: the tickets lapse after three.
+                    entry.lastRenewed = -1L;
+                    renewalFailing.add(entry.object.key());
+                    renewalFailure = firstOf(renewalFailure, failed);
+                }
             }
         }
         BudgetedPlacer.TickReport report = placer.run(world, servingOrder);
@@ -397,6 +429,25 @@ public final class ActivationManager implements RealizationView {
             }
         }
         updateSimulated();
+        // An object let go is no longer a source that can recover or fail.
+        renewalFailing.removeIf(key -> {
+            Entry entry = entries.get(key);
+            return entry == null || !entry.held();
+        });
+        if (renewalFailure != null) {
+            throw renewalFailure;
+        }
+    }
+
+    /** @return {@code first}, or {@code next} when there is none yet, with the others added to it (a few) */
+    private static RuntimeException firstOf(RuntimeException first, RuntimeException next) {
+        if (first == null) {
+            return next;
+        }
+        if (first.getSuppressed().length < MAX_SUPPRESSED_FAILURES) {
+            first.addSuppressed(next);
+        }
+        return first;
     }
 
     /**

@@ -561,7 +561,7 @@ public final class SpaceRuntime {
             for (ActivationEvent event : service.drainActivationEvents()) {
                 logActivation(event);
             }
-            realizationFailures.afterTick(failure, service.activationPassFailing());
+            realizationFailures.afterTick(failure, service.activationFailing());
         }
         if (server.getTickCount() % SAVE_CHECK_INTERVAL_TICKS_FOR_STATE == 0) {
             rememberState();

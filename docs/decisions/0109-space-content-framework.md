@@ -239,8 +239,13 @@ An object is **ACTIVE** when something it could affect is near it.
   begun, an object evicted or an entry registered, so a refused admission leaves nothing behind. An object that cannot
   be admitted is `DEFERRED` with `ADMISSION_REFUSED` and its reason, once, and the pass goes on. That is the only
   failure caught per object inside the pass: anything else that throws in a pass (the index, say) ends that pass,
-  which is reported by `ActivationManager.passFailing`, logged once until a pass works again, and does not stop
-  `ActivationManager.tick` running the placer and the ticket renewals. The placer isolates each job too: one that
+  which is reported by `ActivationManager.failing`, logged once until it works again, and does not stop
+  `ActivationManager.tick` running the placer and the ticket renewals. Those are isolated too (review m-g): a world
+  that throws while one chunk of one held object is kept resident skips neither the object's other chunks, nor any
+  other object's, nor the placer; the object is tried again at the next tick (its tickets lapse after three seconds),
+  and the tick throws what it caught, after everything else has run. `failing` is true while the last pass or the
+  last renewal of any held object has not worked, so `RealizationFailures` says a failure once until all of it works
+  and not at every renewal that throws between ticks that do not (an object let go stops counting). The placer isolates each job too: one that
   throws (a blueprint, the world, a loot fill) is dropped with its reason and the object is deferred with
   `ADMISSION_REFUSED` and not admitted again until a reload (the exception travels with the one deferral event of the
   episode, so the `WARN` carries its stack trace and says where, and the refusals that follow say only why); every

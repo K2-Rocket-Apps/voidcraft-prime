@@ -667,11 +667,11 @@ public final class SpaceSkyService {
     }
 
     /**
-     * @return whether the last activation pass threw and none has worked since; see
-     *     {@link ActivationManager#passFailing}
+     * @return whether something in activation threw and has not worked since (a pass, or a held object's ticket
+     *     renewal); see {@link ActivationManager#failing}
      */
-    public boolean activationPassFailing() {
-        return activation.passFailing();
+    public boolean activationFailing() {
+        return activation.failing();
     }
 
     /**

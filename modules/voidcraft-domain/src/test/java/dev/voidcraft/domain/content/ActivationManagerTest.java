@@ -498,11 +498,11 @@ class ActivationManagerTest {
             rig.rock("a", 0, 0, 40);
             rig.players.add(at(150));
             rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
-            assertFalse(rig.manager.passFailing());
+            assertFalse(rig.manager.failing());
             rig.indexFails = true;
             for (int tick = 0; tick < ActivationPolicy.PASS_INTERVAL_TICKS - 1; tick++) {
                 rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
-                assertFalse(rig.manager.passFailing(), "no pass has run yet");
+                assertFalse(rig.manager.failing(), "no pass has run yet");
             }
             int throwing = 0;
             for (int tick = 0; tick < 43; tick++) {
@@ -511,16 +511,77 @@ class ActivationManagerTest {
                 } catch (IllegalStateException failure) {
                     throwing++;
                 }
-                assertTrue(rig.manager.passFailing(), "still failing at tick " + tick);
+                assertTrue(rig.manager.failing(), "still failing at tick " + tick);
             }
             assertEquals(9, throwing, "one pass in five throws, and the ticks between do not");
             rig.indexFails = false;
             for (int tick = 0; tick < 2; tick++) {
                 rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
-                assertTrue(rig.manager.passFailing(), "the ticks before the next pass cannot say it recovered");
+                assertTrue(rig.manager.failing(), "the ticks before the next pass cannot say it recovered");
             }
             rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
-            assertFalse(rig.manager.passFailing(), "a pass that worked");
+            assertFalse(rig.manager.failing(), "a pass that worked");
+        }
+
+        @Test
+        @DisplayName("a world that throws while one held object's chunk is kept resident stops nothing else: the "
+                + "placer runs, another object is built and kept, the same object's other chunks are renewed, "
+                + "and the tick still reports it (review m-g)")
+        void aTicketRenewalThatThrows() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("bad", 0, 0, 12);
+            rig.rock("good", 3_000, 0, 12);
+            rig.players.add(at(60));
+            rig.players.add(at(3_060));
+            rig.world.failKeepAt.add(FakeRealizationWorld.chunkKey(0, 0));
+            int thrown = 0;
+            for (int tick = 0; tick < 60; tick++) {
+                try {
+                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                } catch (IllegalStateException failure) {
+                    thrown++;
+                    assertTrue(failure.getMessage().contains("refused to keep 0,0"), failure.getMessage());
+                }
+            }
+            assertTrue(thrown > 50, "it is told every tick it goes on: " + thrown);
+            assertEquals(ActivationState.ACTIVE, rig.state("good"), "the other object is built and finished");
+            assertTrue(rig.table.get(key("good")).orElseThrow().realized());
+            assertEquals(ActivationState.ACTIVE, rig.state("bad"), "the object whose chunk failed is built too");
+            assertTrue(rig.world.renewals.getOrDefault(FakeRealizationWorld.chunkKey(-1, -1), 0) > 40,
+                    "its other chunks are renewed on every try, not skipped: "
+                            + rig.world.renewals.get(FakeRealizationWorld.chunkKey(-1, -1)));
+            assertTrue(rig.manager.failing());
+            rig.world.failKeepAt.clear();
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertFalse(rig.manager.failing(), "it worked on the next try, which comes at once and not in a second");
+        }
+
+        @Test
+        @DisplayName("a ticket renewal that failed stops counting as failing when the object is let go, so a failure "
+                + "that can no longer recur is not held against the next one (review m-g)")
+        void aFailingObjectThatIsReleased() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("bad", 0, 0, 12);
+            rig.players.add(at(60));
+            rig.world.failKeepAt.add(FakeRealizationWorld.chunkKey(0, 0));
+            for (int tick = 0; tick < 20; tick++) {
+                try {
+                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                } catch (IllegalStateException expected) {
+                    // told, and the test goes on
+                }
+            }
+            assertTrue(rig.manager.failing());
+            rig.players.set(0, at(5_000));
+            for (int tick = 0; tick < ActivationPolicy.GRACE_TICKS + 20; tick++) {
+                try {
+                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                } catch (IllegalStateException expected) {
+                    // told while it is still held
+                }
+            }
+            assertEquals(ActivationState.DISTANT, rig.state("bad"));
+            assertFalse(rig.manager.failing(), "nothing is held, so nothing is failing");
         }
 
         @Test

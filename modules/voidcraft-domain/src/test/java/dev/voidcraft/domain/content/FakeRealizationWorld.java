@@ -29,6 +29,8 @@ final class FakeRealizationWorld implements RealizationWorld {
     int failAtX = Integer.MIN_VALUE;
     /** Every write throws while this is set, as a world that has gone wrong for a while would. */
     boolean failWrites;
+    /** Keeping one of these chunks resident throws, as a world that has gone wrong for one chunk would. */
+    final Set<Long> failKeepAt = new HashSet<>();
 
     static long key(int x, int y, int z) {
         return ((long) x & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | ((long) z & 0x3FFFFFF);
@@ -95,6 +97,9 @@ final class FakeRealizationWorld implements RealizationWorld {
 
     @Override
     public void keepResident(int chunkX, int chunkZ) {
+        if (failKeepAt.contains(chunkKey(chunkX, chunkZ))) {
+            throw new IllegalStateException("the world refused to keep " + chunkX + "," + chunkZ + " loaded");
+        }
         renewals.merge(chunkKey(chunkX, chunkZ), 1, Integer::sum);
     }
 
