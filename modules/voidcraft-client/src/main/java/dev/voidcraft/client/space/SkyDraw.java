@@ -39,14 +39,32 @@ public sealed interface SkyDraw {
      * @param alpha the opacity in {@code (0, 1]}
      * @param glow whether it is a star, drawn with a corona instead of a lit side
      * @param lightDirection where the nearest star is, so the renderer can light one side; empty for a
-     *     star and for a sky with none
+     *     star, for an anomaly and for a sky with none
+     * @param pulses whether the renderer swings its opacity slowly (an anomaly's field); false when the player
+     *     asked for less motion or less flashing, and for everything that is not an anomaly
      */
     record Disc(WorldVector direction, double radiusRadians, int rgb, float alpha, boolean glow,
-            Optional<WorldVector> lightDirection) implements SkyDraw {
+            Optional<WorldVector> lightDirection, boolean pulses) implements SkyDraw {
+
+        /** The slowest the pulse gets: a pulsing disc is never fainter than this share of its opacity. */
+        static final double PULSE_FLOOR = 0.5;
+
+        /** Radians per second of the pulse: a period of about seven seconds, far under the three flashes a second
+         * accessibility guidance allows. */
+        static final double PULSE_RATE = 0.9;
 
         public Disc {
             Objects.requireNonNull(direction, "direction");
             Objects.requireNonNull(lightDirection, "lightDirection");
+        }
+
+        /**
+         * @param seconds the sky's clock
+         * @return what the renderer multiplies this disc's opacity by now: {@code 0.75 + 0.25 sin(0.9 t)} when it
+         *     pulses, and exactly 1 otherwise
+         */
+        public double opacityFactor(double seconds) {
+            return pulses ? 0.75 + 0.25 * Math.sin(PULSE_RATE * seconds) : 1.0;
         }
     }
 }
