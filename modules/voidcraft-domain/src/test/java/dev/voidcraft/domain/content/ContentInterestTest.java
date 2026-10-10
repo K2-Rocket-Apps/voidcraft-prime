@@ -693,8 +693,13 @@ class ContentInterestTest {
                 }
             }
             assertEquals(List.of(), interest.project(new WorldPoint(7_500_000, 128, 0), 2).entries());
-            assertFalse(interest.project(observers.get(0), 2).entries().stream()
-                    .anyMatch(entry -> entry.key().equals(here.key())), "an observer on an object is told of it");
+            // Slice 3 changed this: an observer exactly on an object was told nothing of it, which is a gap in the
+            // object's identity between the entry it had a metre away and the one it has a metre away on the other
+            // side. It is told, with a direction that has no meaning and so points up.
+            List<CelestialProjection> onIt = interest.project(observers.get(0), 2).entries().stream()
+                    .filter(entry -> entry.key().equals(here.key())).toList();
+            assertEquals(1, onIt.size(), "an observer on an object is told of it, once");
+            assertEquals(new dev.voidcraft.model.space.WorldVector(0.0, 1.0, 0.0), onIt.get(0).direction());
         }
     }
 

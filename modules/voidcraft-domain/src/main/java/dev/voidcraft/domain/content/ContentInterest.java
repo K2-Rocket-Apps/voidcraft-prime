@@ -542,10 +542,13 @@ public final class ContentInterest implements ObjectIndex {
         SpaceObject object = realization.effective(planned);
         WorldVector separation = object.position().minus(observer);
         double distance = separation.length();
-        if (!(distance > 0.0) || distance > type.individualRangeMetres()) {
+        // An observer exactly at the centre (the middle of a hollow station is somewhere a player can stand) is told,
+        // like one a metre away, with a direction that has no meaning and so points up: dropping the entry there was
+        // a gap in an object's identity that slice 3's every-class walk found.
+        if (distance > type.individualRangeMetres()) {
             return Optional.empty();
         }
-        double angular = Math.atan2(object.radiusMetres(), distance);
+        double angular = Math.atan2(object.radiusMetres(), Math.max(distance, MIN_DISTANCE_METRES));
         Optional<SpaceLod> level = lod.lodFor(angular);
         if (level.isEmpty()) {
             return Optional.empty();
@@ -558,7 +561,7 @@ public final class ContentInterest implements ObjectIndex {
             level = Optional.of(SpaceLod.SIMULATED);
         }
         return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
-                unit(separation.scaled(1.0 / distance)), angular, level.get(), type.appearance()));
+                directionOf(separation, distance), angular, level.get(), type.appearance()));
     }
 
     /**

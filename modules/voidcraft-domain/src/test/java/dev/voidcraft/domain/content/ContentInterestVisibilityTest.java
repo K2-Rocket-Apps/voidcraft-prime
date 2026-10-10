@@ -448,6 +448,13 @@ class ContentInterestVisibilityTest {
                     assertTrue(outwards.get(i) <= outwards.get(i - 1), key + " went out to a finer level: " + outwards);
                 }
                 assertEquals(SpaceLod.SIMULATED.ordinal(), inwards.get(inwards.size() - 1).intValue(), key.toString());
+                // The very heart of it, where a direction has no meaning: still one entry, still the same key, and
+                // still SIMULATED (a hollow station's centre is somewhere a player can stand).
+                List<CelestialProjection> atHeart = interest.project(new WorldPoint(at[0], at[1], at[2]), 2, alice)
+                        .entries().stream().filter(entry -> entry.key().equals(key)).toList();
+                assertEquals(1, atHeart.size(), key + " at its exact centre: one entry, not a gap");
+                assertEquals(SpaceLod.SIMULATED, atHeart.get(0).lod(), key.toString());
+                assertEquals(1.0, atHeart.get(0).direction().length(), CelestialProjection.UNIT_TOLERANCE);
             }
         }
     }
