@@ -1015,6 +1015,24 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("the keep-out follows the positions of every tick, not those of the last activation pass: a "
+                + "player who walks into an unbuilt object between two passes is not built into (review m2)")
+        void thePositionsAreOfThisTick() {
+            Rig rig = new Rig(limits(32, 100, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(60));
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "admitted at the first pass");
+            // The next pass is five ticks away; the player walks to the middle of the object now.
+            rig.players.set(0, at(0));
+            for (int tick = 0; tick < ActivationPolicy.PASS_INTERVAL_TICKS - 1; tick++) {
+                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            }
+            assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.PLAYER_KEEP_OUT_METRES),
+                    "no block within reach of the player, before any pass has seen them");
+        }
+
+        @Test
         @DisplayName("a player beside the object, nowhere near its cells, delays nothing")
         void aPlayerBeside() {
             Rig rig = new Rig(ContentLimits.standard());

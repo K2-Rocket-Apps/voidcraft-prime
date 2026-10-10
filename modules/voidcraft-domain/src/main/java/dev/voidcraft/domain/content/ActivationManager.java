@@ -236,6 +236,9 @@ public final class ActivationManager implements RealizationView {
      */
     public void tick(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world) {
         Objects.requireNonNull(world, "world");
+        // Where nobody may be built into is as fresh as the positions this tick was given, not as old as the last
+        // pass: a player can walk into an unbuilt object between two passes.
+        keepOut = keepOutBoxes(players, hulls);
         try {
             if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
                 lastPass = tick;
