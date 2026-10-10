@@ -1,547 +1,575 @@
-[21:27:44] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS harness installed
-[21:27:51] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS JOINED name=SpaceWitness dimension=minecraft:overworld
-[21:27:54] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 1 hidegui on -> hidegui on
-[21:27:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll1
-[21:27:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll1
-[21:27:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll2
-[21:27:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll2
-[21:28:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_station
-[21:28:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_station
-[21:28:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_station
-[21:28:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_station
-[21:28:04] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY station dimension=voidcraft:space available=true revision=10 received=8 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:SHELL,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:SHELL,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SIMULATED,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:NEAR_FIELD
-[21:28:04] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 2 sky station -> sky
-[21:28:05] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS station radius=42 solid=9016 voidcraft=9016 chests=0
-[21:28:05] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 3 blocks station 150700 140 150 42 -> blocks
-[21:28:09] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 4 shot station-near -> shot station-near.png
-[21:28:09] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-near.png Saved screenshot as station-near.png
-[21:28:10] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS station-near width=1280 height=720 bright=3134 meanLuma=26.894 grid=436cb291c4c6305b
-[21:28:10] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 5 pixels station-near -> pixels
-[21:28:15] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 6 shot station-close -> shot station-close.png
-[21:28:15] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-close.png Saved screenshot as station-close.png
-[21:28:21] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 7 shot station-above -> shot station-above.png
-[21:28:21] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-above.png Saved screenshot as station-above.png
-[21:28:22] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS station-above width=1280 height=720 bright=13218 meanLuma=27.138 grid=492795da776344aa
-[21:28:22] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 8 pixels station-above -> pixels
-[21:28:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll3
-[21:28:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll3
-[21:28:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll4
-[21:28:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll4
-[21:28:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_rock
-[21:28:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_rock
-[21:28:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_rock
-[21:28:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_rock
-[21:28:32] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY rock dimension=voidcraft:space available=true revision=10 received=27 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:SHELL,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:SIMULATED
-[21:28:32] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 9 sky rock -> sky
-[21:28:33] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS rock radius=26 solid=23520 voidcraft=0 chests=0
-[21:28:33] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 10 blocks rock 150300 128 -200 26 -> blocks
-[21:28:37] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 11 shot rock-near -> shot rock-near.png
-[21:28:37] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT rock-near.png Saved screenshot as rock-near.png
-[21:28:38] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS rock-near width=1280 height=720 bright=9569 meanLuma=27.590 grid=f1b2e14c070f9183
-[21:28:38] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 12 pixels rock-near -> pixels
-[21:28:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll5
-[21:28:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll5
-[21:28:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll6
-[21:28:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll6
-[21:28:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
-[21:28:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_wreck
-[21:28:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
-[21:28:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_wreck
-[21:28:48] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY wreck dimension=voidcraft:space available=true revision=10 received=39 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:SHELL,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:SIMULATED,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:NEAR_FIELD
-[21:28:48] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 13 sky wreck -> sky
-[21:28:49] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS wreck radius=24 solid=2871 voidcraft=2869 chests=2
-[21:28:49] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 14 blocks wreck 149600 150 250 24 -> blocks
-[21:28:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-inspect_wreck
-[21:28:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-inspect_wreck
-[21:28:54] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 15 shot wreck-near -> shot wreck-near.png
-[21:28:54] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT wreck-near.png Saved screenshot as wreck-near.png
-[21:28:55] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS wreck-near width=1280 height=720 bright=4830 meanLuma=26.858 grid=ea012065ef561615
-[21:28:55] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 16 pixels wreck-near -> pixels
-[21:28:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-chest1
-[21:28:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-chest1
-[21:28:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-chest2
-[21:28:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-chest2
-[21:28:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll7
-[21:28:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll7
-[21:29:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll8
-[21:29:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll8
-[21:29:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll9
-[21:29:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll9
-[21:29:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll10
-[21:29:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll10
-[21:29:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_held
-[21:29:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_held
-[21:29:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-ticking_held
-[21:29:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-ticking_held
-[21:29:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_held
-[21:29:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_held
-[21:29:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_grace
-[21:29:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_grace
-[21:29:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll11
-[21:29:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll11
-[21:29:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll12
-[21:29:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll12
-[21:29:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll13
-[21:29:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll13
-[21:29:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll14
-[21:29:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll14
-[21:29:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_after1
-[21:29:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_after1
-[21:29:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_after2
-[21:29:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_after2
-[21:29:28] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY retreat dimension=voidcraft:space available=true revision=10 received=65 total=40 simulated=0 drawn=40 drawnWithoutSimulated=40 drawnIfGlyphs=40 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:SHELL,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:SHELL,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SHELL,voidcraft:cradle_wreck:SHELL,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:SHELL
-[21:29:28] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 17 sky retreat -> sky
-[21:29:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_retreat
-[21:29:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_retreat
-[21:29:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-reload_cap
-[21:29:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-reload_cap
-[21:29:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll15
-[21:29:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll15
-[21:29:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll16
-[21:29:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll16
-[21:29:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_cap_protected
-[21:29:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_cap_protected
-[21:29:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll17
-[21:29:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll17
-[21:29:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll18
-[21:29:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll18
-[21:29:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_cap_evicted
-[21:29:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_cap_evicted
-[21:29:53] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-reload_default
-[21:29:53] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-reload_default
-[21:29:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll19
-[21:29:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll19
-[21:29:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll20
-[21:29:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll20
-[21:30:01] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BROKE rock (150300, 128, -201) true
-[21:30:01] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 18 break rock -> broke 150300, 128, -201
-[21:30:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_modified
-[21:30:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_modified
-[21:30:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_end
-[21:30:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_end
-[21:31:03] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS harness installed
-[21:31:11] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS JOINED name=SpaceWitness dimension=voidcraft:space
-[21:31:13] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 1 hidegui on -> hidegui on
-[21:31:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll1
-[21:31:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll1
-[21:31:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll2
-[21:31:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll2
-[21:31:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_station
-[21:31:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_station
-[21:31:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_station
-[21:31:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_station
-[21:31:23] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY station dimension=voidcraft:space available=true revision=13 received=11 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:SHELL,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:SHELL,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SIMULATED,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:NEAR_FIELD
-[21:31:23] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 2 sky station -> sky
-[21:31:24] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS station radius=42 solid=9016 voidcraft=9016 chests=0
-[21:31:24] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 3 blocks station 150700 140 150 42 -> blocks
-[21:31:28] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 4 shot station-restart -> shot station-restart.png
-[21:31:28] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-restart.png Saved screenshot as station-restart.png
-[21:31:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll3
-[21:31:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll3
-[21:31:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll4
-[21:31:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll4
-[21:31:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_rock
-[21:31:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_rock
-[21:31:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_rock
-[21:31:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_rock
-[21:31:38] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY rock dimension=voidcraft:space available=true revision=13 received=20 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:SHELL,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:SIMULATED
-[21:31:38] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 5 sky rock -> sky
-[21:31:39] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS rock radius=26 solid=23519 voidcraft=0 chests=0
-[21:31:39] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 6 blocks rock 150300 128 -200 26 -> blocks
-[21:31:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll5
-[21:31:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll5
-[21:31:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll6
-[21:31:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll6
-[21:31:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
-[21:31:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_wreck
-[21:31:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
-[21:31:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_wreck
-[21:31:49] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY wreck dimension=voidcraft:space available=true revision=13 received=29 total=58 simulated=1 drawn=57 drawnWithoutSimulated=57 drawnIfGlyphs=58 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.0.1:SHELL,voidcraft:cradle_rocks/g1/287.1.1:SHELL,voidcraft:cradle_rocks/g1/288.-1.0:SHELL,voidcraft:cradle_rocks/g1/288.-2.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/289.-1.0:SHELL,voidcraft:cradle_rocks/g1/289.2.0:SHELL,voidcraft:cradle_rocks/g1/289.3.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/289.4.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.0:SHELL,voidcraft:cradle_rocks/g1/290.-5.1:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.0.0:SHELL,voidcraft:cradle_rocks/g1/290.1.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-1.1:SHELL,voidcraft:cradle_rocks/g1/291.-3.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.4.1:SHELL,voidcraft:cradle_rocks/g1/291.5.0:SHELL,voidcraft:cradle_rocks/g1/292.-2.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.1:SHELL,voidcraft:cradle_rocks/g1/292.2.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.3.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.0:SHELL,voidcraft:cradle_rocks/g1/293.-5.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.4.0:SHELL,voidcraft:cradle_rocks/g1/293.5.1:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.3.0:SHELL,voidcraft:cradle_rocks/g1/294.4.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.0.1:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.-1.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/297.2.0:SHELL,voidcraft:cradle_rocks/g1/297.3.0:SHELL,voidcraft:cradle_rocks/g1/298.-1.0:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:SIMULATED,voidcraft:cradle_wrecks/g1/296.-3.1:SHELL,voidcraft:first_rock:NEAR_FIELD
-[21:31:49] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 7 sky wreck -> sky
-[21:31:50] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS wreck radius=24 solid=2871 voidcraft=2869 chests=2
-[21:31:50] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 8 blocks wreck 149600 150 250 24 -> blocks
-[21:31:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_end
-[21:31:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_end
-[21:27:12] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
-[21:27:12] [Server thread/INFO] (voidcraft/space) Voidcraft space pinned this world to placement generation 1
-[21:27:12] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 fingerprint=706fe679eb99de9d refused=0
-[21:27:12] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
-[21:27:13] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
-[21:27:13] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
-[21:27:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_boot
-[21:27:14] [Server thread/INFO] (Minecraft) space activity: tick=40 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
-[21:27:14] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
-[21:27:14] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:27:14] [Server thread/INFO] (Minecraft) space events: 0 recent
-[21:27:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_boot
-[21:27:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll1
-[21:27:55] [Server thread/INFO] (Minecraft) space activity: tick=864 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
-[21:27:55] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
-[21:27:55] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:27:55] [Server thread/INFO] (Minecraft) space events: 0 recent
-[21:27:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll1
-[21:27:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll2
-[21:27:58] [Server thread/INFO] (Minecraft) space activity: tick=924 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
-[21:27:58] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1369 placed=9016 examined=280899 renewalSets=4
-[21:27:58] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=12 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:27:58] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=895 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:27:58] [Server thread/INFO] (Minecraft) space events: 2 recent
-[21:27:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll2
-[21:28:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_station
-[21:28:02] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
-[21:28:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_station
-[21:28:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_station
-[21:28:03] [Server thread/INFO] (Minecraft) space activity: tick=1025 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
-[21:28:03] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1369 placed=9016 examined=280899 renewalSets=9
-[21:28:03] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=12 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:03] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=895 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:28:03] [Server thread/INFO] (Minecraft) space events: 2 recent
-[21:28:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_station
-[21:28:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll3
-[21:28:23] [Server thread/INFO] (Minecraft) space activity: tick=1426 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
-[21:28:23] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1369 placed=9016 examined=280899 renewalSets=29
-[21:28:23] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=12 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:23] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=895 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:28:23] [Server thread/INFO] (Minecraft) space events: 2 recent
-[21:28:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll3
-[21:28:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll4
-[21:28:26] [Server thread/INFO] (Minecraft) space activity: tick=1486 held=2/32 deferred=0 chunks=52/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
-[21:28:26] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=36
-[21:28:26] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:26] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1431 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:28:26] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1453 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:26] [Server thread/INFO] (Minecraft) space events: 5 recent
-[21:28:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll4
-[21:28:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_rock
-[21:28:30] [Server thread/INFO] (Minecraft) space verify voidcraft:first_rock: expected=23520 present=23520 missing=0 unloaded=0 realized=true modified=false
-[21:28:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_rock
-[21:28:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_rock
-[21:28:31] [Server thread/INFO] (Minecraft) space activity: tick=1587 held=2/32 deferred=0 chunks=52/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
-[21:28:31] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=46
-[21:28:31] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:31] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1431 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:28:31] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1453 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:31] [Server thread/INFO] (Minecraft) space events: 5 recent
-[21:28:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_rock
-[21:28:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll5
-[21:28:39] [Server thread/INFO] (Minecraft) space activity: tick=1747 held=1/32 deferred=0 chunks=16/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
-[21:28:39] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=56
-[21:28:39] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:39] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1453 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:39] [Server thread/INFO] (Minecraft) space events: 6 recent
-[21:28:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll5
-[21:28:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll6
-[21:28:42] [Server thread/INFO] (Minecraft) space activity: tick=1807 held=2/32 deferred=0 chunks=32/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:28:42] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=63
-[21:28:42] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:42] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1760 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:42] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=1751 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:28:42] [Server thread/INFO] (Minecraft) space events: 9 recent
-[21:28:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll6
-[21:28:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
-[21:28:46] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_wreck: expected=2871 present=2871 missing=0 unloaded=0 realized=true modified=false
-[21:28:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_wreck
-[21:28:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
-[21:28:47] [Server thread/INFO] (Minecraft) space activity: tick=1908 held=2/32 deferred=0 chunks=32/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:28:47] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=73
-[21:28:47] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:47] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1760 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:47] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=1751 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:28:47] [Server thread/INFO] (Minecraft) space events: 9 recent
-[21:28:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_wreck
-[21:28:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-inspect_wreck
-[21:28:50] [Server thread/INFO] (Minecraft) object voidcraft:cradle_wreck: derelict of type voidcraft:wreck, curated, centre (149600.5, 150.5, 250.5), radius 22 m, seed -7920296612331263011, sector sector(0,0,0)
-[21:28:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-inspect_wreck
-[21:28:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-chest1
-[21:28:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-chest1
-[21:28:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-chest2
-[21:28:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-chest2
-[21:28:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll7
-[21:28:58] [Server thread/INFO] (Minecraft) space activity: tick=2128 held=1/32 deferred=0 chunks=16/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:28:58] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=86
-[21:28:58] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:28:58] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1760 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:28:58] [Server thread/INFO] (Minecraft) space events: 10 recent
-[21:28:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll7
-[21:29:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll8
-[21:29:01] [Server thread/INFO] (Minecraft) space activity: tick=2189 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:01] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=93
-[21:29:01] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:01] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=2131 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-[21:29:01] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=2131 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:29:01] [Server thread/INFO] (Minecraft) space events: 12 recent
-[21:29:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll8
-[21:29:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll9
-[21:29:02] [Server thread/INFO] (Minecraft) space activity: tick=2209 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:02] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=95
-[21:29:02] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:02] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=2131 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-[21:29:02] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=2131 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:29:02] [Server thread/INFO] (Minecraft) space events: 12 recent
-[21:29:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll9
-[21:29:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll10
-[21:29:05] [Server thread/INFO] (Minecraft) space activity: tick=2269 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:05] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=101
-[21:29:05] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:05] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE HYSTERESIS since=2131 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-[21:29:05] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=2131 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:29:05] [Server thread/INFO] (Minecraft) space events: 12 recent
-[21:29:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll10
-[21:29:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_held
-[21:29:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_held
-[21:29:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-ticking_held
-[21:29:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-ticking_held
-[21:29:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_held
-[21:29:08] [Server thread/INFO] (Minecraft) space activity: tick=2329 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:08] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=107
-[21:29:08] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:08] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE HYSTERESIS since=2131 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-[21:29:08] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=2131 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-[21:29:08] [Server thread/INFO] (Minecraft) space events: 12 recent
-[21:29:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_held
-[21:29:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_grace
-[21:29:10] [Server thread/INFO] (Minecraft) space activity: tick=2369 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:10] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=109
-[21:29:10] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:10] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=2351 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:29:10] [Server thread/INFO] (Minecraft) space events: 14 recent
-[21:29:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_grace
-[21:29:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll11
-[21:29:11] [Server thread/INFO] (Minecraft) space activity: tick=2389 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:11] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=110
-[21:29:11] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:11] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=2351 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:29:11] [Server thread/INFO] (Minecraft) space events: 14 recent
-[21:29:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll11
-[21:29:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll12
-[21:29:14] [Server thread/INFO] (Minecraft) space activity: tick=2450 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:14] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=113
-[21:29:14] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:14] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=2351 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:29:14] [Server thread/INFO] (Minecraft) space events: 14 recent
-[21:29:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll12
-[21:29:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll13
-[21:29:17] [Server thread/INFO] (Minecraft) space activity: tick=2510 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:17] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=116
-[21:29:17] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:17] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=2351 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:29:17] [Server thread/INFO] (Minecraft) space events: 14 recent
-[21:29:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll13
-[21:29:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll14
-[21:29:20] [Server thread/INFO] (Minecraft) space activity: tick=2570 held=0/32 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:20] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
-[21:29:20] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:20] [Server thread/INFO] (Minecraft) space events: 15 recent
-[21:29:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll14
-[21:29:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_after1
-[21:29:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_after1
-[21:29:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_after2
-[21:29:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_after2
-[21:29:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_retreat
-[21:29:29] [Server thread/INFO] (Minecraft) space activity: tick=2751 held=0/32 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:29] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
-[21:29:29] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:29] [Server thread/INFO] (Minecraft) space events: 15 recent
-[21:29:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_retreat
-[21:29:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-reload_cap
-[21:29:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-reload_cap
-[21:29:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll15
-[21:29:31] [Server thread/INFO] (Minecraft) space activity: tick=2791 held=0/1 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-[21:29:31] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
-[21:29:31] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:31] [Server thread/INFO] (Minecraft) space events: 15 recent
-[21:29:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll15
-[21:29:32] [Server thread/WARN] (voidcraft/space) Voidcraft space deferred test:cap_b: CAP_DEFERRED (needs 1 of 1 object slots and 4 chunks of 512; 1 objects and 6 chunks are held by protected objects)
-[21:29:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll16
-[21:29:34] [Server thread/INFO] (Minecraft) space activity: tick=2852 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
-[21:29:34] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=122
-[21:29:34] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:34] [Server thread/INFO] (Minecraft) space events: 18 recent
-[21:29:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll16
-[21:29:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_cap_protected
-[21:29:47] [Server thread/INFO] (Minecraft) space activity: tick=3112 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
-[21:29:47] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=135
-[21:29:47] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:47] [Server thread/INFO] (Minecraft) space events: 18 recent
-[21:29:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_cap_protected
-[21:29:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll17
-[21:29:48] [Server thread/INFO] (Minecraft) space activity: tick=3132 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
-[21:29:48] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=136
-[21:29:48] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:48] [Server thread/INFO] (Minecraft) space events: 18 recent
-[21:29:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll17
-[21:29:49] [Server thread/INFO] (voidcraft/space) Voidcraft space evicted test:cap_a: CAP_EVICTED (to admit test:cap_b)
-[21:29:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll18
-[21:29:51] [Server thread/INFO] (Minecraft) space activity: tick=3193 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
-[21:29:51] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=140
-[21:29:51] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:51] [Server thread/INFO] (Minecraft) space events: 21 recent
-[21:29:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll18
-[21:29:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_cap_evicted
-[21:29:52] [Server thread/INFO] (Minecraft) space activity: tick=3213 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
-[21:29:52] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=141
-[21:29:52] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:52] [Server thread/INFO] (Minecraft) space events: 21 recent
-[21:29:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_cap_evicted
-[21:29:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-reload_default
-[21:29:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-reload_default
-[21:29:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll19
-[21:29:54] [Server thread/INFO] (Minecraft) space activity: tick=3253 held=1/32 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
-[21:29:54] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=143
-[21:29:54] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:54] [Server thread/INFO] (Minecraft) space events: 21 recent
-[21:29:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll19
-[21:29:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll20
-[21:29:57] [Server thread/INFO] (Minecraft) space activity: tick=3313 held=2/32 deferred=0 chunks=20/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
-[21:29:57] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=150
-[21:29:57] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:29:57] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3256 chunks=16 resident=16 realized=true modified=false job=- : already verified this run
-[21:29:57] [Server thread/INFO] (Minecraft) space events: 23 recent
-[21:29:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll20
-[21:30:01] [Server thread/INFO] (voidcraft/space) Voidcraft space marked voidcraft:first_rock modified: a player changed a block at (150300, 128, -201)
-[21:30:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_modified
-[21:30:05] [Server thread/INFO] (Minecraft) space activity: tick=3474 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:30:05] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=165
-[21:30:05] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:30:05] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3256 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
-[21:30:05] [Server thread/INFO] (Minecraft) space events: 24 recent
-[21:30:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_modified
-[21:30:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_end
-[21:30:07] [Server thread/INFO] (Minecraft) space activity: tick=3514 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:30:07] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=435442 renewalSets=167
-[21:30:07] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=37 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:30:07] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3256 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
-[21:30:07] [Server thread/INFO] (Minecraft) space events: 24 recent
-[21:30:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_end
-[21:30:39] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 5 bodies, 0 quarantined, seeded=false, transitions rolled back=0 settled=0
-[21:30:39] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 fingerprint=706fe679eb99de9d refused=0
-[21:30:39] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 5 records, 0 for a generation this build lacks
-[21:30:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
-[21:30:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
-[21:30:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_boot
-[21:30:41] [Server thread/INFO] (Minecraft) space activity: tick=3564 held=0/32 deferred=0 chunks=0/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:30:41] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
-[21:30:41] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:30:41] [Server thread/INFO] (Minecraft) space events: 0 recent
-[21:30:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_boot
-[21:31:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll1
-[21:31:14] [Server thread/INFO] (Minecraft) space activity: tick=4227 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:14] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=6
-[21:31:14] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=1
-[21:31:14] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4126 chunks=16 resident=16 realized=true modified=true job=- : a player touched it: the world is taken as it stands
-[21:31:14] [Server thread/INFO] (Minecraft) space events: 1 recent
-[21:31:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll1
-[21:31:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll2
-[21:31:17] [Server thread/INFO] (Minecraft) space activity: tick=4288 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:17] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=13
-[21:31:17] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=2
-[21:31:17] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=4253 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:31:17] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4231 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
-[21:31:17] [Server thread/INFO] (Minecraft) space events: 4 recent
-[21:31:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll2
-[21:31:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_station
-[21:31:21] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
-[21:31:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_station
-[21:31:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_station
-[21:31:22] [Server thread/INFO] (Minecraft) space activity: tick=4388 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:22] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=23
-[21:31:22] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=2
-[21:31:22] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=4253 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:31:22] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4231 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
-[21:31:22] [Server thread/INFO] (Minecraft) space events: 4 recent
-[21:31:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_station
-[21:31:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll3
-[21:31:29] [Server thread/INFO] (Minecraft) space activity: tick=4528 held=1/32 deferred=0 chunks=36/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:29] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=32
-[21:31:29] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=2
-[21:31:29] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=4253 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
-[21:31:29] [Server thread/INFO] (Minecraft) space events: 5 recent
-[21:31:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll3
-[21:31:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll4
-[21:31:32] [Server thread/INFO] (Minecraft) space activity: tick=4588 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:32] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=39
-[21:31:32] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=3
-[21:31:32] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=4531 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:31:32] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4531 chunks=16 resident=16 realized=true modified=true job=- : a player touched it: the world is taken as it stands
-[21:31:32] [Server thread/INFO] (Minecraft) space events: 7 recent
-[21:31:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll4
-[21:31:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_rock
-[21:31:36] [Server thread/INFO] (Minecraft) space verify voidcraft:first_rock: expected=23520 present=23519 missing=1 unloaded=0 realized=true modified=true
-[21:31:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_rock
-[21:31:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_rock
-[21:31:37] [Server thread/INFO] (Minecraft) space activity: tick=4689 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:37] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=49
-[21:31:37] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=3
-[21:31:37] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=4531 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
-[21:31:37] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4531 chunks=16 resident=16 realized=true modified=true job=- : a player touched it: the world is taken as it stands
-[21:31:37] [Server thread/INFO] (Minecraft) space events: 7 recent
-[21:31:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_rock
-[21:31:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll5
-[21:31:40] [Server thread/INFO] (Minecraft) space activity: tick=4749 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:40] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=280899 renewalSets=54
-[21:31:40] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=5 STATE_CAP=0 RESTORED_FROM_SAVE=3
-[21:31:40] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4531 chunks=16 resident=16 realized=true modified=true job=- : a player touched it: the world is taken as it stands
-[21:31:40] [Server thread/INFO] (Minecraft) space events: 8 recent
-[21:31:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll5
-[21:31:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll6
-[21:31:43] [Server thread/INFO] (Minecraft) space activity: tick=4809 held=2/32 deferred=0 chunks=32/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=334691 renewalSets=61
-[21:31:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=10 STATE_CAP=0 RESTORED_FROM_SAVE=4
-[21:31:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4759 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:31:43] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4751 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
-[21:31:43] [Server thread/INFO] (Minecraft) space events: 11 recent
-[21:31:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll6
-[21:31:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
-[21:31:47] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_wreck: expected=2871 present=2871 missing=0 unloaded=0 realized=true modified=false
-[21:31:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_wreck
-[21:31:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
-[21:31:48] [Server thread/INFO] (Minecraft) space activity: tick=4909 held=2/32 deferred=0 chunks=32/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:48] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=334691 renewalSets=71
-[21:31:48] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=10 STATE_CAP=0 RESTORED_FROM_SAVE=4
-[21:31:48] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4759 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:31:48] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4751 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
-[21:31:48] [Server thread/INFO] (Minecraft) space events: 11 recent
-[21:31:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_wreck
-[21:31:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_end
-[21:31:51] [Server thread/INFO] (Minecraft) space activity: tick=4970 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
-[21:31:51] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=334691 renewalSets=76
-[21:31:51] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=10 STATE_CAP=0 RESTORED_FROM_SAVE=4
-[21:31:51] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4759 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
-[21:31:51] [Server thread/INFO] (Minecraft) space events: 12 recent
-[21:31:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_end
-[21:32:17] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
-[21:32:17] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (CorruptSpaceDataException: space data checksum mismatch) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
-[21:32:18] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1
-[21:32:18] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 fingerprint=706fe679eb99de9d refused=1
-[21:32:18] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
-[21:32:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
-[21:32:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
-[21:32:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-near
-[21:32:19] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:19] [Server thread/INFO] (Minecraft) voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:19] [Server thread/INFO] (Minecraft) voidcraft:cradle_station station 716.0 m 0.055809 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-near
-[21:32:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity
-[21:32:20] [Server thread/INFO] (Minecraft) space activity: tick=49 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
-[21:32:20] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
-[21:32:20] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:32:20] [Server thread/INFO] (Minecraft) space events: 0 recent
-[21:32:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity
-[21:32:41] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
-[21:32:41] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (UnsupportedSpaceSchemaException: unsupported space objects schema 99, this build reads 1 to 2) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
-[21:32:41] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1
-[21:32:41] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 fingerprint=706fe679eb99de9d refused=1
-[21:32:41] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
-[21:32:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
-[21:32:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
-[21:32:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-near
-[21:32:42] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_station station 716.0 m 0.055809 rad lod=NEAR_FIELD curated; told to this observer
-[21:32:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-near
-[21:32:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity
-[21:32:43] [Server thread/INFO] (Minecraft) space activity: tick=48 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
-[21:32:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
-[21:32:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0
-[21:32:43] [Server thread/INFO] (Minecraft) space events: 0 recent
-[21:32:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity
+[23:20:28] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS harness installed
+[23:20:32] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS JOINED name=SpaceWitness dimension=minecraft:overworld
+[23:20:34] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 1 hidegui on -> hidegui on
+[23:20:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll1
+[23:20:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll1
+[23:20:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll2
+[23:20:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll2
+[23:20:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_station
+[23:20:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_station
+[23:20:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_station
+[23:20:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_station
+[23:20:44] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY station dimension=voidcraft:space available=true revision=10 received=6 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-4.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SIMULATED,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.-1.1:SHELL,voidcraft:cradle_wrecks/g1/290.1.1:SHELL,voidcraft:first_rock:NEAR_FIELD
+[23:20:44] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 2 sky station -> sky
+[23:20:45] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS station radius=42 solid=9016 voidcraft=9016 chests=0
+[23:20:45] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 3 blocks station 150700 140 150 42 -> blocks
+[23:20:49] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 4 shot station-near -> shot station-near.png
+[23:20:50] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-near.png Saved screenshot as station-near.png
+[23:20:50] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS station-near width=1280 height=720 bright=9611 meanLuma=27.207 grid=33962bfe68acb308
+[23:20:50] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 5 pixels station-near -> pixels
+[23:20:55] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 6 shot station-close -> shot station-close.png
+[23:20:56] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-close.png Saved screenshot as station-close.png
+[23:21:01] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 7 shot station-above -> shot station-above.png
+[23:21:01] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-above.png Saved screenshot as station-above.png
+[23:21:02] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS station-above width=1280 height=720 bright=15829 meanLuma=27.248 grid=8735ae667bffdafd
+[23:21:02] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 8 pixels station-above -> pixels
+[23:21:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll3
+[23:21:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll3
+[23:21:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll4
+[23:21:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll4
+[23:21:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_rock
+[23:21:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_rock
+[23:21:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_rock
+[23:21:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_rock
+[23:21:12] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY rock dimension=voidcraft:space available=true revision=10 received=24 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.-1.1:SHELL,voidcraft:cradle_wrecks/g1/290.1.1:SHELL,voidcraft:first_rock:SIMULATED
+[23:21:12] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 9 sky rock -> sky
+[23:21:14] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS rock radius=26 solid=23520 voidcraft=0 chests=0
+[23:21:14] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 10 blocks rock 150300 128 -200 26 -> blocks
+[23:21:18] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 11 shot rock-near -> shot rock-near.png
+[23:21:18] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT rock-near.png Saved screenshot as rock-near.png
+[23:21:19] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS rock-near width=1280 height=720 bright=11018 meanLuma=27.659 grid=7ad815ebe3e134a2
+[23:21:19] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 12 pixels rock-near -> pixels
+[23:21:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll5
+[23:21:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll5
+[23:21:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll6
+[23:21:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll6
+[23:21:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
+[23:21:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_wreck
+[23:21:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
+[23:21:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_wreck
+[23:21:29] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY wreck dimension=voidcraft:space available=true revision=10 received=35 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:SHELL,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:SIMULATED,voidcraft:cradle_wrecks/g1/290.-1.1:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.1.1:NEAR_FIELD,voidcraft:first_rock:NEAR_FIELD
+[23:21:29] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 13 sky wreck -> sky
+[23:21:30] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS wreck radius=24 solid=2871 voidcraft=2869 chests=2
+[23:21:30] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 14 blocks wreck 149600 150 250 24 -> blocks
+[23:21:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-inspect_wreck
+[23:21:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-inspect_wreck
+[23:21:35] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 15 shot wreck-near -> shot wreck-near.png
+[23:21:35] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT wreck-near.png Saved screenshot as wreck-near.png
+[23:21:36] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS PIXELS wreck-near width=1280 height=720 bright=5747 meanLuma=26.902 grid=2c68db26e106aec1
+[23:21:36] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 16 pixels wreck-near -> pixels
+[23:21:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-chest1
+[23:21:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-chest1
+[23:21:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-chest2
+[23:21:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-chest2
+[23:21:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll7
+[23:21:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll7
+[23:21:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll8
+[23:21:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll8
+[23:21:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll9
+[23:21:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll9
+[23:21:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll10
+[23:21:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll10
+[23:21:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_held
+[23:21:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_held
+[23:21:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-ticking_held
+[23:21:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-ticking_held
+[23:21:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_held
+[23:21:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_held
+[23:21:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_grace
+[23:21:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_grace
+[23:21:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll11
+[23:21:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll11
+[23:21:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll12
+[23:21:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll12
+[23:21:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll13
+[23:21:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll13
+[23:22:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll14
+[23:22:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll14
+[23:22:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_after1
+[23:22:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_after1
+[23:22:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-loaded_after2
+[23:22:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-loaded_after2
+[23:22:09] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY retreat dimension=voidcraft:space available=true revision=10 received=62 total=42 simulated=0 drawn=42 drawnWithoutSimulated=42 drawnIfGlyphs=42 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.5.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/292.5.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-1.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:SHELL,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:SHELL,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SHELL,voidcraft:cradle_wreck:SHELL,voidcraft:cradle_wrecks/g1/290.-1.1:SHELL,voidcraft:cradle_wrecks/g1/290.1.1:SHELL,voidcraft:first_rock:SHELL
+[23:22:09] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 17 sky retreat -> sky
+[23:22:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_retreat
+[23:22:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_retreat
+[23:22:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-reload_cap
+[23:22:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-reload_cap
+[23:22:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll15
+[23:22:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll15
+[23:22:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll16
+[23:22:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll16
+[23:22:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_cap_protected
+[23:22:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_cap_protected
+[23:22:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll17
+[23:22:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll17
+[23:22:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll18
+[23:22:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll18
+[23:22:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_occupied
+[23:22:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_occupied
+[23:22:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-air_at_player
+[23:22:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-air_at_player
+[23:22:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll19
+[23:22:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll19
+[23:22:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll20
+[23:22:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll20
+[23:22:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_cap_evicted
+[23:22:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_cap_evicted
+[23:22:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-reload_default
+[23:22:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-reload_default
+[23:22:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll21
+[23:22:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll21
+[23:22:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll22
+[23:22:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll22
+[23:22:51] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BROKE rock (150300, 128, -201) true
+[23:22:51] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 18 break rock -> broke 150300, 128, -201
+[23:22:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_modified
+[23:22:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_modified
+[23:22:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_end
+[23:22:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_end
+[23:23:35] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS harness installed
+[23:23:39] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS JOINED name=SpaceWitness dimension=voidcraft:space
+[23:23:42] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 1 hidegui on -> hidegui on
+[23:23:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll1
+[23:23:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll1
+[23:23:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll2
+[23:23:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll2
+[23:23:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_station
+[23:23:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_station
+[23:23:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_station
+[23:23:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_station
+[23:23:52] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY station dimension=voidcraft:space available=true revision=13 received=10 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:SHELL,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-4.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:SIMULATED,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.-1.1:SHELL,voidcraft:cradle_wrecks/g1/290.1.1:SHELL,voidcraft:first_rock:NEAR_FIELD
+[23:23:52] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 2 sky station -> sky
+[23:23:53] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS station radius=42 solid=9016 voidcraft=9016 chests=0
+[23:23:53] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 3 blocks station 150700 140 150 42 -> blocks
+[23:23:57] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 4 shot station-restart -> shot station-restart.png
+[23:23:57] [IO-Worker-16/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SHOT station-restart.png Saved screenshot as station-restart.png
+[23:23:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll3
+[23:23:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll3
+[23:24:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll4
+[23:24:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll4
+[23:24:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_rock
+[23:24:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_rock
+[23:24:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_rock
+[23:24:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_rock
+[23:24:07] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY rock dimension=voidcraft:space available=true revision=13 received=21 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.-6.0:SHELL,voidcraft:cradle_rocks/g1/291.-6.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.-1.1:SHELL,voidcraft:cradle_wrecks/g1/290.1.1:SHELL,voidcraft:first_rock:SIMULATED
+[23:24:07] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 5 sky rock -> sky
+[23:24:08] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS rock radius=26 solid=23519 voidcraft=0 chests=0
+[23:24:08] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 6 blocks rock 150300 128 -200 26 -> blocks
+[23:24:09] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll5
+[23:24:09] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll5
+[23:24:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-poll6
+[23:24:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-poll6
+[23:24:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
+[23:24:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-verify_wreck
+[23:24:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
+[23:24:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_wreck
+[23:24:18] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS SKY wreck dimension=voidcraft:space available=true revision=13 received=29 total=64 simulated=1 drawn=63 drawnWithoutSimulated=63 drawnIfGlyphs=64 sameDrawsWithoutSimulated=true objects=voidcraft:cradle_rocks/g1/287.-1.0:SHELL,voidcraft:cradle_rocks/g1/287.-2.1:SHELL,voidcraft:cradle_rocks/g1/287.1.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.0:SHELL,voidcraft:cradle_rocks/g1/288.-3.1:SHELL,voidcraft:cradle_rocks/g1/288.-4.1:SHELL,voidcraft:cradle_rocks/g1/288.0.0:SHELL,voidcraft:cradle_rocks/g1/288.2.1:SHELL,voidcraft:cradle_rocks/g1/288.3.0:SHELL,voidcraft:cradle_rocks/g1/289.-2.1:SHELL,voidcraft:cradle_rocks/g1/289.-3.1:SHELL,voidcraft:cradle_rocks/g1/289.1.0:SHELL,voidcraft:cradle_rocks/g1/289.3.1:SHELL,voidcraft:cradle_rocks/g1/290.-3.0:NEAR_FIELD,voidcraft:cradle_rocks/g1/290.-6.1:SHELL,voidcraft:cradle_rocks/g1/290.2.1:SHELL,voidcraft:cradle_rocks/g1/290.3.1:SHELL,voidcraft:cradle_rocks/g1/290.4.1:SHELL,voidcraft:cradle_rocks/g1/291.2.0:SHELL,voidcraft:cradle_rocks/g1/291.3.0:SHELL,voidcraft:cradle_rocks/g1/291.3.1:SHELL,voidcraft:cradle_rocks/g1/292.-3.1:SHELL,voidcraft:cradle_rocks/g1/292.-5.0:SHELL,voidcraft:cradle_rocks/g1/292.-6.0:SHELL,voidcraft:cradle_rocks/g1/292.4.0:SHELL,voidcraft:cradle_rocks/g1/292.4.1:SHELL,voidcraft:cradle_rocks/g1/292.5.0:SHELL,voidcraft:cradle_rocks/g1/292.5.1:SHELL,voidcraft:cradle_rocks/g1/293.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/293.-4.0:SHELL,voidcraft:cradle_rocks/g1/293.-4.1:SHELL,voidcraft:cradle_rocks/g1/293.-6.1:SHELL,voidcraft:cradle_rocks/g1/293.1.1:SHELL,voidcraft:cradle_rocks/g1/293.3.0:SHELL,voidcraft:cradle_rocks/g1/293.3.1:SHELL,voidcraft:cradle_rocks/g1/293.5.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.0:SHELL,voidcraft:cradle_rocks/g1/294.-1.1:NEAR_FIELD,voidcraft:cradle_rocks/g1/294.-2.0:SHELL,voidcraft:cradle_rocks/g1/294.-3.1:SHELL,voidcraft:cradle_rocks/g1/294.-4.0:SHELL,voidcraft:cradle_rocks/g1/294.0.1:SHELL,voidcraft:cradle_rocks/g1/294.2.0:SHELL,voidcraft:cradle_rocks/g1/294.5.1:SHELL,voidcraft:cradle_rocks/g1/295.-2.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.0:SHELL,voidcraft:cradle_rocks/g1/295.-3.1:SHELL,voidcraft:cradle_rocks/g1/295.-4.0:SHELL,voidcraft:cradle_rocks/g1/295.-4.1:SHELL,voidcraft:cradle_rocks/g1/295.3.0:SHELL,voidcraft:cradle_rocks/g1/295.3.1:SHELL,voidcraft:cradle_rocks/g1/296.-2.1:SHELL,voidcraft:cradle_rocks/g1/296.-5.0:SHELL,voidcraft:cradle_rocks/g1/296.-5.1:SHELL,voidcraft:cradle_rocks/g1/297.-2.0:SHELL,voidcraft:cradle_rocks/g1/297.-3.0:SHELL,voidcraft:cradle_rocks/g1/297.0.1:SHELL,voidcraft:cradle_rocks/g1/298.1.0:SHELL,voidcraft:cradle_station:NEAR_FIELD,voidcraft:cradle_wreck:SIMULATED,voidcraft:cradle_wrecks/g1/290.-1.1:NEAR_FIELD,voidcraft:cradle_wrecks/g1/290.1.1:NEAR_FIELD,voidcraft:first_rock:NEAR_FIELD
+[23:24:18] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 7 sky wreck -> sky
+[23:24:19] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS BLOCKS wreck radius=24 solid=2871 voidcraft=2869 chests=2
+[23:24:19] [Render thread/INFO] (voidcraft/space-realization-witness) REALIZATION-WITNESS 8 blocks wreck 149600 150 250 24 -> blocks
+[23:24:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-BEGIN-activity_end
+[23:24:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-REALIZATION-END-activity_end
+[23:20:11] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[23:20:11] [Server thread/INFO] (voidcraft/space) Voidcraft space pinned this world to placement generation 1
+[23:20:11] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 fingerprint=706fe679eb99de9d refused=0
+[23:20:11] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
+[23:20:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
+[23:20:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
+[23:20:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_boot
+[23:20:12] [Server thread/INFO] (Minecraft) space activity: tick=30 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[23:20:12] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+[23:20:12] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:20:12] [Server thread/INFO] (Minecraft) space events: 0 recent
+[23:20:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_boot
+[23:20:35] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll1
+[23:20:35] [Server thread/INFO] (Minecraft) space activity: tick=491 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[23:20:35] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+[23:20:35] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:20:35] [Server thread/INFO] (Minecraft) space events: 0 recent
+[23:20:35] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll1
+[23:20:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll2
+[23:20:38] [Server thread/INFO] (Minecraft) space activity: tick=552 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
+[23:20:38] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1136 placed=9016 examined=280899 renewalSets=3
+[23:20:38] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=3 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:20:38] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=515 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:20:38] [Server thread/INFO] (Minecraft) space events: 2 recent
+[23:20:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll2
+[23:20:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_station
+[23:20:42] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
+[23:20:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_station
+[23:20:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_station
+[23:20:43] [Server thread/INFO] (Minecraft) space activity: tick=652 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
+[23:20:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1136 placed=9016 examined=280899 renewalSets=8
+[23:20:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=3 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:20:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=515 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:20:43] [Server thread/INFO] (Minecraft) space events: 2 recent
+[23:20:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_station
+[23:21:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll3
+[23:21:03] [Server thread/INFO] (Minecraft) space activity: tick=1052 held=1/32 deferred=0 chunks=36/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
+[23:21:03] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=1136 placed=9016 examined=280899 renewalSets=28
+[23:21:03] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=3 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:03] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=515 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:21:03] [Server thread/INFO] (Minecraft) space events: 2 recent
+[23:21:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll3
+[23:21:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll4
+[23:21:07] [Server thread/INFO] (Minecraft) space activity: tick=1113 held=2/32 deferred=0 chunks=52/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[23:21:07] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=35
+[23:21:07] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=9 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:07] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1056 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:07] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1073 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:07] [Server thread/INFO] (Minecraft) space events: 5 recent
+[23:21:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll4
+[23:21:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_rock
+[23:21:11] [Server thread/INFO] (Minecraft) space verify voidcraft:first_rock: expected=23520 present=23520 missing=0 unloaded=0 realized=true modified=false
+[23:21:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_rock
+[23:21:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_rock
+[23:21:12] [Server thread/INFO] (Minecraft) space activity: tick=1213 held=2/32 deferred=0 chunks=52/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[23:21:12] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=45
+[23:21:12] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=9 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:12] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1056 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:12] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1073 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:12] [Server thread/INFO] (Minecraft) space events: 5 recent
+[23:21:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_rock
+[23:21:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll5
+[23:21:20] [Server thread/INFO] (Minecraft) space activity: tick=1373 held=1/32 deferred=0 chunks=16/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[23:21:20] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=32536 examined=367286 renewalSets=56
+[23:21:20] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=2 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=9 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:20] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=1073 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:20] [Server thread/INFO] (Minecraft) space events: 6 recent
+[23:21:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll5
+[23:21:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll6
+[23:21:23] [Server thread/INFO] (Minecraft) space activity: tick=1434 held=2/32 deferred=0 chunks=32/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:23] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=63
+[23:21:23] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:23] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1383 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:23] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=1376 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+[23:21:23] [Server thread/INFO] (Minecraft) space events: 9 recent
+[23:21:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll6
+[23:21:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
+[23:21:27] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_wreck: expected=2871 present=2871 missing=0 unloaded=0 realized=true modified=false
+[23:21:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_wreck
+[23:21:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
+[23:21:28] [Server thread/INFO] (Minecraft) space activity: tick=1534 held=2/32 deferred=0 chunks=32/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:28] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=73
+[23:21:28] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:28] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1383 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:28] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=1376 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+[23:21:28] [Server thread/INFO] (Minecraft) space events: 9 recent
+[23:21:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_wreck
+[23:21:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-inspect_wreck
+[23:21:31] [Server thread/INFO] (Minecraft) object voidcraft:cradle_wreck: derelict of type voidcraft:wreck, curated, centre (149600.5, 150.5, 250.5), radius 22 m, seed -7920296612331263011, sector sector(0,0,0)
+[23:21:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-inspect_wreck
+[23:21:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-chest1
+[23:21:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-chest1
+[23:21:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-chest2
+[23:21:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-chest2
+[23:21:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll7
+[23:21:39] [Server thread/INFO] (Minecraft) space activity: tick=1755 held=1/32 deferred=0 chunks=16/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:39] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=86
+[23:21:39] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:39] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=1383 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:21:39] [Server thread/INFO] (Minecraft) space events: 10 recent
+[23:21:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll7
+[23:21:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll8
+[23:21:42] [Server thread/INFO] (Minecraft) space activity: tick=1815 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:42] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=93
+[23:21:42] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:42] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+[23:21:42] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=1756 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+[23:21:42] [Server thread/INFO] (Minecraft) space events: 12 recent
+[23:21:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll8
+[23:21:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll9
+[23:21:43] [Server thread/INFO] (Minecraft) space activity: tick=1835 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=95
+[23:21:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+[23:21:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=1756 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+[23:21:43] [Server thread/INFO] (Minecraft) space events: 12 recent
+[23:21:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll9
+[23:21:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll10
+[23:21:46] [Server thread/INFO] (Minecraft) space activity: tick=1895 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:46] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=101
+[23:21:46] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:46] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE HYSTERESIS since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+[23:21:46] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict RELEASING GRACE since=1756 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+[23:21:46] [Server thread/INFO] (Minecraft) space events: 12 recent
+[23:21:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll10
+[23:21:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_held
+[23:21:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_held
+[23:21:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-ticking_held
+[23:21:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-ticking_held
+[23:21:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_held
+[23:21:49] [Server thread/INFO] (Minecraft) space activity: tick=1956 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:49] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=107
+[23:21:49] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:49] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE HYSTERESIS since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+[23:21:49] [Server thread/INFO] (Minecraft) space events: 13 recent
+[23:21:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_held
+[23:21:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_grace
+[23:21:51] [Server thread/INFO] (Minecraft) space activity: tick=1996 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:51] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=109
+[23:21:51] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:51] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1981 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:51] [Server thread/INFO] (Minecraft) space events: 14 recent
+[23:21:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_grace
+[23:21:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll11
+[23:21:52] [Server thread/INFO] (Minecraft) space activity: tick=2016 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:52] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=110
+[23:21:52] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:52] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1981 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:52] [Server thread/INFO] (Minecraft) space events: 14 recent
+[23:21:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll11
+[23:21:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll12
+[23:21:55] [Server thread/INFO] (Minecraft) space activity: tick=2076 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:55] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=113
+[23:21:55] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:55] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1981 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:55] [Server thread/INFO] (Minecraft) space events: 14 recent
+[23:21:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll12
+[23:21:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll13
+[23:21:58] [Server thread/INFO] (Minecraft) space activity: tick=2136 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:21:58] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=116
+[23:21:58] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:21:58] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=1981 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:21:58] [Server thread/INFO] (Minecraft) space events: 14 recent
+[23:21:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll13
+[23:22:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll14
+[23:22:01] [Server thread/INFO] (Minecraft) space activity: tick=2196 held=0/32 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:22:01] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
+[23:22:01] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:01] [Server thread/INFO] (Minecraft) space events: 15 recent
+[23:22:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll14
+[23:22:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_after1
+[23:22:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_after1
+[23:22:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-loaded_after2
+[23:22:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-loaded_after2
+[23:22:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_retreat
+[23:22:10] [Server thread/INFO] (Minecraft) space activity: tick=2377 held=0/32 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:22:10] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
+[23:22:10] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:10] [Server thread/INFO] (Minecraft) space events: 15 recent
+[23:22:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_retreat
+[23:22:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-reload_cap
+[23:22:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-reload_cap
+[23:22:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll15
+[23:22:12] [Server thread/INFO] (Minecraft) space activity: tick=2417 held=0/1 deferred=0 chunks=0/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+[23:22:12] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=118
+[23:22:12] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:12] [Server thread/INFO] (Minecraft) space events: 15 recent
+[23:22:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll15
+[23:22:12] [Server thread/WARN] (voidcraft/space) Voidcraft space deferred test:cap_b: CAP_DEFERRED (needs 1 of 1 object slots and 4 chunks of 512; 1 objects and 6 chunks are held by protected objects)
+[23:22:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll16
+[23:22:15] [Server thread/INFO] (Minecraft) space activity: tick=2477 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:15] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=122
+[23:22:15] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:15] [Server thread/INFO] (Minecraft) space events: 18 recent
+[23:22:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll16
+[23:22:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_cap_protected
+[23:22:28] [Server thread/INFO] (Minecraft) space activity: tick=2737 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:28] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=135
+[23:22:28] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:28] [Server thread/INFO] (Minecraft) space events: 18 recent
+[23:22:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_cap_protected
+[23:22:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll17
+[23:22:29] [Server thread/INFO] (Minecraft) space activity: tick=2757 held=1/1 deferred=1 chunks=6/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:29] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=37484 examined=428659 renewalSets=136
+[23:22:29] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=1 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:22:29] [Server thread/INFO] (Minecraft) space events: 18 recent
+[23:22:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll17
+[23:22:29] [Server thread/INFO] (voidcraft/space) Voidcraft space evicted test:cap_a: CAP_EVICTED (to admit test:cap_b)
+[23:22:29] [Server thread/INFO] (voidcraft/space) Voidcraft space test:cap_b waits: a player or hull is where its next blocks go; waiting for them to move
+[23:22:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll18
+[23:22:32] [Server thread/INFO] (Minecraft) space activity: tick=2818 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:32] [Server thread/INFO] (Minecraft) space placer: backlog=1 budget=2048 maxPerTick=2048 placed=38927 examined=435442 renewalSets=140
+[23:22:32] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=58
+[23:22:32] [Server thread/INFO] (Minecraft) space events: 21 recent
+[23:22:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll18
+[23:22:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_occupied
+[23:22:36] [Server thread/INFO] (Minecraft) space activity: tick=2898 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:36] [Server thread/INFO] (Minecraft) space placer: backlog=1 budget=2048 maxPerTick=2048 placed=38927 examined=435442 renewalSets=144
+[23:22:36] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=138
+[23:22:36] [Server thread/INFO] (Minecraft) space events: 21 recent
+[23:22:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_occupied
+[23:22:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-air_at_player
+[23:22:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-air_at_player
+[23:22:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll19
+[23:22:38] [Server thread/INFO] (Minecraft) space activity: tick=2938 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=4 modified=0 unappliedGenerations=0
+[23:22:38] [Server thread/INFO] (Minecraft) space placer: backlog=1 budget=2048 maxPerTick=2048 placed=38927 examined=435442 renewalSets=146
+[23:22:38] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=178
+[23:22:38] [Server thread/INFO] (Minecraft) space events: 21 recent
+[23:22:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll19
+[23:22:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll20
+[23:22:41] [Server thread/INFO] (Minecraft) space activity: tick=2998 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
+[23:22:41] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=149
+[23:22:41] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:41] [Server thread/INFO] (Minecraft) space events: 22 recent
+[23:22:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll20
+[23:22:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_cap_evicted
+[23:22:42] [Server thread/INFO] (Minecraft) space activity: tick=3018 held=1/1 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
+[23:22:42] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=150
+[23:22:42] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:42] [Server thread/INFO] (Minecraft) space events: 22 recent
+[23:22:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_cap_evicted
+[23:22:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-reload_default
+[23:22:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-reload_default
+[23:22:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll21
+[23:22:44] [Server thread/INFO] (Minecraft) space activity: tick=3058 held=1/32 deferred=0 chunks=4/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
+[23:22:44] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=152
+[23:22:44] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=6 HULL_RANGE=0 GRACE=4 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:44] [Server thread/INFO] (Minecraft) space events: 22 recent
+[23:22:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll21
+[23:22:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll22
+[23:22:47] [Server thread/INFO] (Minecraft) space activity: tick=3118 held=2/32 deferred=0 chunks=20/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
+[23:22:47] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=158
+[23:22:47] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:47] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3061 chunks=16 resident=16 realized=true modified=false job=- : already verified this run
+[23:22:47] [Server thread/INFO] (Minecraft) space events: 24 recent
+[23:22:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll22
+[23:22:51] [Server thread/INFO] (voidcraft/space) Voidcraft space marked voidcraft:first_rock modified: a player changed a block at (150300, 128, -201)
+[23:22:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_modified
+[23:22:55] [Server thread/INFO] (Minecraft) space activity: tick=3279 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:22:55] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=173
+[23:22:55] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:55] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3061 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
+[23:22:55] [Server thread/INFO] (Minecraft) space events: 25 recent
+[23:22:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_modified
+[23:22:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_end
+[23:22:57] [Server thread/INFO] (Minecraft) space activity: tick=3319 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:22:57] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=2048 placed=39270 examined=442225 renewalSets=175
+[23:22:57] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=7 HULL_RANGE=0 GRACE=5 HYSTERESIS=2 CAP_DEFERRED=1 CAP_EVICTED=1 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=180
+[23:22:57] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3061 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
+[23:22:57] [Server thread/INFO] (Minecraft) space events: 25 recent
+[23:22:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_end
+[23:23:16] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 5 bodies, 0 quarantined, seeded=false, transitions rolled back=0 settled=0
+[23:23:16] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 fingerprint=706fe679eb99de9d refused=0
+[23:23:16] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 5 records, 0 for a generation this build lacks
+[23:23:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
+[23:23:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
+[23:23:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_boot
+[23:23:18] [Server thread/INFO] (Minecraft) space activity: tick=3382 held=0/32 deferred=0 chunks=0/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:23:18] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+[23:23:18] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:23:18] [Server thread/INFO] (Minecraft) space events: 0 recent
+[23:23:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_boot
+[23:23:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll1
+[23:23:43] [Server thread/INFO] (Minecraft) space activity: tick=3884 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:23:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=86387 renewalSets=6
+[23:23:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=9 STATE_CAP=0 RESTORED_FROM_SAVE=1 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:23:43] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=3794 chunks=16 resident=16 realized=true modified=true job=- : a player touched it: only chunks a crash lost were refilled
+[23:23:43] [Server thread/INFO] (Minecraft) space events: 2 recent
+[23:23:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll1
+[23:23:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll2
+[23:23:46] [Server thread/INFO] (Minecraft) space activity: tick=3944 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:23:46] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=13
+[23:23:46] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:23:46] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=3910 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:23:46] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=3886 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
+[23:23:46] [Server thread/INFO] (Minecraft) space events: 5 recent
+[23:23:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll2
+[23:23:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_station
+[23:23:50] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
+[23:23:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_station
+[23:23:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_station
+[23:23:51] [Server thread/INFO] (Minecraft) space activity: tick=4044 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:23:51] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=23
+[23:23:51] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:23:51] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=3910 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:23:51] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=3886 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
+[23:23:51] [Server thread/INFO] (Minecraft) space events: 5 recent
+[23:23:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_station
+[23:23:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll3
+[23:23:58] [Server thread/INFO] (Minecraft) space activity: tick=4185 held=1/32 deferred=0 chunks=36/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:23:58] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=32
+[23:23:58] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=1 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:23:58] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station ACTIVE PLAYER_RANGE since=3910 chunks=36 resident=36 realized=true modified=false job=- : its blocks are in the world
+[23:23:58] [Server thread/INFO] (Minecraft) space events: 6 recent
+[23:23:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll3
+[23:24:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll4
+[23:24:01] [Server thread/INFO] (Minecraft) space activity: tick=4245 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:01] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=39
+[23:24:01] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:01] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=4186 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:24:01] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4186 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
+[23:24:01] [Server thread/INFO] (Minecraft) space events: 8 recent
+[23:24:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll4
+[23:24:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_rock
+[23:24:05] [Server thread/INFO] (Minecraft) space verify voidcraft:first_rock: expected=23520 present=23519 missing=1 unloaded=0 realized=true modified=true
+[23:24:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_rock
+[23:24:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_rock
+[23:24:06] [Server thread/INFO] (Minecraft) space activity: tick=4345 held=2/32 deferred=0 chunks=52/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:06] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=49
+[23:24:06] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:06] [Server thread/INFO] (Minecraft)   voidcraft:cradle_station station RELEASING GRACE since=4186 chunks=36 resident=36 realized=true modified=false job=- : nothing within the release range
+[23:24:06] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4186 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
+[23:24:06] [Server thread/INFO] (Minecraft) space events: 8 recent
+[23:24:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_rock
+[23:24:09] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll5
+[23:24:09] [Server thread/INFO] (Minecraft) space activity: tick=4405 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:09] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=367286 renewalSets=54
+[23:24:09] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=2 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=16 STATE_CAP=0 RESTORED_FROM_SAVE=2 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:09] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid ACTIVE PLAYER_RANGE since=4186 chunks=16 resident=16 realized=true modified=true job=- : already verified this run
+[23:24:09] [Server thread/INFO] (Minecraft) space events: 9 recent
+[23:24:09] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll5
+[23:24:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-poll6
+[23:24:12] [Server thread/INFO] (Minecraft) space activity: tick=4465 held=2/32 deferred=0 chunks=32/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:12] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=421078 renewalSets=61
+[23:24:12] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=26 STATE_CAP=0 RESTORED_FROM_SAVE=3 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:12] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4419 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:24:12] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4406 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
+[23:24:12] [Server thread/INFO] (Minecraft) space events: 12 recent
+[23:24:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-poll6
+[23:24:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-verify_wreck
+[23:24:16] [Server thread/INFO] (Minecraft) space verify voidcraft:cradle_wreck: expected=2871 present=2871 missing=0 unloaded=0 realized=true modified=false
+[23:24:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-verify_wreck
+[23:24:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_wreck
+[23:24:17] [Server thread/INFO] (Minecraft) space activity: tick=4566 held=2/32 deferred=0 chunks=32/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:17] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=421078 renewalSets=71
+[23:24:17] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=26 STATE_CAP=0 RESTORED_FROM_SAVE=3 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:17] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4419 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:24:17] [Server thread/INFO] (Minecraft)   voidcraft:first_rock asteroid RELEASING GRACE since=4406 chunks=16 resident=16 realized=true modified=true job=- : nothing within the release range
+[23:24:17] [Server thread/INFO] (Minecraft) space events: 12 recent
+[23:24:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_wreck
+[23:24:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity_end
+[23:24:20] [Server thread/INFO] (Minecraft) space activity: tick=4626 held=1/32 deferred=0 chunks=16/512 records=5/65536 realized=5 modified=1 unappliedGenerations=0
+[23:24:20] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=421078 renewalSets=76
+[23:24:20] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=1 HULL_RANGE=0 GRACE=3 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=26 STATE_CAP=0 RESTORED_FROM_SAVE=3 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:20] [Server thread/INFO] (Minecraft)   voidcraft:cradle_wreck derelict ACTIVE PLAYER_RANGE since=4419 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+[23:24:20] [Server thread/INFO] (Minecraft) space events: 13 recent
+[23:24:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity_end
+[23:24:41] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[23:24:41] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (CorruptSpaceDataException: space data checksum mismatch) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
+[23:24:41] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1
+[23:24:41] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 fingerprint=706fe679eb99de9d refused=1
+[23:24:41] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
+[23:24:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
+[23:24:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
+[23:24:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-near
+[23:24:42] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+[23:24:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
+[23:24:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_station station 716.0 m 0.055809 rad lod=NEAR_FIELD curated; told to this observer
+[23:24:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-near
+[23:24:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity
+[23:24:43] [Server thread/INFO] (Minecraft) space activity: tick=54 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[23:24:43] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+[23:24:43] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:24:43] [Server thread/INFO] (Minecraft) space events: 0 recent
+[23:24:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity
+[23:25:05] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[23:25:05] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (UnsupportedSpaceSchemaException: unsupported space objects schema 99, this build reads 1 to 2) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
+[23:25:05] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1
+[23:25:05] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 fingerprint=706fe679eb99de9d refused=1
+[23:25:05] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks
+[23:25:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-status
+[23:25:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-status
+[23:25:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-near
+[23:25:07] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+[23:25:07] [Server thread/INFO] (Minecraft) voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
+[23:25:07] [Server thread/INFO] (Minecraft) voidcraft:cradle_station station 716.0 m 0.055809 rad lod=NEAR_FIELD curated; told to this observer
+[23:25:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-near
+[23:25:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-BEGIN-activity
+[23:25:08] [Server thread/INFO] (Minecraft) space activity: tick=61 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[23:25:08] [Server thread/INFO] (Minecraft) space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+[23:25:08] [Server thread/INFO] (Minecraft) space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+[23:25:08] [Server thread/INFO] (Minecraft) space events: 0 recent
+[23:25:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-REALIZATION-END-activity

@@ -286,6 +286,17 @@ if "A" in stages:
     check("... and the eviction is in the log with its cause",
           bool(re.search(r"Voidcraft space evicted test:cap_a: CAP_EVICTED", log_a)))
 
+    waiting = activity(capture(log_a, "activity_occupied"))
+    check("a player standing inside the second object is not built into: it is ACTIVATING with OCCUPIED, not realized",
+          bool(waiting["entries"].get(CAP_B)) and waiting["entries"][CAP_B]["state"] == "ACTIVATING"
+          and waiting["entries"][CAP_B]["cause"] == "OCCUPIED" and not waiting["entries"][CAP_B]["realized"],
+          str(waiting["entries"].get(CAP_B)))
+    check("... the cell the player stands in is still air, in the middle of a rock that is otherwise built",
+          any("Test passed" in line for line in capture(log_a, "air_at_player")),
+          " ".join(capture(log_a, "air_at_player"))[:100])
+    waits = len(re.findall(r"Voidcraft space test:cap_b waits:", log_a))
+    check("... and the wait was logged exactly once", waits == 1, str(waits) + " lines")
+
     modified = activity(capture(log_a, "activity_modified"))
     broke = [BROKE.search(line) for line in session_a.splitlines() if BROKE.search(line)]
     check("a block a real client broke in the rock marks it modified",

@@ -68,7 +68,7 @@ is listed in `docs/space-content.md`.
 
 `scripts/space-realization-smoke.sh` (with `SPACE_REALIZATION_EVIDENCE=1`) is the run, `SpaceRealizationWitness.java.txt`
 its temporary client harness (the same `.java.txt` arrangement as slice 1's) and `scripts/space-realization-judge.py` the
-judge: **65 of 65 assertions** in three stages on one machine, a dedicated server and one real client under Xvfb.
+judge: **68 of 68 assertions** in three stages on one machine, a dedicated server and one real client under Xvfb.
 
 | Path | What it is |
 |---|---|
@@ -99,9 +99,12 @@ judge: **65 of 65 assertions** in three stages on one machine, a dedicated serve
 6. With `limits.max_active_objects` set to 1 and a reload, an object a player is at stays `ACTIVE` while a second demand
    is `DEFERRED` with `CAP_DEFERRED`, warned **once**; when the player moves to the second, the first (held by hysteresis
    alone) is evicted with `CAP_EVICTED` and the second is admitted.
-7. A block a real client breaks in the rock (`startDestroyBlock` as a creative player) marks the rock `modified`.
-8. The placer's busiest tick wrote **exactly 2,048 blocks**, its budget, and never more.
-9. After the server stops, `space-objects.dat` is schema 2 with a record for every object built, the station and wreck
+7. A player standing **inside** the second object (teleported into its cells) is not built into: it is `ACTIVATING` with
+   `OCCUPIED`, not realized, the cell they stand in is still air in the middle of an otherwise built rock, the wait is
+   logged once; when they step beside it, it finishes.
+8. A block a real client breaks in the rock (`startDestroyBlock` as a creative player) marks the rock `modified`.
+9. The placer's busiest tick wrote **exactly 2,048 blocks**, its budget, and never more.
+10. After the server stops, `space-objects.dat` is schema 2 with a record for every object built, the station and wreck
    realized and untouched, the rock realized and modified.
 
 **Stage B, the same world restarted, the client back.** The records are exactly the ones the first run ended with and

@@ -17,6 +17,8 @@
 #   - at an active-object cap of one, an object a player is at is not evicted while a second demand is deferred
 #     (CAP_DEFERRED, warned once), and when the player moves so that the first is held by hysteresis alone, it is
 #     evicted (CAP_EVICTED) for the second;
+#   - a player standing inside an object that is being built is not built into: the object says OCCUPIED, is not
+#     finished, the cell the player stands in is still air, and when they step away it finishes;
 #   - a block a real client breaks in the rock marks it modified;
 #   - the placer never wrote more than its budget in one tick;
 #   - the server stops, and space-objects.dat holds the records on disk.
@@ -376,7 +378,15 @@ JSON
     await_activity "test:cap_b asteroid DEFERRED CAP_DEFERRED" 60 || echo "cap: test:cap_b was never deferred" >&2
     sleep 12
     ask activity_cap_protected "voidcraftdev space activity"
-    tp_facing "-1000000.5" "128.5" "1240.5" "-1000000.5" "128.5" "1250.5"
+    # Inside the second object first: a build never places a block where a player stands (ADR-0109 D7), so it goes round
+    # them, says OCCUPIED, is not finished, and the cell they stand in is still air; then they step beside it and it
+    # finishes.
+    tp_facing "-1000000.5" "128.5" "1250.5" "-1000000.5" "128.5" "1260.5"
+    await_activity "test:cap_b asteroid ACTIVATING OCCUPIED" 90 || echo "occupied: test:cap_b never waited" >&2
+    sleep 3
+    ask activity_occupied "voidcraftdev space activity"
+    ask air_at_player "execute in voidcraft:space if block -1000000 128 1250 minecraft:air"
+    tp_facing "-1000000.5" "128.5" "1205.5" "-1000000.5" "128.5" "1250.5"
     await_activity "test:cap_b asteroid ACTIVE" 90 || echo "cap: test:cap_b was never admitted" >&2
     ask activity_cap_evicted "voidcraftdev space activity"
     rm -f "${run_dir}/${world_a}/voidcraft/space-content.json"
