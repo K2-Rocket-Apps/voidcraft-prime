@@ -19,6 +19,9 @@ import java.util.function.Function;
  */
 final class SpaceDiscoveryReport {
 
+    /** The most player or vessel lines one reply prints; the rest are counted (an operator's console is not a file). */
+    static final int MAX_LISTED = 100;
+
     private SpaceDiscoveryReport() {
     }
 
@@ -40,15 +43,27 @@ final class SpaceDiscoveryReport {
             if (found.isEmpty()) {
                 lines.add("  " + label + " has discovered nothing");
             }
-            for (CelestialKey object : found) {
+            for (CelestialKey object : found.subList(0, Math.min(found.size(), MAX_LISTED))) {
                 lines.add("  " + label + " discovered " + LogText.safe(object.toString()));
             }
+            more(lines, found.size());
             return lines;
         }
+        int listed = 0;
         for (Map.Entry<ActorKey, List<CelestialKey>> player : report.byPlayer().entrySet()) {
+            if (listed++ == MAX_LISTED) {
+                break;
+            }
             lines.add("  " + label(player.getKey(), nameOf) + ": " + player.getValue().size() + " discovered");
         }
+        more(lines, report.byPlayer().size());
         return lines;
+    }
+
+    private static void more(List<String> lines, int total) {
+        if (total > MAX_LISTED) {
+            lines.add("  ... and " + (total - MAX_LISTED) + " more");
+        }
     }
 
     private static String label(ActorKey actor, Function<ActorKey, String> nameOf) {
@@ -70,7 +85,7 @@ final class SpaceDiscoveryReport {
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT, "space vessels: declared=%d bound=%d tracked=%d outsideEnvelope=%d "
                 + "nakedEyeRange=%d", declared, bound, tracked, outsideEnvelope, nakedEyeRangeMetres));
-        for (VesselRegistry.VesselStatus line : status) {
+        for (VesselRegistry.VesselStatus line : status.subList(0, Math.min(status.size(), MAX_LISTED))) {
             String key = LogText.safe(line.vessel().toString());
             if (!line.declared()) {
                 lines.add("  " + key + " NOT DECLARED " + line.ship().map(ShipKey::toString).orElse("unbound")
@@ -87,6 +102,7 @@ final class SpaceDiscoveryReport {
                         pose.radiusMetres()));
             }
         }
+        more(lines, status.size());
         return lines;
     }
 

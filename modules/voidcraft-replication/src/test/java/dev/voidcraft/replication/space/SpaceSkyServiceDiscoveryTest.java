@@ -355,6 +355,12 @@ class SpaceSkyServiceDiscoveryTest {
             List<SpaceSkyService.DiscoveryEvent> events = service.drainDiscoveries();
             assertEquals(1, events.size(), "reported once, not every tick: " + events);
             assertEquals(DiscoveryLedger.Outcome.STATE_CAP, events.get(0).outcome());
+            assertEquals(1L, service.discoveryReport().refusedAtCap(),
+                    "one pair refused is one, not one for each of the 120 ticks she stayed (review minor 5)");
+            service.leave(ALICE, new TickStamp(tick));
+            observe(service, ALICE, away(10.0));
+            assertEquals(2L, service.discoveryReport().refusedAtCap(), "a new connection is a new report");
+            assertEquals(1, service.drainDiscoveries().size());
             assertFalse(heard(ALICE), "an unrecorded discovery is not sent");
             assertEquals(2, service.discoverySnapshot().size(), "nothing recorded was lost");
             WorldVector push = service.ionAccelerationAt(away(10.0));

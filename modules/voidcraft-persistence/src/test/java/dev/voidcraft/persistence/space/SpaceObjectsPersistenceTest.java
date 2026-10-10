@@ -465,6 +465,29 @@ class SpaceObjectsPersistenceTest {
     class Schema3 {
 
         @Test
+        @DisplayName("records already in the file's order are kept as the very same lists (a pass that checks, not a "
+                + "sort and a copy), any other order is sorted, and a repeated pair or vessel is refused (review I1)")
+        void inOrderIsNotRebuilt() {
+            List<Discovery> ordered = List.of(discovery(5, "voidcraft:a"), discovery(5, "voidcraft:b"),
+                    discovery(9, "voidcraft:a"));
+            List<VesselBinding> bindings = List.of(binding("voidcraft:one", 1), binding("voidcraft:two", 2));
+            SpaceObjectsSnapshot kept = new SpaceObjectsSnapshot(1_000_000L, 6, 7L, 1, List.of(), ordered, bindings);
+            assertTrue(kept.discoveries() == ordered, "the ledger's own immutable snapshot is not copied");
+            assertTrue(kept.bindings() == bindings);
+            SpaceObjectsSnapshot sorted = new SpaceObjectsSnapshot(1_000_000L, 6, 7L, 1, List.of(),
+                    List.of(ordered.get(2), ordered.get(0), ordered.get(1)),
+                    List.of(bindings.get(1), bindings.get(0)));
+            assertEquals(ordered, sorted.discoveries());
+            assertEquals(bindings, sorted.bindings());
+            assertThrows(IllegalArgumentException.class, () -> new SpaceObjectsSnapshot(1_000_000L, 6, 7L, 1,
+                    List.of(), List.of(ordered.get(0), ordered.get(0)), List.of()));
+            assertThrows(IllegalArgumentException.class, () -> new SpaceObjectsSnapshot(1_000_000L, 6, 7L, 1,
+                    List.of(), List.of(), List.of(bindings.get(0), bindings.get(0))));
+            assertThrows(IllegalArgumentException.class, () -> new SpaceObjectsSnapshot(1_000_000L, 6, 7L, 1,
+                    List.of(), List.of(), List.of(binding("voidcraft:one", 1), binding("voidcraft:two", 1))));
+        }
+
+        @Test
         @DisplayName("1,000 states, 1,000 discoveries by 50 players and 40 bindings round trip, and the bytes do not "
                 + "depend on the order they were supplied in")
         void roundTrip() {

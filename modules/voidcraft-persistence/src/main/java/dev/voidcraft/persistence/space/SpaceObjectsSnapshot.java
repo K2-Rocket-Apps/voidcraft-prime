@@ -64,30 +64,54 @@ public record SpaceObjectsSnapshot(
             states = List.copyOf(sorted);
         }
         Objects.requireNonNull(discoveries, "discoveries");
-        Set<Discovery> seenDiscoveries = new HashSet<>();
-        for (Discovery discovery : discoveries) {
-            if (!seenDiscoveries.add(discovery)) {
-                throw new IllegalArgumentException("two records for one discovery: " + discovery);
+        // The ledger's snapshot is already in this order, so this is one pass that allocates nothing and keeps the
+        // list it was given (an immutable list is not copied by List.copyOf): it runs on the server thread (review
+        // I1). Strictly ascending is also what makes a repeated pair impossible. Any other order is sorted here.
+        discoveries = List.copyOf(discoveries);
+        if (!strictlyInOrder(discoveries, DISCOVERY_ORDER)) {
+            List<Discovery> sorted = new ArrayList<>(discoveries);
+            sorted.sort(DISCOVERY_ORDER);
+            for (int i = 1; i < sorted.size(); i++) {
+                if (DISCOVERY_ORDER.compare(sorted.get(i - 1), sorted.get(i)) == 0) {
+                    throw new IllegalArgumentException("two records for one discovery: " + sorted.get(i));
+                }
             }
+            discoveries = List.copyOf(sorted);
         }
-        List<Discovery> sortedDiscoveries = new ArrayList<>(discoveries);
-        sortedDiscoveries.sort(Comparator.<Discovery>comparingLong(discovery -> discovery.player().value())
-                .thenComparing(Discovery::object, CelestialKey.TEXT_ORDER));
-        discoveries = List.copyOf(sortedDiscoveries);
         Objects.requireNonNull(bindings, "bindings");
-        Set<String> vessels = new HashSet<>();
+        bindings = List.copyOf(bindings);
+        if (!strictlyInOrder(bindings, BINDING_ORDER)) {
+            List<VesselBinding> sorted = new ArrayList<>(bindings);
+            sorted.sort(BINDING_ORDER);
+            for (int i = 1; i < sorted.size(); i++) {
+                if (BINDING_ORDER.compare(sorted.get(i - 1), sorted.get(i)) == 0) {
+                    throw new IllegalArgumentException("two bindings for one vessel: " + sorted.get(i).vessel());
+                }
+            }
+            bindings = List.copyOf(sorted);
+        }
         Set<Long> ships = new HashSet<>();
         for (VesselBinding binding : bindings) {
-            if (!vessels.add(binding.vessel().toString())) {
-                throw new IllegalArgumentException("two bindings for one vessel: " + binding.vessel());
-            }
             if (!ships.add(binding.ship().value())) {
                 throw new IllegalArgumentException("two vessels bound to one ship: " + binding.ship());
             }
         }
-        List<VesselBinding> sortedBindings = new ArrayList<>(bindings);
-        sortedBindings.sort(Comparator.comparing(VesselBinding::vessel, CelestialKey.TEXT_ORDER));
-        bindings = List.copyOf(sortedBindings);
+    }
+
+    private static final Comparator<Discovery> DISCOVERY_ORDER = Comparator
+            .<Discovery>comparingLong(discovery -> discovery.player().value())
+            .thenComparing(Discovery::object, CelestialKey.TEXT_ORDER);
+
+    private static final Comparator<VesselBinding> BINDING_ORDER =
+            Comparator.comparing(VesselBinding::vessel, CelestialKey.TEXT_ORDER);
+
+    private static <T> boolean strictlyInOrder(List<T> records, Comparator<T> order) {
+        for (int i = 1; i < records.size(); i++) {
+            if (order.compare(records.get(i - 1), records.get(i)) >= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean strictlyInOrder(List<ObjectState> states) {

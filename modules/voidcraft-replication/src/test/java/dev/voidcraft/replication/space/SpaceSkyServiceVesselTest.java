@@ -228,7 +228,7 @@ class SpaceSkyServiceVesselTest {
         restored.applyContent(pack(harness()), PIN, List.of(), List.of(),
                 List.of(new VesselBinding(HARNESS, SHIP), new VesselBinding(GHOST, new ShipKey(9))),
                 new TickStamp(0));
-        assertEquals(Set.of(SHIP, new ShipKey(9)), restored.boundVessels());
+        assertEquals(Set.of(SHIP), restored.boundVessels(), "the undeclared one's ship is not read each pass");
         assertFalse(restored.trackingVessels(), "nothing resolved yet");
         restored.trackVessels(Map.of(SHIP, pose(0.5), new ShipKey(9), pose(9.5)), new TickStamp(tick));
         assertTrue(restored.trackingVessels());

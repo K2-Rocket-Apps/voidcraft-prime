@@ -326,7 +326,7 @@ Cradle Field's centre, so a player who has reached the Cradle by a teleport find
   colour-blind-safe pink when that palette is on. Inside the field the world is what shows it, so the client is told
   `SIMULATED` and draws no glyph. The first time a player enters, the action bar says "An ion current pulls at you".
 - **It is capped.** A discovery is a durable record. At the cap it is **not recorded and not sent** to that player (the log says
-  so once for each pair), and **the push still acts**, because the effect is the server's and the record is a convenience.
+  so once for each pair and connection), and **the push still acts**, because the effect is the server's and the record is a convenience.
 
 ## Vessels: tracked references to ships that exist
 

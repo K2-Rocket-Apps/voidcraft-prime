@@ -7,11 +7,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Which player has discovered which hidden object (ADR-0109 D9), durable in {@code space-objects.dat} schema 3.
@@ -21,7 +20,7 @@ import java.util.Set;
  * lets two clients on one server see different skies.
  *
  * <p>It counts against the {@link RecordCap} object state and bindings share. At the cap a new pair is <b>not
- * recorded</b> ({@link Outcome#STATE_CAP}), says so, and is counted; a pair already known needs no room and nothing
+ * recorded</b> ({@link Outcome#STATE_CAP}) and says so; a pair already known needs no room and nothing
  * recorded is ever dropped. A {@link #restore} keeps every record, even past the cap.
  *
  * <p>{@link #visibilityVersion} is per player and in memory only: it moves when <i>that</i> player's set grows, and
@@ -43,11 +42,17 @@ public final class DiscoveryLedger {
     }
 
     private final RecordCap cap;
-    private final Map<ActorKey, Set<CelestialKey>> byPlayer = new HashMap<>();
+    /**
+     * Kept in the order the file is written in (player, then key text), so a snapshot is a linear copy and not a
+     * sort: it is taken on the server thread about once a second while anything changes (review I1).
+     */
+    private final TreeMap<ActorKey, TreeMap<CelestialKey, Discovery>> byPlayer =
+            new TreeMap<>(Comparator.comparingLong(ActorKey::value));
     private final Map<ActorKey, Long> visibility = new HashMap<>();
     private int size;
     private long version;
-    private long refusedAtCap;
+    private List<Discovery> snapshot = List.of();
+    private long snapshotVersion;
 
     /**
      * @param cap the durable cap this ledger counts against; the ledger registers its own size with it
@@ -67,15 +72,15 @@ public final class DiscoveryLedger {
     public Outcome record(ActorKey player, CelestialKey object) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(object, "object");
-        Set<CelestialKey> known = byPlayer.get(player);
-        if (known != null && known.contains(object)) {
+        TreeMap<CelestialKey, Discovery> known = byPlayer.get(player);
+        if (known != null && known.containsKey(object)) {
             return Outcome.ALREADY;
         }
         if (!cap.hasRoom()) {
-            refusedAtCap++;
             return Outcome.STATE_CAP;
         }
-        byPlayer.computeIfAbsent(player, unused -> new HashSet<>()).add(object);
+        byPlayer.computeIfAbsent(player, unused -> new TreeMap<>(CelestialKey.TEXT_ORDER))
+                .put(object, new Discovery(player, object));
         visibility.merge(player, 1L, Long::sum);
         size++;
         version++;
@@ -88,8 +93,8 @@ public final class DiscoveryLedger {
      * @return whether that player has discovered it
      */
     public boolean discovered(ActorKey player, CelestialKey object) {
-        Set<CelestialKey> known = byPlayer.get(Objects.requireNonNull(player, "player"));
-        return known != null && known.contains(Objects.requireNonNull(object, "object"));
+        TreeMap<CelestialKey, Discovery> known = byPlayer.get(Objects.requireNonNull(player, "player"));
+        return known != null && known.containsKey(Objects.requireNonNull(object, "object"));
     }
 
     /**
@@ -111,11 +116,6 @@ public final class DiscoveryLedger {
         return size;
     }
 
-    /** @return how many new discoveries the cap has refused, counting each attempt */
-    public long refusedAtCap() {
-        return refusedAtCap;
-    }
-
     /**
      * Replace the ledger with what a file held, every record kept.
      *
@@ -124,10 +124,12 @@ public final class DiscoveryLedger {
      */
     public void restore(Collection<Discovery> saved) {
         Objects.requireNonNull(saved, "saved");
-        Map<ActorKey, Set<CelestialKey>> restored = new HashMap<>();
+        TreeMap<ActorKey, TreeMap<CelestialKey, Discovery>> restored =
+                new TreeMap<>(Comparator.comparingLong(ActorKey::value));
         int count = 0;
         for (Discovery discovery : saved) {
-            if (!restored.computeIfAbsent(discovery.player(), unused -> new HashSet<>()).add(discovery.object())) {
+            if (restored.computeIfAbsent(discovery.player(), unused -> new TreeMap<>(CelestialKey.TEXT_ORDER))
+                    .put(discovery.object(), discovery) != null) {
                 throw new IllegalArgumentException("two records for one discovery: " + discovery);
             }
             count++;
@@ -138,13 +140,19 @@ public final class DiscoveryLedger {
         version++;
     }
 
-    /** @return an immutable copy of every record, sorted by player and then key: what a write persists */
+    /**
+     * @return an immutable copy of every record, sorted by player and then key text: what a write persists. It is a
+     *     linear copy of what is already in order, taken again only when a record has changed since the last one, so
+     *     the same instance comes back until then
+     */
     public List<Discovery> snapshot() {
-        List<Discovery> all = new ArrayList<>(size);
-        byPlayer.forEach((player, objects) -> objects.forEach(object -> all.add(new Discovery(player, object))));
-        all.sort(Comparator.<Discovery>comparingLong(discovery -> discovery.player().value())
-                .thenComparing(Discovery::object, CelestialKey.TEXT_ORDER));
-        return List.copyOf(all);
+        if (snapshotVersion != version) {
+            List<Discovery> all = new ArrayList<>(size);
+            byPlayer.values().forEach(records -> all.addAll(records.values()));
+            snapshot = List.copyOf(all);
+            snapshotVersion = version;
+        }
+        return snapshot;
     }
 
     /**
@@ -152,16 +160,13 @@ public final class DiscoveryLedger {
      * @return what they have discovered, sorted by key
      */
     public List<CelestialKey> discoveriesOf(ActorKey player) {
-        Set<CelestialKey> known = byPlayer.get(Objects.requireNonNull(player, "player"));
-        if (known == null) {
-            return List.of();
-        }
-        return known.stream().sorted(CelestialKey.TEXT_ORDER).toList();
+        TreeMap<CelestialKey, Discovery> known = byPlayer.get(Objects.requireNonNull(player, "player"));
+        return known == null ? List.of() : List.copyOf(known.keySet());
     }
 
     /** @return every player with a discovery and how many each has, sorted by player */
     public Map<ActorKey, Integer> countsByPlayer() {
-        Map<ActorKey, Integer> counts = new java.util.TreeMap<>(Comparator.comparingLong(ActorKey::value));
+        Map<ActorKey, Integer> counts = new TreeMap<>(Comparator.comparingLong(ActorKey::value));
         byPlayer.forEach((player, objects) -> counts.put(player, objects.size()));
         return counts;
     }

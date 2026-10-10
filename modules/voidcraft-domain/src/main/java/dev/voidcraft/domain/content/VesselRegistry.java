@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The vessels a server declares, the ships they are bound to, and which of them resolve right now (ADR-0109 D11).
@@ -74,7 +75,8 @@ public final class VesselRegistry implements VesselView {
 
     private final RecordCap cap;
     private final Map<CelestialKey, VesselDeclaration> declared = new LinkedHashMap<>();
-    private final Map<CelestialKey, ShipKey> bindings = new HashMap<>();
+    /** Kept in the order the file is written in, so a snapshot is a copy and not a sort. */
+    private final Map<CelestialKey, ShipKey> bindings = new TreeMap<>(CelestialKey.TEXT_ORDER);
     private final Map<ShipKey, CelestialKey> vesselOfShip = new HashMap<>();
     private final Map<ShipKey, VesselPose> poses = new HashMap<>();
     private List<TrackedVessel> tracked = List.of();
@@ -113,7 +115,6 @@ public final class VesselRegistry implements VesselView {
     public Bind bind(CelestialKey vessel, ShipKey ship) {
         Objects.requireNonNull(vessel, "vessel");
         Objects.requireNonNull(ship, "ship");
-        VesselBinding binding = new VesselBinding(vessel, ship);
         if (!declared.containsKey(vessel)) {
             return Bind.UNDECLARED;
         }
@@ -130,6 +131,8 @@ public final class VesselRegistry implements VesselView {
         if (!cap.hasRoom()) {
             return Bind.STATE_CAP;
         }
+        // Built only now: a declared vessel's key is one a client can be told, so only a reserved ship can refuse it.
+        VesselBinding binding = new VesselBinding(vessel, ship);
         bindings.put(binding.vessel(), binding.ship());
         vesselOfShip.put(binding.ship(), binding.vessel());
         version++;
@@ -161,9 +164,19 @@ public final class VesselRegistry implements VesselView {
         return Optional.ofNullable(bindings.get(Objects.requireNonNull(vessel, "vessel")));
     }
 
-    /** @return every ship a vessel is bound to, which is what the runtime must try to resolve each pass */
+    /**
+     * @return every ship a <i>declared</i> vessel is bound to, which is what the runtime must try to resolve each
+     *     pass. A binding kept for a vessel no longer declared can never be tracked, so its ship is not read; the
+     *     binding stays, and {@link #status} still reports it
+     */
     public Set<ShipKey> boundShips() {
-        return Set.copyOf(vesselOfShip.keySet());
+        Set<ShipKey> ships = new HashSet<>();
+        vesselOfShip.forEach((ship, vessel) -> {
+            if (declared.containsKey(vessel)) {
+                ships.add(ship);
+            }
+        });
+        return Set.copyOf(ships);
     }
 
     /**
@@ -174,7 +187,7 @@ public final class VesselRegistry implements VesselView {
      */
     public void restore(Collection<VesselBinding> saved) {
         Objects.requireNonNull(saved, "saved");
-        Map<CelestialKey, ShipKey> restored = new HashMap<>();
+        Map<CelestialKey, ShipKey> restored = new TreeMap<>(CelestialKey.TEXT_ORDER);
         Map<ShipKey, CelestialKey> byShip = new HashMap<>();
         for (VesselBinding binding : saved) {
             if (restored.putIfAbsent(binding.vessel(), binding.ship()) != null) {
@@ -197,7 +210,6 @@ public final class VesselRegistry implements VesselView {
     public List<VesselBinding> snapshot() {
         List<VesselBinding> all = new ArrayList<>(bindings.size());
         bindings.forEach((vessel, ship) -> all.add(new VesselBinding(vessel, ship)));
-        all.sort(Comparator.comparing(VesselBinding::vessel, CelestialKey.TEXT_ORDER));
         return List.copyOf(all);
     }
 

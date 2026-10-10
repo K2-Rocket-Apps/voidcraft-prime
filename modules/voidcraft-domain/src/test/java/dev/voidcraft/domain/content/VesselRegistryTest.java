@@ -213,4 +213,39 @@ class VesselRegistryTest {
         registry.update(Map.of(TWO, pose(2), ONE, pose(1)));
         assertEquals(List.of(HARNESS, PATROL), registry.tracked().stream().map(TrackedVessel::key).toList());
     }
+
+
+    @Test
+    @DisplayName("a key no client could be told is simply undeclared, not an exception (review minor 2)")
+    void unreplicableKeyIsUndeclared() {
+        CelestialKey tooLong = new CelestialKey("voidcraft", "x".repeat(80));
+        assertEquals(VesselRegistry.Bind.UNDECLARED, registry.bind(tooLong, ONE));
+        assertEquals(List.of(), registry.snapshot());
+    }
+
+    @Test
+    @DisplayName("only ships of declared vessels are asked for each pass; the binding of an undeclared one is kept "
+            + "and reported (review minor 8)")
+    void undeclaredBindingIsNotResolved() {
+        registry.bind(HARNESS, ONE);
+        registry.bind(PATROL, TWO);
+        registry.install(List.of(declared(PATROL)));
+        assertEquals(Set.of(TWO), registry.boundShips());
+        assertEquals(2, registry.snapshot().size(), "both bindings are kept");
+        assertTrue(registry.status().stream().anyMatch(line -> line.vessel().equals(HARNESS) && !line.declared()));
+        registry.install(List.of(declared(HARNESS), declared(PATROL)));
+        assertEquals(Set.of(ONE, TWO), registry.boundShips(), "declared again, asked for again");
+    }
+
+    @Test
+    @DisplayName("the snapshot is in key-text order whatever order the bindings were made in (review I1)")
+    void snapshotOrder() {
+        CelestialKey early = new CelestialKey("a", "z");
+        CelestialKey late = new CelestialKey("zz", "a");
+        registry.install(List.of(declared(late), declared(HARNESS), declared(early)));
+        registry.bind(late, ONE);
+        registry.bind(early, TWO);
+        registry.bind(HARNESS, new ShipKey(3));
+        assertEquals(List.of(early, HARNESS, late), registry.snapshot().stream().map(VesselBinding::vessel).toList());
+    }
 }

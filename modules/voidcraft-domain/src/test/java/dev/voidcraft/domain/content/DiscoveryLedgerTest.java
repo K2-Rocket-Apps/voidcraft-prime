@@ -79,7 +79,7 @@ class DiscoveryLedgerTest {
     }
 
     @Test
-    @DisplayName("at the shared cap a new discovery is refused STATE_CAP and counted, a known pair is still ALREADY, "
+    @DisplayName("at the shared cap a new discovery is refused STATE_CAP, a known pair is still ALREADY, "
             + "and nothing is lost")
     void cap() {
         RecordCap cap = new RecordCap(3);
@@ -89,11 +89,9 @@ class DiscoveryLedgerTest {
         assertEquals(DiscoveryLedger.Outcome.RECORDED, ledger.record(A, ION));
         assertEquals(DiscoveryLedger.Outcome.RECORDED, ledger.record(B, ION));
         assertEquals(DiscoveryLedger.Outcome.STATE_CAP, ledger.record(A, OTHER));
-        assertEquals(1L, ledger.refusedAtCap());
         assertFalse(ledger.discovered(A, OTHER));
         assertEquals(DiscoveryLedger.Outcome.ALREADY, ledger.record(A, ION), "a known pair needs no room");
         assertEquals(2, ledger.size());
-        assertEquals(1L, ledger.refusedAtCap(), "a known pair is not a refusal");
         long visibility = ledger.visibilityVersion(A);
         ledger.record(A, OTHER);
         assertEquals(visibility, ledger.visibilityVersion(A), "a refused discovery is no change to what A may see");
@@ -133,5 +131,32 @@ class DiscoveryLedgerTest {
         }
         assertEquals(List.of(new Discovery(A, ION), new Discovery(A, OTHER), new Discovery(B, ION),
                 new Discovery(B, OTHER)), snapshots.get(0));
+    }
+
+    @Test
+    @DisplayName("the snapshot is in the file's order whatever order records came in, and is the same instance until "
+            + "a record changes (review I1: no sort, no copy, on the server thread)")
+    void snapshotIsInOrderAndCached() {
+        DiscoveryLedger ledger = ledger(100);
+        CelestialKey beta = new CelestialKey("zeta", "b");
+        CelestialKey alpha = new CelestialKey("alpha", "z");
+        ledger.record(B, beta);
+        ledger.record(A, ION);
+        ledger.record(B, alpha);
+        ledger.record(A, OTHER);
+        List<Discovery> first = ledger.snapshot();
+        assertEquals(List.of(new Discovery(A, ION), new Discovery(A, OTHER), new Discovery(B, alpha),
+                new Discovery(B, beta)), first);
+        assertTrue(first == ledger.snapshot(), "unchanged, the same immutable list comes back");
+        ledger.record(A, ION);
+        assertTrue(first == ledger.snapshot(), "a pair already known changes nothing");
+        ledger.record(A, new CelestialKey("voidcraft", "third"));
+        assertEquals(5, ledger.snapshot().size());
+        assertFalse(first == ledger.snapshot());
+        assertEquals(ledger.snapshot(), List.copyOf(ledger.snapshot()));
+        DiscoveryLedger restored = ledger(100);
+        restored.restore(new ArrayList<>(List.of(new Discovery(B, beta), new Discovery(A, OTHER))));
+        assertEquals(List.of(new Discovery(A, OTHER), new Discovery(B, beta)), restored.snapshot());
+        assertEquals(List.of(OTHER), restored.discoveriesOf(A));
     }
 }

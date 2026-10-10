@@ -114,7 +114,12 @@ public final class SpaceSkyService {
     private final DiscoveryLedger discoveries = new DiscoveryLedger(records);
     private final VesselRegistry vessels = new VesselRegistry(records);
     private final List<DiscoveryEvent> pendingDiscoveries = new ArrayList<>();
+    /**
+     * The (player, anomaly) pairs the cap refused and said so about, so it says so once. A player's pairs are dropped
+     * when they leave the dimension, so this is bounded by who is connected and not by who ever was.
+     */
     private final Set<Discovery> reportedAtCap = new HashSet<>();
+    private long refusedPairs;
     private long vesselsOutsideEnvelope;
     private final ActivationManager activation;
     private final Map<ActorKey, WorldPoint> positions = new LinkedHashMap<>();
@@ -637,6 +642,7 @@ public final class SpaceSkyService {
                 pendingDiscoveries.add(new DiscoveryEvent(observer, anomaly.key(), outcome));
             } else if (outcome == DiscoveryLedger.Outcome.STATE_CAP
                     && reportedAtCap.add(new Discovery(observer, anomaly.key()))) {
+                refusedPairs++;
                 pendingDiscoveries.add(new DiscoveryEvent(observer, anomaly.key(), outcome));
             }
         }
@@ -705,7 +711,7 @@ public final class SpaceSkyService {
         return vessels.unbind(vessel);
     }
 
-    /** @return every ship a vessel is bound to, which the runtime must try to resolve each pass */
+    /** @return every ship a declared vessel is bound to, which the runtime must try to resolve each pass */
     public Set<ShipKey> boundVessels() {
         return vessels.boundShips();
     }
@@ -765,7 +771,9 @@ public final class SpaceSkyService {
      *
      * @param records how many discoveries are recorded
      * @param noLongerDeclared how many are of an object the content no longer declares: inert, and kept
-     * @param refusedAtCap how many new discoveries the durable cap has refused
+     * @param refusedAtCap how many (player, object) pairs the durable cap has refused since the server started, each
+     *     counted once per connection (a player who leaves the dimension and comes back is counted again), and not
+     *     once per tick they stay in the field
      * @param durableUsed how many durable records of every kind there are: object state, discoveries and bindings
      * @param durableCapacity the cap they share
      * @param byPlayer each player's discoveries, sorted by player and then key
@@ -792,7 +800,7 @@ public final class SpaceSkyService {
         for (ActorKey player : discoveries.countsByPlayer().keySet()) {
             byPlayer.put(player, discoveries.discoveriesOf(player));
         }
-        return new DiscoveryReport(discoveries.size(), stale, discoveries.refusedAtCap(), records.used(),
+        return new DiscoveryReport(discoveries.size(), stale, refusedPairs, records.used(),
                 records.capacity(), byPlayer);
     }
 
@@ -827,6 +835,7 @@ public final class SpaceSkyService {
         observers.remove(observer);
         omitted.remove(observer);
         positions.remove(observer);
+        reportedAtCap.removeIf(refused -> refused.player().equals(observer));
         activity.removeObserver(observer, tick);
         projector.release(observer);
     }

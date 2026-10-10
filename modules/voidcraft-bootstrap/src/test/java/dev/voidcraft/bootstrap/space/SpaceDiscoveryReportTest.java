@@ -126,4 +126,26 @@ class SpaceDiscoveryReportTest {
                 VesselRegistry.Bind.UNDECLARED, Optional.empty(), Optional.empty());
         assertTrue(hostile.chars().noneMatch(c -> c < 0x20 || c == 0x7f), hostile);
     }
+
+
+    @Test
+    @DisplayName("a long listing prints the first hundred lines and counts the rest (review minor 7)")
+    void listingsAreCapped() {
+        Map<ActorKey, List<CelestialKey>> many = new LinkedHashMap<>();
+        for (int i = 1; i <= 150; i++) {
+            many.put(new ActorKey(i), List.of(CURRENT));
+        }
+        List<String> lines = SpaceDiscoveryReport.discoveries(new SpaceSkyService.DiscoveryReport(150, 0, 0, 150,
+                65_536, many), actor -> "actor#" + actor.value(), Optional.empty());
+        assertEquals(1 + 100 + 1, lines.size());
+        assertEquals("  ... and 50 more", lines.get(101));
+        List<VesselRegistry.VesselStatus> statuses = new java.util.ArrayList<>();
+        for (int i = 0; i < 120; i++) {
+            statuses.add(new VesselRegistry.VesselStatus(new CelestialKey("voidcraft", "v" + i), true,
+                    Optional.empty(), false, Optional.empty()));
+        }
+        List<String> vessels = SpaceDiscoveryReport.vessels(statuses, 0, 20_000);
+        assertEquals(1 + 100 + 1, vessels.size());
+        assertEquals("  ... and 20 more", vessels.get(101));
+    }
 }
