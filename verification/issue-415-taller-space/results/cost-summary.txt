@@ -1,0 +1,113 @@
+host: {"cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics", "cores": 16, "memTotal": "63562412 kB", "java": "openjdk version \"17.0.18\" 2026-01-20 LTS", "kernel": "7.1.4-200.fc44.x86_64", "loadAverageAtStart": ["12.17", "9.65", "8.56"]}
+jvm: -Xms4G -Xmx4G | runs: {'shipped-384': 3, 'up-1024': 3, 'up-2096': 3, 'full-4064': 3} | failed: 0
+load average at the start of each run: {'shipped-384': ['12.17', '10.40', '6.24'], 'up-1024': ['7.35', '6.83', '4.82'], 'up-2096': ['9.86', '6.63', '6.85'], 'full-4064': ['5.49', '4.23', '9.40']}
+
+                                               shipped-384                        | up-1024                            | up-2096                            | full-4064
+sections per column [n]                        24 (24..24)                        | 64 (64..64)                        | 131 (131..131)                     | 254 (254..254)
+heightmap raw longs [n]                        37 (37..37)                        | 52 (52..52)                        | 52 (52..52)                        | 52 (52..52)
+heap per loaded chunk, 3,599 chunks [B]        29486 (29440..29562)               | 59952 (55282..60079)               | 110296 (110221..110318)            | 202430 (202314..203321)
+heap per loaded chunk, 8,463 chunks [B]        31726 (31464..33594)               | 65677 (50259..65883)               | 104123 (103385..129694)            | 235185 (233711..237600)
+heap per loaded chunk after restart [B]        23867 (21342..25947)               | 49025 (48113..52628)               | 92428 (91301..93022)               | 171954 (171306..175546)
+generate+light, CPU ms per chunk (8,463) [ms]  0.982 (0.887..0.990)               | 1.232 (1.099..1.398)               | 1.612 (1.554..1.824)               | 3.455 (3.266..3.667)
+generate+light, CPU ms per chunk (3,599) [ms]  1.159 (1.075..1.195)               | 1.364 (1.050..1.803)               | 1.170 (1.153..1.564)               | 1.348 (1.239..2.209)
+generate+light, wall ms per chunk (8,463) [ms] 0.264 (0.259..0.284)               | 0.338 (0.293..0.392)               | 0.441 (0.406..0.509)               | 0.605 (0.576..0.681)
+reload from disk, CPU ms per chunk (3,599) [ms] 1.556 (1.414..1.562)               | 1.781 (1.509..1.889)               | 2.192 (2.062..2.281)               | 2.523 (2.292..3.073)
+reload from disk, wall ms per chunk (3,599) [ms] 0.219 (0.212..0.301)               | 0.374 (0.295..0.389)               | 0.461 (0.451..0.590)               | 0.626 (0.605..0.848)
+server-thread CPU per tick, nothing loaded: mean [ms] 0.75 (0.74..0.95)                  | 0.77 (0.74..0.80)                  | 0.85 (0.66..1.06)                  | 0.72 (0.69..0.93)
+server-thread CPU per tick, resident: mean [ms] 9.22 (9.03..9.28)                  | 11.15 (10.12..12.11)               | 13.28 (11.86..15.45)               | 11.87 (11.30..18.30)
+server-thread CPU per tick, resident: p95 [ms] 12.20 (12.06..12.27)               | 15.80 (13.72..18.50)               | 18.71 (15.78..20.14)               | 15.21 (14.82..32.37)
+server-thread CPU per tick, resident: p99 [ms] 13.82 (13.03..14.09)               | 20.68 (14.65..20.80)               | 20.45 (17.40..21.60)               | 17.50 (16.05..48.37)
+wall time per tick, resident: mean (noisy host) [ms] 9.32 (9.14..9.39)                  | 11.32 (10.24..12.30)               | 13.54 (12.03..15.71)               | 12.02 (11.65..19.30)
+save of all resident chunks: process CPU [ms]  990 (1030..990)                    | 980 (1010..980)                    | 980 (1310..980)                    | 1660 (1660..870)
+save of all resident chunks: server-thread CPU [ms] 253 (253..302)                     | 298 (255..320)                     | 324 (270..373)                     | 294 (280..432)
+save of all resident chunks: wall [ms]         262 (261..314)                     | 316 (266..338)                     | 341 (284..397)                     | 304 (288..573)
+chunks stored [n]                              7605 (7605..7605)                  | 7605 (7605..7605)                  | 7605 (7605..7605)                  | 7605 (7605..7605)
+4 KiB sectors used [n]                         7605 (7605..7605)                  | 7605 (7605..7605)                  | 7605 (7605..7605)                  | 7605 (7605..7605)
+region file bytes [B]                          31245029 (31245021..31245035)      | 31247675 (31247674..31247690)      | 31251368 (31251368..31251371)      | 31259215 (31259207..31259230)
+compressed bytes per stored chunk [B]          419 (419..419)                     | 545 (545..545)                     | 721 (721..721)                     | 1095 (1095..1095)
+NBT bytes per stored chunk [B]                 3954 (3954..3954)                  | 8726 (8726..8726)                  | 16073 (16073..16073)               | 29561 (29561..29561)
+packet, empty column, raw [B]                  1111 (1111..1111)                  | 2111 (2111..2111)                  | 3384 (3384..3384)                  | 5721 (5721..5721)
+packet, empty column, deflated [B]             84 (84..84)                        | 90 (90..90)                        | 100 (100..100)                     | 105 (105..105)
+packet, 2 built sections, raw [B]              13453 (13453..13453)               | 14461 (14461..14461)               | 15758 (15758..15758)               | 18111 (18111..18111)
+packet, 2 built sections, deflated [B]         517 (517..517)                     | 521 (521..521)                     | 530 (530..530)                     | 546 (546..546)
+region file bytes added by 32 built sections [B] 4213 (4213..4213)                  | 4197 (4196..4199)                  | 4203 (4203..4207)                  | 4197 (4197..4198)
+compressed bytes added by 32 built sections [B] 3569 (3567..3583)                  | 3693 (3688..3822)                  | 3960 (3951..3976)                  | 4122 (4098..4129)
+
+heap per loaded chunk = 4939 + 890 * sections  (least squares over every run, 8,463-chunk load)
+server-thread CPU micros per tick added by 12,064 resident chunks = 8845 + 19 * sections
+
+light and agreement after restart, every run:
+  shipped-384  r1 same={'scan': True, 'light': True, 'height': True} light={'16008,319,16008': '15', '16008,318,16008': '0', '16011,319,16008': '0', '16011,316,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  shipped-384  r2 same={'scan': True, 'light': True, 'height': True} light={'16008,319,16008': '15', '16008,318,16008': '0', '16011,319,16008': '0', '16011,316,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  shipped-384  r3 same={'scan': True, 'light': True, 'height': True} light={'16008,319,16008': '15', '16008,318,16008': '0', '16011,319,16008': '0', '16011,316,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-1024      r1 same={'scan': True, 'light': True, 'height': True} light={'16008,959,16008': '15', '16008,958,16008': '0', '16011,959,16008': '0', '16011,956,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-1024      r2 same={'scan': True, 'light': True, 'height': True} light={'16008,959,16008': '15', '16008,958,16008': '0', '16011,959,16008': '0', '16011,956,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-1024      r3 same={'scan': True, 'light': True, 'height': True} light={'16008,959,16008': '15', '16008,958,16008': '0', '16011,959,16008': '0', '16011,956,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-2096      r1 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-2096      r2 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  up-2096      r3 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-64,16008': '15', '16008,-63,16008': '14', '16011,-61,16011': '6', '16008,-50,16008': '0'}
+  full-4064    r1 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-2032,16008': '15', '16008,-2031,16008': '14', '16011,-2029,16011': '6', '16008,-2018,16008': '0'}
+  full-4064    r2 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-2032,16008': '15', '16008,-2031,16008': '14', '16011,-2029,16011': '6', '16008,-2018,16008': '0'}
+  full-4064    r3 same={'scan': True, 'light': True, 'height': True} light={'16008,2031,16008': '15', '16008,2030,16008': '0', '16011,2031,16008': '0', '16011,2028,16011': '0', '16008,-2032,16008': '15', '16008,-2031,16008': '14', '16011,-2029,16011': '6', '16008,-2018,16008': '0'}
+
+heap histogram, first run of each height, the classes that scale (top 14 by bytes, mojmap names):
+  shipped-384
+          597311 instances     48586320 bytes  [B
+          959777 instances     30712864 bytes  java.util.concurrent.locks.ReentrantLock$NonfairSync
+          957025 instances     30624800 bytes  java.util.concurrent.Semaphore$NonfairSync
+          957024 instances     30624768 bytes  net.minecraft.world.level.chunk.PalettedContainer
+          957024 instances     30624768 bytes  net.minecraft.util.ThreadingDetector
+          503952 instances     29020520 bytes  [Ljava.lang.Object;
+          264325 instances     27033192 bytes  [J
+          957024 instances     22968576 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6560
+          957024 instances     22968576 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6561
+          782535 instances     18780840 bytes  net.minecraft.world.level.chunk.SingleValuePalette
+          959745 instances     15355920 bytes  java.util.concurrent.locks.ReentrantLock
+          957025 instances     15312400 bytes  java.util.concurrent.Semaphore
+          478512 instances     15312384 bytes  net.minecraft.world.level.chunk.LevelChunkSection
+          555374 instances     13328976 bytes  java.lang.String
+  up-1024
+         2330385 instances     74572320 bytes  java.util.concurrent.locks.ReentrantLock$NonfairSync
+         2327649 instances     74484768 bytes  java.util.concurrent.Semaphore$NonfairSync
+         2327648 instances     74484736 bytes  net.minecraft.world.level.chunk.PalettedContainer
+         2327648 instances     74484736 bytes  net.minecraft.util.ThreadingDetector
+          890618 instances     61034920 bytes  [Ljava.lang.Object;
+         2327648 instances     55863552 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6560
+         2327648 instances     55863552 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6561
+          566834 instances     44884952 bytes  [J
+         1863559 instances     44725416 bytes  net.minecraft.world.level.chunk.SingleValuePalette
+          370157 instances     41490936 bytes  [B
+         2330353 instances     37285648 bytes  java.util.concurrent.locks.ReentrantLock
+         2327649 instances     37242384 bytes  java.util.concurrent.Semaphore
+         1163824 instances     37242368 bytes  net.minecraft.world.level.chunk.LevelChunkSection
+         1863559 instances     29816944 bytes  net.minecraft.util.ZeroBitStorage
+  up-2096
+         4615485 instances    147695520 bytes  java.util.concurrent.locks.ReentrantLock$NonfairSync
+         4612749 instances    147607968 bytes  java.util.concurrent.Semaphore$NonfairSync
+         4612748 instances    147607936 bytes  net.minecraft.world.level.chunk.PalettedContainer
+         4612748 instances    147607936 bytes  net.minecraft.util.ThreadingDetector
+         4612748 instances    110705952 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6560
+         4612748 instances    110705952 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6561
+         3663579 instances     87925896 bytes  net.minecraft.world.level.chunk.SingleValuePalette
+         1445689 instances     86942288 bytes  [Ljava.lang.Object;
+         4615453 instances     73847248 bytes  java.util.concurrent.locks.ReentrantLock
+         4612749 instances     73803984 bytes  java.util.concurrent.Semaphore
+         2306374 instances     73803968 bytes  net.minecraft.world.level.chunk.LevelChunkSection
+         3663579 instances     58617264 bytes  net.minecraft.util.ZeroBitStorage
+         1054533 instances     57641960 bytes  [J
+         1014454 instances     48693792 bytes  net.minecraft.util.SimpleBitStorage
+  full-4064
+         8826858 instances    282459456 bytes  java.util.concurrent.locks.ReentrantLock$NonfairSync
+         8824125 instances    282372000 bytes  java.util.concurrent.Semaphore$NonfairSync
+         8824124 instances    282371968 bytes  net.minecraft.world.level.chunk.PalettedContainer
+         8824124 instances    282371968 bytes  net.minecraft.util.ThreadingDetector
+         8824124 instances    211778976 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6560
+         8824124 instances    211778976 bytes  net.minecraft.world.level.chunk.PalettedContainer$class_6561
+         6984435 instances    167626440 bytes  net.minecraft.world.level.chunk.SingleValuePalette
+         8826826 instances    141229216 bytes  java.util.concurrent.locks.ReentrantLock
+         8824125 instances    141186000 bytes  java.util.concurrent.Semaphore
+         4412062 instances    141185984 bytes  net.minecraft.world.level.chunk.LevelChunkSection
+         2410222 instances    125932832 bytes  [Ljava.lang.Object;
+         6984435 instances    111750960 bytes  net.minecraft.util.ZeroBitStorage
+         1904857 instances     91433136 bytes  net.minecraft.util.SimpleBitStorage
+         1944885 instances     78944376 bytes  [J

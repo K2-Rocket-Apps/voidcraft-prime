@@ -1,0 +1,11 @@
+up-2096 r1 sections=131: A 3599 chunks 2240 ms (0.6224 ms/chunk, 121362 B/chunk); B 8463 chunks 3635 ms (0.4295 ms/chunk, 126460 B/chunk)
+up-2096 r1: reload A 3599 chunks 3015 ms (0.8377 ms/chunk, 96032 B/chunk); same after restart {'scan': True, 'light': True, 'height': True}
+shipped-384 r1 sections=24: A 3599 chunks 781 ms (0.217 ms/chunk, 29610 B/chunk); B 8463 chunks 2172 ms (0.2566 ms/chunk, 26383 B/chunk)
+shipped-384 r1: reload A 3599 chunks 885 ms (0.2459 ms/chunk, 21478 B/chunk); same after restart {'scan': True, 'light': True, 'height': True}
+up-1024 r1 sections=64: A 3599 chunks 753 ms (0.2092 ms/chunk, 60108 B/chunk); B 8463 chunks 2400 ms (0.2836 ms/chunk, 71754 B/chunk)
+up-1024 r1: reload A 3599 chunks 1263 ms (0.3509 ms/chunk, 48128 B/chunk); same after restart {'scan': True, 'light': True, 'height': True}
+full-4064 r1 sections=254: A 3599 chunks 1245 ms (0.3459 ms/chunk, 202587 B/chunk); B 8463 chunks 4358 ms (0.5149 ms/chunk, 234240 B/chunk)
+full-4064 r1: reload A 3599 chunks 2573 ms (0.7149 ms/chunk, 176515 B/chunk); same after restart {'scan': True, 'light': True, 'height': True}
+up-2096 r2 sections=131: A 3599 chunks 3647 ms (1.0133 ms/chunk, 104214 B/chunk); B 8463 chunks 4547 ms (0.5373 ms/chunk, 128208 B/chunk)
+up-2096 r2: reload A 3599 chunks 2788 ms (0.7747 ms/chunk, 102239 B/chunk); same after restart {'scan': True, 'light': True, 'height': True}
+shipped-384 r2 sections=24: A 3599 chunks 1370 ms (0.3807 ms/chunk, 28216 B/chunk); B 8463 chunks 2704 ms (0.3195 ms/chunk, 35547 B/chunk)

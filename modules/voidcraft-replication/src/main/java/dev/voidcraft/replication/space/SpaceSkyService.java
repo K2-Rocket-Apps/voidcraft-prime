@@ -42,6 +42,7 @@ import dev.voidcraft.model.content.Discovery;
 import dev.voidcraft.model.content.IonCurrent;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.content.VesselBinding;
 import dev.voidcraft.model.content.VesselPose;
@@ -404,7 +405,8 @@ public final class SpaceSkyService {
                 current.systems(), current.bodies(), contents.systems(), contents.bodies());
         Set<CelestialKey> bodyKeys = new HashSet<>();
         merged.bodies().forEach(body -> bodyKeys.add(body.key()));
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys);
+        SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys, band);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
         SpaceResult<ObjectPlanner> created = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
@@ -978,6 +980,12 @@ public final class SpaceSkyService {
             return new AuditReport(true, "realization has not begun, so there is nothing to compare",
                     Optional.empty(), Optional.empty());
         }
+        if (!world.holdsBand(catalog.get().band())) {
+            // Counting would report every cell the dimension cannot hold as missing, which names the wrong problem.
+            return new AuditReport(true, "the dimension cannot hold " + catalog.get().band().describe()
+                    + ", so none of the object can have been built and there is nothing to compare", record,
+                    Optional.empty());
+        }
         ContentType type = catalog.get().type(object.get().type()).orElseThrow();
         ObjectState state = record.get();
         Optional<String> cannotBuild = Blueprints.refusal(type.contentClass(), state.radiusMetres());
@@ -987,7 +995,7 @@ public final class SpaceSkyService {
         }
         StructureAudit.Audit audit = StructureAudit.audit(
                 Blueprints.of(type.contentClass(), key, state.seed(), state.radiusMetres()), state.centreX(),
-                state.centreY(), state.centreZ(), world, maxCells);
+                state.centreY(), state.centreZ(), world, maxCells, catalog.get().band());
         return new AuditReport(true, audit.refused() ? "the object's box is over the limit of " + maxCells + " cells"
                 : "", record, Optional.of(audit));
     }

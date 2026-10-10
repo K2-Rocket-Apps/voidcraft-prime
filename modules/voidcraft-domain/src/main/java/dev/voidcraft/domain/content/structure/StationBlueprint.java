@@ -14,7 +14,7 @@ public final class StationBlueprint implements StructureBlueprint {
 
     /**
      * @param seed the object's seed, which picks the number and angle of the spokes
-     * @param radius the radius, from 16 m (the least a station can be built in) to 128 m
+     * @param radius the radius, from 16 m (the least a station can be built in) to ContentType.MAX_RADIUS_METRES
      * @throws IllegalArgumentException when the radius is out of range
      */
     public StationBlueprint(long seed, long radius) {

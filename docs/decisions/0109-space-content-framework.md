@@ -4,7 +4,8 @@
   four slices lands. **Slices 1 to 3 are built** (D6, D7 and D8's schema 2 landed with slice 2; D9, D10, D11 and
   D8's schema 3 landed with slice 3; the [slice 2](#slice-2-as-built-rulings-and-gaps) and
   [slice 3](#slice-3-as-built-rulings-and-gaps) sections list every ruling each made); slice 4 remains, so the
-  record stays Proposed.
+  record stays Proposed. Issue #415 ([ADR-0113](0113-a-taller-space-dimension.md)) made the slab a
+  per-generation band: where this record says "the slab" for a generation 2 world, read its 1,024 m band (y -384 to 639).
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -38,8 +39,9 @@ server authority throughout, and for evidence at stated object counts.
 
 Four facts about this repository shape the answer more than the issue text does.
 
-- **The dimension is 384 m tall** (`min_y` -64, `height` 384) although the sector lattice is three
-  dimensional. Block-built content can only exist in that slab.
+- **The dimension was 384 m tall** (`min_y` -64, `height` 384) although the sector lattice is three
+  dimensional. Block-built content can only exist in that slab. Since Issue #415 it is 1,024 m (ADR-0113), and a world
+  created before keeps the 384 m band as generation 1.
 - **No streamed world-block placer exists.** The only bulk placer for non-ship blocks fills at most
   16,384 cells in a single tick and does not check chunk residency.
 - **Vanilla forced chunks are persisted and unreferenced**, so a missed release leaks them across
@@ -632,7 +634,7 @@ issue set; each is one constant or one line, named in the cost column.
 | **The speed the server grants buys no allowance** (review I2). `WeightlessDriftCheck` tracks the part of the line's velocity that accelerations gave (`granted`: reset to zero when the line is taken from the player after contact, and by an impulse) and makes the window's tolerance, `0.05 + 0.25 x speed`, from the line less that part. With nothing granted the check is bit for bit what it was (a random-stream equivalence test). | The allowance grew with the push for free: a cheat of 0.06 m/tick (1.2 m/s) was rewound 97 times in 2,000 ticks at rest and never inside the field, and crossing the field from rest ends near 11 m/s, which allowed about 3.7 m/s of undetected thrust and kept allowing it after the player left. Now the same cheat is rewound exactly as often inside the field as at rest, at 0.06, 0.08 and 0.2 m/tick. | An honest player carried at up to 11 m/s no longer has the relative tolerance for late packets: with each window end up to one tick late nobody is struck, up to two ticks late some are struck but none rewound, and three ticks late (a 150 ms jitter) about half of 40 simulated crossings are rewound once, onto their own line (a few tenths of a metre). Measured by `WeightlessDriftCheckTest.honestJitterAtGrantedSpeed` and a scratch run. A hit or contact makes the speed the player's own again, so the old tolerance returns. |
 | **The push acts on a weightless player who is touching nothing and whose drift line is being tracked.** | A player holding a hull or standing on one is held, and pushing them off a deck that does not move with them would be wrong. | A pushable window of about a second after contact is lost. |
 | **A player at rest is pushed about three seconds after they let go; a teleported player at once.** | The drift check takes a line from a window of movement; a teleport sets it directly. This is the check's own rule (ADR-0107), not new. | None; stated so a live run is not surprised. |
-| **GAMEPLAY-VALUE: the push's direction is horizontal**, `(cos p, 0, sin p)` for an angle `p` fixed by the object's seed. | A vertical component would carry a drifting player, who has no thrust, out of the slab and into the void below y -128 in about 25 s, killing them from an effect meant to be weak. | Less variety of direction; a vertical term is one line in `IonCurrent.direction`. |
+| **GAMEPLAY-VALUE: the push's direction is horizontal**, `(cos p, 0, sin p)` for an angle `p` fixed by the object's seed. | A vertical component would carry a drifting player, who has no thrust, out of the slab and into the void below y -128 (y -448 since ADR-0113) in tens of seconds, killing them from an effect meant to be weak. | Less variety of direction; a vertical term is one line in `IonCurrent.direction`. |
 | **An anomaly's radius is the object's own** (a type's radius bounds, the default instance 96 m, the approved size); **0.3 m/s^2 is a class constant**. | Keeps the approved value fixed and lets an operator size a field without a new key. | An operator can size a field other than 96 m. |
 | **Discovery and bindings share the one `durable_state_records` cap with object state.** At the cap a discovery is not recorded and not sent (reported once per pair) and **the push still acts**; a bind is refused; a new realization defers. | The brief says reuse the cap and its behaviour; a second cap is a second number to tune. The push is the server's effect and the record a convenience. | A flood of discoveries can starve realizations at the cap; one `RecordCap` to split. |
 | **An anomaly is `SIMULATED` inside its field; a vessel is `SIMULATED` within the activation range of its hull.** | The glyph of a field or a hull the player is in or beside would cover the sky or ring a real ship: slice 2's reason for a realized object. | A client whose render distance is below the range sees neither the glyph nor the ship in the band. |
@@ -678,8 +680,8 @@ issue set; each is one constant or one line, named in the cost column.
 
 ## Honest gaps
 
-- **Block-built content exists only in the 384 m slab.** A ship flying above or below it meets sky
-  glyphs and virtual content only. A taller dimension is a follow-up that affects saved worlds.
+- **Block-built content exists only in the world's band** (384 m in generation 1, 1,024 m in generation 2, ADR-0113). A ship
+  flying above or below it meets sky glyphs and virtual content only.
 - **Vessels cannot be spawned in production.** Issue #414 covers a no-player stage and its chunk
   cost.
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so

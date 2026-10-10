@@ -3,6 +3,7 @@ package dev.voidcraft.model.content;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
@@ -46,12 +47,16 @@ class ContentTypeTest {
     }
 
     @Test
-    @DisplayName("the radius ceiling keeps a block-built object inside the 384 m slab")
+    @DisplayName("the radius ceiling is the largest any band allows, and every band holds an object of its own ceiling")
     void radiusCeiling() {
+        assertEquals(Math.max(SlabBand.G1.maxObjectRadiusMetres(), SlabBand.G2.maxObjectRadiusMetres()),
+                ContentType.MAX_RADIUS_METRES);
         assertThrows(IllegalArgumentException.class, () -> type(6, ContentType.MAX_RADIUS_METRES + 1, 4_000));
         assertDoesNotThrow(() -> type(6, ContentType.MAX_RADIUS_METRES, 4_000));
-        long diameterWithMargins = 2 * ContentType.MAX_RADIUS_METRES + 2 * SlabBand.EDGE_MARGIN_METRES;
-        assertEquals(true, diameterWithMargins <= SlabBand.HEIGHT);
+        for (SlabBand band : new SlabBand[] {SlabBand.G1, SlabBand.G2}) {
+            long diameterWithMargins = 2 * band.maxObjectRadiusMetres() + 2L * band.edgeMarginMetres();
+            assertTrue(diameterWithMargins <= band.height(), band.describe());
+        }
     }
 
     @Test

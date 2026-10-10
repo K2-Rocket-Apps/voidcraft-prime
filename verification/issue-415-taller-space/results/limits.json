@@ -1,0 +1,126 @@
+[
+ {
+  "case": "the most: min_y -2032, height 4064",
+  "min_y": -2032,
+  "height": 4064,
+  "logical_height": 4064,
+  "accepted": true,
+  "info": {
+   "minBuildHeight": "-2032",
+   "maxBuildHeight": "2032",
+   "height": "4064",
+   "logicalHeight": "4064",
+   "sections": "254",
+   "minSection": "-127",
+   "maxSection": "127",
+   "hasSkyLight": "false",
+   "heightmapRawLongs": "52"
+  }
+ },
+ {
+  "case": "one section more than the most: height 4080",
+  "min_y": -2032,
+  "height": 4080,
+  "logical_height": 4080,
+  "accepted": false,
+  "refusal": [
+   "min_y + height cannot be higher than: 2032"
+  ]
+ },
+ {
+  "case": "min_y + height = 2032 exactly: -64 + 2096",
+  "min_y": -64,
+  "height": 2096,
+  "logical_height": 2096,
+  "accepted": true,
+  "info": {
+   "minBuildHeight": "-64",
+   "maxBuildHeight": "2032",
+   "height": "2096",
+   "logicalHeight": "2096",
+   "sections": "131",
+   "minSection": "-4",
+   "maxSection": "127",
+   "hasSkyLight": "false",
+   "heightmapRawLongs": "52"
+  }
+ },
+ {
+  "case": "min_y + height = 2048, over by 16: -64 + 2112",
+  "min_y": -64,
+  "height": 2112,
+  "logical_height": 2112,
+  "accepted": false,
+  "refusal": [
+   "min_y + height cannot be higher than: 2032"
+  ]
+ },
+ {
+  "case": "min_y below the floor: -2048",
+  "min_y": -2048,
+  "height": 2080,
+  "logical_height": 2080,
+  "accepted": false,
+  "refusal": [
+   "Value -2048 outside of range [-2032:2031]"
+  ]
+ },
+ {
+  "case": "min_y -384 height 1024 (symmetric about y=128)",
+  "min_y": -384,
+  "height": 1024,
+  "logical_height": 1024,
+  "accepted": true,
+  "info": {
+   "minBuildHeight": "-384",
+   "maxBuildHeight": "640",
+   "height": "1024",
+   "logicalHeight": "1024",
+   "sections": "64",
+   "minSection": "-24",
+   "maxSection": "40",
+   "hasSkyLight": "false",
+   "heightmapRawLongs": "52"
+  }
+ },
+ {
+  "case": "height not a multiple of 16: 1000",
+  "min_y": -64,
+  "height": 1000,
+  "logical_height": 1000,
+  "accepted": false,
+  "refusal": [
+   "height has to be multiple of 16"
+  ]
+ },
+ {
+  "case": "min_y not a multiple of 16: -60",
+  "min_y": -60,
+  "height": 1024,
+  "logical_height": 1024,
+  "accepted": false,
+  "refusal": [
+   "min_y has to be a multiple of 16"
+  ]
+ },
+ {
+  "case": "height 8, under the minimum of 16",
+  "min_y": -64,
+  "height": 8,
+  "logical_height": 8,
+  "accepted": false,
+  "refusal": [
+   "height has to be at least 16"
+  ]
+ },
+ {
+  "case": "logical_height above height",
+  "min_y": -64,
+  "height": 1024,
+  "logical_height": 2048,
+  "accepted": false,
+  "refusal": [
+   "logical_height cannot be higher than height"
+  ]
+ }
+]

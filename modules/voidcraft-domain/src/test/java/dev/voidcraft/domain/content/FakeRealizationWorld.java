@@ -2,6 +2,7 @@ package dev.voidcraft.domain.content;
 
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,6 +26,19 @@ final class FakeRealizationWorld implements RealizationWorld {
     final Map<Long, Integer> renewals = new HashMap<>();
     int writesThisTick;
     int maxWritesInOneTick;
+    int minY = -64;
+    int maxYExclusive = 320;
+
+    /** Make this world a dimension of another height, which a test of the band guard needs. */
+    void setRange(int newMinY, int newMaxYExclusive) {
+        this.minY = newMinY;
+        this.maxYExclusive = newMaxYExclusive;
+    }
+
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return band.containedIn(minY, maxYExclusive);
+    }
     /** A write at this x throws, as a world that has gone wrong would. */
     int failAtX = Integer.MIN_VALUE;
     /** Every write throws while this is set, as a world that has gone wrong for a while would. */
@@ -55,7 +69,7 @@ final class FakeRealizationWorld implements RealizationWorld {
 
     @Override
     public boolean isAir(int x, int y, int z) {
-        return isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16)) && y >= -64 && y <= 319
+        return isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16)) && y >= minY && y < maxYExclusive
                 && !blocks.containsKey(key(x, y, z));
     }
 
@@ -68,7 +82,7 @@ final class FakeRealizationWorld implements RealizationWorld {
             violations.add("write into a chunk that is not resident at " + x + "," + y + "," + z);
             return false;
         }
-        if (y < -64 || y > 319) {
+        if (y < minY || y >= maxYExclusive) {
             violations.add("write outside the slab at " + x + "," + y + "," + z);
             return false;
         }

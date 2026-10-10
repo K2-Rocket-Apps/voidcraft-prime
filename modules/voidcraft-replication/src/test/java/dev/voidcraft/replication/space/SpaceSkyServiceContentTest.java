@@ -34,6 +34,7 @@ import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.SpaceTransition;
@@ -110,6 +111,11 @@ class SpaceSkyServiceContentTest {
                 List.of(new DiscRegion(CRADLE, 150_000, 0, 3_000)),
                 List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), CRADLE, ROCK, 500, 2, 11L)),
                 curated, ContentTuning.none(), ContentLimits.standard());
+    }
+
+    private static ContentContents packWithCuratedAt(long y) {
+        return pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()), List.of(firstRock(),
+                new CuratedObject(new CelestialKey("voidcraft", "high_rock"), ROCK, 150_300, y, -200, 24)));
     }
 
     private static ContentContents fullPack() {
@@ -821,6 +827,49 @@ class SpaceSkyServiceContentTest {
                         .lodFor(object.angularRadiusRadians());
                 assertEquals(expected, object.lod());
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("bands")
+    class Bands {
+
+        @BeforeEach
+        void boot() {
+            service.boot(Optional.empty(), at(0));
+        }
+
+        @Test
+        @DisplayName("a world pinned to generation 1 admits against 384 m: a rock at y 500 is refused, with a reason")
+        void g1Refuses() {
+            SpaceSkyService.ContentReport report =
+                    service.applyContent(packWithCuratedAt(500),
+                            new SpaceSkyService.ObjectsPin(42L, 1, true), List.of(), List.of(), List.of(), at(0));
+            assertEquals(SlabBand.G1, service.catalog().orElseThrow().band());
+            assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.NOT_IN_SLAB
+                    && r.detail().contains("generation 1")));
+        }
+
+        @Test
+        @DisplayName("a world pinned to generation 2 admits the same rock")
+        void g2Admits() {
+            SpaceSkyService.ContentReport report =
+                    service.applyContent(packWithCuratedAt(500),
+                            new SpaceSkyService.ObjectsPin(42L, 2, true), List.of(), List.of(), List.of(), at(0));
+            assertEquals(SlabBand.G2, service.catalog().orElseThrow().band());
+            assertTrue(report.proceduralEnabled());
+            assertTrue(report.refusals().stream().noneMatch(r -> r.code() == SpaceFaultCode.NOT_IN_SLAB));
+        }
+
+        @Test
+        @DisplayName("a generation this build lacks turns procedural placement off and uses the narrowest band")
+        void unknownGenerationUsesTheNarrowestBand() {
+            SpaceSkyService.ContentReport report =
+                    service.applyContent(packWithCuratedAt(500),
+                            new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), List.of(), List.of(), at(0));
+            assertFalse(report.proceduralEnabled());
+            assertEquals(SlabBand.narrowest(), service.catalog().orElseThrow().band());
+            assertTrue(report.refusals().stream().anyMatch(r -> r.code() == SpaceFaultCode.NOT_IN_SLAB));
         }
     }
 }

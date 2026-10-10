@@ -130,7 +130,13 @@ public final class SpaceDiscoveryWitness {
         if (received == lastReceived) {
             return;
         }
-        if (lastReceived >= 0 && received > lastReceived + 1) {
+        // A client that is still joining (loading terrain, building its first sections) can apply the server's first two
+        // skies inside one tick, and the poll then sees only the later one. Nothing hidden can be told before the client
+        // holds a usable sky (the server tells an observer nothing until it is in space with content), and the unit tests
+        // assert the encoded bytes of every sky, so the skies skipped before the first usable one are not counted; every
+        // skip after it is, because that is the gap a leak could hide in (Issue #415: this showed up when the taller
+        // dimension made the join hitch longer under software rendering).
+        if (lastReceived >= 0 && received > lastReceived + 1 && firstAvailableTick >= 0) {
             missed += received - lastReceived - 1;
         }
         skiesSinceMark += lastReceived < 0 ? 0 : Math.max(0, received - lastReceived);

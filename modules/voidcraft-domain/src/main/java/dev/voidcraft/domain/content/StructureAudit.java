@@ -42,12 +42,14 @@ public final class StructureAudit {
      * @param world the world to compare with
      * @param maxCells refuse a blueprint whose box holds more cells than this, because a synchronous scan is
      *     work on the server thread
+     * @param band the band of the world's generation: cells outside it are not expected
      * @return the counts
      */
     public static Audit audit(StructureBlueprint blueprint, int centreX, int centreY, int centreZ,
-            RealizationWorld world, long maxCells) {
+            RealizationWorld world, long maxCells, SlabBand band) {
         Objects.requireNonNull(blueprint, "blueprint");
         Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(band, "band");
         BlockBox box = blueprint.bounds();
         if (box.volume() > maxCells) {
             return new Audit(0, 0, 0, 0, true);
@@ -67,7 +69,7 @@ public final class StructureAudit {
                         unused -> world.isResident(chunkX, chunkZ));
                 for (int dy = box.minY(); dy <= box.maxY(); dy++) {
                     int y = centreY + dy;
-                    if (y < SlabBand.MIN_Y || y >= SlabBand.MAX_Y_EXCLUSIVE) {
+                    if (y < band.minY() || y >= band.maxYExclusive()) {
                         continue;
                     }
                     Optional<SpaceMaterial> material = blueprint.materialAt(dx, dy, dz);

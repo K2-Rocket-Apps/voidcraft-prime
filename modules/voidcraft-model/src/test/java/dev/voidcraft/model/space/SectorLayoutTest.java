@@ -276,7 +276,9 @@ class SectorLayoutTest {
                             "RADIUS_BELOW_CLASS_MINIMUM",
                             // Issue #38 slice 3: produced by ContentCatalog for a distribution of a class that is
                             // not made of blocks, which only a curated entry can place.
-                            "CLASS_NOT_DISTRIBUTABLE"),
+                            "CLASS_NOT_DISTRIBUTABLE",
+                            // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
+                            "BAND_NOT_IN_DIMENSION"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

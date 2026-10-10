@@ -2,6 +2,7 @@ package dev.voidcraft.domain.content;
 
 import dev.voidcraft.domain.content.structure.StructureBlueprint;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.SlabBand;
 import java.util.Objects;
 
 /**
@@ -13,9 +14,11 @@ import java.util.Objects;
  * @param centreZ the centre block's {@code z}
  * @param blueprint what to build, in offsets from the centre
  * @param mode what to do with it
+ * @param band the band of the world's generation, which the job never writes outside
  */
 public record PlacementJob(
-        CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, Mode mode) {
+        CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, Mode mode,
+        SlabBand band) {
 
     /** What a job does with its blueprint. */
     public enum Mode {
@@ -48,5 +51,6 @@ public record PlacementJob(
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(blueprint, "blueprint");
         Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(band, "band");
     }
 }

@@ -21,6 +21,7 @@ import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.content.VesselDeclaration;
 import dev.voidcraft.model.content.VesselPose;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.WorldPoint;
@@ -71,7 +72,7 @@ class ContentInterestVisibilityTest {
     }
 
     private static ContentCatalog catalog(ContentContents contents) {
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
         assertEquals(List.of(), admission.refusals());
         return admission.catalog();
     }

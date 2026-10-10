@@ -178,10 +178,10 @@ public enum SpaceFaultCode {
     ADDRESSABLE_OVER_BUDGET(FaultClass.DEGRADED),
 
     /**
-     * A curated object's height would put part of it outside the dimension's build slab, where no
-     * block can exist.
+     * A curated object's height would put part of it outside the world's band, where no block of that
+     * generation can exist, or a curated object or type is larger than the band's radius ceiling.
      *
-     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38, Issue #415).
      */
     NOT_IN_SLAB(FaultClass.DEGRADED),
 
@@ -207,7 +207,17 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 3).
      */
-    CLASS_NOT_DISTRIBUTABLE(FaultClass.DEGRADED);
+    CLASS_NOT_DISTRIBUTABLE(FaultClass.DEGRADED),
+
+    /**
+     * A world's pinned band does not lie inside the dimension the server actually has, so a block cannot exist
+     * where an object of that generation may be placed.
+     *
+     * <p>Reported by {@code SlabBand.requireContainedIn} (Issue #415, ADR-0113 D3), which the space runtime
+     * calls at boot. Block realization asks the same question through {@code RealizationWorld.holdsBand} and
+     * defers the object with the activation cause of the same name, which carries no fault.
+     */
+    BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

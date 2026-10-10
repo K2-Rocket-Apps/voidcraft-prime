@@ -19,11 +19,13 @@ import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.content.Discovery;
 import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.VesselBinding;
 import dev.voidcraft.model.content.VesselPose;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
@@ -147,6 +149,7 @@ public final class SpaceRuntime {
     private final SpaceStore store;
     private final ObjectsPersistence persistence;
     private final Path directory;
+    private volatile String bandLine = "";
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
     private final Set<ActorKey> failedOnce = new HashSet<>();
@@ -285,6 +288,7 @@ public final class SpaceRuntime {
                     discoveries, bindings, celestialTick(server));
             lastPersistedVersion = service.stateVersion();
             logContent(report);
+            reportBand(pin);
             LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks; "
                             + "{} discoveries, {} vessel bindings", states.size(),
                     service.activity().map(activity -> activity.unappliedGenerations()).orElse(0),
@@ -319,6 +323,33 @@ public final class SpaceRuntime {
             LOGGER.error("Voidcraft space-objects.dat could not be created; procedural objects are off for this run "
                     + "and curated ones continue", failure);
             return Optional.empty();
+        }
+    }
+
+    /**
+     * The world's band is the pinned generation's, and the dimension owes it containment. A band the dimension does
+     * not hold is reported loudly and never clamped; block realization then refuses it on its own, because
+     * {@code ActivationManager} asks {@code RealizationWorld.holdsBand} (ADR-0113 D3).
+     */
+    private void reportBand(SpaceSkyService.ObjectsPin pin) {
+        // The band the catalog was admitted under is the one placement uses; the pin's own is only the fallback for a
+        // run on which content did not start, so the two cannot be reported apart.
+        SlabBand band = service.catalog().map(catalog -> catalog.band())
+                .orElseGet(() -> SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest));
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            bandLine = "Voidcraft space band: voidcraft:space is not loaded; " + band.describe()
+                    + " cannot be checked";
+            LOGGER.error("{}", bandLine);
+            return;
+        }
+        SpaceResult<SlabBand> fit = band.requireContainedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
+        boolean fits = fit.isAvailable();
+        bandLine = SpaceBandReport.line(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
+        if (fits) {
+            LOGGER.info("{}", bandLine);
+        } else {
+            LOGGER.error("{}: {}", bandLine, fit.fault().orElseThrow().detail().orElse(""));
         }
     }
 
@@ -398,6 +429,9 @@ public final class SpaceRuntime {
         }
         List<String> lines = new ArrayList<>();
         lines.add(statusLine(stats.get()));
+        if (!bandLine.isEmpty()) {
+            lines.add(bandLine);
+        }
         lines.add(cacheLine(stats.get()));
         Path operatorFile = directory.resolve(OPERATOR_FILE).normalize();
         lines.add("operator file: " + operatorFile + (Files.exists(operatorFile) ? "" : " (none)"));

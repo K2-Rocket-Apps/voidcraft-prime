@@ -20,6 +20,7 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.SpaceMaterial;
 import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
@@ -72,6 +73,11 @@ class ActivationManagerTest {
 
     /** A catalog whose "rock" type has been edited to another class, as an operator can. */
     private static ContentCatalog catalog(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius) {
+        return catalog(limits, rockClass, rockMinimumRadius, SlabBand.G1);
+    }
+
+    private static ContentCatalog catalog(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius,
+            SlabBand band) {
         ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(
                 new ContentType(ROCK, rockClass, rockMinimumRadius, 40, SkyAppearance.ROCK_DARK, 4_000,
                         OptionalLong.empty()),
@@ -80,7 +86,7 @@ class ActivationManagerTest {
                 new ContentType(ION, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
                         OptionalLong.empty())),
                 List.of(), List.of(), List.of(), ContentTuning.none(), limits);
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, band);
         assertEquals(List.of(), admission.refusals());
         return admission.catalog();
     }
@@ -95,12 +101,19 @@ class ActivationManagerTest {
         final ObjectStateTable table;
         ActivationManager manager;
         boolean indexFails;
+        double lastSearchRadius;
         BlueprintFactory factory = Blueprints::of;
         long now = 1_000;
 
         Rig(ContentLimits limits) {
             this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(limits);
+        }
+
+        /** A rig whose catalog was admitted under another generation's band. */
+        Rig(ContentLimits limits, SlabBand band) {
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
+            this.manager = newManager(catalog(limits, ContentClass.ASTEROID, 1, band));
         }
 
         /** A rig whose "rock" type is a different class from the one its objects were built as. */
@@ -115,6 +128,7 @@ class ActivationManagerTest {
 
         ActivationManager newManager(ContentCatalog catalog) {
             ObjectIndex index = (at, radius) -> {
+                lastSearchRadius = radius;
                 if (indexFails) {
                     throw new IllegalStateException("the index is down");
                 }
@@ -130,6 +144,14 @@ class ActivationManagerTest {
         SpaceObject rock(String path, double x, double z, long radius) {
             SpaceObject object = new SpaceObject(key(path), ROCK, ContentClass.ASTEROID,
                     new WorldPoint(x + 0.5, 100.5, z + 0.5), radius, 1_000L + path.hashCode(), 0);
+            objects.add(object);
+            return object;
+        }
+
+        /** A rock whose centre is at the given height rather than the usual 100. */
+        SpaceObject rockAt(String path, double x, double y, double z, long radius) {
+            SpaceObject object = new SpaceObject(key(path), ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(x + 0.5, y + 0.5, z + 0.5), radius, 1_000L + path.hashCode(), 0);
             objects.add(object);
             return object;
         }
@@ -164,7 +186,7 @@ class ActivationManagerTest {
         void step() {
             now++;
             world.startTick();
-            manager.update(now, players, hulls);
+            manager.update(now, players, hulls, world);
             manager.advance(now, KeepOut.of(players, hulls), world);
             world.endTick();
         }
@@ -1834,7 +1856,7 @@ class ActivationManagerTest {
             rig.players.set(0, at(100));
             for (int i = 0; i < 30; i++) {
                 rig.now++;
-                reborn.update(rig.now, rig.players, rig.hulls);
+                reborn.update(rig.now, rig.players, rig.hulls, rig.world);
                 reborn.advance(rig.now, KeepOut.of(rig.players, rig.hulls), rig.world);
             }
             assertEquals(1, reborn.snapshot().entries().size());
@@ -1862,6 +1884,80 @@ class ActivationManagerTest {
             assertFalse(drained.isEmpty());
             assertTrue(drained.size() <= 1_024);
             assertEquals(List.of(), rig.manager.drainEvents());
+        }
+    }
+
+    @Nested
+    @DisplayName("the band and the dimension")
+    class BandAndDimension {
+
+        @Test
+        @DisplayName("a generation 2 object is deferred, and nothing is written, in a dimension that does not hold "
+                + "its band")
+        void aBandTheDimensionDoesNotHoldIsDeferred() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G2);
+            rig.world.setRange(-64, 320);
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(150));
+            rig.steps(5);
+            assertEquals(ActivationState.DEFERRED, rig.state("a"));
+            assertEquals(ActivationCause.BAND_NOT_IN_DIMENSION, rig.cause("a"));
+            assertEquals(0, rig.world.blocks.size());
+            assertEquals(List.of(), rig.world.violations);
+        }
+
+        @Test
+        @DisplayName("the same object is built where the dimension holds the band, including above y 319")
+        void aBandTheDimensionHoldsIsBuilt() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G2);
+            rig.world.setRange(-384, 640);
+            rig.rockAt("high", 0, 500, 0, 20);
+            rig.players.add(new WorldPoint(150.5, 500.5, 0.5));
+            rig.steps(30);
+            assertEquals(ActivationState.ACTIVE, rig.state("high"));
+            assertTrue(rig.world.blocks.size() > 0);
+            assertTrue(rig.world.writes.stream().anyMatch(write -> yOf(write) > 319), "blocks above the old top");
+            assertEquals(List.of(), rig.world.violations);
+        }
+
+        @Test
+        @DisplayName("a generation 1 object keeps working on the taller dimension, and nothing it builds goes past "
+                + "its own band's top (319) or bottom (-64), though the dimension has room")
+        void generationOneOnTheTallerDimension() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G1);
+            rig.world.setRange(-384, 640);
+            rig.rock("a", 0, 0, 20);
+            // Centres the band's own admission would refuse (the objects are put straight into the rig), so the
+            // placer's clamp is what keeps their blocks inside the band: each sphere reaches 10 m past an edge.
+            rig.rockAt("edge", 0, 310, 0, 20);
+            rig.rockAt("floor", 0, -55, 0, 20);
+            rig.players.add(at(150));
+            rig.players.add(new WorldPoint(150.5, 310.5, 0.5));
+            rig.players.add(new WorldPoint(150.5, -55.5, 0.5));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationState.ACTIVE, rig.state("edge"));
+            assertEquals(ActivationState.ACTIVE, rig.state("floor"));
+            int highest = rig.world.writes.stream().mapToInt(write -> yOf(write)).max().orElseThrow();
+            int lowest = rig.world.writes.stream().mapToInt(write -> yOf(write)).min().orElseThrow();
+            assertEquals(319, highest, "the clamp is the band's top and not the dimension's 639");
+            assertEquals(-64, lowest, "and its bottom, not the dimension's -384");
+        }
+
+        @Test
+        @DisplayName("a touched block searches the band's own reach: generation 1 keeps its 514 m, generation "
+                + "2 world looks 1,346 m")
+        void touchSearchesTheBandsOwnReach() {
+            Rig one = new Rig(ContentLimits.standard(), SlabBand.G1);
+            one.manager.touch(0, 100, 0);
+            assertEquals(128 + 2 + 384, one.lastSearchRadius);
+            Rig two = new Rig(ContentLimits.standard(), SlabBand.G2);
+            two.manager.touch(0, 100, 0);
+            assertEquals(320 + 2 + 1_024, two.lastSearchRadius);
+        }
+
+        private int yOf(long[] write) {
+            return (int) write[1];
         }
     }
 }

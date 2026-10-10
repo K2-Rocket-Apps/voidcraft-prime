@@ -30,6 +30,7 @@ import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.space.SectorIndex;
@@ -398,7 +399,7 @@ class SkyProjectorTest {
                     List.of(new ContentType(type, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000,
                             OptionalLong.empty())),
                     List.of(), List.of(), rocks, ContentTuning.none(), ContentLimits.standard());
-            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());
             content.install(catalog, Optional.empty());
             return new SkyProjector(registry, activity, new SpaceInterestManager(registry, LAYOUT,

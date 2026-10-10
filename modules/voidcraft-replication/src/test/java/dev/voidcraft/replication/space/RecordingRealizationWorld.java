@@ -2,6 +2,7 @@ package dev.voidcraft.replication.space;
 
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +17,8 @@ final class RecordingRealizationWorld implements RealizationWorld {
     final Set<Long> nonResident = new HashSet<>();
     final Map<Long, Integer> renewals = new HashMap<>();
     int writes;
+    /** What {@link #holdsBand} answers: a dimension that cannot hold the band, when a test sets it false. */
+    boolean holdsTheBand = true;
 
     static long key(int x, int y, int z) {
         return ((long) x & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | ((long) z & 0x3FFFFFF);
@@ -23,6 +26,11 @@ final class RecordingRealizationWorld implements RealizationWorld {
 
     long chestsPlaced() {
         return blocks.values().stream().filter(material -> material == SpaceMaterial.LOOT_CHEST).count();
+    }
+
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return holdsTheBand;
     }
 
     @Override

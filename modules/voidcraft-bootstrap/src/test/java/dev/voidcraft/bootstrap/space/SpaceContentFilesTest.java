@@ -17,6 +17,8 @@ import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import java.io.IOException;
@@ -66,7 +68,7 @@ class SpaceContentFilesTest {
             assertEquals(List.of(), result.warnings());
             ContentContents pack = result.contents().orElseThrow();
             assertEquals(pack, SpaceContentFiles.defaultPack());
-            ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
+            ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT, SlabBand.G1);
             assertEquals(List.of(), admission.refusals());
             ContentCatalog catalog = admission.catalog();
             assertEquals(4, catalog.types().size());
@@ -74,6 +76,13 @@ class SpaceContentFilesTest {
             assertEquals(10, catalog.distributions().size());
             assertEquals(4, catalog.curated().size());
             assertEquals(0, catalog.vessels().size(), "a ship is not claimed for every world by default");
+            // A new world is pinned to the newest generation, so the pack must be admitted whole under it too.
+            ContentCatalog latest = ContentCatalog.admit(pack, LAYOUT, SlabBand.forGeneration(ObjectGeneration.LATEST)
+                    .orElseThrow()).catalog();
+            assertEquals(List.of(), ContentCatalog.admit(pack, LAYOUT, SlabBand.forGeneration(ObjectGeneration.LATEST)
+                    .orElseThrow()).refusals());
+            assertEquals(catalog.curated(), latest.curated());
+            assertEquals(catalog.addressableObjects(), latest.addressableObjects());
             long expected = 21_100;
             assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
                     "addressable objects " + catalog.addressableObjects());
@@ -123,7 +132,7 @@ class SpaceContentFilesTest {
                 + "Cradle's landmark rock, and wrecks scattered among its rocks")
         void stationAndWreck() {
             ContentContents pack = SpaceContentFiles.defaultPack();
-            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT, SlabBand.G1).catalog();
             ContentType yard = catalog.type(key("voidcraft:waystation")).orElseThrow();
             ContentType wreck = catalog.type(key("voidcraft:wreck")).orElseThrow();
             assertEquals(dev.voidcraft.model.content.ContentClass.STATION, yard.contentClass());
@@ -165,7 +174,8 @@ class SpaceContentFilesTest {
         @Test
         @DisplayName("the admitted default pack has a frozen fingerprint, so an accidental edit is visible")
         void fingerprintIsFrozen() {
-            long fingerprint = ContentCatalog.admit(SpaceContentFiles.defaultPack(), LAYOUT).catalog().fingerprint();
+            long fingerprint = ContentCatalog.admit(SpaceContentFiles.defaultPack(), LAYOUT, SlabBand.G1).catalog()
+                    .fingerprint();
             assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
         }
 
@@ -404,7 +414,7 @@ class SpaceContentFilesTest {
                         + "\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
                         + "\"individual_range_m\":4000}]}");
                 assertEquals(1, loaded.types().size());
-                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT, SlabBand.G1);
                 assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code(), escape);
             }
         }
@@ -447,7 +457,7 @@ class SpaceContentFilesTest {
             ContentContents loaded = contents("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:r\\u00f6ck\","
                     + "\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,\"individual_range_m\":4000}]}");
             assertEquals(1, loaded.types().size());
-            ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+            ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT, SlabBand.G1);
             assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code());
         }
 
@@ -748,7 +758,7 @@ class SpaceContentFilesTest {
         @DisplayName("the default pack carries one ion current, 96 m across, at the Cradle, reachable by teleport")
         void ionCurrentInTheDefaultPack() {
             ContentContents pack = SpaceContentFiles.defaultPack();
-            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT, SlabBand.G1).catalog();
             ContentType type = catalog.type(key("voidcraft:ion_current")).orElseThrow();
             assertEquals(dev.voidcraft.model.content.ContentClass.ANOMALY, type.contentClass());
             assertEquals(96, type.minRadiusMetres());
@@ -882,7 +892,8 @@ class SpaceContentFilesTest {
             for (String error : result.errors()) {
                 assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
             }
-            ContentCatalog.Admission admission = ContentCatalog.admit(result.contents().orElseThrow(), LAYOUT);
+            ContentCatalog.Admission admission =
+                    ContentCatalog.admit(result.contents().orElseThrow(), LAYOUT, SlabBand.G1);
             assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code());
         }
     }

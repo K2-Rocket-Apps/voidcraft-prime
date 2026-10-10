@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.space;
 import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -73,6 +74,24 @@ public final class SpaceRealizationWorld implements RealizationWorld {
                     .orElseThrow(() -> new IllegalStateException("the block " + id + " for " + material
                             + " is not registered")).defaultBlockState();
         });
+    }
+
+    /**
+     * Whether a dimension of this height holds a band. Minecraft's {@code getMaxBuildHeight()} is the first {@code y}
+     * <b>above</b> the dimension (its {@code min_y + height}), which is what {@link SlabBand#containedIn} takes.
+     *
+     * @param band a generation's band
+     * @param minBuildHeight the dimension's lowest {@code y}
+     * @param maxBuildHeightExclusive the dimension's {@code min_y + height}
+     * @return whether every {@code y} of the band is in the dimension
+     */
+    static boolean holds(SlabBand band, int minBuildHeight, int maxBuildHeightExclusive) {
+        return band.containedIn(minBuildHeight, maxBuildHeightExclusive);
+    }
+
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return holds(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
     @Override

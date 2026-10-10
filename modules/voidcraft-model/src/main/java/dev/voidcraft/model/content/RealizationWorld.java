@@ -72,4 +72,11 @@ public interface RealizationWorld {
      * @param chunkZ a chunk's {@code z}
      */
     void keepResident(int chunkX, int chunkZ);
+
+    /**
+     * @param band a generation's band
+     * @return whether the dimension this world is in can hold every block of the band, so a realization placed in
+     *     it can be written; false means nothing may be placed (ADR-0113 D3)
+     */
+    boolean holdsBand(SlabBand band);
 }

@@ -1,0 +1,386 @@
+package dev.voidcraft.adapter.fabric;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import io.netty.buffer.Unpooled;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Arrays;
+import java.util.List;
+import java.util.zip.Deflater;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY measurement probe for Issue #415 (a taller {@code voidcraft:space}). It is NOT part of the
+ * mod: {@code verification/issue-415-taller-space/build-probe-server.sh} copies it in, builds a jar,
+ * puts the jar in a scratch server directory and takes it out of the tree again. It is inert unless the
+ * JVM has {@code -Dh415.probe=true}.
+ *
+ * <p>Every command is run from the server console, runs on the server thread, and prints one line
+ * starting {@code H415} that a script reads. It reads or loads chunks of {@code voidcraft:space} and
+ * measures; it never writes a block, so the blocks in a world are always placed by vanilla commands.
+ */
+public final class H415Probe {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("h415");
+
+    private static final long[] TICK_NANOS = new long[100_000];
+    private static final long[] TICK_CPU_NANOS = new long[100_000];
+    private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
+    private static int tickSamples;
+    private static int tickTarget = -1;
+    private static long tickStart;
+    private static long tickCpuStart;
+    private static long processCpuAtTicksStart;
+    private static long wallAtTicksStart;
+    private static Map<Long, Long> threadCpuAtTicksStart = new HashMap<>();
+
+    private H415Probe() {
+    }
+
+    public static void register() {
+        if (!Boolean.getBoolean("h415.probe")) {
+            return;
+        }
+        LOGGER.info("H415 probe installed");
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> commands(dispatcher));
+        ServerTickEvents.START_SERVER_TICK.register(server -> {
+            tickStart = System.nanoTime();
+            tickCpuStart = THREADS.getCurrentThreadCpuTime();
+        });
+        ServerTickEvents.END_SERVER_TICK.register(H415Probe::tickEnd);
+    }
+
+    private static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("h415")
+                .requires(source -> source.hasPermission(4))
+                .then(Commands.literal("info").executes(ctx -> run(ctx.getSource(), H415Probe::info)))
+                .then(Commands.literal("gc").executes(ctx -> run(ctx.getSource(), H415Probe::gc)))
+                .then(Commands.literal("save").executes(ctx -> run(ctx.getSource(), H415Probe::save)))
+                .then(Commands.literal("load")
+                        .then(Commands.argument("cx", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                .then(Commands.argument("cz", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                        .then(Commands.argument("n", IntegerArgumentType.integer(1, 256))
+                                                .executes(ctx -> run(ctx.getSource(), s -> load(s,
+                                                        IntegerArgumentType.getInteger(ctx, "cx"),
+                                                        IntegerArgumentType.getInteger(ctx, "cz"),
+                                                        IntegerArgumentType.getInteger(ctx, "n"), true)))))))
+                .then(Commands.literal("peek")
+                        .then(Commands.argument("cx", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                .then(Commands.argument("cz", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                        .then(Commands.argument("n", IntegerArgumentType.integer(1, 256))
+                                                .executes(ctx -> run(ctx.getSource(), s -> load(s,
+                                                        IntegerArgumentType.getInteger(ctx, "cx"),
+                                                        IntegerArgumentType.getInteger(ctx, "cz"),
+                                                        IntegerArgumentType.getInteger(ctx, "n"), false)))))))
+                .then(Commands.literal("unload")
+                        .then(Commands.argument("cx", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                .then(Commands.argument("cz", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                        .then(Commands.argument("n", IntegerArgumentType.integer(1, 256))
+                                                .executes(ctx -> run(ctx.getSource(), s -> unload(s,
+                                                        IntegerArgumentType.getInteger(ctx, "cx"),
+                                                        IntegerArgumentType.getInteger(ctx, "cz"),
+                                                        IntegerArgumentType.getInteger(ctx, "n"))))))))
+                .then(Commands.literal("packet")
+                        .then(Commands.argument("cx", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                .then(Commands.argument("cz", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                        .executes(ctx -> run(ctx.getSource(), s -> packet(s,
+                                                IntegerArgumentType.getInteger(ctx, "cx"),
+                                                IntegerArgumentType.getInteger(ctx, "cz")))))))
+                .then(Commands.literal("scan")
+                        .then(Commands.argument("cx", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                .then(Commands.argument("cz", IntegerArgumentType.integer(-2_000_000, 2_000_000))
+                                        .executes(ctx -> run(ctx.getSource(), s -> scan(s,
+                                                IntegerArgumentType.getInteger(ctx, "cx"),
+                                                IntegerArgumentType.getInteger(ctx, "cz")))))))
+                .then(Commands.literal("light")
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(ctx -> run(ctx.getSource(), s -> light(s,
+                                                        IntegerArgumentType.getInteger(ctx, "x"),
+                                                        IntegerArgumentType.getInteger(ctx, "y"),
+                                                        IntegerArgumentType.getInteger(ctx, "z"))))))))
+                .then(Commands.literal("block")
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(ctx -> run(ctx.getSource(), s -> block(s,
+                                                        IntegerArgumentType.getInteger(ctx, "x"),
+                                                        IntegerArgumentType.getInteger(ctx, "y"),
+                                                        IntegerArgumentType.getInteger(ctx, "z"))))))))
+                .then(Commands.literal("height")
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .executes(ctx -> run(ctx.getSource(), s -> height(s,
+                                                IntegerArgumentType.getInteger(ctx, "x"),
+                                                IntegerArgumentType.getInteger(ctx, "z")))))))
+                .then(Commands.literal("ticks")
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 100_000))
+                                .executes(ctx -> {
+                                    tickSamples = 0;
+                                    processCpuAtTicksStart = processCpuNanos();
+                                    threadCpuAtTicksStart = threadCpu();
+                                    wallAtTicksStart = System.nanoTime();
+                                    tickTarget = IntegerArgumentType.getInteger(ctx, "count");
+                                    return 1;
+                                }))));
+    }
+
+    private interface Body {
+
+        void run(MinecraftServer server) throws Exception;
+    }
+
+    private static int run(CommandSourceStack source, Body body) {
+        try {
+            body.run(source.getServer());
+            return 1;
+        } catch (Exception failure) {
+            LOGGER.error("H415 FAILED", failure);
+            source.sendFailure(Component.literal("H415 failed: " + failure));
+            return 0;
+        }
+    }
+
+    private static ServerLevel space(MinecraftServer server) {
+        ServerLevel level = server.getLevel(dev.voidcraft.adapter.fabric.space.SpaceDimension.LEVEL);
+        if (level == null) {
+            throw new IllegalStateException("voidcraft:space is not loaded");
+        }
+        return level;
+    }
+
+    private static void info(MinecraftServer server) {
+        ServerLevel level = space(server);
+        LevelChunk chunk = level.getChunk(0, 0);
+        long[] motion = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING).getRawData();
+        LOGGER.info("H415 INFO minBuildHeight={} maxBuildHeight={} height={} logicalHeight={} sections={}"
+                        + " minSection={} maxSection={} hasSkyLight={} heightmapRawLongs={}",
+                level.getMinBuildHeight(), level.getMaxBuildHeight(), level.getHeight(),
+                level.dimensionType().logicalHeight(), level.getSectionsCount(), level.getMinSection(),
+                level.getMaxSection(), level.dimensionType().hasSkyLight(), motion.length);
+    }
+
+    /** CPU time the whole JVM process has used so far, in nanoseconds: robust to a busy host. */
+    private static long processCpuNanos() {
+        return ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean())
+                .getProcessCpuTime();
+    }
+
+    private static Map<Long, Long> threadCpu() {
+        Map<Long, Long> out = new HashMap<>();
+        for (long id : THREADS.getAllThreadIds()) {
+            out.put(id, THREADS.getThreadCpuTime(id));
+        }
+        return out;
+    }
+
+    /** The threads that used the most CPU since {@code start}, as {@code name:ms}, names with their digits dropped. */
+    private static String topThreads(Map<Long, Long> start, int samples) {
+        Map<String, Long> byName = new HashMap<>();
+        long javaTotal = 0;
+        for (long id : THREADS.getAllThreadIds()) {
+            long delta = THREADS.getThreadCpuTime(id) - start.getOrDefault(id, 0L);
+            if (delta <= 0) {
+                continue;
+            }
+            javaTotal += delta;
+            var info = THREADS.getThreadInfo(id);
+            String name = info == null ? "?" : info.getThreadName().replaceAll("[-#\\d]+$", "");
+            byName.merge(name, delta, Long::sum);
+        }
+        StringBuilder out = new StringBuilder();
+        byName.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).limit(6)
+                .forEach(e -> out.append(e.getKey().replace(' ', '_')).append(':')
+                        .append(e.getValue() / samples / 1_000).append(','));
+        return "javaThreadsCpuMicrosPerTick=" + javaTotal / samples / 1_000 + " topThreadsMicrosPerTick=" + out;
+    }
+
+    private static long usedHeapAfterGc() throws InterruptedException {
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            Thread.sleep(100);
+        }
+        return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+    }
+
+    private static void gc(MinecraftServer server) throws InterruptedException {
+        LOGGER.info("H415 GC usedHeapBytes={}", usedHeapAfterGc());
+    }
+
+    /**
+     * Loads an {@code n x n} block of chunk columns to FULL, waiting for each, and measures. {@code force}
+     * holds them with a forced-chunk ticket so they stay resident, and reports heap before and after.
+     */
+    private static void load(MinecraftServer server, int cx, int cz, int n, boolean force) throws Exception {
+        ServerLevel level = space(server);
+        long heapBefore = force ? usedHeapAfterGc() : 0;
+        int before = level.getChunkSource().getLoadedChunksCount();
+        long start = System.nanoTime();
+        long cpuStart = processCpuNanos();
+        if (force) {
+            for (int x = cx; x < cx + n; x++) {
+                for (int z = cz; z < cz + n; z++) {
+                    level.setChunkForced(x, z, true);
+                }
+            }
+        }
+        for (int x = cx; x < cx + n; x++) {
+            for (int z = cz; z < cz + n; z++) {
+                level.getChunk(x, z);
+            }
+        }
+        long total = System.nanoTime() - start;
+        long cpu = processCpuNanos() - cpuStart;
+        int after = level.getChunkSource().getLoadedChunksCount();
+        long heapAfter = force ? usedHeapAfterGc() : 0;
+        int delta = after - before;
+        LOGGER.info("H415 LOAD force={} columns={} sections={} totalMs={} processCpuMs={} loadedBefore={}"
+                        + " loadedAfter={} loadedDelta={} heapBeforeBytes={} heapAfterBytes={} heapDeltaBytes={}",
+                force, n * n, level.getSectionsCount(), total / 1_000_000, cpu / 1_000_000, before, after, delta,
+                heapBefore, heapAfter, heapAfter - heapBefore);
+    }
+
+    private static void unload(MinecraftServer server, int cx, int cz, int n) {
+        ServerLevel level = space(server);
+        for (int x = cx; x < cx + n; x++) {
+            for (int z = cz; z < cz + n; z++) {
+                level.setChunkForced(x, z, false);
+            }
+        }
+        LOGGER.info("H415 UNLOAD columns={}", n * n);
+    }
+
+    private static void save(MinecraftServer server) {
+        long start = System.nanoTime();
+        long cpuStart = processCpuNanos();
+        long threadStart = THREADS.getCurrentThreadCpuTime();
+        boolean saved = server.saveAllChunks(true, true, true);
+        LOGGER.info("H415 SAVE ok={} ms={} processCpuMs={} serverThreadCpuMs={}", saved,
+                (System.nanoTime() - start) / 1_000_000, (processCpuNanos() - cpuStart) / 1_000_000,
+                (THREADS.getCurrentThreadCpuTime() - threadStart) / 1_000_000);
+    }
+
+    private static void packet(MinecraftServer server, int cx, int cz) {
+        ServerLevel level = space(server);
+        LevelChunk chunk = level.getChunk(cx, cz);
+        ClientboundLevelChunkWithLightPacket packet =
+                new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        packet.write(buffer);
+        byte[] raw = new byte[buffer.readableBytes()];
+        buffer.readBytes(raw);
+        Deflater deflater = new Deflater();
+        deflater.setInput(raw);
+        deflater.finish();
+        byte[] sink = new byte[raw.length + 1024];
+        int compressed = 0;
+        while (!deflater.finished()) {
+            compressed += deflater.deflate(sink);
+        }
+        deflater.end();
+        LOGGER.info("H415 PACKET cx={} cz={} sections={} rawBytes={} deflatedBytes={}", cx, cz,
+                level.getSectionsCount(), raw.length, compressed);
+    }
+
+    private static void scan(MinecraftServer server, int cx, int cz) {
+        ServerLevel level = space(server);
+        LevelChunk chunk = level.getChunk(cx, cz);
+        LevelChunkSection[] sections = chunk.getSections();
+        List<String> filled = new ArrayList<>();
+        for (int i = 0; i < sections.length; i++) {
+            if (!sections[i].hasOnlyAir()) {
+                int[] count = {0};
+                sections[i].getStates().count((state, c) -> {
+                    if (!state.isAir()) {
+                        count[0] += c;
+                    }
+                });
+                filled.add(chunk.getSectionYFromSectionIndex(i) + ":" + count[0]);
+            }
+        }
+        LOGGER.info("H415 SCAN cx={} cz={} sections={} minSection={} filled={}", cx, cz, sections.length,
+                level.getMinSection(), filled);
+    }
+
+    private static void light(MinecraftServer server, int x, int y, int z) {
+        ServerLevel level = space(server);
+        level.getChunk(x >> 4, z >> 4);
+        BlockPos pos = new BlockPos(x, y, z);
+        LOGGER.info("H415 LIGHT {} {} {} block={}", x, y, z, level.getBrightness(LightLayer.BLOCK, pos));
+    }
+
+    private static void block(MinecraftServer server, int x, int y, int z) {
+        ServerLevel level = space(server);
+        level.getChunk(x >> 4, z >> 4);
+        LOGGER.info("H415 BLOCK {} {} {} id={}", x, y, z,
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(
+                        level.getBlockState(new BlockPos(x, y, z)).getBlock()));
+    }
+
+    private static void height(MinecraftServer server, int x, int z) {
+        ServerLevel level = space(server);
+        LevelChunk chunk = level.getChunk(x >> 4, z >> 4);
+        long[] motion = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING).getRawData();
+        LOGGER.info("H415 HEIGHT {} {} motionBlocking={} worldSurface={} oceanFloor={} rawLongs={}", x, z,
+                level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z),
+                level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z),
+                level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z), motion.length);
+    }
+
+    private static void tickEnd(MinecraftServer server) {
+        if (tickTarget < 0) {
+            return;
+        }
+        if (tickSamples < tickTarget && tickSamples < TICK_NANOS.length) {
+            TICK_CPU_NANOS[tickSamples] = THREADS.getCurrentThreadCpuTime() - tickCpuStart;
+            TICK_NANOS[tickSamples++] = System.nanoTime() - tickStart;
+        }
+        if (tickSamples >= tickTarget) {
+            long[] sorted = Arrays.copyOf(TICK_NANOS, tickSamples);
+            long[] cpuSorted = Arrays.copyOf(TICK_CPU_NANOS, tickSamples);
+            Arrays.sort(sorted);
+            Arrays.sort(cpuSorted);
+            long cpuSum = 0;
+            for (long value : cpuSorted) {
+                cpuSum += value;
+            }
+            long sum = 0;
+            for (long value : sorted) {
+                sum += value;
+            }
+            LOGGER.info("H415 TICKS count={} meanMicros={} p50Micros={} p95Micros={} p99Micros={} maxMicros={}"
+                            + " cpuMeanMicros={} cpuP50Micros={} cpuP95Micros={} cpuP99Micros={} loadedChunks={}"
+                            + " processCpuMicrosPerTick={} wallMicrosPerTick={} {}",
+                    sorted.length, sum / sorted.length / 1_000, sorted[sorted.length / 2] / 1_000,
+                    sorted[(int) (sorted.length * 0.95)] / 1_000, sorted[(int) (sorted.length * 0.99)] / 1_000,
+                    sorted[sorted.length - 1] / 1_000, cpuSum / cpuSorted.length / 1_000,
+                    cpuSorted[cpuSorted.length / 2] / 1_000, cpuSorted[(int) (cpuSorted.length * 0.95)] / 1_000,
+                    cpuSorted[(int) (cpuSorted.length * 0.99)] / 1_000,
+                    space(server).getChunkSource().getLoadedChunksCount(),
+                    (processCpuNanos() - processCpuAtTicksStart) / tickSamples / 1_000,
+                    (System.nanoTime() - wallAtTicksStart) / tickSamples / 1_000,
+                    topThreads(threadCpuAtTicksStart, tickSamples));
+            tickTarget = -1;
+        }
+    }
+}

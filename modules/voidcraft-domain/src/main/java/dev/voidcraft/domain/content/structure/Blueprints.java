@@ -26,7 +26,8 @@ public final class Blueprints {
      * @param contentClass what the object is
      * @param radiusMetres the radius it would be built at
      * @return why it cannot be built, or empty when it can: a class that is not made of blocks, a radius below
-     *     the class's minimum (an object recorded when its type was another class) or past the slab's 128 m
+     *     the class's minimum (an object recorded when its type was another class) or past
+     *     ContentType.MAX_RADIUS_METRES
      */
     public static Optional<String> refusal(ContentClass contentClass, long radiusMetres) {
         Objects.requireNonNull(contentClass, "contentClass");
@@ -44,7 +45,8 @@ public final class Blueprints {
      * @param contentClass what the object is
      * @param key the object's key
      * @param seed the object's seed
-     * @param radiusMetres the radius it is built at: at least the class's minimum, at most 128
+     * @param radiusMetres the radius it is built at: at least the class's minimum, at most
+     *     ContentType.MAX_RADIUS_METRES
      * @return its blueprint
      * @throws IllegalArgumentException when the radius is out of range for the class (see {@link #refusal})
      */

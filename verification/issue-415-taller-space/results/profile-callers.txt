@@ -1,0 +1,6 @@
+== shipped-384: 2824 samples; BlockPos2ObjectOpenHashMap.find on top: 4 (0.1%); by thread [('Server thread', 1338), ('Worker-Main', 900), ('Physics thread', 244), ('main', 168), ('IO-Worker', 167)]
+   Server thread, top self frames: [('PalettedContainer.swapPalette', 232), ('PalettedContainer.method_44345', 66), ('ChunkHolder.getOrScheduleFuture', 65), ('VarHandleReferences$FieldInstanceReadWrite.compareAndSet', 61)]
+   Physics thread, top self frames: [('ThreadsKt$thread$thread$1.run', 212), ('ConcurrentLinkedQueue.size', 10), ('Long2ObjectOpenHashMap$MapEntry.getKey', 3), ('CancellableKt.startCoroutineCancellable', 2)]
+== up-2096: 8348 samples; BlockPos2ObjectOpenHashMap.find on top: 2505 (30.0%); by thread [('Server thread', 3477), ('Physics thread', 2765), ('Worker-Main', 1331), ('IO-Worker', 637), ('main', 131)]
+   Server thread, top self frames: [('PalettedContainer.swapPalette', 1234), ('PalettedContainer.method_44345', 437), ('Arrays.fill', 89), ('MinecraftServer.tickServer', 84)]
+   Physics thread, top self frames: [('BlockPos2ObjectOpenHashMap.find', 2502), ('ThreadsKt$thread$thread$1.run', 160), ('BlockPos2ObjectOpenHashMap.rehash', 25), ('Long2ObjectOpenHashMap$MapEntry.getKey', 16)]
