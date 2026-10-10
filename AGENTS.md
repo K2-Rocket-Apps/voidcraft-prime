@@ -439,6 +439,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   pre-change world to it, `scripts/space-taller-live-smoke.sh` (a real client) builds in the new range and checks that a
   world whose band does not fit is refused, and `verification/issue-415-taller-space/` holds the measurement harness that
   decided the height (re-run on another host: see its README).
+- `/voidcraftdev space go [x y z]` puts the player who runs it in `voidcraft:space` (the default arrival is in front of the
+  default pack's Cradle), and vanilla's `/execute in minecraft:overworld run tp @s ...` brings them back.
 - `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,
   [ADR-0109](docs/decisions/0109-space-content-framework.md)) show and reload the data-driven space content: the
   default pack in the jar plus an operator's `<world>/voidcraft/space-content.json`, validated strictly, placed

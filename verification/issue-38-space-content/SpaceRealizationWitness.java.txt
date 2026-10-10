@@ -154,9 +154,11 @@ public final class SpaceRealizationWitness {
                 client.options.hideGui = "on".equals(tag);
                 return "hidegui " + tag;
             case "report":
-                LOGGER.info(String.format(Locale.ROOT, "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s", TAG,
+                LOGGER.info(String.format(Locale.ROOT,
+                        "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s yaw=%.2f pitch=%.2f", TAG,
                         tag, client.player.getX(), client.player.getY(), client.player.getZ(),
-                        client.level.dimension().location(), client.gameMode.getPlayerMode()));
+                        client.level.dimension().location(), client.gameMode.getPlayerMode(),
+                        net.minecraft.util.Mth.wrapDegrees(client.player.getYRot()), client.player.getXRot()));
                 return "reported";
             default:
                 return "UNKNOWN";

@@ -199,6 +199,22 @@ if "A" in stages:
           bool(idle["summary"]) and idle["summary"]["held"] == 0 and idle["summary"]["records"] == 0
           and idle["placer"]["placed"] == 0, str(idle["summary"]))
     check("the client joined the server", "REALIZATION-WITNESS JOINED" in session_a)
+    reports = {m.group(1): m for m in re.finditer(
+        r"REALIZATION-WITNESS REPORT (\S+) pos=\(([-0-9.]+),([-0-9.]+),([-0-9.]+)\) dimension=(\S+) mode=(\S+)"
+        r"(?: yaw=(-?[0-9.]+) pitch=(-?[0-9.]+))?", session_a)}
+    went = reports.get("after-go")
+    check("`space go` put the client in voidcraft:space at the default arrival (150000.5, 128.5, 3000.5)",
+          bool(went) and went.group(5) == "voidcraft:space"
+          and abs(float(went.group(2)) - 150000.5) < 0.01 and abs(float(went.group(3)) - 128.5) < 0.01
+          and abs(float(went.group(4)) - 3000.5) < 0.01,
+          went.group(0)[-90:] if went else "no REPORT after-go")
+    check("and turned it to face the waystation: yaw about -166.2 and pitch about -0.2 (Minecraft's own convention)",
+          bool(went) and went.group(7) is not None and abs(float(went.group(7)) + 166.2) < 0.5
+          and abs(float(went.group(8)) + 0.2) < 0.5,
+          "yaw %s pitch %s" % (went.group(7), went.group(8)) if went else "no REPORT after-go")
+    before = reports.get("before-go")
+    check("the client was not already there (it joined in the overworld), so the command did the moving",
+          bool(before) and before.group(5) != "voidcraft:space", before.group(0)[-90:] if before else "no REPORT")
 
     sky_checks = []
     for name, key, klass, floor in (("station", STATION, "station", 3000), ("rock", ROCK, "asteroid", 20000),

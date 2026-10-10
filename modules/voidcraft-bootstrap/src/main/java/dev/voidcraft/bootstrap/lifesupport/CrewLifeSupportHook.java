@@ -115,6 +115,7 @@ public final class CrewLifeSupportHook {
         final WeightlessDriftCheck drift = new WeightlessDriftCheck();
         final WeightlessPush push = new WeightlessPush();
         WorldPoint lastPosition;
+        boolean lastWeightless;
         long lastContactTick = Long.MIN_VALUE / 2;
     }
 
@@ -279,11 +280,39 @@ public final class CrewLifeSupportHook {
         }
     }
 
+    /**
+     * The most a player can plausibly move in one tick, in metres: far past a ship under full thrust. A larger step is a
+     * teleport, and what it moved is not a velocity.
+     */
+    static final double TELEPORT_STEP_METRES = 32.0;
+
+    /**
+     * What a weightless player's velocity is, from where they were last tick and where they are now.
+     *
+     * @param wasWeightless whether they were weightless last tick: a player who arrives from the overworld, or from
+     *     a deck's artificial gravity, has no weightless step to read (their last position is somewhere else)
+     * @param previous where they were last tick, if they were tracked
+     * @param now where they are
+     * @return the step in metres a tick, or empty when there is none to read: no weightless tick before it, or a step
+     *     so large that it was a teleport (a {@code /tp}, {@code space go} or a turbolift), which must not be handed to
+     *     the server as the player's velocity and sent to the client with the next knockback
+     */
+    static Optional<WorldVector> observedVelocity(boolean wasWeightless, WorldPoint previous, WorldPoint now) {
+        if (!wasWeightless || previous == null) {
+            return Optional.empty();
+        }
+        WorldVector step = now.minus(previous);
+        double length = Math.sqrt(step.x() * step.x() + step.y() * step.y() + step.z() * step.z());
+        return length > TELEPORT_STEP_METRES ? Optional.empty() : Optional.of(step);
+    }
+
     /** ADR-0107 D6: a weightless player who touches nothing must be drifting. */
     private void police(ServerPlayer player, Breath breath, boolean weightless, long tick) {
         WorldPoint at = new WorldPoint(player.getX(), player.getY(), player.getZ());
         WorldPoint previous = breath.lastPosition;
+        boolean wasWeightless = breath.lastWeightless;
         breath.lastPosition = at;
+        breath.lastWeightless = weightless;
         if (!weightless) {
             // Held, or out of space: whatever line they had is over, and so is any push still expected back.
             breath.push.ownEcho(Optional.empty());
@@ -298,13 +327,13 @@ public final class CrewLifeSupportHook {
         if (noted.isPresent() && !ownEcho) {
             breath.drift.impulse(at, noted.get(), tick);
         }
-        if (previous != null && !player.hurtMarked) {
+        Optional<WorldVector> moved = observedVelocity(wasWeightless, previous, at);
+        if (moved.isPresent() && !player.hurtMarked) {
             // The server's copy of a weightless player's velocity is what they are actually doing:
             // vanilla's travel no longer runs for them, and a review found the stale value it left
             // being sent with the next knockback. Not while a hurt is about to be sent, which would
             // erase the knockback itself.
-            WorldVector moved = at.minus(previous);
-            player.setDeltaMovement(moved.x(), moved.y(), moved.z());
+            player.setDeltaMovement(moved.get().x(), moved.get().y(), moved.get().z());
         }
         if (SpaceWeightless.touchesWorldBlock(player, DRIFT_CONTACT_MARGIN)
                 || ships.touchesShip(player, DRIFT_CONTACT_MARGIN) || ships.shipCarrying(player).isPresent()) {
