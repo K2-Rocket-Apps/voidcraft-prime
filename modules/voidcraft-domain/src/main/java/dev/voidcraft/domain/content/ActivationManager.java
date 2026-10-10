@@ -119,23 +119,57 @@ public final class ActivationManager implements RealizationView {
     private final Map<ActivationCause, Long> counters = new EnumMap<>(ActivationCause.class);
     private final Deque<ActivationEvent> recent = new ArrayDeque<>();
     private final List<ActivationEvent> undrained = new ArrayList<>();
-    /**
-     * Who the placer serves first: an object an observer is within range of before one held only by hysteresis or
-     * grace, then the nearer, then the lower key, so a small object a player has just come to is not left behind
-     * a huge one that was queued first. A pure function of what the passes recorded, hence deterministic.
-     */
-    private final BudgetedPlacer.Policy servingOrder = () -> (first, second) -> {
-        Entry a = entries.get(first);
-        Entry b = entries.get(second);
-        if (a == null || b == null) {
-            return Boolean.compare(a == null, b == null);
+    /** What the placer is told each tick: who to serve first, and where players and hulls are. */
+    private final class Serving implements BudgetedPlacer.Policy {
+
+        /**
+         * Who the placer serves first: an object an observer is within range of before one held only by hysteresis
+         * or grace, then the nearer, then the lower key, so a small object a player has just come to is not left
+         * behind a huge one that was queued first. A pure function of what the passes recorded, hence
+         * deterministic.
+         */
+        @Override
+        public Comparator<CelestialKey> order() {
+            return (first, second) -> {
+                Entry a = entries.get(first);
+                Entry b = entries.get(second);
+                if (a == null || b == null) {
+                    return Boolean.compare(a == null, b == null);
+                }
+                if (a.protectedNow != b.protectedNow) {
+                    return a.protectedNow ? -1 : 1;
+                }
+                int byDistance = Double.compare(a.nearestEdge, b.nearestEdge);
+                return byDistance != 0 ? byDistance : first.toString().compareTo(second.toString());
+            };
         }
-        if (a.protectedNow != b.protectedNow) {
-            return a.protectedNow ? -1 : 1;
+
+        @Override
+        public boolean occupied(int x, int y, int z) {
+            for (int[] box : keepOut) {
+                if (x >= box[0] && x <= box[3] && y >= box[1] && y <= box[4] && z >= box[2] && z <= box[5]) {
+                    return true;
+                }
+            }
+            return false;
         }
-        int byDistance = Double.compare(a.nearestEdge, b.nearestEdge);
-        return byDistance != 0 ? byDistance : first.toString().compareTo(second.toString());
-    };
+
+        @Override
+        public boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            for (int[] box : keepOut) {
+                if (minX <= box[3] && maxX >= box[0] && minY <= box[4] && maxY >= box[1] && minZ <= box[5]
+                        && maxZ >= box[2]) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private final BudgetedPlacer.Policy servingOrder = new Serving();
+
+    /** The boxes no block is placed in: around each player and hull as the last pass saw them (minX..maxZ). */
+    private List<int[]> keepOut = List.of();
     private ContentCatalog catalog = ContentCatalog.empty();
     private Set<CelestialKey> simulated = Set.of();
     private long simulatedVersion;
@@ -217,6 +251,7 @@ public final class ActivationManager implements RealizationView {
         Objects.requireNonNull(hulls, "hulls");
         lastTick = tick;
         ContentLimits limits = catalog.limits();
+        keepOut = keepOutBoxes(players, hulls);
 
         Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
         for (List<WorldPoint> group : List.of(players, hulls)) {
@@ -260,6 +295,24 @@ public final class ActivationManager implements RealizationView {
             }
         }
         updateSimulated();
+    }
+
+    private static List<int[]> keepOutBoxes(List<WorldPoint> players, List<WorldPoint> hulls) {
+        List<int[]> boxes = new ArrayList<>(players.size() + hulls.size());
+        for (WorldPoint player : players) {
+            boxes.add(box(player, ActivationPolicy.PLAYER_KEEP_OUT_METRES));
+        }
+        for (WorldPoint hull : hulls) {
+            boxes.add(box(hull, ActivationPolicy.HULL_KEEP_OUT_METRES));
+        }
+        return List.copyOf(boxes);
+    }
+
+    private static int[] box(WorldPoint centre, int half) {
+        int x = (int) Math.floor(centre.x());
+        int y = (int) Math.floor(centre.y());
+        int z = (int) Math.floor(centre.z());
+        return new int[] {x - half, y - half, z - half, x + half, y + half, z + half};
     }
 
     /**
@@ -317,6 +370,14 @@ public final class ActivationManager implements RealizationView {
                 } else if (entry.jobStatus == BudgetedPlacer.JobStatus.WAITING_BUDGET) {
                     entry.cause = ActivationCause.BUDGET_BACKLOG;
                     count(ActivationCause.BUDGET_BACKLOG);
+                } else if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
+                    if (entry.cause != ActivationCause.OCCUPIED) {
+                        entry.detail = "a player or hull is where its next blocks go; waiting for them to move";
+                        record(new ActivationEvent(tick, entry.object.key(), ActivationState.ACTIVATING,
+                                ActivationState.ACTIVATING, ActivationCause.OCCUPIED, entry.detail));
+                    }
+                    entry.cause = ActivationCause.OCCUPIED;
+                    count(ActivationCause.OCCUPIED);
                 } else {
                     entry.cause = entry.verifying ? ActivationCause.RESTORED_FROM_SAVE
                             : entry.protectedNow ? entry.trigger : ActivationCause.HYSTERESIS;

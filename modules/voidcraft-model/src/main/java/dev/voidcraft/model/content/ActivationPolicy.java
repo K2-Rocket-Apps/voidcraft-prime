@@ -38,6 +38,18 @@ public final class ActivationPolicy {
      */
     public static final int EXAMINE_FACTOR = 8;
 
+    /**
+     * How far from a player's position no block of a realizing object is placed: a player's body and the few
+     * blocks they can move in the five ticks between two activation passes (a GAMEPLAY-VALUE safety margin).
+     */
+    public static final int PLAYER_KEEP_OUT_METRES = 3;
+
+    /**
+     * How far from a hull's anchor no block is placed. Nothing the server can see says how large a hull is, so
+     * this is an assumed half-extent of 40 m, enough for a long ship (a GAMEPLAY-VALUE safety margin).
+     */
+    public static final int HULL_KEEP_OUT_METRES = 40;
+
     private ActivationPolicy() {
     }
 

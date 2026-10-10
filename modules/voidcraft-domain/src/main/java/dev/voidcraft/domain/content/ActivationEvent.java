@@ -32,6 +32,11 @@ public record ActivationEvent(
         return to == ActivationState.DEFERRED;
     }
 
+    /** @return whether this is a build that has started waiting for a player or a hull to move out of its way */
+    public boolean isOccupancyStall() {
+        return cause == ActivationCause.OCCUPIED;
+    }
+
     /** @return whether this is an object released to make room */
     public boolean isEviction() {
         return cause == ActivationCause.CAP_EVICTED;

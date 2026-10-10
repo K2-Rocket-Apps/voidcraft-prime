@@ -17,6 +17,7 @@ final class BoxBlueprint implements StructureBlueprint {
     private final BlockBox box;
     private final SpaceMaterial material;
     private final Map<Long, List<LootStack>> chests = new HashMap<>();
+    private BlockBox hollow;
 
     BoxBlueprint(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, SpaceMaterial material) {
         this.box = new BlockBox(minX, minY, minZ, maxX, maxY, maxZ);
@@ -25,6 +26,12 @@ final class BoxBlueprint implements StructureBlueprint {
 
     static BoxBlueprint cube(int half, SpaceMaterial material) {
         return new BoxBlueprint(-half, -half, -half, half, half, half, material);
+    }
+
+    /** @return this, with a box of cells the blueprint leaves empty: a hollow */
+    BoxBlueprint withHollow(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        hollow = new BlockBox(minX, minY, minZ, maxX, maxY, maxZ);
+        return this;
     }
 
     BoxBlueprint withChest(int dx, int dy, int dz, List<LootStack> stacks) {
@@ -46,6 +53,9 @@ final class BoxBlueprint implements StructureBlueprint {
         asked.incrementAndGet();
         if (chests.containsKey(FakeRealizationWorld.key(dx, dy, dz))) {
             return Optional.of(SpaceMaterial.LOOT_CHEST);
+        }
+        if (hollow != null && hollow.contains(dx, dy, dz)) {
+            return Optional.empty();
         }
         return box.contains(dx, dy, dz) ? Optional.of(material) : Optional.empty();
     }

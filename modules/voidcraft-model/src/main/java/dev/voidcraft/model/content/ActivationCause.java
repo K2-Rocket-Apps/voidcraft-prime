@@ -43,5 +43,11 @@ public enum ActivationCause {
      * radius is below what its class needs (a type was edited from one class to another), say. Nothing is
      * begun or held for it.
      */
-    ADMISSION_REFUSED
+    ADMISSION_REFUSED,
+
+    /**
+     * A player or a hull is where the next block of the object would go, so the build is waiting for them to move
+     * rather than bury them or push terrain through a ship.
+     */
+    OCCUPIED
 }

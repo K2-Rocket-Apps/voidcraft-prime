@@ -844,6 +844,75 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("nobody is built into: a player or a hull in the way stalls the build, visibly (review I4)")
+    class Occupied {
+
+        private int entombed(Rig rig, int cx, int cy, int cz, int half) {
+            int blocks = 0;
+            for (int dx = -half; dx <= half; dx++) {
+                for (int dy = -half; dy <= half; dy++) {
+                    for (int dz = -half; dz <= half; dz++) {
+                        blocks += rig.world.at(cx + dx, cy + dy, cz + dz) != null ? 1 : 0;
+                    }
+                }
+            }
+            return blocks;
+        }
+
+        @Test
+        @DisplayName("a player standing inside a rock that is being built is never buried: the build goes on around "
+                + "them, says OCCUPIED once, is not finished, and fills their cells when they move away")
+        void aPlayerInsideTheRock() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(0));
+            rig.steps(80);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            assertFalse(rig.table.get(key("a")).orElseThrow().realized(), "not finished with a player in the way");
+            assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.PLAYER_KEEP_OUT_METRES),
+                    "no block within reach of the player");
+            assertTrue(rig.world.blocks.size() > 2_000, "but the rest of the rock is built");
+            List<ActivationEvent> events = rig.manager.drainEvents();
+            assertEquals(1, events.stream().filter(event -> event.cause() == ActivationCause.OCCUPIED).count(),
+                    "said once, not every tick");
+            assertTrue(rig.manager.snapshot().counters().get(ActivationCause.OCCUPIED) > 1L, "counted per tick");
+
+            rig.players.set(0, at(100));
+            rig.steps(40);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertTrue(rig.table.get(key("a")).orElseThrow().realized());
+            assertTrue(entombed(rig, 0, 100, 0, 2) > 0, "their cells are filled once they have gone");
+        }
+
+        @Test
+        @DisplayName("a hull anchored inside the object stalls it the same way, over its larger keep-out")
+        void aHullInsideTheRock() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 12);
+            rig.hulls.add(at(0));
+            rig.steps(80);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.HULL_KEEP_OUT_METRES / 2));
+            rig.hulls.set(0, at(100));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+        }
+
+        @Test
+        @DisplayName("a player beside the object, nowhere near its cells, delays nothing")
+        void aPlayerBeside() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(60));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.OCCUPIED, 0L));
+        }
+    }
+
+    @Nested
     @DisplayName("stalls: chunks and budget")
     class Stalls {
 

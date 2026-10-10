@@ -230,6 +230,120 @@ class BudgetedPlacerTest {
     }
 
     @Nested
+    @DisplayName("a block is never placed where a player or a ship is (review I4)")
+    class Occupied {
+
+        /** A policy in which the cells of one box are taken, and a flag says whether they still are. */
+        private static final class Occupant implements BudgetedPlacer.Policy {
+
+            boolean present = true;
+            final int minX;
+            final int minY;
+            final int minZ;
+            final int maxX;
+            final int maxY;
+            final int maxZ;
+
+            Occupant(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                this.minX = minX;
+                this.minY = minY;
+                this.minZ = minZ;
+                this.maxX = maxX;
+                this.maxY = maxY;
+                this.maxZ = maxZ;
+            }
+
+            @Override
+            public Comparator<CelestialKey> order() {
+                return (first, second) -> 0;
+            }
+
+            @Override
+            public boolean occupied(int x, int y, int z) {
+                return present && x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+            }
+
+            @Override
+            public boolean occupiedWithin(int bMinX, int bMinY, int bMinZ, int bMaxX, int bMaxY, int bMaxZ) {
+                return present && bMinX <= maxX && bMaxX >= minX && bMinY <= maxY && bMaxY >= minY
+                        && bMinZ <= maxZ && bMaxZ >= minZ;
+            }
+        }
+
+        private BudgetedPlacer.TickReport run(BudgetedPlacer placer, FakeRealizationWorld world,
+                BudgetedPlacer.Policy policy) {
+            world.startTick();
+            BudgetedPlacer.TickReport report = placer.run(world, policy);
+            world.endTick();
+            return report;
+        }
+
+        @Test
+        @DisplayName("the cells a player stands in are left alone while they stand there, the job reports "
+                + "BLOCKED_OCCUPIED and does not finish, and once they leave those cells are filled and it does")
+        void aPlayerInTheWay() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP)));
+            Occupant player = new Occupant(0, 0, 0, 1, 2, 1);
+            BudgetedPlacer.TickReport last = null;
+            for (int tick = 0; tick < 20; tick++) {
+                last = run(placer, world, player);
+            }
+            assertEquals(1, placer.backlog(), "it is not finished");
+            assertEquals(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED, last.statuses().get(A));
+            assertEquals(9 * 9 * 9 - 2 * 3 * 2, world.blocks.size(), "everything but the player's cells");
+            assertNull(world.at(0, 0, 0));
+            assertNull(world.at(1, 2, 1));
+            assertEquals(0, last.examined(), "waiting costs nothing");
+            player.present = false;
+            drain(placer, world, 10);
+            assertEquals(9 * 9 * 9, world.blocks.size(), "the cells are filled when they leave");
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("a player in a hollow, where the blueprint wants nothing, never delays the job")
+        void aPlayerInAHollow() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0,
+                    BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP).withHollow(-1, -1, -1, 1, 1, 1)));
+            Occupant player = new Occupant(-1, -1, -1, 1, 1, 1);
+            for (int tick = 0; tick < 10 && placer.backlog() > 0; tick++) {
+                run(placer, world, player);
+            }
+            assertEquals(0, placer.backlog(), "finished with a player standing in its hollow");
+            assertEquals(9 * 9 * 9 - 27, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("a job waiting for a player to move does not hold up the job behind it, and the budget stays "
+                + "exact")
+        void otherJobsGoOn() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(100);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(2, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 200, 0, 0, BoxBlueprint.cube(3, SpaceMaterial.ROCK_STONE)));
+            Occupant player = new Occupant(0, 0, 0, 0, 0, 0);
+            for (int tick = 0; tick < 20; tick++) {
+                BudgetedPlacer.TickReport report = run(placer, world, player);
+                assertTrue(report.placed() <= 100);
+            }
+            assertEquals(1, placer.backlog(), "only A is waiting");
+            int builtOfB = 0;
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dy = -3; dy <= 3; dy++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        builtOfB += world.at(200 + dx, dy, dz) != null ? 1 : 0;
+                    }
+                }
+            }
+            assertEquals(7 * 7 * 7, builtOfB, "B is built in full");
+        }
+    }
+
+    @Nested
     @DisplayName("air only")
     class AirOnly {
 

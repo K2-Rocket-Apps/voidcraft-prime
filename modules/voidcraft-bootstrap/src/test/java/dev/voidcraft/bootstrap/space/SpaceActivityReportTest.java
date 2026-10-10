@@ -55,8 +55,8 @@ class SpaceActivityReportTest {
         assertEquals("space placer: backlog=1 budget=2048 maxPerTick=2048 placed=123456 examined=234567 "
                 + "renewalSets=77", lines.get(1));
         assertEquals("space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=1 CAP_EVICTED=2 "
-                + "BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0",
-                lines.get(2));
+                + "BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 "
+                + "OCCUPIED=0", lines.get(2));
     }
 
     @Test

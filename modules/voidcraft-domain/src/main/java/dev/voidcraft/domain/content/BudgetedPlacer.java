@@ -35,6 +35,12 @@ import java.util.Optional;
  * <p><b>Residency.</b> A section whose chunk is not resident is not read or written, and the job reports
  * {@link JobStatus#BLOCKED_CHUNKS} and tries again next tick. Nothing here loads a chunk.
  *
+ * <p><b>Nobody is built into.</b> A cell the {@link Policy} says a player or a ship occupies is not written: the
+ * sweep passes over it, finishes everything else, and while an occupant is still on the cells it passed over the
+ * job reports {@link JobStatus#BLOCKED_OCCUPIED} and is not finished. When they have gone it sweeps again and
+ * fills them. (The world's own check, air only, cannot see an entity, and a Valkyrien Skies hull's world cells
+ * are air.)
+ *
  * <p><b>Air only.</b> {@link RealizationWorld#placeIfAir} never overwrites a block, so running a job twice
  * writes nothing the second time, and a job resumed after a restart cannot erase what a player built. A
  * cell a player mined out of a finished object is air again and a new run fills it: air only protects what is
@@ -54,7 +60,10 @@ public final class BudgetedPlacer {
         WAITING_BUDGET,
 
         /** Its next section is in a chunk that is not resident. */
-        BLOCKED_CHUNKS
+        BLOCKED_CHUNKS,
+
+        /** The cells it still has to fill are where a player or a ship is. */
+        BLOCKED_OCCUPIED
     }
 
     /**
@@ -77,7 +86,8 @@ public final class BudgetedPlacer {
     /**
      * How far one job has got.
      *
-     * @param examined the cells of its box the placer has asked about
+     * @param examined the cells of its box the placer has asked about; a job that had to sweep again for cells a
+     *     player stood in counts them again
      * @param total the cells of its box inside the slab
      * @param placed the blocks it has written
      */
@@ -91,7 +101,30 @@ public final class BudgetedPlacer {
         /** @return the order jobs are served in; equal jobs keep the order they were queued in */
         Comparator<CelestialKey> order();
 
-        /** @return the queue order: no preference, so the jobs are served as they were queued */
+        /**
+         * @param x a cell's {@code x}
+         * @param y a cell's {@code y}
+         * @param z a cell's {@code z}
+         * @return whether a player or a ship is where this cell is, so that no block may be placed in it
+         */
+        default boolean occupied(int x, int y, int z) {
+            return false;
+        }
+
+        /**
+         * @param minX the lowest {@code x} of a box of cells
+         * @param minY the lowest {@code y}
+         * @param minZ the lowest {@code z}
+         * @param maxX the highest {@code x}
+         * @param maxY the highest {@code y}
+         * @param maxZ the highest {@code z}
+         * @return whether any player or ship overlaps the box
+         */
+        default boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            return false;
+        }
+
+        /** @return the queue order and nobody in the way: the jobs are served as they were queued */
         static Policy queueOrder() {
             return () -> (first, second) -> 0;
         }
@@ -119,6 +152,14 @@ public final class BudgetedPlacer {
         int cell;
         long examined;
         long placed;
+        /** Whether this sweep passed over a cell a player or ship was in, and the box of the cells it passed over. */
+        boolean skipped;
+        int skipMinX;
+        int skipMinY;
+        int skipMinZ;
+        int skipMaxX;
+        int skipMaxY;
+        int skipMaxZ;
 
         Job(PlacementJob spec) {
             this.spec = spec;
@@ -151,6 +192,32 @@ public final class BudgetedPlacer {
 
         boolean done() {
             return section >= sections;
+        }
+
+        void skip(int x, int y, int z) {
+            if (!skipped) {
+                skipped = true;
+                skipMinX = x;
+                skipMaxX = x;
+                skipMinY = y;
+                skipMaxY = y;
+                skipMinZ = z;
+                skipMaxZ = z;
+                return;
+            }
+            skipMinX = Math.min(skipMinX, x);
+            skipMaxX = Math.max(skipMaxX, x);
+            skipMinY = Math.min(skipMinY, y);
+            skipMaxY = Math.max(skipMaxY, y);
+            skipMinZ = Math.min(skipMinZ, z);
+            skipMaxZ = Math.max(skipMaxZ, z);
+        }
+
+        /** Begin another sweep from the first section, to fill the cells the last one passed over. */
+        void sweepAgain() {
+            section = 0;
+            cell = 0;
+            skipped = false;
         }
 
         int sectionX() {
@@ -288,7 +355,7 @@ public final class BudgetedPlacer {
                     status = JobStatus.BLOCKED_CHUNKS;
                     break;
                 }
-                int[] spent = examineSection(job, world, blocksPerTick - placed, examineBudget - examined);
+                int[] spent = examineSection(job, world, policy, blocksPerTick - placed, examineBudget - examined);
                 placed += spent[0];
                 examined += spent[1];
                 if (job.cell < SECTION_CELLS) {
@@ -297,8 +364,18 @@ public final class BudgetedPlacer {
                 job.section++;
                 job.cell = 0;
             }
+            if (job.done() && job.skipped) {
+                // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
+                // cells the job sweeps again and fills them; until then it waits, at no cost, and is not finished.
+                if (policy.occupiedWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
+                        job.skipMaxZ)) {
+                    status = JobStatus.BLOCKED_OCCUPIED;
+                } else {
+                    job.sweepAgain();
+                }
+            }
             statuses.put(job.spec.key(), status);
-            if (job.done()) {
+            if (job.done() && !job.skipped) {
                 completed.add(job.spec.key());
                 jobs.remove(job);
             }
@@ -315,7 +392,8 @@ public final class BudgetedPlacer {
      *
      * @return the blocks written and the cells examined
      */
-    private static int[] examineSection(Job job, RealizationWorld world, int writes, int examineLeft) {
+    private static int[] examineSection(Job job, RealizationWorld world, Policy policy, int writes,
+            int examineLeft) {
         StructureBlueprint blueprint = job.spec.blueprint();
         int baseX = job.sectionX() * 16;
         int baseY = job.sectionY() * 16;
@@ -339,6 +417,14 @@ public final class BudgetedPlacer {
             int dz = z - job.spec.centreZ();
             Optional<SpaceMaterial> material = blueprint.materialAt(dx, dy, dz);
             if (material.isPresent()) {
+                if (policy.occupied(x, y, z)) {
+                    // A block here would bury a player or push through a ship. Leave the cell, and come back.
+                    job.skip(x, y, z);
+                    job.cell++;
+                    job.examined++;
+                    examined++;
+                    continue;
+                }
                 if (placed >= writes) {
                     break;
                 }

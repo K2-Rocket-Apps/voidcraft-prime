@@ -557,6 +557,9 @@ public final class SpaceRuntime {
         if (event.isDeferral()) {
             LOGGER.warn("Voidcraft space deferred {}: {} ({})", LogText.safe(event.key().toString()), event.cause(),
                     LogText.safe(event.detail()));
+        } else if (event.isOccupancyStall()) {
+            LOGGER.info("Voidcraft space {} waits: {}", LogText.safe(event.key().toString()),
+                    LogText.safe(event.detail()));
         } else if (event.isEviction()) {
             LOGGER.info("Voidcraft space evicted {}: {} ({})", LogText.safe(event.key().toString()), event.cause(),
                     LogText.safe(event.detail()));
