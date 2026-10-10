@@ -1,0 +1,71 @@
+import dev.voidcraft.domain.content.structure.BlockBox;
+import dev.voidcraft.domain.content.structure.Blueprints;
+import dev.voidcraft.domain.content.structure.StructureBlueprint;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentType;
+
+/** Phase A of Issue #415: what a block-built object costs at radius 128 and at the proposed generation 2 ceiling of 320. */
+public final class BlueprintCeiling {
+
+    public static void main(String[] args) {
+        long[] radii = {128, 200, 320};
+        ContentClass[] classes = {ContentClass.ASTEROID, ContentClass.STATION, ContentClass.DERELICT};
+        System.out.println("MAX_RADIUS_METRES=" + ContentType.MAX_RADIUS_METRES);
+        System.out.println("class\tradius\tboxCells\tconstructMs\theapMB\tlayersSampled\tnsPerCell\tsolidShareInSample\testimatedFullPassSeconds\texamineTicksAt16384PerTick\testimatedBlocks\tplaceTicksAt2048PerTick");
+        for (ContentClass cls : classes) {
+            for (long radius : radii) {
+                if (radius < cls.minimumRadiusMetres()) {
+                    continue;
+                }
+                System.gc();
+                long before = used();
+                long t0 = System.nanoTime();
+                StructureBlueprint blueprint = Blueprints.of(cls, new CelestialKey("voidcraft", "ceiling"), 4242L, radius);
+                long construct = System.nanoTime() - t0;
+                long heap = used() - before;
+                BlockBox box = blueprint.bounds();
+                // every eighth layer along z: the blocks and the time of a pass are estimated from these
+                int count = 0;
+                for (int dz = box.minZ(); dz <= box.maxZ(); dz += 8) {
+                    count++;
+                }
+                int[] layers = new int[count];
+                for (int i = 0; i < count; i++) {
+                    layers[i] = box.minZ() + 8 * i;
+                }
+                long cells = 0, solid = 0, sink = 0;
+                // warm up
+                for (int pass = 0; pass < 2; pass++) {
+                    cells = 0;
+                    solid = 0;
+                    long start = System.nanoTime();
+                    for (int dz : layers) {
+                        for (int dx = box.minX(); dx <= box.maxX(); dx++) {
+                            for (int dy = box.minY(); dy <= box.maxY(); dy++) {
+                                cells++;
+                                if (blueprint.materialAt(dx, dy, dz).isPresent()) {
+                                    solid++;
+                                }
+                            }
+                        }
+                    }
+                    long elapsed = System.nanoTime() - start;
+                    if (pass == 1) {
+                        double ns = (double) elapsed / cells;
+                        double fullSeconds = ns * box.volume() / 1e9;
+                        double blocks = (double) solid / cells * box.volume();
+                        System.out.printf("%s\t%d\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.3f\t%.1f\t%.0f\t%.0f\t%.0f%n", cls, radius,
+                                box.volume(), construct / 1e6, heap / 1e6, layers.length, ns, (double) solid / cells,
+                                fullSeconds, Math.ceil(box.volume() / 16384.0), blocks, Math.ceil(blocks / 2048.0));
+                    }
+                }
+            }
+        }
+    }
+
+    private static long used() {
+        Runtime runtime = Runtime.getRuntime();
+        return runtime.totalMemory() - runtime.freeMemory();
+    }
+}

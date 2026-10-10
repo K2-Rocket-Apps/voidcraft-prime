@@ -39,6 +39,7 @@ of runs, recorded in every record). So:
 | `upgrade_experiment.py`, `summarize_upgrade.py`, `trim_fixture.py` | The upgrade-safety experiments (a world built at 384 m, then the type changed under it six ways and rolled back two), the readable summary `results/upgrade-summary.txt`, and the cut-down pre-change world. `results/upgrade-*.json`, `results/fixture-*.json` (the committed fixture booted on 384 m and 1,024 m), `fixture-g1-384/`. |
 | `ship_flight.py`, `client_view.py`, `summarize_extra.py` | A Valkyrien Skies ship assembled and flown at the extremes, and a real client's heap, per height. `results/ship-flight*.{json,txt}`, `results/client-view*.{json,txt}`. |
 | `capacity.py`, `G1PlanDigest.java.txt`, `g1-digest.sh` | What the height buys, as arithmetic; and the digest of every generation-1 object, taken from the pre-change classes. |
+| `BlueprintCeiling.java.txt`, `blueprint-ceiling.sh` | What a block-built object costs at radius 128, 200 and 320, on a tree that has slice 2's `Blueprints` (`results/blueprint-ceiling.txt` is from slice 2's tip with the ceiling patched to 320 in a scratch copy). |
 | `migrate_args.py` | A Phase B tool: appends one argument (here `SlabBand.G1`) to every call of a method in the files it is given, however the call wraps. |
 | `shipped-dimension-type.json` | A copy of the dimension type as slice 1 shipped it, so the scripts run without the source tree. |
 | `fixture-g1-384/` | A world saved by the pre-change build, 282 KB, with `expected.json` (what it reported then). Phase B's migration smoke boots it. |

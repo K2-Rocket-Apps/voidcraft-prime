@@ -215,9 +215,12 @@ every ship built since, as ghosts the physics engine still counts. A symmetric c
 A type's `max_radius_m` is validated against its world's band: G1 128 (unchanged), G2 320, so `ContentType.MAX_RADIUS_METRES` becomes 320 and the catalog
 refuses a larger type for a world whose ceiling is smaller. 320 is the Cosco's bounding radius (304) rounded up; its footprint is 41 x 41 = 1,681 columns, over the default
 `ticketedChunks` of 512 and within the ceiling of 2,048, so an operator must raise that cap before such an object can be resident, and until then slice 2 defers
-it visibly (cause `CAP_DEFERRED`) rather than failing. Slice 2's placer bounds work per tick (it examines at most 8 times `blocksPerTick` cells, 16,384 by default), so a larger object cannot stall a tick, but it takes long to finish: a
-solid rock of radius 320 is 137 million blocks, about 56 minutes at 2,048 blocks a tick, while a station (a hollow ring and spokes) is a few hundred thousand cells. Phase B measures each
-blueprint at radius 320 before the value is accepted and lowers it, with a ruling, if one cannot be built within the budgets. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
+it visibly (cause `CAP_DEFERRED`) rather than failing. Slice 2's placer bounds work per tick (it examines at most 8 times `blocksPerTick` cells, 16,384 by default), so a larger object cannot stall a tick, but it takes long to finish.
+Measured on slice 2's blueprints at radius 320 (`results/blueprint-ceiling.txt`, a sampled walk of each box, indicative to about a factor of two on this host): building one costs nothing
+(construction under a millisecond, under 0.2 MB, because a blueprint is arithmetic on a cell and holds no blocks); a cell costs 6 to 27 ns, so a tick's 16,384 examined cells cost at most 0.43 ms;
+a rock's box is 191 million cells of which about 65 million are rock, which at 2,048 blocks a tick is **about 31,800 ticks (26 minutes)**, and a station's or a derelict's 119 million cells hold
+about 100,000 blocks but take **about 7,200 ticks (6 minutes)** to examine. Nothing about a 320 m object stalls a tick or holds memory; what it costs is minutes before it is finished, which only matters
+for content that asks for it, and the default pack's types stay at 40 m or less. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
 only changes its own objects' sizes) and lowering it would refuse operator content that was admitted.
 
 ### D5: the dimension type is chosen once, and a test fails when a change would silently corrupt heightmaps
@@ -280,8 +283,12 @@ Task 7: `ObjectState` validates against the widest band (else every generation 2
 - **A ship's motion was observed with one client under Xvfb**, through `inspect flight` and `inspect ship`, not by eye, for a 122 500 kg developer fixture with its own rig:
   the distances flown are not a performance claim, and a loaded server answered the first run's `inspect` late (the harness waits for the reply now).
 - **VS core's behaviour is inferred**, not read: it is shaded and unnamed. The per-section map and its cost are measured; the reason is a reading of the stack.
-- **Slice 2 is under review and not merged.** Its `SlabBand` and height reads were taken from its branch (`issue-38-slice-2` at `045e7e87`) and Phase B must re-list them on the merged
-  tree. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization, and no blueprint has been timed at a radius over 128.
+- **Slice 2 is under review and not merged.** Its `SlabBand` and height reads were taken from its branch (`issue-38-slice-2` at `045e7e87`, re-checked unchanged at `69ec9c05`) and Phase B must re-list them on the merged
+  tree. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization. The blueprints were timed at radius 320 (D4), but on `045e7e87`: slice 2's review then replaced
+  the rock's ore rule by a clearance test that costs 343 lookups per candidate cell, which that measurement does not include, so Phase B measures again before the ceiling is accepted.
+- **A realization into the taller dimension was run once, on a stale script.** Slice 2's own live realization smoke (a real server and client) passed 64 of 65 assertions on a fresh generation 2 world in the 1,024 m
+  dimension; the one failure is that script at `045e7e87` predating slice 2's own review fix (a player standing in an object makes it wait), which slice 2 fixed in a later commit. It is not a clean 65 of 65, and it was run on
+  a scratch copy with Phase B's edits, not on a merged tree.
 - **The dust sheet gets thinner against its rocks.** A region's dust is one flat sheet at y 128 while its rocks fill the band; at 1,024 m the rocks scatter 2.7 times further above and
   below it (ADR-0109's existing gap). Fixing it needs the wire to carry a thickness, which is a disclosure decision for a later issue.
 - **Rollback loses data** (D6) and a second change of the type is guarded by a test, not prevented.
@@ -293,7 +300,7 @@ Phase A (this record), all under `verification/issue-415-taller-space/`: `result
 `profile-load.json`, `heap-128grid.json`, `upgrade-*.json` and `upgrade-summary.txt`, `fixture-*.json` (the committed pre-change world booted on 384 m and on 1,024 m), `capacity.txt`, `g1-digest.txt`,
 `ship-flight.json` and `client-view.json` (a real client, under Xvfb), and `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`).
 
-The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
+The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). The plan was applied again to slice 2's tip (`045e7e87`) once slice 2 existed: 7,565 tests passed, the migration smoke passed 23 of 23 after recording a control on the build under test (slice 2 changed the default pack), and slice 2's own realization smoke passed 64 of 65 on the taller dimension (see Honest gaps). `results/blueprint-ceiling.txt` holds the radius-320 blueprint measurement. Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
 `generationsShareNothing`), `ContentCatalogTest.Bands`, `ContentInterestTest.Bands`, `SpaceSkyServiceContentTest.Bands`, `SpaceObjectsPersistenceTest.aPreChangeFileStillReads`,
 `SpaceDimensionTypeTest` (including `savedHeightmapsCannotBeMisread`), `SpaceBandReportTest`; `scripts/dedicated-server-smoke.sh` for a dedicated-server boot,
 `scripts/space-taller-migration-smoke.sh` for the pre-change world, and `scripts/space-content-smoke.sh` for the sky.

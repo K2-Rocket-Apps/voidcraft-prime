@@ -100,13 +100,33 @@ environment's `[time] [thread/LEVEL] (logger) text` lines as well as the package
 | `scripts/space-taller-migration-smoke.sh` on the committed fixture | **23 of 23** |
 | the same smoke with the dimension JSON put back to 384 m (mutation) | 18 of 23: the band-fits line, the two new-space placements, the heightmap line and the restart check fail |
 
-Not run in the trial, and so still to be proved in Phase B: Tasks 6 and 7 (the documents and slice 2's sites, which did not exist on that tree), `scripts/space-content-smoke.sh` (needs a real
-client), and the review.
+Not run in either trial, and so still to be proved in Phase B: Task 6 (the documents), `./gradlew build` and `scripts/dedicated-server-smoke.sh` on slice 2's tree, `scripts/space-content-smoke.sh` (needs a real client; slice 2's
+realization smoke, below, is the live client run that was made), and the review.
+
+### Second trial: Tasks 1 to 5 and 7 on slice 2's tip
+
+Slice 2 had moved, so the same exercise was repeated on `git archive 045e7e87` of `issue-38-slice-2` (the tip when it was done; the sites were re-checked unchanged at `69ec9c05`). Tasks 1, 3 (production and the
+persistence tests), 4, 5 and 7 were applied as written; Task 2's production edits and every migration command were applied; Task 2's and Task 3's *new* test classes were proved on slice 1's head in the first trial
+and not re-typed here. It found, all fixed above: `ObjectState` is in the model module and does not compile without Task 1's edit; `PlacementJob` ends with a `Mode`; `ActivationManager.update` has two direct test callers; the
+cause report names every cause so `SpaceActivityReportTest` needs one more `=0`; the object-state codec writes schema 2 on the merged tree; the default pack is different (so the smoke needs a recorded control);
+`ContentType` has a seventh component; and ten lines went past 120 columns.
+
+| Check | Result on slice 2's tip with the edits |
+|---|---|
+| `./gradlew test --rerun-tasks` | `BUILD SUCCESSFUL`, **7,565 tests, 0 failures** (root 2,602; domain 1,976; model 1,423; replication 417; adapter-fake 353; build-tools 245; persistence 223; application 139; contract 124; diagnostics 63) |
+| mutation: the guard's `if (!bandHeld)` disabled | `a generation 2 object is deferred ...` fails |
+| mutation: `BudgetedPlacer.Job` and `StructureAudit` read `SlabBand.G1`'s bounds | the generation 2 placer test and the generation 2 audit test both fail |
+| `./gradlew checkFormat` | ten over-length lines (listed in Task 2), none in main |
+| `H415_CONTROL=1 scripts/space-taller-migration-smoke.sh`, then `scripts/space-taller-migration-smoke.sh` | control recorded (`types=3 ... fingerprint=706fe679eb99de9d`, 61 objects); the migration smoke **23 of 23** (21 of 23 without the control: slice 2's pack, not the dimension) |
+| `SPACE_REALIZATION_DISPLAY=:99 scripts/space-realization-smoke.sh` (slice 2's own, real client) | 64 of 65; the one failure is the smoke at that commit predating slice 2's own review fix I4 (see Task 7) |
+
+The trial ran `test`, `checkFormat` and the two smokes above; it did not run `./gradlew build` (the architecture and pin gates are proved by the first trial only) or
+`scripts/dedicated-server-smoke.sh` (its edit was made and its pattern read, but it was not run on slice 2's tree).
 
 ## Slice 2 merge notes (read this before Task 0)
 
 Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
-branch `issue-38-slice-2` at `045e7e87` (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
+branch `issue-38-slice-2` at `045e7e87`, and the same sites and signatures re-checked unchanged at `69ec9c05` apart from line numbers (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
 under review when this was written). It reads the five constants at these sites, and nowhere else outside tests:
 
 | Slice 2 site | What it does with the slab | Phase B edit |
@@ -127,14 +147,15 @@ Not a `SlabBand` read but the same dependency, and **new in slice 2**:
   `SpaceRealizationWorld` as `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`, and `ActivationManager` asks it
   before it admits an activation and defers with a new `ActivationCause.BAND_NOT_IN_DIMENSION` (it needs a producer, and this is it) when it is false (Task 7).
 - `Blueprints.of`, `RockBlueprint`, `StationDesign` and `CuratedObject` refuse a radius over `ContentType.MAX_RADIUS_METRES`. The constant becomes 320 (D4), so
-  they accept radii slice 2 never built or timed. The placer bounds work per tick (`EXAMINE_FACTOR` 8 times `blocksPerTick`), so a large object cannot stall a tick, but
-  it can take long to finish: **a solid rock of radius 320 is 137 million blocks, about 67,000 ticks (56 minutes) at 2,048 blocks a tick**, while a station (a hollow
-  ring and spokes, a few hundred thousand cells) is cheap. Task 7 measures each blueprint at radius 320 (build time, cells examined, memory) before the ceiling is accepted;
-  if one cannot be built within the placer's budgets, lower G2's `maxObjectRadiusMetres` and record the ruling.
+  they accept radii slice 2 never built. Phase A measured them (`verification/issue-415-taller-space/results/blueprint-ceiling.txt`): a blueprint is arithmetic on a cell, so
+construction is under a millisecond and under 0.2 MB at 320 m, and a cell costs 6 to 27 ns; a radius-320 rock is a 191 million cell box holding about 65 million blocks (**about 31,800 ticks, 26 minutes, at
+2,048 blocks a tick**), and a radius-320 station or derelict is a 119 million cell box holding about 100,000 blocks but taking **about 7,200 ticks (6 minutes) to examine** at 16,384 cells a tick. The placer
+bounds work per tick, so nothing stalls a tick; what grows is the time to finish. Task 7 re-runs the measurement on the merged tree (the rock blueprint changed after the measurement: slice 2's review
+replaced its ore depth test by a 7 by 7 by 7 clearance test, `RockBlueprint.buried`) before the ceiling is accepted.
 - **Differences from slice 1's head that change the plan's snippets** (found by applying Task 1 to slice 2's tip): `ContentType` has a seventh component, `OptionalLong
   activationRangeMetres`, so the two `new ContentType(...)` calls in the plan's Task 2 tests carry `, OptionalLong.empty()` (written below for slice 2's tree; drop it on slice 1's, and import `java.util.OptionalLong`); `SpaceFaultCode` ends with `RADIUS_BELOW_CLASS_MINIMUM`;
   `ObjectGeneration` has `generationOf` and a `GENERATED` pattern; `ObjectState` is in the model module (Task 1); `PlacementJob` ends with a `Mode mode`, not a `fillLoot` flag;
-  `StructureAudit.audit` is called from `SpaceSkyService.java:748`.
+  `StructureAudit.audit` is called from `SpaceSkyService.java:752`.
 - `ObjectGeneration.generationOf(key)` and `ObjectStateTable` (slice 2) keep a state keyed by a generation the build does not implement. Generation 2 becomes
   implemented, so G2 states apply; the existing "unsupported generation is kept, not applied" test must move to generation 3.
 
@@ -1137,7 +1158,7 @@ EOF
 ### Task 3: Replication and persistence: the pin picks the band, and a pre-change file still reads
 
 **Files:**
-- Modify: `M/voidcraft-replication/src/main/java/dev/voidcraft/replication/space/SpaceSkyService.java:350-353` (377 on slice 2)
+- Modify: `M/voidcraft-replication/src/main/java/dev/voidcraft/replication/space/SpaceSkyService.java:350-353` (379 on slice 2)
 - Test: `M/voidcraft-replication/src/test/java/dev/voidcraft/replication/space/SpaceSkyServiceContentTest.java`,
   `M/voidcraft-persistence/src/test/java/dev/voidcraft/persistence/space/SpaceObjectsPersistenceTest.java`
 - Create: `M/voidcraft-persistence/src/test/resources/space/pre-change-world/space-objects.dat` (36 bytes, copied from
@@ -1248,7 +1269,7 @@ Expected: the persistence tests pass (the format did not change: that is the poi
 - [ ] **Step 3: Write the implementation**
 
 In `SpaceSkyService.install`, add `import dev.voidcraft.model.content.SlabBand;` and replace the `ContentCatalog.admit(contents, layout, bodyKeys)` call (line 350 on slice 1's
-head, 377 on slice 2's) with:
+head, 379 on slice 2's) with:
 
 ```java
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
@@ -1869,8 +1890,8 @@ names only, not the behaviour.
 **Files:**
 - Modify (model): `content/RealizationWorld.java`, `content/ActivationCause.java` (`ObjectState` is Task 1's)
 - Modify (domain): `content/PlacementJob.java`, `content/BudgetedPlacer.java:185-186` (the `Job` constructor's clamp),
-  `content/StructureAudit.java:70`, `content/ActivationManager.java` (`update` at 254 and its caller at 240, the `admit`, `touch` at 417, the `new PlacementJob(` at 631)
-- Modify (replication): `space/SpaceSkyService.java:748` (the `StructureAudit.audit` call passes `catalog.get().band()`)
+  `content/StructureAudit.java:70`, `content/ActivationManager.java` (`update` at 254 and its caller at 240, the `admit`, `touch` at 417, the `new PlacementJob(` at 634)
+- Modify (replication): `space/SpaceSkyService.java:752` (the `StructureAudit.audit` call passes `catalog.get().band()`)
 - Modify (adapter-fabric): `space/SpaceRealizationWorld.java` (add `holdsBand`)
 - Modify (bootstrap): nothing in main; `SpaceActivityReportTest` names every cause, so its expected line gains one
 - Test: `BudgetedPlacerTest.java` (`job(...)` helper at line 27, `slab` at 687), `StructureAuditTest.java` (`realized` at 15, `slab` at 74),
@@ -1881,7 +1902,7 @@ names only, not the behaviour.
 - Consumes (Tasks 1 to 4): `SlabBand` (`widest()`, `containedIn`, accessors), `ContentCatalog.band()`.
 - Produces (exact):
   - `PlacementJob(CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, Mode mode, SlabBand band)`
-  - `StructureAudit.audit(StructureBlueprint blueprint, int centreX, int centreY, int centreZ, RealizationWorld world, long maxCells, SlabBand band)`, called from `SpaceSkyService.java:748`, which passes the catalog's band
+  - `StructureAudit.audit(StructureBlueprint blueprint, int centreX, int centreY, int centreZ, RealizationWorld world, long maxCells, SlabBand band)`, called from `SpaceSkyService.java:752`, which passes the catalog's band
   - `boolean RealizationWorld.holdsBand(SlabBand band)`
   - `ActivationCause.BAND_NOT_IN_DIMENSION`, appended last, produced by `ActivationManager.admit`
 
@@ -1908,10 +1929,10 @@ Production edits, in the order the compiler finds them:
   `ObjectPlannerTest.generations`' unsupported list `{0, 2, 99, -1}` becomes `{0, 3, 99, -1}` and its display name says "generations 1 and 2";
   `BlueprintsTest.radii` throws at `long over = ContentType.MAX_RADIUS_METRES + 1;` (a line above) where it had `129`, passed as `Blueprints.of(ContentClass.ASTEROID, KEY, 5L, over)` (add the `ContentType` import); `RecordingRealizationWorld.holdsBand` returns `true`
   (it has no height); `FakeRealizationWorld.key` packs `y` in 12 bits, which is distinct for every `y` in -2048..2047, so the taller band collides with nothing.
-- `PlacementJob` gains a final `SlabBand band` component (compact constructor: `Objects.requireNonNull(band, "band")`). `ActivationManager` passes `catalog.band()` where it builds the job (line 631).
+- `PlacementJob` gains a final `SlabBand band` component (compact constructor: `Objects.requireNonNull(band, "band")`). `ActivationManager` passes `catalog.band()` where it builds the job (line 634).
 - `BudgetedPlacer.Job`: `this.minY = Math.max(spec.band().minY(), spec.centreY() + box.minY());` and
   `this.maxY = Math.min(spec.band().maxYExclusive() - 1, spec.centreY() + box.maxY());`.
-- `StructureAudit.audit` takes the band and compares `y < band.minY() || y >= band.maxYExclusive()`; its production caller (`SpaceSkyService.java:748`) passes `catalog.get().band()`, and the migration command above adds `SlabBand.G1` to the tests'.
+- `StructureAudit.audit` takes the band and compares `y < band.minY() || y >= band.maxYExclusive()`; its production caller (`SpaceSkyService.java:752`) passes `catalog.get().band()`, and the migration command above adds `SlabBand.G1` to the tests'.
 - `ActivationManager.touch`: `index.near(at, ContentType.MAX_RADIUS_METRES + 2 + catalog.band().height())`.
 - `ObjectState` already validates against the widest band: that edit is Task 1's, because `ObjectState` is in the model module and the module does not compile without it.
 - `FakeRealizationWorld` stops hard-coding the slab: add `int minY = -64;`, `int maxYExclusive = 320;`, `void setRange(int minY, int maxYExclusive)`, change line 56 to
@@ -2064,15 +2085,20 @@ Mutation (done): make `BudgetedPlacer.Job` and `StructureAudit` read `SlabBand.G
 
 - [ ] **Step 4: The blueprint ceiling is measured before it is accepted**
 
-`ContentType.MAX_RADIUS_METRES` is now 320, and `Blueprints.of`, `RockBlueprint`, `StationDesign` and `CuratedObject` accept up to it. For each content class slice 2 built
-(asteroid, station, derelict) build the blueprint at radius 128 and at radius 320 and record, in
-`verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt`: construction time, the cells its box holds, the non-air cells one pass of
-`materialAt` counts, the time of that pass, and the heap it holds. Write it as a throwaway `main` under `verification/issue-415-taller-space/` compiled against
-`build/subprojects/*/classes` in a scratch directory (the pattern of `g1-digest.sh`), never as a test. The placer examines
-`ActivationPolicy.EXAMINE_FACTOR * blocksPerTick` = 16,384 cells a tick by default, so a radius-320 box of 263 million cells takes 16,000 ticks (13 minutes) to examine once and a solid
-rock of that radius is 137 million blocks (56 minutes of ticks at 2,048). Accept 320 only if every class builds within a second and holds under 64 MB; otherwise lower `SlabBand.G2`'s
-`maxObjectRadiusMetres` to the largest value that does, re-run Task 1's `SlabBandTest`, and record `Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if
-wrong <...>`. `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_RADIUS_METRES + 1`.
+`ContentType.MAX_RADIUS_METRES` is now 320, and `Blueprints.of`, `RockBlueprint`, `StationDesign` and `CuratedObject` accept up to it (and `Blueprints.refusal`'s message and Javadoc say "past the
+slab's 128 m": make them say the constant). Phase A measured the blueprints on `045e7e87` (`verification/issue-415-taller-space/results/blueprint-ceiling.txt`), but **slice 2's review then changed
+`RockBlueprint`'s ore rule to a 7 by 7 by 7 clearance test (`buried`, 343 `depthOf` calls for a candidate cell), which that measurement does not include**. So, on the merged tree:
+
+```bash
+export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+./gradlew compileJava --console=plain
+verification/issue-415-taller-space/blueprint-ceiling.sh . | tee verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt
+```
+
+Accept 320 if every class builds in under a millisecond, holds under 1 MB, and a cell costs under 1 microsecond (so a tick's 16,384 examined cells cost under 16 ms, a third of a 50 ms tick; Phase A saw 6 to 27 ns).
+If the rock's per-cell cost has grown past that, lower `SlabBand.G2`'s `maxObjectRadiusMetres` to the largest radius that passes, re-run Task 1's `SlabBandTest`, and record
+`Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if wrong <...>`. The minutes to finish a 320 m object (26 for a rock, 6 for a station) are not a reason to lower
+it: the ceiling is a limit and the default pack's types are at most 40 m; they are a fact the guide records (Task 6). `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_RADIUS_METRES + 1`.
 
 - [ ] **Step 5: Full gate**
 
@@ -2080,10 +2106,25 @@ wrong <...>`. `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_
 ./gradlew build --console=plain > /tmp/issue415-final.log 2>&1; grep -E '^BUILD|Test.* > .*FAILED|tests completed' /tmp/issue415-final.log
 ```
 
-Expected: `BUILD SUCCESSFUL`. State the test count. Run `scripts/dedicated-server-smoke.sh`, `scripts/space-content-smoke.sh` with `SPACE_CONTENT_EVIDENCE=1`, slice 2's
-realization smoke (named in its README), and `scripts/space-taller-migration-smoke.sh` once more, and commit their summaries under
-`verification/issue-415-taller-space/phase-b/`. The migration smoke gains one assertion for slice 2: on the pre-change world, a player placed 150 m from an object realizes it inside
-generation 1's band, and `execute in voidcraft:space if block <x> 320 <z> minecraft:air` over its column holds (nothing placed at y 320 or above).
+Expected: `BUILD SUCCESSFUL`. State the test count (7,565 on the trial below, before Task 2's and Task 3's new test classes, which add to it). Then the live checks, each with `DISPLAY` on `:99`:
+
+```bash
+scripts/dedicated-server-smoke.sh 2>&1 | tail -4
+scripts/space-taller-migration-smoke.sh 2>&1 | tail -8
+SPACE_CONTENT_DISPLAY=:99 SPACE_CONTENT_EVIDENCE=1 scripts/space-content-smoke.sh 2>&1 | tail -8
+SPACE_REALIZATION_DISPLAY=:99 scripts/space-realization-smoke.sh 2>&1 | grep -E '^(PASS|FAIL)' | tail -8
+```
+
+`scripts/space-realization-smoke.sh` is slice 2's own live proof (a real server and a real client under Xvfb, 68 assertions on `69ec9c05`); **it is the check that a build into a taller
+dimension is the same build**, and it needs no edit for this issue: a fresh world now pins generation 2, so every object it builds is a G2 object (`cradle_rocks/g2/...`) in a dimension that holds its band.
+Commit the summaries under `verification/issue-415-taller-space/phase-b/`.
+
+**Recorded on the trial (`045e7e87` with this plan's edits, a fresh G2 world on the 1,024 m dimension): 64 of 65 assertions.** Every activation, build, verification, release,
+ticket-lapse, restart, corrupt-file and newer-schema assertion passed: the station (9,016 blocks), the rock (23,520) and the wreck (2,871 and two chests with loot) were built in full and every block reached the client's level;
+the placer wrote its full 2,048 a tick and never more; `space-objects.dat` was schema 2 with a record for every object built and byte for byte unchanged by a restart that changed nothing; a corrupt file and a newer-schema
+file were left alone with procedural placement off. The one failure, "the first is evicted with CAP_EVICTED and the second is ACTIVE", is **not this issue's**: the smoke at `045e7e87` teleports the player to the
+centre of the second object, and slice 2's own review fix I4 (a build never places a block where a player stands) makes the second say `ACTIVATING OCCUPIED`; slice 2 updated the smoke for it in `a9af4656`, after the
+tree that was archived. Re-run on the merged tree, where the smoke and the fix agree, and expect all of them to pass.
 
 - [ ] **Step 6: Review and ledger**
 
