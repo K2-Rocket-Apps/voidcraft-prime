@@ -83,10 +83,11 @@ public final class BudgetedPlacer {
      * @param examined how many cells it asked the blueprints about
      * @param completed the jobs that finished, in the order they were served
      * @param statuses every job that was queued at the start of the tick, in the order they were served
-     * @param failures why each job that threw this tick was dropped
+     * @param failures what each job that threw this tick threw, with its stack, so that it is dropped with its
+     *     provenance and not only its message
      */
     public record TickReport(int placed, int examined, List<CelestialKey> completed,
-            Map<CelestialKey, JobStatus> statuses, Map<CelestialKey, String> failures) {
+            Map<CelestialKey, JobStatus> statuses, Map<CelestialKey, RuntimeException> failures) {
 
         public TickReport {
             completed = List.copyOf(completed);
@@ -537,7 +538,7 @@ public final class BudgetedPlacer {
         Spend spend = new Spend();
         List<CelestialKey> completed = new ArrayList<>();
         Map<CelestialKey, JobStatus> statuses = new LinkedHashMap<>();
-        Map<CelestialKey, String> failures = new LinkedHashMap<>();
+        Map<CelestialKey, RuntimeException> failures = new LinkedHashMap<>();
         Map<Long, Boolean> resident = new HashMap<>();
         List<Job> served = new ArrayList<>(jobs);
         Comparator<CelestialKey> order = policy.order();
@@ -556,7 +557,7 @@ public final class BudgetedPlacer {
                 // wrote before it threw is already counted in the tick's spend.
                 jobs.remove(job);
                 statuses.put(job.spec.key(), JobStatus.FAILED);
-                failures.put(job.spec.key(), failure.getClass().getSimpleName() + ": " + failure.getMessage());
+                failures.put(job.spec.key(), failure);
                 continue;
             }
             statuses.put(job.spec.key(), status);

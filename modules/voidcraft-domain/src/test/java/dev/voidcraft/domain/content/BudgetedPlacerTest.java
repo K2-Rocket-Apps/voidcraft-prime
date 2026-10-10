@@ -723,8 +723,10 @@ class BudgetedPlacerTest {
             assertEquals(0, placer.backlog(), "A is gone, not retried every tick");
             assertEquals(9 * 9 * 9, builtOfB(world));
             assertEquals(BudgetedPlacer.JobStatus.FAILED, failedTick.statuses().get(A));
-            assertTrue(failedTick.failures().get(A).contains("the world refused a block"), failedTick.failures()
-                    .toString());
+            RuntimeException thrown = failedTick.failures().get(A);
+            assertTrue(thrown instanceof IllegalStateException, "the exception itself, not its text: " + thrown);
+            assertTrue(thrown.getMessage().contains("the world refused a block"), thrown.getMessage());
+            assertTrue(thrown.getStackTrace().length > 0, "with the stack it was thrown with (review m-f)");
             assertEquals(List.of(), world.violations, "nothing else went wrong");
         }
 

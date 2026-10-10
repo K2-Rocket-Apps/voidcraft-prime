@@ -15,9 +15,17 @@ import java.util.Objects;
  * @param to the state it entered; {@code DISTANT} for an object released or no longer wanted
  * @param cause why
  * @param detail what the cause does not say, never null
+ * @param failure what was thrown, with its stack, for the one event that tells of a failed build; null for every
+ *     other
  */
-public record ActivationEvent(
-        long tick, CelestialKey key, ActivationState from, ActivationState to, ActivationCause cause, String detail) {
+public record ActivationEvent(long tick, CelestialKey key, ActivationState from, ActivationState to,
+        ActivationCause cause, String detail, RuntimeException failure) {
+
+    /** An event that nothing was thrown for. */
+    public ActivationEvent(long tick, CelestialKey key, ActivationState from, ActivationState to,
+            ActivationCause cause, String detail) {
+        this(tick, key, from, to, cause, detail, null);
+    }
 
     public ActivationEvent {
         Objects.requireNonNull(key, "key");

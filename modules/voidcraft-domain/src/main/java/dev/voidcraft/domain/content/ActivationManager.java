@@ -354,10 +354,10 @@ public final class ActivationManager implements RealizationView {
                 entry.jobStatus = status.getValue();
             }
         }
-        for (Map.Entry<CelestialKey, String> failure : report.failures().entrySet()) {
+        for (Map.Entry<CelestialKey, RuntimeException> failure : report.failures().entrySet()) {
             Entry entry = entries.get(failure.getKey());
             if (entry != null) {
-                failBuild(entry, "its build failed: " + failure.getValue(), tick);
+                failBuild(entry, failure.getValue(), tick);
             }
         }
         for (CelestialKey done : report.completed()) {
@@ -727,14 +727,18 @@ public final class ActivationManager implements RealizationView {
      * The placer dropped an object's job because it threw. The object stops being held, is deferred with the reason,
      * and is not tried again until a reload: a build that throws would otherwise throw again at every pass.
      */
-    private void failBuild(Entry entry, String reason, long tick) {
+    private void failBuild(Entry entry, RuntimeException failure, long tick) {
+        String reason = "its build failed: " + failure.getClass().getSimpleName() + ": " + failure.getMessage();
         failedBuilds.put(entry.object.key(), reason);
         pendingRepairs.remove(entry.object.key());
         entry.working = false;
         entry.verifying = false;
         entry.repairing = false;
         entry.chunks = 0;
-        decide(entry, entry.state, ActivationState.DEFERRED, ActivationCause.ADMISSION_REFUSED, reason, tick);
+        // The one event of the episode carries what was thrown, so the log shows where; the refusals that follow at
+        // every pass until a reload say only the reason (review m-f).
+        move(entry, entry.state, ActivationState.DEFERRED, ActivationCause.ADMISSION_REFUSED, reason, tick, failure);
+        count(ActivationCause.ADMISSION_REFUSED);
     }
 
     private void finish(Entry entry, long tick) {
@@ -767,11 +771,16 @@ public final class ActivationManager implements RealizationView {
 
     private void move(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
             String detail, long tick) {
+        move(entry, from, to, cause, detail, tick, null);
+    }
+
+    private void move(Entry entry, ActivationState from, ActivationState to, ActivationCause cause,
+            String detail, long tick, RuntimeException failure) {
         entry.state = to;
         entry.cause = cause;
         entry.detail = detail;
         entry.since = tick;
-        record(new ActivationEvent(tick, entry.object.key(), from, to, cause, detail));
+        record(new ActivationEvent(tick, entry.object.key(), from, to, cause, detail, failure));
     }
 
     private void record(ActivationEvent event) {

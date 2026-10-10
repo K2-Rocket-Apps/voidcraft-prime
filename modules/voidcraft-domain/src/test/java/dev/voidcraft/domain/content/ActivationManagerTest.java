@@ -415,8 +415,12 @@ class ActivationManagerTest {
             assertEquals(ActivationState.ACTIVE, rig.state("good"));
             assertEquals(rig.view("good").orElseThrow().chunks(), rig.manager.snapshot().ticketedChunks(),
                     "the failed object holds no chunks");
-            assertEquals(1, rig.manager.drainEvents().stream().filter(ActivationEvent::isDeferral).count(),
-                    "said once, not retried every pass");
+            List<ActivationEvent> deferrals = rig.manager.drainEvents().stream()
+                    .filter(ActivationEvent::isDeferral).toList();
+            assertEquals(1, deferrals.size(), "said once, not retried every pass");
+            assertTrue(deferrals.get(0).failure() instanceof IllegalStateException,
+                    "the event carries what was thrown, with its stack, so the log can show where (review m-f)");
+            assertTrue(deferrals.get(0).failure().getStackTrace().length > 0);
             rig.manager.install(catalog(ContentLimits.standard()));
             rig.steps(60);
             assertEquals(ActivationState.DEFERRED, rig.state("bad"), "it was tried again and fails again");

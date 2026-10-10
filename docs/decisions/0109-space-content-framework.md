@@ -242,7 +242,9 @@ An object is **ACTIVE** when something it could affect is near it.
   which is reported by `ActivationManager.passFailing`, logged once until a pass works again, and does not stop
   `ActivationManager.tick` running the placer and the ticket renewals. The placer isolates each job too: one that
   throws (a blueprint, the world, a loot fill) is dropped with its reason and the object is deferred with
-  `ADMISSION_REFUSED` and not admitted again until a reload; every other job carries on in the same tick, and what
+  `ADMISSION_REFUSED` and not admitted again until a reload (the exception travels with the one deferral event of the
+  episode, so the `WARN` carries its stack trace and says where, and the refusals that follow say only why); every
+  other job carries on in the same tick, and what
   the failing one wrote before it threw is counted in the tick's write bound. (The review found one bad record,
   reachable by editing a type's class, threw out of every pass for ever; the second review found the placer had the
   same flaw.)

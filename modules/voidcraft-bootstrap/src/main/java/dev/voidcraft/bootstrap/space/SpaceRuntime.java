@@ -589,8 +589,10 @@ public final class SpaceRuntime {
 
     private static void logActivation(ActivationEvent event) {
         if (event.isDeferral()) {
+            // A failed build carries what it threw, and the one event of the episode logs it with its stack, so the
+            // log says where (review m-f). A deferral for any other reason has none, and logs as it did.
             LOGGER.warn("Voidcraft space deferred {}: {} ({})", LogText.safe(event.key().toString()), event.cause(),
-                    LogText.safe(event.detail()));
+                    LogText.safe(event.detail()), event.failure());
         } else if (event.isOccupancyStall()) {
             LOGGER.info("Voidcraft space {} waits: {}", LogText.safe(event.key().toString()),
                     LogText.safe(event.detail()));
