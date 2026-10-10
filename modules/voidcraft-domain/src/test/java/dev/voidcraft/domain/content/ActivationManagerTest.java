@@ -1086,6 +1086,28 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("a touch, a begun record and a finished repair change nothing a sky shows, so the version a "
+                + "sky is coalesced on does not move; a build finishing does (review M5)")
+        void theSkyVersionIgnoresWhatASkyDoesNotShow() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 20);
+            rig.rock("b", 3_000, 0, 30);
+            rig.players.add(at(100));
+            rig.steps(40);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            long afterBuild = rig.manager.version();
+            assertEquals(List.of(key("a")), rig.manager.touch(0, 100, 0));
+            assertEquals(afterBuild, rig.manager.version(), "a touch shows in no sky");
+            rig.players.add(at(3_050));
+            rig.step();
+            assertEquals(ActivationState.ACTIVATING, rig.state("b"), "b has begun");
+            assertEquals(afterBuild, rig.manager.version(), "beginning a record shows in no sky");
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("b"));
+            assertTrue(rig.manager.version() > afterBuild, "b became SIMULATED: that is a change");
+        }
+
+        @Test
         @DisplayName("an object that has not begun has no blocks and nothing to mark")
         void notBegun() {
             Rig rig = new Rig(ContentLimits.standard());

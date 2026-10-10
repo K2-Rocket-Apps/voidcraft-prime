@@ -25,6 +25,7 @@ import java.util.OptionalInt;
  *
  * <p>{@link #version} grows on every change, which is how the runtime knows a snapshot is worth taking. A
  * restore counts as a change; the runtime notes the version it restored at as already persisted.
+ * {@link #geometryVersion} grows only when an object's effective geometry could have changed.
  *
  * <p>Thread ownership: the server game thread. {@link #snapshot} is immutable and may be handed to another.
  */
@@ -33,6 +34,7 @@ public final class ObjectStateTable {
     private final Map<CelestialKey, ObjectState> states = new HashMap<>();
     private int capacity;
     private long version;
+    private long geometryVersion;
 
     /**
      * @param capacity the most records a new realization may bring the table to; at least one
@@ -72,6 +74,7 @@ public final class ObjectStateTable {
         states.clear();
         states.putAll(restored);
         version++;
+        geometryVersion++;
     }
 
     /**
@@ -168,6 +171,15 @@ public final class ObjectStateTable {
     /** @return a number that grows with every change to any record */
     public long version() {
         return version;
+    }
+
+    /**
+     * @return a number that changes only when what {@link #effective} answers could: a restore. Beginning a record
+     *     keeps the geometry the object had, and a touch or a finished build changes no geometry, so none of them
+     *     moves this; it is what a sky coalesces on, where {@link #version} is what a save waits for
+     */
+    public long geometryVersion() {
+        return geometryVersion;
     }
 
     /** @return how many records there are */

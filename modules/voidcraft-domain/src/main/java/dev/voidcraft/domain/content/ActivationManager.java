@@ -216,7 +216,10 @@ public final class ActivationManager implements RealizationView {
 
     @Override
     public long version() {
-        return simulatedVersion + table.version();
+        // What a sky shows of an object is whether it is SIMULATED and where it stands. A record begun, finished or
+        // touched changes neither (a finished one changes the simulated set, which is counted there), so none of
+        // them makes every observer's sky be sent again (review M5).
+        return simulatedVersion + table.geometryVersion();
     }
 
     /**

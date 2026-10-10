@@ -385,6 +385,26 @@ class SpaceSkyServiceActivationTest {
         }
 
         @Test
+        @DisplayName("a block touched in an object does not make the server send every observer their sky again: "
+                + "nothing in a sky changes (review M5)")
+        void aTouchDoesNotResendSkies() {
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
+            Feed feed = new Feed();
+            Map<ActorKey, Feed> feeds = Map.of(NEAR, feed);
+            Map<ActorKey, WorldPoint> at = Map.of(NEAR, beside(first(), 100));
+            run(300, at, feeds);
+            assertEquals(Optional.of(SpaceLod.SIMULATED), feed.latestLod(FIRST));
+            // The sky is refreshed on a timer: two equal windows, the second with a touch in it, send the same.
+            int before = feed.received.size();
+            run((int) SpaceSkyService.REFRESH_INTERVAL_TICKS * 2, at, feeds);
+            int quiet = feed.received.size() - before;
+            before = feed.received.size();
+            assertEquals(List.of(FIRST), service.touchBlock(150_300, 128, -200));
+            run((int) SpaceSkyService.REFRESH_INTERVAL_TICKS * 2, at, feeds);
+            assertEquals(quiet, feed.received.size() - before, "no sky was sent for the touch");
+        }
+
+        @Test
         @DisplayName("a record below its class's minimum (the type was edited to another class) is refused when "
                 + "something is near, said by the audit, and breaks nothing: the tick still runs (review I1)")
         void anUnbuildableRecord() {
