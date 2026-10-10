@@ -37,8 +37,9 @@ class ObjectsPersistenceTest {
     private static final SpaceObjectsCodec CODEC = new SpaceObjectsCodec();
 
     private static SpaceObjectsSnapshot snapshotWithState() {
-        return SpaceObjectsSnapshot.of(LAYOUT, 42L, 1).withStates(List.of(new ObjectState(
-                new CelestialKey("voidcraft", "cradle_rocks/g1/1.2.0"), true, false, 24, 5L, 100, 100, 100)));
+        return SpaceObjectsSnapshot.of(LAYOUT, 42L, 1).withRecords(List.of(new ObjectState(
+                new CelestialKey("voidcraft", "cradle_rocks/g1/1.2.0"), true, false, 24, 5L, 100, 100, 100)),
+                List.of(), List.of());
     }
 
     private static ObjectsPersistence open(Path dir) {
@@ -172,7 +173,7 @@ class ObjectsPersistenceTest {
                 SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
                 assertEquals(0xBEEFL, pin.spaceSeed());
                 assertEquals(List.of(), pin.states());
-                persistence.submit(pin.withStates(snapshotWithState().states()));
+                persistence.submit(pin.withRecords(snapshotWithState().states(), pin.discoveries(), pin.bindings()));
             }
             SpaceObjectsSnapshot reread = new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow();
             assertEquals(0xBEEFL, reread.spaceSeed());

@@ -32,7 +32,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("beginning an object records the geometry it is begun with, unrealized and untouched")
     void begin() {
-        ObjectStateTable table = new ObjectStateTable(10);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(10));
         long before = table.version();
         ObjectState state = table.begin(object("rocks/g1/1.2.0", 100.5, 64.5, -300.5, 24, 77L));
         assertEquals(new ObjectState(key("rocks/g1/1.2.0"), false, false, 24, 77L, 100, 64, -301), state);
@@ -44,7 +44,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("a second begin for a key, and a begin at the cap, are refused")
     void beginRefusals() {
-        ObjectStateTable table = new ObjectStateTable(1);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(1));
         assertTrue(table.canCreate());
         table.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         assertFalse(table.canCreate());
@@ -55,7 +55,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("completing and touching move the version once each, and doing either again moves nothing")
     void versions() {
-        ObjectStateTable table = new ObjectStateTable(10);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(10));
         CelestialKey key = key("a/g1/0.0.0");
         table.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         long v = table.version();
@@ -75,7 +75,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("a restore keeps every record, even past the capacity and of a generation this build lacks")
     void restoreKeepsEverything() {
-        ObjectStateTable table = new ObjectStateTable(2);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(2));
         List<ObjectState> saved = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             saved.add(new ObjectState(key("rocks/g1/" + i + ".0.0"), true, false, 10, i, 0, 0, 0));
@@ -94,7 +94,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("effective geometry is the record's when there is one, whatever the planner now says")
     void effective() {
-        ObjectStateTable table = new ObjectStateTable(10);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(10));
         SpaceObject planned = object("a/g1/0.0.0", 100.5, 200.5, 300.5, 30, 5L);
         assertSame(planned, table.effective(planned));
         table.begin(planned);
@@ -111,7 +111,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("the snapshot is sorted by key, is not a live view, and cannot be changed")
     void snapshot() {
-        ObjectStateTable table = new ObjectStateTable(10);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(10));
         table.begin(object("b/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         table.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         List<ObjectState> snapshot = table.snapshot();
@@ -125,7 +125,7 @@ class ObjectStateTableTest {
     @DisplayName("the snapshot is in the order of the keys' text however records were begun or restored, and "
             + "restoring two records for one key is refused (review I3)")
     void snapshotOrderAndDuplicates() {
-        ObjectStateTable table = new ObjectStateTable(100);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(100));
         for (String path : List.of("rocks/g1/10.0.0", "rocks/g1/9.0.0", "rocks/g1/-1.0.0", "a", "rocks-b/x")) {
             table.begin(object(path, 0.5, 0.5, 0.5, 5, 1L));
         }
@@ -133,20 +133,21 @@ class ObjectStateTableTest {
         List<String> sorted = new ArrayList<>(paths);
         sorted.sort(String::compareTo);
         assertEquals(sorted, paths);
-        ObjectStateTable restored = new ObjectStateTable(100);
+        ObjectStateTable restored = new ObjectStateTable(new RecordCap(100));
         List<ObjectState> shuffled = new ArrayList<>(table.snapshot());
         java.util.Collections.reverse(shuffled);
         restored.restore(shuffled);
         assertEquals(table.snapshot(), restored.snapshot());
         ObjectState one = table.snapshot().get(0);
-        assertThrows(IllegalArgumentException.class, () -> new ObjectStateTable(10).restore(List.of(one, one)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ObjectStateTable(new RecordCap(10)).restore(List.of(one, one)));
     }
 
     @Test
     @DisplayName("the snapshot of 65,536 records costs the server thread a few milliseconds, not the tens a sort "
             + "by key text did (review I3: 54 ms before, best of 12; the bound has ten times the headroom)")
     void snapshotIsCheap() {
-        ObjectStateTable table = new ObjectStateTable(65_536);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(65_536));
         List<ObjectState> saved = new ArrayList<>();
         for (int i = 0; i < 65_536; i++) {
             saved.add(new ObjectState(key("cradle_rocks/g1/" + (i % 500) + "." + (i / 500) + "." + (i % 2)), true,
@@ -166,7 +167,7 @@ class ObjectStateTableTest {
     @Test
     @DisplayName("the capacity can change, as a reload may change it, and a lower one never drops a record")
     void capacityChanges() {
-        ObjectStateTable table = new ObjectStateTable(5);
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(5));
         for (int i = 0; i < 4; i++) {
             table.begin(object("r/g1/" + i + ".0.0", 0.5, 0.5, 0.5, 5, 1L));
         }
@@ -194,7 +195,7 @@ class ObjectStateTableTest {
         table.setCapacity(5);
         assertEquals(5, cap.capacity(), "the table's capacity is the shared cap's");
         assertTrue(table.canCreate());
-        ObjectStateTable alone = new ObjectStateTable(2);
+        ObjectStateTable alone = new ObjectStateTable(new RecordCap(2));
         alone.begin(object("a/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         assertTrue(alone.canCreate());
         alone.begin(object("b/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));

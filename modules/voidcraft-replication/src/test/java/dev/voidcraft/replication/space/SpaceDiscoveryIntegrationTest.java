@@ -143,7 +143,8 @@ class SpaceDiscoveryIntegrationTest {
                 service.trackVessels(poses, new TickStamp(tick));
             }
             for (Map.Entry<ActorKey, WorldPoint> observer : observers.entrySet()) {
-                service.observe(observer.getKey(), observer.getValue(), new TickStamp(tick)).ifPresent(sky -> sent
+                service.observe(observer.getKey(), observer.getValue(), new TickStamp(tick),
+                        Optional.empty()).ifPresent(sky -> sent
                         .computeIfAbsent(observer.getKey(), unused -> new ArrayList<>())
                         .add(new Sent(tick, observer.getValue(), sky, realized())));
             }

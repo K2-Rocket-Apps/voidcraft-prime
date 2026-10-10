@@ -99,13 +99,13 @@ class ActivationManagerTest {
         long now = 1_000;
 
         Rig(ContentLimits limits) {
-            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(limits);
         }
 
         /** A rig whose "rock" type is a different class from the one its objects were built as. */
         Rig(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius) {
-            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(catalog(limits, rockClass, rockMinimumRadius));
         }
 
@@ -1547,7 +1547,7 @@ class ActivationManagerTest {
             SpaceObject object = rig.rock("a", 0, 0, 10);
             rig.table.begin(object);
             rig.manager.touch(0, 100, 0);
-            ObjectStateTable restored = new ObjectStateTable(100);
+            ObjectStateTable restored = new ObjectStateTable(new RecordCap(100));
             restored.restore(rig.table.snapshot());
             assertTrue(restored.get(object.key()).orElseThrow().modified());
         }
@@ -1825,7 +1825,7 @@ class ActivationManagerTest {
             int blocks = rig.world.blocks.size();
             rig.players.set(0, at(50_000));
             rig.steps(ActivationPolicy.GRACE_TICKS + 5);
-            ObjectStateTable restored = new ObjectStateTable(1_000);
+            ObjectStateTable restored = new ObjectStateTable(new RecordCap(1_000));
             restored.restore(rig.table.snapshot());
             ActivationManager reborn = new ActivationManager((at, radius) -> rig.objects.stream()
                     .filter(o -> o.position().distanceTo(at) <= radius + o.radiusMetres()).toList(), restored,

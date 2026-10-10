@@ -200,7 +200,8 @@ class SpaceObjectsPersistenceTest {
                 states.add(state("voidcraft:cradle_rocks/g1/" + (i - 500) + "." + (i * 7 % 301 - 150) + "." + (i % 3),
                         i % 2 == 0, i % 4 < 2));
             }
-            SpaceObjectsSnapshot written = snapshot().withStates(states);
+            SpaceObjectsSnapshot written = snapshot().withRecords(states, snapshot().discoveries(),
+                    snapshot().bindings());
             SpaceObjectsSnapshot read = codec.decode(codec.encode(written));
             assertEquals(written, read);
             assertEquals(1_000, read.states().size());
@@ -220,9 +221,11 @@ class SpaceObjectsPersistenceTest {
             }
             List<ObjectState> shuffled = new ArrayList<>(states);
             Collections.shuffle(shuffled, new java.util.Random(11));
-            assertEquals(snapshot().withStates(states), snapshot().withStates(shuffled));
-            assertArrayEquals(codec.encode(snapshot().withStates(states)),
-                    codec.encode(snapshot().withStates(shuffled)));
+            assertEquals(snapshot().withRecords(states, snapshot().discoveries(), snapshot().bindings()),
+                    snapshot().withRecords(shuffled, snapshot().discoveries(), snapshot().bindings()));
+            assertArrayEquals(codec.encode(snapshot().withRecords(states, snapshot().discoveries(),
+                    snapshot().bindings())),
+                    codec.encode(snapshot().withRecords(shuffled, snapshot().discoveries(), snapshot().bindings())));
         }
 
         @Test
@@ -234,17 +237,20 @@ class SpaceObjectsPersistenceTest {
                 sorted.add(state(String.format("voidcraft:rocks/g1/%02d.0.0", i), false));
             }
             List<ObjectState> immutable = List.copyOf(sorted);
-            assertSame(immutable, snapshot().withStates(immutable).states());
+            assertSame(immutable, snapshot().withRecords(immutable, snapshot().discoveries(),
+                    snapshot().bindings()).states());
             List<ObjectState> backwards = new ArrayList<>(sorted);
             Collections.reverse(backwards);
-            assertEquals(snapshot().withStates(immutable), snapshot().withStates(backwards));
+            assertEquals(snapshot().withRecords(immutable, snapshot().discoveries(), snapshot().bindings()),
+                    snapshot().withRecords(backwards, snapshot().discoveries(), snapshot().bindings()));
         }
 
         @Test
         @DisplayName("two records for one key cannot be built, and a file that has two is corrupt")
         void duplicateKeys() throws IOException {
-            assertThrows(IllegalArgumentException.class, () -> snapshot().withStates(
-                    List.of(state("voidcraft:a/g1/0.0.0", true), state("voidcraft:a/g1/0.0.0", false))));
+            assertThrows(IllegalArgumentException.class, () -> snapshot().withRecords(
+                    List.of(state("voidcraft:a/g1/0.0.0", true), state("voidcraft:a/g1/0.0.0", false)),
+                            snapshot().discoveries(), snapshot().bindings()));
             byte[] body = versionTwoBody(2, new String[] {"voidcraft:a/g1/0.0.0", "voidcraft:a/g1/0.0.0"},
                     new long[] {5, 5});
             assertThrows(CorruptSpaceDataException.class, () -> codec.decode(encodeVersion(2, body)));
@@ -282,7 +288,8 @@ class SpaceObjectsPersistenceTest {
         @DisplayName("state for a generation this build lacks is kept in the file and written back untouched")
         void unknownGenerationIsKept() {
             ObjectState future = state("voidcraft:rocks/g99/1.1.0", true);
-            SpaceObjectsSnapshot read = codec.decode(codec.encode(snapshot().withStates(List.of(future))));
+            SpaceObjectsSnapshot read = codec.decode(codec.encode(snapshot().withRecords(List.of(future),
+                    snapshot().discoveries(), snapshot().bindings())));
             assertEquals(List.of(future), read.states());
         }
     }
@@ -375,7 +382,8 @@ class SpaceObjectsPersistenceTest {
             assertEquals(0xABCDL, migrated.spaceSeed());
             assertEquals(7, migrated.generation());
             assertEquals(List.of(), migrated.states());
-            byte[] rewritten = codec.encode(migrated.withStates(List.of(state("voidcraft:rocks/g7/1.2.0", true))));
+            byte[] rewritten = codec.encode(migrated.withRecords(List.of(state("voidcraft:rocks/g7/1.2.0", true)),
+                    migrated.discoveries(), migrated.bindings()));
             assertTrue(!Arrays.equals(legacy, rewritten));
             SpaceObjectsSnapshot reread = codec.decode(rewritten);
             assertEquals(0xABCDL, reread.spaceSeed());
@@ -449,11 +457,11 @@ class SpaceObjectsPersistenceTest {
         }
 
         @Test
-        @DisplayName("withStates keeps the discoveries and bindings, and withRecords replaces all three")
+        @DisplayName("withRecords replaces all three kinds of record, and can keep two of them")
         void withers() {
             SpaceObjectsSnapshot full = snapshot().withRecords(List.of(state("voidcraft:a/g1/0.0.0", true)),
                     List.of(discovery(11, "voidcraft:c")), List.of(binding("voidcraft:v", 3)));
-            SpaceObjectsSnapshot restated = full.withStates(List.of());
+            SpaceObjectsSnapshot restated = full.withRecords(List.of(), full.discoveries(), full.bindings());
             assertEquals(List.of(discovery(11, "voidcraft:c")), restated.discoveries());
             assertEquals(List.of(binding("voidcraft:v", 3)), restated.bindings());
             assertEquals(List.of(), restated.states());
@@ -660,7 +668,8 @@ class SpaceObjectsPersistenceTest {
         @DisplayName("states survive a save and a load through the file")
         void statesThroughTheFile(@TempDir Path dir) {
             FileSpaceObjectsStore store = new FileSpaceObjectsStore(dir, codec);
-            SpaceObjectsSnapshot written = snapshot().withStates(List.of(state("voidcraft:a/g1/0.0.0", true)));
+            SpaceObjectsSnapshot written = snapshot().withRecords(List.of(state("voidcraft:a/g1/0.0.0", true)),
+                    snapshot().discoveries(), snapshot().bindings());
             store.save(written);
             assertEquals(Optional.of(written), store.load());
         }

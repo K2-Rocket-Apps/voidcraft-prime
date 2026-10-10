@@ -168,7 +168,8 @@ class SpaceSkyServiceContentTest {
             assertEquals(List.of(), service.contents().transitions(), "boot leaves no unsettled transition");
             long revisionBefore = service.registryRevision();
 
-            SpaceSkyService.ContentReport report = service.applyContent(fullPack(), PIN, List.of(), at(100));
+            SpaceSkyService.ContentReport report = service.applyContent(fullPack(), PIN, List.of(), List.of(),
+                    List.of(), at(100));
 
             assertTrue(report.applied());
             assertEquals(List.of(), report.refusals());
@@ -191,7 +192,8 @@ class SpaceSkyServiceContentTest {
 
             ContentContents clash = pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()),
                     List.of(new CuratedObject(LEGACY, ROCK, 150_300, 128, -200, 24)));
-            SpaceSkyService.ContentReport report = service.applyContent(clash, PIN, List.of(), at(100));
+            SpaceSkyService.ContentReport report = service.applyContent(clash, PIN, List.of(), List.of(), List.of(),
+                    at(100));
 
             assertTrue(report.refusals().stream().anyMatch(refusal -> refusal.code() == SpaceFaultCode.DUPLICATE_KEY
                     && refusal.key().equals(LEGACY)), report.refusals().toString());
@@ -206,7 +208,8 @@ class SpaceSkyServiceContentTest {
                     OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 7_000_000L);
             service.boot(Optional.of(new SpaceContents(List.of(SolSeed.SYSTEM),
                     List.of(SolSeed.SUN, SolSeed.EARTH), List.of())), at(0));
-            service.applyContent(pack(List.of(SolSeed.SUN, bigger), List.of()), PIN, List.of(), at(0));
+            service.applyContent(pack(List.of(SolSeed.SUN, bigger), List.of()), PIN, List.of(), List.of(), List.of(),
+                    at(0));
             assertTrue(service.contents().bodies().contains(bigger));
             assertFalse(service.contents().bodies().contains(SolSeed.EARTH));
         }
@@ -215,7 +218,7 @@ class SpaceSkyServiceContentTest {
         @DisplayName("a fresh world is seeded with Sol and then has the pack applied once, not twice")
         void freshWorld() {
             service.boot(Optional.empty(), at(0));
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
             assertEquals(List.of(SolSeed.SYSTEM), service.contents().systems());
             assertEquals(List.of(SOL, SolSeed.EARTH.key(), MARS),
                     service.contents().bodies().stream().map(CelestialBody::key).toList());
@@ -224,10 +227,12 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("content cannot be applied before boot, or twice")
         void orderIsEnforced() {
-            assertThrows(IllegalStateException.class, () -> service.applyContent(fullPack(), PIN, List.of(), at(0)));
+            assertThrows(IllegalStateException.class, () -> service.applyContent(fullPack(), PIN, List.of(),
+                    List.of(), List.of(), at(0)));
             service.boot(Optional.empty(), at(0));
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
-            assertThrows(IllegalStateException.class, () -> service.applyContent(fullPack(), PIN, List.of(), at(1)));
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
+            assertThrows(IllegalStateException.class, () -> service.applyContent(fullPack(), PIN, List.of(),
+                    List.of(), List.of(), at(1)));
         }
     }
 
@@ -243,7 +248,8 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("generation 1 enables procedural content and is reported")
         void supported() {
-            SpaceSkyService.ContentReport report = service.applyContent(fullPack(), PIN, List.of(), at(0));
+            SpaceSkyService.ContentReport report = service.applyContent(fullPack(), PIN, List.of(), List.of(),
+                    List.of(), at(0));
             assertTrue(report.proceduralEnabled());
             assertEquals(ObjectGeneration.G1, report.generation());
             assertTrue(report.addressableObjects() > 0);
@@ -254,14 +260,15 @@ class SpaceSkyServiceContentTest {
         @DisplayName("an unimplemented generation disables procedural content, keeps curated, and says so")
         void unsupported() {
             SpaceSkyService.ContentReport report =
-                    service.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), at(0));
+                    service.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(),
+                            List.of(), List.of(), at(0));
             assertTrue(report.applied());
             assertFalse(report.proceduralEnabled());
             assertEquals(99, report.generation());
             assertTrue(report.refusals().stream()
                     .anyMatch(refusal -> refusal.code() == SpaceFaultCode.GENERATION_UNSUPPORTED));
 
-            SkyProjection sky = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
+            SkyProjection sky = service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty()).orElseThrow();
             List<CelestialProjection> asteroids = sky.bodies().stream()
                     .filter(body -> body.kind() == CelestialKind.ASTEROID).toList();
             assertEquals(List.of(FIRST), asteroids.stream().map(CelestialProjection::key).toList(),
@@ -271,8 +278,8 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("with generation 1 the same observer is told about many more rocks")
         void supportedTellsAboutMany() {
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
-            SkyProjection sky = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
+            SkyProjection sky = service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty()).orElseThrow();
             long asteroids = sky.bodies().stream().filter(body -> body.kind() == CelestialKind.ASTEROID).count();
             assertTrue(asteroids > 10, "only " + asteroids + " asteroids");
             assertTrue(keys(sky).contains(FIRST));
@@ -287,8 +294,9 @@ class SpaceSkyServiceContentTest {
         @DisplayName("a body the pack names gets that look, and an unnamed one its kind's default")
         void lookComesFromThePack() {
             service.boot(Optional.empty(), at(0));
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
-            SkyProjection sky = service.observe(WATCHER, new WorldPoint(100_000, 0, 0), at(1)).orElseThrow();
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
+            SkyProjection sky = service.observe(WATCHER, new WorldPoint(100_000, 0, 0), at(1),
+                    Optional.empty()).orElseThrow();
             CelestialProjection earth = sky.bodies().stream()
                     .filter(body -> body.key().equals(SolSeed.EARTH.key())).findFirst().orElseThrow();
             CelestialProjection sun = sky.bodies().stream()
@@ -305,7 +313,7 @@ class SpaceSkyServiceContentTest {
         @BeforeEach
         void boot() {
             service.boot(Optional.empty(), at(0));
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
         }
 
         @Test
@@ -319,9 +327,9 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("a valid reload bumps the content revision and resends to an observer who was up to date")
         void validReload() {
-            SkyProjection first = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
+            SkyProjection first = service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty()).orElseThrow();
             assertFalse(keys(first).contains(SECOND));
-            assertEquals(Optional.empty(), service.observe(WATCHER, IN_THE_CRADLE, at(2)),
+            assertEquals(Optional.empty(), service.observe(WATCHER, IN_THE_CRADLE, at(2), Optional.empty()),
                     "nothing changed, so nothing is sent");
             long contentBefore = service.contentRevision();
 
@@ -331,17 +339,17 @@ class SpaceSkyServiceContentTest {
 
             assertTrue(report.applied());
             assertTrue(service.contentRevision() > contentBefore);
-            SkyProjection resent = service.observe(WATCHER, IN_THE_CRADLE, at(4)).orElseThrow();
+            SkyProjection resent = service.observe(WATCHER, IN_THE_CRADLE, at(4), Optional.empty()).orElseThrow();
             assertTrue(keys(resent).contains(SECOND), "the reload must reach an already up-to-date observer");
         }
 
         @Test
         @DisplayName("a reload keeps the pin, so a rock keeps its key across it")
         void reloadKeepsThePin() {
-            SkyProjection before = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
+            SkyProjection before = service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty()).orElseThrow();
             service.reloadContent(fullPack(), fullPack(), 0, at(2));
             service.leave(WATCHER, at(2));
-            SkyProjection after = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow();
+            SkyProjection after = service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty()).orElseThrow();
             assertEquals(before.bodies(), after.bodies());
         }
 
@@ -480,8 +488,8 @@ class SpaceSkyServiceContentTest {
         void stats() {
             service.boot(Optional.empty(), at(0));
             assertEquals(Optional.empty(), service.contentStats());
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
-            service.observe(WATCHER, IN_THE_CRADLE, at(1));
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
+            service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty());
             SpaceSkyService.ContentStats stats = service.contentStats().orElseThrow();
             assertEquals(1, stats.types());
             assertEquals(1, stats.regions());
@@ -507,7 +515,7 @@ class SpaceSkyServiceContentTest {
             // ADR-0003 D5's mean while the only bandwidth test divided by the refresh interval and so
             // could not see it. This one flies 100 m/s through a belt for two minutes and counts bytes.
             service.boot(Optional.empty(), at(0));
-            service.applyContent(crowdedBelt(), PIN, List.of(), at(0));
+            service.applyContent(crowdedBelt(), PIN, List.of(), List.of(), List.of(), at(0));
             ActorKey pilot = new ActorKey(77);
             int seconds = 120;
             long ticks = seconds * 20L;
@@ -516,7 +524,7 @@ class SpaceSkyServiceContentTest {
             int largest = 0;
             for (long tick = 0; tick < ticks; tick++) {
                 WorldPoint where = new WorldPoint(3_594_000 + 5.0 * tick, 150, 0);
-                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick));
+                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick), Optional.empty());
                 if (sky.isPresent()) {
                     int size = SkyProjectionCodec.encodedBytes(sky.get());
                     bytes += size;
@@ -555,7 +563,7 @@ class SpaceSkyServiceContentTest {
                     List.of(new DiscRegion(belt, 6_495_000, 0, 4_500)), distributions, List.of(),
                     ContentTuning.none(), ContentLimits.standard());
             service.boot(Optional.empty(), at(0));
-            service.applyContent(nearTheEdge, PIN, List.of(), at(0));
+            service.applyContent(nearTheEdge, PIN, List.of(), List.of(), List.of(), at(0));
             ActorKey pilot = new ActorKey(31);
             int seconds = 10;
             long ticks = seconds * 20L;
@@ -563,7 +571,7 @@ class SpaceSkyServiceContentTest {
             int largest = 0;
             for (long tick = 0; tick < ticks; tick++) {
                 WorldPoint where = new WorldPoint(tick % 2 == 0 ? 6_499_990 : 6_500_010, 150, 0);
-                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick));
+                Optional<SkyProjection> sky = service.observe(pilot, where, at(tick), Optional.empty());
                 if (sky.isPresent()) {
                     int size = SkyProjectionCodec.encodedBytes(sky.get());
                     bytes += size;
@@ -583,7 +591,7 @@ class SpaceSkyServiceContentTest {
         @BeforeEach
         void run() {
             service.boot(Optional.empty(), at(0));
-            service.applyContent(fullPack(), PIN, List.of(), at(0));
+            service.applyContent(fullPack(), PIN, List.of(), List.of(), List.of(), at(0));
         }
 
         @Test
@@ -614,7 +622,8 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("what it calls told is exactly what the observer's sky holds")
         void toldMatchesTheSky() {
-            Set<CelestialKey> inTheSky = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow().bodies().stream()
+            Set<CelestialKey> inTheSky = service.observe(WATCHER, IN_THE_CRADLE, at(1),
+                    Optional.empty()).orElseThrow().bodies().stream()
                     .filter(body -> body.kind() == CelestialKind.ASTEROID).map(CelestialProjection::key)
                     .collect(java.util.stream.Collectors.toSet());
             Set<CelestialKey> reportedTold = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(),
@@ -643,7 +652,7 @@ class SpaceSkyServiceContentTest {
             // list could silently omit whole distributions. It now uses the interest's ring walk.
             SpaceSkyService busy = SpaceSkyService.standard();
             busy.boot(Optional.empty(), at(0));
-            busy.applyContent(crowdedBelt(), PIN, List.of(), at(0));
+            busy.applyContent(crowdedBelt(), PIN, List.of(), List.of(), List.of(), at(0));
 
             SpaceSkyService.NearbyReport report = busy.objectsNear(new WorldPoint(3_600_000, 150, 0), 4_000, 5_000,
                     1L, Optional.empty(), Optional.empty());
@@ -665,7 +674,7 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("asking for diagnostics does not change the statistics they report")
         void diagnosticsDoNotCountThemselves() {
-            service.observe(WATCHER, IN_THE_CRADLE, at(1));
+            service.observe(WATCHER, IN_THE_CRADLE, at(1), Optional.empty());
             SpaceSkyService.ContentStats before = service.contentStats().orElseThrow();
 
             service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(), Optional.empty());
@@ -720,10 +729,10 @@ class SpaceSkyServiceContentTest {
             // reported as "cut by the per-observer cap of 64", sending an operator to the wrong limit.
             SpaceSkyService busy = SpaceSkyService.standard();
             busy.boot(Optional.empty(), at(0));
-            busy.applyContent(crowdedBelt(), PIN, List.of(), at(0));
+            busy.applyContent(crowdedBelt(), PIN, List.of(), List.of(), List.of(), at(0));
 
             WorldPoint centre = new WorldPoint(3_600_000, 150, 0);
-            busy.observe(new ActorKey(5), centre, at(1));
+            busy.observe(new ActorKey(5), centre, at(1), Optional.empty());
             List<String> cutNotes = busy.objectsNear(centre, 4_000, 5_000, 1L, Optional.empty(),
                     Optional.empty()).objects().stream()
                     .filter(object -> !object.projected()).map(SpaceSkyService.NearbyObject::note)
@@ -753,7 +762,8 @@ class SpaceSkyServiceContentTest {
         void unsupportedGeneration() {
             SpaceSkyService blind = SpaceSkyService.standard();
             blind.boot(Optional.empty(), at(0));
-            blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), at(0));
+            blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), List.of(),
+                    List.of(), at(0));
             assertEquals(List.of(FIRST),
                     blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(),
                             Optional.empty()).objects().stream()

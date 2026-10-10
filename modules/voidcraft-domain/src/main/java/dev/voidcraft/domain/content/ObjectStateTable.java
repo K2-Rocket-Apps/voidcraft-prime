@@ -38,15 +38,6 @@ public final class ObjectStateTable {
     private long geometryVersion;
 
     /**
-     * A table with a cap of its own.
-     *
-     * @param capacity the most records a new realization may bring the table to; at least one
-     */
-    public ObjectStateTable(int capacity) {
-        this(new RecordCap(capacity));
-    }
-
-    /**
      * A table that shares its cap with the other kinds of durable record (ADR-0109 D8, D12): discoveries and vessel
      * bindings count against the same {@code durable_state_records}, so a new realization defers when they have
      * filled it.

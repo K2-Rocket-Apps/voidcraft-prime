@@ -118,8 +118,9 @@ public final class ContentInterest implements ObjectIndex {
                 bySector.computeIfAbsent(sector.orElseThrow(), unused -> new ArrayList<>()).add(object);
                 if (object.contentClass() == ContentClass.ANOMALY) {
                     anomalies.computeIfAbsent(sector.orElseThrow(), unused -> new ArrayList<>()).add(object);
-                    // A field is at most 128 m across and a sector 1,000 km, so a field reaches one sector away at
-                    // most: a point can be inside it only from its own sector or a neighbour's.
+                    // A field has a radius of at most 128 m, so it is at most 256 m across, and a sector is 1,000 km:
+                    // a field reaches one sector away at most, so a point can be inside it only from its own sector
+                    // or a neighbour's.
                     near.add(sector.orElseThrow());
                     SpaceResult<List<SectorIndex>> around = layout.neighbourhood(sector.orElseThrow(), 1);
                     if (around.isAvailable()) {

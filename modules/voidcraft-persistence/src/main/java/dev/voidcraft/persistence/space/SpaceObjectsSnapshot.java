@@ -161,15 +161,6 @@ public record SpaceObjectsSnapshot(
     }
 
     /**
-     * @param newStates the object state records to hold instead
-     * @return the same pin and the same discoveries and bindings with those records
-     */
-    public SpaceObjectsSnapshot withStates(List<ObjectState> newStates) {
-        return new SpaceObjectsSnapshot(layoutSpanMetres, layoutMaxIndexMagnitude, spaceSeed, generation, newStates,
-                discoveries, bindings);
-    }
-
-    /**
      * @param newStates the object state records to hold
      * @param newDiscoveries the discoveries to hold
      * @param newBindings the vessel bindings to hold

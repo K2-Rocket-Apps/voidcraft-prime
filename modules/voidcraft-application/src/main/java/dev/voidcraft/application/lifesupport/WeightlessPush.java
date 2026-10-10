@@ -57,22 +57,22 @@ public final class WeightlessPush {
     /**
      * One tick's push for one player, after the drift check has judged them.
      *
-     * @param weightless whether the life-support hook's one rule says this player is weightless this tick
      * @param drift the player's drift check, which holds their line
      * @param perTickSquared the acceleration of every field that holds them, in metres per tick per tick; zero
      *     outside every field
      * @param currentVelocity the server's copy of their velocity, which a pending impulse has set
      * @param impulsePending whether another impulse is already waiting to be sent this tick
      * @param tick the tick counter
-     * @return the velocity to set and mark hurt, or empty when nothing is pushed: they are not weightless, there is
-     *     no field, or they are touching something or their line is not known yet
+     * @return the velocity to set and mark hurt, or empty when nothing is pushed: there is no field, or they are
+     *     touching something or their line is not known yet. The caller calls this only for a player the life-support
+     *     hook's one rule says is weightless this tick
      */
-    public Optional<WorldVector> apply(boolean weightless, WeightlessDriftCheck drift, WorldVector perTickSquared,
+    public Optional<WorldVector> apply(WeightlessDriftCheck drift, WorldVector perTickSquared,
             WorldVector currentVelocity, boolean impulsePending, long tick) {
         Objects.requireNonNull(drift, "drift");
         Objects.requireNonNull(perTickSquared, "perTickSquared");
         Objects.requireNonNull(currentVelocity, "currentVelocity");
-        if (!weightless || !drift.tracking()
+        if (!drift.tracking()
                 || (perTickSquared.x() == 0.0 && perTickSquared.y() == 0.0 && perTickSquared.z() == 0.0)) {
             return Optional.empty();
         }

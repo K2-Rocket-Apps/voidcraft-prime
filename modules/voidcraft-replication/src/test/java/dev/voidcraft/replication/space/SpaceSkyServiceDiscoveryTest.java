@@ -107,7 +107,7 @@ class SpaceSkyServiceDiscoveryTest {
 
     /** One tick of one observer, recording the encoded bytes of any sky they would be sent. */
     private Optional<SkyProjection> observe(SpaceSkyService on, ActorKey observer, WorldPoint at) {
-        Optional<SkyProjection> sky = on.observe(observer, at, new TickStamp(tick));
+        Optional<SkyProjection> sky = on.observe(observer, at, new TickStamp(tick), Optional.empty());
         sky.ifPresent(sent -> {
             wire.computeIfAbsent(observer, unused -> new ByteArrayOutputStream()).writeBytes(CODEC.encode(sent));
             sentAt.computeIfAbsent(observer, unused -> new ArrayList<>()).add(tick);
@@ -151,6 +151,7 @@ class SpaceSkyServiceDiscoveryTest {
         @BeforeEach
         void content() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
         }
 
@@ -296,6 +297,7 @@ class SpaceSkyServiceDiscoveryTest {
         @DisplayName("a discovery is one event, whoever else is in the field and however long they stay")
         void oneEventEach() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             run(50, Map.of(ALICE, away(10.0), BOB, away(60.0)));
             List<SpaceSkyService.DiscoveryEvent> events = service.drainDiscoveries();
@@ -310,6 +312,7 @@ class SpaceSkyServiceDiscoveryTest {
         @DisplayName("the version the runtime writes the file on moves with a discovery, and with nothing else here")
         void stateVersionMovesWithADiscovery() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             long before = service.stateVersion();
             run(5, Map.of(ALICE, away(600.0)));
@@ -325,7 +328,7 @@ class SpaceSkyServiceDiscoveryTest {
         @DisplayName("two overlapping fields are both discovered by the one step into them")
         void overlappingFields() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current(), second()), PIN,
-                    List.of(),
+                    List.of(), List.of(), List.of(),
                     new TickStamp(0));
             run(2, Map.of(ALICE, away(10.0)));
             assertEquals(2, service.drainDiscoveries().size());
@@ -381,6 +384,7 @@ class SpaceSkyServiceDiscoveryTest {
                 + "inspect says how many have")
         void hiddenInTheListing() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             SpaceSkyService.NearbyObject before = service.objectsNear(away(300.0), 1_000, 10, tick, Optional.empty(),
                     Optional.empty()).objects().stream()
@@ -405,6 +409,7 @@ class SpaceSkyServiceDiscoveryTest {
                 + "minor 6)")
         void asTheDiscoverer() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             run(3, Map.of(ALICE, away(10.0)));
             SpaceSkyService.NearbyObject asConsole = service.objectsNear(away(300.0), 1_000, 10, tick,
@@ -426,6 +431,7 @@ class SpaceSkyServiceDiscoveryTest {
         @DisplayName("an object exactly at the console's position is listed, as the sky tells it from there")
         void exactlyHere() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             WorldPoint centre = new WorldPoint(CX, CY, CZ);
             SpaceSkyService.NearbyObject here = service.objectsNear(centre, 1_000, 10, tick, Optional.empty(),
@@ -444,6 +450,7 @@ class SpaceSkyServiceDiscoveryTest {
         @DisplayName("zero a metre outside the field, the seed's vector inside it, and the sum for two fields")
         void acceleration() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    List.of(), List.of(),
                     new TickStamp(0));
             assertEquals(WorldVector.ZERO, service.ionAccelerationAt(away(96.001)));
             assertEquals(WorldVector.ZERO, service.ionAccelerationAt(away(97.0)));
@@ -456,7 +463,8 @@ class SpaceSkyServiceDiscoveryTest {
             assertEquals(IonCurrent.accelerationPerTick(seed), inside, "the direction is the object's seed's");
             SpaceSkyService two = SpaceSkyService.standard();
             two.boot(Optional.empty(), new TickStamp(0));
-            two.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current(), second()), PIN, List.of(),
+            two.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current(), second()), PIN,
+                    List.of(), List.of(), List.of(),
                     new TickStamp(0));
             WorldVector sum = two.ionAccelerationAt(away(10.0));
             long otherSeed = dev.voidcraft.model.content.ContentRandom.mix(

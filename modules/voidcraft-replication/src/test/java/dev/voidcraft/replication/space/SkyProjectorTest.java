@@ -85,7 +85,7 @@ class SkyProjectorTest {
     @DisplayName("an observer the server has not placed receives an omitted projection")
     void unplacedObserverIsOmitted() {
         SkyProjection projection =
-                projector.project(WATCHER, STANDPOINT, 1, 0L).orElseThrow();
+                projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE).orElseThrow();
         assertFalse(projection.available());
         assertEquals(List.of(), projection.bodies());
         assertEquals(0L, projection.revision());
@@ -99,14 +99,14 @@ class SkyProjectorTest {
         // at (interval - phase), and every interval after that.
         long turn = 20L - SkyProjector.phaseOf(WATCHER, 20L);
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).orElseThrow().available());
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE).orElseThrow().available());
         if (turn > 1) {
-            assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn - 1));
+            assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn - 1, Visibility.NONE));
         }
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn).isPresent(),
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn, Visibility.NONE).isPresent(),
                 "a moving sky must refresh when the interval elapses");
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn + 19));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn + 20).isPresent());
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, turn + 19, Visibility.NONE));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, turn + 20, Visibility.NONE).isPresent());
     }
 
     @Test
@@ -119,14 +119,14 @@ class SkyProjectorTest {
             ActorKey observer = new ActorKey(1_000 + i);
             crowd.add(observer);
             activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
-            projector.project(observer, STANDPOINT, 1, 0L);
+            projector.project(observer, STANDPOINT, 1, 0L, Visibility.NONE);
         }
         java.util.Map<ActorKey, Integer> refreshes = new java.util.HashMap<>();
         int busiestTick = 0;
         for (long tick = 1; tick <= 20; tick++) {
             int sent = 0;
             for (ActorKey observer : crowd) {
-                if (projector.project(observer, STANDPOINT, 1, tick).isPresent()) {
+                if (projector.project(observer, STANDPOINT, 1, tick, Visibility.NONE).isPresent()) {
                     sent++;
                     refreshes.merge(observer, 1, Integer::sum);
                 }
@@ -144,14 +144,15 @@ class SkyProjectorTest {
         // A review found the earlier key: revision and bucket only, so a ship that crossed five
         // sectors mid-bucket kept the sky of where it had been for a whole refresh interval.
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).isPresent());
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE).isPresent());
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L, Visibility.NONE));
 
         WorldPoint elsewhere = new WorldPoint(5_200_000, 0, 0);
         activity.placeObserver(WATCHER, elsewhere, new TickStamp(1));
-        assertEquals(Optional.empty(), projector.project(WATCHER, elsewhere, 1, 1L),
+        assertEquals(Optional.empty(), projector.project(WATCHER, elsewhere, 1, 1L, Visibility.NONE),
                 "a sector change inside the resend gap waits for it");
-        assertTrue(projector.project(WATCHER, elsewhere, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+        assertTrue(projector.project(WATCHER, elsewhere, 1, SkyProjector.MIN_RESEND_GAP_TICKS,
+                Visibility.NONE).isPresent(),
                 "a five-sector move is answered within the gap, not at the next refresh");
     }
 
@@ -165,7 +166,7 @@ class SkyProjectorTest {
         for (long tick = 0; tick < 200; tick++) {
             WorldPoint at = tick % 2 == 0 ? west : east;
             activity.placeObserver(WATCHER, at, new TickStamp(tick));
-            if (projector.project(WATCHER, at, 1, tick).isPresent()) {
+            if (projector.project(WATCHER, at, 1, tick, Visibility.NONE).isPresent()) {
                 sent++;
             }
         }
@@ -176,9 +177,10 @@ class SkyProjectorTest {
     @DisplayName("a narrowed interest radius is answered, not coalesced away")
     void radiusChangeIsNotStale() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 2, 0L).isPresent());
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 2, 1L));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, SkyProjector.MIN_RESEND_GAP_TICKS).isPresent(),
+        assertTrue(projector.project(WATCHER, STANDPOINT, 2, 0L, Visibility.NONE).isPresent());
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 2, 1L, Visibility.NONE));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, SkyProjector.MIN_RESEND_GAP_TICKS,
+                Visibility.NONE).isPresent(),
                 "a narrowed radius is answered within the resend gap");
     }
 
@@ -186,13 +188,13 @@ class SkyProjectorTest {
     @DisplayName("a registry change forces a projection inside the same bucket")
     void revisionForcesRefresh() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        projector.project(WATCHER, STANDPOINT, 1, 0L);
-        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L));
+        projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE);
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L, Visibility.NONE));
         registry.addBody(CelestialBody.anchored(
                 new CelestialKey("voidcraft", "sol/beacon"), CelestialKind.WAYPOINT, SOL,
                 new CelestialPoint(1_000_000_000L, 0, 0), 100_000_000L));
         SkyProjection refreshed =
-                projector.project(WATCHER, STANDPOINT, 1, 2L).orElseThrow();
+                projector.project(WATCHER, STANDPOINT, 1, 2L, Visibility.NONE).orElseThrow();
         assertEquals(registry.revision(), refreshed.revision());
     }
 
@@ -201,8 +203,8 @@ class SkyProjectorTest {
     void perObserver() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         activity.placeObserver(SECOND, STANDPOINT, new TickStamp(0));
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).isPresent());
-        assertTrue(projector.project(SECOND, STANDPOINT, 1, 0L).isPresent());
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE).isPresent());
+        assertTrue(projector.project(SECOND, STANDPOINT, 1, 0L, Visibility.NONE).isPresent());
         assertEquals(2, projector.trackedObservers());
     }
 
@@ -210,19 +212,19 @@ class SkyProjectorTest {
     @DisplayName("a disconnect drops the coalescing state so a reconnect gets a full sky")
     void reconnect() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        projector.project(WATCHER, STANDPOINT, 1, 0L);
+        projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE);
         projector.forget(WATCHER);
         assertEquals(0, projector.trackedObservers());
-        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 1L).orElseThrow().available());
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 1L, Visibility.NONE).orElseThrow().available());
     }
 
     @Test
     @DisplayName("an observer removed from the record stops receiving a sky at all")
     void removedObserver() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
-        projector.project(WATCHER, STANDPOINT, 1, 0L);
+        projector.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE);
         activity.removeObserver(WATCHER, new TickStamp(1));
-        assertFalse(projector.project(WATCHER, STANDPOINT, 1, 1L).orElseThrow().available());
+        assertFalse(projector.project(WATCHER, STANDPOINT, 1, 1L, Visibility.NONE).orElseThrow().available());
     }
 
     @Test
@@ -230,7 +232,7 @@ class SkyProjectorTest {
     void outsideEnvelope() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         assertFalse(projector
-                .project(WATCHER, new WorldPoint(20_000_000, 0, 0), 1, 0L)
+                .project(WATCHER, new WorldPoint(20_000_000, 0, 0), 1, 0L, Visibility.NONE)
                 .orElseThrow().available());
     }
 
@@ -250,7 +252,7 @@ class SkyProjectorTest {
                 20L);
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
         SkyProjection projection =
-                capped.project(WATCHER, STANDPOINT, 1, 0L).orElseThrow();
+                capped.project(WATCHER, STANDPOINT, 1, 0L, Visibility.NONE).orElseThrow();
         assertEquals(3, projection.bodies().size());
         assertTrue(projection.truncated() > 0);
     }
@@ -295,7 +297,7 @@ class SkyProjectorTest {
                     new SpaceInterestManager(registry, LAYOUT, LodPolicy.standard()), LONG_INTERVAL,
                     contentRevision::get);
             activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
-            assertTrue(slow.project(observer, STANDPOINT, 1, 0L).orElseThrow().available());
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L, Visibility.NONE).orElseThrow().available());
         }
 
         private WorldPoint east(double metres) {
@@ -311,42 +313,42 @@ class SkyProjectorTest {
         @Test
         @DisplayName("31 m is not enough to resend and 33 m is, once the minimum gap has passed")
         void thirtyOneVersusThirtyThree() {
-            assertEquals(Optional.empty(), slow.project(observer, east(31), 1, 20L));
-            assertTrue(slow.project(observer, east(33), 1, 21L).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, east(31), 1, 20L, Visibility.NONE));
+            assertTrue(slow.project(observer, east(33), 1, 21L, Visibility.NONE).isPresent());
         }
 
         @Test
         @DisplayName("the minimum gap still holds against movement: a 100 m jump at tick 5 waits until tick 10")
         void gapStillHolds() {
-            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 5L));
-            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 9L));
-            assertTrue(slow.project(observer, east(100), 1, 10L).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 5L, Visibility.NONE));
+            assertEquals(Optional.empty(), slow.project(observer, east(100), 1, 9L, Visibility.NONE));
+            assertTrue(slow.project(observer, east(100), 1, 10L, Visibility.NONE).isPresent());
         }
 
         @Test
         @DisplayName("movement is measured from the last send, so a slow drift is still caught")
         void measuredFromTheLastSend() {
-            assertEquals(Optional.empty(), slow.project(observer, east(20), 1, 20L));
-            assertTrue(slow.project(observer, east(40), 1, 40L).isPresent(),
+            assertEquals(Optional.empty(), slow.project(observer, east(20), 1, 20L, Visibility.NONE));
+            assertTrue(slow.project(observer, east(40), 1, 40L, Visibility.NONE).isPresent(),
                     "40 m from the last send must resend even though no single step was 32 m");
-            assertEquals(Optional.empty(), slow.project(observer, east(60), 1, 60L),
+            assertEquals(Optional.empty(), slow.project(observer, east(60), 1, 60L, Visibility.NONE),
                     "20 m from the new last send is not enough");
         }
 
         @Test
         @DisplayName("a changed content revision forces a resend at once")
         void contentRevisionResends() {
-            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 20L));
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 20L, Visibility.NONE));
             contentRevision.incrementAndGet();
-            assertTrue(slow.project(observer, STANDPOINT, 1, 21L).isPresent());
-            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 42L));
+            assertTrue(slow.project(observer, STANDPOINT, 1, 21L, Visibility.NONE).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 42L, Visibility.NONE));
         }
 
         @Test
         @DisplayName("a content revision change inside the minimum gap is still not suppressed")
         void contentRevisionBeatsTheGap() {
             contentRevision.incrementAndGet();
-            assertTrue(slow.project(observer, STANDPOINT, 1, 2L).isPresent());
+            assertTrue(slow.project(observer, STANDPOINT, 1, 2L, Visibility.NONE).isPresent());
         }
     }
 

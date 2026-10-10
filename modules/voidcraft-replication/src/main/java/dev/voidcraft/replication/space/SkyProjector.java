@@ -185,20 +185,6 @@ public final class SkyProjector {
     }
 
     /**
-     * Project the sky for one observer, or report that nothing needs sending.
-     *
-     * @param observer the observer
-     * @param at the observer's authoritative world position
-     * @param radiusSectors how many sectors out to consider
-     * @param tick the server tick
-     * @return the projection, or empty when this observer is already up to date
-     */
-    public Optional<SkyProjection> project(
-            ActorKey observer, WorldPoint at, int radiusSectors, long tick) {
-        return project(observer, at, radiusSectors, tick, Visibility.NONE);
-    }
-
-    /**
      * Project the sky for one observer, given what the server has decided they may see, or report that nothing
      * needs sending.
      *

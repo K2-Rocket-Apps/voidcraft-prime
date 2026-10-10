@@ -123,17 +123,6 @@ public final class CrewLifeSupportHook {
      * @param air which air a player breathes
      * @param heldByGravity whether a ship's artificial gravity holds a player to a deck
      * @param respirator charges compartments for oxygen breathed
-     */
-    public CrewLifeSupportHook(VsShipAdapter ships, CrewAir air, Predicate<ServerPlayer> heldByGravity,
-            Respirator respirator) {
-        this(ships, air, heldByGravity, respirator, point -> WorldVector.ZERO);
-    }
-
-    /**
-     * @param ships the Ship API, for which hull carries a player
-     * @param air which air a player breathes
-     * @param heldByGravity whether a ship's artificial gravity holds a player to a deck
-     * @param respirator charges compartments for oxygen breathed
      * @param acceleration what the ion currents push a weightless player at a position, in metres per tick per tick:
      *     zero outside every field
      */
@@ -346,7 +335,7 @@ public final class CrewLifeSupportHook {
             return;
         }
         net.minecraft.world.phys.Vec3 current = player.getDeltaMovement();
-        Optional<WorldVector> told = breath.push.apply(true, breath.drift, field,
+        Optional<WorldVector> told = breath.push.apply(breath.drift, field,
                 new WorldVector(current.x, current.y, current.z), player.hurtMarked, tick);
         if (told.isPresent()) {
             WorldVector velocity = told.get();

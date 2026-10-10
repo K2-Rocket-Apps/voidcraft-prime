@@ -37,7 +37,6 @@ class WeightlessPushTest {
         WorldVector cheat = WorldVector.ZERO;
         WorldVector serverVelocity = WorldVector.ZERO;
         boolean hurtMarked;
-        boolean weightless = true;
         boolean touching;
         Optional<WorldVector> noted = Optional.empty();
         LongPredicate late = tick -> false;
@@ -100,7 +99,7 @@ class WeightlessPushTest {
                 hurtMarked = true;
                 return;
             }
-            Optional<WorldVector> velocity = push.apply(weightless, drift, field, serverVelocity, hurtMarked, tick);
+            Optional<WorldVector> velocity = push.apply(drift, field, serverVelocity, hurtMarked, tick);
             if (velocity.isPresent()) {
                 serverVelocity = velocity.get();
                 hurtMarked = true;
@@ -299,13 +298,13 @@ class WeightlessPushTest {
         void ownEchoSemantics() {
             WeightlessPush push = new WeightlessPush();
             WeightlessDriftCheck drift = trackingCheck();
-            WorldVector sent = push.apply(true, drift, PUSH, WorldVector.ZERO, false, 100).orElseThrow();
+            WorldVector sent = push.apply(drift, PUSH, WorldVector.ZERO, false, 100).orElseThrow();
             assertTrue(push.ownEcho(Optional.of(sent)));
             assertFalse(push.ownEcho(Optional.of(sent)), "an expectation is spent by one answer");
-            WorldVector next = push.apply(true, drift, PUSH, WorldVector.ZERO, false, 101).orElseThrow();
+            WorldVector next = push.apply(drift, PUSH, WorldVector.ZERO, false, 101).orElseThrow();
             assertFalse(push.ownEcho(Optional.of(new WorldVector(next.x() + 1.0e-6, next.y(), next.z()))),
                     "a different velocity is somebody else's impulse");
-            push.apply(true, drift, PUSH, WorldVector.ZERO, false, 102);
+            push.apply(drift, PUSH, WorldVector.ZERO, false, 102);
             assertFalse(push.ownEcho(Optional.empty()), "no echo this tick");
             assertFalse(push.ownEcho(Optional.of(sent)), "and a stale expectation does not linger to match later");
         }
@@ -318,7 +317,7 @@ class WeightlessPushTest {
             WeightlessDriftCheck drift = trackingCheck();
             WorldVector line = drift.referenceVelocity();
             WorldVector knockback = new WorldVector(0.4, 0.1, -0.2);
-            WorldVector told = push.apply(true, drift, PUSH, knockback, true, 100).orElseThrow();
+            WorldVector told = push.apply(drift, PUSH, knockback, true, 100).orElseThrow();
             assertEquals(knockback.x() + PUSH.x(), told.x(), 1.0e-15);
             assertEquals(knockback.y() + PUSH.y(), told.y(), 1.0e-15);
             assertEquals(knockback.z() + PUSH.z(), told.z(), 1.0e-15);
@@ -352,29 +351,15 @@ class WeightlessPushTest {
     class Eligibility {
 
         @Test
-        @DisplayName("a player who is not weightless is never pushed, whatever the check's state")
-        void notWeightless() {
-            WeightlessPush push = new WeightlessPush();
-            assertEquals(Optional.empty(), push.apply(false, trackingCheck(), PUSH, WorldVector.ZERO, false, 100));
-            assertEquals(Optional.empty(), push.apply(false, trackingCheck(), PUSH, WorldVector.ZERO, true, 100));
-            Rig rig = new Rig();
-            rig.weightless = false;
-            settle(rig);
-            rig.run(200);
-            assertEquals(0, rig.told.size());
-            assertEquals(WorldVector.ZERO, rig.clientVelocity);
-        }
-
-        @Test
         @DisplayName("no field, no push; and an untracked check, no push")
         void nothingToPush() {
             WeightlessPush push = new WeightlessPush();
             assertEquals(Optional.empty(),
-                    push.apply(true, trackingCheck(), WorldVector.ZERO, WorldVector.ZERO, false, 100));
+                    push.apply(trackingCheck(), WorldVector.ZERO, WorldVector.ZERO, false, 100));
             WeightlessDriftCheck contact = new WeightlessDriftCheck();
             contact.observe(new WorldPoint(0, 64, 0), false, 0);
-            assertEquals(Optional.empty(), push.apply(true, contact, PUSH, WorldVector.ZERO, false, 1));
-            assertEquals(Optional.empty(), push.apply(true, contact, PUSH, WorldVector.ZERO, true, 1));
+            assertEquals(Optional.empty(), push.apply(contact, PUSH, WorldVector.ZERO, false, 1));
+            assertEquals(Optional.empty(), push.apply(contact, PUSH, WorldVector.ZERO, true, 1));
         }
 
         @Test
@@ -383,7 +368,7 @@ class WeightlessPushTest {
             WeightlessPush push = new WeightlessPush();
             WeightlessDriftCheck drift = trackingCheck();
             WorldVector before = drift.referenceVelocity();
-            push.apply(true, drift, PUSH, WorldVector.ZERO, false, 100);
+            push.apply(drift, PUSH, WorldVector.ZERO, false, 100);
             assertEquals(before.x() + PUSH.x(), drift.referenceVelocity().x(), 1.0e-18);
             assertEquals(before.z() + PUSH.z(), drift.referenceVelocity().z(), 1.0e-18);
         }

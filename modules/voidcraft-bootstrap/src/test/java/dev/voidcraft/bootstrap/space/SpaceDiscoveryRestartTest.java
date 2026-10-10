@@ -64,7 +64,7 @@ class SpaceDiscoveryRestartTest {
         SpaceSkyService service = SpaceSkyService.standard();
         service.boot(Optional.empty(), new TickStamp(0));
         if (saved == null) {
-            service.applyContent(pack(), PIN, List.of(), new TickStamp(0));
+            service.applyContent(pack(), PIN, List.of(), List.of(), List.of(), new TickStamp(0));
         } else {
             service.applyContent(pack(), PIN, saved.states(), saved.discoveries(), saved.bindings(),
                     new TickStamp(0));
@@ -73,7 +73,7 @@ class SpaceDiscoveryRestartTest {
     }
 
     private static boolean told(SpaceSkyService service, ActorKey who, WorldPoint at, long tick, CelestialKey key) {
-        return service.observe(who, at, new TickStamp(tick)).orElseThrow().bodies().stream()
+        return service.observe(who, at, new TickStamp(tick), Optional.empty()).orElseThrow().bodies().stream()
                 .anyMatch(body -> body.key().equals(key));
     }
 

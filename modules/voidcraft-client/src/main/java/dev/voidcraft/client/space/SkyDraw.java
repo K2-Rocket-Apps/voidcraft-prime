@@ -46,9 +46,6 @@ public sealed interface SkyDraw {
     record Disc(WorldVector direction, double radiusRadians, int rgb, float alpha, boolean glow,
             Optional<WorldVector> lightDirection, boolean pulses) implements SkyDraw {
 
-        /** The slowest the pulse gets: a pulsing disc is never fainter than this share of its opacity. */
-        static final double PULSE_FLOOR = 0.5;
-
         /** Radians per second of the pulse: a period of about seven seconds, far under the three flashes a second
          * accessibility guidance allows. */
         static final double PULSE_RATE = 0.9;

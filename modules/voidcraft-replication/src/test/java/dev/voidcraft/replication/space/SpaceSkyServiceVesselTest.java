@@ -69,7 +69,7 @@ class SpaceSkyServiceVesselTest {
     void setUp() {
         service = SpaceSkyService.standard();
         service.boot(Optional.empty(), new TickStamp(0));
-        service.applyContent(pack(harness()), PIN, List.of(), new TickStamp(0));
+        service.applyContent(pack(harness()), PIN, List.of(), List.of(), List.of(), new TickStamp(0));
         tick = 1;
     }
 
