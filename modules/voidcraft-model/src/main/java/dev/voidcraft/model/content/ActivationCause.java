@@ -32,7 +32,10 @@ public enum ActivationCause {
     /** The object's next section is in a chunk that is not resident yet. */
     CHUNKS_NOT_RESIDENT,
 
-    /** A new realization was not admitted because the durable state file is at its record cap. */
+    /**
+     * A new realization was not admitted because the durable state file is at its record cap. The cap is shared: object
+     * state, discoveries and vessel bindings count against it together (ADR-0109 D8, slice 3).
+     */
     STATE_CAP,
 
     /** The object was realized in an earlier run: it is verified, or taken as it stands, not built again. */

@@ -23,8 +23,11 @@ import dev.voidcraft.model.celestial.LodPolicy;
  * @param activationRangeMetres how near a player must be to an object's edge to activate it, for a type
  *     that names no range of its own
  * @param ticketedChunks the most chunks whose residency is renewed at once, all objects together
- * @param durableStateRecords the most object state records {@code space-objects.dat} holds; a new
- *     realization past it defers
+ * @param durableStateRecords the most durable records {@code space-objects.dat} holds, object state, discoveries and
+ *     vessel bindings together; a new realization past it defers and a new discovery or binding is refused
+ * @param maxVessels the most vessels a catalog declares (ADR-0109 D11)
+ * @param nakedEyeRangeMetres how far away a vessel is still seen without a sensor: past it, detection belongs to
+ *     the sensor system (Issue #35)
  */
 public record ContentLimits(
         int maxTypes,
@@ -39,7 +42,9 @@ public record ContentLimits(
         int realizationBlocksPerTick,
         int activationRangeMetres,
         int ticketedChunks,
-        int durableStateRecords) {
+        int durableStateRecords,
+        int maxVessels,
+        int nakedEyeRangeMetres) {
 
     /** The hard ceiling on {@link #maxTypes}. */
     public static final int CEILING_TYPES = 1_024;
@@ -88,6 +93,12 @@ public record ContentLimits(
     /** The hard ceiling on {@link #durableStateRecords}. */
     public static final int CEILING_DURABLE_STATE_RECORDS = 262_144;
 
+    /** The hard ceiling on {@link #maxVessels}. */
+    public static final int CEILING_VESSELS = 256;
+
+    /** The hard ceiling on {@link #nakedEyeRangeMetres}: five times the default, 100 km. */
+    public static final int CEILING_NAKED_EYE_RANGE_METRES = 100_000;
+
     public ContentLimits {
         requireWithin("maxTypes", maxTypes, CEILING_TYPES);
         requireWithin("maxRegions", maxRegions, CEILING_REGIONS);
@@ -102,6 +113,8 @@ public record ContentLimits(
         requireWithin("activationRangeMetres", activationRangeMetres, CEILING_ACTIVATION_RANGE_METRES);
         requireWithin("ticketedChunks", ticketedChunks, CEILING_TICKETED_CHUNKS);
         requireWithin("durableStateRecords", durableStateRecords, CEILING_DURABLE_STATE_RECORDS);
+        requireWithin("maxVessels", maxVessels, CEILING_VESSELS);
+        requireWithin("nakedEyeRangeMetres", nakedEyeRangeMetres, CEILING_NAKED_EYE_RANGE_METRES);
     }
 
     /**
@@ -109,12 +122,12 @@ public record ContentLimits(
      *
      * @return 256 types, 1,024 regions, 2,048 distributions, 4,096 curated objects, 100,000
      *     addressable objects, 64 projected per observer, 8,192 cached cells, 4,096 cells per query, 32
-     *     active objects, 2,048 blocks a tick, a 192 m activation range, 512 ticketed chunks and 65,536
-     *     durable state records
+     *     active objects, 2,048 blocks a tick, a 192 m activation range, 512 ticketed chunks, 65,536
+     *     durable records, 32 vessels and a naked-eye range of 20,000 m
      */
     public static ContentLimits standard() {
         return new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096, 32, 2_048, 192, 512,
-                65_536);
+                65_536, 32, 20_000);
     }
 
     private static void requireWithin(String name, long value, long ceiling) {

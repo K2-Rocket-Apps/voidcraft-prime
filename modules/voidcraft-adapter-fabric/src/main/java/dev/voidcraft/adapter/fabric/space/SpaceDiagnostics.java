@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.space;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What {@code /voidcraftdev space ...} asks of the space runtime, as plain display lines.
@@ -29,10 +31,12 @@ public interface SpaceDiagnostics {
      * @param z the asking position's z
      * @param radiusMetres how far to look
      * @param limit the most objects to list
+     * @param asPlayer the online player who asked, whose own discoveries and aboard ship decide what is told; empty
+     *     for a console, which has discovered nothing and is aboard nothing
      * @return the content objects around the position, nearest first, with LOD and why each is or is
      *     not told to an observer there
      */
-    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit);
+    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit, Optional<UUID> asPlayer);
 
     /**
      * @param key {@code namespace:path} of a region, type, curated object or procedural object
@@ -54,4 +58,28 @@ public interface SpaceDiagnostics {
      * @return one line saying how much of the object's blueprint the world holds, read only
      */
     List<String> verify(String key);
+
+    /**
+     * @param player the name of an online player, or empty for everyone
+     * @return who has discovered what, and what the durable cap has refused (Issue #38 slice 3)
+     */
+    List<String> discoveries(String player);
+
+    /** @return each declared vessel: its binding, whether the ship resolves and where, and who can see it */
+    List<String> vessels();
+
+    /**
+     * Bind a declared vessel to a ship that exists now.
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param ship the number {@code ship list} prints
+     * @return what happened, or why it was refused
+     */
+    List<String> bindVessel(String key, long ship);
+
+    /**
+     * @param key {@code namespace:path} of the vessel
+     * @return whether a binding was removed
+     */
+    List<String> unbindVessel(String key);
 }

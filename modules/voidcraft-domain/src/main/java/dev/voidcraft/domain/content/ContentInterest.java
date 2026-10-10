@@ -6,11 +6,16 @@ import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.content.ActivationPolicy;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.IonCurrent;
 import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.content.TrackedVessel;
+import dev.voidcraft.model.content.VesselPose;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceResult;
@@ -22,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * What one observer is told about content (ADR-0109 D5): hierarchical, bounded, and direction-only.
@@ -37,12 +44,22 @@ import java.util.Optional;
  * {@code cellsPerQuery} cells; and the caller truncates to the per-observer cap. When the cell cap is
  * reached the walk stops, the nearest cells having been answered first, and the event is counted.
  *
+ * <p><b>Two kinds of entry are decided per observer, before projection</b> (ADR-0109 D9, D11). An <i>anomaly</i> is
+ * told only to a player who discovered it ({@link Visibility#discovered}); to anyone else nothing is built, sized or
+ * encoded. A <i>vessel</i> is told to everyone within the naked-eye range of the ship's centre, except the crew aboard
+ * it. Both are {@code SIMULATED} when the observer is in the thing's own space (inside an anomaly's field, or within
+ * the activation range of a ship's hull), because then the world is what draws it, so a client never draws a glyph
+ * that would cover the sky or ring a real hull.
+ *
  * <p>Nothing here carries a coordinate to a client: an entry is a key, a kind, a unit direction, an
  * angle, a level of detail and an appearance.
  *
  * <p>Thread ownership: the server game thread. {@link #install} swaps the content whole.
  */
 public final class ContentInterest implements ObjectIndex {
+
+    /** The nearest an observer is taken to be to a centre, so an angle is always finite. */
+    private static final double MIN_DISTANCE_METRES = 1.0e-6;
 
     /**
      * What a query found.
@@ -61,7 +78,10 @@ public final class ContentInterest implements ObjectIndex {
     private ContentCatalog catalog = ContentCatalog.empty();
     private Optional<PlannedCells> cells = Optional.empty();
     private Map<SectorIndex, List<SpaceObject>> curatedBySector = Map.of();
+    private Map<SectorIndex, List<SpaceObject>> anomaliesBySector = Map.of();
+    private Set<SectorIndex> nearAnAnomaly = Set.of();
     private RealizationView realization = RealizationView.NONE;
+    private VesselView vessels = VesselView.NONE;
     private long revision;
     private long cellCapHits;
     private int lastCellsVisited;
@@ -87,6 +107,8 @@ public final class ContentInterest implements ObjectIndex {
         Objects.requireNonNull(newCatalog, "newCatalog");
         Objects.requireNonNull(newCells, "newCells");
         Map<SectorIndex, List<SpaceObject>> bySector = new LinkedHashMap<>();
+        Map<SectorIndex, List<SpaceObject>> anomalies = new LinkedHashMap<>();
+        Set<SectorIndex> near = new HashSet<>();
         for (SpaceObject object : ObjectPlanner.curated(newCatalog)) {
             if (newCatalog.isDisabled(object.type())) {
                 continue;
@@ -94,6 +116,17 @@ public final class ContentInterest implements ObjectIndex {
             SpaceResult<SectorIndex> sector = layout.sectorOf(object.position());
             if (sector.isAvailable()) {
                 bySector.computeIfAbsent(sector.orElseThrow(), unused -> new ArrayList<>()).add(object);
+                if (object.contentClass() == ContentClass.ANOMALY) {
+                    anomalies.computeIfAbsent(sector.orElseThrow(), unused -> new ArrayList<>()).add(object);
+                    // A field has a radius of at most 128 m, so it is at most 256 m across, and a sector is 1,000 km:
+                    // a field reaches one sector away at most, so a point can be inside it only from its own sector
+                    // or a neighbour's.
+                    near.add(sector.orElseThrow());
+                    SpaceResult<List<SectorIndex>> around = layout.neighbourhood(sector.orElseThrow(), 1);
+                    if (around.isAvailable()) {
+                        near.addAll(around.orElseThrow());
+                    }
+                }
             }
         }
         // Everything that can fail has run. What follows only assigns, so an install that throws leaves
@@ -102,6 +135,8 @@ public final class ContentInterest implements ObjectIndex {
         this.catalog = newCatalog;
         this.cells = newCells;
         this.curatedBySector = bySector;
+        this.anomaliesBySector = anomalies;
+        this.nearAnAnomaly = near;
         this.revision++;
     }
 
@@ -116,22 +151,82 @@ public final class ContentInterest implements ObjectIndex {
     }
 
     /**
-     * @return a number that moves whenever content is installed or what stands changes, which is what a sky's
-     *     coalescing key needs: an object becoming real must be sent promptly, not at the next refresh
+     * Tell this interest which vessels are tracked (ADR-0109 D11). Until a view is attached none is.
+     *
+     * @param view what vessel tracking knows
      */
-    public long coalescingRevision() {
-        return revision + realization.version();
+    public void attachVessels(VesselView view) {
+        this.vessels = Objects.requireNonNull(view, "view");
     }
 
     /**
-     * What an observer is told about content.
+     * @return a number that moves whenever content is installed, what stands changes, or the set of tracked vessels
+     *     does, which is what a sky's coalescing key needs: an object becoming real, or a ship appearing, must be
+     *     sent promptly, not at the next refresh
+     */
+    public long coalescingRevision() {
+        return revision + realization.version() + vessels.trackingVersion();
+    }
+
+    /** @return whether the installed catalog has an anomaly that is not disabled */
+    public boolean hasAnomalies() {
+        return !anomaliesBySector.isEmpty();
+    }
+
+    /**
+     * The anomalies whose field holds a point: what discovery and the push both ask, so the two cannot disagree.
+     * Cheap when nothing is near: one sector lookup and one set lookup.
+     *
+     * @param point a world position, such as a player's
+     * @return the anomalies whose field contains it (at most the radius from their centre), empty for a point
+     *     outside the envelope or near none
+     */
+    public List<SpaceObject> anomaliesContaining(WorldPoint point) {
+        Objects.requireNonNull(point, "point");
+        if (anomaliesBySector.isEmpty()) {
+            return List.of();
+        }
+        SpaceResult<SectorIndex> located = layout.sectorOf(point);
+        if (!located.isAvailable() || !nearAnAnomaly.contains(located.orElseThrow())) {
+            return List.of();
+        }
+        SpaceResult<List<SectorIndex>> around = layout.neighbourhood(located.orElseThrow(), 1);
+        if (!around.isAvailable()) {
+            return List.of();
+        }
+        List<SpaceObject> found = new ArrayList<>();
+        for (SectorIndex sector : around.orElseThrow()) {
+            for (SpaceObject anomaly : anomaliesBySector.getOrDefault(sector, List.of())) {
+                if (IonCurrent.contains(anomaly.position(), anomaly.radiusMetres(), point)) {
+                    found.add(anomaly);
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * What an observer who has discovered nothing and is aboard nothing is told about content.
      *
      * @param observer the observer's authoritative world position
      * @param radiusSectors how many sectors out to look
      * @return the entries; empty, never an exception, for an observer outside the envelope
      */
     public Result project(WorldPoint observer, int radiusSectors) {
+        return project(observer, radiusSectors, Visibility.NONE);
+    }
+
+    /**
+     * What one observer is told about content, given what the server has decided they may see.
+     *
+     * @param observer the observer's authoritative world position
+     * @param radiusSectors how many sectors out to look
+     * @param visibility which hidden objects this observer has discovered and which ship they are aboard
+     * @return the entries; empty, never an exception, for an observer outside the envelope
+     */
+    public Result project(WorldPoint observer, int radiusSectors, Visibility visibility) {
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(visibility, "visibility");
         lastCellsVisited = 0;
         SpaceResult<SectorIndex> located = layout.sectorOf(observer);
         if (!located.isAvailable()) {
@@ -161,8 +256,15 @@ public final class ContentInterest implements ObjectIndex {
             }
             for (SpaceObject object : curatedBySector.getOrDefault(sector, List.of())) {
                 ContentType type = catalog.type(object.type()).orElseThrow();
-                individual(object, type, observer).ifPresent(entries::add);
+                if (object.contentClass() == ContentClass.ANOMALY) {
+                    anomaly(object, type, observer, visibility).ifPresent(entries::add);
+                } else {
+                    individual(object, type, observer).ifPresent(entries::add);
+                }
             }
+        }
+        for (TrackedVessel vessel : vessels.tracked()) {
+            vessel(vessel, observer, visibility).ifPresent(entries::add);
         }
         Walked walked = walkRings(walks, catalog.limits().cellsPerQuery(), true,
                 (walk, objects) -> objects.forEach(object -> individual(object, walk.type(), observer)
@@ -442,10 +544,13 @@ public final class ContentInterest implements ObjectIndex {
         SpaceObject object = realization.effective(planned);
         WorldVector separation = object.position().minus(observer);
         double distance = separation.length();
-        if (!(distance > 0.0) || distance > type.individualRangeMetres()) {
+        // An observer exactly at the centre (the middle of a hollow station is somewhere a player can stand) is told,
+        // like one a metre away, with a direction that has no meaning and so points up: dropping the entry there was
+        // a gap in an object's identity that slice 3's every-class walk found.
+        if (distance > type.individualRangeMetres()) {
             return Optional.empty();
         }
-        double angular = Math.atan2(object.radiusMetres(), distance);
+        double angular = Math.atan2(object.radiusMetres(), Math.max(distance, MIN_DISTANCE_METRES));
         Optional<SpaceLod> level = lod.lodFor(angular);
         if (level.isEmpty()) {
             return Optional.empty();
@@ -458,7 +563,63 @@ public final class ContentInterest implements ObjectIndex {
             level = Optional.of(SpaceLod.SIMULATED);
         }
         return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
-                unit(separation.scaled(1.0 / distance)), angular, level.get(), type.appearance()));
+                directionOf(separation, distance), angular, level.get(), type.appearance()));
+    }
+
+    /**
+     * An anomaly, told only to a player who discovered it. Inside its field the world is what shows it, so the
+     * client is told {@code SIMULATED} and draws no glyph; beyond it, it is a glow of the field's apparent size.
+     */
+    private Optional<CelestialProjection> anomaly(SpaceObject object, ContentType type, WorldPoint observer,
+            Visibility visibility) {
+        if (!visibility.discovered(object.key())) {
+            return Optional.empty();
+        }
+        WorldVector separation = object.position().minus(observer);
+        double distance = separation.length();
+        boolean inside = distance <= object.radiusMetres();
+        if (!inside && distance > type.individualRangeMetres()) {
+            return Optional.empty();
+        }
+        double angular = Math.atan2(object.radiusMetres(), Math.max(distance, MIN_DISTANCE_METRES));
+        Optional<SpaceLod> level = inside ? Optional.of(SpaceLod.SIMULATED) : lod.lodFor(angular);
+        if (level.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
+                directionOf(separation, distance), angular, level.get(), type.appearance()));
+    }
+
+    /**
+     * A tracked vessel, told to everyone within the naked-eye range of its centre except the crew aboard it.
+     * Within the activation range of its hull (which includes the inside of its bounding sphere) the real ship is
+     * what draws it, so the client is told {@code SIMULATED}. The direction and size come from the ship's pose,
+     * which the server read from the Ship API this pass; no coordinate is on the wire.
+     */
+    private Optional<CelestialProjection> vessel(TrackedVessel vessel, WorldPoint observer, Visibility visibility) {
+        if (visibility.aboard().filter(vessel.ship()::equals).isPresent()) {
+            return Optional.empty();
+        }
+        VesselPose pose = vessel.pose();
+        WorldVector separation = pose.centre().minus(observer);
+        double distance = separation.length();
+        ContentLimits limits = catalog.limits();
+        if (distance > limits.nakedEyeRangeMetres()) {
+            return Optional.empty();
+        }
+        double angular = Math.atan2(pose.radiusMetres(), Math.max(distance, MIN_DISTANCE_METRES));
+        boolean near = distance - pose.radiusMetres() <= limits.activationRangeMetres();
+        Optional<SpaceLod> level = near ? Optional.of(SpaceLod.SIMULATED) : lod.lodFor(angular);
+        if (level.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new CelestialProjection(vessel.key(), ContentClass.VESSEL.celestialKind(),
+                directionOf(separation, distance), angular, level.get(), vessel.appearance()));
+    }
+
+    /** The unit vector of a separation; straight up for an observer exactly at a centre, which is SIMULATED. */
+    private static WorldVector directionOf(WorldVector separation, double distance) {
+        return distance > 0.0 ? unit(separation.scaled(1.0 / distance)) : new WorldVector(0.0, 1.0, 0.0);
     }
 
     /**

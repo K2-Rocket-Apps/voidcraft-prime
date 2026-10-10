@@ -190,9 +190,9 @@ if "A" in stages:
     check("stage A: the server exited cleanly", status_a == "0", "exit " + status_a)
     status_line = "\n".join(capture(log_a, "status"))
     boot = re.search(r"space content: types=(\d+) regions=(\d+) distributions=(\d+) curated=(\d+)", status_line)
-    check("the default pack booted with the station, the wreck and the rock: 3 types, 9 regions, 10 distributions, "
-          "3 curated, procedural placement on",
-          bool(boot) and boot.groups() == ("3", "9", "10", "3") and "procedural=on" in status_line, status_line[:140])
+    check("the default pack booted with the station, the wreck, the rock and the ion current: 4 types, 9 regions, "
+          "10 distributions, 4 curated, procedural placement on",
+          bool(boot) and boot.groups() == ("4", "9", "10", "4") and "procedural=on" in status_line, status_line[:140])
     check("no content refusal was logged", "Voidcraft space content refused" not in log_a)
     idle = activity(capture(log_a, "activity_boot"))
     check("with nobody in the dimension nothing is held and nothing has been built",
@@ -313,8 +313,9 @@ if "A" in stages:
     after_a = os.path.join(report_dir, "space-realization.after-a.dat")
     persisted = decode_objects_file(after_a) if os.path.isfile(after_a) else None
     records = (persisted or {}).get("records", {})
-    check("after the server stopped, space-objects.dat is schema 2 with a record for every object built",
-          bool(persisted) and persisted["version"] == 2 and bool(end["summary"])
+    check("after the server stopped, space-objects.dat is schema 3 (slice 3's, which appends discoveries and bindings "
+          "after the object state this reads) with a record for every object built",
+          bool(persisted) and persisted["version"] == 3 and bool(end["summary"])
           and len(records) == end["summary"]["records"] and len(records) >= 5, str(persisted and persisted["version"])
           + " " + str(len(records)))
     check("... the station and wreck are realized and untouched, the rock is realized and modified",

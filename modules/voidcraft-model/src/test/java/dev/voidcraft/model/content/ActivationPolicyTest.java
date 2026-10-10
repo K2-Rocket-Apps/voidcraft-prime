@@ -45,7 +45,7 @@ class ActivationPolicyTest {
         ContentLimits near = new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                 base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
                 base.plannedCellCache(), base.cellsPerQuery(), base.maxActiveObjects(),
-                base.realizationBlocksPerTick(), 100, base.ticketedChunks(), base.durableStateRecords());
+                base.realizationBlocksPerTick(), 100, base.ticketedChunks(), base.durableStateRecords(), 32, 20_000);
         assertEquals(100, ActivationPolicy.playerRange(type(OptionalLong.empty()), near));
         assertEquals(228, ActivationPolicy.hullRange(type(OptionalLong.empty()), near));
         assertEquals(400, ActivationPolicy.playerRange(type(OptionalLong.of(400)), near));

@@ -24,6 +24,10 @@ import java.util.Optional;
  * ordered stars, then dust, then bodies, so a body is never hidden by the dust of a region behind it.
  * A frame never exceeds {@link #MAX_DRAWS}.
  *
+ * <p><b>An anomaly</b> (Issue #38 slice 3) is drawn as a translucent glowing disc with no lit side that pulses unless
+ * the player asked for less motion or less flashing; a vessel is an ordinary lit disc, and either is a point at the
+ * impostor level.
+ *
  * <p><b>A region (a {@code FIELD} entry) is drawn as dust.</b> Every point in a horizontal disc is
  * {@code normalize(u + tan(a) * r * (cos t, 0, sin t))}, with {@code u} the direction to its centre
  * and {@code a} its angular radius, so the grains are placed from those two numbers and the region's
@@ -50,6 +54,12 @@ public final class SkyScene {
      * decided was invisible.
      */
     static final double MIN_DRAWN_RADIANS = 1.0e-6;
+
+    /**
+     * An anomaly's field is a faint translucent glow, not a body: bright enough to find against black, faint enough
+     * that a star behind it still shows. (Issue #38 slice 3, a GAMEPLAY-VALUE look ruling.)
+     */
+    static final float ANOMALY_ALPHA = 0.30f;
 
     private static final double GRAIN_PER_RADIAN = 1.0 / 0.0004;
     private static final int MIN_GRAINS = 24;
@@ -150,8 +160,14 @@ public final class SkyScene {
         if (body.lod() == SpaceLod.IMPOSTOR) {
             return new SkyDraw.Point(body.direction(), radius, rgb, 1.0f, false);
         }
+        if (body.kind() == CelestialKind.ANOMALY) {
+            // A field, not a sphere: translucent, glowing, with no lit side, and it breathes unless the player asked
+            // for less motion or less flashing.
+            boolean pulses = !settings.motionReduced() && !settings.flashReduced();
+            return new SkyDraw.Disc(body.direction(), radius, rgb, ANOMALY_ALPHA, true, Optional.empty(), pulses);
+        }
         boolean star = body.kind() == CelestialKind.STAR;
-        return new SkyDraw.Disc(body.direction(), radius, rgb, 1.0f, star, star ? Optional.empty() : light);
+        return new SkyDraw.Disc(body.direction(), radius, rgb, 1.0f, star, star ? Optional.empty() : light, false);
     }
 
     private static void dust(CelestialProjection region, int grains, double minRadius, SkySettings settings,

@@ -202,6 +202,14 @@ public enum SpaceFaultCode {
     RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED),
 
     /**
+     * A distribution names a type of a class that is not made of blocks (an anomaly): such an object is placed by
+     * a curated entry only, because procedural placement is a disc in the build slab.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 3).
+     */
+    CLASS_NOT_DISTRIBUTABLE(FaultClass.DEGRADED),
+
+    /**
      * A world's pinned band does not lie inside the dimension the server actually has, so a block cannot exist
      * where an object of that generation may be placed.
      *

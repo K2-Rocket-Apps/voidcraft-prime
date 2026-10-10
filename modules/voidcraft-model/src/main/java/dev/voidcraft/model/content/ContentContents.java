@@ -23,6 +23,7 @@ import java.util.Objects;
  * @param curated hand-placed objects
  * @param tuning the operator's density multiplier and disabled types
  * @param limits the operator's caps
+ * @param vessels vessels to declare: keys a ship can be bound to (ADR-0109 D11)
  */
 public record ContentContents(
         List<SystemDescriptor> systems,
@@ -33,7 +34,34 @@ public record ContentContents(
         List<Distribution> distributions,
         List<CuratedObject> curated,
         ContentTuning tuning,
-        ContentLimits limits) {
+        ContentLimits limits,
+        List<VesselDeclaration> vessels) {
+
+    /**
+     * Content with no vessel, which is what every pack had before slice 3.
+     *
+     * @param systems celestial systems to register
+     * @param bodies celestial bodies to register
+     * @param appearances the look of a celestial body that is not the default for its kind
+     * @param types content types
+     * @param regions disc regions
+     * @param distributions where each type is placed
+     * @param curated hand-placed objects
+     * @param tuning the operator's density multiplier and disabled types
+     * @param limits the operator's caps
+     */
+    public ContentContents(
+            List<SystemDescriptor> systems,
+            List<CelestialBody> bodies,
+            Map<CelestialKey, SkyAppearance> appearances,
+            List<ContentType> types,
+            List<DiscRegion> regions,
+            List<Distribution> distributions,
+            List<CuratedObject> curated,
+            ContentTuning tuning,
+            ContentLimits limits) {
+        this(systems, bodies, appearances, types, regions, distributions, curated, tuning, limits, List.of());
+    }
 
     public ContentContents {
         systems = List.copyOf(Objects.requireNonNull(systems, "systems"));
@@ -45,6 +73,7 @@ public record ContentContents(
         curated = List.copyOf(Objects.requireNonNull(curated, "curated"));
         Objects.requireNonNull(tuning, "tuning");
         Objects.requireNonNull(limits, "limits");
+        vessels = List.copyOf(Objects.requireNonNull(vessels, "vessels"));
     }
 
     /** @return no content, the authored density and the standard limits */

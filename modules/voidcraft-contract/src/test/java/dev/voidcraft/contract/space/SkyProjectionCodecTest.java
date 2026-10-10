@@ -250,7 +250,7 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("wire v3: every appearance and the asteroid kind round-trip exactly")
+    @DisplayName("wire v4: every appearance and the asteroid kind round-trip exactly")
     void appearanceAndAsteroidRoundTrip() {
         List<CelestialProjection> bodies = new ArrayList<>();
         for (SkyAppearance appearance : SkyAppearance.values()) {
@@ -266,22 +266,26 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("the codec is version 3, and a version 1 or 2 sky is refused as a version, not misread")
+    @DisplayName("the codec is version 4, and a version 1, 2 or 3 sky is refused as a version, not misread")
     void olderVersionsAreRefused() throws IOException {
-        assertEquals(3, SkyProjectionCodec.VERSION);
+        assertEquals(4, SkyProjectionCodec.VERSION);
         byte[] v1 = versionOnePayload();
         MalformedSkyProjectionException refusal =
                 assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
         assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        assertEquals(3, good[0]);
+        assertEquals(4, good[0]);
         byte[] v2 = good.clone();
         v2[0] = 2;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v2))
                 .getMessage().contains("version"), "a version 2 sky is refused for its version, not for an ordinal");
-        byte[] v4 = good.clone();
-        v4[0] = 4;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v4));
+        byte[] v3 = good.clone();
+        v3[0] = 3;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v3))
+                .getMessage().contains("version"), "a version 3 sky is refused for its version, not for an ordinal");
+        byte[] v5 = good.clone();
+        v5[0] = 5;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v5));
         byte[] v0 = good.clone();
         v0[0] = 0;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
@@ -308,6 +312,31 @@ class SkyProjectionCodecTest {
         assertSameSky(sky, decoded);
         assertTrue(decoded.bodies().stream().anyMatch(body -> body.lod() == SpaceLod.SIMULATED));
         assertTrue(decoded.bodies().stream().anyMatch(body -> body.kind() == CelestialKind.DERELICT));
+    }
+
+    @Test
+    @DisplayName("wire v4 carries what slice 3 added: the anomaly and vessel kinds and the ion current and hull looks")
+    void sliceThreeOrdinals() {
+        assertEquals(8, CelestialKind.ANOMALY.ordinal());
+        assertEquals(9, CelestialKind.VESSEL.ordinal());
+        assertEquals(12, SkyAppearance.ION_CURRENT.ordinal());
+        assertEquals(13, SkyAppearance.VESSEL_HULL.ordinal());
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (SpaceLod lod : SpaceLod.values()) {
+            bodies.add(new CelestialProjection(new CelestialKey("voidcraft", "glow_" + lod), CelestialKind.ANOMALY,
+                    new WorldVector(0, 0, 1), 0.03, lod, SkyAppearance.ION_CURRENT));
+            bodies.add(new CelestialProjection(new CelestialKey("voidcraft", "hull_" + lod), CelestialKind.VESSEL,
+                    new WorldVector(0, 1, 0), 3.0e-4, lod, SkyAppearance.VESSEL_HULL));
+        }
+        SkyProjection sky = new SkyProjection(true, 4L, bodies, 0);
+        byte[] bytes = codec.encode(sky);
+        assertEquals(SkyProjectionCodec.encodedBytes(sky), bytes.length);
+        SkyProjection decoded = codec.decode(bytes);
+        assertSameSky(sky, decoded);
+        assertTrue(decoded.bodies().stream().anyMatch(body -> body.kind() == CelestialKind.ANOMALY
+                && body.appearance() == SkyAppearance.ION_CURRENT));
+        assertTrue(decoded.bodies().stream().anyMatch(body -> body.kind() == CelestialKind.VESSEL
+                && body.appearance() == SkyAppearance.VESSEL_HULL));
     }
 
     @Test

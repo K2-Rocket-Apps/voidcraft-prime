@@ -44,6 +44,7 @@ class ActivationManagerTest {
     private static final SectorLayout LAYOUT = SectorLayout.standard();
     private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
     private static final CelestialKey WRECK = new CelestialKey("voidcraft", "wreck");
+    private static final CelestialKey ION = new CelestialKey("voidcraft", "ion_current");
 
     private static CelestialKey key(String path) {
         return new CelestialKey("voidcraft", path);
@@ -62,7 +63,8 @@ class ActivationManagerTest {
         ContentLimits base = ContentLimits.standard();
         return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(), base.maxCurated(),
                 base.maxAddressableObjects(), base.projectedPerObserver(), base.plannedCellCache(),
-                base.cellsPerQuery(), maxActive, blocksPerTick, base.activationRangeMetres(), ticketedChunks, records);
+                base.cellsPerQuery(), maxActive, blocksPerTick, base.activationRangeMetres(), ticketedChunks, records,
+                base.maxVessels(), base.nakedEyeRangeMetres());
     }
 
     private static ContentCatalog catalog(ContentLimits limits) {
@@ -80,6 +82,8 @@ class ActivationManagerTest {
                 new ContentType(ROCK, rockClass, rockMinimumRadius, 40, SkyAppearance.ROCK_DARK, 4_000,
                         OptionalLong.empty()),
                 new ContentType(WRECK, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000,
+                        OptionalLong.empty()),
+                new ContentType(ION, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
                         OptionalLong.empty())),
                 List.of(), List.of(), List.of(), ContentTuning.none(), limits);
         ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, band);
@@ -102,19 +106,19 @@ class ActivationManagerTest {
         long now = 1_000;
 
         Rig(ContentLimits limits) {
-            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(limits);
         }
 
         /** A rig whose catalog was admitted under another generation's band. */
         Rig(ContentLimits limits, SlabBand band) {
-            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(catalog(limits, ContentClass.ASTEROID, 1, band));
         }
 
         /** A rig whose "rock" type is a different class from the one its objects were built as. */
         Rig(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius) {
-            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.table = new ObjectStateTable(new RecordCap(limits.durableStateRecords()));
             this.manager = newManager(catalog(limits, rockClass, rockMinimumRadius));
         }
 
@@ -311,7 +315,7 @@ class ActivationManagerTest {
             ContentLimits base = ContentLimits.standard();
             ContentLimits shortRange = new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                     base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
-                    base.plannedCellCache(), base.cellsPerQuery(), 32, 2_048, 100, 512, 65_536);
+                    base.plannedCellCache(), base.cellsPerQuery(), 32, 2_048, 100, 512, 65_536, 32, 20_000);
             Rig rig = new Rig(shortRange);
             rig.rock("a", 0, 0, 20);
             rig.players.add(at(150));
@@ -958,6 +962,31 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("what is not made of blocks is never realized (slice 3)")
+    class NotBlocks {
+
+        @Test
+        @DisplayName("a player standing in an anomaly's field activates nothing, records nothing and places nothing, "
+                + "and a rock beside it still activates")
+        void anomalyIsLeftAlone() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.objects.add(new SpaceObject(key("current"), ION, ContentClass.ANOMALY, new WorldPoint(0.5, 100.5, 0.5),
+                    96, 7L, 0));
+            rig.players.add(at(10));
+            rig.steps(60);
+            assertEquals(List.of(), rig.manager.snapshot().entries());
+            assertEquals(0, rig.table.size());
+            assertEquals(0, rig.world.blocks.size());
+            rig.rock("beside", 200, 0, 20);
+            rig.players.add(at(150));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("beside"));
+            assertEquals(1, rig.table.size());
+            assertEquals(ActivationState.DISTANT, rig.state("current"));
+        }
+    }
+
+    @Nested
     @DisplayName("the durable-state cap")
     class StateCap {
 
@@ -1540,7 +1569,7 @@ class ActivationManagerTest {
             SpaceObject object = rig.rock("a", 0, 0, 10);
             rig.table.begin(object);
             rig.manager.touch(0, 100, 0);
-            ObjectStateTable restored = new ObjectStateTable(100);
+            ObjectStateTable restored = new ObjectStateTable(new RecordCap(100));
             restored.restore(rig.table.snapshot());
             assertTrue(restored.get(object.key()).orElseThrow().modified());
         }
@@ -1818,7 +1847,7 @@ class ActivationManagerTest {
             int blocks = rig.world.blocks.size();
             rig.players.set(0, at(50_000));
             rig.steps(ActivationPolicy.GRACE_TICKS + 5);
-            ObjectStateTable restored = new ObjectStateTable(1_000);
+            ObjectStateTable restored = new ObjectStateTable(new RecordCap(1_000));
             restored.restore(rig.table.snapshot());
             ActivationManager reborn = new ActivationManager((at, radius) -> rig.objects.stream()
                     .filter(o -> o.position().distanceTo(at) <= radius + o.radiusMetres()).toList(), restored,

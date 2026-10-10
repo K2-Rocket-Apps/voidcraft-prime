@@ -400,7 +400,7 @@ check("both server boots exited cleanly", first_exit == "0" and second_exit == "
 # 1. The server boots the default pack on a real dedicated server.
 boot = CONTENT_LINE.search(first)
 check("the server booted the default pack with nothing refused",
-      bool(boot) and boot.groups()[:4] == ("3", "9", "10", "3") and boot.group(8) == "0",
+      bool(boot) and boot.groups()[:4] == ("4", "9", "10", "4") and boot.group(8) == "0",
       boot.group(0) if boot else "no content line")
 baseline = objects(capture(first, "baseline"))
 check("with no client, the server finds the Cradle Field's rocks and the landmark",

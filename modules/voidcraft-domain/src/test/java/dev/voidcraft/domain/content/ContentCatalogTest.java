@@ -20,6 +20,7 @@ import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.VesselDeclaration;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
@@ -464,6 +465,170 @@ class ContentCatalogTest {
             ContentCatalog.Admission admission = ContentCatalog.admit(none, LAYOUT, SlabBand.G1);
             assertEquals(List.of(), admission.refusals());
             assertEquals(0L, admission.catalog().addressableObjects());
+        }
+    }
+
+    private static ContentType anomaly(String path) {
+        return new ContentType(key(path), ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
+                OptionalLong.empty());
+    }
+
+    private static VesselDeclaration vessel(String path) {
+        return new VesselDeclaration(key(path), SkyAppearance.VESSEL_HULL);
+    }
+
+    private static ContentContents withVessels(ContentContents base, List<VesselDeclaration> vessels) {
+        return new ContentContents(base.systems(), base.bodies(), base.appearances(), base.types(), base.regions(),
+                base.distributions(), base.curated(), base.tuning(), base.limits(), vessels);
+    }
+
+    private static ContentLimits vesselCap(int maxVessels) {
+        ContentLimits base = ContentLimits.standard();
+        return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(), base.maxCurated(),
+                base.maxAddressableObjects(), base.projectedPerObserver(), base.plannedCellCache(),
+                base.cellsPerQuery(), base.maxActiveObjects(), base.realizationBlocksPerTick(),
+                base.activationRangeMetres(), base.ticketedChunks(), base.durableStateRecords(), maxVessels,
+                base.nakedEyeRangeMetres());
+    }
+
+    private static boolean refusedAs(ContentCatalog.Admission admission, String kind, String path) {
+        return admission.refusals().stream()
+                .anyMatch(refusal -> refusal.kind().equals(kind) && refusal.key().equals(key(path)));
+    }
+
+    @Nested
+    @DisplayName("anomalies (slice 3): not blocks, so not confined to the slab, and never placed procedurally")
+    class Anomaly {
+
+        @Test
+        @DisplayName("a curated anomaly far above the slab is admitted, one outside the envelope is refused, and a "
+                + "station at that height is still refused for the slab")
+        void notConfinedToTheSlab() {
+            ContentType station = new ContentType(key("station"), ContentClass.STATION, 28, 44,
+                    SkyAppearance.STATION_STEEL, 8_000, OptionalLong.empty());
+            ContentContents contents = contents(List.of(anomaly("ion"), station), List.of(), List.of(),
+                    List.of(curated("high_current", "ion", 0, 5_000_000, 0, 96),
+                            curated("low_current", "ion", 0, -5_000_000, 0, 96),
+                            curated("beyond", "ion", 0, 7_000_000, 0, 96),
+                            curated("high_station", "station", 0, 5_000_000, 0, 40)));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertEquals(List.of(key("high_current"), key("low_current")),
+                    admission.catalog().curated().stream().map(CuratedObject::key).toList());
+            assertTrue(refused(admission, "curated", "beyond", SpaceFaultCode.OUTSIDE_ENVELOPE));
+            assertTrue(refused(admission, "curated", "high_station", SpaceFaultCode.NOT_IN_SLAB));
+        }
+
+        @Test
+        @DisplayName("a distribution of an anomaly type is refused as not distributable, and a rock's is not")
+        void notDistributable() {
+            ContentContents contents = contents(List.of(anomaly("ion"), rock("rock")),
+                    List.of(region("belt", 3_600_000, 0, 25_000)),
+                    List.of(distribution("currents", "belt", "ion", 100, 1),
+                            distribution("rocks", "belt", "rock", 350, 4)), List.of());
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertTrue(refused(admission, "distribution", "currents", SpaceFaultCode.CLASS_NOT_DISTRIBUTABLE));
+            assertFalse(refusedAs(admission, "distribution", "rocks"));
+            assertEquals(List.of(key("rocks")),
+                    admission.catalog().distributions().stream().map(Distribution::key).toList());
+        }
+
+        @Test
+        @DisplayName("an anomaly adds nothing to the expected object count")
+        void addsNothingAddressable() {
+            ContentContents contents = contents(List.of(anomaly("ion")), List.of(), List.of(),
+                    List.of(curated("current", "ion", 0, 128, 0, 96)));
+            assertEquals(0L, ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog().addressableObjects());
+        }
+    }
+
+    @Nested
+    @DisplayName("vessels (slice 3): declared keys a ship can be bound to")
+    class Vessels {
+
+        @Test
+        @DisplayName("two vessels are admitted in order, and a repeat is refused DUPLICATE_KEY")
+        void admittedInOrder() {
+            ContentContents contents = withVessels(contents(List.of(), List.of(), List.of(), List.of()),
+                    List.of(vessel("b"), vessel("a"), vessel("b")));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertEquals(List.of(key("b"), key("a")),
+                    admission.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+            assertTrue(refused(admission, "vessel", "b", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(admission.catalog().vessel(key("a")).isPresent());
+            assertTrue(admission.catalog().vessel(key("zzz")).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a vessel may not share a key with a registry body, a region, a curated object or the shape "
+                + "reserved for generated objects")
+        void keysAreSkyKeys() {
+            CelestialBody sun = CelestialBody.anchored(key("sun"), CelestialKind.STAR, key("sol"),
+                    new CelestialPoint(0, 0, 0), 1_000_000);
+            ContentContents base = contents(List.of(rock("rock")), List.of(region("belt", 3_600_000, 0, 25_000)),
+                    List.of(), List.of(curated("first_rock", "rock", 150_300, 128, -200, 24)));
+            ContentContents contents = withVessels(new ContentContents(List.of(), List.of(sun), Map.of(),
+                    base.types(), base.regions(), base.distributions(), base.curated(), base.tuning(),
+                    base.limits()),
+                    List.of(vessel("sun"), vessel("belt"), vessel("first_rock"), vessel("belt_rocks/g1/1.2.0"),
+                            vessel("fine")));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertTrue(refused(admission, "vessel", "sun", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "vessel", "belt", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "vessel", "first_rock", SpaceFaultCode.DUPLICATE_KEY));
+            assertTrue(refused(admission, "vessel", "belt_rocks/g1/1.2.0", SpaceFaultCode.DUPLICATE_KEY));
+            assertEquals(List.of(key("fine")),
+                    admission.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+        }
+
+        @Test
+        @DisplayName("a key a client cannot be told about is refused KEY_NOT_REPLICABLE")
+        void notReplicable() {
+            ContentContents base = contents(List.of(), List.of(), List.of(), List.of());
+            ContentContents contents = new ContentContents(base.systems(), base.bodies(), base.appearances(),
+                    base.types(), base.regions(), base.distributions(), base.curated(), base.tuning(),
+                    base.limits(), List.of(
+                            new VesselDeclaration(new CelestialKey("voidcraft", "x".repeat(65)),
+                                    SkyAppearance.VESSEL_HULL),
+                            new VesselDeclaration(new CelestialKey("voidcraft", "bad\nkey"),
+                                    SkyAppearance.VESSEL_HULL),
+                            vessel("fine")));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertEquals(2, admission.refusals().stream()
+                    .filter(refusal -> refusal.code() == SpaceFaultCode.KEY_NOT_REPLICABLE).count());
+            assertEquals(List.of(key("fine")),
+                    admission.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+        }
+
+        @Test
+        @DisplayName("past max_vessels the next is refused REGISTRY_FULL and the earlier ones stay")
+        void cap() {
+            ContentContents base = contents(List.of(), List.of(), List.of(), List.of());
+            ContentContents contents = new ContentContents(base.systems(), base.bodies(), base.appearances(),
+                    base.types(), base.regions(), base.distributions(), base.curated(), base.tuning(), vesselCap(2),
+                    List.of(vessel("a"), vessel("b"), vessel("c")));
+            ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertEquals(List.of(key("a"), key("b")),
+                    admission.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+            assertTrue(refused(admission, "vessel", "c", SpaceFaultCode.REGISTRY_FULL));
+        }
+
+        @Test
+        @DisplayName("a catalog with no vessel fingerprints as it did before slice 3, and one vessel changes it")
+        void fingerprint() {
+            long without = ContentCatalog.admit(valid(), LAYOUT, SlabBand.G1).catalog().fingerprint();
+            assertEquals(7138411339697711456L, without);
+            long one = ContentCatalog.admit(withVessels(valid(), List.of(vessel("harness"))), LAYOUT, SlabBand.G1)
+                    .catalog()
+                    .fingerprint();
+            long other = ContentCatalog.admit(withVessels(valid(), List.of(vessel("skiff"))), LAYOUT, SlabBand.G1)
+                    .catalog()
+                    .fingerprint();
+            assertNotEquals(without, one);
+            assertNotEquals(one, other);
+            long looks = ContentCatalog.admit(withVessels(valid(), List.of(
+                    new VesselDeclaration(key("harness"), SkyAppearance.STATION_STEEL))), LAYOUT, SlabBand.G1).catalog()
+                    .fingerprint();
+            assertNotEquals(one, looks);
         }
     }
 

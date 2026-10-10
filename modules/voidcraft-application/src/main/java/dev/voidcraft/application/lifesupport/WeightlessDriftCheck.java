@@ -5,6 +5,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * ADR-0107 D6: the server's check that a weightless player who touches nothing is drifting, not
@@ -22,6 +23,14 @@ import java.util.Objects;
  * teleport). A review found the first design re-settling on whatever line the player was on after a
  * strike, which let a client set any velocity twice in ten seconds and never be rewound; nothing
  * the client does alone changes the line now.
+ *
+ * <p><b>The server may accelerate a player it is tracking</b> (ADR-0109 D10: the ion current). The speed it grants
+ * is the line's but not the player's own, and the allowance below is made from the player's own, so a player who has
+ * been carried through a field is judged as strictly as one at rest.
+ * {@link #accelerate} changes the line's velocity from this tick on without restarting the window, so the player
+ * stays policed against the line the push makes. A server velocity delivered as an {@link #impulse} every tick would
+ * restart the window every tick and no window would ever reach the {@value #WINDOW_TICKS} ticks that are judged, so
+ * a cheating client inside the field would never be struck.
  *
  * <ul>
  *   <li>A window that differs from the line by more than {@link #TOLERANCE_PER_TICK} plus
@@ -73,6 +82,19 @@ public final class WeightlessDriftCheck {
     private WorldPoint lineStart;
     private long windowStartTick;
     private WorldVector reference = WorldVector.ZERO;
+    /**
+     * How much of the line's velocity the server itself gave since the line was last taken from the player or set
+     * by an impulse: the sum of every acceleration. The allowance for a window is made from the rest, the player's
+     * own velocity, and not from this, so that time in a field buys no allowance (review I2).
+     */
+    private WorldVector granted = WorldVector.ZERO;
+    /**
+     * What the line has gained by acceleration since the window began, weighted by when: the sum of each
+     * acceleration times the ticks into the window it was applied. The line has moved
+     * {@code reference * elapsed - deficit} since the window began, which is {@code reference * elapsed} when nothing
+     * was accelerated.
+     */
+    private WorldVector deficit = WorldVector.ZERO;
     private WorldPoint lastPosition;
     private boolean stalled;
     private final Deque<Long> strikes = new ArrayDeque<>();
@@ -106,12 +128,18 @@ public final class WeightlessDriftCheck {
         WorldVector average = position.minus(windowStart).scaled(1.0 / elapsed);
         if (phase == Phase.SETTLING) {
             reference = average;
+            granted = WorldVector.ZERO;
             startWindow(position, position, tick, Phase.TRACKING);
             return Verdict.OK;
         }
-        WorldPoint onTheLine = lineStart.plus(reference.scaled(elapsed));
-        double allowed = TOLERANCE_PER_TICK + RELATIVE_TOLERANCE * reference.length();
-        if (average.minus(reference).length() <= allowed) {
+        WorldPoint onTheLine = lineStart.plus(reference.scaled(elapsed).minus(deficit));
+        // The allowance scales with the player's own speed, as before. Speed the server gave them (the ion current)
+        // buys none: it would grow with every second in a field, outlast it, and let through thrust that is struck at
+        // rest. With nothing granted this is exactly the reference's length, so the check is as it always was.
+        double allowed = TOLERANCE_PER_TICK + RELATIVE_TOLERANCE * reference.minus(granted).length();
+        // The line's mean velocity over the window is the reference less the deficit's share, which is the
+        // reference itself when nothing was accelerated.
+        if (average.minus(reference).plus(deficit.scaled(1.0 / elapsed)).length() <= allowed) {
             startWindow(position, position, tick, Phase.TRACKING);
             return Verdict.OK;
         }
@@ -144,7 +172,37 @@ public final class WeightlessDriftCheck {
         Objects.requireNonNull(position, "position");
         Objects.requireNonNull(velocity, "velocity");
         reference = velocity;
+        granted = WorldVector.ZERO;
         startWindow(position, position, tick, Phase.TRACKING);
+    }
+
+    /**
+     * The server accelerates this player (the ion current, ADR-0109 D10): their line's velocity gains
+     * {@code perTickSquared} from the next tick on, and the window is <b>not</b> restarted, so the player is judged
+     * against the line the acceleration makes. The caller tells the client the velocity returned, and the player
+     * follows it, which is what keeps them on the line.
+     *
+     * <p>Refused while the player touches something or the line is not yet known (the first window after contact or a
+     * teleport): there is no line to accelerate, and a player who is holding on is not carried.
+     *
+     * @param perTickSquared the velocity change per tick, in metres per tick
+     * @param tick the tick counter
+     * @return the line's new velocity in metres per tick, or empty when there is no tracked line
+     */
+    public Optional<WorldVector> accelerate(WorldVector perTickSquared, long tick) {
+        Objects.requireNonNull(perTickSquared, "perTickSquared");
+        if (phase != Phase.TRACKING) {
+            return Optional.empty();
+        }
+        reference = reference.plus(perTickSquared);
+        granted = granted.plus(perTickSquared);
+        deficit = deficit.plus(perTickSquared.scaled((double) (tick - windowStartTick)));
+        return Optional.of(reference);
+    }
+
+    /** @return whether the check holds a line it is judging the player against: not in contact, not settling */
+    public boolean tracking() {
+        return phase == Phase.TRACKING;
     }
 
     /** @return where the last {@link Verdict#REWIND} said to put the player */
@@ -166,6 +224,7 @@ public final class WeightlessDriftCheck {
         windowStart = position;
         lineStart = line;
         windowStartTick = tick;
+        deficit = WorldVector.ZERO;
         lastPosition = position;
         phase = next;
     }

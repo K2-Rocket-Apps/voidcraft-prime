@@ -75,7 +75,7 @@ class SpaceContentIntegrationTest {
                 LodPolicy.standard(), RegistryLimits.standard(), SpaceSkyService.REFRESH_INTERVAL_TICKS,
                 SpaceSkyService.INTEREST_RADIUS_SECTORS, ShipRelocationPort.unsupported());
         service.boot(Optional.ofNullable(saved), at(0));
-        service.applyContent(pack(plannedCellCache), PIN, List.of(), at(0));
+        service.applyContent(pack(plannedCellCache), PIN, List.of(), List.of(), List.of(), at(0));
         return service;
     }
 
@@ -111,7 +111,8 @@ class SpaceContentIntegrationTest {
             boolean sawIndividuals = false;
             long tick = 1;
             for (double x = 140_000; x <= 160_000; x += 40) {
-                Optional<SkyProjection> sky = service.observe(PILOT, new WorldPoint(x, 128.5, 0.5), at(tick));
+                Optional<SkyProjection> sky = service.observe(PILOT, new WorldPoint(x, 128.5, 0.5), at(tick),
+                        Optional.empty());
                 tick += 10;
                 if (sky.isEmpty()) {
                     continue;
@@ -131,11 +132,11 @@ class SpaceContentIntegrationTest {
         @DisplayName("crossing a sector boundary changes the observer's sector and answers without incident")
         void crossingASectorBoundary() {
             SpaceSkyService service = started();
-            service.observe(PILOT, new WorldPoint(499_000, 128.5, 0.5), at(1));
+            service.observe(PILOT, new WorldPoint(499_000, 128.5, 0.5), at(1), Optional.empty());
             var before = service.sectorOfObserver(PILOT);
             long tick = 11;
             for (double x = 499_000; x <= 501_000; x += 100) {
-                service.observe(PILOT, new WorldPoint(x, 128.5, 0.5), at(tick)).ifPresent(
+                service.observe(PILOT, new WorldPoint(x, 128.5, 0.5), at(tick), Optional.empty()).ifPresent(
                         SpaceContentIntegrationTest::assertSound);
                 tick += 10;
             }
@@ -147,10 +148,10 @@ class SpaceContentIntegrationTest {
         void identityIsStableUnderSmallMoves() {
             SpaceSkyService service = started();
             Set<CelestialKey> here = keysOf(
-                    service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(1)).orElseThrow(),
+                    service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(1), Optional.empty()).orElseThrow(),
                     CelestialKind.ASTEROID);
             Set<CelestialKey> moved = keysOf(
-                    service.observe(PILOT, new WorldPoint(150_040, 128.5, 0.5), at(11)).orElseThrow(),
+                    service.observe(PILOT, new WorldPoint(150_040, 128.5, 0.5), at(11), Optional.empty()).orElseThrow(),
                     CelestialKind.ASTEROID);
             Set<CelestialKey> shared = new HashSet<>(here);
             shared.retainAll(moved);
@@ -167,9 +168,11 @@ class SpaceContentIntegrationTest {
         @DisplayName("a restarted server, from its own saved contents and the same pin, tells the same sky")
         void restart() {
             SpaceSkyService first = started();
-            SkyProjection before = first.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(5)).orElseThrow();
+            SkyProjection before = first.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(5),
+                    Optional.empty()).orElseThrow();
             SpaceSkyService second = started(first.contents(), 8_192);
-            SkyProjection after = second.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(5)).orElseThrow();
+            SkyProjection after = second.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(5),
+                    Optional.empty()).orElseThrow();
             assertEquals(before.bodies(), after.bodies());
             assertTrue(keysOf(after, CelestialKind.ASTEROID).size() > 10);
         }
@@ -179,10 +182,10 @@ class SpaceContentIntegrationTest {
         void reconnect() {
             SpaceSkyService service = started();
             WorldPoint at = new WorldPoint(150_000, 128.5, 0.5);
-            SkyProjection before = service.observe(PILOT, at, at(5)).orElseThrow();
-            assertEquals(Optional.empty(), service.observe(PILOT, at, at(6)));
+            SkyProjection before = service.observe(PILOT, at, at(5), Optional.empty()).orElseThrow();
+            assertEquals(Optional.empty(), service.observe(PILOT, at, at(6), Optional.empty()));
             service.leave(PILOT, at(7));
-            SkyProjection after = service.observe(PILOT, at, at(5)).orElseThrow();
+            SkyProjection after = service.observe(PILOT, at, at(5), Optional.empty()).orElseThrow();
             assertEquals(before.bodies(), after.bodies());
         }
 
@@ -190,12 +193,14 @@ class SpaceContentIntegrationTest {
         @DisplayName("moving from outside a region to inside it swaps the aggregate for individuals")
         void regionHandOff() {
             SpaceSkyService service = started();
-            SkyProjection outside = service.observe(PILOT, new WorldPoint(140_000, 128.5, 0.5), at(1)).orElseThrow();
+            SkyProjection outside = service.observe(PILOT, new WorldPoint(140_000, 128.5, 0.5), at(1),
+                    Optional.empty()).orElseThrow();
             assertTrue(outside.bodies().stream().anyMatch(
                     body -> body.kind() == CelestialKind.FIELD && body.key().equals(CRADLE)));
             assertEquals(Set.of(), keysOf(outside, CelestialKind.ASTEROID)
                     .stream().filter(key -> key.path().startsWith("cradle_rocks")).collect(Collectors.toSet()));
-            SkyProjection inside = service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(30)).orElseThrow();
+            SkyProjection inside = service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(30),
+                    Optional.empty()).orElseThrow();
             assertFalse(inside.bodies().stream().anyMatch(
                     body -> body.kind() == CelestialKind.FIELD && body.key().equals(CRADLE)));
             assertFalse(keysOf(inside, CelestialKind.ASTEROID).isEmpty());
@@ -210,8 +215,10 @@ class SpaceContentIntegrationTest {
         @DisplayName("a far observer is told about the region as dust but about none of its rocks")
         void farObserver() {
             SpaceSkyService service = started();
-            SkyProjection near = service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(1)).orElseThrow();
-            SkyProjection far = service.observe(WATCHER, new WorldPoint(-300_000, 128.5, 0.5), at(1)).orElseThrow();
+            SkyProjection near = service.observe(PILOT, new WorldPoint(150_000, 128.5, 0.5), at(1),
+                    Optional.empty()).orElseThrow();
+            SkyProjection far = service.observe(WATCHER, new WorldPoint(-300_000, 128.5, 0.5), at(1),
+                    Optional.empty()).orElseThrow();
             assertFalse(keysOf(near, CelestialKind.ASTEROID).isEmpty());
             assertEquals(Set.of(), keysOf(far, CelestialKind.ASTEROID));
             assertTrue(far.bodies().stream().anyMatch(
@@ -223,10 +230,10 @@ class SpaceContentIntegrationTest {
         void independent() {
             SpaceSkyService alone = started();
             SpaceSkyService together = started();
-            together.observe(WATCHER, new WorldPoint(3_500_000, 128.5, 0.5), at(1));
+            together.observe(WATCHER, new WorldPoint(3_500_000, 128.5, 0.5), at(1), Optional.empty());
             WorldPoint at = new WorldPoint(150_000, 128.5, 0.5);
-            assertEquals(alone.observe(PILOT, at, at(2)).orElseThrow().bodies(),
-                    together.observe(PILOT, at, at(2)).orElseThrow().bodies());
+            assertEquals(alone.observe(PILOT, at, at(2), Optional.empty()).orElseThrow().bodies(),
+                    together.observe(PILOT, at, at(2), Optional.empty()).orElseThrow().bodies());
         }
     }
 
@@ -242,8 +249,8 @@ class SpaceContentIntegrationTest {
             long tick = 1;
             for (int step = 0; step < 1_000; step++) {
                 WorldPoint at = new WorldPoint(147_000 + step * 6.0, 128.5, 50.0 * Math.sin(step / 40.0));
-                Optional<SkyProjection> small = tiny.observe(PILOT, at, at(tick));
-                Optional<SkyProjection> large = roomy.observe(PILOT, at, at(tick));
+                Optional<SkyProjection> small = tiny.observe(PILOT, at, at(tick), Optional.empty());
+                Optional<SkyProjection> large = roomy.observe(PILOT, at, at(tick), Optional.empty());
                 tick += 10;
                 assertEquals(large.map(SkyProjection::bodies), small.map(SkyProjection::bodies),
                         "eviction changed an answer at step " + step);
