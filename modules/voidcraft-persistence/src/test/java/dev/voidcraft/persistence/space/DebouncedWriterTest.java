@@ -1,7 +1,6 @@
 package dev.voidcraft.persistence.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,11 +53,10 @@ class DebouncedWriterTest {
             for (long i = 0; i < 50; i++) {
                 writer.submit(snapshot(i));
             }
-            assertTrue(writer.pending());
+            assertTrue(recorder.seeds.isEmpty(), "nothing is written inside the quiet window");
             await(() -> !recorder.seeds.isEmpty(), "the write");
             Thread.sleep(350);
             assertEquals(List.of(49L), recorder.seeds);
-            assertFalse(writer.pending());
         }
     }
 

@@ -47,22 +47,6 @@ public record ContentType(
     /** The longest activation range a type may name: ADR-0109 D6's 512 m. */
     public static final long MAX_ACTIVATION_RANGE_METRES = ContentLimits.CEILING_ACTIVATION_RANGE_METRES;
 
-    /**
-     * A type with no activation range of its own.
-     *
-     * @param key the type's identity
-     * @param contentClass what the objects are
-     * @param minRadiusMetres the smallest radius an object of this type gets
-     * @param maxRadiusMetres the largest radius an object of this type gets
-     * @param appearance how a client draws one from afar
-     * @param individualRangeMetres how near an observer must be to be told about one individually
-     */
-    public ContentType(CelestialKey key, ContentClass contentClass, long minRadiusMetres, long maxRadiusMetres,
-            SkyAppearance appearance, long individualRangeMetres) {
-        this(key, contentClass, minRadiusMetres, maxRadiusMetres, appearance, individualRangeMetres,
-                OptionalLong.empty());
-    }
-
     public ContentType {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(contentClass, "contentClass");

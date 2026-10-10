@@ -1,7 +1,6 @@
 package dev.voidcraft.persistence.space;
 
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -16,11 +15,11 @@ import java.util.function.Consumer;
  * kept to be retried after the quiet interval, unless a newer one has arrived, which replaces it: an older
  * snapshot is never written after a newer one.
  *
- * <p>Writes are serialized: {@link #flush} waits for a write that is in flight before it writes, so the file
- * only ever moves forward.
+ * <p>Writes are serialized: the final flush in {@link #close} waits for a write that is in flight before it
+ * writes, so the file only ever moves forward.
  *
- * <p>Thread ownership: {@link #submit}, {@link #flush} and {@link #close} are for the server thread; the sink
- * runs on the writer's own thread, except in {@link #flush} and {@link #close}, where it runs on the caller's.
+ * <p>Thread ownership: {@link #submit} and {@link #close} are for the server thread; the sink runs on the
+ * writer's own thread, except in {@link #close}, where the final write runs on the caller's.
  */
 public final class DebouncedWriter implements AutoCloseable {
 
@@ -29,7 +28,6 @@ public final class DebouncedWriter implements AutoCloseable {
     private final long maxDelayNanos;
     private final Consumer<RuntimeException> onFailure;
     private final Object lock = new Object();
-    private final AtomicLong writes = new AtomicLong();
     private SpaceObjectsSnapshot pending;
     private long firstPendingAt;
     private long lastSubmitAt;
@@ -81,10 +79,10 @@ public final class DebouncedWriter implements AutoCloseable {
     }
 
     /**
-     * Write the pending snapshot now, on this thread, after any write already in flight. It does nothing when
-     * nothing is pending. A failure is thrown, and the snapshot stays pending.
+     * Write the pending snapshot now, on this thread, after any write already in flight; what {@link #close}
+     * does first. It does nothing when nothing is pending. A failure is thrown, and the snapshot stays pending.
      */
-    public void flush() {
+    void flush() {
         SpaceObjectsSnapshot next;
         boolean interrupted = false;
         synchronized (lock) {
@@ -131,18 +129,6 @@ public final class DebouncedWriter implements AutoCloseable {
         }
     }
 
-    /** @return whether a snapshot is waiting to be written or being written now */
-    public boolean pending() {
-        synchronized (lock) {
-            return pending != null || writing;
-        }
-    }
-
-    /** @return how many snapshots the sink has written successfully */
-    public long writes() {
-        return writes.get();
-    }
-
     private void loop() {
         while (true) {
             SpaceObjectsSnapshot next;
@@ -186,7 +172,6 @@ public final class DebouncedWriter implements AutoCloseable {
     private void write(SpaceObjectsSnapshot next, boolean rethrow) {
         try {
             sink.accept(next);
-            writes.incrementAndGet();
         } catch (RuntimeException failure) {
             synchronized (lock) {
                 if (pending == null) {

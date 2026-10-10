@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,7 +53,8 @@ class SpaceSkyServiceActivationTest {
 
     private static ContentContents pack(ContentLimits limits, CuratedObject... curated) {
         return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
-                List.of(new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000)),
+                List.of(new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                        OptionalLong.empty())),
                 List.of(), List.of(), List.of(curated), ContentTuning.none(), limits);
     }
 
@@ -134,7 +136,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("SIMULATED reaches the observer standing at the rock once its blocks are in, never before, "
                 + "and never an observer who is far from it")
         void simulatedOnlyForTheNearObserverAndOnlyOnceBuilt() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             Feed near = new Feed();
             Feed far = new Feed();
             Map<ActorKey, Feed> feeds = Map.of(NEAR, near, FAR, far);
@@ -163,7 +165,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("an observer standing still is told promptly: within a refresh gap of the last block, not at "
                 + "the next two-second refresh")
         void toldPromptly() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             Feed feed = new Feed();
             Map<ActorKey, Feed> feeds = Map.of(NEAR, feed);
             Map<ActorKey, WorldPoint> at = Map.of(NEAR, beside(first(), 100));
@@ -192,7 +194,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("approach, retreat past the grace and return: one key throughout, the glyph comes back and "
                 + "goes again, and the rock is built exactly once")
         void identityThroughApproachAndRetreat() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             Feed feed = new Feed();
             Map<ActorKey, Feed> feeds = Map.of(NEAR, feed);
             Map<ActorKey, WorldPoint> at = new java.util.HashMap<>(Map.of(NEAR, beside(first(), 100)));
@@ -226,7 +228,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("a service restored from the state a first one wrote keeps the object: SIMULATED again, the "
                 + "same key and radius, no block written, and no second record")
         void restoredObjectIsNotBuiltAgain() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             Map<ActorKey, Feed> feeds = Map.of(NEAR, new Feed());
             run(300, Map.of(NEAR, beside(first(), 100)), feeds);
             long versionAfterBuild = service.stateVersion();
@@ -274,7 +276,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("a reload that lowers the active cap evicts the object nobody protects and keeps the one a "
                 + "player is at")
         void reloadLowersTheCap() {
-            service.applyContent(pack(ContentLimits.standard(), first(), second()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first(), second()), PIN, List.of(), new TickStamp(0));
             Map<ActorKey, WorldPoint> at = new java.util.HashMap<>(Map.of(NEAR, beside(first(), 100), FAR,
                     beside(second(), 100)));
             Map<ActorKey, Feed> feeds = Map.of(NEAR, new Feed(), FAR, new Feed());
@@ -303,7 +305,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("inspecting an object says whether it is held and what its record holds, before and after it "
                 + "is built")
         void inspectShowsActivationAndRecord() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             WorldPoint from = beside(first(), 100);
             List<String> before = service.inspect(FIRST, from, tick);
             assertTrue(before.stream().anyMatch(line -> line.contains("activation: DISTANT")), before.toString());
@@ -323,10 +325,11 @@ class SpaceSkyServiceActivationTest {
             CelestialKey wreck = new CelestialKey("voidcraft", "wreck");
             ContentContents contents = new ContentContents(List.of(SolSeed.SYSTEM),
                     List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
-                    List.of(new ContentType(wreck, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000)),
+                    List.of(new ContentType(wreck, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000,
+                            OptionalLong.empty())),
                     List.of(), List.of(), List.of(new CuratedObject(new CelestialKey("voidcraft", "hulk"), wreck,
                             150_000, 150, 250, 22)), ContentTuning.none(), ContentLimits.standard());
-            service.applyContent(contents, PIN, new TickStamp(0));
+            service.applyContent(contents, PIN, List.of(), new TickStamp(0));
             List<String> lines = service.inspect(new CelestialKey("voidcraft", "hulk"),
                     new WorldPoint(150_000.5, 150.5, 250.5), tick);
             List<String> chests = lines.stream().filter(line -> line.startsWith("  chest at (")).toList();
@@ -339,7 +342,7 @@ class SpaceSkyServiceActivationTest {
         @Test
         @DisplayName("the activity report counts what happened and names what is held")
         void activityReport() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             run(300, Map.of(NEAR, beside(first(), 100)), Map.of(NEAR, new Feed()));
             ActivationSnapshot activity = service.activity().orElseThrow();
             assertEquals(1, activity.held());
@@ -362,7 +365,7 @@ class SpaceSkyServiceActivationTest {
         @DisplayName("a block touched inside a realized object marks it, the version moves once, and the audit "
                 + "finds every block of an intact object")
         void touchAndAudit() {
-            service.applyContent(pack(ContentLimits.standard(), first()), PIN, new TickStamp(0));
+            service.applyContent(pack(ContentLimits.standard(), first()), PIN, List.of(), new TickStamp(0));
             run(300, Map.of(NEAR, beside(first(), 100)), Map.of(NEAR, new Feed()));
             long version = service.stateVersion();
             assertFalse(service.stateSnapshot().get(0).modified());

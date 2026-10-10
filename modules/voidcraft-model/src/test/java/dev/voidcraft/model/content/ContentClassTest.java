@@ -9,6 +9,7 @@ import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,12 +43,14 @@ class ContentClassTest {
     void typeBelowClassMinimum() {
         CelestialKey key = new CelestialKey("voidcraft", "t");
         assertThrows(IllegalArgumentException.class, () -> new ContentType(
-                key, ContentClass.STATION, 15, 40, SkyAppearance.STATION_STEEL, 4_000));
+                key, ContentClass.STATION, 15, 40, SkyAppearance.STATION_STEEL, 4_000, OptionalLong.empty()));
         assertThrows(IllegalArgumentException.class, () -> new ContentType(
-                key, ContentClass.DERELICT, 8, 40, SkyAppearance.DERELICT_RUST, 4_000));
-        assertEquals(16, new ContentType(key, ContentClass.STATION, 16, 40, SkyAppearance.STATION_STEEL, 4_000)
+                key, ContentClass.DERELICT, 8, 40, SkyAppearance.DERELICT_RUST, 4_000, OptionalLong.empty()));
+        assertEquals(16, new ContentType(key, ContentClass.STATION, 16, 40, SkyAppearance.STATION_STEEL, 4_000,
+                OptionalLong.empty())
                 .minRadiusMetres());
-        assertTrue(new ContentType(key, ContentClass.ASTEROID, 1, 4, SkyAppearance.ROCK_DARK, 4_000)
+        assertTrue(new ContentType(key, ContentClass.ASTEROID, 1, 4, SkyAppearance.ROCK_DARK, 4_000,
+                OptionalLong.empty())
                 .minRadiusMetres() == 1);
     }
 

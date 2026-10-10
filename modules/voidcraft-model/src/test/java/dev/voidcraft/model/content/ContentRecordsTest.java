@@ -104,13 +104,6 @@ class ContentRecordsTest {
             }
         }
 
-        @Test
-        @DisplayName("the slice 1 constructor is the same limits with the new caps at their defaults")
-        void slice1Constructor() {
-            ContentLimits legacy = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096);
-            assertEquals(ContentLimits.standard(), legacy);
-        }
-
         private ContentLimits slice2(int which, int value) {
             ContentLimits base = ContentLimits.standard();
             int[] caps = {base.maxActiveObjects(), base.realizationBlocksPerTick(), base.activationRangeMetres(),
@@ -137,21 +130,21 @@ class ContentRecordsTest {
             assertEquals(64, ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
             assertEquals(65_536, ContentLimits.CEILING_PLANNED_CELL_CACHE);
             assertEquals(16_384, ContentLimits.CEILING_CELLS_PER_QUERY);
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L,
                     ContentLimits.CEILING_PROJECTED_PER_OBSERVER + 1, 8_192, 4_096));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L, 64,
                     ContentLimits.CEILING_PLANNED_CELL_CACHE + 1, 4_096));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192,
                     ContentLimits.CEILING_CELLS_PER_QUERY + 1));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     0, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096));
         }
 
         private ContentLimits withAddressable(ContentLimits base, long addressable) {
-            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+            return TestLimits.of(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                     base.maxCurated(), addressable, base.projectedPerObserver(), base.plannedCellCache(),
                     base.cellsPerQuery());
         }

@@ -16,9 +16,9 @@ import java.util.function.Supplier;
  *
  * <p><b>A file that cannot be used is never written.</b> A file that is corrupt, was written by a newer build,
  * or was written under another lattice is something to investigate, not something to replace with a fresh seed
- * that would silently re-place every object in the world. So when the load fails, {@link #usable} is false,
- * {@link #pin} says there is none, and {@link #submit} and {@link #flush} do nothing: the run's realized state
- * lives in memory only, and the file is exactly the bytes it was.
+ * that would silently re-place every object in the world. So when the load fails, {@link Loaded#usable} is
+ * false, {@link #pin} says there is none, and {@link #submit} does nothing: the run's realized state lives in
+ * memory only, and the file is exactly the bytes it was.
  *
  * <p>Thread ownership: the server game thread.
  */
@@ -84,11 +84,6 @@ public final class ObjectsPersistence implements AutoCloseable {
         return loaded;
     }
 
-    /** @return whether the file may be written this run */
-    public boolean usable() {
-        return loaded.usable();
-    }
-
     /**
      * The world's pin and object state: what the file held, or, for a world with no file, a new one that is
      * saved before this returns, so no object is ever placed under a pin that was not durable.
@@ -118,18 +113,6 @@ public final class ObjectsPersistence implements AutoCloseable {
         if (loaded.usable()) {
             writer.submit(snapshot);
         }
-    }
-
-    /** Write what is pending now, on this thread. */
-    public void flush() {
-        if (loaded.usable()) {
-            writer.flush();
-        }
-    }
-
-    /** @return how many snapshots have been written this run */
-    public long writes() {
-        return writer.writes();
     }
 
     /** Flush and stop the writer. */

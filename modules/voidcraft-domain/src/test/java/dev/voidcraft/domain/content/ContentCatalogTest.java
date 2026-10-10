@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,7 +46,8 @@ class ContentCatalogTest {
     }
 
     private static ContentType rock(String path) {
-        return new ContentType(key(path), ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+        return new ContentType(key(path), ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                OptionalLong.empty());
     }
 
     private static DiscRegion region(String path, long x, long z, long radius) {
@@ -126,7 +128,8 @@ class ContentCatalogTest {
         @DisplayName("a key that cannot reach a client is refused for each kind of element")
         void notReplicable() {
             CelestialKey bad = new CelestialKey("voidcraft", "röck");
-            ContentType badType = new ContentType(bad, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentType badType = new ContentType(bad, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                    OptionalLong.empty());
             DiscRegion badRegion = new DiscRegion(bad, 0, 0, 10);
             ContentCatalog.Admission admission = ContentCatalog.admit(
                     contents(List.of(badType), List.of(badRegion), List.of(), List.of()), LAYOUT);
@@ -290,9 +293,9 @@ class ContentCatalogTest {
         @DisplayName("a curated station or derelict below its class's minimum radius is refused, a rock of 1 m is not")
         void curatedBelowTheClassMinimum() {
             ContentType yard = new ContentType(new CelestialKey("voidcraft", "yard"),
-                    ContentClass.STATION, 20, 40, SkyAppearance.STATION_STEEL, 4_000);
+                    ContentClass.STATION, 20, 40, SkyAppearance.STATION_STEEL, 4_000, OptionalLong.empty());
             ContentContents base = contents(List.of(new ContentType(new CelestialKey("voidcraft", "rock"),
-                    ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000), yard),
+                    ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000, OptionalLong.empty()), yard),
                     List.of(), List.of(), List.of(
                             new CuratedObject(new CelestialKey("voidcraft", "small_yard"), yard.key(), 0, 100, 0, 15),
                             new CuratedObject(new CelestialKey("voidcraft", "ok_yard"), yard.key(), 500, 100, 0, 16),
@@ -358,7 +361,7 @@ class ContentCatalogTest {
         @Test
         @DisplayName("past a count cap an element is refused REGISTRY_FULL and the earlier ones stay")
         void countCaps() {
-            ContentLimits limits = new ContentLimits(2, 1, 1, 1, 100_000L, 64, 8_192, 4_096);
+            ContentLimits limits = TestLimits.of(2, 1, 1, 1, 100_000L, 64, 8_192, 4_096);
             ContentContents contents = with(contents(
                     List.of(rock("a"), rock("b"), rock("c")),
                     List.of(region("r1", 3_600_000, 0, 1_000), region("r2", -3_600_000, 0, 1_000)),
@@ -376,7 +379,7 @@ class ContentCatalogTest {
         @Test
         @DisplayName("a distribution that would pass the addressable cap is refused and adds nothing")
         void addressableCap() {
-            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
+            ContentLimits limits = TestLimits.of(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
             ContentContents contents = with(contents(List.of(rock("rock")),
                     List.of(region("belt", 3_600_000, 0, 25_000)),
                     List.of(distribution("first", "belt", "rock", 350, 4),
@@ -433,7 +436,7 @@ class ContentCatalogTest {
         @Test
         @DisplayName("a multiplier large enough to pass the cap refuses the distribution that would exceed it")
         void multiplierCountsAgainstTheCap() {
-            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
+            ContentLimits limits = TestLimits.of(256, 1_024, 2_048, 4_096, 3_000L, 64, 8_192, 4_096);
             ContentContents doubled = with(valid(), new ContentTuning(2_000, Set.of()), limits);
             ContentCatalog.Admission admission = ContentCatalog.admit(doubled, LAYOUT);
             assertTrue(refused(admission, "distribution", "belt_rocks", SpaceFaultCode.ADDRESSABLE_OVER_BUDGET));

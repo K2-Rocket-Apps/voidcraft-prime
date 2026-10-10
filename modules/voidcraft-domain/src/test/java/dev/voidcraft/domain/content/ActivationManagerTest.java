@@ -26,6 +26,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,8 +65,10 @@ class ActivationManagerTest {
 
     private static ContentCatalog catalog(ContentLimits limits) {
         ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(
-                new ContentType(ROCK, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000),
-                new ContentType(WRECK, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000)),
+                new ContentType(ROCK, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000,
+                        OptionalLong.empty()),
+                new ContentType(WRECK, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000,
+                        OptionalLong.empty())),
                 List.of(), List.of(), List.of(), ContentTuning.none(), limits);
         ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
         assertEquals(List.of(), admission.refusals());

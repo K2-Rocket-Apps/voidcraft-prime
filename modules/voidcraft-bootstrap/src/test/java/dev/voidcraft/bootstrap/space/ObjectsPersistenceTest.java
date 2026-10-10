@@ -85,11 +85,10 @@ class ObjectsPersistenceTest {
         private void assertUntouched(Path dir, byte[] bytes) throws IOException {
             Files.write(dir.resolve("space-objects.dat"), bytes);
             try (ObjectsPersistence persistence = open(dir)) {
-                assertFalse(persistence.usable());
+                assertFalse(persistence.loaded().usable());
                 assertFalse(persistence.loaded().reason().isEmpty());
                 assertEquals(Optional.empty(), persistence.pin(() -> snapshotWithState()));
                 persistence.submit(snapshotWithState());
-                persistence.flush();
                 persistence.submit(snapshotWithState());
             }
             assertArrayEquals(bytes, Files.readAllBytes(dir.resolve("space-objects.dat")));
@@ -130,7 +129,7 @@ class ObjectsPersistenceTest {
         @DisplayName("a world with no file is usable, and the pin it is given is saved at once")
         void created(@TempDir Path dir) throws IOException {
             try (ObjectsPersistence persistence = open(dir)) {
-                assertTrue(persistence.usable());
+                assertTrue(persistence.loaded().usable());
                 assertEquals(Optional.empty(), persistence.loaded().snapshot());
                 SpaceObjectsSnapshot pin = SpaceObjectsSnapshot.of(LAYOUT, 99L, 1);
                 assertEquals(Optional.of(pin), persistence.pin(() -> pin));
@@ -158,12 +157,11 @@ class ObjectsPersistenceTest {
             Files.write(dir.resolve("space-objects.dat"),
                     framed(1, versionOneBody(LAYOUT.spanMetres(), LAYOUT.maxIndexMagnitude(), 0xBEEFL, 1)));
             try (ObjectsPersistence persistence = open(dir)) {
-                assertTrue(persistence.usable());
+                assertTrue(persistence.loaded().usable());
                 SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
                 assertEquals(0xBEEFL, pin.spaceSeed());
                 assertEquals(List.of(), pin.states());
                 persistence.submit(pin.withStates(snapshotWithState().states()));
-                persistence.flush();
             }
             SpaceObjectsSnapshot reread = new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow();
             assertEquals(0xBEEFL, reread.spaceSeed());

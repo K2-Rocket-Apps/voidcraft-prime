@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +53,8 @@ class ContentInterestTest {
     private static final long BELT_RADIUS = 25_000;
 
     private static ContentType rock(long range) {
-        return new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, range);
+        return new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, range,
+                OptionalLong.empty());
     }
 
     private static ContentContents contents(List<DiscRegion> regions, List<Distribution> distributions,
@@ -288,7 +290,7 @@ class ContentInterestTest {
         @Test
         @DisplayName("a query visits at most cellsPerQuery cells, counts the cap, and still answers")
         void cellCap() {
-            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 50);
+            ContentLimits limits = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 50);
             ContentInterest interest = interestOver(beltCatalog(4_000, 4_000, limits));
             ContentInterest.Result result = interest.project(new WorldPoint(BELT_X, 150, 0), 2);
             assertTrue(interest.lastCellsVisited() <= 50, "visited " + interest.lastCellsVisited());
@@ -535,7 +537,7 @@ class ContentInterestTest {
         @DisplayName("a query that runs out of cells says so in the cell-cap counter and still answers with what it "
                 + "reached")
         void cellCap() {
-            ContentLimits one = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 1);
+            ContentLimits one = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 1);
             install(beltCatalog(1_000, 4_000, one));
             assertEquals(0, interest.cellCapHits());
             interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700);
@@ -731,7 +733,7 @@ class ContentInterestTest {
         void projectedCap() {
             ContentInterest interest = new ContentInterest(LAYOUT, LOD);
             assertEquals(ContentLimits.standard().projectedPerObserver(), interest.projectedPerObserver());
-            ContentLimits five = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
+            ContentLimits five = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
             interest.install(beltCatalog(350, 4_000, five), Optional.empty());
             assertEquals(5, interest.projectedPerObserver());
         }

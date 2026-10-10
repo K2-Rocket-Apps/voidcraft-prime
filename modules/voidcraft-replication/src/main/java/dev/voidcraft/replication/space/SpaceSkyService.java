@@ -297,24 +297,11 @@ public final class SpaceSkyService {
     }
 
     /**
-     * Apply a content pack over what boot loaded (ADR-0109 D3). The pack is applied on every boot, so
-     * a world that saved its space data gains new content: keys the pack declares win, and what exists
-     * only in the save is kept.
-     *
-     * @param contents what the pack and operator file declare, overlaid
-     * @param newPin the world's pinned seed and generation
-     * @param tick the server tick
-     * @return what was admitted, refused and quarantined
-     * @throws IllegalStateException when called before {@link #boot} or twice
-     */
-    public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, TickStamp tick) {
-        return applyContent(contents, newPin, List.of(), tick);
-    }
-
-    /**
-     * Apply a content pack over what boot loaded, with the object state the world saved (ADR-0109 D7, D8).
-     * Every record is kept, including one for a generation this build lacks, which is reported and never
-     * applied; the records are what makes a restart neither duplicate nor lose a realized object.
+     * Apply a content pack over what boot loaded (ADR-0109 D3), with the object state the world saved
+     * (D7, D8). The pack is applied on every boot, so a world that saved its space data gains new content: keys
+     * the pack declares win, and what exists only in the save is kept. Every state record is kept, including
+     * one for a generation this build lacks, which is reported and never applied; the records are what makes a
+     * restart neither duplicate nor lose a realized object.
      *
      * @param contents what the pack and operator file declare, overlaid
      * @param newPin the world's pinned seed and generation

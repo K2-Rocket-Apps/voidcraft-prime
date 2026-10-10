@@ -88,25 +88,6 @@ public record ContentLimits(
     /** The hard ceiling on {@link #durableStateRecords}. */
     public static final int CEILING_DURABLE_STATE_RECORDS = 262_144;
 
-    /**
-     * The caps content had before slice 2, with the five that slice added at their defaults. Fourteen
-     * call sites build limits from the first eight.
-     *
-     * @param maxTypes the most content types a catalog holds
-     * @param maxRegions the most regions
-     * @param maxDistributions the most distributions
-     * @param maxCurated the most curated objects
-     * @param maxAddressableObjects the most objects all distributions together may be expected to place
-     * @param projectedPerObserver the most objects one observer is told about
-     * @param plannedCellCache how many planned cells are kept
-     * @param cellsPerQuery the most cells one interest query visits
-     */
-    public ContentLimits(int maxTypes, int maxRegions, int maxDistributions, int maxCurated,
-            long maxAddressableObjects, int projectedPerObserver, int plannedCellCache, int cellsPerQuery) {
-        this(maxTypes, maxRegions, maxDistributions, maxCurated, maxAddressableObjects, projectedPerObserver,
-                plannedCellCache, cellsPerQuery, 32, 2_048, 192, 512, 65_536);
-    }
-
     public ContentLimits {
         requireWithin("maxTypes", maxTypes, CEILING_TYPES);
         requireWithin("maxRegions", maxRegions, CEILING_REGIONS);

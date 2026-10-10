@@ -15,7 +15,8 @@ class ContentTypeTest {
     private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
 
     private static ContentType type(long min, long max, long range) {
-        return new ContentType(ROCK, ContentClass.ASTEROID, min, max, SkyAppearance.ROCK_DARK, range);
+        return new ContentType(ROCK, ContentClass.ASTEROID, min, max, SkyAppearance.ROCK_DARK, range,
+                OptionalLong.empty());
     }
 
     @Test
@@ -87,10 +88,11 @@ class ContentTypeTest {
     @DisplayName("null fields are refused")
     void nulls() {
         assertThrows(NullPointerException.class,
-                () -> new ContentType(null, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000));
+                () -> new ContentType(null, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                        OptionalLong.empty()));
         assertThrows(NullPointerException.class,
-                () -> new ContentType(ROCK, null, 6, 40, SkyAppearance.ROCK_DARK, 4_000));
+                () -> new ContentType(ROCK, null, 6, 40, SkyAppearance.ROCK_DARK, 4_000, OptionalLong.empty()));
         assertThrows(NullPointerException.class,
-                () -> new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, null, 4_000));
+                () -> new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, null, 4_000, OptionalLong.empty()));
     }
 }

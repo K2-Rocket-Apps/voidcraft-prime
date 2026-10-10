@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +51,8 @@ class ObjectPlannerTest {
 
     private static Fixture fixture(long regionRadius, int densityMilli, int slots, ContentTuning tuning,
             long seed) {
-        ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+        ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                OptionalLong.empty());
         DiscRegion region = new DiscRegion(BELT, 0, 0, regionRadius);
         Distribution distribution = new Distribution(DIST, BELT, ROCK, densityMilli, slots, 11L);
         ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
@@ -312,7 +314,8 @@ class ObjectPlannerTest {
     class Curated {
 
         private ContentCatalog catalogWithCurated() {
-            ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                    OptionalLong.empty());
             CuratedObject first = new CuratedObject(new CelestialKey("voidcraft", "first_rock"), ROCK,
                     150_300, 128, -200, 24);
             ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
