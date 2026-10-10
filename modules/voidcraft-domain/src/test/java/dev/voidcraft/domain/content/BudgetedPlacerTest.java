@@ -24,7 +24,7 @@ class BudgetedPlacerTest {
     private static final CelestialKey C = new CelestialKey("voidcraft", "c");
 
     private static PlacementJob job(CelestialKey key, int x, int y, int z, BoxBlueprint blueprint) {
-        return new PlacementJob(key, x, y, z, blueprint, true);
+        return new PlacementJob(key, x, y, z, blueprint, PlacementJob.Mode.BUILD);
     }
 
     /** Run one tick and keep the fake's per-tick accounting. */
@@ -427,7 +427,8 @@ class BudgetedPlacerTest {
             FakeRealizationWorld world = new FakeRealizationWorld();
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
-                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), true));
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
+                    PlacementJob.Mode.BUILD));
             drain(placer, world, 10);
             assertEquals(SpaceMaterial.LOOT_CHEST, world.at(100, 10, 100));
             assertEquals(stacks, world.loot.get(FakeRealizationWorld.key(100, 10, 100)));
@@ -435,12 +436,13 @@ class BudgetedPlacerTest {
         }
 
         @Test
-        @DisplayName("with fillLoot off the chest cell is not written at all: no chest and no loot")
+        @DisplayName("in BUILD_WITHOUT_LOOT the chest cell is not written at all: no chest and no loot")
         void noLootAfterATouch() {
             FakeRealizationWorld world = new FakeRealizationWorld();
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
-                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), false));
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
+                    PlacementJob.Mode.BUILD_WITHOUT_LOOT));
             drain(placer, world, 10);
             assertNull(world.at(100, 10, 100));
             assertTrue(world.loot.isEmpty());
@@ -455,7 +457,8 @@ class BudgetedPlacerTest {
             world.build(100, 10, 100, SpaceMaterial.WALKWAY);
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
-                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks), true));
+                    BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
+                    PlacementJob.Mode.BUILD));
             drain(placer, world, 10);
             assertEquals(SpaceMaterial.WALKWAY, world.at(100, 10, 100));
             assertTrue(world.loot.isEmpty());

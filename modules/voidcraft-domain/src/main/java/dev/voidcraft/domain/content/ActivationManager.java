@@ -624,7 +624,7 @@ public final class ActivationManager implements RealizationView {
         entry.working = true;
         entry.verifying = verify;
         placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
-                !state.modified()));
+                state.modified() ? PlacementJob.Mode.BUILD_WITHOUT_LOOT : PlacementJob.Mode.BUILD));
         decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
                 verify ? "verifying what an earlier run built" : "realizing", tick);

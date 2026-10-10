@@ -429,7 +429,7 @@ public final class BudgetedPlacer {
                     break;
                 }
                 SpaceMaterial wanted = material.get();
-                if (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.fillLoot()) {
+                if (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.mode().fillsLoot()) {
                     job.cell++;
                     job.examined++;
                     examined++;

@@ -14,7 +14,8 @@ class StructureAuditTest {
     private static FakeRealizationWorld realized(BoxBlueprint blueprint, int x, int y, int z) {
         FakeRealizationWorld world = new FakeRealizationWorld();
         BudgetedPlacer placer = new BudgetedPlacer(4_096);
-        placer.enqueue(new PlacementJob(new CelestialKey("voidcraft", "a"), x, y, z, blueprint, true));
+        placer.enqueue(new PlacementJob(new CelestialKey("voidcraft", "a"), x, y, z, blueprint,
+                PlacementJob.Mode.BUILD));
         while (placer.backlog() > 0) {
             placer.run(world, BudgetedPlacer.Policy.queueOrder());
         }
