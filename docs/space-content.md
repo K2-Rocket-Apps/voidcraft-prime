@@ -207,10 +207,12 @@ is one entry however many players are near it: one build, one set of tickets.
 
 Two causes are worth knowing when an object does not appear. **`ADMISSION_REFUSED`**: it cannot be built, and the detail says
 why, usually that its recorded radius is below its class's minimum (a type was edited from `asteroid` to `station` after
-rocks of 6 m were built); nothing is begun or evicted for it and no other object is affected. **`OCCUPIED`**: a player or a hull
-is where the next blocks must go (a cube of 3 blocks round a player, 40 round a hull's anchor), so the build goes round them,
+rocks of 6 m were built), or that its build threw (`its build failed: ...`, in which case it is not tried again until a reload);
+nothing is begun or evicted for it and no other object is affected. **`OCCUPIED`**: a player or a hull
+is where blocks still have to be written (a cube of 3 blocks round a player, 64 round a hull's anchor; one that is
+already a block, a player standing on a built object, say, is not in the way of anything), so the build goes round them,
 finishes everything else and waits for them to move; it fills their cells afterwards. Neither is a bug, and both are counted
-and logged once.
+and logged once (`OCCUPIED` once per build, however often a moving player makes it sweep again).
 
 **Protection beats the cap.** An object a player or hull is within range of is *protected* and is never evicted. When the
 cap is full a new demand is deferred. Only objects held by hysteresis or grace may be evicted to make room, the one
@@ -426,12 +428,16 @@ look.
   visibly (`ADMISSION_REFUSED`, the others carry on), but one whose radius is still valid is built to the new class's
   blueprint, air only, around what stands, because the record holds no class; retire the type and add a new one.
 - **Only a player's break or use of a block sets `modified`.** An explosion, a piston or a command does not.
-- **A crash can still cost a touched object a thin sliver.** A chunk in which the object has fewer than 32 blocks is never
-  judged lost, so a sliver of an object that a crash loses stays lost; a chunk with any block standing is never refilled. An
-  untouched object is verified and rebuilt whole at its next activation. A player who deliberately mines out every block of
-  an object that lies in one chunk (of 32 or more) gets that chunk back after a restart.
-- **A hull's size is not known to the server**, so no block is placed within an assumed 40 m cube round its anchor, and the
-  positions used are those of the last activation pass, up to 5 ticks old.
+- **A crash can still cost a touched object some blocks.** A chunk in which the object has fewer than 32 blocks is never
+  judged lost, so a sliver a crash loses stays lost; a chunk with any block of the object standing is never refilled, so a
+  chunk the autosave wrote half refilled (an object still being built when it ran, then touched, then a crash) is taken for the
+  player's work, and so is one left half refilled by a clean stop in the middle of a repair (a release inside one run is
+  remembered and finished). An untouched object is verified and rebuilt whole at its next activation. A player who
+  deliberately mines out every block of an object that lies in one chunk (of 32 or more) gets that chunk back after a
+  restart.
+- **A hull's size is not known to the server**, so no block is placed within an assumed 64 m cube round its anchor (a 40 m
+  half-extent plus 24 m for a hull moving at 24 m/s), and a hull's anchor is read once a second, so it is up to 1 s old.
+  A player's position is the current tick's.
 - **A hull's trigger is proved by in-process tests, not live**, because a hull cannot be spawned in production.
 - **The dimension is dark** (ambient light 0): realized objects are readable against the stars but dim, and only lit panels
   and windows glow.
