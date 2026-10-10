@@ -1,0 +1,41 @@
+# Space content benchmark
+java: Amazon.com Inc. 17.0.18 (OpenJDK 64-Bit Server VM)
+os: Linux 7.1.4-200.fc44.x86_64 amd64
+cpus: 16, max heap: 1963.00 MiB
+jvm flags: [-Xms2g, -Xmx2g, -XX:+UseParallelGC]
+method: 20 warm-up calls, then 51 timed calls, each timed alone; best / median / p95
+
+## Interest: sky projection and bytes for moving observers (ADR-0109 D4, D5; ADR-0003)
+worst case a sky can be on the wire: 16 header bytes + 64 bodies x 151 bytes (the longest possible keys) = 9680 bytes, against the hard 16384 a tick; the content limit's ceiling for projected_per_observer is the standard policy's 64
+
+### the default pack's Cradle, 1 observer at 100 m/s for 120 s
+observe() per call: median 3.1 us, p95 107.9 us, max 944.0 us (2400 calls); per server tick for all 1: about 3.1 us
+skies sent: 226 in all, 1.9 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3252 B/s (limit 8192, headroom 2.5x); the largest sky in one tick 3252 B (limit 16384, headroom 5.0x); largest sky ever 3252 B with 60 bodies; the most any tick sent to all 1 clients together 3252 B
+
+### the default pack's Cradle, 10 observers at 100 m/s for 120 s
+observe() per call: median 2.0 us, p95 41.1 us, max 2689.6 us (24000 calls); per server tick for all 10: about 19.6 us
+skies sent: 2260 in all, 1.9 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3289 B/s (limit 8192, headroom 2.5x); the largest sky in one tick 3298 B (limit 16384, headroom 5.0x); largest sky ever 3298 B with 61 bodies; the most any tick sent to all 10 clients together 22598 B
+
+### the default pack's Cradle, 50 observers at 100 m/s for 120 s
+observe() per call: median 0.4 us, p95 10.8 us, max 2178.7 us (120000 calls); per server tick for all 50: about 18.6 us
+skies sent: 11649 in all, 1.9 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3291 B/s (limit 8192, headroom 2.5x); the largest sky in one tick 3298 B (limit 16384, headroom 5.0x); largest sky ever 3298 B with 61 bodies; the most any tick sent to all 50 clients together 102304 B
+
+### crowded belt (8 slots, density 4,000 milli: 4 objects per 512 m cell), 1 observer at 100 m/s for 120 s
+observe() per call: median 0.3 us, p95 17.4 us, max 266.3 us (2400 calls); per server tick for all 1: about 0.3 us
+skies sent: 191 in all, 1.6 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3954 B/s (limit 8192, headroom 2.1x); the largest sky in one tick 3549 B (limit 16384, headroom 4.6x); largest sky ever 3549 B with 64 bodies; the most any tick sent to all 1 clients together 3549 B
+
+### crowded belt (8 slots, density 4,000 milli: 4 objects per 512 m cell), 10 observers at 100 m/s for 120 s
+observe() per call: median 0.3 us, p95 15.9 us, max 470.4 us (24000 calls); per server tick for all 10: about 3.3 us
+skies sent: 1909 in all, 1.6 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3984 B/s (limit 8192, headroom 2.1x); the largest sky in one tick 3561 B (limit 16384, headroom 4.6x); largest sky ever 3561 B with 64 bodies; the most any tick sent to all 10 clients together 35465 B
+
+### crowded belt (8 slots, density 4,000 milli: 4 objects per 512 m cell), 50 observers at 100 m/s for 120 s
+observe() per call: median 0.3 us, p95 11.3 us, max 1153.0 us (120000 calls); per server tick for all 50: about 16.6 us
+skies sent: 9610 in all, 1.6 a second a client (the refresh is every 40 ticks when nothing moves enough to matter)
+bytes: the busiest client's mean 3973 B/s (limit 8192, headroom 2.1x); the largest sky in one tick 3569 B (limit 16384, headroom 4.6x); largest sky ever 3569 B with 64 bodies; the most any tick sent to all 50 clients together 175992 B
+
+(sink 0)

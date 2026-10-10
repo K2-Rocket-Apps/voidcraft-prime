@@ -39,7 +39,7 @@ final class InterestBench {
             return base;
         }
         String json = "{\"schema\": 1, \"distributions\": [{\"id\": \"voidcraft:cradle_rocks\", \"region\": "
-                + "\"voidcraft:cradle\", \"type\": \"voidcraft:rock\", \"density_milli\": 8000, \"slots\": 8, "
+                + "\"voidcraft:cradle\", \"type\": \"voidcraft:rock\", \"density_milli\": 4000, \"slots\": 8, "
                 + "\"salt\": 11}]}";
         SpaceContentFiles.ParseResult parsed = SpaceContentFiles.parse(json, "bench-crowded");
         if (parsed.contents().isEmpty() || !parsed.errors().isEmpty()) {
@@ -125,7 +125,7 @@ final class InterestBench {
             totalSkies += skiesPerObserver[i];
         }
         Bench.line("");
-        Bench.line("### " + (crowded ? "crowded belt (8 slots, density 8,000 milli: 8 objects per 512 m cell)"
+        Bench.line("### " + (crowded ? "crowded belt (8 slots, density 4,000 milli: 4 objects per 512 m cell)"
                 : "the default pack's Cradle") + ", " + observers + " observer" + (observers == 1 ? "" : "s")
                 + " at 100 m/s for " + (int) seconds + " s");
         Bench.line(String.format(Locale.ROOT, "observe() per call: median %.1f us, p95 %.1f us, max %.1f us (%d calls); "

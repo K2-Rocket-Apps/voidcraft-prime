@@ -1,0 +1,70 @@
+# Space content benchmark
+java: Amazon.com Inc. 17.0.18 (OpenJDK 64-Bit Server VM)
+os: Linux 7.1.4-200.fc44.x86_64 amd64
+cpus: 16, max heap: 1963.00 MiB
+jvm flags: [-Xms2g, -Xmx2g, -XX:+UseParallelGC]
+method: 20 warm-up calls, then 51 timed calls, each timed alone; best / median / p95
+
+## State: the durable object-state table (ADR-0109 D8)
+
+### 0 records
+heap a table holds with its 0 records (record, key and map entry): 0.00 MiB
+restore (build the sorted map from a list): best 0.003 ms, median 0.003 ms, p95 0.007 ms
+snapshot (the linear copy a write takes on the server thread): best 0.001 ms, median 0.001 ms, p95 0.001 ms
+one lookup, get(key): best 30.3 us, median 34.0 us, p95 40.0 us per 1,000 lookups
+snapshot object (validates the order in one pass): best 0.002 ms, median 0.003 ms, p95 0.007 ms
+file: 48 bytes (0.00 MiB)
+encode (writer thread, not the tick): best 0.009 ms, median 0.010 ms, p95 0.012 ms
+decode (at boot): best 0.008 ms, median 0.010 ms, p95 0.012 ms
+write to disk, with fsync, as the store does (writer thread): best 0.076 ms, median 0.087 ms, p95 0.104 ms
+load from disk and decode (boot): best 0.040 ms, median 0.045 ms, p95 0.104 ms
+
+### 1000 records
+heap a table holds with its 1000 records (record, key and map entry): 0.17 MiB (183 bytes a record)
+restore (build the sorted map from a list): best 0.232 ms, median 0.251 ms, p95 0.566 ms
+snapshot (the linear copy a write takes on the server thread): best 0.030 ms, median 0.032 ms, p95 0.040 ms
+one lookup, get(key): best 48.0 us, median 67.8 us, p95 76.2 us per 1,000 lookups
+snapshot object (validates the order in one pass): best 0.022 ms, median 0.045 ms, p95 0.092 ms
+file: 62938 bytes (0.06 MiB), 62.9 bytes a record
+encode (writer thread, not the tick): best 0.485 ms, median 0.504 ms, p95 0.597 ms
+decode (at boot): best 0.402 ms, median 0.433 ms, p95 0.479 ms
+write to disk, with fsync, as the store does (writer thread): best 0.594 ms, median 0.646 ms, p95 0.687 ms
+load from disk and decode (boot): best 0.484 ms, median 0.493 ms, p95 0.616 ms
+
+### 10000 records
+heap a table holds with its 10000 records (record, key and map entry): 1.68 MiB (176 bytes a record)
+restore (build the sorted map from a list): best 1.293 ms, median 1.499 ms, p95 2.128 ms
+snapshot (the linear copy a write takes on the server thread): best 0.084 ms, median 0.089 ms, p95 0.096 ms
+one lookup, get(key): best 55.2 us, median 62.7 us, p95 87.0 us per 1,000 lookups
+snapshot object (validates the order in one pass): best 0.126 ms, median 0.132 ms, p95 0.234 ms
+file: 636718 bytes (0.61 MiB), 63.7 bytes a record
+encode (writer thread, not the tick): best 2.991 ms, median 3.797 ms, p95 4.436 ms
+decode (at boot): best 2.470 ms, median 2.848 ms, p95 3.089 ms
+write to disk, with fsync, as the store does (writer thread): best 3.537 ms, median 3.738 ms, p95 4.336 ms
+load from disk and decode (boot): best 2.770 ms, median 2.866 ms, p95 3.094 ms
+
+### 65536 records
+heap a table holds with its 65536 records (record, key and map entry): 11.00 MiB (176 bytes a record)
+restore (build the sorted map from a list): best 11.866 ms, median 12.125 ms, p95 13.167 ms
+snapshot (the linear copy a write takes on the server thread): best 0.463 ms, median 0.744 ms, p95 1.832 ms
+one lookup, get(key): best 55.8 us, median 56.4 us, p95 61.3 us per 1,000 lookups
+snapshot object (validates the order in one pass): best 1.330 ms, median 2.455 ms, p95 4.115 ms
+file: 4201168 bytes (4.01 MiB), 64.1 bytes a record
+encode (writer thread, not the tick): best 9.076 ms, median 9.243 ms, p95 19.237 ms
+decode (at boot): best 7.493 ms, median 7.532 ms, p95 8.981 ms
+write to disk, with fsync, as the store does (writer thread): best 11.236 ms, median 11.500 ms, p95 12.067 ms
+load from disk and decode (boot): best 8.304 ms, median 8.437 ms, p95 8.684 ms
+
+### 262144 records
+heap a table holds with its 262144 records (record, key and map entry): 44.00 MiB (176 bytes a record)
+restore (build the sorted map from a list): best 53.660 ms, median 54.403 ms, p95 55.432 ms
+snapshot (the linear copy a write takes on the server thread): best 9.346 ms, median 9.997 ms, p95 11.820 ms
+one lookup, get(key): best 66.7 us, median 67.8 us, p95 71.8 us per 1,000 lookups
+snapshot object (validates the order in one pass): best 19.842 ms, median 20.948 ms, p95 22.078 ms
+file: 16927408 bytes (16.14 MiB), 64.6 bytes a record
+encode (writer thread, not the tick): best 38.723 ms, median 40.495 ms, p95 56.116 ms
+decode (at boot): best 30.960 ms, median 31.428 ms, p95 41.962 ms
+write to disk, with fsync, as the store does (writer thread): best 47.133 ms, median 49.159 ms, p95 57.926 ms
+load from disk and decode (boot): best 34.813 ms, median 35.355 ms, p95 40.085 ms
+
+(sink 634877990)

@@ -206,8 +206,9 @@ def sha_of(name):
 if "A" in stages:
     print("== stage A")
     check("stage A: the server exited cleanly", status_a == "0", "status " + status_a)
-    check("stage A: the default pack booted with nothing refused and the new anomaly type and curated object",
-          re.search(r"Voidcraft space content: types=4 .*curated=4 .*refused=0", server_a) is not None)
+    check("stage A: the default pack and the operator's one curated rock (the fly phase's) booted with nothing refused: "
+          "4 types, 5 curated",
+          re.search(r"Voidcraft space content: types=4 .*curated=5 .*refused=0", server_a) is not None)
     d0 = discoveries(capture(server_a, "d0"))
     check("stage A: a fresh world has no discoveries and an empty shared cap",
           d0 == {"records": 0, "players": 0, "noLongerDeclared": 0, "refusedAtCap": 0, "used": 0, "capacity": 65536},
@@ -453,9 +454,11 @@ if "A" in stages:
             match = re.search(r"resolves at \((-?[0-9.]+), ", text)
             if match:
                 poses.append(float(match.group(1)))
-        check("stage A fly: the ship really moved: the vessel's pose advanced by 1,000 m or more, monotonically",
-              len(poses) >= 3 and poses[-1] - poses[0] >= 1000.0 and all(b >= a - 1.0 for a, b in zip(poses, poses[1:])),
-              "first %s last %s over %d polls" % (poses[:1], poses[-1:], len(poses)))
+        start = float(pose.group(1)) if pose else (poses[0] if poses else 0.0)
+        check("stage A fly: the ship really moved: the vessel's pose advanced by 1,000 m or more from where the vessel "
+              "phase read it, never backwards",
+              len(poses) >= 3 and poses[-1] - start >= 1000.0 and all(b >= a - 1.0 for a, b in zip(poses, poses[1:])),
+              "from %s to %s over %d polls" % (start, poses[-1:], len(poses)))
         sky_a1 = witness(first_a, "SKY", "f1")
         sky_b1 = witness(first_b, "SKY", "f1")
         check("stage A fly f1: once it has moved on, A has lost the vessel and B holds it: the naked-eye range crossed by a "

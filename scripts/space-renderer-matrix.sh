@@ -54,13 +54,25 @@ mkdir -p "${report_dir}" "${run_dir}"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${summary_file}"
 backup_dir="$(mktemp -d)"
-client_group=""
+
+# The client is started by the server boot's driver, a subshell, so its process group is recorded in the summary file,
+# the one place the driver and this shell both see.
+stop_client() {
+    local group own
+    group="$(grep -E '^CLIENT_GROUP=' "${summary_file}" 2>/dev/null | tail -1 | cut -d= -f2-)"
+    own="$(ps -o pgid= -p $$ | tr -d ' ')"
+    if [ -n "${group}" ] && [ "${group}" != "0" ] && [ "${group}" != "${own}" ]; then
+        kill -TERM "-${group}" 2>/dev/null || true
+        sleep 4
+        kill -KILL "-${group}" 2>/dev/null || true
+    fi
+    # What was stopped is not stopped again by a later call.
+    sed -i '/^CLIENT_GROUP=/d' "${summary_file}" 2>/dev/null || true
+}
 
 restore() {
     set +e
-    [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
-    sleep 2
-    [ -n "${client_group}" ] && kill -KILL "-${client_group}" 2>/dev/null
+    stop_client
     rm -f "${witness_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     rm -rf "${backup_dir}"
@@ -304,14 +316,7 @@ start_client() {
         >> "${client_log}" 2>&1 < /dev/null &
     local client_pid=$!
     sleep 1
-    client_group="$(ps -o pgid= -p "${client_pid}" 2>/dev/null | tr -d ' ' || true)"
-}
-
-stop_client() {
-    [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null || true
-    sleep 4
-    [ -n "${client_group}" ] && kill -KILL "-${client_group}" 2>/dev/null || true
-    client_group=""
+    printf 'CLIENT_GROUP=%s\n' "$(ps -o pgid= -p "${client_pid}" 2>/dev/null | tr -d ' ' || true)" >> "${summary_file}"
 }
 
 write_content() {

@@ -36,19 +36,22 @@ final class StateBench {
         SectorLayout layout = SectorLayout.standard();
         SpaceObjectsCodec codec = new SpaceObjectsCodec();
         for (int count : COUNTS) {
-            List<ObjectState> records = new ArrayList<>(count);
-            for (int i = 0; i < count; i++) {
-                records.add(state(i));
-            }
+            // The heap a table holds with its records, measured with nothing else alive: the records are made as the
+            // table takes them and no list of them is kept, so what is counted is what the server retains.
             long before = Bench.usedHeap();
             ObjectStateTable table = new ObjectStateTable(new RecordCap(Math.max(count, 1)));
-            table.restore(records);
+            List<ObjectState> generated = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                generated.add(state(i));
+            }
+            table.restore(generated);
+            generated = null;
             long retained = Bench.usedHeap() - before;
+            List<ObjectState> records = table.snapshot();
             Bench.line("");
             Bench.line("### " + count + " records");
-            Bench.line("heap the table holds beyond the records themselves: " + Bench.mib(retained)
-                    + (count == 0 ? "" : String.format(" (%.0f bytes a record, TreeMap entries and the map)",
-                            retained / (double) count)));
+            Bench.line("heap a table holds with its " + count + " records (record, key and map entry): " + Bench.mib(retained)
+                    + (count == 0 ? "" : String.format(" (%.0f bytes a record)", retained / (double) count)));
             Bench.line("restore (build the sorted map from a list): " + Bench.time(5, 11, () -> {
                 ObjectStateTable fresh = new ObjectStateTable(new RecordCap(Math.max(count, 1)));
                 fresh.restore(records);

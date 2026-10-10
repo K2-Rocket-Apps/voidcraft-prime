@@ -26,7 +26,7 @@
 #   LIVE_ADDRESS  host:port the client connects to; the port must be free on the host (default: 192.168.0.67:25577)
 #   LIVE_REMOTE   the server directory on the host, relative to its home (default: voidcraft-live/issue38-s4)
 #   LIVE_JAVA_HOME JDK 17 on the host (default: /usr/lib/jvm/java-17-openjdk-amd64)
-#   LIVE_HEAP     the server's heap (default 8G: the host's own server holds 12G of its 32 GiB)
+#   LIVE_HEAP     the server's heap (default 12G, ADR-0003's reference heap; the host's own server holds another 12G of its 32 GiB)
 #   LIVE_DISPLAY  an X display for the client (default :96, an Xvfb this script starts and stops)
 #   LIVE_OUT      evidence directory (default: build/reports/space-content-r710/<utc>)
 # Exit: 0 only when ADR-0003's limits held in every stage and the framework's caps were respected.
@@ -41,7 +41,7 @@ read -r -a ssh_target <<< "${LIVE_SSH:-kihi2024@192.168.0.67}"
 address="${LIVE_ADDRESS:-192.168.0.67:25577}"
 remote_dir="${LIVE_REMOTE:-voidcraft-live/issue38-s4}"
 remote_java="${LIVE_JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
-heap="${LIVE_HEAP:-8G}"
+heap="${LIVE_HEAP:-12G}"
 display="${LIVE_DISPLAY:-:96}"
 out_dir="${LIVE_OUT:-build/reports/space-content-r710/$(date -u +%Y%m%dT%H%M%SZ)}"
 level_name="issue38-s4"
