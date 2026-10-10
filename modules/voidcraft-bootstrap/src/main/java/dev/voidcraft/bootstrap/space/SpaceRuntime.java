@@ -20,6 +20,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.space.DebouncedWriter;
 import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
 import dev.voidcraft.persistence.space.FileSpaceStore;
 import dev.voidcraft.persistence.space.SpaceObjectsCodec;
@@ -164,8 +165,7 @@ public final class SpaceRuntime {
         SpaceRuntime runtime = new SpaceRuntime(server, service, store,
                 new ObjectsPersistence(new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()),
                         service.layout(), ObjectsPersistence.QUIET_MILLIS, ObjectsPersistence.MAX_DELAY_MILLIS,
-                        failure -> LOGGER.error("Voidcraft space-objects.dat did not save; the previous file is "
-                                + "intact and the write is retried", failure)),
+                        objectsWriteLog()),
                 directory);
         runtime.windowStartTick = server.getTickCount();
         LOGGER.info("Voidcraft space booted: {} systems, {} bodies, {} quarantined, seeded={}, "
@@ -183,6 +183,32 @@ public final class SpaceRuntime {
         // the pack's bodies reach space.dat on the next save check and not before.
         runtime.startContent();
         return runtime;
+    }
+
+    /**
+     * What the object-state writer says to the log: the first failed write with its stack trace, a one-line
+     * count once a minute while it keeps failing, and the recovery. A full disk is not a stack trace every
+     * two seconds.
+     */
+    private static DebouncedWriter.Listener objectsWriteLog() {
+        return new DebouncedWriter.Listener() {
+            @Override
+            public void failed(RuntimeException failure, long failuresInARow) {
+                if (failuresInARow == 1) {
+                    LOGGER.error("Voidcraft space-objects.dat did not save; the previous file is intact and the write "
+                            + "is retried every few seconds (this is said once, then once a minute while it keeps "
+                            + "failing)", failure);
+                } else {
+                    LOGGER.warn("Voidcraft space-objects.dat still does not save: {} failed writes in a row, the "
+                            + "latest: {}", failuresInARow, LogText.safe(String.valueOf(failure.getMessage())));
+                }
+            }
+
+            @Override
+            public void recovered(long failuresInARow) {
+                LOGGER.info("Voidcraft space-objects.dat saved again after {} failed writes", failuresInARow);
+            }
+        };
     }
 
     /**

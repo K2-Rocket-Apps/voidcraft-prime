@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,18 @@ class DebouncedWriterTest {
         }
     }
 
+    private static DebouncedWriter.Listener silent() {
+        return new DebouncedWriter.Listener() {
+            @Override
+            public void failed(RuntimeException failure, long failuresInARow) {
+            }
+
+            @Override
+            public void recovered(long failuresInARow) {
+            }
+        };
+    }
+
     /** A sink that records what it was given and on which thread. */
     private static final class Recorder {
 
@@ -49,7 +62,7 @@ class DebouncedWriterTest {
     @DisplayName("fifty submits inside the quiet window are one write, and it is the last snapshot")
     void burstCoalesces() throws Exception {
         Recorder recorder = new Recorder();
-        try (DebouncedWriter writer = new DebouncedWriter(recorder::accept, 300, 10_000, failure -> { })) {
+        try (DebouncedWriter writer = new DebouncedWriter(recorder::accept, 300, 10_000, 60_000, silent())) {
             for (long i = 0; i < 50; i++) {
                 writer.submit(snapshot(i));
             }
@@ -74,7 +87,7 @@ class DebouncedWriterTest {
                 Thread.currentThread().interrupt();
             }
             recorder.accept(snapshot);
-        }, 10, 100, failure -> { })) {
+        }, 10, 100, 60_000, silent())) {
             writer.submit(snapshot(1));
             assertTrue(started.await(10, TimeUnit.SECONDS), "the sink was never called");
             long before = System.nanoTime();
@@ -91,22 +104,37 @@ class DebouncedWriterTest {
     }
 
     @Test
-    @DisplayName("a sink that fails is told about, and the snapshot is retried rather than dropped")
+    @DisplayName("a sink that fails is told about once and then recovered from, and the snapshot is retried "
+            + "rather than dropped")
     void failureIsRetried() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        AtomicInteger failures = new AtomicInteger();
+        List<Long> failed = Collections.synchronizedList(new ArrayList<>());
+        List<Long> recovered = Collections.synchronizedList(new ArrayList<>());
         Recorder recorder = new Recorder();
+        DebouncedWriter.Listener listener = new DebouncedWriter.Listener() {
+            @Override
+            public void failed(RuntimeException failure, long failuresInARow) {
+                failed.add(failuresInARow);
+            }
+
+            @Override
+            public void recovered(long failuresInARow) {
+                recovered.add(failuresInARow);
+            }
+        };
         try (DebouncedWriter writer = new DebouncedWriter(snapshot -> {
             if (calls.incrementAndGet() <= 2) {
                 throw new IllegalStateException("disk full");
             }
             recorder.accept(snapshot);
-        }, 20, 100, failure -> failures.incrementAndGet())) {
+        }, 20, 100, 60_000, listener)) {
             writer.submit(snapshot(7));
             await(() -> !recorder.seeds.isEmpty(), "the retry that works");
             assertEquals(List.of(7L), recorder.seeds);
-            assertEquals(2, failures.get());
             assertEquals(3, calls.get());
+            assertEquals(List.of(1L), failed, "the second failure is inside the summary interval");
+            await(() -> !recovered.isEmpty(), "the recovery");
+            assertEquals(List.of(2L), recovered);
         }
     }
 
@@ -120,7 +148,7 @@ class DebouncedWriterTest {
                 throw new IllegalStateException("disk full");
             }
             recorder.accept(snapshot);
-        }, 150, 5_000, failure -> { })) {
+        }, 150, 5_000, 60_000, silent())) {
             writer.submit(snapshot(1));
             await(() -> calls.get() >= 1, "the failing write");
             writer.submit(snapshot(2));
@@ -149,7 +177,7 @@ class DebouncedWriterTest {
                 throw new IllegalStateException("disk full");
             }
             recorder.accept(snapshot);
-        }, 20, 100, failure -> { })) {
+        }, 20, 100, 60_000, silent())) {
             writer.submit(snapshot(1));
             assertTrue(inTheSink.await(10, TimeUnit.SECONDS), "the failing write never started");
             writer.submit(snapshot(2));
@@ -161,10 +189,85 @@ class DebouncedWriterTest {
     }
 
     @Test
+    @DisplayName("a disk that stays full is reported once, then once per summary interval with the count, and its "
+            + "recovery once (review M6)")
+    void aPersistentFailureIsThrottled() throws Exception {
+        AtomicInteger sinkCalls = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean healthy = new java.util.concurrent.atomic.AtomicBoolean();
+        List<Long> told = Collections.synchronizedList(new ArrayList<>());
+        List<Long> recovered = Collections.synchronizedList(new ArrayList<>());
+        DebouncedWriter.Listener listener = new DebouncedWriter.Listener() {
+            @Override
+            public void failed(RuntimeException failure, long failuresInARow) {
+                told.add(failuresInARow);
+            }
+
+            @Override
+            public void recovered(long failuresInARow) {
+                recovered.add(failuresInARow);
+            }
+        };
+        try (DebouncedWriter writer = new DebouncedWriter(snapshot -> {
+            sinkCalls.incrementAndGet();
+            if (!healthy.get()) {
+                throw new IllegalStateException("disk full");
+            }
+        }, 5, 20, 400, listener)) {
+            writer.submit(snapshot(1));
+            Thread.sleep(1_100);
+            int failed = sinkCalls.get();
+            assertTrue(failed > 30, "it kept retrying: " + failed);
+            assertTrue(told.size() >= 2 && told.size() <= 4, "told " + told.size() + " times for " + failed
+                    + " failures");
+            assertEquals(1L, told.get(0), "the first failure is told at once");
+            assertTrue(told.get(1) > 10, "a later one carries the count so far: " + told);
+            assertEquals(List.of(), recovered);
+            healthy.set(true);
+            await(() -> !recovered.isEmpty(), "the recovery");
+            Thread.sleep(100);
+            assertEquals(1, recovered.size());
+            assertTrue(recovered.get(0) >= failed, "the recovery carries how many failed: " + recovered);
+        }
+    }
+
+    @Test
+    @DisplayName("a writer thread that is interrupted makes one last attempt, then ends; it does not spin, and the "
+            + "next submit starts a new one (review M6)")
+    void anInterruptedThreadEndsCleanly() throws Exception {
+        Recorder recorder = new Recorder();
+        DebouncedWriter writer = new DebouncedWriter(recorder::accept, 60_000, 60_000, 60_000, silent());
+        writer.submit(snapshot(1));
+        Thread worker = writerThread();
+        worker.interrupt();
+        worker.join(5_000);
+        assertFalse(worker.isAlive(), "the interrupted thread is still running");
+        assertEquals(List.of(1L), recorder.seeds, "its last attempt wrote what was pending");
+        writer.submit(snapshot(2));
+        Thread second = writerThread();
+        assertTrue(second != worker && second.isAlive());
+        writer.close();
+        assertEquals(List.of(1L, 2L), recorder.seeds);
+    }
+
+    private static Thread writerThread() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            for (Thread thread : Thread.getAllStackTraces().keySet()) {
+                if (thread.getName().equals("voidcraft-space-objects-writer") && thread.isAlive()
+                        && !thread.isInterrupted()) {
+                    return thread;
+                }
+            }
+            Thread.sleep(5);
+        }
+        throw new AssertionError("no writer thread");
+    }
+
+    @Test
     @DisplayName("an observer that never goes quiet is still written, because of the maximum delay")
     void maximumDelay() throws Exception {
         Recorder recorder = new Recorder();
-        try (DebouncedWriter writer = new DebouncedWriter(recorder::accept, 300, 700, failure -> { })) {
+        try (DebouncedWriter writer = new DebouncedWriter(recorder::accept, 300, 700, 60_000, silent())) {
             long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2_500);
             long seed = 0;
             while (System.nanoTime() < end) {
@@ -180,7 +283,7 @@ class DebouncedWriterTest {
     @DisplayName("flush writes the pending snapshot now, on the caller's thread, and a second flush writes nothing")
     void flushIsSynchronous() {
         Recorder recorder = new Recorder();
-        DebouncedWriter writer = new DebouncedWriter(recorder::accept, 60_000, 60_000, failure -> { });
+        DebouncedWriter writer = new DebouncedWriter(recorder::accept, 60_000, 60_000, 60_000, silent());
         writer.submit(snapshot(5));
         writer.flush();
         assertEquals(List.of(5L), recorder.seeds);
@@ -195,7 +298,7 @@ class DebouncedWriterTest {
     @DisplayName("close flushes what is pending, and a submit after close is refused")
     void closeFlushes() {
         Recorder recorder = new Recorder();
-        DebouncedWriter writer = new DebouncedWriter(recorder::accept, 60_000, 60_000, failure -> { });
+        DebouncedWriter writer = new DebouncedWriter(recorder::accept, 60_000, 60_000, 60_000, silent());
         writer.submit(snapshot(9));
         writer.close();
         assertEquals(List.of(9L), recorder.seeds);
@@ -219,7 +322,7 @@ class DebouncedWriterTest {
                 }
             }
             recorder.accept(snapshot);
-        }, 10, 50, failure -> { });
+        }, 10, 50, 60_000, silent());
         writer.submit(snapshot(1));
         assertTrue(started.await(10, TimeUnit.SECONDS));
         writer.submit(snapshot(2));

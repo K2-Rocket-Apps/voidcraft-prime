@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.persistence.space.DebouncedWriter;
 import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
 import dev.voidcraft.persistence.space.SpaceObjectsCodec;
 import dev.voidcraft.persistence.space.SpaceObjectsSnapshot;
@@ -41,8 +42,18 @@ class ObjectsPersistenceTest {
     }
 
     private static ObjectsPersistence open(Path dir) {
-        return new ObjectsPersistence(new FileSpaceObjectsStore(dir, CODEC), LAYOUT, 20, 100, failure -> { });
+        return new ObjectsPersistence(new FileSpaceObjectsStore(dir, CODEC), LAYOUT, 20, 100, SILENT);
     }
+
+    private static final DebouncedWriter.Listener SILENT = new DebouncedWriter.Listener() {
+        @Override
+        public void failed(RuntimeException failure, long failuresInARow) {
+        }
+
+        @Override
+        public void recovered(long failuresInARow) {
+        }
+    };
 
     /** The file frame: an 8-byte CRC-32 of the payload, then the payload, a 4-byte schema version and the body. */
     private static byte[] framed(int version, byte[] body) throws IOException {
@@ -172,7 +183,7 @@ class ObjectsPersistenceTest {
         @DisplayName("submit goes to disk off the caller's thread and close flushes the last one")
         void submitAndClose(@TempDir Path dir) {
             ObjectsPersistence persistence = new ObjectsPersistence(new FileSpaceObjectsStore(dir, CODEC), LAYOUT,
-                    60_000, 60_000, failure -> { });
+                    60_000, 60_000, SILENT);
             persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1));
             persistence.submit(snapshotWithState());
             assertTrue(new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow().states().isEmpty(),

@@ -6,7 +6,6 @@ import dev.voidcraft.persistence.space.SpaceObjectsSnapshot;
 import dev.voidcraft.persistence.space.SpaceObjectsStore;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +28,9 @@ public final class ObjectsPersistence implements AutoCloseable {
 
     /** The longest a changed snapshot waits however often the state keeps changing. */
     public static final long MAX_DELAY_MILLIS = 10_000L;
+
+    /** How often a write that keeps failing is reported again: once a minute. */
+    public static final long FAILURE_SUMMARY_MILLIS = 60_000L;
 
     /**
      * What reading the file found.
@@ -56,14 +58,14 @@ public final class ObjectsPersistence implements AutoCloseable {
      * @param layout the lattice this server runs, which the file must have been written under
      * @param quietMillis the writer's quiet interval
      * @param maxDelayMillis the writer's maximum delay
-     * @param onFailure told of each failed write; it must not throw
+     * @param listener told of failed writes (throttled) and of a recovery; it must not throw
      */
     public ObjectsPersistence(SpaceObjectsStore store, SectorLayout layout, long quietMillis, long maxDelayMillis,
-            Consumer<RuntimeException> onFailure) {
+            DebouncedWriter.Listener listener) {
         this.store = Objects.requireNonNull(store, "store");
         Objects.requireNonNull(layout, "layout");
         this.loaded = read(store, layout);
-        this.writer = new DebouncedWriter(store::save, quietMillis, maxDelayMillis, onFailure);
+        this.writer = new DebouncedWriter(store::save, quietMillis, maxDelayMillis, FAILURE_SUMMARY_MILLIS, listener);
     }
 
     private static Loaded read(SpaceObjectsStore store, SectorLayout layout) {

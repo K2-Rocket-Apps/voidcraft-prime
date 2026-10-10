@@ -12,8 +12,10 @@ import java.util.function.Consumer;
  * written. A single daemon thread writes the newest one after {@code quietMillis} with no further submit, or
  * {@code maxDelayMillis} after the first unwritten one, whichever is first, so an observer who never stops
  * changing state is still written. A sink that throws is reported to {@code onFailure} and its snapshot is
- * kept to be retried after the quiet interval, unless a newer one has arrived, which replaces it: an older
- * snapshot is never written after a newer one.
+ * kept to be retried after the quiet interval, unless a newer one has arrived (even while the failing write was
+ * still in the sink), which replaces it: an older snapshot is never written after a newer one. A disk that stays
+ * full is reported to the {@link Listener} once, then once per summary interval with the count, and its recovery
+ * once, so it does not fill a log with a stack trace every retry.
  *
  * <p>Writes are serialized: the final flush in {@link #close} waits for a write that is in flight before it
  * writes, so the file only ever moves forward.
@@ -23,11 +25,30 @@ import java.util.function.Consumer;
  */
 public final class DebouncedWriter implements AutoCloseable {
 
+    /** What the writer tells whoever runs it. Neither method may throw. */
+    public interface Listener {
+
+        /**
+         * A write failed. Told for the first failure of a streak and then at most once per summary interval, so
+         * a disk that stays full is said once a minute and not every retry.
+         *
+         * @param failure what the sink threw
+         * @param failuresInARow how many writes have failed since one last succeeded, this one included
+         */
+        void failed(RuntimeException failure, long failuresInARow);
+
+        /** @param failuresInARow how many writes failed before this one succeeded */
+        void recovered(long failuresInARow);
+    }
+
     private final Consumer<SpaceObjectsSnapshot> sink;
     private final long quietNanos;
     private final long maxDelayNanos;
-    private final Consumer<RuntimeException> onFailure;
+    private final long summaryNanos;
+    private final Listener listener;
     private final Object lock = new Object();
+    private long failuresInARow;
+    private long lastReportedAt;
     private SpaceObjectsSnapshot pending;
     private long firstPendingAt;
     private long lastSubmitAt;
@@ -39,12 +60,17 @@ public final class DebouncedWriter implements AutoCloseable {
      * @param sink writes one snapshot atomically; it may throw
      * @param quietMillis how long without a new snapshot before the newest is written
      * @param maxDelayMillis the longest an unwritten snapshot waits however often a newer one arrives
-     * @param onFailure told of each failure of the sink; it must not throw
+     * @param summaryMillis how often a failure that keeps happening is reported again, with its count
+     * @param listener told of failures and of a recovery
      */
     public DebouncedWriter(Consumer<SpaceObjectsSnapshot> sink, long quietMillis, long maxDelayMillis,
-            Consumer<RuntimeException> onFailure) {
+            long summaryMillis, Listener listener) {
         this.sink = Objects.requireNonNull(sink, "sink");
-        this.onFailure = Objects.requireNonNull(onFailure, "onFailure");
+        this.listener = Objects.requireNonNull(listener, "listener");
+        if (summaryMillis < 1) {
+            throw new IllegalArgumentException("summaryMillis must be at least 1, got " + summaryMillis);
+        }
+        this.summaryNanos = summaryMillis * 1_000_000L;
         if (quietMillis < 1 || maxDelayMillis < quietMillis) {
             throw new IllegalArgumentException("need 1 <= quietMillis <= maxDelayMillis, got " + quietMillis + " and "
                     + maxDelayMillis);
@@ -130,41 +156,53 @@ public final class DebouncedWriter implements AutoCloseable {
     }
 
     private void loop() {
-        while (true) {
-            SpaceObjectsSnapshot next;
-            synchronized (lock) {
-                while (true) {
-                    if (closed) {
-                        return;
+        try {
+            while (true) {
+                SpaceObjectsSnapshot next;
+                synchronized (lock) {
+                    while (true) {
+                        if (closed) {
+                            return;
+                        }
+                        if (pending == null || writing) {
+                            lock.wait();
+                            continue;
+                        }
+                        long due = Math.min(lastSubmitAt + quietNanos, firstPendingAt + maxDelayNanos);
+                        long remaining = due - System.nanoTime();
+                        if (remaining <= 0L) {
+                            break;
+                        }
+                        lock.wait(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
                     }
-                    if (pending == null || writing) {
-                        waitOn(0L);
-                        continue;
-                    }
-                    long due = Math.min(lastSubmitAt + quietNanos, firstPendingAt + maxDelayNanos);
-                    long remaining = due - System.nanoTime();
-                    if (remaining <= 0L) {
-                        break;
-                    }
-                    waitOn(remaining);
+                    next = pending;
+                    pending = null;
+                    writing = true;
                 }
-                next = pending;
-                pending = null;
-                writing = true;
+                write(next, false);
             }
-            write(next, false);
+        } catch (InterruptedException interrupt) {
+            stopAfterInterrupt();
         }
     }
 
-    private void waitOn(long nanos) {
-        try {
-            if (nanos == 0L) {
-                lock.wait();
-            } else {
-                lock.wait(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
+    /**
+     * The writer thread was interrupted from outside. Re-setting the flag and carrying on would make its next wait
+     * throw at once, for ever, so it makes one last attempt at what is pending and ends; the next submit starts a
+     * new thread.
+     */
+    private void stopAfterInterrupt() {
+        SpaceObjectsSnapshot last = null;
+        synchronized (lock) {
+            thread = null;
+            if (!closed && !writing && pending != null) {
+                last = pending;
+                pending = null;
+                writing = true;
             }
-        } catch (InterruptedException interrupt) {
-            Thread.currentThread().interrupt();
+        }
+        if (last != null) {
+            write(last, false);
         }
     }
 
@@ -172,18 +210,32 @@ public final class DebouncedWriter implements AutoCloseable {
     private void write(SpaceObjectsSnapshot next, boolean rethrow) {
         try {
             sink.accept(next);
+            long recoveredFrom;
+            synchronized (lock) {
+                recoveredFrom = failuresInARow;
+                failuresInARow = 0;
+            }
+            if (recoveredFrom > 0) {
+                tell(() -> listener.recovered(recoveredFrom));
+            }
         } catch (RuntimeException failure) {
+            long streak;
+            boolean report;
             synchronized (lock) {
                 if (pending == null) {
                     pending = next;
                     firstPendingAt = System.nanoTime();
                     lastSubmitAt = firstPendingAt;
                 }
+                streak = ++failuresInARow;
+                long now = System.nanoTime();
+                report = streak == 1 || now - lastReportedAt >= summaryNanos;
+                if (report) {
+                    lastReportedAt = now;
+                }
             }
-            try {
-                onFailure.accept(failure);
-            } catch (RuntimeException ignored) {
-                // The contract says it must not throw; a throwing observer must not kill the writer.
+            if (report) {
+                tell(() -> listener.failed(failure, streak));
             }
             if (rethrow) {
                 throw failure;
@@ -193,6 +245,15 @@ public final class DebouncedWriter implements AutoCloseable {
                 writing = false;
                 lock.notifyAll();
             }
+        }
+    }
+
+    /** The contract says a listener must not throw; one that does must not kill the writer. */
+    private static void tell(Runnable call) {
+        try {
+            call.run();
+        } catch (RuntimeException ignored) {
+            // Nothing to do: there is nowhere left to report it.
         }
     }
 }
