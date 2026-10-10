@@ -69,10 +69,11 @@ class SpaceContentFilesTest {
             ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
             assertEquals(List.of(), admission.refusals());
             ContentCatalog catalog = admission.catalog();
-            assertEquals(3, catalog.types().size());
+            assertEquals(4, catalog.types().size());
             assertEquals(9, catalog.regions().size());
             assertEquals(10, catalog.distributions().size());
-            assertEquals(3, catalog.curated().size());
+            assertEquals(4, catalog.curated().size());
+            assertEquals(0, catalog.vessels().size(), "a ship is not claimed for every world by default");
             long expected = 21_100;
             assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
                     "addressable objects " + catalog.addressableObjects());
@@ -168,7 +169,7 @@ class SpaceContentFilesTest {
             assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
         }
 
-        private static final long EXPECTED_DEFAULT_FINGERPRINT = 8101947665980972701L;
+        private static final long EXPECTED_DEFAULT_FINGERPRINT = -1436966158347480040L;
 
         private String readDefaultPack() {
             try (var in = SpaceContentFiles.class.getResourceAsStream("/data/voidcraft/space/default-pack.json")) {
@@ -734,6 +735,155 @@ class SpaceContentFilesTest {
             ContentContents overlay = contents("{\"schema\":1,\"limits\":{\"cells_per_query\":99}}");
             assertEquals(99, SpaceContentFiles.overlay(base, overlay).limits().cellsPerQuery());
             assertNotEquals(99, base.limits().cellsPerQuery());
+        }
+    }
+
+    @Nested
+    @DisplayName("slice 3: anomalies and vessels in the pack")
+    class Slice3 {
+
+        private static final String VESSEL = "{\"id\":\"%s\"%s}";
+
+        @Test
+        @DisplayName("the default pack carries one ion current, 96 m across, at the Cradle, reachable by teleport")
+        void ionCurrentInTheDefaultPack() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentType type = catalog.type(key("voidcraft:ion_current")).orElseThrow();
+            assertEquals(dev.voidcraft.model.content.ContentClass.ANOMALY, type.contentClass());
+            assertEquals(96, type.minRadiusMetres());
+            assertEquals(96, type.maxRadiusMetres());
+            assertEquals(SkyAppearance.ION_CURRENT, type.appearance());
+            assertEquals(8_000, type.individualRangeMetres());
+            var current = catalog.curated().stream().filter(o -> o.key().path().equals("cradle_current"))
+                    .findFirst().orElseThrow();
+            assertEquals(key("voidcraft:ion_current"), current.type());
+            assertEquals(150_000, current.x());
+            assertEquals(128, current.y());
+            assertEquals(400, current.z());
+            assertEquals(96, current.radiusMetres());
+        }
+
+        @Test
+        @DisplayName("class anomaly parses and gets the ion current's look by default; class vessel is dropped by name")
+        void anomalyClass() {
+            String type = "{\"id\":\"voidcraft:%s\",\"class\":\"%s\",\"min_radius_m\":96,\"max_radius_m\":96,"
+                    + "\"individual_range_m\":8000}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"types\":["
+                    + String.format(type, "ion", "anomaly") + "," + String.format(type, "ship", "vessel") + "]}");
+            List<ContentType> types = result.contents().orElseThrow().types();
+            assertEquals(List.of(key("voidcraft:ion")), types.stream().map(ContentType::key).toList());
+            assertEquals(dev.voidcraft.model.content.ContentClass.ANOMALY, types.get(0).contentClass());
+            assertEquals(SkyAppearance.ION_CURRENT, types.get(0).appearance());
+            assertEquals(1, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().get(0).contains("voidcraft:ship")
+                    && result.errors().get(0).contains("vessels"), result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("a vessel needs an id alone and gets the vessel look; it may name another look")
+        void vesselParses() {
+            ContentContents loaded = contents("{\"schema\":1,\"vessels\":["
+                    + String.format(VESSEL, "voidcraft:harness", "") + ","
+                    + String.format(VESSEL, "voidcraft:patrol", ",\"appearance\":\"station_steel\"") + "]}");
+            assertEquals(List.of(key("voidcraft:harness"), key("voidcraft:patrol")),
+                    loaded.vessels().stream().map(dev.voidcraft.model.content.VesselDeclaration::key).toList());
+            assertEquals(SkyAppearance.VESSEL_HULL, loaded.vessels().get(0).appearance());
+            assertEquals(SkyAppearance.STATION_STEEL, loaded.vessels().get(1).appearance());
+        }
+
+        @Test
+        @DisplayName("an unknown key in a vessel, or vessels that is not an array, refuses the file")
+        void vesselRefusals() {
+            for (String json : List.of(
+                    "{\"schema\":1,\"vessels\":[{\"id\":\"voidcraft:v\",\"at\":[0,0,0]}]}",
+                    "{\"schema\":1,\"vessels\":{\"id\":\"voidcraft:v\"}}",
+                    "{\"schema\":1,\"vessels\":[7]}",
+                    "{\"schema\":1,\"vessels\":[{\"id\":5}]}",
+                    "{\"schema\":1,\"vessels\":[{\"id\":\"voidcraft:v\",\"appearance\":3}]}")) {
+                SpaceContentFiles.ParseResult result = parse(json);
+                assertEquals(java.util.Optional.empty(), result.contents(), "must be refused whole: " + json);
+                assertFalse(result.errors().isEmpty(), json);
+            }
+        }
+
+        @Test
+        @DisplayName("a wrong-shape appearance is not hidden by an id with no colon, and a bad id or look drops "
+                + "the vessel")
+        void vesselShapeIsNotHidden() {
+            SpaceContentFiles.ParseResult hidden = parse("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"nocolon\",\"appearance\":7}]}");
+            assertEquals(java.util.Optional.empty(), hidden.contents());
+            SpaceContentFiles.ParseResult dropped = parse("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"nocolon\"},{\"id\":\"voidcraft:look\",\"appearance\":\"plaid\"},"
+                    + "{\"id\":\"voidcraft:fine\"}]}");
+            assertEquals(List.of(key("voidcraft:fine")), dropped.contents().orElseThrow().vessels().stream()
+                    .map(dev.voidcraft.model.content.VesselDeclaration::key).toList());
+            assertEquals(2, dropped.droppedElements());
+        }
+
+        @Test
+        @DisplayName("a repeated vessel id keeps the first and names the second")
+        void repeatedVesselId() {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"voidcraft:v\",\"appearance\":\"vessel_hull\"},"
+                    + "{\"id\":\"voidcraft:v\",\"appearance\":\"station_steel\"}]}");
+            assertEquals(1, result.contents().orElseThrow().vessels().size());
+            assertEquals(SkyAppearance.VESSEL_HULL, result.contents().orElseThrow().vessels().get(0).appearance());
+            assertEquals(1, result.errors().size());
+            assertTrue(result.errors().get(0).contains("already used")
+                    && result.errors().get(0).contains("voidcraft:v"), result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("max_vessels and naked_eye_range_m parse at their ceilings and fall back, with a warning "
+                + "each, one past them")
+        void vesselCaps() {
+            String[][] keys = {{"max_vessels", "256"}, {"naked_eye_range_m", "100000"}};
+            for (String[] key : keys) {
+                SpaceContentFiles.ParseResult atCeiling = parse(
+                        "{\"schema\":1,\"limits\":{\"" + key[0] + "\":" + key[1] + "}}");
+                assertEquals(List.of(), atCeiling.warnings(), key[0]);
+                SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"" + key[0] + "\":"
+                        + (Integer.parseInt(key[1]) + 1) + "}}");
+                assertEquals(ContentLimits.standard(), past.contents().orElseThrow().limits(), key[0]);
+                assertEquals(1, past.warnings().size(), key[0]);
+                assertTrue(past.warnings().get(0).contains(key[0]), past.warnings().get(0));
+                assertTrue(past.warnings().get(0).contains("default"), past.warnings().get(0));
+                assertEquals(List.of(), past.errors(), key[0]);
+            }
+            ContentLimits both = parse("{\"schema\":1,\"limits\":{\"max_vessels\":3,\"naked_eye_range_m\":30000}}")
+                    .contents().orElseThrow().limits();
+            assertEquals(3, both.maxVessels());
+            assertEquals(30_000, both.nakedEyeRangeMetres());
+        }
+
+        @Test
+        @DisplayName("an overlay replaces a vessel by key and appends a new one")
+        void overlayVessels() {
+            ContentContents base = contents("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"voidcraft:a\"},{\"id\":\"voidcraft:b\"}]}");
+            ContentContents overlay = contents("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"voidcraft:a\",\"appearance\":\"station_steel\"},{\"id\":\"voidcraft:c\"}]}");
+            ContentContents merged = SpaceContentFiles.overlay(base, overlay);
+            assertEquals(List.of(key("voidcraft:a"), key("voidcraft:b"), key("voidcraft:c")),
+                    merged.vessels().stream().map(dev.voidcraft.model.content.VesselDeclaration::key).toList());
+            assertEquals(SkyAppearance.STATION_STEEL, merged.vessels().get(0).appearance());
+            assertEquals(base, SpaceContentFiles.overlay(base, ContentContents.empty()));
+        }
+
+        @Test
+        @DisplayName("a vessel id with a control character is escaped in the text, and the catalog refuses it")
+        void hostileVesselId() {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"vessels\":["
+                    + "{\"id\":\"voidcraft:v\\r\\nFAKE\"},{\"id\":\"voidcraft:v\\r\\nFAKE\"},"
+                    + "{\"id\":\"nocolon\\n[ERROR] forged\"}]}");
+            assertFalse(result.errors().isEmpty());
+            for (String error : result.errors()) {
+                assertTrue(error.chars().noneMatch(c -> c < 0x20 || c == 0x7f), error);
+            }
+            ContentCatalog.Admission admission = ContentCatalog.admit(result.contents().orElseThrow(), LAYOUT);
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code());
         }
     }
 

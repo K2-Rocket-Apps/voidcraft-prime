@@ -37,8 +37,9 @@ class ObjectsPersistenceTest {
     private static final SpaceObjectsCodec CODEC = new SpaceObjectsCodec();
 
     private static SpaceObjectsSnapshot snapshotWithState() {
-        return SpaceObjectsSnapshot.of(LAYOUT, 42L, 1).withStates(List.of(new ObjectState(
-                new CelestialKey("voidcraft", "cradle_rocks/g1/1.2.0"), true, false, 24, 5L, 100, 100, 100)));
+        return SpaceObjectsSnapshot.of(LAYOUT, 42L, 1).withRecords(List.of(new ObjectState(
+                new CelestialKey("voidcraft", "cradle_rocks/g1/1.2.0"), true, false, 24, 5L, 100, 100, 100)),
+                List.of(), List.of());
     }
 
     private static ObjectsPersistence open(Path dir) {
@@ -113,9 +114,9 @@ class ObjectsPersistenceTest {
         }
 
         @Test
-        @DisplayName("a file from a newer build")
+        @DisplayName("a file from a newer build, schema 4")
         void newer(@TempDir Path dir) throws IOException {
-            assertUntouched(dir, framed(3, versionOneBody(LAYOUT.spanMetres(), LAYOUT.maxIndexMagnitude(), 7L, 1)));
+            assertUntouched(dir, framed(4, versionOneBody(LAYOUT.spanMetres(), LAYOUT.maxIndexMagnitude(), 7L, 1)));
         }
 
         @Test
@@ -172,11 +173,59 @@ class ObjectsPersistenceTest {
                 SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
                 assertEquals(0xBEEFL, pin.spaceSeed());
                 assertEquals(List.of(), pin.states());
-                persistence.submit(pin.withStates(snapshotWithState().states()));
+                persistence.submit(pin.withRecords(snapshotWithState().states(), pin.discoveries(), pin.bindings()));
             }
             SpaceObjectsSnapshot reread = new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow();
             assertEquals(0xBEEFL, reread.spaceSeed());
             assertEquals(1, reread.states().size());
+        }
+
+        @Test
+        @DisplayName("an unchanged schema 2 file stays schema 2 on disk byte for byte, and the first submit with a "
+                + "discovery rewrites it as schema 3 with the pin and states intact")
+        void schemaTwoThenThree(@TempDir Path dir) throws IOException {
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(body)) {
+                out.writeLong(LAYOUT.spanMetres());
+                out.writeInt(LAYOUT.maxIndexMagnitude());
+                out.writeLong(0xBEEFL);
+                out.writeInt(1);
+                out.writeInt(1);
+                byte[] namespace = "voidcraft".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                byte[] path = "rocks/g1/1.2.0".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                out.writeShort(namespace.length);
+                out.write(namespace);
+                out.writeShort(path.length);
+                out.write(path);
+                out.writeByte(1);
+                out.writeLong(24);
+                out.writeLong(5L);
+                out.writeInt(1);
+                out.writeInt(2);
+                out.writeInt(3);
+            }
+            byte[] schemaTwo = framed(2, body.toByteArray());
+            Files.write(dir.resolve("space-objects.dat"), schemaTwo);
+            try (ObjectsPersistence persistence = open(dir)) {
+                assertTrue(persistence.loaded().usable());
+                SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
+                assertEquals(1, pin.states().size());
+                assertEquals(List.of(), pin.discoveries());
+            }
+            assertArrayEquals(schemaTwo, Files.readAllBytes(dir.resolve("space-objects.dat")),
+                    "nothing changed, so nothing was written: the file is still schema 2");
+            try (ObjectsPersistence persistence = open(dir)) {
+                SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
+                persistence.submit(pin.withRecords(pin.states(), List.of(new dev.voidcraft.model.content.Discovery(
+                        new dev.voidcraft.model.actor.ActorKey(11), new CelestialKey("voidcraft", "cradle_current"))),
+                        List.of()));
+            }
+            SpaceObjectsSnapshot reread = new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow();
+            assertEquals(0xBEEFL, reread.spaceSeed());
+            assertEquals(1, reread.states().size());
+            assertEquals(1, reread.discoveries().size());
+            byte[] now = Files.readAllBytes(dir.resolve("space-objects.dat"));
+            assertEquals(3, java.nio.ByteBuffer.wrap(now, 8, 4).getInt(), "the frame's schema version");
         }
 
         @Test

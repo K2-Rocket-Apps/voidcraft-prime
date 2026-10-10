@@ -48,7 +48,13 @@ public enum SkyAppearance {
     STATION_STEEL("station_steel"),
 
     /** Rust and soot, the look of a derelict. */
-    DERELICT_RUST("derelict_rust");
+    DERELICT_RUST("derelict_rust"),
+
+    /** A violet glow, the look of an ion current a player has discovered. */
+    ION_CURRENT("ion_current"),
+
+    /** Pale hull plating, the look of a tracked ship. */
+    VESSEL_HULL("vessel_hull");
 
     private final String id;
 
@@ -90,6 +96,8 @@ public enum SkyAppearance {
             case ASTEROID -> ROCK_DARK;
             case STATION -> STATION_STEEL;
             case DERELICT -> DERELICT_RUST;
+            case ANOMALY -> ION_CURRENT;
+            case VESSEL -> VESSEL_HULL;
             case WAYPOINT -> DEFAULT;
         };
     }

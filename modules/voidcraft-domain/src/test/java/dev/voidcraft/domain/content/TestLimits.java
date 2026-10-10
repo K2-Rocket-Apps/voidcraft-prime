@@ -28,6 +28,6 @@ public final class TestLimits {
         return new ContentLimits(maxTypes, maxRegions, maxDistributions, maxCurated, maxAddressableObjects,
                 projectedPerObserver, plannedCellCache, cellsPerQuery, base.maxActiveObjects(),
                 base.realizationBlocksPerTick(), base.activationRangeMetres(), base.ticketedChunks(),
-                base.durableStateRecords());
+                base.durableStateRecords(), base.maxVessels(), base.nakedEyeRangeMetres());
     }
 }

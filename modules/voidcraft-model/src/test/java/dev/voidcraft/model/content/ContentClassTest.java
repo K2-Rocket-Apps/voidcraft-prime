@@ -1,6 +1,7 @@
 package dev.voidcraft.model.content;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,9 +17,9 @@ import org.junit.jupiter.api.Test;
 class ContentClassTest {
 
     @Test
-    @DisplayName("the order is pinned and append only: ASTEROID, STATION, DERELICT")
+    @DisplayName("the order is pinned and append only: ASTEROID, STATION, DERELICT, ANOMALY, VESSEL")
     void orderIsPinned() {
-        assertEquals(List.of("ASTEROID", "STATION", "DERELICT"),
+        assertEquals(List.of("ASTEROID", "STATION", "DERELICT", "ANOMALY", "VESSEL"),
                 Arrays.stream(ContentClass.values()).map(Enum::name).toList());
     }
 
@@ -28,6 +29,36 @@ class ContentClassTest {
         assertEquals(CelestialKind.ASTEROID, ContentClass.ASTEROID.celestialKind());
         assertEquals(CelestialKind.STATION, ContentClass.STATION.celestialKind());
         assertEquals(CelestialKind.DERELICT, ContentClass.DERELICT.celestialKind());
+        assertEquals(CelestialKind.ANOMALY, ContentClass.ANOMALY.celestialKind());
+        assertEquals(CelestialKind.VESSEL, ContentClass.VESSEL.celestialKind());
+    }
+
+    @Test
+    @DisplayName("only the three classes made of blocks are block built: an anomaly and a vessel are not")
+    void blockBuilt() {
+        assertTrue(ContentClass.ASTEROID.blockBuilt());
+        assertTrue(ContentClass.STATION.blockBuilt());
+        assertTrue(ContentClass.DERELICT.blockBuilt());
+        assertFalse(ContentClass.ANOMALY.blockBuilt());
+        assertFalse(ContentClass.VESSEL.blockBuilt());
+    }
+
+    @Test
+    @DisplayName("an anomaly may be a field of any size from one metre, and a type of one is accepted")
+    void anomalyType() {
+        CelestialKey key = new CelestialKey("voidcraft", "ion_current");
+        ContentType type = new ContentType(key, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
+                OptionalLong.empty());
+        assertEquals(96, type.maxRadiusMetres());
+        assertEquals(1, ContentClass.ANOMALY.minimumRadiusMetres());
+    }
+
+    @Test
+    @DisplayName("a vessel is declared under vessels, never as a type")
+    void vesselIsNotAType() {
+        CelestialKey key = new CelestialKey("voidcraft", "harness");
+        assertThrows(IllegalArgumentException.class, () -> new ContentType(
+                key, ContentClass.VESSEL, 1, 40, SkyAppearance.VESSEL_HULL, 4_000, OptionalLong.empty()));
     }
 
     @Test

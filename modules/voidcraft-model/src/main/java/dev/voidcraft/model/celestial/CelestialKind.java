@@ -42,5 +42,17 @@ public enum CelestialKind {
      * lit disc. It is its own kind so a client and, later, a navigation display can tell a wreck from a
      * working station.
      */
-    DERELICT
+    DERELICT,
+
+    /**
+     * A field with an effect on whoever is in it (Issue #38 slice 3, ADR-0109 D10): drawn from afar as a faint glow,
+     * and only to a player who has entered it. It is never a registry body.
+     */
+    ANOMALY,
+
+    /**
+     * A ship that already exists, tracked by content (Issue #38 slice 3, ADR-0109 D11): drawn from afar as a small
+     * lit hull, to everyone within naked-eye range except the crew aboard it.
+     */
+    VESSEL
 }

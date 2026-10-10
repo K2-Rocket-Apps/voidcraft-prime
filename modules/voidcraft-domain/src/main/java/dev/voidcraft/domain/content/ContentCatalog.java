@@ -9,6 +9,7 @@ import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.VesselDeclaration;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
@@ -83,6 +84,8 @@ public final class ContentCatalog {
     private final List<Distribution> distributions;
     private final Map<CelestialKey, List<Distribution>> distributionsByRegion;
     private final List<CuratedObject> curated;
+    private final List<VesselDeclaration> vessels;
+    private final Map<CelestialKey, VesselDeclaration> vesselsByKey;
     private final Map<SectorIndex, List<DiscRegion>> regionsBySector;
     private final long addressableObjects;
     private final long fingerprint;
@@ -95,6 +98,7 @@ public final class ContentCatalog {
             Map<CelestialKey, DiscRegion> regions,
             List<Distribution> distributions,
             List<CuratedObject> curated,
+            List<VesselDeclaration> vessels,
             Map<SectorIndex, List<DiscRegion>> regionsBySector,
             long addressableObjects) {
         this.limits = limits;
@@ -104,6 +108,10 @@ public final class ContentCatalog {
         this.regions = Collections.unmodifiableMap(new LinkedHashMap<>(regions));
         this.distributions = List.copyOf(distributions);
         this.curated = List.copyOf(curated);
+        this.vessels = List.copyOf(vessels);
+        Map<CelestialKey, VesselDeclaration> byKey = new LinkedHashMap<>();
+        this.vessels.forEach(vessel -> byKey.put(vessel.key(), vessel));
+        this.vesselsByKey = Collections.unmodifiableMap(byKey);
         this.regionsBySector = regionsBySector;
         this.addressableObjects = addressableObjects;
         Map<CelestialKey, List<Distribution>> byRegion = new LinkedHashMap<>();
@@ -111,14 +119,14 @@ public final class ContentCatalog {
             byRegion.computeIfAbsent(distribution.region(), unused -> new ArrayList<>()).add(distribution);
         }
         this.distributionsByRegion = byRegion;
-        this.fingerprint = computeFingerprint(types, regions, this.distributions, this.curated,
+        this.fingerprint = computeFingerprint(types, regions, this.distributions, this.curated, this.vessels,
                 densityMultiplierPermille, this.disabled);
     }
 
     /** @return a catalog holding nothing, with the standard limits */
     public static ContentCatalog empty() {
         return new ContentCatalog(ContentLimits.standard(), 1_000, Set.of(), Map.of(), Map.of(), List.of(),
-                List.of(), Map.of(), 0L);
+                List.of(), List.of(), Map.of(), 0L);
     }
 
     /**
@@ -219,6 +227,10 @@ public final class ContentCatalog {
             } else if (!types.containsKey(distribution.type())) {
                 refuse(refusals, "distribution", key, SpaceFaultCode.UNKNOWN_TYPE,
                         "no admitted type " + distribution.type());
+            } else if (!types.get(distribution.type()).contentClass().blockBuilt()) {
+                refuse(refusals, "distribution", key, SpaceFaultCode.CLASS_NOT_DISTRIBUTABLE,
+                        "type " + distribution.type() + " is a " + types.get(distribution.type()).contentClass()
+                                + ", which is not made of blocks and is placed by a curated entry only");
             } else {
                 long expected = contents.tuning().disabledTypes().contains(distribution.type())
                         ? 0L
@@ -261,18 +273,46 @@ public final class ContentCatalog {
             } else if (!inside(object.x(), envelope) || !inside(object.z(), envelope)) {
                 refuse(refusals, "curated", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
                         "position (" + object.x() + ", " + object.z() + ") is outside the envelope");
-            } else if (object.y() < lowestY || object.y() > highestY) {
+            } else if (types.get(object.type()).contentClass().blockBuilt()
+                    && (object.y() < lowestY || object.y() > highestY)) {
                 refuse(refusals, "curated", key, SpaceFaultCode.NOT_IN_SLAB,
                         "y " + object.y() + " is outside [" + lowestY + ", " + highestY + "] for radius "
                                 + object.radiusMetres());
+            } else if (!types.get(object.type()).contentClass().blockBuilt() && !inside(object.y(), envelope)) {
+                // Not blocks, so not confined to the slab, but still inside the lattice every position must be in.
+                refuse(refusals, "curated", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
+                        "y " + object.y() + " is outside the envelope");
             } else {
                 curatedKeys.add(key);
                 curated.add(object);
             }
         }
 
+        List<VesselDeclaration> vessels = new ArrayList<>();
+        Set<CelestialKey> vesselKeys = new HashSet<>();
+        for (VesselDeclaration vessel : contents.vessels()) {
+            CelestialKey key = vessel.key();
+            if (!key.isReplicable()) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.KEY_NOT_REPLICABLE, "key is not replicable");
+            } else if (vesselKeys.contains(key)) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.DUPLICATE_KEY, "vessel declared twice");
+            } else if (regions.containsKey(key)) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.DUPLICATE_KEY, "key already names a region");
+            } else if (curatedKeys.contains(key)) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.DUPLICATE_KEY, "key already names a curated object");
+            } else if (skyKeyConflict(key, bodyKeys) != null) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.DUPLICATE_KEY, skyKeyConflict(key, bodyKeys));
+            } else if (vessels.size() >= limits.maxVessels()) {
+                refuse(refusals, "vessel", key, SpaceFaultCode.REGISTRY_FULL,
+                        "catalog holds " + vessels.size() + " vessels");
+            } else {
+                vesselKeys.add(key);
+                vessels.add(vessel);
+            }
+        }
+
         ContentCatalog catalog = new ContentCatalog(limits, multiplier, contents.tuning().disabledTypes(), types,
-                regions, distributions, curated, immutableIndex(regionsBySector), addressable);
+                regions, distributions, curated, vessels, immutableIndex(regionsBySector), addressable);
         return new Admission(catalog, refusals);
     }
 
@@ -310,6 +350,19 @@ public final class ContentCatalog {
     /** @return the admitted curated objects, in admission order */
     public List<CuratedObject> curated() {
         return curated;
+    }
+
+    /** @return the admitted vessel declarations, in admission order */
+    public List<VesselDeclaration> vessels() {
+        return vessels;
+    }
+
+    /**
+     * @param key a vessel's key
+     * @return the declaration, or empty when it was not admitted
+     */
+    public Optional<VesselDeclaration> vessel(CelestialKey key) {
+        return Optional.ofNullable(vesselsByKey.get(Objects.requireNonNull(key, "key")));
     }
 
     /**
@@ -428,6 +481,7 @@ public final class ContentCatalog {
             Map<CelestialKey, DiscRegion> regions,
             List<Distribution> distributions,
             List<CuratedObject> curated,
+            List<VesselDeclaration> vessels,
             int multiplier,
             Set<CelestialKey> disabled) {
         long h = ContentRandom.mix(0x766F69642D636F6EL);
@@ -456,6 +510,10 @@ public final class ContentCatalog {
         for (CuratedObject object : sorted(curated, CuratedObject::key)) {
             h = fold(fold(fold(fold(fold(fold(h, object.key().toString()), object.type().toString()), object.x()),
                     object.y()), object.z()), object.radiusMetres());
+        }
+        // Folded only when there are vessels, so a catalog without any fingerprints as it did before slice 3.
+        for (VesselDeclaration vessel : sorted(vessels, VesselDeclaration::key)) {
+            h = fold(fold(h, vessel.key().toString()), vessel.appearance().ordinal());
         }
         return h;
     }

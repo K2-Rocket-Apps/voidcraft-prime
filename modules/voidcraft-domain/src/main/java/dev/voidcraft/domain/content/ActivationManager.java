@@ -311,7 +311,8 @@ public final class ActivationManager implements RealizationView {
                 continue;
             }
             Optional<ContentType> type = catalog.type(planned.type());
-            if (type.isEmpty()) {
+            if (type.isEmpty() || !type.get().contentClass().blockBuilt()) {
+                // An anomaly is not blocks: it is never held, recorded or handed to a blueprint.
                 continue;
             }
             SpaceObject effective = table.effective(planned);

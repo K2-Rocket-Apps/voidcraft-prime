@@ -4,11 +4,14 @@ import dev.voidcraft.domain.content.ActivationManager;
 import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.DiscoveryLedger;
 import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.content.ObjectStateTable;
 import dev.voidcraft.domain.content.structure.Blueprints;
 import dev.voidcraft.domain.content.structure.DerelictBlueprint;
 import dev.voidcraft.domain.content.PlannedCells;
+import dev.voidcraft.domain.content.VesselRegistry;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SpaceInterestManager;
 import dev.voidcraft.model.celestial.CelestialKey;
@@ -18,7 +21,9 @@ import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.LootStack;
+import dev.voidcraft.model.content.IonCurrent;
 import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.TrackedVessel;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.SpaceObject;
@@ -26,6 +31,7 @@ import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -65,6 +71,8 @@ final class ContentInspector {
      * @param pinnedGeneration the generation the world is pinned to
      * @param activation what is held and why
      * @param states the durable record of every object that has begun
+     * @param vessels the declared vessels, their bindings and which ships resolve
+     * @param discoveries who has discovered which hidden object
      */
     record State(
             SectorLayout layout,
@@ -76,14 +84,16 @@ final class ContentInspector {
             Optional<PlannedCells> cells,
             int pinnedGeneration,
             ActivationManager activation,
-            ObjectStateTable states) {
+            ObjectStateTable states,
+            VesselRegistry vessels,
+            DiscoveryLedger discoveries) {
     }
 
     private ContentInspector() {
     }
 
     static SpaceSkyService.NearbyReport objectsNear(State state, ContentCatalog catalog, WorldPoint at,
-            int radiusMetres, int limit, long tick) {
+            int radiusMetres, int limit, long tick, Visibility visibility) {
         if (limit < 1 || radiusMetres < 1) {
             return new SpaceSkyService.NearbyReport(List.of(), false);
         }
@@ -94,8 +104,8 @@ final class ContentInspector {
             // The verdict has to come from the same query a real sky uses, so it runs that query, with
             // the cache silent and the interest's own counters put back afterwards: asking a question must
             // not change any number the answer reports, nor leave cells behind.
-            told = state.cells().map(cache -> cache.quietly(() -> told(state, at, tick)))
-                    .orElseGet(() -> told(state, at, tick));
+            told = state.cells().map(cache -> cache.quietly(() -> told(state, at, tick, visibility)))
+                    .orElseGet(() -> told(state, at, tick, visibility));
             cellBudgetReached = state.contentInterest().cellCapHits() > stats.cellCapHits();
         } finally {
             state.contentInterest().restoreStats(stats);
@@ -104,12 +114,17 @@ final class ContentInspector {
         ContentInterest.Scan scan = state.contentInterest().proceduralObjectsWithin(at, state.radiusSectors(),
                 radiusMetres);
         for (SpaceObject object : scan.objects()) {
-            consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(found::add);
+            consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached,
+                    visibility).ifPresent(found::add);
         }
         for (SpaceObject object : ObjectPlanner.curated(catalog)) {
             if (!catalog.isDisabled(object.type())) {
-                consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached).ifPresent(found::add);
+                consider(state, catalog, object, at, radiusMetres, told, cellBudgetReached,
+                        visibility).ifPresent(found::add);
             }
+        }
+        for (TrackedVessel vessel : state.vessels().tracked()) {
+            considerVessel(state, catalog, vessel, at, radiusMetres, told, visibility).ifPresent(found::add);
         }
         found.sort(Comparator.comparingDouble(SpaceSkyService.NearbyObject::distanceMetres)
                 .thenComparing(object -> object.key().toString()));
@@ -120,6 +135,7 @@ final class ContentInspector {
     static List<String> inspect(State state, ContentCatalog catalog, CelestialKey key, WorldPoint from) {
         List<String> lines = new ArrayList<>();
         catalog.region(key).ifPresent(region -> describeRegion(catalog, region, from, lines));
+        describeVessel(state, catalog, key, from, lines);
         catalog.type(key).ifPresent(type -> lines.add(String.format(Locale.ROOT,
                 "type %s: %s, radius %d to %d m, told individually within %d m, appearance %s%s", key,
                 type.contentClass().name().toLowerCase(Locale.ROOT), type.minRadiusMetres(), type.maxRadiusMetres(),
@@ -168,9 +184,9 @@ final class ContentInspector {
                         .filter(candidate -> candidate.key().equals(key)).findFirst());
     }
 
-    private static Set<CelestialKey> told(State state, WorldPoint at, long tick) {
+    private static Set<CelestialKey> told(State state, WorldPoint at, long tick, Visibility visibility) {
         Set<CelestialKey> told = new HashSet<>();
-        SpaceResult<InterestSet> sky = state.interest().project(at, state.radiusSectors(), tick);
+        SpaceResult<InterestSet> sky = state.interest().project(at, state.radiusSectors(), tick, visibility);
         if (sky.isAvailable()) {
             for (CelestialProjection body : sky.orElseThrow().bodies()) {
                 told.add(body.key());
@@ -180,9 +196,12 @@ final class ContentInspector {
     }
 
     private static Optional<SpaceSkyService.NearbyObject> consider(State state, ContentCatalog catalog,
-            SpaceObject object, WorldPoint at, int radiusMetres, Set<CelestialKey> told, boolean cellBudgetReached) {
+            SpaceObject object, WorldPoint at, int radiusMetres, Set<CelestialKey> told, boolean cellBudgetReached,
+            Visibility visibility) {
         double distance = object.position().distanceTo(at);
-        if (!(distance > 0.0) || distance > radiusMetres) {
+        // An object exactly at the position is listed: the sky tells it from there, and a listing that left it out
+        // would disagree with what is sent.
+        if (distance > radiusMetres) {
             return Optional.empty();
         }
         ContentType type = catalog.type(object.type()).orElseThrow();
@@ -193,6 +212,11 @@ final class ContentInspector {
         String note;
         if (projected) {
             note = origin + "told to this observer";
+        } else if (object.contentClass() == ContentClass.ANOMALY && !visibility.discovered(object.key())) {
+            // A console has discovered nothing, which is the only honest thing a position alone can be: an anomaly is
+            // told to a player who entered its field, and to no one else. A player running the command is judged as
+            // themselves.
+            note = origin + "hidden: told only to a player who has entered its field";
         } else if (distance > type.individualRangeMetres()) {
             note = origin + "not told: beyond this type's individual range of " + type.individualRangeMetres() + " m";
         } else if (level.isEmpty()) {
@@ -207,6 +231,59 @@ final class ContentInspector {
         }
         return Optional.of(new SpaceSkyService.NearbyObject(object.key(),
                 object.contentClass().name().toLowerCase(Locale.ROOT), distance, angular, level, projected, note));
+    }
+
+    /** A vessel the sky would tell, listed with its binding. */
+    private static Optional<SpaceSkyService.NearbyObject> considerVessel(State state, ContentCatalog catalog,
+            TrackedVessel vessel, WorldPoint at, int radiusMetres, Set<CelestialKey> told, Visibility visibility) {
+        double distance = vessel.pose().centre().distanceTo(at);
+        if (distance > radiusMetres) {
+            return Optional.empty();
+        }
+        double angular = Math.atan2(vessel.pose().radiusMetres(), distance);
+        Optional<SpaceLod> level = state.lod().lodFor(angular);
+        String bound = "tracked, bound to " + vessel.ship() + "; ";
+        String note;
+        if (told.contains(vessel.key())) {
+            note = bound + "told to this observer";
+        } else if (visibility.aboard().filter(vessel.ship()::equals).isPresent()) {
+            note = bound + "not told: you are aboard it, and a ship is never shown to its own crew";
+        } else if (distance > catalog.limits().nakedEyeRangeMetres()) {
+            note = bound + "not told: beyond the naked-eye range of " + catalog.limits().nakedEyeRangeMetres() + " m";
+        } else if (level.isEmpty()) {
+            note = bound + "not told: below the visibility floor of " + state.lod().minVisibleAngularRadiusRadians()
+                    + " rad";
+        } else {
+            note = bound + "not told: cut by the per-observer cap of " + catalog.limits().projectedPerObserver();
+        }
+        return Optional.of(new SpaceSkyService.NearbyObject(vessel.key(), "vessel", distance, angular, level,
+                told.contains(vessel.key()), note));
+    }
+
+    /** What the server knows about a vessel key: whether it is declared, what it is bound to, and where that is. */
+    private static void describeVessel(State state, ContentCatalog catalog, CelestialKey key, WorldPoint from,
+            List<String> lines) {
+        Optional<VesselRegistry.VesselStatus> status = state.vessels().status().stream()
+                .filter(line -> line.vessel().equals(key)).findFirst();
+        if (status.isEmpty()) {
+            return;
+        }
+        VesselRegistry.VesselStatus line = status.get();
+        lines.add(String.format(Locale.ROOT, "vessel %s: %s, look %s, naked-eye range %d m", key,
+                line.declared() ? "declared" : "NOT DECLARED (a binding left over from an earlier pack)",
+                catalog.vessel(key).map(declaration -> declaration.appearance().id()).orElse("none"),
+                catalog.limits().nakedEyeRangeMetres()));
+        if (line.ship().isEmpty()) {
+            lines.add("  bound to no ship: bind one with `space vessels bind`");
+        } else if (line.pose().isEmpty()) {
+            lines.add("  bound to " + line.ship().get() + ", which does not resolve: not loaded, destroyed, in "
+                    + "another dimension or outside the envelope; the binding is kept");
+        } else {
+            WorldPoint centre = line.pose().get().centre();
+            lines.add(String.format(Locale.ROOT, "  bound to %s, which resolves at (%.1f, %.1f, %.1f), extent radius "
+                    + "%.1f m, %.1f m from you", line.ship().get(), centre.x(), centre.y(), centre.z(),
+                    line.pose().get().radiusMetres(), centre.distanceTo(from)));
+        }
     }
 
     private static void describeRegion(ContentCatalog catalog, DiscRegion region, WorldPoint from,
@@ -240,6 +317,10 @@ final class ContentInspector {
                 distance, Double.isNaN(angular) ? "undefined" : String.format(Locale.ROOT, "%.6f", angular),
                 Double.isNaN(angular) ? "none" : state.lod().lodFor(angular).map(Enum::name).orElse("none"),
                 type.individualRangeMetres()));
+        if (object.contentClass() == ContentClass.ANOMALY) {
+            describeAnomaly(state, object, lines);
+            return;
+        }
         Optional<ActivationSnapshot.EntryView> held = state.activation().snapshot().entries().stream()
                 .filter(entry -> entry.key().equals(object.key())).findFirst();
         lines.add("  activation: " + held.map(entry -> entry.state() + " (" + entry.cause() + ") since tick "
@@ -252,6 +333,17 @@ final class ContentInspector {
                 saved.realized() ? "realized" : "begun, not finished", saved.modified() ? ", modified by a player" : "",
                 saved.radiusMetres(), saved.seed(), saved.centreX(), saved.centreY(), saved.centreZ()))
                 .orElse("  record: none, realization has not begun"));
+    }
+
+    /** An anomaly is not blocks: its field, its push and who has discovered it, not an activation or a record. */
+    private static void describeAnomaly(State state, SpaceObject anomaly, List<String> lines) {
+        WorldVector push = IonCurrent.direction(anomaly.seed());
+        lines.add(String.format(Locale.ROOT, "  field: radius %d m, pushes weightless players at %.2f m/s^2 along "
+                + "(%.3f, 0, %.3f), a pure function of its seed", anomaly.radiusMetres(),
+                IonCurrent.STRENGTH_METRES_PER_SECOND_SQUARED, push.x(), push.z()));
+        long discoverers = state.discoveries().snapshot().stream()
+                .filter(discovery -> discovery.object().equals(anomaly.key())).count();
+        lines.add("  hidden until a player enters its field; discovered by " + discoverers + " player(s)");
     }
 
     /** Where a derelict's chests are and what each holds, at the geometry the object is, or will be, built at. */

@@ -199,7 +199,15 @@ public enum SpaceFaultCode {
      * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 2): a ring, spokes and a hub do not
      * fit in a few metres, and a blueprint refuses a radius it cannot honour.
      */
-    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED);
+    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED),
+
+    /**
+     * A distribution names a type of a class that is not made of blocks (an anomaly): such an object is placed by
+     * a curated entry only, because procedural placement is a disc in the build slab.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 3).
+     */
+    CLASS_NOT_DISTRIBUTABLE(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 
