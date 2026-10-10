@@ -1,0 +1,147 @@
+package dev.voidcraft.bench;
+
+import dev.voidcraft.bootstrap.space.SpaceContentFiles;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.celestial.LodPolicy;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.space.SpaceSkyService;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * What the interest layer costs and sends: one to fifty observers, each flying at 100 m/s for two minutes through the
+ * default pack's Cradle and through a belt at the densest the format allows, with the cost of every
+ * {@code observe} call and the bytes of every sky it returns measured against ADR-0003's per-client limits (a mean of
+ * 8 KiB/s and a hard 16 KiB in any one tick).
+ */
+final class InterestBench {
+
+    private static final int[] OBSERVERS = {1, 10, 50};
+    private static final int TICKS = 2_400;
+    private static final double METRES_PER_TICK = 5.0;
+    private static final long MEAN_LIMIT_BYTES_PER_SECOND = 8 * 1024;
+    private static final long TICK_LIMIT_BYTES = 16 * 1024;
+
+    private InterestBench() {
+    }
+
+    /** The default pack, with the Cradle's belt made as dense as the format lets a distribution be when {@code crowded}. */
+    static ContentContents contents(boolean crowded) {
+        ContentContents base = SpaceContentFiles.defaultPack();
+        if (!crowded) {
+            return base;
+        }
+        String json = "{\"schema\": 1, \"distributions\": [{\"id\": \"voidcraft:cradle_rocks\", \"region\": "
+                + "\"voidcraft:cradle\", \"type\": \"voidcraft:rock\", \"density_milli\": 8000, \"slots\": 8, "
+                + "\"salt\": 11}]}";
+        SpaceContentFiles.ParseResult parsed = SpaceContentFiles.parse(json, "bench-crowded");
+        if (parsed.contents().isEmpty() || !parsed.errors().isEmpty()) {
+            throw new IllegalStateException("bench content refused: " + parsed.errors());
+        }
+        return SpaceContentFiles.overlay(base, parsed.contents().get());
+    }
+
+    static void run() {
+        Bench.header("Interest: sky projection and bytes for moving observers (ADR-0109 D4, D5; ADR-0003)");
+        Bench.line("worst case a sky can be on the wire: " + SkyProjectionCodec.HEADER_BYTES + " header bytes + "
+                + LodPolicy.standard().maxProjectedBodies() + " bodies x " + SkyProjectionCodec.MAX_BODY_BYTES
+                + " bytes (the longest possible keys) = "
+                + (SkyProjectionCodec.HEADER_BYTES
+                        + LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES)
+                + " bytes, against the hard " + TICK_LIMIT_BYTES + " a tick; the content limit's ceiling for "
+                + "projected_per_observer is the standard policy's " + LodPolicy.standard().maxProjectedBodies());
+        for (boolean crowded : new boolean[] {false, true}) {
+            for (int observers : OBSERVERS) {
+                runOne(crowded, observers);
+            }
+        }
+    }
+
+    private static void runOne(boolean crowded, int observers) {
+        measure(crowded, Math.min(observers, 2), false);
+        measure(crowded, observers, true);
+    }
+
+    private static void measure(boolean crowded, int observers, boolean report) {
+        SpaceSkyService service = SpaceSkyService.standard();
+        service.boot(Optional.empty(), new TickStamp(0));
+        service.applyContent(contents(crowded),
+                new SpaceSkyService.ObjectsPin(42L, dev.voidcraft.model.content.ObjectGeneration.LATEST, true),
+                List.of(), List.of(), List.of(), new TickStamp(0));
+        ActorKey[] actors = new ActorKey[observers];
+        for (int i = 0; i < observers; i++) {
+            actors[i] = new ActorKey(100 + i);
+        }
+        long[] observeNanos = new long[TICKS * observers];
+        long[] bytesPerObserver = new long[observers];
+        long[] skiesPerObserver = new long[observers];
+        long[] worstTickBytes = new long[observers];
+        long worstAllObserversOneTick = 0;
+        int largestBodies = 0;
+        long largestBytes = 0;
+        int call = 0;
+        for (int tick = 0; tick < TICKS; tick++) {
+            long thisTick = 0;
+            for (int i = 0; i < observers; i++) {
+                // Each observer flies +x at 100 m/s along a line of their own, 120 m apart in z, from 3 km west of the
+                // Cradle's centre (the default pack's region is a 3 km disc at (150000, 0)).
+                WorldPoint at = new WorldPoint(147_000.5 + tick * METRES_PER_TICK, 128.5, i * 120.0 - observers * 60.0);
+                long start = System.nanoTime();
+                Optional<SkyProjection> sky = service.observe(actors[i], at, new TickStamp(tick), Optional.empty());
+                observeNanos[call++] = System.nanoTime() - start;
+                if (sky.isPresent()) {
+                    int bytes = SkyProjectionCodec.encodedBytes(sky.get());
+                    bytesPerObserver[i] += bytes;
+                    skiesPerObserver[i]++;
+                    worstTickBytes[i] = Math.max(worstTickBytes[i], bytes);
+                    thisTick += bytes;
+                    if (bytes > largestBytes) {
+                        largestBytes = bytes;
+                        largestBodies = sky.get().bodies().size();
+                    }
+                }
+            }
+            worstAllObserversOneTick = Math.max(worstAllObserversOneTick, thisTick);
+        }
+        if (!report) {
+            return;
+        }
+        long[] sorted = Arrays.copyOf(observeNanos, call);
+        Arrays.sort(sorted);
+        double seconds = TICKS / 20.0;
+        long worstMean = 0;
+        long worstTick = 0;
+        long totalSkies = 0;
+        for (int i = 0; i < observers; i++) {
+            worstMean = Math.max(worstMean, Math.round(bytesPerObserver[i] / seconds));
+            worstTick = Math.max(worstTick, worstTickBytes[i]);
+            totalSkies += skiesPerObserver[i];
+        }
+        Bench.line("");
+        Bench.line("### " + (crowded ? "crowded belt (8 slots, density 8,000 milli: 8 objects per 512 m cell)"
+                : "the default pack's Cradle") + ", " + observers + " observer" + (observers == 1 ? "" : "s")
+                + " at 100 m/s for " + (int) seconds + " s");
+        Bench.line(String.format(Locale.ROOT, "observe() per call: median %.1f us, p95 %.1f us, max %.1f us (%d calls); "
+                + "per server tick for all %d: about %.1f us", sorted[sorted.length / 2] / 1e3,
+                sorted[(int) Math.ceil(sorted.length * 0.95) - 1] / 1e3, sorted[sorted.length - 1] / 1e3,
+                sorted.length, observers, sorted[sorted.length / 2] / 1e3 * observers));
+        Bench.line(String.format(Locale.ROOT, "skies sent: %d in all, %.1f a second a client (the refresh is every 40 ticks "
+                + "when nothing moves enough to matter)", totalSkies, totalSkies / seconds / observers));
+        Bench.line(String.format(Locale.ROOT, "bytes: the busiest client's mean %d B/s (limit %d, headroom %.1fx); the "
+                + "largest sky in one tick %d B (limit %d, headroom %.1fx); largest sky ever %d B with %d bodies; the "
+                + "most any tick sent to all %d clients together %d B", worstMean, MEAN_LIMIT_BYTES_PER_SECOND,
+                worstMean == 0 ? Double.POSITIVE_INFINITY : (double) MEAN_LIMIT_BYTES_PER_SECOND / worstMean, worstTick,
+                TICK_LIMIT_BYTES, worstTick == 0 ? Double.POSITIVE_INFINITY : (double) TICK_LIMIT_BYTES / worstTick,
+                largestBytes, largestBodies, observers, worstAllObserversOneTick));
+        if (worstMean > MEAN_LIMIT_BYTES_PER_SECOND || worstTick > TICK_LIMIT_BYTES) {
+            Bench.line("BREACH: ADR-0003's per-client limit is exceeded here, which is a defect to fix, not a budget to raise");
+        }
+    }
+}

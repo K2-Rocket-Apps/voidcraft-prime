@@ -23,6 +23,11 @@
 #              placed 19,980 m away: both hold it. A is placed 20,040 m away: gone, while B still holds it. A stands on the
 #              plate: its sky never holds the key while aboard, B's does. Unbinding drops it from B's next sky and rebinding
 #              brings it back.
+#   fly        The same ship is given engines and flies 1.5 km east under its autopilot, past a curated rock 150 m off its line,
+#              with A parked 19,500 m west of it and B 20,500 m east, nobody within 19 km of the rock: A's sky holds the
+#              vessel at the start and not at the end, B's the other way round (the naked-eye range crossed by a moving
+#              hull, seen by two clients), and the server holds the rock ACTIVE with the cause HULL_RANGE and built while the
+#              hull is near, and not once it has gone and the grace has passed.
 #   reconnect  A's client is stopped and started again with the same name: its first sky holds the anomaly, B's client is
 #              unchanged.
 # Stage B, the same world restarted, A back and a NEW player C (never discovered anything) on the second display: the
@@ -40,7 +45,7 @@
 #   SPACE_DISCOVERY_DISPLAY_A    X display for the first client (default :97)
 #   SPACE_DISCOVERY_DISPLAY_B    X display for the second client (default :95)
 #   SPACE_DISCOVERY_STAGES       which stages to run, in order (default ABC; B needs A's world)
-#   SPACE_DISCOVERY_PHASES       which phases of stage A to run (default "discovery push vessel reconnect")
+#   SPACE_DISCOVERY_PHASES       which phases of stage A to run (default "discovery push vessel fly reconnect"; fly needs vessel)
 #   SPACE_DISCOVERY_EVIDENCE     1 copies the screenshots, the summary and the evidence lines into
 #                                verification/issue-38-space-content/pr3/ (default 0)
 # Exit: 0 only when every assertion passes.
@@ -61,7 +66,7 @@ world_legacy="voidcraft-space-disc-legacy"
 display_a="${SPACE_DISCOVERY_DISPLAY_A:-:97}"
 display_b="${SPACE_DISCOVERY_DISPLAY_B:-:95}"
 stages="${SPACE_DISCOVERY_STAGES:-ABC}"
-phases="${SPACE_DISCOVERY_PHASES:-discovery push vessel reconnect}"
+phases="${SPACE_DISCOVERY_PHASES:-discovery push vessel fly reconnect}"
 witness_source="verification/issue-38-space-content/SpaceDiscoveryWitness.java.txt"
 witness_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/SpaceDiscoveryWitness.java"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
@@ -480,6 +485,53 @@ drive_a() {
         echo "execute in voidcraft:space run forceload remove $((vx - 16)) $((vz - 16)) $((vx + 16)) $((vz + 16))"
     fi
 
+    # The ship's pose when stage A ends, for stage B to look for it where it is (the fly phase moves it).
+    local ship_pose_file="${report_dir}/space-discovery.ship-pose"
+    if has_phase fly && has_phase vessel; then
+        # The vessel phase left the plate bound at (x, y, z). It is given engines, A is parked 19,500 m west of it and B
+        # 20,500 m east, and it flies east: the naked-eye range of 20,000 m is crossed by a moving hull, in both
+        # directions, and a curated rock 150 m off its line is held by the hull alone (no player is within 19 km).
+        local west east goal poll arrived pose_x
+        west="$(python3 -I -c "print(f'{float(\"${x}\") - 19500:.1f}')")"
+        east="$(python3 -I -c "print(f'{float(\"${x}\") + 20500:.1f}')")"
+        goal="$(python3 -I -c "print(int(float(\"${x}\")) + 1500)")"
+        tp_to "${name_a}" "${west}" "${y}" "${z}" "${x}" "${y}" "${z}"
+        tp_to "${name_b}" "${east}" "${y}" "${z}" "${x}" "${y}" "${z}"
+        both mark f0
+        sleep 10
+        both sky f0
+        ask fa0 "voidcraftdev space activity"
+        ask finstall "voidcraftdev fixture install ${ship_id:-1}"
+        sleep 5
+        ask fgoto "voidcraftdev helm ${ship_id:-1} autopilot goto ${goal} ${vy} ${vz}"
+        arrived=0
+        for poll in $(seq 1 100); do
+            ask "fa${poll}" "voidcraftdev space activity"
+            ask "fv${poll}" "voidcraftdev space vessels"
+            pose_x="$(answer "fv${poll}" | grep -oE 'resolves at \(-?[0-9.]+' | head -1 | grep -oE -- '-?[0-9.]+$' || true)"
+            echo "fly poll ${poll} x=${pose_x:-?}" >&2
+            if [ -n "${pose_x}" ] && python3 -I -c "import sys; sys.exit(0 if float('${pose_x}') >= float('${x}') + 1000 else 1)"; then
+                arrived=1
+                break
+            fi
+            sleep 3
+        done
+        echo "fly arrived ${arrived} after ${poll} polls" >&2
+        # Past 1,000 m the hull is 650 m from the rock's edge, well outside its 320 m: after the 10 s grace the rock is
+        # released, and the two skies have crossed the naked-eye range.
+        ask fa_near "voidcraftdev space activity"
+        both mark f1
+        sleep 16
+        both sky f1
+        ask fa_end "voidcraftdev space activity"
+        ask fv_end "voidcraftdev space vessels"
+        ask fstop "voidcraftdev helm ${ship_id:-1} stop"
+        sleep 3
+        ask fv_stopped "voidcraftdev space vessels"
+        answer fv_stopped | grep -oE 'resolves at \(-?[0-9.]+, -?[0-9.]+, -?[0-9.]+\)' | head -1 \
+            | sed -E 's/resolves at \((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)/\1 \2 \3/' > "${ship_pose_file}" || true
+    fi
+
     if has_phase reconnect; then
         # A goes back 300 m outside the field, is saved there, and its client is stopped and started again.
         tp_to "${name_a}" "${cx}" "${cy}" "700.5" "${cx}" "${cy}" "${cz}"
@@ -549,8 +601,14 @@ drive_b() {
     ask db2 "voidcraftdev space discoveries"
     ask db2c "voidcraftdev space discoveries ${name_c}"
     # The bound ship, held loaded so it resolves, and told to an observer 19,980 m away.
-    echo "execute in voidcraft:space run forceload add $((vx - 16)) $((vz - 16)) $((vx + 16)) $((vz + 16))"
-    tp_to "${name_a}" "${vx}.5" "$((vy + 3)).5" "${vz}.5"
+    # Where stage A left the ship (the fly phase moves it), else where it was built.
+    local bx="${vx}" by="${vy}" bz="${vz}"
+    if [ -s "${report_dir}/space-discovery.ship-pose" ]; then
+        read -r bx by bz < "${report_dir}/space-discovery.ship-pose" || true
+        bx="${bx%.*}"; by="${by%.*}"; bz="${bz%.*}"
+    fi
+    echo "execute in voidcraft:space run forceload add $((bx - 16)) $((bz - 16)) $((bx + 16)) $((bz + 16))"
+    tp_to "${name_a}" "${bx}.5" "$((by + 3)).5" "${bz}.5"
     sleep 12
     ask vb1 "voidcraftdev space vessels"
     local pose x y z near
@@ -563,7 +621,7 @@ drive_b() {
     sleep 10
     witness a sky sb3 || true
     ask vb2 "voidcraftdev space vessels"
-    echo "execute in voidcraft:space run forceload remove $((vx - 16)) $((vz - 16)) $((vx + 16)) $((vz + 16))"
+    echo "execute in voidcraft:space run forceload remove $((bx - 16)) $((bz - 16)) $((bx + 16)) $((bz + 16))"
     echo "save-all flush"
     sleep 3
     echo "stop"
@@ -603,12 +661,14 @@ status_a=skipped; status_b=skipped; status_c1=skipped; status_c2=skipped; status
 
 if [[ "${stages}" == *A* ]]; then
     echo "==> stage A: a fresh world, two real clients, discovery, the push, a vessel, a reconnect" >&2
+    rm -f "${report_dir}/space-discovery.ship-pose"
     rm -rf "${run_dir}/${world_a}" "${run_dir}/crash-reports" "$(client_dir_of a)/screenshots" "$(client_dir_of b)/screenshots"
     mkdir -p "${run_dir}/${world_a}/voidcraft"
     # The operator's file declares the one vessel the proof binds. (The default pack declares none.)
     cat > "${run_dir}/${world_a}/voidcraft/space-content.json" <<'JSON'
 {"schema": 1,
- "vessels": [{"id": "voidcraft:harness_vessel", "appearance": "vessel_hull"}]}
+ "vessels": [{"id": "voidcraft:harness_vessel", "appearance": "vessel_hull"}],
+ "curated": [{"id": "voidcraft:fly_rock", "type": "voidcraft:rock", "at": [1000350, 128, 1000150], "radius_m": 16}]}
 JSON
     server_port="$(free_port)"
     write_properties "${world_a}" "${server_port}"

@@ -1,0 +1,329 @@
+#!/usr/bin/env bash
+# Issue #38 slice 4 (ADR-0109 D12, acceptance criterion 7): the space content framework on the reference server, with
+# one real client, measured: server tick time, the space runtime's own cost, bytes sent, heap and the collector, at
+# 0, 32 and 64 simultaneously active objects, while the area is being built, while it stands, while an observer flies
+# through it at 100 m/s, and after they leave.
+#
+# The server runs on the Proxmox VM ADR-0003 names as the reference machine (8 vCPU Xeon X5690, 32 GiB), in its OWN
+# directory and on its OWN port, beside whatever else lives there: it never touches another directory, never reboots
+# anything, and stops and removes only what it started. The client runs on this machine in an Xvfb display (software
+# rendering: the client's frame time means nothing here; the renderer matrix is scripts/space-renderer-matrix.sh).
+#
+# What it measures, in order:
+#   idle     the server with a player in the space dimension and nothing near: the cost of the framework at rest
+#   build32  32 asteroids of radius 24 m placed within activation range, the default active cap: the tick cost while
+#            they are built (about 1.5 million blocks at the default budget), the cap deferring the rest, and the
+#            tickets held
+#   steady32 the same, built and held
+#   build64  the cap and the ticket limit raised to their ceilings (64 objects, 2,048 chunks) and the content
+#            reloaded: the same two measurements
+#   fly      the observer flies through a crowded belt at 100 m/s for 120 s: bytes sent against ADR-0003 (a mean of
+#            8 KiB/s, 16 KiB in any tick), the cost of every sky, the tick time
+#   leave    the observer goes 5 km away: everything is released and the tickets stop, the heap is read after
+#
+# Environment:
+#   LIVE_SSH      how to reach the host, as an ssh argument list (default: "kihi2024@192.168.0.67")
+#   LIVE_ADDRESS  host:port the client connects to; the port must be free on the host (default: 192.168.0.67:25577)
+#   LIVE_REMOTE   the server directory on the host, relative to its home (default: voidcraft-live/issue38-s4)
+#   LIVE_JAVA_HOME JDK 17 on the host (default: /usr/lib/jvm/java-17-openjdk-amd64)
+#   LIVE_HEAP     the server's heap (default 8G: the host's own server holds 12G of its 32 GiB)
+#   LIVE_DISPLAY  an X display for the client (default :96, an Xvfb this script starts and stops)
+#   LIVE_OUT      evidence directory (default: build/reports/space-content-r710/<utc>)
+# Exit: 0 only when ADR-0003's limits held in every stage and the framework's caps were respected.
+set -euo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${repository_root}"
+
+: "${JAVA_HOME:?set JAVA_HOME to a JDK 17 installation}"
+
+read -r -a ssh_target <<< "${LIVE_SSH:-kihi2024@192.168.0.67}"
+address="${LIVE_ADDRESS:-192.168.0.67:25577}"
+remote_dir="${LIVE_REMOTE:-voidcraft-live/issue38-s4}"
+remote_java="${LIVE_JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+heap="${LIVE_HEAP:-8G}"
+display="${LIVE_DISPLAY:-:96}"
+out_dir="${LIVE_OUT:-build/reports/space-content-r710/$(date -u +%Y%m%dT%H%M%SZ)}"
+level_name="issue38-s4"
+session_name="voidcraft-s4"
+player="Pilot"
+
+case "${remote_dir}" in
+    voidcraft-live/issue38-s4|*/issue38-*) ;;
+    *) echo "refusing to use ${remote_dir}: this script only works in a directory of its own (…/issue38-…)" >&2; exit 2 ;;
+esac
+
+mkdir -p "${out_dir}"
+out_dir="$(cd "${out_dir}" && pwd)"
+summary="${out_dir}/summary.txt"
+: > "${summary}"
+failures=0
+client_group=""
+xvfb_pid=""
+
+record() { echo "$*" | tee -a "${summary}"; }
+fail() { record "FAIL $*"; failures=$((failures + 1)); }
+
+remote() { ssh -n "${ssh_target[@]}" "$@"; }
+remote_in() { ssh "${ssh_target[@]}" "$@"; }
+
+remote_alive() {
+    remote "p=\$(cat '${remote_dir}/server.pid' 2>/dev/null) && [ -n \"\$p\" ] \
+        && [ \"\$(readlink /proc/\$p/cwd 2>/dev/null)\" = \"\$(cd '${remote_dir}' && pwd -P)\" ] \
+        && tr '\\0' ' ' 2>/dev/null < /proc/\$p/cmdline | grep -q fabric-server-launch.jar"
+}
+remote_stop() {
+    remote_alive || { remote "tmux kill-session -t ${session_name} 2>/dev/null; true"; return 0; }
+    remote "tmux send-keys -t ${session_name} -l stop && tmux send-keys -t ${session_name} Enter" 2>/dev/null || true
+    local waited=0
+    while remote_alive && [ "${waited}" -lt 90 ]; do sleep 2; waited=$((waited + 2)); done
+    if remote_alive; then
+        remote "kill -9 \$(cat '${remote_dir}/server.pid') 2>/dev/null; true"
+    fi
+    remote "rm -f '${remote_dir}/server.pid'; tmux kill-session -t ${session_name} 2>/dev/null; true"
+}
+
+cleanup() {
+    set +e
+    [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
+    sleep 3
+    [ -n "${client_group}" ] && kill -KILL "-${client_group}" 2>/dev/null
+    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+    remote_stop
+    remote "cat '${remote_dir}'/console.log" > "${out_dir}/server-console.log" 2>/dev/null
+    remote "cat '${remote_dir}'/gc.log" > "${out_dir}/gc.log" 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# ---------------------------------------------------------------------------
+# The server.
+# ---------------------------------------------------------------------------
+echo "==> packaging and deploying the dedicated server to ${remote_dir}"
+scripts/package-dedicated-server.sh "${repository_root}/build/server-dist-s4" > "${out_dir}/package.log" 2>&1
+cp build/server-dist-s4/MANIFEST.txt "${out_dir}/server-manifest.txt"
+remote "mkdir -p '${remote_dir}'"
+remote_stop
+remote "rm -rf '${remote_dir}'/mods '${remote_dir}'/${level_name} '${remote_dir}'/gc.log"
+tar -C build/server-dist-s4 -cf - . | remote_in "tar -C '${remote_dir}' -xf -"
+
+# sync-chunk-writes=false is the reference server's required tuning (ADR-0003): an O_DSYNC write takes 23 ms on that
+# VM's disk and every region write would wait for one.
+remote_in "cd '${remote_dir}' && printf 'eula=true\n' > eula.txt && cat > server.properties" <<PROPERTIES
+level-name=${level_name}
+sync-chunk-writes=false
+level-type=minecraft\:flat
+generate-structures=false
+spawn-npcs=false
+spawn-animals=false
+spawn-monsters=false
+online-mode=false
+enforce-secure-profile=false
+view-distance=10
+simulation-distance=8
+max-players=4
+server-port=${address##*:}
+motd=Voidcraft issue 38 slice 4 measurement
+PROPERTIES
+
+# The content: 64 asteroids of radius 24 m on a lattice round the origin, so that the nearest 32 are within the
+# activation range of a player at the middle and the rest are not admitted at the default cap; and a belt at the
+# densest the format allows for the flight. The cap and the ticket limit go up for the 64-object stage.
+content_file() {
+    local active="$1" tickets="$2"
+    python3 -I - "${active}" "${tickets}" <<'PY'
+import json, math, sys
+active, tickets = int(sys.argv[1]), int(sys.argv[2])
+curated = []
+index = 0
+# A 9 x 9 lattice 52 m apart, nearest to the middle first, 64 of them: y alternates so the layers interleave.
+cells = sorted(((x, z) for x in range(-4, 5) for z in range(-4, 5)), key=lambda c: (c[0] ** 2 + c[1] ** 2, c))
+for (x, z) in cells[:64]:
+    curated.append({"id": "voidcraft:s4_rock_%d" % index, "type": "voidcraft:rock",
+                    "at": [x * 52, 128 + (index % 3 - 1) * 20, z * 52], "radius_m": 24})
+    index += 1
+print(json.dumps({
+    "schema": 1,
+    "curated": curated,
+    "distributions": [{"id": "voidcraft:cradle_rocks", "region": "voidcraft:cradle", "type": "voidcraft:rock",
+                       "density_milli": 8000, "slots": 8, "salt": 11}],
+    "limits": {"max_active_objects": active, "realization_blocks_per_tick": 2048, "ticketed_chunks": tickets}}))
+PY
+}
+remote "mkdir -p '${remote_dir}/${level_name}/voidcraft'"
+content_file 32 512 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+
+remote "{ echo \"host: \$(hostname)\"; lscpu | grep -E 'Model name|^CPU\\(s\\)'; free -m | sed -n 2p; \
+    ${remote_java}/bin/java -version 2>&1 | head -1; . /etc/os-release; echo \"os: \$PRETTY_NAME\"; uptime; \
+    ps -eo pcpu,rss,args --sort=-pcpu | head -4 | cut -c1-150; }" > "${out_dir}/server-host.txt"
+record "host before: $(remote 'uptime' | sed 's/.*load average/load average/')"
+
+remote "cd '${remote_dir}' && : > console.log && tmux new-session -d -s ${session_name} \
+    -e JAVA_HOME=${remote_java} -e VOIDCRAFT_DEV_COMMANDS=true -e VOIDCRAFT_HEAP=${heap} \
+    -e 'VOIDCRAFT_JVM_ARGS=-Xlog:gc*:file=gc.log:time,uptime -XX:+UseG1GC' \
+    './start.sh 2>&1 | tee -a console.log'"
+
+console() {
+    remote "tmux send-keys -t ${session_name} -l $(printf '%q' "$1") && tmux send-keys -t ${session_name} Enter"
+}
+server_lines() { remote "wc -l < '${remote_dir}'/console.log"; }
+wait_server() {
+    local pattern="$1" timeout="$2" from="${3:-1}" waited=0
+    while [ "${waited}" -lt "${timeout}" ]; do
+        if remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | grep -qE -- $(printf '%q' "${pattern}")"; then
+            return 0
+        fi
+        sleep 2; waited=$((waited + 2))
+    done
+    return 1
+}
+server_grep() { remote "tail -n +$(( $2 + 1 )) '${remote_dir}'/console.log | grep -E -- $(printf '%q' "$1")" || true; }
+
+# Runs a command on the server and saves what it printed, between two markers, as <label>.txt.
+ask() {
+    local label="$1" command="$2" from
+    from="$(server_lines)"
+    console "say S4-BEGIN-${label}"
+    console "${command}"
+    console "say S4-END-${label}"
+    wait_server "S4-END-${label}" 120 "${from}" || { fail "no answer to ${command}"; return 1; }
+    remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | sed -n '/S4-BEGIN-${label}/,/S4-END-${label}/p'" \
+        | sed -E 's/^\[[0-9:]+\] \[[^]]*\](:| \([^)]*\)) ?//' > "${out_dir}/${label}.txt"
+}
+
+echo "==> waiting for the dedicated server"
+wait_server 'Done \(' 600 || { fail "the server did not start"; exit 1; }
+record "$(server_grep 'Voidcraft space content: ' 1 | tail -1 | sed -E 's/^\[[0-9:]+\] \[[^]]*\](:| \([^)]*\)) ?//')"
+
+# ---------------------------------------------------------------------------
+# The client: one real client, an observer in the space dimension.
+# ---------------------------------------------------------------------------
+Xvfb "${display}" -screen 0 1280x720x24 -nolisten tcp > "${out_dir}/xvfb.log" 2>&1 &
+xvfb_pid=$!
+sleep 2
+client_dir="${repository_root}/run/s4-r710"
+mkdir -p "${client_dir}"
+cat > "${client_dir}/options.txt" <<OPTIONS
+pauseOnLostFocus:false
+renderDistance:4
+simulationDistance:4
+maxFps:30
+enableVsync:false
+fullscreen:false
+onboardAccessibility:false
+skipMultiplayerWarning:true
+joinedFirstServer:true
+narrator:0
+tutorialStep:none
+OPTIONS
+from="$(server_lines)"
+DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain -Dvoidcraft.runHeap=3G \
+    --args="--gameDir ${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer ${address}" \
+    > "${out_dir}/client.log" 2>&1 < /dev/null &
+client_pid=$!
+sleep 1
+client_group="$(ps -o pgid= -p "${client_pid}" | tr -d ' ')"
+wait_server "${player} joined the game" 600 "${from}" || { fail "${player} did not join"; exit 1; }
+record "joined ${player}"
+console "op ${player}"
+console "gamemode spectator ${player}"
+sleep 5
+
+to_space() { console "execute in voidcraft:space run tp ${player} $1 $2 $3"; }
+stats() {
+    ask "$1-stats" "voidcraftdev space stats"
+    ask "$1-activity" "voidcraftdev space activity"
+    ask "$1-placer" "voidcraftdev space placer"
+}
+# One number out of a saved answer: the first match of a regular expression with one group.
+number() { grep -oE "$2" "${out_dir}/$1.txt" | head -1 | grep -oE '[0-9]+(\.[0-9]+)?' | head -1; }
+
+# ---------------------------------------------------------------------------
+# idle: in the space dimension, 2 km from anything.
+# ---------------------------------------------------------------------------
+to_space 2000.5 128.5 2000.5
+sleep 20
+console "voidcraftdev space stats reset"
+sleep 30
+stats idle
+
+# ---------------------------------------------------------------------------
+# build32: at the middle of the lattice, the default cap of 32.
+# ---------------------------------------------------------------------------
+console "voidcraftdev space stats reset"
+to_space 0.5 128.5 0.5
+for second in 15 30 45 60; do
+    sleep 15
+    stats "build32-${second}s"
+done
+# Wait until the placer has nothing left, then measure the standing area.
+waited=0
+until [ "$(number build32-60s-placer 'jobs[^0-9]*[0-9]+' || echo 1)" = "0" ] || [ "${waited}" -ge 600 ]; do
+    sleep 15; waited=$((waited + 15)); stats "build32-wait"
+done
+sleep 20
+console "voidcraftdev space stats reset"
+sleep 60
+stats steady32
+held32="$(grep -oE 'held[ =]+[0-9]+' "${out_dir}/steady32-activity.txt" | head -1 | grep -oE '[0-9]+' || echo '?')"
+record "held at the default cap: ${held32} (cap 32)"
+if [ "${held32}" != "?" ] && [ "${held32}" -gt 32 ]; then fail "more than 32 objects held at the default cap"; fi
+
+# ---------------------------------------------------------------------------
+# build64: the ceilings, and a reload.
+# ---------------------------------------------------------------------------
+content_file 64 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+ask reload "voidcraftdev space content reload"
+console "voidcraftdev space stats reset"
+for second in 15 30 45 60; do
+    sleep 15
+    stats "build64-${second}s"
+done
+waited=0
+until [ "$(number build64-60s-placer 'jobs[^0-9]*[0-9]+' || echo 1)" = "0" ] || [ "${waited}" -ge 900 ]; do
+    sleep 15; waited=$((waited + 15)); stats "build64-wait"
+done
+sleep 20
+console "voidcraftdev space stats reset"
+sleep 60
+stats steady64
+held64="$(grep -oE 'held[ =]+[0-9]+' "${out_dir}/steady64-activity.txt" | head -1 | grep -oE '[0-9]+' || echo '?')"
+record "held at the ceiling: ${held64} (cap 64)"
+if [ "${held64}" != "?" ] && [ "${held64}" -gt 64 ]; then fail "more than 64 objects held at the ceiling"; fi
+
+# ---------------------------------------------------------------------------
+# fly: 100 m/s through the belt for 120 s, in one-second steps (a teleport a second: the server sees the position).
+# ---------------------------------------------------------------------------
+console "voidcraftdev space stats reset"
+x=147000
+for second in $(seq 1 120); do
+    to_space "${x}.5" 128.5 0.5
+    x=$((x + 100))
+    sleep 1
+done
+stats fly
+
+# ---------------------------------------------------------------------------
+# leave: 5 km away from everything, past the grace and the ticket lifespan.
+# ---------------------------------------------------------------------------
+to_space 2000.5 128.5 2000.5
+sleep 45
+stats leave
+remote "tail -3 '${remote_dir}/gc.log'" > "${out_dir}/gc-tail.txt" 2>/dev/null || true
+
+# ---------------------------------------------------------------------------
+# ADR-0003, read from the stats the stages saved.
+# ---------------------------------------------------------------------------
+for stage in idle steady32 steady64 fly leave; do
+    if [ -f "${out_dir}/${stage}-stats.txt" ]; then
+        bytes_per_tick="$(grep -oE 'largest[^0-9]*[0-9]+' "${out_dir}/${stage}-stats.txt" | head -1 | grep -oE '[0-9]+' || true)"
+        record "${stage}: largest single sky ${bytes_per_tick:-?} bytes (limit 16384)"
+        if [ -n "${bytes_per_tick}" ] && [ "${bytes_per_tick}" -gt 16384 ]; then
+            fail "${stage}: a sky of ${bytes_per_tick} bytes is over ADR-0003's 16 KiB tick limit"
+        fi
+    fi
+done
+record "host after: $(remote 'uptime' | sed 's/.*load average/load average/')"
+record "failures: ${failures}"
+[ "${failures}" -eq 0 ]

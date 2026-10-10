@@ -1,0 +1,86 @@
+package dev.voidcraft.bench;
+
+import dev.voidcraft.domain.content.ActivationSnapshot;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.space.SpaceSkyService;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Unload and reload: a player who approaches eight objects and leaves again, two hundred times. After every departure
+ * nothing is held and no ticket is asked for; the records neither grow nor duplicate; and the heap, after the collector,
+ * does not grow with the number of cycles.
+ */
+final class ChurnBench {
+
+    private static final ActorKey PLAYER = new ActorKey(1L);
+    private static final int CYCLES = 200;
+    private static final int NEAR_TICKS = 60;
+    private static final int FAR_TICKS = 320;
+
+    private ChurnBench() {
+    }
+
+    static void run() {
+        Bench.header("Unload and reload: " + CYCLES + " cycles of approach and leave (ADR-0109 D6, D8)");
+        Bench.line("each cycle: " + NEAR_TICKS + " ticks next to 8 objects, then " + FAR_TICKS + " ticks 5 km away (the grace"
+                + " is 200); the first cycle builds them, every later one finds them built and only holds them");
+        SpaceSkyService service = ActivationBench.service(ActivationBench.contents(8, 2_048));
+        ActivationBench.FakeWorld world = new ActivationBench.FakeWorld();
+        WorldPoint near = new WorldPoint(0.5, 128.5, 0.5);
+        WorldPoint far = new WorldPoint(5_000.5, 128.5, 5_000.5);
+        long tick = 0;
+        long heapAfterWarm = 0;
+        long heapAtEnd = 0;
+        int cyclesWithResidue = 0;
+        int cyclesWithGrowth = 0;
+        int baseRecords = -1;
+        long ticketCallsAtFirstDeparture = -1;
+        for (int cycle = 1; cycle <= CYCLES; cycle++) {
+            for (int t = 0; t < NEAR_TICKS; t++, tick++) {
+                service.observe(PLAYER, near, new TickStamp(tick), Optional.empty());
+                service.contentTick(new TickStamp(tick), world, List.of(near));
+            }
+            for (int t = 0; t < FAR_TICKS; t++, tick++) {
+                service.observe(PLAYER, far, new TickStamp(tick), Optional.empty());
+                world.ticketCallsThisTick = 0;
+                service.contentTick(new TickStamp(tick), world, List.of(far));
+            }
+            ActivationSnapshot snapshot = service.activity().orElseThrow();
+            List<ObjectState> records = service.stateSnapshot();
+            if (baseRecords < 0) {
+                baseRecords = records.size();
+            }
+            boolean residue = snapshot.held() != 0 || snapshot.ticketedChunks() != 0 || world.ticketCallsThisTick != 0;
+            if (residue) {
+                cyclesWithResidue++;
+            }
+            if (records.size() != baseRecords || snapshot.realized() != baseRecords) {
+                cyclesWithGrowth++;
+            }
+            if (cycle == 1) {
+                ticketCallsAtFirstDeparture = world.ticketCalls;
+            }
+            if (cycle == 20) {
+                heapAfterWarm = Bench.usedHeap();
+            }
+            if (cycle == CYCLES) {
+                heapAtEnd = Bench.usedHeap();
+            }
+        }
+        Bench.line(String.format(Locale.ROOT, "after %d cycles: %d cycles ended with something still held or ticketed; "
+                + "%d cycles ended with a different number of records than the first (%d records, all realized)",
+                CYCLES, cyclesWithResidue, cyclesWithGrowth, baseRecords));
+        Bench.line(String.format(Locale.ROOT, "blocks written: %d in all (the first cycle's build is all of them: later "
+                + "cycles write nothing: air-only and already built)", world.writes));
+        Bench.line(String.format(Locale.ROOT, "keepResident calls: %d in all, %d by the end of the first cycle",
+                world.ticketCalls, ticketCallsAtFirstDeparture));
+        Bench.line(String.format(Locale.ROOT, "heap after the collector: %s at cycle 20, %s at cycle %d (difference %s, "
+                + "of which the fake world's own cells are constant)", Bench.mib(heapAfterWarm), Bench.mib(heapAtEnd),
+                CYCLES, Bench.mib(heapAtEnd - heapAfterWarm)));
+    }
+}

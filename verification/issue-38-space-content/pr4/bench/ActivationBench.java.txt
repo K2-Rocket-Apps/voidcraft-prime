@@ -1,0 +1,229 @@
+package dev.voidcraft.bench;
+
+import dev.voidcraft.bootstrap.space.SpaceContentFiles;
+import dev.voidcraft.domain.content.ActivationSnapshot;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.LootStack;
+import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.SpaceMaterial;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.space.SpaceSkyService;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * What activation costs the server thread at 1, 8, 32 and 64 simultaneously active objects (the ceiling): the tick that
+ * decides what to hold, the tick that renews the tickets and writes blocks at the budget, and the heap an active object
+ * keeps. It drives the real {@link SpaceSkyService} (the same object the server runs) over a fake world whose writes are
+ * hash-map inserts, so the numbers are the framework's own cost: the engine's cost of a block write and a chunk ticket
+ * is measured live, on the reference server.
+ */
+final class ActivationBench {
+
+    private static final int[] ACTIVE = {1, 8, 32, 64};
+    private static final int[] BUDGETS = {2_048, 4_096};
+    private static final ActorKey PLAYER = new ActorKey(1L);
+
+    private ActivationBench() {
+    }
+
+    /** A world that keeps every chunk resident, remembers every block and counts what is asked of it. */
+    static final class FakeWorld implements RealizationWorld {
+
+        final Map<Long, SpaceMaterial> cells = new HashMap<>(1 << 20);
+        long writes;
+        long ticketCalls;
+        long ticketCallsThisTick;
+
+        private static long pack(int x, int y, int z) {
+            return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (long) ((y + 1_024) & 0xFFF);
+        }
+
+        @Override
+        public boolean isResident(int chunkX, int chunkZ) {
+            return true;
+        }
+
+        @Override
+        public boolean isAir(int x, int y, int z) {
+            return !cells.containsKey(pack(x, y, z));
+        }
+
+        @Override
+        public boolean placeIfAir(int x, int y, int z, SpaceMaterial material) {
+            if (cells.putIfAbsent(pack(x, y, z), material) != null) {
+                return false;
+            }
+            writes++;
+            return true;
+        }
+
+        @Override
+        public void fillLoot(int x, int y, int z, List<LootStack> stacks) {
+        }
+
+        @Override
+        public boolean isMaterial(int x, int y, int z, SpaceMaterial material) {
+            return cells.get(pack(x, y, z)) == material;
+        }
+
+        @Override
+        public void keepResident(int chunkX, int chunkZ) {
+            ticketCalls++;
+            ticketCallsThisTick++;
+        }
+
+        @Override
+        public boolean holdsBand(SlabBand band) {
+            return true;
+        }
+    }
+
+    /** The default pack plus {@code active} curated asteroids of radius 8 within 160 m of the origin. */
+    static ContentContents contents(int active, int blocksPerTick) {
+        StringBuilder curated = new StringBuilder();
+        for (int i = 0; i < active; i++) {
+            double angle = i * 2.399963229728653;
+            double distance = 30 + 120 * Math.sqrt((i + 0.5) / active);
+            long x = Math.round(distance * Math.cos(angle));
+            long z = Math.round(distance * Math.sin(angle));
+            long y = 128 + (i % 5 - 2) * 12L;
+            curated.append(i == 0 ? "" : ",").append(String.format(Locale.ROOT,
+                    "{\"id\": \"voidcraft:bench_rock_%d\", \"type\": \"voidcraft:rock\", \"at\": [%d, %d, %d], "
+                            + "\"radius_m\": 8}", i, x, y, z));
+        }
+        String json = "{\"schema\": 1, \"curated\": [" + curated + "], \"limits\": {\"max_active_objects\": "
+                + Math.max(active, 32) + ", \"realization_blocks_per_tick\": " + blocksPerTick
+                + ", \"ticketed_chunks\": 2048}}";
+        SpaceContentFiles.ParseResult parsed = SpaceContentFiles.parse(json, "bench");
+        if (parsed.contents().isEmpty() || !parsed.errors().isEmpty()) {
+            throw new IllegalStateException("bench content refused: " + parsed.errors());
+        }
+        return SpaceContentFiles.overlay(SpaceContentFiles.defaultPack(), parsed.contents().get());
+    }
+
+    static SpaceSkyService service(ContentContents contents) {
+        SpaceSkyService service = SpaceSkyService.standard();
+        service.boot(Optional.empty(), new TickStamp(0));
+        SpaceSkyService.ContentReport report = service.applyContent(contents,
+                new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.LATEST, true), List.of(), List.of(), List.of(),
+                new TickStamp(0));
+        if (!report.refusals().isEmpty()) {
+            throw new IllegalStateException("bench content had refusals: " + report.refusals());
+        }
+        return service;
+    }
+
+    private static String distribution(long[] nanos, int from, int to) {
+        long[] sorted = Arrays.copyOfRange(nanos, from, to);
+        Arrays.sort(sorted);
+        double mean = Arrays.stream(sorted).average().orElse(0);
+        return String.format(Locale.ROOT, "mean %.1f us, median %.1f us, p95 %.1f us, max %.1f us over %d ticks",
+                mean / 1e3, sorted[sorted.length / 2] / 1e3, sorted[(int) Math.ceil(sorted.length * 0.95) - 1] / 1e3,
+                sorted[sorted.length - 1] / 1e3, sorted.length);
+    }
+
+    static void run() {
+        Bench.header("Activation: the server tick at 1, 8, 32 and 64 active objects (ADR-0109 D6, D7)");
+        Bench.line("scenario: a player at the origin; N curated asteroids of radius 8 m within 160 m of them, so all N activate");
+        Bench.line("at once; the pass runs every 5 ticks; the fake world writes into a hash map (framework cost only)");
+        for (int budget : BUDGETS) {
+            for (int active : ACTIVE) {
+                runOne(active, budget);
+            }
+        }
+    }
+
+    private static void runOne(int active, int budget) {
+        // Warm the JIT with a throwaway run of the same shape, so the first measured row is not the slow one.
+        measure(Math.min(active, 8), budget, false);
+        measure(active, budget, true);
+    }
+
+    private static void measure(int active, int budget, boolean report) {
+        long heapBefore = report ? Bench.usedHeap() : 0;
+        SpaceSkyService service = service(contents(active, budget));
+        FakeWorld world = new FakeWorld();
+        WorldPoint player = new WorldPoint(0.5, 128.5, 0.5);
+        List<WorldPoint> everyone = List.of(player);
+        int maxTicks = 20_000;
+        long[] nanos = new long[maxTicks];
+        int tick = 0;
+        int firstQuietTick = -1;
+        int maxTicketCalls = 0;
+        for (; tick < maxTicks; tick++) {
+            service.observe(PLAYER, player, new TickStamp(tick), Optional.empty());
+            world.ticketCallsThisTick = 0;
+            long start = System.nanoTime();
+            service.contentTick(new TickStamp(tick), world, everyone);
+            nanos[tick] = System.nanoTime() - start;
+            maxTicketCalls = (int) Math.max(maxTicketCalls, world.ticketCallsThisTick);
+            ActivationSnapshot snapshot = service.activity().orElseThrow();
+            if (snapshot.realized() >= active && snapshot.placerBacklog() == 0) {
+                firstQuietTick = tick;
+                break;
+            }
+        }
+        if (!report) {
+            return;
+        }
+        ActivationSnapshot done = service.activity().orElseThrow();
+        Bench.line("");
+        Bench.line("### " + active + " active, " + budget + " blocks a tick budget");
+        Bench.line(String.format(Locale.ROOT, "realization: %d objects finished in %d ticks (%.1f s), %d blocks written, "
+                + "most in one tick %d (budget %d), held %d, deferred %d, chunks ticketed %d (cap %d)",
+                done.realized(), firstQuietTick + 1, (firstQuietTick + 1) / 20.0, world.writes,
+                done.placerMaxPerTick(), done.placerBudget(), done.held(), done.deferred(), done.ticketedChunks(),
+                done.ticketCap()));
+        Bench.line("tick cost while building (pass + tickets + placer): " + distribution(nanos, 0, firstQuietTick + 1));
+        // Steady state: everything built and held, the player standing there: the pass and the renewals only.
+        int steadyFrom = firstQuietTick + 1;
+        int steadyTo = steadyFrom + 1_200;
+        long[] steady = new long[1_200];
+        for (int t = steadyFrom; t < steadyTo; t++) {
+            service.observe(PLAYER, player, new TickStamp(t), Optional.empty());
+            world.ticketCallsThisTick = 0;
+            long start = System.nanoTime();
+            service.contentTick(new TickStamp(t), world, everyone);
+            steady[t - steadyFrom] = System.nanoTime() - start;
+            maxTicketCalls = (int) Math.max(maxTicketCalls, world.ticketCallsThisTick);
+        }
+        Bench.line("tick cost held and built (pass + ticket renewals): " + distribution(steady, 0, steady.length));
+        Bench.line("most keepResident calls in one tick: " + maxTicketCalls + " ("
+                + done.ticketedChunks() + " chunks held; renewals are spread over the ticket lifespan)");
+        long heapHeld = Bench.usedHeap();
+        Bench.line("heap with " + done.held() + " held and built, against a fresh service (includes the " + world.cells.size()
+                + " fake-world cells, " + Bench.mib(world.cells.size() * 48L) + " at about 48 bytes a cell): "
+                + Bench.mib(heapHeld - heapBefore));
+        // Leave: the player goes 5 km away. Nothing is near, so everything is released after the grace, and the tickets stop.
+        WorldPoint far = new WorldPoint(5_000.5, 128.5, 5_000.5);
+        List<WorldPoint> farEveryone = List.of(far);
+        int leaveFrom = steadyTo;
+        int lastTicketTick = -1;
+        int releasedAt = -1;
+        for (int t = leaveFrom; t < leaveFrom + 1_200; t++) {
+            service.observe(PLAYER, far, new TickStamp(t), Optional.empty());
+            world.ticketCallsThisTick = 0;
+            service.contentTick(new TickStamp(t), world, farEveryone);
+            if (world.ticketCallsThisTick > 0) {
+                lastTicketTick = t - leaveFrom;
+            }
+            if (releasedAt < 0 && service.activity().orElseThrow().held() == 0) {
+                releasedAt = t - leaveFrom;
+            }
+        }
+        ActivationSnapshot after = service.activity().orElseThrow();
+        Bench.line(String.format(Locale.ROOT, "leaving: all released %d ticks (%.1f s) after the player left (grace 200 ticks); "
+                + "the last ticket call was %d ticks after; held %d, chunks ticketed %d, realized records kept %d",
+                releasedAt, releasedAt / 20.0, lastTicketTick, after.held(), after.ticketedChunks(), after.realized()));
+    }
+}

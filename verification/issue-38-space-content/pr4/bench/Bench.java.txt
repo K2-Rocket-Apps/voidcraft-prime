@@ -1,0 +1,102 @@
+package dev.voidcraft.bench;
+
+import java.lang.management.ManagementFactory;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.function.LongSupplier;
+
+/**
+ * Issue #38 slice 4: the harness the numbers in ADR-0109's "Slice 4: measured budgets" come from. Nothing here is built
+ * by Gradle or shipped; {@code run-bench.sh} compiles it into a scratch directory against the classes
+ * {@code ./gradlew classes} built.
+ *
+ * <p>Method, the same for every timing: a warm-up of {@link #WARMUP} calls (the JIT has compiled what it will), then
+ * {@link #RUNS} timed calls, each timed alone with {@code System.nanoTime}. The report is the best, the median and the
+ * 95th percentile of those runs. The work a call does is returned as a number the harness sums into a sink the JVM
+ * cannot prove unused, so a call is never optimised away.
+ */
+final class Bench {
+
+    static final int WARMUP = 20;
+    static final int RUNS = 51;
+
+    static volatile long sink;
+
+    private Bench() {
+    }
+
+    /** One timed quantity: its best, median and 95th percentile, in nanoseconds. */
+    record Timing(long best, long median, long p95) {
+
+        String ms() {
+            return String.format(Locale.ROOT, "best %.3f ms, median %.3f ms, p95 %.3f ms", best / 1e6, median / 1e6,
+                    p95 / 1e6);
+        }
+
+        String us() {
+            return String.format(Locale.ROOT, "best %.1f us, median %.1f us, p95 %.1f us", best / 1e3, median / 1e3,
+                    p95 / 1e3);
+        }
+    }
+
+    /** Times {@code call} {@link #RUNS} times after {@link #WARMUP} warm-up calls. */
+    static Timing time(LongSupplier call) {
+        return time(WARMUP, RUNS, call);
+    }
+
+    static Timing time(int warmup, int runs, LongSupplier call) {
+        long acc = 0;
+        for (int i = 0; i < warmup; i++) {
+            acc += call.getAsLong();
+        }
+        long[] nanos = new long[runs];
+        for (int i = 0; i < runs; i++) {
+            long start = System.nanoTime();
+            acc += call.getAsLong();
+            nanos[i] = System.nanoTime() - start;
+        }
+        sink += acc;
+        Arrays.sort(nanos);
+        return new Timing(nanos[0], nanos[runs / 2], nanos[(int) Math.ceil(runs * 0.95) - 1]);
+    }
+
+    /** The heap in use after the collector has had three goes, in bytes. */
+    static long usedHeap() {
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            try {
+                Thread.sleep(40);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        Runtime runtime = Runtime.getRuntime();
+        return runtime.totalMemory() - runtime.freeMemory();
+    }
+
+    static String mib(long bytes) {
+        return String.format(Locale.ROOT, "%.2f MiB", bytes / 1048576.0);
+    }
+
+    static void line(String text) {
+        System.out.println(text);
+    }
+
+    static void header(String text) {
+        System.out.println();
+        System.out.println("## " + text);
+    }
+
+    /** What the machine and the JVM are, printed once at the top of every report. */
+    static void environment() {
+        Runtime runtime = Runtime.getRuntime();
+        line("# Space content benchmark");
+        line("java: " + System.getProperty("java.vendor") + " " + System.getProperty("java.version") + " ("
+                + System.getProperty("java.vm.name") + ")");
+        line("os: " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " "
+                + System.getProperty("os.arch"));
+        line("cpus: " + runtime.availableProcessors() + ", max heap: " + mib(runtime.maxMemory()));
+        line("jvm flags: " + ManagementFactory.getRuntimeMXBean().getInputArguments());
+        line("method: " + WARMUP + " warm-up calls, then " + RUNS + " timed calls, each timed alone; best / median / p95");
+    }
+}

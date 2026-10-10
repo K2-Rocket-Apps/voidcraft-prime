@@ -1,0 +1,294 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #38 slice 4's renderer matrix (Vanilla, Sodium, Sodium with Iris, shaders off). It
+ * must never be committed into the mod source tree: it lives in {@code verification/issue-38-space-content/pr4/} as a
+ * {@code .java.txt} so no build tool picks it up, and {@code scripts/space-renderer-matrix.sh} copies it in for a run
+ * and removes it afterwards.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, executed once each in order:
+ *
+ * <pre>
+ *   mods tag                 which mods the loader holds (is Sodium, is Iris loaded)
+ *   gl tag                   the renderer string and version the context reports (is it the GPU)
+ *   sky tag                  the objects in the sky and their level of detail
+ *   shot name                save a screenshot to screenshots/name.png, as F2 would
+ *   pixels tag               log the framebuffer: bright pixels, mean brightness, and a grid hash
+ *   hidegui on|off           hide or show the HUD, as F1 does
+ *   report tag               where the player is, in which dimension and game mode
+ *   frames tag seconds       the time of every frame for that many seconds: mean, median, p95, p99, max and the rate
+ *   option tag key value     graphics fast|fancy, renderDistance n; the level renderer is rebuilt as the screen would
+ *   reload tag               reload the resource packs, as F3+T does, and log when it has finished
+ *   resize tag width height  resize the window
+ * </pre>
+ */
+public final class RendererMatrixWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/renderer-matrix-witness");
+    private static final String TAG = "MATRIX-WITNESS";
+    private static final String CONTROL_FILE = "matrix-witness-control.txt";
+    private static final int GRID_X = 80;
+    private static final int GRID_Y = 45;
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+
+    private RendererMatrixWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(RendererMatrixWitness::tick);
+        WorldRenderEvents.END.register(context -> frame());
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static final List<Long> frameNanos = new ArrayList<>();
+    private static long lastFrame;
+    private static long recordingUntil;
+    private static String recordingTag = "";
+
+    /** One world-render pass finished: while a recording is open, keep the time since the last one. */
+    private static void frame() {
+        long now = System.nanoTime();
+        if (recordingUntil != 0) {
+            if (lastFrame != 0) {
+                frameNanos.add(now - lastFrame);
+            }
+            if (now >= recordingUntil) {
+                finishRecording();
+            }
+        }
+        lastFrame = now;
+    }
+
+    private static void finishRecording() {
+        recordingUntil = 0;
+        long[] sorted = frameNanos.stream().mapToLong(Long::longValue).sorted().toArray();
+        frameNanos.clear();
+        if (sorted.length == 0) {
+            LOGGER.info("{} FRAMES {} none", TAG, recordingTag);
+            return;
+        }
+        double mean = Arrays.stream(sorted).average().orElse(0);
+        LOGGER.info(String.format(Locale.ROOT,
+                "%s FRAMES %s count=%d mean_ms=%.3f median_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f fps=%.1f", TAG,
+                recordingTag, sorted.length, mean / 1e6, sorted[sorted.length / 2] / 1e6,
+                sorted[(int) Math.ceil(sorted.length * 0.95) - 1] / 1e6,
+                sorted[(int) Math.ceil(sorted.length * 0.99) - 1] / 1e6, sorted[sorted.length - 1] / 1e6, 1e9 / mean));
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "mods": {
+                StringBuilder mods = new StringBuilder();
+                for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
+                    String id = mod.getMetadata().getId();
+                    if (id.equals("sodium") || id.equals("iris") || id.equals("voidcraft") || id.equals("fabric-api")
+                            || id.equals("valkyrienskies") || id.equals("minecraft")) {
+                        mods.append(id).append('=').append(mod.getMetadata().getVersion().getFriendlyString())
+                                .append(' ');
+                    }
+                }
+                LOGGER.info("{} MODS {} {}", TAG, tag, mods.toString().trim());
+                return "mods";
+            }
+            case "gl":
+                LOGGER.info("{} GL {} renderer={} vendor={} version={} fps_limit={} vsync={}", TAG, tag,
+                        com.mojang.blaze3d.platform.GlUtil.getRenderer(), com.mojang.blaze3d.platform.GlUtil.getVendor(),
+                        com.mojang.blaze3d.platform.GlUtil.getOpenGLVersion(), client.options.framerateLimit().get(),
+                        client.options.enableVsync().get());
+                return "gl";
+            case "sky": {
+                dev.voidcraft.contract.space.SkyProjection sky = SkyProjectionClientState.current();
+                Map<String, Integer> byLod = new TreeMap<>();
+                for (CelestialProjection body : sky.bodies()) {
+                    byLod.merge(body.kind() + ":" + body.lod(), 1, Integer::sum);
+                }
+                LOGGER.info("{} SKY {} dimension={} available={} received={} total={} {}", TAG, tag,
+                        client.level.dimension().location(), sky.available(), SkyProjectionClientState.received(),
+                        sky.bodies().size(), byLod);
+                return "sky";
+            }
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT, "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s", TAG,
+                        tag, client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location(), client.gameMode.getPlayerMode()));
+                return "reported";
+            case "frames": {
+                frameNanos.clear();
+                recordingTag = tag;
+                lastFrame = 0;
+                recordingUntil = System.nanoTime() + (long) (Double.parseDouble(parts[3]) * 1e9);
+                return "recording " + parts[3] + " s";
+            }
+            case "option": {
+                String key = parts[3];
+                String value = parts[4];
+                switch (key) {
+                    case "graphics":
+                        client.options.graphicsMode().set("fast".equals(value) ? GraphicsStatus.FAST
+                                : GraphicsStatus.FANCY);
+                        break;
+                    case "renderDistance":
+                        client.options.renderDistance().set(Integer.parseInt(value));
+                        break;
+                    default:
+                        return "UNKNOWN OPTION " + key;
+                }
+                client.levelRenderer.allChanged();
+                LOGGER.info("{} OPTION {} {}={}", TAG, tag, key, value);
+                return "option " + key + "=" + value;
+            }
+            case "reload": {
+                long started = System.nanoTime();
+                client.reloadResourcePacks().thenRun(() -> LOGGER.info(String.format(Locale.ROOT,
+                        "%s RELOADED %s in %.0f ms", TAG, tag, (System.nanoTime() - started) / 1e6)));
+                return "reloading";
+            }
+            case "resize": {
+                int width = Integer.parseInt(parts[3]);
+                int height = Integer.parseInt(parts[4]);
+                org.lwjgl.glfw.GLFW.glfwSetWindowSize(client.getWindow().getWindow(), width, height);
+                LOGGER.info("{} RESIZE {} {}x{}", TAG, tag, width, height);
+                return "resize " + width + "x" + height;
+            }
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long bright = 0;
+            double sum = 0;
+            double[] cell = new double[GRID_X * GRID_Y];
+            int[] cellCount = new int[GRID_X * GRID_Y];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int rgba = image.getPixelRGBA(x, y);
+                    double luma = 0.2126 * (rgba & 0xFF) + 0.7152 * ((rgba >> 8) & 0xFF)
+                            + 0.0722 * ((rgba >> 16) & 0xFF);
+                    sum += luma;
+                    if (luma > 40.0) {
+                        bright++;
+                    }
+                    int index = (y * GRID_Y / height) * GRID_X + (x * GRID_X / width);
+                    cell[index] += luma;
+                    cellCount[index]++;
+                }
+            }
+            long hash = 0xCBF29CE484222325L;
+            for (int i = 0; i < cell.length; i++) {
+                int level = cellCount[i] == 0 ? 0 : (int) (cell[i] / cellCount[i] / 16.0);
+                hash = (hash ^ level) * 0x100000001B3L;
+            }
+            LOGGER.info(String.format(Locale.ROOT, "%s PIXELS %s width=%d height=%d bright=%d meanLuma=%.3f grid=%016x",
+                    TAG, tag, width, height, bright, sum / ((double) width * height), hash));
+        } finally {
+            image.close();
+        }
+    }
+}
