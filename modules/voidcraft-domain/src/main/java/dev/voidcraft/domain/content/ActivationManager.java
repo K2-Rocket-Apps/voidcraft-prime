@@ -119,6 +119,8 @@ public final class ActivationManager implements RealizationView {
     private final BudgetedPlacer placer;
     private final Map<CelestialKey, Entry> entries = new HashMap<>();
     private final Set<CelestialKey> verified = new HashSet<>();
+    /** Objects whose build threw, with why: not admitted again until a reload. */
+    private final Map<CelestialKey, String> failedBuilds = new HashMap<>();
     private final Map<ActivationCause, Long> counters = new EnumMap<>(ActivationCause.class);
     private final Deque<ActivationEvent> recent = new ArrayDeque<>();
     private final List<ActivationEvent> undrained = new ArrayList<>();
@@ -185,6 +187,7 @@ public final class ActivationManager implements RealizationView {
      */
     public void install(ContentCatalog newCatalog) {
         this.catalog = Objects.requireNonNull(newCatalog, "newCatalog");
+        failedBuilds.clear();
         ContentLimits limits = newCatalog.limits();
         placer.setBlocksPerTick(limits.realizationBlocksPerTick());
         table.setCapacity(limits.durableStateRecords());
@@ -345,6 +348,12 @@ public final class ActivationManager implements RealizationView {
             Entry entry = entries.get(status.getKey());
             if (entry != null) {
                 entry.jobStatus = status.getValue();
+            }
+        }
+        for (Map.Entry<CelestialKey, String> failure : report.failures().entrySet()) {
+            Entry entry = entries.get(failure.getKey());
+            if (entry != null) {
+                failBuild(entry, "its build failed: " + failure.getValue(), tick);
             }
         }
         for (CelestialKey done : report.completed()) {
@@ -565,6 +574,11 @@ public final class ActivationManager implements RealizationView {
         // begun, an object evicted or an entry registered for an object that then cannot be built would be a
         // stall for every other object (review I1).
         SpaceObject built = table.effective(object);
+        String failedBefore = failedBuilds.get(object.key());
+        if (failedBefore != null) {
+            defer(demand, ActivationCause.ADMISSION_REFUSED, failedBefore, tick);
+            return;
+        }
         Optional<String> refusal = Blueprints.refusal(demand.type().contentClass(), built.radiusMetres());
         if (refusal.isPresent()) {
             defer(demand, ActivationCause.ADMISSION_REFUSED, refusal.get(), tick);
@@ -683,6 +697,19 @@ public final class ActivationManager implements RealizationView {
         if (cause == ActivationCause.CAP_EVICTED) {
             count(cause);
         }
+    }
+
+    /**
+     * The placer dropped an object's job because it threw. The object stops being held, is deferred with the reason,
+     * and is not tried again until a reload: a build that throws would otherwise throw again at every pass.
+     */
+    private void failBuild(Entry entry, String reason, long tick) {
+        failedBuilds.put(entry.object.key(), reason);
+        entry.working = false;
+        entry.verifying = false;
+        entry.repairing = false;
+        entry.chunks = 0;
+        decide(entry, entry.state, ActivationState.DEFERRED, ActivationCause.ADMISSION_REFUSED, reason, tick);
     }
 
     private void finish(Entry entry, long tick) {

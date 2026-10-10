@@ -65,7 +65,10 @@ public final class BudgetedPlacer {
         BLOCKED_CHUNKS,
 
         /** The cells it still has to fill are where a player or a ship is. */
-        BLOCKED_OCCUPIED
+        BLOCKED_OCCUPIED,
+
+        /** It threw: the job is dropped and the reason is in {@link TickReport#failures}. */
+        FAILED
     }
 
     /**
@@ -75,13 +78,15 @@ public final class BudgetedPlacer {
      * @param examined how many cells it asked the blueprints about
      * @param completed the jobs that finished, in the order they were served
      * @param statuses every job that was queued at the start of the tick, in the order they were served
+     * @param failures why each job that threw this tick was dropped
      */
     public record TickReport(int placed, int examined, List<CelestialKey> completed,
-            Map<CelestialKey, JobStatus> statuses) {
+            Map<CelestialKey, JobStatus> statuses, Map<CelestialKey, String> failures) {
 
         public TickReport {
             completed = List.copyOf(completed);
             statuses = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
+            failures = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(failures));
         }
     }
 
@@ -380,72 +385,30 @@ public final class BudgetedPlacer {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(policy, "policy");
         int examineBudget = ActivationPolicy.EXAMINE_FACTOR * blocksPerTick;
-        int placed = 0;
-        int examined = 0;
+        Spend spend = new Spend();
         List<CelestialKey> completed = new ArrayList<>();
         Map<CelestialKey, JobStatus> statuses = new LinkedHashMap<>();
+        Map<CelestialKey, String> failures = new LinkedHashMap<>();
         Map<Long, Boolean> resident = new HashMap<>();
         List<Job> served = new ArrayList<>(jobs);
         Comparator<CelestialKey> order = policy.order();
         served.sort((first, second) -> order.compare(first.spec.key(), second.spec.key()));
         for (Job job : served) {
-            if (placed >= blocksPerTick || examined >= examineBudget) {
+            if (spend.placed >= blocksPerTick || spend.examined >= examineBudget) {
                 statuses.put(job.spec.key(), JobStatus.WAITING_BUDGET);
                 continue;
             }
-            JobStatus status = JobStatus.RUNNING;
-            Occupancy occupancy = policy.occupancyWithin(job.minX, job.minY, job.minZ, job.maxX, job.maxY, job.maxZ);
-            while (!job.done()) {
-                int chunkX = job.sectionX();
-                int chunkZ = job.sectionZ();
-                boolean loaded = resident.computeIfAbsent(((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL),
-                        unused -> world.isResident(chunkX, chunkZ));
-                if (!loaded) {
-                    status = JobStatus.BLOCKED_CHUNKS;
-                    break;
-                }
-                if (job.repair && !job.filling) {
-                    if (job.section == job.groupStart && job.cell == 0
-                            && job.lostChunks.contains(chunkKey(chunkX, chunkZ))) {
-                        // Found lost by an earlier sweep: this one only fills what it had to leave.
-                        job.filling = true;
-                        continue;
-                    }
-                    examined += scanSection(job, world, examineBudget - examined);
-                    if (job.cell < SECTION_CELLS) {
-                        break;
-                    }
-                    boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
-                    job.section++;
-                    job.cell = 0;
-                    if (lastOfChunk) {
-                        endOfScan(job, chunkX, chunkZ);
-                    }
-                    continue;
-                }
-                int[] spent = examineSection(job, world, occupancy, blocksPerTick - placed, examineBudget - examined);
-                placed += spent[0];
-                examined += spent[1];
-                if (job.cell < SECTION_CELLS) {
-                    break;
-                }
-                boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
-                job.section++;
-                job.cell = 0;
-                if (job.repair && lastOfChunk) {
-                    job.filling = false;
-                    job.groupStart = job.section;
-                }
-            }
-            if (job.done() && job.skipped) {
-                // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
-                // cells the job sweeps again and fills them; until then it waits, at no cost, and is not finished.
-                if (occupancy.anyWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
-                        job.skipMaxZ)) {
-                    status = JobStatus.BLOCKED_OCCUPIED;
-                } else {
-                    job.sweepAgain();
-                }
+            JobStatus status;
+            try {
+                status = serve(job, world, policy, spend, examineBudget, resident);
+            } catch (RuntimeException failure) {
+                // One job that throws (a blueprint, the world, a loot fill) must not stop every other job, which
+                // it would by throwing out of the tick first every tick: it is dropped with its reason, and what it
+                // wrote before it threw is already counted in the tick's spend.
+                jobs.remove(job);
+                statuses.put(job.spec.key(), JobStatus.FAILED);
+                failures.put(job.spec.key(), failure.getClass().getSimpleName() + ": " + failure.getMessage());
+                continue;
             }
             statuses.put(job.spec.key(), status);
             if (job.done() && !job.skipped) {
@@ -453,10 +416,73 @@ public final class BudgetedPlacer {
                 jobs.remove(job);
             }
         }
-        maxPlacedInOneTick = Math.max(maxPlacedInOneTick, placed);
-        totalPlaced += placed;
-        totalExamined += examined;
-        return new TickReport(placed, examined, completed, statuses);
+        maxPlacedInOneTick = Math.max(maxPlacedInOneTick, spend.placed);
+        totalPlaced += spend.placed;
+        totalExamined += spend.examined;
+        return new TickReport(spend.placed, spend.examined, completed, statuses, failures);
+    }
+
+    /** What one tick has written and looked at so far, updated as it goes so a job that throws still counts. */
+    private static final class Spend {
+        int placed;
+        int examined;
+    }
+
+    /** Give one job its turn this tick; returns why it stopped. */
+    private JobStatus serve(Job job, RealizationWorld world, Policy policy, Spend spend, int examineBudget,
+            Map<Long, Boolean> resident) {
+        JobStatus status = JobStatus.RUNNING;
+        Occupancy occupancy = policy.occupancyWithin(job.minX, job.minY, job.minZ, job.maxX, job.maxY, job.maxZ);
+        while (!job.done()) {
+            int chunkX = job.sectionX();
+            int chunkZ = job.sectionZ();
+            boolean loaded = resident.computeIfAbsent(((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL),
+                    unused -> world.isResident(chunkX, chunkZ));
+            if (!loaded) {
+                return JobStatus.BLOCKED_CHUNKS;
+            }
+            if (job.repair && !job.filling) {
+                if (job.section == job.groupStart && job.cell == 0
+                        && job.lostChunks.contains(chunkKey(chunkX, chunkZ))) {
+                    // Found lost by an earlier sweep: this one only fills what it had to leave.
+                    job.filling = true;
+                    continue;
+                }
+                scanSection(job, world, spend, examineBudget);
+                if (job.cell < SECTION_CELLS) {
+                    return status;
+                }
+                boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
+                job.section++;
+                job.cell = 0;
+                if (lastOfChunk) {
+                    endOfScan(job, chunkX, chunkZ);
+                }
+                continue;
+            }
+            examineSection(job, world, occupancy, spend, blocksPerTick, examineBudget);
+            if (job.cell < SECTION_CELLS) {
+                return status;
+            }
+            boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
+            job.section++;
+            job.cell = 0;
+            if (job.repair && lastOfChunk) {
+                job.filling = false;
+                job.groupStart = job.section;
+            }
+        }
+        if (job.skipped) {
+            // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
+            // cells the job sweeps again and fills them; until then it waits, at no cost, and is not finished.
+            if (occupancy.anyWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
+                    job.skipMaxZ)) {
+                status = JobStatus.BLOCKED_OCCUPIED;
+            } else {
+                job.sweepAgain();
+            }
+        }
+        return status;
     }
 
     private static long chunkKey(int chunkX, int chunkZ) {
@@ -485,12 +511,11 @@ public final class BudgetedPlacer {
      *
      * @return the cells examined
      */
-    private static int scanSection(Job job, RealizationWorld world, int examineLeft) {
+    private static void scanSection(Job job, RealizationWorld world, Spend spend, int examineBudget) {
         StructureBlueprint blueprint = job.spec.blueprint();
         int baseX = job.sectionX() * 16;
         int baseY = job.sectionY() * 16;
         int baseZ = job.sectionZ() * 16;
-        int examined = 0;
         while (job.cell < SECTION_CELLS) {
             int cell = job.cell;
             int x = baseX + (cell & 15);
@@ -500,7 +525,7 @@ public final class BudgetedPlacer {
                 job.cell++;
                 continue;
             }
-            if (examined >= examineLeft) {
+            if (spend.examined >= examineBudget) {
                 break;
             }
             Optional<SpaceMaterial> material = blueprint.materialAt(x - job.spec.centreX(), y - job.spec.centreY(),
@@ -513,25 +538,21 @@ public final class BudgetedPlacer {
             }
             job.cell++;
             job.examined++;
-            examined++;
+            spend.examined++;
         }
-        return examined;
     }
 
     /**
      * Examine cells of the job's current section from its cursor until the section is finished or a budget is
      * spent. A cell that needs a write the budget cannot pay for is left for the next tick.
      *
-     * @return the blocks written and the cells examined
      */
-    private static int[] examineSection(Job job, RealizationWorld world, Occupancy occupancy, int writes,
-            int examineLeft) {
+    private static void examineSection(Job job, RealizationWorld world, Occupancy occupancy, Spend spend,
+            int writeBudget, int examineBudget) {
         StructureBlueprint blueprint = job.spec.blueprint();
         int baseX = job.sectionX() * 16;
         int baseY = job.sectionY() * 16;
         int baseZ = job.sectionZ() * 16;
-        int placed = 0;
-        int examined = 0;
         while (job.cell < SECTION_CELLS) {
             int cell = job.cell;
             int x = baseX + (cell & 15);
@@ -541,7 +562,7 @@ public final class BudgetedPlacer {
                 job.cell++;
                 continue;
             }
-            if (examined >= examineLeft) {
+            if (spend.examined >= examineBudget) {
                 break;
             }
             int dx = x - job.spec.centreX();
@@ -557,7 +578,7 @@ public final class BudgetedPlacer {
                 if (!world.isAir(x, y, z) || (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.mode().fillsLoot())) {
                     job.cell++;
                     job.countExamined();
-                    examined++;
+                    spend.examined++;
                     continue;
                 }
                 if (occupancy.occupied(x, y, z)) {
@@ -565,14 +586,14 @@ public final class BudgetedPlacer {
                     job.skip(x, y, z);
                     job.cell++;
                     job.countExamined();
-                    examined++;
+                    spend.examined++;
                     continue;
                 }
-                if (placed >= writes) {
+                if (spend.placed >= writeBudget) {
                     break;
                 }
                 if (world.placeIfAir(x, y, z, wanted)) {
-                    placed++;
+                    spend.placed++;
                     job.placed++;
                     if (wanted == SpaceMaterial.LOOT_CHEST) {
                         blueprint.lootAt(dx, dy, dz).ifPresent(stacks -> world.fillLoot(x, y, z, stacks));
@@ -581,8 +602,7 @@ public final class BudgetedPlacer {
             }
             job.cell++;
             job.countExamined();
-            examined++;
+            spend.examined++;
         }
-        return new int[] {placed, examined};
     }
 }

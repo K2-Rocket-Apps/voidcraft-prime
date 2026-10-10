@@ -449,6 +449,52 @@ class BudgetedPlacerTest {
     }
 
     @Nested
+    @DisplayName("one job that throws never stops the others (review m7)")
+    class Failure {
+
+        @Test
+        @DisplayName("a world that throws while one job writes drops that job with a reason, the others carry on in "
+                + "the same tick, and the tick's write bound is still exact")
+        void oneJobFails() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.failAtX = 100;
+            BudgetedPlacer placer = new BudgetedPlacer(500);
+            placer.enqueue(job(A, 100, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 300, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_STONE)));
+            List<CelestialKey> finished = new ArrayList<>();
+            BudgetedPlacer.TickReport failedTick = null;
+            for (int tick = 0; tick < 10; tick++) {
+                BudgetedPlacer.TickReport report = tick(placer, world);
+                assertTrue(report.placed() <= 500, "tick " + tick + " placed " + report.placed());
+                assertEquals(world.writesThisTick, report.placed(), "what was counted is what was written");
+                finished.addAll(report.completed());
+                if (report.failures().containsKey(A)) {
+                    failedTick = report;
+                }
+            }
+            assertEquals(List.of(B), finished, "B was built");
+            assertEquals(0, placer.backlog(), "A is gone, not retried every tick");
+            assertEquals(9 * 9 * 9, builtOfB(world));
+            assertEquals(BudgetedPlacer.JobStatus.FAILED, failedTick.statuses().get(A));
+            assertTrue(failedTick.failures().get(A).contains("the world refused a block"), failedTick.failures()
+                    .toString());
+            assertEquals(List.of(), world.violations, "nothing else went wrong");
+        }
+
+        private int builtOfB(FakeRealizationWorld world) {
+            int built = 0;
+            for (int dx = -4; dx <= 4; dx++) {
+                for (int dy = -4; dy <= 4; dy++) {
+                    for (int dz = -4; dz <= 4; dz++) {
+                        built += world.at(300 + dx, dy, dz) != null ? 1 : 0;
+                    }
+                }
+            }
+            return built;
+        }
+    }
+
+    @Nested
     @DisplayName("a block is never placed where a player or a ship is (review I4)")
     class Occupied {
 

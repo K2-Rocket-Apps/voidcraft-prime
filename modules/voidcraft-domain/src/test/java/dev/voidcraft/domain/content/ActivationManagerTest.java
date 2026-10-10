@@ -394,6 +394,38 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("an object whose build throws is refused and the others carry on (review m7)")
+    class BuildFailure {
+
+        @Test
+        @DisplayName("a world that throws while one object is built defers it with ADMISSION_REFUSED and the reason, "
+                + "once, and an unrelated object still builds; a reload tries again")
+        void aBuildThatThrows() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.world.failAtX = 0;
+            rig.rock("bad", 0, 0, 12);
+            rig.rock("good", 3_000, 0, 12);
+            rig.players.add(at(60));
+            rig.players.add(at(3_060));
+            rig.steps(200);
+            assertEquals(ActivationState.DEFERRED, rig.state("bad"));
+            assertEquals(ActivationCause.ADMISSION_REFUSED, rig.cause("bad"));
+            assertTrue(rig.view("bad").orElseThrow().detail().contains("its build failed"),
+                    rig.view("bad").orElseThrow().detail());
+            assertEquals(ActivationState.ACTIVE, rig.state("good"));
+            assertEquals(rig.view("good").orElseThrow().chunks(), rig.manager.snapshot().ticketedChunks(),
+                    "the failed object holds no chunks");
+            assertEquals(1, rig.manager.drainEvents().stream().filter(ActivationEvent::isDeferral).count(),
+                    "said once, not retried every pass");
+            rig.manager.install(catalog(ContentLimits.standard()));
+            rig.steps(60);
+            assertEquals(ActivationState.DEFERRED, rig.state("bad"), "it was tried again and fails again");
+            assertEquals(1, rig.manager.drainEvents().stream()
+                    .filter(event -> event.cause() == ActivationCause.ADMISSION_REFUSED).count());
+        }
+    }
+
+    @Nested
     @DisplayName("the server's tick: a failed pass never stops the placer or the tickets (review I1)")
     class TickIsolation {
 
