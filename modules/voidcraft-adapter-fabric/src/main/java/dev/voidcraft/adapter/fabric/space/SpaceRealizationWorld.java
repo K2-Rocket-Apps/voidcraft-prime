@@ -76,9 +76,22 @@ public final class SpaceRealizationWorld implements RealizationWorld {
         });
     }
 
+    /**
+     * Whether a dimension of this height holds a band. Minecraft's {@code getMaxBuildHeight()} is the first {@code y}
+     * <b>above</b> the dimension (its {@code min_y + height}), which is what {@link SlabBand#containedIn} takes.
+     *
+     * @param band a generation's band
+     * @param minBuildHeight the dimension's lowest {@code y}
+     * @param maxBuildHeightExclusive the dimension's {@code min_y + height}
+     * @return whether every {@code y} of the band is in the dimension
+     */
+    static boolean holds(SlabBand band, int minBuildHeight, int maxBuildHeightExclusive) {
+        return band.containedIn(minBuildHeight, maxBuildHeightExclusive);
+    }
+
     @Override
     public boolean holdsBand(SlabBand band) {
-        return band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
+        return holds(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
     @Override
