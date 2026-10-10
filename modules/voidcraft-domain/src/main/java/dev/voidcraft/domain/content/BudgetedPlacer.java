@@ -9,6 +9,7 @@ import dev.voidcraft.model.content.RealizationWorld;
 import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The one writer of realized blocks (ADR-0109 D7): bounded each tick, air only, and never in a chunk that is
@@ -38,10 +40,13 @@ import java.util.Set;
  * {@link JobStatus#BLOCKED_CHUNKS} and tries again next tick. Nothing here loads a chunk.
  *
  * <p><b>Nobody is built into.</b> A cell the {@link Policy} says a player or a ship occupies is not written: the
- * sweep passes over it, finishes everything else, and while an occupant is still on the cells it passed over the
- * job reports {@link JobStatus#BLOCKED_OCCUPIED} and is not finished. When they have gone it sweeps again and
- * fills them. (The world's own check, air only, cannot see an entity, and a Valkyrien Skies hull's world cells
- * are air.)
+ * sweep passes over it, remembers it (one bit a cell, by section), finishes everything else, and while an
+ * occupant is still on one of the cells it passed over the job reports {@link JobStatus#BLOCKED_OCCUPIED} and is
+ * not finished. Somebody near those cells but not on one holds nothing up. When none is left on any of them it
+ * sweeps again, over the sections that held them and no others, and fills them. The wait costs one question
+ * while the cell that held it up is still taken, and at most {@link #WAIT_WORK_UNITS} otherwise, spread over
+ * ticks. (The world's own check, air only, cannot see an entity, and a Valkyrien Skies hull's world cells are
+ * air.)
  *
  * <p><b>Air only.</b> {@link RealizationWorld#placeIfAir} never overwrites a block, so running a job twice
  * writes nothing the second time, and a job resumed after a restart cannot erase what a player built. A
@@ -166,6 +171,12 @@ public final class BudgetedPlacer {
      */
     static final int LOST_CHUNK_MINIMUM_CELLS = 32;
 
+    /**
+     * How many questions to the world about who is where one job's wait may ask in a tick: a section's worth of
+     * cells and a section's worth of sections, so the wait is cheap however many cells were passed over.
+     */
+    static final int WAIT_WORK_UNITS = 8_192;
+
     private static final class Job {
 
         final PlacementJob spec;
@@ -186,8 +197,23 @@ public final class BudgetedPlacer {
         int cell;
         long examined;
         long placed;
-        /** Whether this sweep passed over a cell a player or ship was in, and the box of the cells it passed over. */
-        boolean skipped;
+        /**
+         * The cells this sweep passed over because a player or a ship was in them, by the section they are in
+         * (the job's own section index), one bit for each cell of the section. Exact, so that what the job waits
+         * for is the occupants of those cells and not of the space between them.
+         */
+        TreeMap<Long, BitSet> passedOver = new TreeMap<>();
+        /** The sections the sweep now under way visits, in order; null for the first sweep, which visits all. */
+        long[] revisit;
+        int revisitPos;
+        /** The cell the last wait found taken, which is the first thing the next wait asks about. */
+        boolean haveWitness;
+        int witnessX;
+        int witnessY;
+        int witnessZ;
+        /** Where a wait that spent its work for the tick will carry on from. */
+        long lapSection;
+        int lapCell;
         /** A repair: whether it is filling a chunk it found lost (and not scanning), and what it has seen of one. */
         final boolean repair;
         boolean filling;
@@ -197,12 +223,6 @@ public final class BudgetedPlacer {
         final Set<Long> lostChunks = new HashSet<>();
         /** The chunks it found lost whose refill has not finished: what a cancelled repair must hand on. */
         final Set<Long> unfinishedLost = new HashSet<>();
-        int skipMinX;
-        int skipMinY;
-        int skipMinZ;
-        int skipMaxX;
-        int skipMaxY;
-        int skipMaxZ;
 
         Job(PlacementJob spec) {
             this.spec = spec;
@@ -245,48 +265,139 @@ public final class BudgetedPlacer {
             }
         }
 
-        void skip(int x, int y, int z) {
-            if (!skipped) {
-                skipped = true;
-                skipMinX = x;
-                skipMaxX = x;
-                skipMinY = y;
-                skipMaxY = y;
-                skipMinZ = z;
-                skipMaxZ = z;
-                return;
-            }
-            skipMinX = Math.min(skipMinX, x);
-            skipMaxX = Math.max(skipMaxX, x);
-            skipMinY = Math.min(skipMinY, y);
-            skipMaxY = Math.max(skipMaxY, y);
-            skipMinZ = Math.min(skipMinZ, z);
-            skipMaxZ = Math.max(skipMaxZ, z);
+        /** Remember that the cell under the cursor was passed over for an occupant. */
+        void passOver() {
+            passedOver.computeIfAbsent(section, unused -> new BitSet(SECTION_CELLS)).set(cell);
         }
 
-        /** Begin another sweep from the first section, to fill the cells the last one passed over. */
-        void sweepAgain() {
-            section = 0;
+        /** Move the cursor to the next section this sweep visits, which is the end when there is none. */
+        void nextSection() {
             cell = 0;
-            skipped = false;
-            filling = false;
-            groupStart = 0;
-            // Cells passed over for an occupant may be in any chunk found lost, so all of them are unfinished again.
-            unfinishedLost.addAll(lostChunks);
+            if (revisit == null) {
+                section++;
+            } else {
+                revisitPos++;
+                section = revisitPos < revisit.length ? revisit[revisitPos] : sections;
+            }
+        }
+
+        /**
+         * Begin another sweep, over the sections that hold a cell the last one passed over and no others, to fill
+         * those cells.
+         */
+        void sweepAgain() {
+            revisit = passedOver.keySet().stream().mapToLong(Long::longValue).toArray();
+            revisitPos = 0;
+            // What a re-sweep still has to fill is in the chunks that held a cell the last one passed over.
+            unfinishedLost.clear();
+            unfinishedLost.addAll(chunksOf(passedOver.keySet()));
+            section = revisit[0];
+            cell = 0;
+            passedOver = new TreeMap<>();
+            haveWitness = false;
+            lapSection = 0;
+            lapCell = 0;
+            // A repair's re-sweep fills the chunks it found lost, and scans nothing: only they were ever passed over.
+            filling = repair;
             expectedInChunk = 0;
             presentInChunk = 0;
         }
 
+        /** @return the chunks of the sections given, as chunk keys */
+        Set<Long> chunksOf(Set<Long> sectionIndices) {
+            Set<Long> chunks = new HashSet<>();
+            for (long index : sectionIndices) {
+                long column = index / ny;
+                chunks.add(chunkKey(sx0 + (int) (column / nz), sz0 + (int) (column % nz)));
+            }
+            return chunks;
+        }
+
+        /** @return whether the sweep passed over a cell in the sections from {@code first} to {@code last} */
+        boolean passedOverIn(long first, long last) {
+            return !passedOver.subMap(first, true, last, true).isEmpty();
+        }
+
+        /**
+         * Whether anybody is still in a cell the job passed over, which it asks every tick it is waiting. It asks
+         * first about the cell that held it up last time, so a wait that goes on costs one question; when that cell
+         * is free it looks at the remembered cells again, a section at a time and only where somebody is near,
+         * and no more than {@link #WAIT_WORK_UNITS} questions in a tick, carrying on the next. It is the cells
+         * that count, not the space between them: somebody floating where the job wants nothing holds nothing up.
+         */
+        boolean someoneIsStillThere(Occupancy occupancy) {
+            if (haveWitness) {
+                if (occupancy.occupied(witnessX, witnessY, witnessZ)) {
+                    return true;
+                }
+                haveWitness = false;
+                lapSection = 0;
+                lapCell = 0;
+            }
+            int work = 0;
+            for (Map.Entry<Long, BitSet> entry : passedOver.tailMap(lapSection, true).entrySet()) {
+                if (work >= WAIT_WORK_UNITS) {
+                    return true;
+                }
+                long key = entry.getKey();
+                if (key != lapSection) {
+                    lapSection = key;
+                    lapCell = 0;
+                }
+                int baseX = sectionXOf(key) * 16;
+                int baseY = sectionYOf(key) * 16;
+                int baseZ = sectionZOf(key) * 16;
+                work++;
+                if (occupancy.anyWithin(baseX, baseY, baseZ, baseX + 15, baseY + 15, baseZ + 15)) {
+                    BitSet bits = entry.getValue();
+                    for (int at = bits.nextSetBit(lapCell); at >= 0; at = bits.nextSetBit(at + 1)) {
+                        if (work >= WAIT_WORK_UNITS) {
+                            lapCell = at;
+                            return true;
+                        }
+                        work++;
+                        int x = baseX + (at & 15);
+                        int z = baseZ + ((at >> 4) & 15);
+                        int y = baseY + (at >> 8);
+                        if (occupancy.occupied(x, y, z)) {
+                            haveWitness = true;
+                            witnessX = x;
+                            witnessY = y;
+                            witnessZ = z;
+                            return true;
+                        }
+                    }
+                }
+                lapSection = key + 1;
+                lapCell = 0;
+            }
+            lapSection = 0;
+            lapCell = 0;
+            return false;
+        }
+
+        int sectionXOf(long index) {
+            return sx0 + (int) (index / ((long) ny * nz));
+        }
+
+        int sectionZOf(long index) {
+            return sz0 + (int) ((index / ny) % nz);
+        }
+
+        int sectionYOf(long index) {
+            return sy0 + (int) (index % ny);
+        }
+
         int sectionX() {
-            return sx0 + (int) (section / ((long) ny * nz));
+            return sectionXOf(section);
         }
 
         int sectionZ() {
-            return sz0 + (int) ((section / ny) % nz);
+            return sectionZOf(section);
         }
 
         int sectionY() {
-            return sy0 + (int) (section % ny);
+            return sectionYOf(section);
         }
     }
 
@@ -347,7 +458,13 @@ public final class BudgetedPlacer {
     public Set<Long> unfinishedLostChunks(CelestialKey key) {
         for (Job job : jobs) {
             if (job.spec.key().equals(key)) {
-                return Set.copyOf(job.unfinishedLost);
+                if (!job.repair) {
+                    return Set.of();
+                }
+                // Done with its sweep and waiting, what it still has to fill is in the chunks that hold a cell it
+                // passed over.
+                return job.done() ? Set.copyOf(job.chunksOf(job.passedOver.keySet()))
+                        : Set.copyOf(job.unfinishedLost);
             }
         }
         return Set.of();
@@ -443,7 +560,7 @@ public final class BudgetedPlacer {
                 continue;
             }
             statuses.put(job.spec.key(), status);
-            if (job.done() && !job.skipped) {
+            if (job.done() && job.passedOver.isEmpty()) {
                 completed.add(job.spec.key());
                 jobs.remove(job);
             }
@@ -485,8 +602,7 @@ public final class BudgetedPlacer {
                     return status;
                 }
                 boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
-                job.section++;
-                job.cell = 0;
+                job.nextSection();
                 if (lastOfChunk) {
                     endOfScan(job, chunkX, chunkZ);
                 }
@@ -496,20 +612,24 @@ public final class BudgetedPlacer {
             if (job.cell < SECTION_CELLS) {
                 return status;
             }
-            boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
-            job.section++;
-            job.cell = 0;
-            if (job.repair && lastOfChunk) {
+            long finished = job.section;
+            job.nextSection();
+            if (job.repair && job.revisit == null && ((finished + 1) % job.ny == 0 || finished + 1 >= job.sections)) {
                 job.filling = false;
                 job.groupStart = job.section;
-                job.unfinishedLost.remove(chunkKey(chunkX, chunkZ));
+                // A chunk is done with only when nothing in it was left for an occupant: a repair cancelled while
+                // it waits hands on the chunk, or the cells nobody could be built into are taken for the player's.
+                long chunkFirst = finished - finished % job.ny;
+                if (!job.passedOverIn(chunkFirst, chunkFirst + job.ny - 1)) {
+                    job.unfinishedLost.remove(chunkKey(chunkX, chunkZ));
+                }
             }
         }
-        if (job.skipped) {
+        if (!job.passedOver.isEmpty()) {
             // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
-            // cells the job sweeps again and fills them; until then it waits, at no cost, and is not finished.
-            if (occupancy.anyWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
-                    job.skipMaxZ)) {
+            // cells the job sweeps again, over the sections that hold them, and fills them; until then it waits,
+            // at a question or two, and is not finished.
+            if (job.someoneIsStillThere(occupancy)) {
                 status = JobStatus.BLOCKED_OCCUPIED;
             } else {
                 job.sweepAgain();
@@ -542,8 +662,6 @@ public final class BudgetedPlacer {
      * Count, for a repair, the cells of the job's current section the blueprint wants a block in and how many of
      * them hold the block they should, from the job's cursor until the section is finished or the budget is
      * spent.
-     *
-     * @return the cells examined
      */
     private static void scanSection(Job job, RealizationWorld world, Spend spend, int examineBudget) {
         StructureBlueprint blueprint = job.spec.blueprint();
@@ -579,7 +697,6 @@ public final class BudgetedPlacer {
     /**
      * Examine cells of the job's current section from its cursor until the section is finished or a budget is
      * spent. A cell that needs a write the budget cannot pay for is left for the next tick.
-     *
      */
     private static void examineSection(Job job, RealizationWorld world, Occupancy occupancy, Spend spend,
             int writeBudget, int examineBudget) {
@@ -617,7 +734,7 @@ public final class BudgetedPlacer {
                 }
                 if (occupancy.occupied(x, y, z)) {
                     // A block here would bury a player or push through a ship. Leave the cell, and come back.
-                    job.skip(x, y, z);
+                    job.passOver();
                     job.cell++;
                     job.countExamined();
                     spend.examined++;

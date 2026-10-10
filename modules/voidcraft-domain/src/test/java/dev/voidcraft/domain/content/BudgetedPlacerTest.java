@@ -46,6 +46,40 @@ class BudgetedPlacerTest {
         throw new AssertionError("still " + placer.backlog() + " jobs after " + limit + " ticks");
     }
 
+    /** One player in a box of cells, who can go. */
+    private static final class OnePlayer implements BudgetedPlacer.Policy, BudgetedPlacer.Occupancy {
+
+        boolean present = true;
+        private final int[] box;
+
+        OnePlayer(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            this.box = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
+        }
+
+        @Override
+        public Comparator<CelestialKey> order() {
+            return (first, second) -> 0;
+        }
+
+        @Override
+        public boolean occupied(int x, int y, int z) {
+            return present && x >= box[0] && x <= box[3] && y >= box[1] && y <= box[4] && z >= box[2]
+                    && z <= box[5];
+        }
+
+        @Override
+        public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            return present && minX <= box[3] && maxX >= box[0] && minY <= box[4] && maxY >= box[1]
+                    && minZ <= box[5] && maxZ >= box[2];
+        }
+
+        @Override
+        public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                int maxZ) {
+            return this;
+        }
+    }
+
     @Nested
     @DisplayName("the bounds")
     class Bounds {
@@ -502,13 +536,7 @@ class BudgetedPlacerTest {
                 @Override
                 public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
                     boolean overlaps = minX <= 21 && maxX >= 20 && minY <= 6 && maxY >= 5 && minZ <= 21 && maxZ >= 20;
-                    if (!overlaps) {
-                        return false;
-                    }
-                    // They have gone by the time the placer asks the second time.
-                    boolean stillThere = present[0];
-                    present[0] = false;
-                    return stillThere;
+                    return overlaps && present[0];
                 }
             };
             BudgetedPlacer.Policy player = new BudgetedPlacer.Policy() {
@@ -531,6 +559,8 @@ class BudgetedPlacerTest {
                 world.endTick();
                 if (report.statuses().get(A) == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
                     waited = true;
+                    // They have gone by the next tick.
+                    present[0] = false;
                     for (int x = 20; x <= 21; x++) {
                         for (int y = 5; y <= 6; y++) {
                             for (int z = 20; z <= 21; z++) {
@@ -545,6 +575,105 @@ class BudgetedPlacerTest {
             assertEquals(0, placer.backlog());
             assertEquals(41 * 41 * 41, world.blocks.size(), "every lost cell is back, the occupied ones last");
             assertEquals(lost, placer.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("a repair cancelled while it waits for a player to leave a lost chunk hands the chunk on, so the "
+                + "cells the player stood in are filled later and not taken for the player's (review m-d)")
+        void aChunkWaitedOnIsHandedOn() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 1, 1);
+            BudgetedPlacerTest.OnePlayer player = new BudgetedPlacerTest.OnePlayer(20, 5, 20, 21, 6, 21);
+            BudgetedPlacer waiting = repairer(world, 4_096, blueprint());
+            BudgetedPlacer.TickReport report = null;
+            for (int tick = 0; tick < 20; tick++) {
+                world.startTick();
+                report = waiting.run(world, player);
+                world.endTick();
+            }
+            assertEquals(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED, report.statuses().get(A));
+            assertEquals(lost - 8, world.blocks.size() - (41 * 41 * 41 - lost), "all but the player's 8 cells");
+            long chunk = FakeRealizationWorld.chunkKey(1, 1);
+            java.util.Set<Long> handedOn = waiting.unfinishedLostChunks(A);
+            assertEquals(java.util.Set.of(chunk), handedOn, "the chunk is not finished: 8 cells wait for the player");
+            waiting.cancel(A);
+            player.present = false;
+
+            BudgetedPlacer forgetful = repairer(world, 4_096, blueprint());
+            drain(forgetful, world, 100);
+            assertEquals(41 * 41 * 41 - 8, world.blocks.size(), "told nothing, it takes the chunk for the player's");
+
+            BudgetedPlacer told = repairer(world, 4_096, blueprint());
+            told.seedLostChunks(A, handedOn);
+            drain(told, world, 100);
+            assertEquals(41 * 41 * 41, world.blocks.size(), "told which chunk, it fills the 8 cells");
+        }
+
+        @Test
+        @DisplayName("a chunk with cells left for a player stays pending while the repair goes on to other chunks, "
+                + "and is dropped once they are filled (review m-d)")
+        void aChunkWithCellsLeftStaysPending() {
+            FakeRealizationWorld world = built();
+            forgetChunk(world, 0, 0);
+            forgetChunk(world, 2, 2);
+            BudgetedPlacerTest.OnePlayer player = new BudgetedPlacerTest.OnePlayer(6, 5, 6, 7, 6, 7);
+            BudgetedPlacer placer = repairer(world, 400, blueprint());
+            long first = FakeRealizationWorld.chunkKey(0, 0);
+            long second = FakeRealizationWorld.chunkKey(2, 2);
+            boolean sawBoth = false;
+            for (int tick = 0; tick < 600 && placer.backlog() > 0; tick++) {
+                world.startTick();
+                placer.run(world, player);
+                world.endTick();
+                java.util.Set<Long> pending = placer.unfinishedLostChunks(A);
+                if (pending.contains(second) && placer.progress(A).orElseThrow().examined() > 0
+                        && pending.contains(first)) {
+                    sawBoth = true;
+                    break;
+                }
+            }
+            assertTrue(sawBoth, "the first chunk still has the player's cells to fill, and the second is under way");
+            player.present = false;
+            drain(placer, world, 300);
+            assertEquals(41 * 41 * 41, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("once the cells a player was standing on in one lost chunk are filled, that chunk is dropped from "
+                + "what a repair still waiting on another hands on (review m-d)")
+        void aChunkFilledAfterTheWaitIsDropped() {
+            FakeRealizationWorld world = built();
+            forgetChunk(world, 0, 0);
+            forgetChunk(world, 2, 2);
+            BudgetedPlacerTest.Occupied.Crowd crowd = new BudgetedPlacerTest.Occupied.Crowd();
+            crowd.put(6, 5, 6, 7, 6, 7);
+            crowd.put(38, 5, 38, 39, 6, 39);
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            for (int tick = 0; tick < 10; tick++) {
+                world.startTick();
+                placer.run(world, crowd);
+                world.endTick();
+            }
+            long first = FakeRealizationWorld.chunkKey(0, 0);
+            long second = FakeRealizationWorld.chunkKey(2, 2);
+            assertEquals(java.util.Set.of(first, second), placer.unfinishedLostChunks(A));
+            // Both go; the job begins its second sweep; the second player steps back in before it gets there.
+            crowd.boxes.clear();
+            world.startTick();
+            placer.run(world, crowd);
+            world.endTick();
+            crowd.put(38, 5, 38, 39, 6, 39);
+            for (int tick = 0; tick < 10; tick++) {
+                world.startTick();
+                placer.run(world, crowd);
+                world.endTick();
+            }
+            assertEquals(1, placer.backlog(), "waiting for the second player");
+            assertEquals(java.util.Set.of(second), placer.unfinishedLostChunks(A));
+            assertEquals(41 * 41 * 41 - 8, world.blocks.size());
+            crowd.boxes.clear();
+            drain(placer, world, 20);
+            assertEquals(41 * 41 * 41, world.blocks.size());
         }
 
         @Test
@@ -665,6 +794,270 @@ class BudgetedPlacerTest {
             BudgetedPlacer.TickReport report = placer.run(world, policy);
             world.endTick();
             return report;
+        }
+
+        /** Any number of people in boxes of cells, who come and go, and a count of the questions asked of them. */
+        static final class Crowd implements BudgetedPlacer.Policy, BudgetedPlacer.Occupancy {
+
+            final List<int[]> boxes = new ArrayList<>();
+            int cellQuestions;
+            int boxQuestions;
+
+            void put(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                boxes.add(new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+            }
+
+            void startTick() {
+                cellQuestions = 0;
+                boxQuestions = 0;
+            }
+
+            @Override
+            public Comparator<CelestialKey> order() {
+                return (first, second) -> 0;
+            }
+
+            @Override
+            public boolean occupied(int x, int y, int z) {
+                cellQuestions++;
+                for (int[] box : boxes) {
+                    if (x >= box[0] && x <= box[3] && y >= box[1] && y <= box[4] && z >= box[2] && z <= box[5]) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                boxQuestions++;
+                for (int[] box : boxes) {
+                    if (minX <= box[3] && maxX >= box[0] && minY <= box[4] && maxY >= box[1] && minZ <= box[5]
+                            && maxZ >= box[2]) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                    int maxZ) {
+                return this;
+            }
+        }
+
+        /**
+         * A player who stands in the cell the sweep asks about first, then in the one it asks about last, and then
+         * floats at a given cell: who moves while a job sweeps. The cells are asked about once each in a sweep, and
+         * a cell is asked about only when a block would go in it, so each time the player is "there" is a skip.
+         */
+        private static final class Walker implements BudgetedPlacer.Policy, BudgetedPlacer.Occupancy {
+
+            private final int[][] route;
+            private int at;
+
+            Walker(int[]... route) {
+                this.route = route;
+            }
+
+            boolean parked() {
+                return at >= route.length - 1;
+            }
+
+            private int[] now() {
+                return route[at];
+            }
+
+            @Override
+            public Comparator<CelestialKey> order() {
+                return (first, second) -> 0;
+            }
+
+            @Override
+            public boolean occupied(int x, int y, int z) {
+                int[] here = now();
+                boolean there = here[0] == x && here[1] == y && here[2] == z;
+                if (there && !parked()) {
+                    at++;
+                }
+                return there;
+            }
+
+            @Override
+            public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                int[] here = now();
+                return here[0] >= minX && here[0] <= maxX && here[1] >= minY && here[1] <= maxY && here[2] >= minZ
+                        && here[2] <= maxZ;
+            }
+
+            @Override
+            public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                    int maxZ) {
+                return this;
+            }
+        }
+
+        @Test
+        @DisplayName("somebody floating where the job wants nothing holds nothing up: the job waits for the cells it "
+                + "passed over, not for everything between them (review I-1)")
+        void aPlayerBetweenTheCellsPassedOver() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            // A hollow shell 25 blocks across: two players on opposite walls, then one of them gone and the other
+            // floating at the centre, 12 blocks from every wall.
+            placer.enqueue(job(A, 0, 0, 0,
+                    BoxBlueprint.cube(12, SpaceMaterial.ROCK_DEEP).withHollow(-11, -11, -11, 11, 11, 11)));
+            Crowd crowd = new Crowd();
+            crowd.put(-12, -1, -1, -11, 1, 1);
+            crowd.put(11, -1, -1, 12, 1, 1);
+            BudgetedPlacer.TickReport report = null;
+            for (int tick = 0; tick < 5; tick++) {
+                report = run(placer, world, crowd);
+            }
+            assertEquals(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED, report.statuses().get(A));
+            crowd.boxes.clear();
+            crowd.put(-1, -1, -1, 1, 1, 1);
+            for (int tick = 0; tick < 5 && placer.backlog() > 0; tick++) {
+                run(placer, world, crowd);
+            }
+            assertEquals(0, placer.backlog(), "finished with a player floating in the hollow");
+            assertEquals(25 * 25 * 25 - 23 * 23 * 23, world.blocks.size(), "every cell of the shell is there");
+        }
+
+        @Test
+        @DisplayName("when a ship that covered the whole object leaves, a crew member who stands where the object "
+                + "has nothing does not hold it up (review I-1)")
+        void theHullLeavesAndTheCrewStays() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            placer.enqueue(job(A, 0, 0, 0,
+                    BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP).withHollow(-2, -2, -2, 2, 2, 2)));
+            Crowd crowd = new Crowd();
+            crowd.put(-15, -15, -15, 15, 15, 15);
+            for (int tick = 0; tick < 5; tick++) {
+                run(placer, world, crowd);
+            }
+            assertEquals(0, world.blocks.size(), "nothing is built inside a hull");
+            assertEquals(1, placer.backlog());
+            crowd.boxes.clear();
+            crowd.put(-1, -1, -1, 1, 1, 1);
+            for (int tick = 0; tick < 10 && placer.backlog() > 0; tick++) {
+                run(placer, world, crowd);
+            }
+            assertEquals(0, placer.backlog(), "the crew in the hollow do not hold it");
+            assertEquals(21 * 21 * 21 - 5 * 5 * 5, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("a player who walks while the job sweeps leaves a trail of cells to fill, not a box that the "
+                + "job waits on for ever (review I-1)")
+        void aWalkingPlayer() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(500);
+            placer.enqueue(job(A, 0, 0, 0,
+                    BoxBlueprint.cube(6, SpaceMaterial.ROCK_DEEP).withHollow(-1, -1, -1, 1, 1, 1)));
+            // The sweep asks about (-6,-6,-6) first and (6,6,6) last: the player is in each when it does, and then
+            // floats at the centre.
+            Walker player = new Walker(new int[] {-6, -6, -6}, new int[] {6, 6, 6}, new int[] {0, 0, 0});
+            int ticks = 0;
+            while (placer.backlog() > 0 && ticks++ < 60) {
+                run(placer, world, player);
+            }
+            assertTrue(player.parked(), "the player was in both cells while the sweep passed them");
+            assertEquals(0, placer.backlog(), "finished with the player floating at the centre");
+            assertEquals(13 * 13 * 13 - 27, world.blocks.size());
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("sweeping again looks only at the sections that hold a cell it passed over, so a player in one "
+                + "cell of a big object costs one section of cells, not the object (review m-c)")
+        void aSecondSweepIsOnlyTheSectionsPassedOver() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(24, SpaceMaterial.ROCK_DEEP)));
+            OnePlayer player = new OnePlayer(3, 3, 3, 3, 3, 3);
+            for (int tick = 0; tick < 60; tick++) {
+                run(placer, world, player);
+            }
+            long total = 49L * 49 * 49;
+            assertEquals(total, placer.totalExamined(), "the first sweep looked at every cell, once");
+            assertEquals(1, placer.backlog());
+            player.present = false;
+            long before = placer.totalExamined();
+            int ticks = 0;
+            while (placer.backlog() > 0 && ticks++ < 10) {
+                run(placer, world, player);
+            }
+            assertEquals(0, placer.backlog());
+            assertEquals(4_096, placer.totalExamined() - before, "one section's cells and no others");
+            assertEquals(total, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("a player who steps back in while the second sweep is under way is passed over again, and "
+                + "the cells are filled once they go for good (review I-1)")
+        void aPlayerStepsBackIn() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP)));
+            OnePlayer player = new OnePlayer(0, 0, 0, 1, 1, 1);
+            run(placer, world, player);
+            run(placer, world, player);
+            assertEquals(9 * 9 * 9 - 8, world.blocks.size());
+            player.present = false;
+            run(placer, world, player);
+            player.present = true;
+            for (int tick = 0; tick < 3; tick++) {
+                BudgetedPlacer.TickReport report = run(placer, world, player);
+                assertEquals(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED, report.statuses().get(A));
+            }
+            assertEquals(9 * 9 * 9 - 8, world.blocks.size(), "still not built into");
+            player.present = false;
+            drain(placer, world, 10);
+            assertEquals(9 * 9 * 9, world.blocks.size());
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("a wait costs one question while the cell that held the job up is still taken, and never more "
+                + "than the wait's bound in a tick however many cells were passed over (review I-1, m-c)")
+        void aWaitIsBounded() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            // A shell 4 thick round a hollow 41 across, and a ship over all of it: 48,728 cells passed over.
+            placer.enqueue(job(A, 0, 0, 0,
+                    BoxBlueprint.cube(24, SpaceMaterial.ROCK_DEEP).withHollow(-20, -20, -20, 20, 20, 20)));
+            Crowd crowd = new Crowd();
+            crowd.put(-30, -30, -30, 30, 30, 30);
+            for (int tick = 0; tick < 10; tick++) {
+                run(placer, world, crowd);
+            }
+            for (int tick = 0; tick < 5; tick++) {
+                crowd.startTick();
+                BudgetedPlacer.TickReport report = run(placer, world, crowd);
+                assertEquals(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED, report.statuses().get(A));
+                assertEquals(0, report.examined());
+                assertTrue(crowd.cellQuestions + crowd.boxQuestions <= 1,
+                        "one question while the same cell is taken: " + crowd.cellQuestions + " + "
+                                + crowd.boxQuestions);
+            }
+            // The ship goes and a crew member floats in the hollow: every section near them is looked at, and the
+            // look is spread over ticks.
+            crowd.boxes.clear();
+            crowd.put(-19, -19, -19, 19, 19, 19);
+            int worst = 0;
+            int ticks = 0;
+            while (placer.backlog() > 0 && ticks++ < 40) {
+                crowd.startTick();
+                run(placer, world, crowd);
+                worst = Math.max(worst, crowd.cellQuestions + crowd.boxQuestions);
+            }
+            assertEquals(0, placer.backlog());
+            assertTrue(worst <= BudgetedPlacer.WAIT_WORK_UNITS + 1, "most questions in a tick: " + worst);
+            assertTrue(worst > BudgetedPlacer.WAIT_WORK_UNITS / 2, "the wait did use its bound: " + worst);
+            assertEquals(49 * 49 * 49 - 41 * 41 * 41, world.blocks.size());
         }
 
         @Test

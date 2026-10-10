@@ -304,11 +304,20 @@ An object is **ACTIVE** when something it could affect is near it.
   so it is up to a second old, which the 64 m (an assumed 40 m half-extent plus 24 m at 24 m/s) allows for. Occupancy is
   asked only about a cell that would really be written: one that already holds a block, or is an unfilled chest's,
   is passed over first, so a player standing on a built object, or a ship docked beside one, delays its verification
-  by nothing. The placer passes over an occupied cell it does want to fill, finishes everything else, and while an
-  occupant is still on the cells it passed over the job reports `BLOCKED_OCCUPIED` (the entry says `OCCUPIED`, told
-  once per build however often it sweeps again) and is not finished and the object is not `SIMULATED`; when they have
-  gone it sweeps again and fills them. Waiting costs no budget and holds no other job up. A player in a hollow of the
-  blueprint, where it wants nothing, delays nothing.
+  by nothing. The placer passes over an occupied cell it does want to fill, remembers it (a bit a cell, by 16-cube
+  section), finishes everything else, and while an occupant is still on **one of those cells** the job reports
+  `BLOCKED_OCCUPIED` (the entry says `OCCUPIED`, told once per build however often it sweeps again) and is not
+  finished and the object is not `SIMULATED`. Somebody who is near them but not on one (a player floating in a hollow,
+  crew on a rock's bare surface after their ship has gone) holds nothing up (review I-1: the first version asked about
+  the box of all the cells it had passed over, which two players on opposite walls of a station made the whole
+  station). When none is left on any of them it sweeps again, **over the sections that held those cells and no
+  others** (review m-c: a player in one cell of a 128 m rock costs one section of 4,096 cells, not the 17 million cells
+  of the rock), and fills them. Waiting costs no budget and holds no other job up; it asks the world one question a
+  tick while the cell that held it up is still taken, and at most 8,192 (`WAIT_WORK_UNITS`) while it looks for
+  another, carrying on the next tick, so a ship that covered the whole rock is not a cost either. The job is finished
+  only when none is left at once: cells a player left stay empty while another occupant holds the job, which is a
+  stated cost of waiting for all of them. A player in a hollow of the blueprint, where it wants nothing, delays
+  nothing.
 - **Air only** is the port's contract (`RealizationWorld.placeIfAir`). Running a finished job again writes nothing, and
   a job resumed after a restart cannot erase what a player built. A cell a player *mined out* of an object whose
   realization was still unfinished is air again, and the resume fills it: air only protects what stands, not what is
@@ -330,7 +339,9 @@ An object is **ACTIVE** when something it could affect is near it.
   player's and is left exactly as it is, however much they mined. The object is not `SIMULATED` until the check ends.
   A repair cut short while it refills a lost chunk (the object is let go after its grace, or evicted) hands the chunks
   it had found lost and not finished to the next repair of that object, so the half-filled chunk is finished and not
-  mistaken for the player's; this is kept in memory, so it covers a release inside one run.
+  mistaken for the player's; a chunk in which cells were left for a player or a ship counts as not finished until
+  they are filled (review m-d), so it is handed on while the repair waits. This is kept in memory, so it covers a
+  release inside one run.
 - **Blueprints** (`StructureBlueprint`) are pure functions of `(class, key, seed, radius)` in the domain, using integer
   arithmetic and `StrictMath`, and are asked for one cell at a time so a 100 m object is never held in memory. An
   abstract palette (`SpaceMaterial`) keeps the inward modules free of block names; the Fabric adapter maps it to
