@@ -428,14 +428,19 @@ public final class SpaceRuntime {
      * @param z the position's z
      * @param radiusMetres how far to look
      * @param limit the most objects to list
+     * @param asPlayer the player who asked, judged as themselves (what they discovered, what they are aboard); empty
+     *     for a console
      * @return one line per object, nearest first
      */
-    public List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit) {
+    public List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit,
+            Optional<UUID> asPlayer) {
         if (service.catalog().isEmpty()) {
             return List.of("space content is not running; see the server log");
         }
-        SpaceSkyService.NearbyReport near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres,
-                limit, celestialTick(server).tick());
+        ServerPlayer asking = asPlayer.map(uuid -> server.getPlayerList().getPlayer(uuid)).orElse(null);
+        SpaceSkyService.NearbyReport near = service.objectsNear(new WorldPoint(x, y, z), radiusMetres, limit,
+                celestialTick(server).tick(), Optional.ofNullable(asking).map(p -> ActorKeys.fromUuid(p.getUUID())),
+                Optional.ofNullable(asking).flatMap(ships::aboard));
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT,
                 "%d object(s) within %d m of (%.1f, %.1f, %.1f), nearest first, at most %d",
@@ -777,7 +782,7 @@ public final class SpaceRuntime {
      * @return one reply line
      */
     public List<String> bindVessel(String key, long ship) {
-        Optional<CelestialKey> vessel = parseKey(key);
+        Optional<CelestialKey> vessel = SpaceDiscoveryReport.parseKey(key);
         if (vessel.isEmpty()) {
             return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
         }
@@ -808,7 +813,7 @@ public final class SpaceRuntime {
      * @return one reply line
      */
     public List<String> unbindVessel(String key) {
-        Optional<CelestialKey> vessel = parseKey(key);
+        Optional<CelestialKey> vessel = SpaceDiscoveryReport.parseKey(key);
         if (vessel.isEmpty()) {
             return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
         }
@@ -818,14 +823,6 @@ public final class SpaceRuntime {
         }
         return List.of(removed ? "unbound " + LogText.safe(vessel.get().toString())
                 : LogText.safe(vessel.get().toString()) + " was not bound");
-    }
-
-    private static Optional<CelestialKey> parseKey(String key) {
-        int colon = key.indexOf(':');
-        if (colon <= 0 || colon == key.length() - 1) {
-            return Optional.empty();
-        }
-        return Optional.of(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)));
     }
 
     /** @return what activation is doing now, one line each */

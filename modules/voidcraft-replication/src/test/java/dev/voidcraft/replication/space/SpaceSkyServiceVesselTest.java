@@ -267,7 +267,8 @@ class SpaceSkyServiceVesselTest {
     void inspection() {
         service.bindVessel(HARNESS, SHIP);
         service.trackVessels(Map.of(SHIP, pose(400.5)), new TickStamp(tick));
-        SpaceSkyService.NearbyReport near = service.objectsNear(new WorldPoint(0.5, 128.5, 0.5), 1_000, 10, tick);
+        SpaceSkyService.NearbyReport near = service.objectsNear(new WorldPoint(0.5, 128.5, 0.5), 1_000, 10, tick,
+                Optional.empty(), Optional.empty());
         SpaceSkyService.NearbyObject vessel = near.objects().stream().filter(object -> object.key().equals(HARNESS))
                 .findFirst().orElseThrow();
         assertEquals("vessel", vessel.kind());
@@ -276,5 +277,29 @@ class SpaceSkyServiceVesselTest {
         List<String> lines = service.inspect(HARNESS, new WorldPoint(0.5, 128.5, 0.5), tick);
         assertTrue(lines.stream().anyMatch(line -> line.contains(SHIP.toString())), lines.toString());
         assertTrue(lines.stream().anyMatch(line -> line.contains("resolves")), lines.toString());
+    }
+
+    @Test
+    @DisplayName("objects near, run by a player aboard the ship, does not call their own hull told, as the sky does "
+            + "not (review minor 6)")
+    void inspectionAsTheCrew() {
+        service.bindVessel(HARNESS, SHIP);
+        service.trackVessels(Map.of(SHIP, pose(400.5)), new TickStamp(tick));
+        WorldPoint here = new WorldPoint(0.5, 128.5, 0.5);
+        SpaceSkyService.NearbyObject asConsole = service.objectsNear(here, 1_000, 10, tick, Optional.empty(),
+                Optional.empty()).objects().stream().filter(object -> object.key().equals(HARNESS)).findFirst()
+                .orElseThrow();
+        assertTrue(asConsole.projected());
+        SpaceSkyService.NearbyObject asCrew = service.objectsNear(here, 1_000, 10, tick, Optional.of(CREW),
+                Optional.of(SHIP)).objects().stream().filter(object -> object.key().equals(HARNESS)).findFirst()
+                .orElseThrow();
+        assertFalse(asCrew.projected(), "the real sky leaves it out for them");
+        assertTrue(asCrew.note().contains("aboard"), asCrew.note());
+        assertFalse(service.observe(CREW, here, new TickStamp(tick), Optional.of(SHIP)).orElseThrow().bodies().stream()
+                .anyMatch(body -> body.key().equals(HARNESS)), "and the listing agrees with the sky it describes");
+        SpaceSkyService.NearbyObject asNeighbour = service.objectsNear(here, 1_000, 10, tick, Optional.of(NEAR),
+                Optional.empty()).objects().stream().filter(object -> object.key().equals(HARNESS)).findFirst()
+                .orElseThrow();
+        assertTrue(asNeighbour.projected());
     }
 }

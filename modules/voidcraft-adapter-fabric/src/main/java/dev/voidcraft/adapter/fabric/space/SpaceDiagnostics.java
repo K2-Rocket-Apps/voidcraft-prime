@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.space;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What {@code /voidcraftdev space ...} asks of the space runtime, as plain display lines.
@@ -29,10 +31,12 @@ public interface SpaceDiagnostics {
      * @param z the asking position's z
      * @param radiusMetres how far to look
      * @param limit the most objects to list
+     * @param asPlayer the online player who asked, whose own discoveries and aboard ship decide what is told; empty
+     *     for a console, which has discovered nothing and is aboard nothing
      * @return the content objects around the position, nearest first, with LOD and why each is or is
      *     not told to an observer there
      */
-    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit);
+    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit, Optional<UUID> asPlayer);
 
     /**
      * @param key {@code namespace:path} of a region, type, curated object or procedural object

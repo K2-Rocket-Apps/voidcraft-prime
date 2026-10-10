@@ -60,6 +60,20 @@ final class SpaceDiscoveryReport {
         return lines;
     }
 
+    /**
+     * @param key the text a command passed: the game's own resource location, so {@code namespace:path}, and a bare
+     *     name arrives as {@code minecraft:name} and is simply not a declared vessel
+     * @return the key, or empty for text with no namespace or no path, which the game's parser can still hand over
+     *     as {@code namespace:} (an empty path)
+     */
+    static Optional<CelestialKey> parseKey(String key) {
+        int colon = key.indexOf(':');
+        if (colon <= 0 || colon == key.length() - 1) {
+            return Optional.empty();
+        }
+        return Optional.of(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)));
+    }
+
     private static void more(List<String> lines, int total) {
         if (total > MAX_LISTED) {
             lines.add("  ... and " + (total - MAX_LISTED) + " more");

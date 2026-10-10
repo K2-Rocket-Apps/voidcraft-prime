@@ -148,4 +148,16 @@ class SpaceDiscoveryReportTest {
         assertEquals(1 + 100 + 1, vessels.size());
         assertEquals("  ... and 20 more", vessels.get(101));
     }
+
+    @Test
+    @DisplayName("a command's key is namespace:path, and text with no path is not a key (review minor 1)")
+    void keys() {
+        assertEquals(Optional.of(new CelestialKey("voidcraft", "harness")),
+                SpaceDiscoveryReport.parseKey("voidcraft:harness"));
+        assertEquals(Optional.of(new CelestialKey("minecraft", "harness")),
+                SpaceDiscoveryReport.parseKey("minecraft:harness"));
+        assertEquals(Optional.empty(), SpaceDiscoveryReport.parseKey("voidcraft:"));
+        assertEquals(Optional.empty(), SpaceDiscoveryReport.parseKey("harness"));
+        assertEquals(Optional.empty(), SpaceDiscoveryReport.parseKey(":harness"));
+    }
 }

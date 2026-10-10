@@ -516,12 +516,20 @@ public final class SpaceSkyService {
      * @param radiusMetres how far to look
      * @param limit the most objects to return
      * @param tick the server tick, for the celestial part of the sky it compares against
+     * @param asPlayer the player asking, whose discoveries and aboard ship decide what is "told to this observer";
+     *     empty for a console, which has discovered nothing and is aboard nothing
+     * @param aboard the ship that player is aboard, if any
      * @return the objects and whether the list is incomplete; empty before content is applied
      */
-    public NearbyReport objectsNear(WorldPoint at, int radiusMetres, int limit, long tick) {
+    public NearbyReport objectsNear(WorldPoint at, int radiusMetres, int limit, long tick,
+            Optional<ActorKey> asPlayer, Optional<ShipKey> aboard) {
         Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(asPlayer, "asPlayer");
+        Objects.requireNonNull(aboard, "aboard");
+        Visibility visibility = asPlayer.map(player -> Visibility.of(discoveries, player, aboard))
+                .orElse(Visibility.NONE);
         return catalog.map(content -> ContentInspector.objectsNear(inspectionState(), content, at, radiusMetres,
-                limit, tick)).orElse(new NearbyReport(List.of(), false));
+                limit, tick, visibility)).orElse(new NearbyReport(List.of(), false));
     }
 
     /**

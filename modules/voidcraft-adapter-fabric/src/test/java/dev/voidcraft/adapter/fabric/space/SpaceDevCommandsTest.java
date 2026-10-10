@@ -53,7 +53,8 @@ class SpaceDevCommandsTest {
             }
 
             @Override
-            public List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit) {
+            public List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit,
+                    java.util.Optional<java.util.UUID> asPlayer) {
                 return List.of("near");
             }
 
@@ -154,8 +155,8 @@ class SpaceDevCommandsTest {
     }
 
     @Test
-    @DisplayName("a ship of zero or less, a ship that is not a number and a key with no namespace are refused by "
-            + "the parser, and call nothing")
+    @DisplayName("a ship of zero or less, a ship that is not a number, a missing argument and a key with a character "
+            + "no resource location has are refused by the parser, and call nothing")
     void parserRefusals() {
         for (String line : List.of("voidcraftdev space vessels bind voidcraft:harness 0",
                 "voidcraftdev space vessels bind voidcraft:harness -3",
@@ -167,6 +168,16 @@ class SpaceDevCommandsTest {
             assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(line, source(4)), line);
             assertEquals(List.of(), calls, line);
         }
+    }
+
+    @Test
+    @DisplayName("a key with no namespace is not refused by the parser: the game reads it as minecraft:<name>, which "
+            + "the runtime then refuses as undeclared (review minor 1)")
+    void bareKeyIsMinecraft() throws CommandSyntaxException {
+        run("voidcraftdev space vessels bind harness 3", 4);
+        assertEquals(List.of("bindVessel(minecraft:harness, 3)"), calls);
+        run("voidcraftdev space vessels unbind harness", 4);
+        assertEquals(List.of("unbindVessel(minecraft:harness)"), calls);
     }
 
     @Test

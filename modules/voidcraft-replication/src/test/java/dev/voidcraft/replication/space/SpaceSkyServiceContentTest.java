@@ -591,14 +591,16 @@ class SpaceSkyServiceContentTest {
         void beforeContent() {
             SpaceSkyService bare = SpaceSkyService.standard();
             bare.boot(Optional.empty(), at(0));
-            assertEquals(List.of(), bare.objectsNear(IN_THE_CRADLE, 500, 50, 1L).objects());
+            assertEquals(List.of(), bare.objectsNear(IN_THE_CRADLE, 500, 50, 1L, Optional.empty(),
+                    Optional.empty()).objects());
             assertEquals(List.of("space content is not running"), bare.inspect(FIRST, IN_THE_CRADLE, 1L));
         }
 
         @Test
         @DisplayName("objects come nearest first, within the radius, each with its LOD and why it is or is not told")
         void nearestFirst() {
-            List<SpaceSkyService.NearbyObject> near = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).objects();
+            List<SpaceSkyService.NearbyObject> near = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L,
+                    Optional.empty(), Optional.empty()).objects();
             assertTrue(near.size() > 5, "found " + near.size());
             for (int i = 0; i < near.size(); i++) {
                 assertTrue(near.get(i).distanceMetres() <= 1_000);
@@ -615,7 +617,8 @@ class SpaceSkyServiceContentTest {
             Set<CelestialKey> inTheSky = service.observe(WATCHER, IN_THE_CRADLE, at(1)).orElseThrow().bodies().stream()
                     .filter(body -> body.kind() == CelestialKind.ASTEROID).map(CelestialProjection::key)
                     .collect(java.util.stream.Collectors.toSet());
-            Set<CelestialKey> reportedTold = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects().stream()
+            Set<CelestialKey> reportedTold = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .filter(SpaceSkyService.NearbyObject::projected).map(SpaceSkyService.NearbyObject::key)
                     .collect(java.util.stream.Collectors.toSet());
             assertFalse(inTheSky.isEmpty());
@@ -626,7 +629,8 @@ class SpaceSkyServiceContentTest {
         @DisplayName("an object past its type's range is reported as not told, with the range as the reason")
         void beyondRange() {
             SpaceSkyService.NearbyObject far = service
-                    .objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L).objects().stream()
+                    .objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L, Optional.empty(),
+                            Optional.empty()).objects().stream()
                     .filter(object -> object.key().equals(FIRST)).findFirst().orElseThrow();
             assertFalse(far.projected());
             assertTrue(far.note().contains("4000"), far.note());
@@ -642,7 +646,7 @@ class SpaceSkyServiceContentTest {
             busy.applyContent(crowdedBelt(), PIN, List.of(), at(0));
 
             SpaceSkyService.NearbyReport report = busy.objectsNear(new WorldPoint(3_600_000, 150, 0), 4_000, 5_000,
-                    1L);
+                    1L, Optional.empty(), Optional.empty());
 
             assertTrue(report.incomplete(), "20 windows of about 289 cells pass the 4,096 budget");
             Set<String> distributionsSeen = report.objects().stream()
@@ -653,7 +657,8 @@ class SpaceSkyServiceContentTest {
             for (int i = 1; i < report.objects().size(); i++) {
                 assertTrue(report.objects().get(i - 1).distanceMetres() <= report.objects().get(i).distanceMetres());
             }
-            assertFalse(service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).incomplete(),
+            assertFalse(service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L, Optional.empty(),
+                    Optional.empty()).incomplete(),
                     "a small query fits its budget and says so");
         }
 
@@ -663,8 +668,9 @@ class SpaceSkyServiceContentTest {
             service.observe(WATCHER, IN_THE_CRADLE, at(1));
             SpaceSkyService.ContentStats before = service.contentStats().orElseThrow();
 
-            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L);
-            service.objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L);
+            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(), Optional.empty());
+            service.objectsNear(new WorldPoint(146_000, 128.5, 0.5), 8_000, 5_000, 1L, Optional.empty(),
+                    Optional.empty());
             service.inspect(FIRST, IN_THE_CRADLE, 1L);
 
             SpaceSkyService.ContentStats after = service.contentStats().orElseThrow();
@@ -684,7 +690,7 @@ class SpaceSkyServiceContentTest {
             // earlier test missed it because a real observe had already cached the same cells.
             assertEquals(0, service.contentStats().orElseThrow().cachedCells(), "the fixture starts empty");
 
-            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L);
+            service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(), Optional.empty());
             service.inspect(FIRST, IN_THE_CRADLE, 1L);
 
             SpaceSkyService.ContentStats after = service.contentStats().orElseThrow();
@@ -718,7 +724,8 @@ class SpaceSkyServiceContentTest {
 
             WorldPoint centre = new WorldPoint(3_600_000, 150, 0);
             busy.observe(new ActorKey(5), centre, at(1));
-            List<String> cutNotes = busy.objectsNear(centre, 4_000, 5_000, 1L).objects().stream()
+            List<String> cutNotes = busy.objectsNear(centre, 4_000, 5_000, 1L, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .filter(object -> !object.projected()).map(SpaceSkyService.NearbyObject::note)
                     .filter(note -> note.startsWith("not told: cut by")).toList();
 
@@ -733,8 +740,10 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("the list is cut at the limit, keeping the nearest")
         void limit() {
-            List<SpaceSkyService.NearbyObject> all = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects();
-            List<SpaceSkyService.NearbyObject> five = service.objectsNear(IN_THE_CRADLE, 4_000, 5, 1L).objects();
+            List<SpaceSkyService.NearbyObject> all = service.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L,
+                    Optional.empty(), Optional.empty()).objects();
+            List<SpaceSkyService.NearbyObject> five = service.objectsNear(IN_THE_CRADLE, 4_000, 5, 1L,
+                    Optional.empty(), Optional.empty()).objects();
             assertEquals(5, five.size());
             assertEquals(all.subList(0, 5), five);
         }
@@ -746,7 +755,8 @@ class SpaceSkyServiceContentTest {
             blind.boot(Optional.empty(), at(0));
             blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), at(0));
             assertEquals(List.of(FIRST),
-                    blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects().stream()
+                    blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L, Optional.empty(),
+                            Optional.empty()).objects().stream()
                             .map(SpaceSkyService.NearbyObject::key).toList());
         }
 
@@ -757,7 +767,8 @@ class SpaceSkyServiceContentTest {
             assertTrue(curated.stream().anyMatch(line -> line.contains("curated")), curated.toString());
             assertTrue(curated.stream().anyMatch(line -> line.contains("150300")), curated.toString());
 
-            CelestialKey procedural = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L).objects().stream()
+            CelestialKey procedural = service.objectsNear(IN_THE_CRADLE, 1_000, 500, 1L, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .map(SpaceSkyService.NearbyObject::key).filter(key -> !key.equals(FIRST)).findFirst().orElseThrow();
             List<String> lines = service.inspect(procedural, IN_THE_CRADLE, 1L);
             assertTrue(lines.stream().anyMatch(line -> line.contains("generation 1")), lines.toString());
@@ -794,7 +805,8 @@ class SpaceSkyServiceContentTest {
         @Test
         @DisplayName("an object's LOD is what the standard policy gives its apparent size")
         void lodMatchesThePolicy() {
-            for (SpaceSkyService.NearbyObject object : service.objectsNear(IN_THE_CRADLE, 2_000, 500, 1L).objects()) {
+            for (SpaceSkyService.NearbyObject object : service.objectsNear(IN_THE_CRADLE, 2_000, 500, 1L,
+                    Optional.empty(), Optional.empty()).objects()) {
                 Optional<SpaceLod> expected = dev.voidcraft.model.celestial.LodPolicy.standard()
                         .lodFor(object.angularRadiusRadians());
                 assertEquals(expected, object.lod());

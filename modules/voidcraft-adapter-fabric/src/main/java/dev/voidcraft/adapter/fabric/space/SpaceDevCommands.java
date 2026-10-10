@@ -5,11 +5,13 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -121,7 +123,8 @@ public final class SpaceDevCommands {
 
     private static int near(CommandSourceStack source, SpaceDiagnostics diagnostics, int radius, int limit) {
         Vec3 at = source.getPosition();
-        return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius, limit));
+        return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius, limit,
+                Optional.ofNullable(source.getPlayer()).map(ServerPlayer::getUUID)));
     }
 
     private static int inspect(CommandSourceStack source, SpaceDiagnostics diagnostics, String key) {

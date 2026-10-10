@@ -382,13 +382,15 @@ class SpaceSkyServiceDiscoveryTest {
         void hiddenInTheListing() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
                     new TickStamp(0));
-            SpaceSkyService.NearbyObject before = service.objectsNear(away(300.0), 1_000, 10, tick).objects().stream()
+            SpaceSkyService.NearbyObject before = service.objectsNear(away(300.0), 1_000, 10, tick, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
             assertEquals("anomaly", before.kind());
             assertFalse(before.projected());
             assertTrue(before.note().contains("hidden"), before.note());
             run(3, Map.of(ALICE, away(10.0)));
-            SpaceSkyService.NearbyObject after = service.objectsNear(away(300.0), 1_000, 10, tick).objects().stream()
+            SpaceSkyService.NearbyObject after = service.objectsNear(away(300.0), 1_000, 10, tick, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
             assertFalse(after.projected(), "a console's position has discovered nothing");
             assertEquals(1, service.discoverySnapshot().size(), "asking changed nothing it reports");
@@ -399,12 +401,35 @@ class SpaceSkyServiceDiscoveryTest {
         }
 
         @Test
+        @DisplayName("run by a player who discovered the anomaly, objects near calls it told, not hidden (review "
+                + "minor 6)")
+        void asTheDiscoverer() {
+            service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
+                    new TickStamp(0));
+            run(3, Map.of(ALICE, away(10.0)));
+            SpaceSkyService.NearbyObject asConsole = service.objectsNear(away(300.0), 1_000, 10, tick,
+                    Optional.empty(), Optional.empty()).objects().stream()
+                    .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
+            assertFalse(asConsole.projected());
+            SpaceSkyService.NearbyObject asAlice = service.objectsNear(away(300.0), 1_000, 10, tick,
+                    Optional.of(ALICE), Optional.empty()).objects().stream()
+                    .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
+            assertTrue(asAlice.projected(), asAlice.note());
+            SpaceSkyService.NearbyObject asBob = service.objectsNear(away(300.0), 1_000, 10, tick,
+                    Optional.of(BOB), Optional.empty()).objects().stream()
+                    .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
+            assertFalse(asBob.projected());
+            assertTrue(asBob.note().contains("hidden"), asBob.note());
+        }
+
+        @Test
         @DisplayName("an object exactly at the console's position is listed, as the sky tells it from there")
         void exactlyHere() {
             service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN, List.of(),
                     new TickStamp(0));
             WorldPoint centre = new WorldPoint(CX, CY, CZ);
-            SpaceSkyService.NearbyObject here = service.objectsNear(centre, 1_000, 10, tick).objects().stream()
+            SpaceSkyService.NearbyObject here = service.objectsNear(centre, 1_000, 10, tick, Optional.empty(),
+                    Optional.empty()).objects().stream()
                     .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
             assertEquals(0.0, here.distanceMetres());
             assertTrue(Double.isFinite(here.angularRadiusRadians()), String.valueOf(here.angularRadiusRadians()));
