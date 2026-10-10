@@ -221,7 +221,7 @@ The exact edits Phase B makes, as a list the orchestrator can check the diff aga
    the catalog; the unsupported-generation detail names both generations.
 8. `ContentInterest.aggregate`: the plane and the thickness come from `catalog.band()`.
 9. `SpaceSkyService.install`: admit under `SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest)`.
-10. `SpaceRuntime`: boot check, `SpaceBandReport` log line, `bandFits()`, a `band:` line in `content status`.
+10. `SpaceRuntime`: boot check, `SpaceBandReport` log line, a `band:` line in `content status`.
 11. Slice 2's sites (Tasks 1 and 7), each a read of a removed constant or a signature that gains the band:
     - `ObjectState` validates `centreY` against `SlabBand.widest()` (Task 1);
     - `RealizationWorld.holdsBand(SlabBand)`, implemented by `SpaceRealizationWorld` as `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`;
@@ -1316,7 +1316,7 @@ Expected: `BUILD SUCCESSFUL`. Mutation: make `install` always admit under `SlabB
 **Interfaces:**
 - Consumes: `SlabBand.requireContainedIn`, `SlabBand.forGeneration`, `SpaceFaultCode.BAND_NOT_IN_DIMENSION`.
 - Produces (exact): `final class SpaceBandReport` with `static String line(SlabBand band, int minBuildHeight, int maxBuildHeightExclusive)`;
-  `SpaceRuntime.bandFits()` returning `boolean`.
+  (`SpaceRuntime` has no `bandFits()`: nothing would call it, because realization asks `RealizationWorld.holdsBand`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1497,7 +1497,7 @@ final class SpaceBandReport {
 }
 ```
 
-`SpaceRuntime`: add fields `private volatile boolean bandFits = true;` and `private volatile String bandLine = "";`, and in
+`SpaceRuntime`: add the field `private volatile String bandLine = "";`, and in
 `startContent()`, after `logContent(report)`:
 
 ```java
@@ -1507,31 +1507,27 @@ final class SpaceBandReport {
 ```java
     /**
      * The world's band is the pinned generation's, and the dimension owes it containment. A band the dimension does
-     * not hold is reported loudly and never clamped: block realization must refuse (ADR-0113 D3).
+     * not hold is reported loudly and never clamped; block realization then refuses it on its own, because
+     * {@code ActivationManager} asks {@code RealizationWorld.holdsBand} (ADR-0113 D3).
      */
     private void reportBand(SpaceSkyService.ObjectsPin pin) {
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
-            bandFits = false;
             bandLine = "band: voidcraft:space is not loaded; " + band.describe() + " cannot be checked";
             LOGGER.error("Voidcraft space band: {}", bandLine);
             return;
         }
         SpaceResult<SlabBand> fit = band.requireContainedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
-        bandFits = fit.isAvailable();
+        boolean fits = fit.isAvailable();
         bandLine = SpaceBandReport.line(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
-        if (bandFits) {
+        if (fits) {
             LOGGER.info(bandLine);
         } else {
             LOGGER.error("{}: {}", bandLine, fit.fault().orElseThrow().detail().orElse(""));
         }
     }
 
-    /** @return whether the pinned band lies inside the dimension this server has; block realization asks first */
-    public boolean bandFits() {
-        return bandFits;
-    }
 ```
 
 and in `contentStatus()` after the `statusLine` line: `if (!bandLine.isEmpty()) { lines.add(bandLine); }`. Add the imports `SlabBand`, `SpaceResult`, `ServerLevel`.

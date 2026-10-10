@@ -112,7 +112,6 @@ public final class SpaceRuntime {
     private final SpaceStore store;
     private final ObjectsPersistence persistence;
     private final Path directory;
-    private volatile boolean bandFits = true;
     private volatile String bandLine = "";
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
@@ -282,30 +281,25 @@ public final class SpaceRuntime {
 
     /**
      * The world's band is the pinned generation's, and the dimension owes it containment. A band the dimension does
-     * not hold is reported loudly and never clamped: block realization must refuse (ADR-0113 D3).
+     * not hold is reported loudly and never clamped; block realization then refuses it on its own, because
+     * {@code ActivationManager} asks {@code RealizationWorld.holdsBand} (ADR-0113 D3).
      */
     private void reportBand(SpaceSkyService.ObjectsPin pin) {
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
-            bandFits = false;
             bandLine = "band: voidcraft:space is not loaded; " + band.describe() + " cannot be checked";
             LOGGER.error("Voidcraft space band: {}", bandLine);
             return;
         }
         SpaceResult<SlabBand> fit = band.requireContainedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
-        bandFits = fit.isAvailable();
+        boolean fits = fit.isAvailable();
         bandLine = SpaceBandReport.line(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
-        if (bandFits) {
+        if (fits) {
             LOGGER.info(bandLine);
         } else {
             LOGGER.error("{}: {}", bandLine, fit.fault().orElseThrow().detail().orElse(""));
         }
-    }
-
-    /** @return whether the pinned band lies inside the dimension this server has; block realization asks first */
-    public boolean bandFits() {
-        return bandFits;
     }
 
     /**
