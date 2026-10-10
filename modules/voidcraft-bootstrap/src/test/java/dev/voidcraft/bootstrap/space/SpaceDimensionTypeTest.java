@@ -19,8 +19,12 @@ import org.junit.jupiter.api.Test;
 /** ADR-0113: the dimension the mod ships agrees with the newest band, and cannot silently corrupt a saved world. */
 class SpaceDimensionTypeTest {
 
-    /** Every dimension type {@code voidcraft:space} has shipped, as {minY, height}. Append when it changes. */
-    private static final List<int[]> EARLIER_TYPES = List.of(new int[] {-64, 384});
+    /**
+     * Every dimension type {@code voidcraft:space} has shipped, including the one this build ships, as {minY, height}.
+     * A change to the type adds the new one here in the same commit; the entry equal to the shipped type is skipped by
+     * the tests that compare the shipped type with the others.
+     */
+    private static final List<int[]> SHIPPED_TYPES = List.of(new int[] {-64, 384}, new int[] {-384, 1_024});
 
     private static JsonObject shipped() throws IOException {
         try (InputStream in = SpaceDimensionTypeTest.class
@@ -55,7 +59,7 @@ class SpaceDimensionTypeTest {
             SlabBand band = SlabBand.forGeneration(generation).orElseThrow();
             assertTrue(band.containedIn(minY, top), band.describe() + " is not inside y " + minY + " to " + (top - 1));
         }
-        for (int[] earlier : EARLIER_TYPES) {
+        for (int[] earlier : SHIPPED_TYPES) {
             assertTrue(earlier[0] >= minY && earlier[0] + earlier[1] <= top,
                     "an earlier dimension type (y " + earlier[0] + ", height " + earlier[1]
                             + ") is not inside this one");
@@ -79,8 +83,15 @@ class SpaceDimensionTypeTest {
     @Test
     @DisplayName("savedHeightmapsCannotBeMisread: the packed length differs from every earlier type's")
     void savedHeightmapsCannotBeMisread() throws IOException {
-        int height = shipped().get("height").getAsInt();
-        for (int[] earlier : EARLIER_TYPES) {
+        JsonObject type = shipped();
+        int height = type.get("height").getAsInt();
+        int minY = type.get("min_y").getAsInt();
+        boolean listed = false;
+        for (int[] earlier : SHIPPED_TYPES) {
+            if (earlier[0] == minY && earlier[1] == height) {
+                listed = true;
+                continue;
+            }
             assertNotEquals(packedLongs(earlier[1]), packedLongs(height),
                     "height " + height + " packs a chunk's heightmap into the same " + packedLongs(height)
                             + " longs as height " + earlier[1] + ". Minecraft then reads the old bytes as if they were"
@@ -88,6 +99,8 @@ class SpaceDimensionTypeTest {
                             + " 1,024 to 2,047 and 2,048 to 4,064 both pack to 52 longs at different widths). Choose a"
                             + " height with another length, or ship a heightmap re-prime with the change.");
         }
+        assertTrue(listed, "the shipped type (min_y " + minY + ", height " + height + ") is not in SHIPPED_TYPES: add it"
+                + " in the same commit, so the next change is compared with it");
     }
 
     @Test
