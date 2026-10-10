@@ -470,7 +470,7 @@ check("after a restart space-objects.dat is byte for byte what it was",
       read(before_sha).strip()[:20] + " | " + read(after_sha).strip()[:20])
 status_after = "\n".join(capture(second, "status"))
 check("after a restart the content reports procedural placement on",
-      "procedural=on" in status_after and "generation=2" in status_after, status_after[:120])
+      re.search(r"space content: .*generation=2 procedural=on", status_after) is not None, status_after[:120])
 
 failed = [r for r in results if not r[0]]
 with open(summary, "a", encoding="utf-8") as out:

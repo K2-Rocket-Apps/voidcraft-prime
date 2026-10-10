@@ -3,6 +3,7 @@ package dev.voidcraft.domain.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
@@ -10,6 +11,7 @@ import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
@@ -21,6 +23,7 @@ import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.SpaceResult;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -32,9 +35,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import dev.voidcraft.model.content.ContentRandom;
-import dev.voidcraft.model.space.WorldPoint;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * ADR-0109 D2 and D4: placement is a pure function of the seed, the generation and the cell, and a

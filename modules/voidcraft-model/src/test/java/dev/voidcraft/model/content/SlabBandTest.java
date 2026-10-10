@@ -137,5 +137,9 @@ class SlabBandTest {
         assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, -2_048, 1_024, 4, 100));
         assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, -64, 384, 4, 190));
         assertThrows(IllegalArgumentException.class, () -> new SlabBand(0, -64, 384, 4, 100));
+        assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, -64, 8, 0, 1), "a band under 16 m");
+        assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, -64, 384, -1, 100), "a negative margin");
+        assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, -64, 384, 4, 0), "a radius under one metre");
+        assertThrows(IllegalArgumentException.class, () -> new SlabBand(3, 2_032, 16, 0, 1), "a top past 2,032");
     }
 }

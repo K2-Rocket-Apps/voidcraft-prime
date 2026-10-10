@@ -146,7 +146,9 @@ public final class ContentCatalog {
     }
 
     /**
-     * Admit content, reserving the keys of registry bodies the contents do not themselves declare.
+     * Admit content, reserving the keys of registry bodies the contents do not themselves declare, such
+     * as a saved-only body a world kept. A region or a curated object is a sky entry like a body, and two
+     * sky entries may not share a key.
      *
      * @param contents what a pack and an operator file declared, overlaid
      * @param layout the sector lattice, whose envelope bounds every position
@@ -279,6 +281,11 @@ public final class ContentCatalog {
                 refuse(refusals, "curated", key, SpaceFaultCode.RADIUS_BELOW_CLASS_MINIMUM,
                         "radius " + object.radiusMetres() + " is below the " + types.get(object.type()).contentClass()
                                 + " minimum of " + types.get(object.type()).contentClass().minimumRadiusMetres());
+            } else if (object.radiusMetres() > band.maxObjectRadiusMetres()) {
+                // A generation 1 world admits exactly what slice 1 admitted: nothing over 128 m, whatever the class.
+                refuse(refusals, "curated", key, SpaceFaultCode.NOT_IN_SLAB,
+                        "radius " + object.radiusMetres() + " is over the " + band.maxObjectRadiusMetres()
+                                + " m this world's band allows (" + band.describe() + ")");
             } else if (!inside(object.x(), envelope) || !inside(object.z(), envelope)) {
                 refuse(refusals, "curated", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
                         "position (" + object.x() + ", " + object.z() + ") is outside the envelope");

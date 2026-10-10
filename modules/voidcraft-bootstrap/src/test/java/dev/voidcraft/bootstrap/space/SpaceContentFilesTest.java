@@ -17,6 +17,7 @@ import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
@@ -75,6 +76,13 @@ class SpaceContentFilesTest {
             assertEquals(10, catalog.distributions().size());
             assertEquals(4, catalog.curated().size());
             assertEquals(0, catalog.vessels().size(), "a ship is not claimed for every world by default");
+            // A new world is pinned to the newest generation, so the pack must be admitted whole under it too.
+            ContentCatalog latest = ContentCatalog.admit(pack, LAYOUT, SlabBand.forGeneration(ObjectGeneration.LATEST)
+                    .orElseThrow()).catalog();
+            assertEquals(List.of(), ContentCatalog.admit(pack, LAYOUT, SlabBand.forGeneration(ObjectGeneration.LATEST)
+                    .orElseThrow()).refusals());
+            assertEquals(catalog.curated(), latest.curated());
+            assertEquals(catalog.addressableObjects(), latest.addressableObjects());
             long expected = 21_100;
             assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
                     "addressable objects " + catalog.addressableObjects());

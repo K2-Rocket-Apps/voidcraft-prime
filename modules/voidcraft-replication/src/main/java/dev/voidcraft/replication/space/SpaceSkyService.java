@@ -36,13 +36,13 @@ import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentContents;
-import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.Discovery;
 import dev.voidcraft.model.content.IonCurrent;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.content.VesselBinding;
 import dev.voidcraft.model.content.VesselPose;
@@ -979,6 +979,12 @@ public final class SpaceSkyService {
         if (record.isEmpty()) {
             return new AuditReport(true, "realization has not begun, so there is nothing to compare",
                     Optional.empty(), Optional.empty());
+        }
+        if (!world.holdsBand(catalog.get().band())) {
+            // Counting would report every cell the dimension cannot hold as missing, which names the wrong problem.
+            return new AuditReport(true, "the dimension cannot hold " + catalog.get().band().describe()
+                    + ", so none of the object can have been built and there is nothing to compare", record,
+                    Optional.empty());
         }
         ContentType type = catalog.get().type(object.get().type()).orElseThrow();
         ObjectState state = record.get();

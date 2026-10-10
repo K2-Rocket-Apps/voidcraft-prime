@@ -751,6 +751,24 @@ class ContentCatalogTest {
         }
 
         @Test
+        @DisplayName("a curated object over the band's radius ceiling is refused in a generation 1 world, whatever its "
+                + "type's own range, so generation 1 admits what slice 1 admitted; the taller band admits it")
+        void curatedRadiusCeilingIsPerBand() {
+            ContentContents contents = contents(List.of(rock("rock")), List.of(), List.of(), List.of(
+                    curated("big_rock", "rock", 0, 128, 0, 200), curated("edge_rock", "rock", 1_000, 128, 0, 128)));
+            ContentCatalog.Admission g1 = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
+            assertTrue(refused(g1, "curated", "big_rock", SpaceFaultCode.NOT_IN_SLAB));
+            String detail = g1.refusals().get(0).detail();
+            assertTrue(detail.contains("200") && detail.contains("128") && detail.contains("generation 1"), detail);
+            assertEquals(List.of(key("edge_rock")),
+                    g1.catalog().curated().stream().map(CuratedObject::key).toList(),
+                    "128 is the ceiling itself and is admitted");
+            ContentCatalog.Admission g2 = ContentCatalog.admit(contents, LAYOUT, SlabBand.G2);
+            assertEquals(List.of(), g2.refusals());
+            assertEquals(2, g2.catalog().curated().size());
+        }
+
+        @Test
         @DisplayName("a curated object's y has exact edges in both bands: band minimum + radius + 4 up to band top - "
                 + "radius - 4, and one metre either side is refused")
         void curatedEdgesAreExactInEveryBand() {

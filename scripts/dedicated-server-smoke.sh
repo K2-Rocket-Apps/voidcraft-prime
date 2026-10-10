@@ -163,7 +163,7 @@ require_line "server finished starting" "For help, type \"help\""
 require_line "Voidcraft common entry point ran" "Voidcraft Prime baseline initialised on the common entry point"
 require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
 # Issue #38, ADR-0109: the space runtime boots content on a real dedicated server. The default pack
-# declares one type, nine regions, nine distributions and one curated rock, and the catalog must admit
+# declares four types, nine regions, ten distributions and four curated objects, and the catalog must admit
 # every one of them; a pack edit that changes those numbers changes this line on purpose.
 require_pattern "space content booted from the default pack with nothing refused" \
     "Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=[0-9]+ generation=2 fingerprint=[0-9a-f]{16} refused=0"

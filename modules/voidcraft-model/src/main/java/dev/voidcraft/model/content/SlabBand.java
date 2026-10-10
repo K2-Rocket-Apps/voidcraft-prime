@@ -11,6 +11,12 @@ import java.util.Optional;
  * of its inputs: the band is never read from the live dimension, so editing a dimension type cannot move an
  * object. What the dimension owes a band is containment, which {@link #requireContainedIn} checks at boot.
  *
+ * <p><b>The margins are not mirror images.</b> An object centred at the lowest allowed height has
+ * {@code edgeMargin} clear blocks below it and one centred at the highest has {@code edgeMargin - 1} above it,
+ * because the top is exclusive and generation 1 shipped that way: the formula cannot change without moving every
+ * generation 1 object, and generation 2 inherits it so that "the same algorithm over another band" stays true
+ * (ADR-0113 D3).
+ *
  * <p>Both bands are centred on y = 128 (the middle of the 384 m range slice 1 shipped), so the plane a region's
  * disc is drawn in and the height Valkyrien Skies keeps a ship's shipyard blocks at do not move between them.
  *

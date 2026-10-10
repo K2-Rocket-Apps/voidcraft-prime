@@ -416,6 +416,12 @@ class SpaceSkyServiceActivationTest {
             assertEquals(report.audit().orElseThrow().expected(), report.audit().orElseThrow().present());
             assertFalse(service.audit(new CelestialKey("voidcraft", "nope"), world, 1_000L).found());
             assertTrue(service.audit(FIRST, world, 10L).audit().orElseThrow().refused());
+
+            world.holdsTheBand = false;
+            SpaceSkyService.AuditReport unheld = service.audit(FIRST, world, 10_000_000L);
+            assertTrue(unheld.found());
+            assertTrue(unheld.note().contains("cannot hold"), unheld.note());
+            assertTrue(unheld.audit().isEmpty(), "no count of missing blocks that names the wrong problem");
         }
 
         @Test

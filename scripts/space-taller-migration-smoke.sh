@@ -75,6 +75,13 @@ server-ip=127.0.0.1
 server-port=${server_port}
 PROPERTIES
 
+# Every block the pre-change world recorded, one per line: "<n> <x> <y> <z> <block id>".
+python3 -I - "${expected}" > "${report_dir}/space-taller-migration.blocks.txt" <<'PY'
+import json, sys
+for n, (at, block) in enumerate(json.load(open(sys.argv[1]))["observation"]["blocks"].items()):
+    print(n, *at.split(","), block)
+PY
+
 current_log="${first_log}"
 wait_for_line() {
     local pattern="$1" timeout_seconds="$2" waited=0
@@ -87,7 +94,7 @@ wait_for_line() {
 ask() { # label command...
     local label="$1"; shift
     echo "say MIGRATION-BEGIN-${label}"; echo "$*"; echo "say MIGRATION-END-${label}"
-    wait_for_line "MIGRATION-END-${label}" 60 || true
+    wait_for_line "MIGRATION-END-${label}([^a-z_0-9]|\$)" 60 || true
 }
 
 drive() { # pass: first or second
@@ -96,7 +103,11 @@ drive() { # pass: first or second
     sleep 8   # the fixture's forced chunks load just after the server reports it is done
     ask blocks_top "execute in voidcraft:space if block 8 319 8 minecraft:glowstone"
     ask blocks_bottom "execute in voidcraft:space if block 8 -64 8 minecraft:glowstone"
+    while read -r n x y z id; do
+        ask "blk_${n}" "execute in voidcraft:space if block ${x} ${y} ${z} ${id}"
+    done < "${report_dir}/space-taller-migration.blocks.txt"
     ask chest "execute in voidcraft:space run data get block 20 317 22 Items"
+    ask chest_bottom "execute in voidcraft:space run data get block 20 -62 22 Items"
     ask stand_top "execute in voidcraft:space if entity @e[tag=h415top]"
     ask stand_bottom "execute in voidcraft:space if entity @e[tag=h415bottom]"
     ask stand_sky "execute in voidcraft:space if entity @e[tag=h415sky]"
@@ -158,9 +169,9 @@ def check(description, passed, detail=""):
 def block(log, label):
     lines, inside = [], False
     for line in log.splitlines():
-        if "MIGRATION-BEGIN-" + label in line:
+        if re.search(r"MIGRATION-BEGIN-" + re.escape(label) + r"(?![a-z_0-9])", line):
             lines, inside = [], True
-        elif "MIGRATION-END-" + label in line:
+        elif re.search(r"MIGRATION-END-" + re.escape(label) + r"(?![a-z_0-9])", line):
             inside = False
         elif inside:
             # a dev-environment log line is "[time] [thread/LEVEL] (logger) text", a packaged one "[time] [thread/LEVEL]: text"
@@ -174,7 +185,11 @@ def hashes(path):
 
 boot = re.search(r"Voidcraft space content: types=\S+ regions=\S+ distributions=\S+ curated=\S+ addressable=\d+ "
                  r"generation=\d+ fingerprint=[0-9a-f]{16} refused=\d+", first)
-near = [l for l in block(first, "objects").splitlines() if re.search(r"voidcraft:\S+ asteroid", l)]
+# Every object the server tells an observer at the Cradle Field about, of every class: a station, a wreck and the hidden
+# ion current as well as the rocks, so a loss or a change of any of them fails.
+OBJECT = re.compile(r"^(\S+:\S+) (\w+) ([0-9.]+) m ([0-9.]+) rad lod=(\w+)")
+objects = lambda text: [l for l in text.splitlines() if OBJECT.match(l)]
+near = objects(block(first, "objects"))
 if control_mode == "1":
     json.dump({"contentBoot": boot.group(0) if boot else None, "objectsNear": near}, open(control_path, "w"), indent=1)
     print("recorded %s: %s, %d objects" % (control_path, boot.group(0) if boot else None, len(near)))
@@ -190,15 +205,30 @@ check("the server did not repin the world", "pinned this world to placement gene
 for label, pattern in (("blocks_top", "Test passed"), ("blocks_bottom", "Test passed"), ("stand_top", "Test passed"),
                        ("stand_bottom", "Test passed"), ("stand_sky", "Test passed")):
     check("pre-change %s survives" % label, pattern in block(first, label), block(first, label)[:80])
+blocks = json.load(open(expected_path))["observation"]["blocks"]
+for n, (at, block_id) in enumerate(blocks.items()):
+    check("pre-change block %s at %s is still there" % (block_id, at), "Test passed" in block(first, "blk_%d" % n),
+          block(first, "blk_%d" % n)[:80])
+check("the chest at the old bottom still holds its emeralds", "minecraft:emerald" in block(first, "chest_bottom")
+      and "Count: 3b" in block(first, "chest_bottom"), block(first, "chest_bottom")[:120])
 check("the chest at the old top still holds its diamonds", "minecraft:diamond" in block(first, "chest")
       and "Count: 5b" in block(first, "chest"), block(first, "chest")[:120])
 check("the ship is still an ACTIVE ship", "active ships: ship#1" in block(first, "ships"), block(first, "ships")[:80])
 ship = re.sub(r", sourceTick=TickStamp\[tick=\d+\], physTickIndex=\d+", "", block(first, "ship"))
 check("the ship's frame is exactly what it was, shipyard y 128.5 included",
       expected["ships"]["1"]["text"].split("\n")[0] in ship, ship[:160])
-check("every object near the Cradle Field is the same, at the same distance and level of detail",
-      near[:len(reference["objectsNear"])] == reference["objectsNear"][:len(near)] and len(near) >= 60,
-      "%d objects" % len(near))
+check("every object near the Cradle Field, of every class, is the same as on the old dimension: the same list, at "
+      "the same distance and level of detail, and nothing lost or added",
+      near == reference["objectsNear"] and len(near) >= 60,
+      "%d objects against the control's %d" % (len(near), len(reference["objectsNear"])))
+# What the pre-change build itself reported (expected.json) must still be there: the key, class, distance, angular size and
+# level of detail of each, with the "told to this observer" verdict (which new curated content may change) set aside.
+fields = lambda line: OBJECT.match(line).groups()
+recorded = {fields(line) for line in objects("\n".join(expected["objectsNear"]))}
+present = {fields(line) for line in near}
+check("every object the pre-change world reported is still there with the same key, class, distance, size and level "
+      "of detail", bool(recorded) and recorded <= present,
+      "%d of %d" % (len(recorded & present), len(recorded)))
 check("the content status says generation 1 with procedural placement on",
       "generation=1 procedural=on" in block(first, "status"))
 check("the new space accepts blocks: y 639 and y 600 placed",
@@ -219,7 +249,7 @@ check("space.dat is byte for byte what the pre-change world wrote",
 check("after a restart the blocks placed in the new space are still there",
       "Test passed" in block(second, "high_kept") and "Test passed" in block(second, "new_bottom_kept"))
 check("after a restart the same objects, the same ship and no new heightmap warning",
-      [l for l in block(second, "objects").splitlines() if "asteroid" in l] == near
+      objects(block(second, "objects")) == near
       and "active ships: ship#1" in block(second, "ships") and "Ignoring heightmap data" not in second)
 failed = results.count(False)
 line = ("PASS" if not failed else "FAIL") + ": %d of %d assertions" % (len(results) - failed, len(results))

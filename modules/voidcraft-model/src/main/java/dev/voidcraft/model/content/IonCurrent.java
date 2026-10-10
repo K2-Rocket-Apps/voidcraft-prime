@@ -16,8 +16,9 @@ import dev.voidcraft.model.space.WorldVector;
  * <p><b>Direction.</b> A pure function of the object's seed, so every server, every restart and every client that
  * could compute it agree: one angle from one hash, as a unit vector in the horizontal plane. It is horizontal on
  * purpose. A player in space has no thrust (ADR-0107), so a vertical term would carry a drifting player into the void
- * below {@code y = -128} in about 25 seconds, killing them with an effect meant to be weak; a horizontal current
- * keeps them in the build slab. {@code StrictMath} makes the angle's cosine and sine identical on every JVM.
+ * below the void line (y = -128 on a 384 m dimension, y = -448 on ADR-0113's 1,024 m one) in tens of seconds,
+ * killing them with an effect meant to be weak; a horizontal current keeps them in the build slab.
+ * {@code StrictMath} makes the angle's cosine and sine identical on every JVM.
  */
 public final class IonCurrent {
 

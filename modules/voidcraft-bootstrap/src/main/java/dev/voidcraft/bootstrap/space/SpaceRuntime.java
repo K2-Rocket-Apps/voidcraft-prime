@@ -332,18 +332,22 @@ public final class SpaceRuntime {
      * {@code ActivationManager} asks {@code RealizationWorld.holdsBand} (ADR-0113 D3).
      */
     private void reportBand(SpaceSkyService.ObjectsPin pin) {
-        SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
+        // The band the catalog was admitted under is the one placement uses; the pin's own is only the fallback for a
+        // run on which content did not start, so the two cannot be reported apart.
+        SlabBand band = service.catalog().map(catalog -> catalog.band())
+                .orElseGet(() -> SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest));
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
-            bandLine = "band: voidcraft:space is not loaded; " + band.describe() + " cannot be checked";
-            LOGGER.error("Voidcraft space band: {}", bandLine);
+            bandLine = "Voidcraft space band: voidcraft:space is not loaded; " + band.describe()
+                    + " cannot be checked";
+            LOGGER.error("{}", bandLine);
             return;
         }
         SpaceResult<SlabBand> fit = band.requireContainedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
         boolean fits = fit.isAvailable();
         bandLine = SpaceBandReport.line(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
         if (fits) {
-            LOGGER.info(bandLine);
+            LOGGER.info("{}", bandLine);
         } else {
             LOGGER.error("{}: {}", bandLine, fit.fault().orElseThrow().detail().orElse(""));
         }

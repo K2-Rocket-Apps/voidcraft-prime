@@ -1921,15 +1921,27 @@ class ActivationManagerTest {
         }
 
         @Test
-        @DisplayName("a generation 1 object keeps working on the taller dimension, and stays inside its own band")
+        @DisplayName("a generation 1 object keeps working on the taller dimension, and nothing it builds goes past "
+                + "its own band's top (319) or bottom (-64), though the dimension has room")
         void generationOneOnTheTallerDimension() {
             Rig rig = new Rig(ContentLimits.standard(), SlabBand.G1);
             rig.world.setRange(-384, 640);
             rig.rock("a", 0, 0, 20);
+            // Centres the band's own admission would refuse (the objects are put straight into the rig), so the
+            // placer's clamp is what keeps their blocks inside the band: each sphere reaches 10 m past an edge.
+            rig.rockAt("edge", 0, 310, 0, 20);
+            rig.rockAt("floor", 0, -55, 0, 20);
             rig.players.add(at(150));
-            rig.steps(30);
+            rig.players.add(new WorldPoint(150.5, 310.5, 0.5));
+            rig.players.add(new WorldPoint(150.5, -55.5, 0.5));
+            rig.steps(60);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
-            assertTrue(rig.world.writes.stream().allMatch(write -> yOf(write) >= -64 && yOf(write) <= 319));
+            assertEquals(ActivationState.ACTIVE, rig.state("edge"));
+            assertEquals(ActivationState.ACTIVE, rig.state("floor"));
+            int highest = rig.world.writes.stream().mapToInt(write -> yOf(write)).max().orElseThrow();
+            int lowest = rig.world.writes.stream().mapToInt(write -> yOf(write)).min().orElseThrow();
+            assertEquals(319, highest, "the clamp is the band's top and not the dimension's 639");
+            assertEquals(-64, lowest, "and its bottom, not the dimension's -384");
         }
 
         @Test
