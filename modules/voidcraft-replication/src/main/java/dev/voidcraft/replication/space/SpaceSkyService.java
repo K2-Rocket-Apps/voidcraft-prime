@@ -3,12 +3,18 @@ package dev.voidcraft.replication.space;
 import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.content.ActivationEvent;
+import dev.voidcraft.domain.content.ActivationManager;
+import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.AppearanceTable;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.ObjectPlanner;
+import dev.voidcraft.domain.content.ObjectStateTable;
 import dev.voidcraft.domain.content.PlannedCells;
 import dev.voidcraft.domain.content.RegistryMerge;
+import dev.voidcraft.domain.content.StructureAudit;
+import dev.voidcraft.domain.content.structure.Blueprints;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.RegistryLimits;
 import dev.voidcraft.domain.space.RegistryLoadReport;
@@ -26,6 +32,11 @@ import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
@@ -35,8 +46,10 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -85,6 +98,10 @@ public final class SpaceSkyService {
     private final AppearanceTable appearances = new AppearanceTable();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
+    private final ObjectStateTable stateTable = new ObjectStateTable(ContentLimits.standard().durableStateRecords());
+    private final ActivationManager activation;
+    private final Map<ActorKey, WorldPoint> positions = new LinkedHashMap<>();
+    private final Map<ShipKey, WorldPoint> anchors = new LinkedHashMap<>();
     private Optional<ContentCatalog> catalog = Optional.empty();
     private Optional<ObjectPlanner> planner = Optional.empty();
     private Optional<PlannedCells> plannedCells = Optional.empty();
@@ -142,9 +159,11 @@ public final class SpaceSkyService {
         this.activity = new SectorActivity(layout, Objects.requireNonNull(sectors, "sectors"));
         this.lodPolicy = Objects.requireNonNull(lod, "lod");
         this.contentInterest = new ContentInterest(layout, lod);
+        this.activation = new ActivationManager(contentInterest, stateTable, Blueprints::of);
+        this.contentInterest.attach(activation);
         this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
         this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
-                contentInterest::revision);
+                contentInterest::coalescingRevision);
         this.transitions = new SpaceTransitionPipeline(layout, activity,
                 Objects.requireNonNull(relocation, "relocation"),
                 new BoundedCausalJournal(CausalJournalLimits.patrol()));
@@ -201,8 +220,11 @@ public final class SpaceSkyService {
      * @param spaceSeed the world's space seed
      * @param generation the placement generation; 0 or one this build lacks disables procedural
      *     placement, and curated content continues
+     * @param durable whether the object state will be written to disk: false when {@code space-objects.dat} could
+     *     not be used, in which case what is realized is remembered in memory until the server stops, and no loot
+     *     is placed, because it would be new on every boot
      */
-    public record ObjectsPin(long spaceSeed, int generation) {
+    public record ObjectsPin(long spaceSeed, int generation, boolean durable) {
 
         public ObjectsPin {
             if (generation < 0) {
@@ -276,25 +298,32 @@ public final class SpaceSkyService {
     }
 
     /**
-     * Apply a content pack over what boot loaded (ADR-0109 D3). The pack is applied on every boot, so
-     * a world that saved its space data gains new content: keys the pack declares win, and what exists
-     * only in the save is kept.
+     * Apply a content pack over what boot loaded (ADR-0109 D3), with the object state the world saved
+     * (D7, D8). The pack is applied on every boot, so a world that saved its space data gains new content: keys
+     * the pack declares win, and what exists only in the save is kept. Every state record is kept, including
+     * one for a generation this build lacks, which is reported and never applied; the records are what makes a
+     * restart neither duplicate nor lose a realized object.
      *
      * @param contents what the pack and operator file declare, overlaid
      * @param newPin the world's pinned seed and generation
+     * @param states the object state records the world saved, empty for a world with none
      * @param tick the server tick
      * @return what was admitted, refused and quarantined
      * @throws IllegalStateException when called before {@link #boot} or twice
      */
-    public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, TickStamp tick) {
+    public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, List<ObjectState> states,
+            TickStamp tick) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(newPin, "newPin");
+        Objects.requireNonNull(states, "states");
         Objects.requireNonNull(tick, "tick");
         requireBooted();
         if (pin != null) {
             throw new IllegalStateException("content is already applied; reload it instead");
         }
         this.pin = newPin;
+        stateTable.setDurable(newPin.durable());
+        stateTable.restore(states);
         return install(contents, Optional.empty(), 0);
     }
 
@@ -368,6 +397,7 @@ public final class SpaceSkyService {
                 built -> new PlannedCells(built, newCatalog.limits().plannedCellCache()));
 
         contentInterest.install(newCatalog, cells);
+        activation.install(newCatalog);
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
         this.catalog = Optional.of(newCatalog);
@@ -479,7 +509,7 @@ public final class SpaceSkyService {
 
     private ContentInspector.State inspectionState() {
         return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, contentInterest, planner,
-                plannedCells, pin == null ? 0 : pin.generation());
+                plannedCells, pin == null ? 0 : pin.generation(), activation, stateTable);
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */
@@ -524,9 +554,11 @@ public final class SpaceSkyService {
             // Outside the envelope: hold no sector rather than the last one, and say so once.
             activity.removeObserver(observer, tick);
             projector.forget(observer);
+            positions.remove(observer);
             return omitted.add(observer) ? Optional.of(SkyProjection.omitted()) : Optional.empty();
         }
         omitted.remove(observer);
+        positions.put(observer, at);
         return projector.project(observer, at, radiusSectors, tick.tick());
     }
 
@@ -560,6 +592,7 @@ public final class SpaceSkyService {
         Objects.requireNonNull(tick, "tick");
         observers.remove(observer);
         omitted.remove(observer);
+        positions.remove(observer);
         activity.removeObserver(observer, tick);
         projector.release(observer);
     }
@@ -577,8 +610,11 @@ public final class SpaceSkyService {
         Objects.requireNonNull(tick, "tick");
         requireBooted();
         ships.add(ship);
-        if (!activity.placeShip(ship, at, tick).isAvailable()) {
+        if (activity.placeShip(ship, at, tick).isAvailable()) {
+            anchors.put(ship, at);
+        } else {
             activity.removeShip(ship, tick);
+            anchors.remove(ship);
         }
     }
 
@@ -595,6 +631,7 @@ public final class SpaceSkyService {
         for (ShipKey ship : List.copyOf(ships)) {
             if (!present.contains(ship)) {
                 ships.remove(ship);
+                anchors.remove(ship);
                 activity.removeShip(ship, tick);
             }
         }
@@ -609,6 +646,127 @@ public final class SpaceSkyService {
     public SectorTickResult tick(TickStamp tick) {
         requireBooted();
         return activity.tick(tick);
+    }
+
+    /**
+     * Everything activation does each tick (ADR-0109 D6, D7): decide, every few ticks, which objects near a
+     * player or a hull to hold, and every tick renew the tickets that are due and run the placer. What is held is
+     * decided from the positions {@link #observe} and {@link #trackShip} were last given, so nothing here reads a
+     * client; where no block is placed is decided from every player in the dimension, which is not the same set:
+     * a player whose sky threw, or who is outside the envelope, is not an observer for a while (review m-e).
+     *
+     * @param tick the server tick
+     * @param world the world to keep resident and write to
+     * @param everyone where every player in the space dimension is this tick, whether or not they are observed
+     */
+    public void contentTick(TickStamp tick, RealizationWorld world, List<WorldPoint> everyone) {
+        Objects.requireNonNull(tick, "tick");
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(everyone, "everyone");
+        requireBooted();
+        if (catalog.isEmpty()) {
+            return;
+        }
+        activation.tick(tick.tick(), List.copyOf(positions.values()), List.copyOf(anchors.values()),
+                List.copyOf(everyone), world);
+    }
+
+    /**
+     * @return whether something in activation threw and has not worked since (a pass, or a held object's ticket
+     *     renewal); see {@link ActivationManager#failing}
+     */
+    public boolean activationFailing() {
+        return activation.failing();
+    }
+
+    /**
+     * A player changed a block. If it is inside the footprint of an object that has begun and nobody had
+     * touched, the object is marked modified.
+     *
+     * @param x the block's {@code x}
+     * @param y the block's {@code y}
+     * @param z the block's {@code z}
+     * @return the objects newly marked
+     */
+    public List<CelestialKey> touchBlock(int x, int y, int z) {
+        return catalog.isEmpty() ? List.of() : activation.touch(x, y, z);
+    }
+
+    /** @return every object state record, sorted by key, immutable: what a write persists */
+    public List<ObjectState> stateSnapshot() {
+        return stateTable.snapshot();
+    }
+
+    /** @return a number that grows with every change to the object state, so a caller knows to write it */
+    public long stateVersion() {
+        return stateTable.version();
+    }
+
+    /** @return what diagnostics report about activation, empty until {@link #applyContent} */
+    public Optional<ActivationSnapshot> activity() {
+        return catalog.map(unused -> activation.snapshot());
+    }
+
+    /** @return every activation event since the last call, oldest first */
+    public List<ActivationEvent> drainActivationEvents() {
+        return activation.drainEvents();
+    }
+
+    /**
+     * What an audit of one object found.
+     *
+     * @param found whether the key names an object in the content
+     * @param note what to tell the asker when there is no audit
+     * @param record the object's state record, if realization has begun
+     * @param audit how much of the object the world holds, when it could be counted
+     */
+    public record AuditReport(boolean found, String note, Optional<ObjectState> record,
+            Optional<StructureAudit.Audit> audit) {
+
+        public AuditReport {
+            Objects.requireNonNull(note, "note");
+            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(audit, "audit");
+        }
+    }
+
+    /**
+     * Compare one object's blueprint with the world, read only (ADR-0109 D7): how many of the blocks it should
+     * have are there. It is what lets "its blocks appear" and "a restart keeps it exactly" be decided from the
+     * world and not from a flag.
+     *
+     * @param key the object's key
+     * @param world the world to compare with
+     * @param maxCells refuse an object whose box has more cells than this
+     * @return what was found
+     */
+    public AuditReport audit(CelestialKey key, RealizationWorld world, long maxCells) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(world, "world");
+        if (catalog.isEmpty()) {
+            return new AuditReport(false, "space content is not running", Optional.empty(), Optional.empty());
+        }
+        Optional<SpaceObject> object = ContentInspector.find(inspectionState(), catalog.get(), key);
+        if (object.isEmpty()) {
+            return new AuditReport(false, "no such object: " + key, Optional.empty(), Optional.empty());
+        }
+        Optional<ObjectState> record = stateTable.get(key);
+        if (record.isEmpty()) {
+            return new AuditReport(true, "realization has not begun, so there is nothing to compare",
+                    Optional.empty(), Optional.empty());
+        }
+        ContentType type = catalog.get().type(object.get().type()).orElseThrow();
+        ObjectState state = record.get();
+        Optional<String> cannotBuild = Blueprints.refusal(type.contentClass(), state.radiusMetres());
+        if (cannotBuild.isPresent()) {
+            return new AuditReport(true, "the object cannot be built, so there is nothing to compare: "
+                    + cannotBuild.get(), record, Optional.empty());
+        }
+        StructureAudit.Audit audit = StructureAudit.audit(
+                Blueprints.of(type.contentClass(), key, state.seed(), state.radiusMetres()), state.centreX(),
+                state.centreY(), state.centreZ(), world, maxCells);
+        return new AuditReport(true, audit.refused() ? "the object's box is over the limit of " + maxCells + " cells"
+                : "", record, Optional.of(audit));
     }
 
     /** @return what a world save should hold now */

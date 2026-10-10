@@ -22,6 +22,10 @@ import net.minecraft.world.phys.Vec3;
  *   <li>{@code space objects near [radius [limit]]}: the content objects around the executor, nearest
  *       first, with their level of detail and why each is or is not told to an observer there.
  *   <li>{@code space objects inspect <key>}: everything the server knows about one key.
+ *   <li>{@code space activity}: Issue #38 slice 2's activation: what is held and why, the caps against what is
+ *       used, the placer's counters, how often each cause has happened and the last events, including every
+ *       deferral and eviction with its cause.
+ *   <li>{@code space objects verify <key>}: how many of one object's blocks the world holds, read only.
  * </ul>
  *
  * <p>Registered only beside the other developer commands, behind the same
@@ -63,6 +67,8 @@ public final class SpaceDevCommands {
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentStatus())))
                                 .then(Commands.literal("reload")
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentReload()))))
+                        .then(Commands.literal("activity")
+                                .executes(ctx -> print(ctx.getSource(), diagnostics.activity())))
                         .then(Commands.literal("objects")
                                 .then(Commands.literal("near")
                                         .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES,
@@ -77,6 +83,10 @@ public final class SpaceDevCommands {
                                                         .executes(ctx -> near(ctx.getSource(), diagnostics,
                                                                 IntegerArgumentType.getInteger(ctx, "radius"),
                                                                 IntegerArgumentType.getInteger(ctx, "limit"))))))
+                                .then(Commands.literal("verify")
+                                        .then(Commands.argument("key", StringArgumentType.greedyString())
+                                                .executes(ctx -> print(ctx.getSource(), diagnostics.verify(
+                                                        StringArgumentType.getString(ctx, "key").trim())))))
                                 .then(Commands.literal("inspect")
                                         .then(Commands.argument("key", StringArgumentType.greedyString())
                                                 .executes(ctx -> inspect(ctx.getSource(), diagnostics,

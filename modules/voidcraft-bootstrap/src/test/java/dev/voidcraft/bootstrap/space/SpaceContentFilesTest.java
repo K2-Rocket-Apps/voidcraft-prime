@@ -69,10 +69,10 @@ class SpaceContentFilesTest {
             ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
             assertEquals(List.of(), admission.refusals());
             ContentCatalog catalog = admission.catalog();
-            assertEquals(1, catalog.types().size());
+            assertEquals(3, catalog.types().size());
             assertEquals(9, catalog.regions().size());
-            assertEquals(9, catalog.distributions().size());
-            assertEquals(1, catalog.curated().size());
+            assertEquals(10, catalog.distributions().size());
+            assertEquals(3, catalog.curated().size());
             long expected = 21_100;
             assertTrue(Math.abs(catalog.addressableObjects() - expected) < expected * 0.05,
                     "addressable objects " + catalog.addressableObjects());
@@ -118,6 +118,37 @@ class SpaceContentFilesTest {
         }
 
         @Test
+        @DisplayName("the pack carries one example of each block-built class: a station and a wreck, beside the "
+                + "Cradle's landmark rock, and wrecks scattered among its rocks")
+        void stationAndWreck() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentType yard = catalog.type(key("voidcraft:waystation")).orElseThrow();
+            ContentType wreck = catalog.type(key("voidcraft:wreck")).orElseThrow();
+            assertEquals(dev.voidcraft.model.content.ContentClass.STATION, yard.contentClass());
+            assertEquals(28, yard.minRadiusMetres());
+            assertEquals(44, yard.maxRadiusMetres());
+            assertEquals(dev.voidcraft.model.content.ContentClass.DERELICT, wreck.contentClass());
+            assertEquals(16, wreck.minRadiusMetres());
+            assertEquals(26, wreck.maxRadiusMetres());
+            var station = catalog.curated().stream().filter(o -> o.key().path().equals("cradle_station"))
+                    .findFirst().orElseThrow();
+            assertEquals(key("voidcraft:waystation"), station.type());
+            assertEquals(150_700, station.x());
+            assertEquals(140, station.y());
+            assertEquals(150, station.z());
+            assertEquals(40, station.radiusMetres());
+            var oldWreck = catalog.curated().stream().filter(o -> o.key().path().equals("cradle_wreck"))
+                    .findFirst().orElseThrow();
+            assertEquals(key("voidcraft:wreck"), oldWreck.type());
+            assertEquals(22, oldWreck.radiusMetres());
+            var wrecks = catalog.distributions().stream().filter(d -> d.type().equals(key("voidcraft:wreck")))
+                    .toList();
+            assertEquals(1, wrecks.size());
+            assertEquals(key("voidcraft:cradle"), wrecks.get(0).region());
+        }
+
+        @Test
         @DisplayName("the eight belt segments are 3,600 km from the origin at 45 degree steps")
         void belts() {
             ContentContents pack = SpaceContentFiles.defaultPack();
@@ -137,7 +168,7 @@ class SpaceContentFilesTest {
             assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
         }
 
-        private static final long EXPECTED_DEFAULT_FINGERPRINT = 7467359121919724075L;
+        private static final long EXPECTED_DEFAULT_FINGERPRINT = 8101947665980972701L;
 
         private String readDefaultPack() {
             try (var in = SpaceContentFiles.class.getResourceAsStream("/data/voidcraft/space/default-pack.json")) {
@@ -290,6 +321,48 @@ class SpaceContentFilesTest {
                     result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
             assertEquals(2, result.errors().size(), result.errors().toString());
             assertEquals(CelestialKind.WAYPOINT, result.contents().orElseThrow().bodies().get(0).kind());
+        }
+
+        @Test
+        @DisplayName("a station and a derelict are classes: each gets the look of its kind unless it names one")
+        void stationAndDerelictTypes() {
+            String type = "{\"id\":\"voidcraft:%s\",\"class\":\"%s\",\"min_radius_m\":%d,\"max_radius_m\":44,"
+                    + "\"individual_range_m\":8000}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"types\":["
+                    + String.format(type, "yard", "station", 28) + "," + String.format(type, "wreck", "derelict", 16)
+                    + "," + String.format(type, "tiny", "station", 15) + "," + String.format(type, "hab", "habitat", 28)
+                    + "]}");
+            List<ContentType> types = result.contents().orElseThrow().types();
+            assertEquals(List.of(key("voidcraft:yard"), key("voidcraft:wreck")),
+                    types.stream().map(ContentType::key).toList());
+            assertEquals(dev.voidcraft.model.content.ContentClass.STATION, types.get(0).contentClass());
+            assertEquals(SkyAppearance.STATION_STEEL, types.get(0).appearance());
+            assertEquals(dev.voidcraft.model.content.ContentClass.DERELICT, types.get(1).contentClass());
+            assertEquals(SkyAppearance.DERELICT_RUST, types.get(1).appearance());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:tiny")
+                    && error.contains("16")), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:hab")
+                    && error.contains("habitat")), result.errors().toString());
+            SpaceContentFiles.ParseResult named = parse("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:x\","
+                    + "\"class\":\"station\",\"min_radius_m\":20,\"max_radius_m\":30,\"appearance\":\"rocky_grey\","
+                    + "\"individual_range_m\":5000}]}");
+            assertEquals(SkyAppearance.ROCKY_GREY, named.contents().orElseThrow().types().get(0).appearance());
+        }
+
+        @Test
+        @DisplayName("a type's activation_range_m is one to 512 m: more is dropped by name, less is kept")
+        void typeActivationRange() {
+            String type = "{\"id\":\"voidcraft:%s\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
+                    + "\"individual_range_m\":4000,\"activation_range_m\":%d}";
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"types\":["
+                    + String.format(type, "wide", 513) + "," + String.format(type, "ok", 300) + ","
+                    + String.format(type, "none", 0) + "]}");
+            List<ContentType> types = result.contents().orElseThrow().types();
+            assertEquals(List.of(key("voidcraft:ok")), types.stream().map(ContentType::key).toList());
+            assertEquals(java.util.OptionalLong.of(300), types.get(0).activationRangeMetres());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:wide")));
         }
 
         @Test
@@ -574,6 +647,33 @@ class SpaceContentFilesTest {
             assertEquals(256, limits.plannedCellCache());
             assertEquals(ContentLimits.standard().maxAddressableObjects(), limits.maxAddressableObjects());
             assertEquals(List.of(), result.warnings());
+        }
+
+        @Test
+        @DisplayName("the slice 2 caps parse at their ceilings and fall back, with a warning each, one past them")
+        void slice2Caps() {
+            String[][] keys = {
+                {"max_active_objects", "64"}, {"realization_blocks_per_tick", "4096"},
+                {"activation_range_m", "512"}, {"ticketed_chunks", "2048"}, {"durable_state_records", "262144"}};
+            for (String[] key : keys) {
+                SpaceContentFiles.ParseResult atCeiling = parse(
+                        "{\"schema\":1,\"limits\":{\"" + key[0] + "\":" + key[1] + "}}");
+                assertEquals(List.of(), atCeiling.warnings(), key[0]);
+                SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"" + key[0] + "\":"
+                        + (Integer.parseInt(key[1]) + 1) + "}}");
+                assertEquals(ContentLimits.standard(), past.contents().orElseThrow().limits(), key[0]);
+                assertEquals(1, past.warnings().size(), key[0]);
+                assertTrue(past.warnings().get(0).contains(key[0]), past.warnings().get(0));
+                assertEquals(List.of(), past.errors(), key[0]);
+            }
+            ContentLimits all = parse("{\"schema\":1,\"limits\":{\"max_active_objects\":1,"
+                    + "\"realization_blocks_per_tick\":64,\"activation_range_m\":100,\"ticketed_chunks\":16,"
+                    + "\"durable_state_records\":3}}").contents().orElseThrow().limits();
+            assertEquals(1, all.maxActiveObjects());
+            assertEquals(64, all.realizationBlocksPerTick());
+            assertEquals(100, all.activationRangeMetres());
+            assertEquals(16, all.ticketedChunks());
+            assertEquals(3, all.durableStateRecords());
         }
 
         @Test

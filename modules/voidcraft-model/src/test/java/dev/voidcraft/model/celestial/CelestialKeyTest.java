@@ -1,5 +1,6 @@
 package dev.voidcraft.model.celestial;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,32 @@ class CelestialKeyTest {
         assertTrue(new CelestialKey("voidcraft", "sol/earth").isReplicable());
         assertTrue(new CelestialKey("voidcraft", "cradle_rocks/g1/-12.34.0").isReplicable());
         assertTrue(new CelestialKey("voidcraft", "a".repeat(CelestialKey.MAX_REPLICABLE_PART_CHARS)).isReplicable());
+    }
+
+    @Test
+    @DisplayName("TEXT_ORDER is the order of the key's text, character by character, whatever the namespace's "
+            + "length, so a file sorted by it is the file a sort by toString() wrote (review I3)")
+    void textOrderIsTheOrderOfTheText() {
+        // "a-b:x" sorts before "a:x" as text ('-' is below ':') although the namespace "a" is the shorter.
+        java.util.List<CelestialKey> keys = new java.util.ArrayList<>(java.util.List.of(
+                new CelestialKey("a", "x"), new CelestialKey("a-b", "x"), new CelestialKey("a", "x/y"),
+                new CelestialKey("a", "xy"), new CelestialKey("ab", "x"), new CelestialKey("b", "a"),
+                new CelestialKey("voidcraft", "cradle_rocks/g1/10.0.0"),
+                new CelestialKey("voidcraft", "cradle_rocks/g1/9.0.0"),
+                new CelestialKey("voidcraft", "cradle_rocks/g1/-1.0.0")));
+        for (CelestialKey first : keys) {
+            for (CelestialKey second : keys) {
+                assertEquals(Integer.signum(first.toString().compareTo(second.toString())),
+                        Integer.signum(CelestialKey.TEXT_ORDER.compare(first, second)),
+                        first + " against " + second);
+            }
+        }
+        java.util.List<CelestialKey> byText = new java.util.ArrayList<>(keys);
+        byText.sort(java.util.Comparator.comparing(CelestialKey::toString));
+        java.util.List<CelestialKey> byOrder = new java.util.ArrayList<>(keys);
+        byOrder.sort(CelestialKey.TEXT_ORDER);
+        assertEquals(byText, byOrder);
+        assertEquals(0, CelestialKey.TEXT_ORDER.compare(new CelestialKey("a", "x"), new CelestialKey("a", "x")));
     }
 
     @Test

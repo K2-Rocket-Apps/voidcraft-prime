@@ -42,4 +42,16 @@ public interface SpaceDiagnostics {
      * @return what the server knows about the key, or why it names nothing
      */
     List<String> inspect(String key, double x, double y, double z);
+
+    /**
+     * @return what activation is doing: the objects held and why, the caps against what is used, the placer, the
+     *     count of each cause and the last events
+     */
+    List<String> activity();
+
+    /**
+     * @param key {@code namespace:path} of an object
+     * @return one line saying how much of the object's blueprint the world holds, read only
+     */
+    List<String> verify(String key);
 }

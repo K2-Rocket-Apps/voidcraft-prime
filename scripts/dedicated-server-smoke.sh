@@ -166,7 +166,7 @@ require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_ve
 # declares one type, nine regions, nine distributions and one curated rock, and the catalog must admit
 # every one of them; a pack edit that changes those numbers changes this line on purpose.
 require_pattern "space content booted from the default pack with nothing refused" \
-    "Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=[0-9]+ generation=1 fingerprint=[0-9a-f]{16} refused=0"
+    "Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=[0-9]+ generation=1 fingerprint=[0-9a-f]{16} refused=0"
 reject_line "no space content refusal was logged" "Voidcraft space content refused"
 reject_line "space content did not fail to start" "Voidcraft space content did not start"
 reject_line "space objects were not left unpinned" "space-objects.dat could not be used"

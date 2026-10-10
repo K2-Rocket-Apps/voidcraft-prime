@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,8 @@ class SpaceContentIntegrationTest {
     private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
     private static final CelestialKey CRADLE = new CelestialKey("voidcraft", "cradle");
     private static final CelestialKey BELT = new CelestialKey("voidcraft", "belt");
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN =
+            new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1, true);
     private static final ActorKey PILOT = new ActorKey(11);
     private static final ActorKey WATCHER = new ActorKey(12);
 
@@ -56,8 +58,9 @@ class SpaceContentIntegrationTest {
     }
 
     private static ContentContents pack(int plannedCellCache) {
-        ContentType rock = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
-        ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, plannedCellCache, 4_096);
+        ContentType rock = new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                OptionalLong.empty());
+        ContentLimits limits = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 64, plannedCellCache, 4_096);
         return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH),
                 Map.of(SolSeed.EARTH.key(), SkyAppearance.OCEAN_BLUE), List.of(rock),
                 List.of(new DiscRegion(CRADLE, 150_000, 0, 3_000), new DiscRegion(BELT, 3_600_000, 0, 25_000)),
@@ -72,7 +75,7 @@ class SpaceContentIntegrationTest {
                 LodPolicy.standard(), RegistryLimits.standard(), SpaceSkyService.REFRESH_INTERVAL_TICKS,
                 SpaceSkyService.INTEREST_RADIUS_SECTORS, ShipRelocationPort.unsupported());
         service.boot(Optional.ofNullable(saved), at(0));
-        service.applyContent(pack(plannedCellCache), PIN, at(0));
+        service.applyContent(pack(plannedCellCache), PIN, List.of(), at(0));
         return service;
     }
 

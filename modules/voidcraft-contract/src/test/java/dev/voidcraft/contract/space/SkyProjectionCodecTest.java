@@ -250,7 +250,7 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("wire v2: every appearance and the asteroid kind round-trip exactly")
+    @DisplayName("wire v3: every appearance and the asteroid kind round-trip exactly")
     void appearanceAndAsteroidRoundTrip() {
         List<CelestialProjection> bodies = new ArrayList<>();
         for (SkyAppearance appearance : SkyAppearance.values()) {
@@ -266,21 +266,48 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("the codec is version 2, and a version 1 sky is refused rather than misread")
-    void versionOneIsRefused() throws IOException {
-        assertEquals(2, SkyProjectionCodec.VERSION);
+    @DisplayName("the codec is version 3, and a version 1 or 2 sky is refused as a version, not misread")
+    void olderVersionsAreRefused() throws IOException {
+        assertEquals(3, SkyProjectionCodec.VERSION);
         byte[] v1 = versionOnePayload();
         MalformedSkyProjectionException refusal =
                 assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
         assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        assertEquals(2, good[0]);
-        byte[] v3 = good.clone();
-        v3[0] = 3;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v3));
+        assertEquals(3, good[0]);
+        byte[] v2 = good.clone();
+        v2[0] = 2;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v2))
+                .getMessage().contains("version"), "a version 2 sky is refused for its version, not for an ordinal");
+        byte[] v4 = good.clone();
+        v4[0] = 4;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v4));
         byte[] v0 = good.clone();
         v0[0] = 0;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
+    }
+
+    @Test
+    @DisplayName("wire v3 carries what slice 2 added: SIMULATED, the derelict kind and the station and derelict looks")
+    void sliceTwoOrdinals() {
+        assertEquals(3, SpaceLod.SIMULATED.ordinal());
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (SpaceLod lod : SpaceLod.values()) {
+            for (CelestialKind kind : CelestialKind.values()) {
+                bodies.add(new CelestialProjection(new CelestialKey("voidcraft", lod + "_" + kind), kind,
+                        new WorldVector(0, 0, 1), 1.0e-3, lod, SkyAppearance.values()[kind.ordinal()
+                                % SkyAppearance.values().length]));
+            }
+        }
+        List<CelestialProjection> looks = new ArrayList<>();
+        looks.add(looking("station_look", CelestialKind.STATION, SkyAppearance.STATION_STEEL));
+        looks.add(looking("derelict_look", CelestialKind.DERELICT, SkyAppearance.DERELICT_RUST));
+        bodies.addAll(looks);
+        SkyProjection sky = new SkyProjection(true, 3L, bodies, 0);
+        SkyProjection decoded = codec.decode(codec.encode(sky));
+        assertSameSky(sky, decoded);
+        assertTrue(decoded.bodies().stream().anyMatch(body -> body.lod() == SpaceLod.SIMULATED));
+        assertTrue(decoded.bodies().stream().anyMatch(body -> body.kind() == CelestialKind.DERELICT));
     }
 
     @Test

@@ -78,6 +78,40 @@ class ContentRecordsTest {
             assertEquals(64, limits.projectedPerObserver());
             assertEquals(8_192, limits.plannedCellCache());
             assertEquals(4_096, limits.cellsPerQuery());
+            assertEquals(32, limits.maxActiveObjects());
+            assertEquals(2_048, limits.realizationBlocksPerTick());
+            assertEquals(192, limits.activationRangeMetres());
+            assertEquals(512, limits.ticketedChunks());
+            assertEquals(65_536, limits.durableStateRecords());
+        }
+
+        @Test
+        @DisplayName("the slice 2 caps have the ADR's ceilings and each refuses zero and a value past its ceiling")
+        void slice2Ceilings() {
+            assertEquals(64, ContentLimits.CEILING_ACTIVE_OBJECTS);
+            assertEquals(4_096, ContentLimits.CEILING_BLOCKS_PER_TICK);
+            assertEquals(512, ContentLimits.CEILING_ACTIVATION_RANGE_METRES);
+            assertEquals(2_048, ContentLimits.CEILING_TICKETED_CHUNKS);
+            assertEquals(262_144, ContentLimits.CEILING_DURABLE_STATE_RECORDS);
+            for (int cap = 0; cap < 5; cap++) {
+                int which = cap;
+                int[] ceilings = {ContentLimits.CEILING_ACTIVE_OBJECTS, ContentLimits.CEILING_BLOCKS_PER_TICK,
+                    ContentLimits.CEILING_ACTIVATION_RANGE_METRES, ContentLimits.CEILING_TICKETED_CHUNKS,
+                    ContentLimits.CEILING_DURABLE_STATE_RECORDS};
+                assertDoesNotThrow(() -> slice2(which, ceilings[which]));
+                assertThrows(IllegalArgumentException.class, () -> slice2(which, 0));
+                assertThrows(IllegalArgumentException.class, () -> slice2(which, ceilings[which] + 1));
+            }
+        }
+
+        private ContentLimits slice2(int which, int value) {
+            ContentLimits base = ContentLimits.standard();
+            int[] caps = {base.maxActiveObjects(), base.realizationBlocksPerTick(), base.activationRangeMetres(),
+                base.ticketedChunks(), base.durableStateRecords()};
+            caps[which] = value;
+            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
+                    base.plannedCellCache(), base.cellsPerQuery(), caps[0], caps[1], caps[2], caps[3], caps[4]);
         }
 
         @Test
@@ -96,21 +130,21 @@ class ContentRecordsTest {
             assertEquals(64, ContentLimits.CEILING_PROJECTED_PER_OBSERVER);
             assertEquals(65_536, ContentLimits.CEILING_PLANNED_CELL_CACHE);
             assertEquals(16_384, ContentLimits.CEILING_CELLS_PER_QUERY);
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L,
                     ContentLimits.CEILING_PROJECTED_PER_OBSERVER + 1, 8_192, 4_096));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L, 64,
                     ContentLimits.CEILING_PLANNED_CELL_CACHE + 1, 4_096));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192,
                     ContentLimits.CEILING_CELLS_PER_QUERY + 1));
-            assertThrows(IllegalArgumentException.class, () -> new ContentLimits(
+            assertThrows(IllegalArgumentException.class, () -> TestLimits.of(
                     0, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096));
         }
 
         private ContentLimits withAddressable(ContentLimits base, long addressable) {
-            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+            return TestLimits.of(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                     base.maxCurated(), addressable, base.projectedPerObserver(), base.plannedCellCache(),
                     base.cellsPerQuery());
         }

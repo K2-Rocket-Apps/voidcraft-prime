@@ -615,6 +615,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
                                     return running == null ? List.of() : running.inspect(key, x, y, z);
                                 }
+
+                                @Override
+                                public List<String> activity() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.activity();
+                                }
+
+                                @Override
+                                public List<String> verify(String key) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.verify(key);
+                                }
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
@@ -1351,6 +1363,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // not load leaves space off for this run and the file untouched, as every store below does.
         try {
             space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server);
+            // ADR-0109 D7: a player's block change in a realized object marks it modified.
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install((x, y, z) -> {
+                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                if (running != null) {
+                    running.onBlockTouched(x, y, z);
+                }
+            });
         } catch (RuntimeException failure) {
             space = null;
             LOGGER.error("Voidcraft space did not start; voidcraft/space.dat was left in place and "
@@ -2210,8 +2229,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             if (stoppingSpace != null) {
-                stoppingSpace.saveIfChanged();
+                stoppingSpace.stop();
             }
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             return;
@@ -2336,8 +2356,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             if (stoppingSpace != null) {
-                stoppingSpace.saveIfChanged();
+                stoppingSpace.stop();
             }
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             simulationClock = null;

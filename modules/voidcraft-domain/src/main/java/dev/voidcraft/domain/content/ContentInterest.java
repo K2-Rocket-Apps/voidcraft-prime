@@ -5,7 +5,7 @@ import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
-import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
@@ -42,7 +42,7 @@ import java.util.Optional;
  *
  * <p>Thread ownership: the server game thread. {@link #install} swaps the content whole.
  */
-public final class ContentInterest {
+public final class ContentInterest implements ObjectIndex {
 
     /**
      * What a query found.
@@ -61,6 +61,7 @@ public final class ContentInterest {
     private ContentCatalog catalog = ContentCatalog.empty();
     private Optional<PlannedCells> cells = Optional.empty();
     private Map<SectorIndex, List<SpaceObject>> curatedBySector = Map.of();
+    private RealizationView realization = RealizationView.NONE;
     private long revision;
     private long cellCapHits;
     private int lastCellsVisited;
@@ -102,6 +103,24 @@ public final class ContentInterest {
         this.cells = newCells;
         this.curatedBySector = bySector;
         this.revision++;
+    }
+
+    /**
+     * Tell this interest which objects stand as blocks and where they really are (ADR-0109 D6, D7). Until
+     * a view is attached no object is simulated and every object has its planned geometry.
+     *
+     * @param view what activation knows
+     */
+    public void attach(RealizationView view) {
+        this.realization = Objects.requireNonNull(view, "view");
+    }
+
+    /**
+     * @return a number that moves whenever content is installed or what stands changes, which is what a sky's
+     *     coalescing key needs: an object becoming real must be sent promptly, not at the next refresh
+     */
+    public long coalescingRevision() {
+        return revision + realization.version();
     }
 
     /**
@@ -153,6 +172,63 @@ public final class ContentInterest {
             cellCapHits++;
         }
         return new Result(entries);
+    }
+
+    /**
+     * The objects near a point, for activation (ADR-0109 D6): curated objects of the point's neighbourhood and
+     * the procedural objects of the cells within reach, found through the same index, ring walk and cell
+     * budget a sky is built from, so activation costs the same however much content exists elsewhere.
+     *
+     * <p>It is real work and counted as such: it fills the cache and moves its hit and miss counts, and when it
+     * runs out of cells it counts a cell-cap hit. It does not touch the last-query cell count, which describes
+     * the sky's own queries.
+     *
+     * @param at a world position
+     * @param radiusMetres how far to look
+     * @return the objects whose centre is within {@code radiusMetres} plus their own radius of the point, each
+     *     at most once; empty, never an exception, for a point outside the envelope
+     */
+    @Override
+    public List<SpaceObject> near(WorldPoint at, long radiusMetres) {
+        Objects.requireNonNull(at, "at");
+        SpaceResult<SectorIndex> located = layout.sectorOf(at);
+        if (!located.isAvailable()) {
+            return List.of();
+        }
+        SpaceResult<List<SectorIndex>> around = layout.neighbourhood(located.orElseThrow(), 1);
+        if (!around.isAvailable()) {
+            return List.of();
+        }
+        List<SpaceObject> found = new ArrayList<>();
+        List<Walk> walks = new ArrayList<>();
+        boolean placing = catalog.densityMultiplierPermille() > 0;
+        for (SectorIndex sector : around.orElseThrow()) {
+            for (SpaceObject object : curatedBySector.getOrDefault(sector, List.of())) {
+                if (within(object, at, radiusMetres)) {
+                    found.add(object);
+                }
+            }
+            if (cells.isPresent() && placing) {
+                for (DiscRegion region : catalog.regionsAnchoredIn(sector)) {
+                    for (Distribution distribution : activeDistributions(region)) {
+                        ContentType type = catalog.type(distribution.type()).orElseThrow();
+                        walkOf(region, distribution, type, at, radiusMetres + type.maxRadiusMetres())
+                                .ifPresent(walks::add);
+                    }
+                }
+            }
+        }
+        Walked walked = walkRings(walks, catalog.limits().cellsPerQuery(), true,
+                (walk, objects) -> objects.stream().filter(object -> within(object, at, radiusMetres))
+                        .forEach(found::add));
+        if (walked.budgetReached()) {
+            cellCapHits++;
+        }
+        return found;
+    }
+
+    private static boolean within(SpaceObject object, WorldPoint at, long radiusMetres) {
+        return object.position().distanceTo(at) <= radiusMetres + object.radiusMetres();
     }
 
     /**
@@ -361,7 +437,8 @@ public final class ContentInterest {
         return new Walked(visited, false);
     }
 
-    private Optional<CelestialProjection> individual(SpaceObject object, ContentType type, WorldPoint observer) {
+    private Optional<CelestialProjection> individual(SpaceObject planned, ContentType type, WorldPoint observer) {
+        SpaceObject object = realization.effective(planned);
         WorldVector separation = object.position().minus(observer);
         double distance = separation.length();
         if (!(distance > 0.0) || distance > type.individualRangeMetres()) {
@@ -372,14 +449,15 @@ public final class ContentInterest {
         if (level.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new CelestialProjection(object.key(), kindOf(object.contentClass()),
+        // An object that stands as blocks, seen by an observer within its activation range of its edge, is the
+        // world's to draw, so the client is told and draws no glyph. Beyond that range it is a glyph again, which
+        // is what a realized object far from the observer needs: its blocks are not loaded on their client.
+        if (realization.simulated(object.key())
+                && distance - object.radiusMetres() <= ActivationPolicy.playerRange(type, catalog.limits())) {
+            level = Optional.of(SpaceLod.SIMULATED);
+        }
+        return Optional.of(new CelestialProjection(object.key(), object.contentClass().celestialKind(),
                 unit(separation.scaled(1.0 / distance)), angular, level.get(), type.appearance()));
-    }
-
-    private static CelestialKind kindOf(ContentClass contentClass) {
-        return switch (contentClass) {
-            case ASTEROID -> CelestialKind.ASTEROID;
-        };
     }
 
     /**

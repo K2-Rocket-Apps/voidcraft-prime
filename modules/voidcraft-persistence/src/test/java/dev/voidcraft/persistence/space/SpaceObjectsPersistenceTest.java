@@ -3,16 +3,23 @@ package dev.voidcraft.persistence.space;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.space.SectorLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -42,6 +49,47 @@ class SpaceObjectsPersistenceTest {
             out.writeInt(magnitude);
             out.writeLong(seed);
             out.writeInt(generation);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static ObjectState state(String key, boolean realized) {
+        return state(key, realized, !realized);
+    }
+
+    private static ObjectState state(String key, boolean realized, boolean modified) {
+        int colon = key.indexOf(':');
+        return new ObjectState(new CelestialKey(key.substring(0, colon), key.substring(colon + 1)), realized,
+                modified, 24, 99L, 10, 20, 30);
+    }
+
+    private static void writeKey(DataOutputStream out, String key) throws IOException {
+        int colon = key.indexOf(':');
+        for (String part : new String[] {key.substring(0, colon), key.substring(colon + 1)}) {
+            byte[] ascii = part.getBytes(StandardCharsets.US_ASCII);
+            out.writeShort(ascii.length);
+            out.write(ascii);
+        }
+    }
+
+    /** A version 2 body: the pin, then {@code count} claimed records of which the given ones are written. */
+    private static byte[] versionTwoBody(int count, String[] keys, long[] radii) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeLong(LAYOUT.spanMetres());
+            out.writeInt(LAYOUT.maxIndexMagnitude());
+            out.writeLong(7L);
+            out.writeInt(1);
+            out.writeInt(count);
+            for (int i = 0; i < keys.length; i++) {
+                writeKey(out, keys[i]);
+                out.writeByte(0);
+                out.writeLong(radii[i]);
+                out.writeLong(5L);
+                out.writeInt(0);
+                out.writeInt(0);
+                out.writeInt(0);
+            }
         }
         return bytes.toByteArray();
     }
@@ -95,6 +143,105 @@ class SpaceObjectsPersistenceTest {
                     () -> written.requireLayout(new SectorLayout(2_000_000L, 3, 2)));
             assertThrows(UnsupportedSpaceSchemaException.class,
                     () -> written.requireLayout(new SectorLayout(1_000_000L, 5, 2)));
+        }
+    }
+
+    @Nested
+    @DisplayName("object state (schema 2)")
+    class States {
+
+        @Test
+        @DisplayName("a thousand records, including negative cells and every flag combination, round trip exactly")
+        void roundTrip() {
+            List<ObjectState> states = new ArrayList<>();
+            for (int i = 0; i < 1_000; i++) {
+                states.add(state("voidcraft:cradle_rocks/g1/" + (i - 500) + "." + (i * 7 % 301 - 150) + "." + (i % 3),
+                        i % 2 == 0, i % 4 < 2));
+            }
+            SpaceObjectsSnapshot written = snapshot().withStates(states);
+            SpaceObjectsSnapshot read = codec.decode(codec.encode(written));
+            assertEquals(written, read);
+            assertEquals(1_000, read.states().size());
+            ObjectState sample = read.states().stream().filter(s -> s.key().path().endsWith("/g1/-500.-150.0"))
+                    .findFirst().orElseThrow();
+            assertEquals(24, sample.radiusMetres());
+            assertEquals(99L, sample.seed());
+            assertEquals(20, sample.centreY());
+        }
+
+        @Test
+        @DisplayName("the bytes are a function of the content, not of the order the records were handed over in")
+        void orderIndependent() {
+            List<ObjectState> states = new ArrayList<>();
+            for (int i = 0; i < 50; i++) {
+                states.add(state("voidcraft:rocks/g1/" + i + ".0.0", i % 2 == 0));
+            }
+            List<ObjectState> shuffled = new ArrayList<>(states);
+            Collections.shuffle(shuffled, new java.util.Random(11));
+            assertEquals(snapshot().withStates(states), snapshot().withStates(shuffled));
+            assertArrayEquals(codec.encode(snapshot().withStates(states)),
+                    codec.encode(snapshot().withStates(shuffled)));
+        }
+
+        @Test
+        @DisplayName("records already in key order are held as they are, not copied or sorted again, and the "
+                + "same records in another order give the same snapshot (review I3)")
+        void sortedInputIsKept() {
+            List<ObjectState> sorted = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                sorted.add(state(String.format("voidcraft:rocks/g1/%02d.0.0", i), false));
+            }
+            List<ObjectState> immutable = List.copyOf(sorted);
+            assertSame(immutable, snapshot().withStates(immutable).states());
+            List<ObjectState> backwards = new ArrayList<>(sorted);
+            Collections.reverse(backwards);
+            assertEquals(snapshot().withStates(immutable), snapshot().withStates(backwards));
+        }
+
+        @Test
+        @DisplayName("two records for one key cannot be built, and a file that has two is corrupt")
+        void duplicateKeys() throws IOException {
+            assertThrows(IllegalArgumentException.class, () -> snapshot().withStates(
+                    List.of(state("voidcraft:a/g1/0.0.0", true), state("voidcraft:a/g1/0.0.0", false))));
+            byte[] body = versionTwoBody(2, new String[] {"voidcraft:a/g1/0.0.0", "voidcraft:a/g1/0.0.0"},
+                    new long[] {5, 5});
+            assertThrows(CorruptSpaceDataException.class, () -> codec.decode(encodeVersion(2, body)));
+        }
+
+        @Test
+        @DisplayName("a count past the durable-state ceiling is corrupt before a record is read")
+        void overCount() throws IOException {
+            byte[] body = versionTwoBody(ContentLimits.CEILING_DURABLE_STATE_RECORDS + 1, new String[0],
+                    new long[0]);
+            CorruptSpaceDataException refused = assertThrows(CorruptSpaceDataException.class,
+                    () -> codec.decode(encodeVersion(2, body)));
+            assertTrue(refused.getMessage().contains("ceiling"),
+                    "refused for the wrong reason: " + refused.getMessage());
+            byte[] atCeiling = versionTwoBody(ContentLimits.CEILING_DURABLE_STATE_RECORDS, new String[0],
+                    new long[0]);
+            assertThrows(CorruptSpaceDataException.class, () -> codec.decode(encodeVersion(2, atCeiling)),
+                    "a count that is allowed but has no records behind it is truncated");
+        }
+
+        @Test
+        @DisplayName("a radius out of range, a truncated record and a trailing byte are corrupt")
+        void malformed() throws IOException {
+            byte[] badRadius = versionTwoBody(1, new String[] {"voidcraft:a/g1/0.0.0"}, new long[] {0});
+            assertThrows(CorruptSpaceDataException.class, () -> codec.decode(encodeVersion(2, badRadius)));
+            byte[] good = versionTwoBody(1, new String[] {"voidcraft:a/g1/0.0.0"}, new long[] {5});
+            assertEquals(1, codec.decode(encodeVersion(2, good)).states().size());
+            assertThrows(CorruptSpaceDataException.class,
+                    () -> codec.decode(encodeVersion(2, Arrays.copyOf(good, good.length - 1))));
+            assertThrows(CorruptSpaceDataException.class,
+                    () -> codec.decode(encodeVersion(2, Arrays.copyOf(good, good.length + 1))));
+        }
+
+        @Test
+        @DisplayName("state for a generation this build lacks is kept in the file and written back untouched")
+        void unknownGenerationIsKept() {
+            ObjectState future = state("voidcraft:rocks/g99/1.1.0", true);
+            SpaceObjectsSnapshot read = codec.decode(codec.encode(snapshot().withStates(List.of(future))));
+            assertEquals(List.of(future), read.states());
         }
     }
 
@@ -168,13 +315,30 @@ class SpaceObjectsPersistenceTest {
         }
 
         @Test
-        @DisplayName("this build writes schema 1, and a schema 1 file's bytes are exactly what this build writes")
-        void currentVersionIsOne() throws IOException {
-            assertEquals(1, SpaceObjectsCodec.CURRENT_VERSION);
-            assertArrayEquals(
-                    encodeVersion(1, versionOneBody(LAYOUT.spanMetres(), LAYOUT.maxIndexMagnitude(),
-                            0x1234_5678_9ABC_DEF0L, 1)),
-                    codec.encode(snapshot()));
+        @DisplayName("this build writes schema 2: schema 1's fields, then a count of zero states")
+        void currentVersionIsTwo() throws IOException {
+            assertEquals(2, SpaceObjectsCodec.CURRENT_VERSION);
+            byte[] one = versionOneBody(LAYOUT.spanMetres(), LAYOUT.maxIndexMagnitude(), 0x1234_5678_9ABC_DEF0L, 1);
+            byte[] two = Arrays.copyOf(one, one.length + Integer.BYTES);
+            assertArrayEquals(encodeVersion(2, two), codec.encode(snapshot()));
+        }
+
+        @Test
+        @DisplayName("a schema 1 file migrates without losing the pin, holds no states, and is written back as "
+                + "schema 2 that reads to the same thing")
+        void versionOneMigrates() throws IOException {
+            byte[] legacy = encodeVersion(1, versionOneBody(1_000_000L, 6, 0xABCDL, 7));
+            SpaceObjectsSnapshot migrated = codec.decode(legacy);
+            assertEquals(0xABCDL, migrated.spaceSeed());
+            assertEquals(7, migrated.generation());
+            assertEquals(List.of(), migrated.states());
+            byte[] rewritten = codec.encode(migrated.withStates(List.of(state("voidcraft:rocks/g7/1.2.0", true))));
+            assertTrue(!Arrays.equals(legacy, rewritten));
+            SpaceObjectsSnapshot reread = codec.decode(rewritten);
+            assertEquals(0xABCDL, reread.spaceSeed());
+            assertEquals(7, reread.generation());
+            assertEquals(1, reread.states().size());
+            assertArrayEquals(rewritten, codec.encode(reread), "schema 2 is stable under a second round trip");
         }
     }
 
@@ -218,6 +382,26 @@ class SpaceObjectsPersistenceTest {
             FileSpaceObjectsStore store = new FileSpaceObjectsStore(dir, codec);
             assertThrows(CorruptSpaceDataException.class, store::load);
             assertArrayEquals(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, Files.readAllBytes(file));
+        }
+
+        @Test
+        @DisplayName("a file from a newer build is reported and kept on disk, never replaced")
+        void newerIsKept(@TempDir Path dir) throws IOException {
+            Path file = dir.resolve("space-objects.dat");
+            byte[] newer = encodeVersion(SpaceObjectsCodec.CURRENT_VERSION + 1, new byte[] {1, 2, 3, 4});
+            Files.write(file, newer);
+            FileSpaceObjectsStore store = new FileSpaceObjectsStore(dir, codec);
+            assertThrows(UnsupportedSpaceSchemaException.class, store::load);
+            assertArrayEquals(newer, Files.readAllBytes(file));
+        }
+
+        @Test
+        @DisplayName("states survive a save and a load through the file")
+        void statesThroughTheFile(@TempDir Path dir) {
+            FileSpaceObjectsStore store = new FileSpaceObjectsStore(dir, codec);
+            SpaceObjectsSnapshot written = snapshot().withStates(List.of(state("voidcraft:a/g1/0.0.0", true)));
+            store.save(written);
+            assertEquals(Optional.of(written), store.load());
         }
 
         @Test

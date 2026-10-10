@@ -2,7 +2,9 @@ package dev.voidcraft.bootstrap.space;
 
 import dev.voidcraft.adapter.fabric.space.SkyProjectionSend;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.adapter.fabric.space.SpaceRealizationWorld;
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.domain.content.ActivationEvent;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.SectorTickResult;
@@ -12,16 +14,17 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.space.DebouncedWriter;
 import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
 import dev.voidcraft.persistence.space.FileSpaceStore;
 import dev.voidcraft.persistence.space.SpaceObjectsCodec;
 import dev.voidcraft.persistence.space.SpaceObjectsSnapshot;
-import dev.voidcraft.persistence.space.SpaceObjectsStore;
 import dev.voidcraft.persistence.space.SpaceCodec;
 import dev.voidcraft.persistence.space.SpaceSnapshot;
 import dev.voidcraft.persistence.space.SpaceStore;
@@ -92,6 +95,12 @@ public final class SpaceRuntime {
     /** How many per-tick cost samples a stats window keeps: one minute at 20 TPS. */
     private static final int COST_SAMPLES = 1200;
 
+    /** How often the object state is compared with what was last handed to the writer, in ticks. */
+    private static final int SAVE_CHECK_INTERVAL_TICKS_FOR_STATE = 20;
+
+    /** The most cells {@code space objects verify} will scan on the server thread: a 128 m rock's box is 17 million. */
+    private static final long VERIFY_MAX_CELLS = 4_000_000L;
+
     /** The operator's content file, beside {@code space.dat}. */
     static final String OPERATOR_FILE = "space-content.json";
 
@@ -99,7 +108,7 @@ public final class SpaceRuntime {
     private final MinecraftServer server;
     private final SpaceSkyService service;
     private final SpaceStore store;
-    private final SpaceObjectsStore objectsStore;
+    private final ObjectsPersistence persistence;
     private final Path directory;
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
@@ -107,6 +116,22 @@ public final class SpaceRuntime {
     /** A player whose sky failed is not projected again before this celestial tick. */
     private final Map<ActorKey, Long> retryAt = new HashMap<>();
     private SpaceContents lastSaved;
+    /** The pin as the file holds it, to which every snapshot of object state is added; null when nothing is saved. */
+    private SpaceObjectsSnapshot pinned;
+    private long lastPersistedVersion;
+    private SpaceRealizationWorld realization;
+    private final RealizationFailures realizationFailures = new RealizationFailures(new RealizationFailures.Sink() {
+        @Override
+        public void failed(RuntimeException failure) {
+            LOGGER.error("Voidcraft space could not realize its objects; said once until it works again", failure);
+        }
+
+        @Override
+        public void recovered() {
+            LOGGER.info("Voidcraft space realizes its objects again");
+        }
+    });
+    private boolean persistFailing;
 
     private final long[] costNanos = new long[COST_SAMPLES];
     private int costCount;
@@ -121,11 +146,11 @@ public final class SpaceRuntime {
     private int maxSkyBytes;
 
     private SpaceRuntime(MinecraftServer server, SpaceSkyService service, SpaceStore store,
-            SpaceObjectsStore objectsStore, Path directory) {
+            ObjectsPersistence persistence, Path directory) {
         this.server = server;
         this.service = service;
         this.store = store;
-        this.objectsStore = objectsStore;
+        this.persistence = persistence;
         this.directory = directory;
     }
 
@@ -148,7 +173,10 @@ public final class SpaceRuntime {
         });
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
         SpaceRuntime runtime = new SpaceRuntime(server, service, store,
-                new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()), directory);
+                new ObjectsPersistence(new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()),
+                        service.layout(), ObjectsPersistence.QUIET_MILLIS, ObjectsPersistence.MAX_DELAY_MILLIS,
+                        objectsWriteLog()),
+                directory);
         runtime.windowStartTick = server.getTickCount();
         LOGGER.info("Voidcraft space booted: {} systems, {} bodies, {} quarantined, seeded={}, "
                         + "transitions rolled back={} settled={}",
@@ -168,42 +196,82 @@ public final class SpaceRuntime {
     }
 
     /**
+     * What the object-state writer says to the log: the first failed write with its stack trace, a one-line
+     * count once a minute while it keeps failing, and the recovery. A full disk is not a stack trace every
+     * two seconds.
+     */
+    private static DebouncedWriter.Listener objectsWriteLog() {
+        return new DebouncedWriter.Listener() {
+            @Override
+            public void failed(RuntimeException failure, long failuresInARow) {
+                if (failuresInARow == 1) {
+                    LOGGER.error("Voidcraft space-objects.dat did not save; the previous file is intact and the write "
+                            + "is retried every few seconds (this is said once, then once a minute while it keeps "
+                            + "failing)", failure);
+                } else {
+                    LOGGER.warn("Voidcraft space-objects.dat still does not save: {} failed writes in a row, the "
+                            + "latest: {}", failuresInARow, LogText.safe(String.valueOf(failure.getMessage())));
+                }
+            }
+
+            @Override
+            public void recovered(long failuresInARow) {
+                LOGGER.info("Voidcraft space-objects.dat saved again after {} failed writes", failuresInARow);
+            }
+        };
+    }
+
+    /**
      * Pin the world's seed and generation, read the default pack and the operator's file, and apply
      * them. Nothing here may take space down: a failure is logged and the registry's sky runs on.
      */
     private void startContent() {
         try {
-            SpaceSkyService.ObjectsPin pin = loadOrCreatePin();
-            Loaded loaded = loadContents();
-            SpaceSkyService.ContentReport report = service.applyContent(loaded.contents(), pin, celestialTick(server));
+            SpaceSkyService.ObjectsPin pin = new SpaceSkyService.ObjectsPin(0L, 0, false);
+            List<ObjectState> states = List.of();
+            Optional<SpaceObjectsSnapshot> loaded = loadOrCreatePin();
+            if (loaded.isPresent()) {
+                pinned = loaded.get();
+                pin = new SpaceSkyService.ObjectsPin(pinned.spaceSeed(), pinned.generation(), true);
+                states = pinned.states();
+            }
+            Loaded contents = loadContents();
+            SpaceSkyService.ContentReport report = service.applyContent(contents.contents(), pin, states,
+                    celestialTick(server));
+            lastPersistedVersion = service.stateVersion();
             logContent(report);
+            LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks",
+                    states.size(), service.activity().map(activity -> activity.unappliedGenerations()).orElse(0));
         } catch (RuntimeException failure) {
             LOGGER.error("Voidcraft space content did not start; the registry's sky still runs", failure);
         }
     }
 
     /**
-     * The world's pin, from {@code space-objects.dat}, created on the first run with content. A file
-     * that cannot be read, was written by a newer build, or was written under another lattice is
+     * The world's pin and object state, from {@code space-objects.dat}, created on the first run with content. A
+     * file that cannot be read, was written by a newer build, or was written under another lattice is
      * <b>never overwritten</b>: procedural placement is off for the run (generation 0), curated content
-     * continues, and the error says why.
+     * continues, and what is realized this run is remembered in memory only, and the error says so.
+     *
+     * @return the pin and state to run on, or empty when nothing can be saved this run
      */
-    private SpaceSkyService.ObjectsPin loadOrCreatePin() {
+    private Optional<SpaceObjectsSnapshot> loadOrCreatePin() {
         try {
-            Optional<SpaceObjectsSnapshot> pinned = objectsStore.load();
-            if (pinned.isPresent()) {
-                pinned.get().requireLayout(service.layout());
-                return new SpaceSkyService.ObjectsPin(pinned.get().spaceSeed(), pinned.get().generation());
+            Optional<SpaceObjectsSnapshot> snapshot = persistence.pin(() -> SpaceObjectsSnapshot.of(service.layout(),
+                    ContentRandom.mix(server.overworld().getSeed()), ObjectGeneration.LATEST));
+            if (snapshot.isEmpty()) {
+                LOGGER.error("Voidcraft space-objects.dat could not be used ({}) and was left in place; procedural "
+                        + "objects are off for this run, curated ones continue, and what they build is remembered "
+                        + "only until the server stops", persistence.loaded().reason());
+            } else if (persistence.loaded().snapshot().isEmpty()) {
+                LOGGER.info("Voidcraft space pinned this world to placement generation {}",
+                        snapshot.get().generation());
             }
-            SpaceObjectsSnapshot created = SpaceObjectsSnapshot.of(service.layout(),
-                    ContentRandom.mix(server.overworld().getSeed()), ObjectGeneration.LATEST);
-            objectsStore.save(created);
-            LOGGER.info("Voidcraft space pinned this world to placement generation {}", created.generation());
-            return new SpaceSkyService.ObjectsPin(created.spaceSeed(), created.generation());
+            return snapshot;
         } catch (RuntimeException failure) {
-            LOGGER.error("Voidcraft space-objects.dat could not be used and was left in place; procedural "
-                    + "objects are off for this run and curated ones continue", failure);
-            return new SpaceSkyService.ObjectsPin(0L, 0);
+            LOGGER.error("Voidcraft space-objects.dat could not be created; procedural objects are off for this run "
+                    + "and curated ones continue", failure);
+            return Optional.empty();
         }
     }
 
@@ -394,18 +462,22 @@ public final class SpaceRuntime {
         }
 
         Map<ActorKey, UUID> here = new HashMap<>();
+        // Every player in the dimension, whether or not their sky works this tick: nobody is built into, observed
+        // or not (review m-e). A player whose sky threw is not an observer for a refresh interval.
+        List<WorldPoint> everyone = new ArrayList<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());
             if (space == null || player.level() != space) {
                 continue;
             }
             here.put(key, player.getUUID());
+            Vec3 at = player.position();
+            everyone.add(new WorldPoint(at.x, at.y, at.z));
             Long retry = retryAt.get(key);
             if (retry != null && tick.tick() < retry) {
                 continue;
             }
             retryAt.remove(key);
-            Vec3 at = player.position();
             try {
                 Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
                 if (sky.isPresent()) {
@@ -445,6 +517,8 @@ public final class SpaceRuntime {
         observed.clear();
         observed.putAll(here);
 
+        realizeAndRemember(space, tick, everyone);
+
         try {
             SectorTickResult sectors = service.tick(tick);
             boolean over = sectors.overSectorBudget() || !sectors.overCapacity().isEmpty();
@@ -469,6 +543,117 @@ public final class SpaceRuntime {
         costNanos[costNext] = System.nanoTime() - started;
         costNext = (costNext + 1) % COST_SAMPLES;
         costCount = Math.min(costCount + 1, COST_SAMPLES);
+    }
+
+    /**
+     * Activation, realization and the memory of what was built (ADR-0109 D6 to D8): hold and build what is near,
+     * log every deferral and eviction once, and hand the object state to the writer when it has changed. Neither
+     * half may take the server down or stop the other.
+     */
+    private void realizeAndRemember(ServerLevel space, TickStamp tick, List<WorldPoint> everyone) {
+        if (space != null) {
+            RuntimeException failure = null;
+            try {
+                if (realization == null) {
+                    realization = new SpaceRealizationWorld(space);
+                }
+                service.contentTick(tick, realization, everyone);
+            } catch (RuntimeException thrown) {
+                failure = thrown;
+            }
+            // What happened is told even in a tick that failed: a deferral must not wait for the next good one.
+            for (ActivationEvent event : service.drainActivationEvents()) {
+                logActivation(event);
+            }
+            realizationFailures.afterTick(failure, service.activationFailing());
+        }
+        if (server.getTickCount() % SAVE_CHECK_INTERVAL_TICKS_FOR_STATE == 0) {
+            rememberState();
+        }
+    }
+
+    /** Hand the writer the object state if it changed since it last did. The snapshot is immutable. */
+    private void rememberState() {
+        if (pinned == null || service.stateVersion() == lastPersistedVersion) {
+            return;
+        }
+        try {
+            long version = service.stateVersion();
+            persistence.submit(pinned.withStates(service.stateSnapshot()));
+            lastPersistedVersion = version;
+            persistFailing = false;
+        } catch (RuntimeException failure) {
+            if (!persistFailing) {
+                LOGGER.error("Voidcraft space could not snapshot its object state; said once until it recovers",
+                        failure);
+            }
+            persistFailing = true;
+        }
+    }
+
+    private static void logActivation(ActivationEvent event) {
+        if (event.isDeferral()) {
+            // A failed build carries what it threw, and the one event of the episode logs it with its stack, so the
+            // log says where (review m-f). A deferral for any other reason has none, and logs as it did.
+            LOGGER.warn("Voidcraft space deferred {}: {} ({})", LogText.safe(event.key().toString()), event.cause(),
+                    LogText.safe(event.detail()), event.failure());
+        } else if (event.isOccupancyStall()) {
+            LOGGER.info("Voidcraft space {} waits: {}", LogText.safe(event.key().toString()),
+                    LogText.safe(event.detail()));
+        } else if (event.isEviction()) {
+            LOGGER.info("Voidcraft space evicted {}: {} ({})", LogText.safe(event.key().toString()), event.cause(),
+                    LogText.safe(event.detail()));
+        } else {
+            LOGGER.debug("Voidcraft space {} {}->{}: {} ({})", LogText.safe(event.key().toString()), event.from(),
+                    event.to(), event.cause(), LogText.safe(event.detail()));
+        }
+    }
+
+    /**
+     * A player changed a block in the space dimension.
+     *
+     * @param x the block's {@code x}
+     * @param y the block's {@code y}
+     * @param z the block's {@code z}
+     */
+    public void onBlockTouched(int x, int y, int z) {
+        try {
+            for (CelestialKey key : service.touchBlock(x, y, z)) {
+                LOGGER.info("Voidcraft space marked {} modified: a player changed a block at ({}, {}, {})",
+                        LogText.safe(key.toString()), x, y, z);
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.error("Voidcraft space could not record a block change at ({}, {}, {})", x, y, z, failure);
+        }
+    }
+
+    /** @return what activation is doing now, one line each */
+    public List<String> activity() {
+        return service.activity().map(SpaceActivityReport::lines)
+                .orElse(List.of("space content is not running; see the server log"));
+    }
+
+    /**
+     * How much of one object's blueprint the world holds, read only.
+     *
+     * @param key {@code namespace:path}
+     * @return one line
+     */
+    public List<String> verify(String key) {
+        int colon = key.indexOf(':');
+        if (colon <= 0 || colon == key.length() - 1) {
+            return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
+        }
+        if (realization == null) {
+            ServerLevel space = server.getLevel(SpaceDimension.LEVEL);
+            if (space == null) {
+                return List.of("the space dimension is not loaded");
+            }
+            realization = new SpaceRealizationWorld(space);
+        }
+        CelestialKey object = new CelestialKey(key.substring(0, colon), key.substring(colon + 1));
+        return List.of(SpaceActivityReport.verify(object,
+                service.audit(object, realization, VERIFY_MAX_CELLS)));
     }
 
     private int send(ServerPlayer player, ActorKey key, SkyProjection sky, TickStamp tick) {
@@ -506,6 +691,20 @@ public final class SpaceRuntime {
     /** The celestial clock: the overworld's game time, which survives a restart. */
     private static TickStamp celestialTick(MinecraftServer server) {
         return new TickStamp(server.overworld().getGameTime());
+    }
+
+    /**
+     * Stop for the run: save the registry if it changed, then write the object state synchronously, so that a
+     * clean shutdown loses nothing the debounced writer had not got to (ADR-0109 D8).
+     */
+    public void stop() {
+        saveIfChanged();
+        try {
+            rememberState();
+            persistence.close();
+        } catch (RuntimeException failure) {
+            LOGGER.error("Voidcraft space-objects.dat did not save on shutdown; the previous file is intact", failure);
+        }
     }
 
     /** Write the contents back if they changed since the last save; called on shutdown too. */

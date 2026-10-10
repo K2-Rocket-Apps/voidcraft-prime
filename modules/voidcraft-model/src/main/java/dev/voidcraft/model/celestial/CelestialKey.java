@@ -1,5 +1,6 @@
 package dev.voidcraft.model.celestial;
 
+import java.util.Comparator;
 import java.util.Objects;
 
 /**
@@ -27,6 +28,38 @@ public record CelestialKey(String namespace, String path) {
         if (path.isEmpty()) {
             throw new IllegalArgumentException("celestial path must not be empty");
         }
+    }
+
+    /**
+     * Keys in the order of their text, {@code namespace:path}, character by character: the order every file and
+     * listing that sorts keys uses. It allocates nothing, which a sort of tens of thousands of keys by
+     * {@link #toString()} does on every comparison, and two keys are equal under it exactly when their texts are.
+     */
+    public static final Comparator<CelestialKey> TEXT_ORDER = (first, second) -> {
+        if (first.namespace.equals(second.namespace)) {
+            // The same namespace is the same prefix, so the text order is the path order.
+            return first.path.compareTo(second.path);
+        }
+        int firstLength = first.textLength();
+        int secondLength = second.textLength();
+        int common = Math.min(firstLength, secondLength);
+        for (int i = 0; i < common; i++) {
+            char a = first.textCharAt(i);
+            char b = second.textCharAt(i);
+            if (a != b) {
+                return a - b;
+            }
+        }
+        return firstLength - secondLength;
+    };
+
+    private int textLength() {
+        return namespace.length() + 1 + path.length();
+    }
+
+    private char textCharAt(int index) {
+        int split = namespace.length();
+        return index < split ? namespace.charAt(index) : index == split ? ':' : path.charAt(index - split - 1);
     }
 
     /**

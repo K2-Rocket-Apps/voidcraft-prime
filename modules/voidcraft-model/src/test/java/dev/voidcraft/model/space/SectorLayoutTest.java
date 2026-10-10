@@ -270,7 +270,10 @@ class SectorLayoutTest {
                             // Issue #38: each has a producer in ContentCatalog (ADR-0109 D3).
                             "UNKNOWN_TYPE", "UNKNOWN_REGION", "ADDRESSABLE_OVER_BUDGET", "NOT_IN_SLAB",
                             // Issue #38: produced by ObjectPlanner.create for a generation this build lacks.
-                            "GENERATION_UNSUPPORTED"),
+                            "GENERATION_UNSUPPORTED",
+                            // Issue #38 slice 2: produced by ContentCatalog for a curated station or derelict
+                            // too small for its design.
+                            "RADIUS_BELOW_CLASS_MINIMUM"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

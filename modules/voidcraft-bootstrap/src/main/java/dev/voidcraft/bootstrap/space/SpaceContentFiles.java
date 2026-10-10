@@ -406,17 +406,20 @@ public final class SpaceContentFiles {
         }
 
         private ContentType type(Fields f) {
-            f.known(Set.of("id", "class", "min_radius_m", "max_radius_m", "appearance", "individual_range_m"));
+            f.known(Set.of("id", "class", "min_radius_m", "max_radius_m", "appearance", "individual_range_m",
+                    "activation_range_m"));
             String id = f.string("id");
             String classText = f.string("class");
             Optional<String> lookText = f.optString("appearance");
             long minRadius = f.integer("min_radius_m");
             long maxRadius = f.integer("max_radius_m");
             long range = f.integer("individual_range_m");
+            OptionalLong activationRange = f.optInteger("activation_range_m");
             CelestialKey key = key(id);
             ContentClass contentClass = contentClass(classText);
-            SkyAppearance look = lookText.map(this::appearance).orElse(SkyAppearance.ROCK_DARK);
-            return new ContentType(key, contentClass, minRadius, maxRadius, look, range);
+            SkyAppearance look = lookText.map(this::appearance)
+                    .orElse(SkyAppearance.defaultFor(contentClass.celestialKind()));
+            return new ContentType(key, contentClass, minRadius, maxRadius, look, range, activationRange);
         }
 
         private DiscRegion region(Fields f) {
@@ -476,7 +479,9 @@ public final class SpaceContentFiles {
 
         private ContentLimits limits(Fields f) {
             f.known(Set.of("max_types", "max_regions", "max_distributions", "max_curated", "max_addressable_objects",
-                    "projected_per_observer", "planned_cell_cache", "cells_per_query"));
+                    "projected_per_observer", "planned_cell_cache", "cells_per_query", "max_active_objects",
+                    "realization_blocks_per_tick", "activation_range_m", "ticketed_chunks",
+                    "durable_state_records"));
             ContentLimits standard = ContentLimits.standard();
             return new ContentLimits(
                     (int) limit(f, "max_types", standard.maxTypes(), ContentLimits.CEILING_TYPES),
@@ -490,7 +495,17 @@ public final class SpaceContentFiles {
                             ContentLimits.CEILING_PROJECTED_PER_OBSERVER),
                     (int) limit(f, "planned_cell_cache", standard.plannedCellCache(),
                             ContentLimits.CEILING_PLANNED_CELL_CACHE),
-                    (int) limit(f, "cells_per_query", standard.cellsPerQuery(), ContentLimits.CEILING_CELLS_PER_QUERY));
+                    (int) limit(f, "cells_per_query", standard.cellsPerQuery(), ContentLimits.CEILING_CELLS_PER_QUERY),
+                    (int) limit(f, "max_active_objects", standard.maxActiveObjects(),
+                            ContentLimits.CEILING_ACTIVE_OBJECTS),
+                    (int) limit(f, "realization_blocks_per_tick", standard.realizationBlocksPerTick(),
+                            ContentLimits.CEILING_BLOCKS_PER_TICK),
+                    (int) limit(f, "activation_range_m", standard.activationRangeMetres(),
+                            ContentLimits.CEILING_ACTIVATION_RANGE_METRES),
+                    (int) limit(f, "ticketed_chunks", standard.ticketedChunks(),
+                            ContentLimits.CEILING_TICKETED_CHUNKS),
+                    (int) limit(f, "durable_state_records", standard.durableStateRecords(),
+                            ContentLimits.CEILING_DURABLE_STATE_RECORDS));
         }
 
         private long limit(Fields f, String name, long standard, long ceiling) {
@@ -532,10 +547,12 @@ public final class SpaceContentFiles {
         }
 
         private ContentClass contentClass(String text) {
-            if (text.equalsIgnoreCase("asteroid")) {
-                return ContentClass.ASTEROID;
-            }
-            throw new ElementError("unknown class \"" + text + "\"");
+            return switch (text.toLowerCase(Locale.ROOT)) {
+                case "asteroid" -> ContentClass.ASTEROID;
+                case "station" -> ContentClass.STATION;
+                case "derelict" -> ContentClass.DERELICT;
+                default -> throw new ElementError("unknown class \"" + text + "\"");
+            };
         }
 
         private SkyAppearance appearance(String id) {

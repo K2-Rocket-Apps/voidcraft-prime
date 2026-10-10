@@ -1,8 +1,13 @@
 package dev.voidcraft.replication.space;
 
+import dev.voidcraft.domain.content.ActivationManager;
+import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.ObjectPlanner;
+import dev.voidcraft.domain.content.ObjectStateTable;
+import dev.voidcraft.domain.content.structure.Blueprints;
+import dev.voidcraft.domain.content.structure.DerelictBlueprint;
 import dev.voidcraft.domain.content.PlannedCells;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SpaceInterestManager;
@@ -10,7 +15,10 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.LootStack;
+import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.SpaceObject;
@@ -55,6 +63,8 @@ final class ContentInspector {
      * @param planner the planner, empty when the pinned generation is unsupported
      * @param cells the planned-cell cache, empty with the planner
      * @param pinnedGeneration the generation the world is pinned to
+     * @param activation what is held and why
+     * @param states the durable record of every object that has begun
      */
     record State(
             SectorLayout layout,
@@ -64,7 +74,9 @@ final class ContentInspector {
             ContentInterest contentInterest,
             Optional<ObjectPlanner> planner,
             Optional<PlannedCells> cells,
-            int pinnedGeneration) {
+            int pinnedGeneration,
+            ActivationManager activation,
+            ObjectStateTable states) {
     }
 
     private ContentInspector() {
@@ -126,6 +138,34 @@ final class ContentInspector {
             lines.add("no such region, type or object: " + key);
         }
         return lines;
+    }
+
+    /**
+     * The object a key names, planned afresh and never invented: a curated object, or a procedural one at the
+     * pinned generation whose cell really holds it.
+     */
+    static Optional<SpaceObject> find(State state, ContentCatalog catalog, CelestialKey key) {
+        for (SpaceObject object : ObjectPlanner.curated(catalog)) {
+            if (object.key().equals(key)) {
+                return Optional.of(object);
+            }
+        }
+        Matcher shape = PROCEDURAL.matcher(key.path());
+        if (!shape.matches() || state.planner().isEmpty()) {
+            return Optional.empty();
+        }
+        OptionalInt generation = asInt(shape.group(2));
+        OptionalInt cellX = asInt(shape.group(3));
+        OptionalInt cellZ = asInt(shape.group(4));
+        if (generation.isEmpty() || cellX.isEmpty() || cellZ.isEmpty()
+                || generation.getAsInt() != state.pinnedGeneration()) {
+            return Optional.empty();
+        }
+        CelestialKey distributionKey = new CelestialKey(key.namespace(), shape.group(1));
+        return catalog.distributions().stream().filter(candidate -> candidate.key().equals(distributionKey))
+                .findFirst().flatMap(distribution -> state.planner().orElseThrow()
+                        .planCell(distribution, cellX.getAsInt(), cellZ.getAsInt()).stream()
+                        .filter(candidate -> candidate.key().equals(key)).findFirst());
     }
 
     private static Set<CelestialKey> told(State state, WorldPoint at, long tick) {
@@ -200,6 +240,52 @@ final class ContentInspector {
                 distance, Double.isNaN(angular) ? "undefined" : String.format(Locale.ROOT, "%.6f", angular),
                 Double.isNaN(angular) ? "none" : state.lod().lodFor(angular).map(Enum::name).orElse("none"),
                 type.individualRangeMetres()));
+        Optional<ActivationSnapshot.EntryView> held = state.activation().snapshot().entries().stream()
+                .filter(entry -> entry.key().equals(object.key())).findFirst();
+        lines.add("  activation: " + held.map(entry -> entry.state() + " (" + entry.cause() + ") since tick "
+                + entry.sinceTick() + ", " + entry.chunks() + " chunks: " + entry.detail())
+                .orElse("DISTANT: nothing near it"));
+        describeChests(state, object, lines);
+        Optional<ObjectState> record = state.states().get(object.key());
+        lines.add(record.map(saved -> String.format(Locale.ROOT,
+                "  record: %s%s, built at radius %d m, seed %d, centre block (%d, %d, %d)",
+                saved.realized() ? "realized" : "begun, not finished", saved.modified() ? ", modified by a player" : "",
+                saved.radiusMetres(), saved.seed(), saved.centreX(), saved.centreY(), saved.centreZ()))
+                .orElse("  record: none, realization has not begun"));
+    }
+
+    /** Where a derelict's chests are and what each holds, at the geometry the object is, or will be, built at. */
+    private static void describeChests(State state, SpaceObject planned, List<String> lines) {
+        if (planned.contentClass() != ContentClass.DERELICT) {
+            return;
+        }
+        if (!state.states().durable()) {
+            lines.add("  chests: none are placed while space-objects.dat cannot be used, because the loot would be "
+                    + "new on every boot");
+            return;
+        }
+        SpaceObject built = state.states().effective(planned);
+        Optional<String> cannotBuild = Blueprints.refusal(built.contentClass(), built.radiusMetres());
+        if (cannotBuild.isPresent()) {
+            lines.add("  chests: none, the object cannot be built (" + cannotBuild.get() + ")");
+            return;
+        }
+        if (!(Blueprints.of(built.contentClass(), built.key(), built.seed(), built.radiusMetres())
+                instanceof DerelictBlueprint wreck)) {
+            return;
+        }
+        int centreX = (int) Math.floor(built.position().x());
+        int centreY = (int) Math.floor(built.position().y());
+        int centreZ = (int) Math.floor(built.position().z());
+        for (DerelictBlueprint.Chest chest : wreck.chests()) {
+            StringBuilder stacks = new StringBuilder();
+            for (LootStack stack : chest.stacks()) {
+                stacks.append(stacks.length() == 0 ? "" : ", ").append(stack.count()).append(" x ")
+                        .append(stack.itemId());
+            }
+            lines.add(String.format(Locale.ROOT, "  chest at (%d, %d, %d): %d stacks: %s", centreX + chest.dx(),
+                    centreY + chest.dy(), centreZ + chest.dz(), chest.stacks().size(), stacks));
+        }
     }
 
     private static OptionalInt asInt(String digits) {
