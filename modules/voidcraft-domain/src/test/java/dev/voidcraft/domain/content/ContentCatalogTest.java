@@ -586,6 +586,37 @@ class ContentCatalogTest {
         }
 
         @Test
+        @DisplayName("a curated object's y has exact edges in both bands: band minimum + radius + 4 up to band top - "
+                + "radius - 4, and one metre either side is refused")
+        void curatedEdgesAreExactInEveryBand() {
+            // written out here, not read from SlabBand, so a change to SlabBand's own arithmetic is caught
+            int[][] bands = {{1, -64, 320}, {2, -384, 640}};
+            for (int[] spec : bands) {
+                SlabBand band = SlabBand.forGeneration(spec[0]).orElseThrow();
+                ContentType wide = new ContentType(key("wide"), ContentClass.ASTEROID, 1,
+                        band.maxObjectRadiusMetres(), SkyAppearance.ROCK_DARK, 4_000, OptionalLong.empty());
+                for (long radius : new long[] {1, 16, 128, 320}) {
+                    if (radius > band.maxObjectRadiusMetres()) {
+                        continue;
+                    }
+                    long lowest = spec[1] + radius + 4;
+                    long highest = spec[2] - radius - 4;
+                    ContentContents contents = contents(List.of(wide), List.of(), List.of(), List.of(
+                            curated("lo_in", "wide", 0, lowest, 0, radius),
+                            curated("lo_out", "wide", 1_000, lowest - 1, 0, radius),
+                            curated("hi_in", "wide", 2_000, highest, 0, radius),
+                            curated("hi_out", "wide", 3_000, highest + 1, 0, radius)));
+                    ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, band);
+                    String where = "generation " + spec[0] + " radius " + radius;
+                    assertEquals(List.of(key("lo_in"), key("hi_in")),
+                            admission.catalog().curated().stream().map(CuratedObject::key).toList(), where);
+                    assertTrue(refused(admission, "curated", "lo_out", SpaceFaultCode.NOT_IN_SLAB), where);
+                    assertTrue(refused(admission, "curated", "hi_out", SpaceFaultCode.NOT_IN_SLAB), where);
+                }
+            }
+        }
+
+        @Test
         @DisplayName("the catalog reports the band it was admitted under, and an empty one the narrowest")
         void reportsItsBand() {
             assertEquals(SlabBand.G2, ContentCatalog.admit(valid(), LAYOUT, SlabBand.G2).catalog().band());
