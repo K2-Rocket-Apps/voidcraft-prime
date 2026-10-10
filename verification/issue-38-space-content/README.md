@@ -68,7 +68,7 @@ is listed in `docs/space-content.md`.
 
 `scripts/space-realization-smoke.sh` (with `SPACE_REALIZATION_EVIDENCE=1`) is the run, `SpaceRealizationWitness.java.txt`
 its temporary client harness (the same `.java.txt` arrangement as slice 1's) and `scripts/space-realization-judge.py` the
-judge: **68 of 68 assertions** in three stages on one machine, a dedicated server and one real client under Xvfb.
+judge: **70 of 70 assertions** in three stages on one machine, a dedicated server and one real client under Xvfb.
 
 | Path | What it is |
 |---|---|
@@ -108,7 +108,9 @@ judge: **68 of 68 assertions** in three stages on one machine, a dedicated serve
    realized and untouched, the rock realized and modified.
 
 **Stage B, the same world restarted, the client back.** The records are exactly the ones the first run ended with and
-nothing is held. The station and the wreck are **verified, not built again** (`RESTORED_FROM_SAVE`) and hold exactly the
+nothing is held. The client first stands **inside the station's ring**, where the keep-out round a player overlaps the
+ring's walls (blocks already built): the station's check finishes at once, it is `ACTIVE` and realized with no
+`OCCUPIED` event, and the client is told `SIMULATED` with the player standing in it. The station and the wreck are **verified, not built again** (`RESTORED_FROM_SAVE`) and hold exactly the
 blocks they did; the rock the client broke a block of is checked for chunks a crash lost and nothing is refilled (**one block still
 missing**); **the restart wrote no block at all**; the client is told `SIMULATED` for the station again; and
 `space-objects.dat` is **byte for byte** what it was.
