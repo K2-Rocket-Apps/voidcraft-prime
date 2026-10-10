@@ -22,7 +22,7 @@ import h415  # noqa: E402
 VARIANTS = {"shipped-384": (None, None), "up-1024": (-64, 1024), "up-2096": (-64, 2096)}
 MAPPINGS = os.path.expanduser(
     "~/.gradle/caches/fabric-loom/1.20.1/loom.mappings.1_20_1.layered+hash.2198-v2/mappings.tiny")
-JFR = os.path.join(os.environ.get("JAVA_HOME", "/home/kihi2024/.local/jdks"), "bin", "jfr")
+JFR = os.path.join(os.environ["JAVA_HOME"], "bin", "jfr")  # h415 (imported first) refuses to start without JAVA_HOME
 
 WATCH = ["fillBiomesFromNoise", "fillFromNoise", "primeHeightmaps", "lightChunk", "propagateLightSources",
          "ThreadedLevelLightEngine", "saveAllChunks", "ChunkSerializer", "write", "read", "PalettedContainer",

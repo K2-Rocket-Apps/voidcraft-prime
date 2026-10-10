@@ -26,7 +26,7 @@ D2, D4, D7, D8 (identity, placement, the slab, the pin). Read both first. The ev
 
 ## Global Constraints
 
-- **JDK 17 only.** `export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH` before every
+- **JDK 17 only.** `export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH` before every
   Gradle command. The shell default is JDK 21, which fails `:remapJar` with a misleading lwjgl conflict.
 - **No new dependency, no `--write-locks`, no change to `gradle/verification-metadata.xml`.**
 - **Never push, open or edit a PR, merge, or file or edit a GitHub issue.** Commit locally. End every commit message
@@ -247,10 +247,10 @@ The exact edits Phase B makes, as a list the orchestrator can check the diff aga
 - [ ] **Step 1: Rebase onto the merge of slice 2 and take the baseline**
 
 ```bash
-cd /home/kihi2024/void/voidcraft-prime-issue-415
+cd <repo>
 git fetch origin main
 git rebase origin/main
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew build --console=plain > /tmp/issue415-baseline.log 2>&1; grep -E '^BUILD|Test.* > .*FAILED' /tmp/issue415-baseline.log
 ```
 
@@ -514,7 +514,7 @@ In `SectorLayoutTest` append after the list's last entry (`"GENERATION_UNSUPPORT
 - [ ] **Step 2: Run the new tests to verify they fail**
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew :voidcraft-model:test --tests 'dev.voidcraft.model.content.*' --console=plain > /tmp/t1.log 2>&1; grep -E 'error:|^BUILD' /tmp/t1.log | head
 ```
 
@@ -1065,7 +1065,7 @@ rendered exactly as `g1PlansThese` renders them. Look at the six lines for plaus
 - [ ] **Step 2: Run to see them fail**
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew :voidcraft-domain:test --tests 'dev.voidcraft.domain.*' --console=plain > /tmp/t2.log 2>&1; grep -E 'error:|^BUILD' /tmp/t2.log | head
 ```
 
@@ -1276,7 +1276,7 @@ schema 1 file is *read* as generation 1 with no states; the smoke checks separat
 cp verification/issue-415-taller-space/fixture-g1-384/world/voidcraft/space-objects.dat /tmp/pin.dat
 mkdir -p modules/voidcraft-persistence/src/test/resources/space/pre-change-world
 cp /tmp/pin.dat modules/voidcraft-persistence/src/test/resources/space/pre-change-world/space-objects.dat
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew :voidcraft-persistence:test --tests 'dev.voidcraft.persistence.space.*' --console=plain > /tmp/t3.log 2>&1; grep -E 'Test.* > .*FAILED|error:|^BUILD' /tmp/t3.log
 ./gradlew :voidcraft-replication:test --tests 'dev.voidcraft.replication.space.*' --console=plain > /tmp/t3b.log 2>&1; grep -E 'Test.* > .*FAILED|error:|^BUILD' /tmp/t3b.log
 ```
@@ -1464,7 +1464,7 @@ class SpaceDimensionTypeTest {
 - [ ] **Step 2: Run to see them fail**
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew :test --tests 'dev.voidcraft.bootstrap.space.SpaceDimensionTypeTest' --tests 'dev.voidcraft.bootstrap.space.SpaceBandReportTest' --console=plain > /tmp/t4.log 2>&1; grep -E 'Test.* > .*FAILED|error:|^BUILD' /tmp/t4.log | head
 ```
 
@@ -1818,7 +1818,7 @@ Field, where `expected.json` has 59). With the control recorded on slice 2's tip
 - [ ] **Step 3: Run the three live checks**
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 scripts/dedicated-server-smoke.sh 2>&1 | tail -4
 scripts/space-taller-migration-smoke.sh 2>&1 | tail -25
 SPACE_CONTENT_DISPLAY=:99 SPACE_CONTENT_EVIDENCE=1 scripts/space-content-smoke.sh 2>&1 | tail -8
@@ -1923,7 +1923,7 @@ names only, not the behaviour.
 - [ ] **Step 1: Make slice 2 compile under the new API**
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew compileJava compileTestJava --console=plain > /tmp/t7.log 2>&1; grep -E 'error:' /tmp/t7.log | sort | uniq | head -40
 python3 -I verification/issue-415-taller-space/migrate_args.py 'new PlacementJob(' 'SlabBand.G1' $(git grep -l 'new PlacementJob(' -- 'modules/*/src/test')
 python3 -I verification/issue-415-taller-space/migrate_args.py 'StructureAudit.audit(' 'SlabBand.G1' $(git grep -l 'StructureAudit.audit(' -- 'modules/*/src/test')
@@ -2104,7 +2104,7 @@ slab's 128 m": make them say the constant). Phase A measured the blueprints on `
 `RockBlueprint`'s ore rule to a 7 by 7 by 7 clearance test (`buried`, 343 `depthOf` calls for a candidate cell), which that measurement does not include**. So, on the merged tree:
 
 ```bash
-export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
+export JAVA_HOME=<a JDK 17> PATH=$JAVA_HOME/bin:$PATH
 ./gradlew compileJava --console=plain
 verification/issue-415-taller-space/blueprint-ceiling.sh . | tee verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt
 ```

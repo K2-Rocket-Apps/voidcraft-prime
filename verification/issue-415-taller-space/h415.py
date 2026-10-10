@@ -25,8 +25,10 @@ RUNS = os.path.join(HOME, "runs")
 SHIPPED_TYPE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shipped-dimension-type.json")
 TREE_TYPE = os.path.join(ROOT, "modules", "voidcraft-bootstrap", "src", "main", "resources", "data", "voidcraft",
                          "dimension_type", "space.json")
-JAVA = os.path.join(os.environ.get("JAVA_HOME", "/home/kihi2024/.local/jdks"), "bin", "java")
-JCMD = os.path.join(os.environ.get("JAVA_HOME", "/home/kihi2024/.local/jdks"), "bin", "jcmd")
+if not os.environ.get("JAVA_HOME"):
+    sys.exit("h415: set JAVA_HOME to a JDK 17 installation (it has no default: there is no safe guess)")
+JAVA = os.path.join(os.environ["JAVA_HOME"], "bin", "java")
+JCMD = os.path.join(os.environ["JAVA_HOME"], "bin", "jcmd")
 
 
 def free_port():
