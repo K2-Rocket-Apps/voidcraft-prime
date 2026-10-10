@@ -322,28 +322,28 @@ voidcraft:cradle_rocks/g1/294.0.0 asteroid 664.7 m 0.052603 rad lod=NEAR_FIELD t
 
 The next three commands are the slice 2 ones, captured verbatim from `scripts/space-realization-smoke.sh` with a client
 standing 230 m from the station after visiting the station, the rock and the wreck (the station is held by hysteresis
-only, the wreck is in its grace, and the rock has already been let go):
+only, and the rock and the wreck have already been let go):
 
 ```
 > /voidcraftdev space activity
-space activity: tick=2329 held=2/32 deferred=0 chunks=52/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
+space activity: tick=1956 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
 space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=107
-space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=29 STATE_CAP=0 RESTORED_FROM_SAVE=0
-  voidcraft:cradle_station station ACTIVE HYSTERESIS since=2131 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-  voidcraft:cradle_wreck derelict RELEASING GRACE since=2131 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
-space events: 12 recent
-  866 voidcraft:cradle_station DISTANT->ACTIVATING PLAYER_RANGE realizing
-  895 voidcraft:cradle_station ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1431 voidcraft:cradle_station ACTIVE->RELEASING GRACE nothing within the release range
-  1431 voidcraft:first_rock DISTANT->ACTIVATING PLAYER_RANGE realizing
-  1453 voidcraft:first_rock ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1631 voidcraft:cradle_station RELEASING->DISTANT GRACE the grace ended
-  1751 voidcraft:first_rock ACTIVE->RELEASING GRACE nothing within the release range
-  1751 voidcraft:cradle_wreck DISTANT->ACTIVATING PLAYER_RANGE realizing
-  1760 voidcraft:cradle_wreck ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1951 voidcraft:first_rock RELEASING->DISTANT GRACE the grace ended
-  2131 voidcraft:cradle_wreck ACTIVE->RELEASING GRACE nothing within the release range
-  2131 voidcraft:cradle_station DISTANT->ACTIVE PLAYER_RANGE already verified this run
+space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
+  voidcraft:cradle_station station ACTIVE HYSTERESIS since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+space events: 13 recent
+  496 voidcraft:cradle_station DISTANT->ACTIVATING PLAYER_RANGE realizing
+  515 voidcraft:cradle_station ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1056 voidcraft:cradle_station ACTIVE->RELEASING GRACE nothing within the release range
+  1056 voidcraft:first_rock DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1073 voidcraft:first_rock ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1256 voidcraft:cradle_station RELEASING->DISTANT GRACE the grace ended
+  1376 voidcraft:first_rock ACTIVE->RELEASING GRACE nothing within the release range
+  1376 voidcraft:cradle_wreck DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1383 voidcraft:cradle_wreck ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1576 voidcraft:first_rock RELEASING->DISTANT GRACE the grace ended
+  1756 voidcraft:cradle_wreck ACTIVE->RELEASING GRACE nothing within the release range
+  1756 voidcraft:cradle_station DISTANT->ACTIVE PLAYER_RANGE already verified this run
+  1956 voidcraft:cradle_wreck RELEASING->DISTANT GRACE the grace ended
 
 > /voidcraftdev space objects verify voidcraft:cradle_station
 space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
@@ -351,7 +351,7 @@ space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unlo
 > /voidcraftdev space objects inspect voidcraft:cradle_wreck
 object voidcraft:cradle_wreck: derelict of type voidcraft:wreck, curated, centre (149600.5, 150.5, 250.5), radius 22 m, seed -7920296612331263011, sector sector(0,0,0)
   from you: 149600.9 m away, 0.000147 rad, level of detail IMPOSTOR, individual range 6000 m
-  activation: ACTIVE (PLAYER_RANGE) since tick 1760, 16 chunks: its blocks are in the world
+  activation: ACTIVE (PLAYER_RANGE) since tick 1383, 16 chunks: its blocks are in the world
   chest at (149617, 149, 252): 4 stacks: 8 x voidcraft:emergency_cable, 9 x voidcraft:hull_plating, 1 x voidcraft:component_parts, 2 x voidcraft:fire_suppressant
   chest at (149606, 149, 234): 3 stacks: 1 x voidcraft:fire_suppressant, 1 x voidcraft:console_parts, 4 x voidcraft:component_parts
   record: realized, built at radius 22 m, seed -7920296612331263011, centre block (149600, 150, 250)
@@ -361,9 +361,9 @@ object voidcraft:cradle_wreck: derelict of type voidcraft:wreck, curated, centre
 
 How to read it. `chunks` is how many chunks the object keeps loaded and `resident` how many of them were loaded when
 its tickets were last renewed (a held object reading `resident` below `chunks` for longer than a second is one the
-tickets are not keeping, and `CHUNKS_NOT_RESIDENT` counts the ticks a build waited for that: 29 here, while the three
+tickets are not keeping, and `CHUNKS_NOT_RESIDENT` counts the ticks a build waited for that: 13 here, while the three
 objects were built one after another). `maxPerTick` is the most blocks the placer wrote in any one tick and is never
-above `budget`. `since` is the server tick the object entered its current state, so the station's `since=2131` is when
+above `budget`. `since` is the server tick the object entered its current state, so the station's `since=1756` is when
 it was re-admitted, and its cause changed from `PLAYER_RANGE` to `HYSTERESIS` without leaving `ACTIVE`; it was
 `already verified this run`, so no job ran. `expected` in `verify` is the number of blocks the blueprint places,
 `present` how many of them stand where they should, and `unloaded` how many were in a chunk nobody holds (so nothing
