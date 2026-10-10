@@ -590,6 +590,39 @@ public final class VsTestShipFixture {
     }
 
     /**
+     * The ships carrying exactly this name, by engine id.
+     *
+     * <p>{@code getSlug} is on the public {@code ServerShip} API. The comparison is {@code equals}, never a prefix or a
+     * case fold: a label that finds a neighbour's ship would delete or adopt the wrong hull (ADR-0111 D6).
+     *
+     * @param slug the name
+     * @return the engine ids of every ship carrying it, in the engine's order
+     */
+    public List<Long> shipsNamed(String slug) {
+        Objects.requireNonNull(slug, "slug");
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        List<Long> found = new ArrayList<>();
+        if (shipWorld == null) {
+            return found;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (slug.equals(ship.getSlug())) {
+                found.add(ship.getId());
+            }
+        }
+        return found;
+    }
+
+    /**
+     * @param engineShipId the engine's ship id
+     * @return the name the engine holds for it, or empty when it has no such ship or the ship has no name
+     */
+    public java.util.Optional<String> slugOf(long engineShipId) {
+        ServerShip ship = engineShip(engineShipId);
+        return ship == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(ship.getSlug());
+    }
+
+    /**
      * Holds a ship this fixture created still, or lets her go (task #54).
      *
      * <p>{@code setStatic} is on the public {@code ServerShip} API: a static body is not integrated, so neither

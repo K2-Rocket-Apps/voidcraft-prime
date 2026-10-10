@@ -96,6 +96,18 @@ class SpaceDevCommandsTest {
                 calls.add("unbindVessel(" + key + ")");
                 return List.of("unbound " + key);
             }
+
+            @Override
+            public List<String> vesselSpawns() {
+                calls.add("vesselSpawns()");
+                return List.of("vessels: 1 declared with a spawn");
+            }
+
+            @Override
+            public List<String> despawnVessel(String key) {
+                calls.add("despawnVessel(" + key + ")");
+                return List.of("vessel " + key + " r1 REMOVED ship#4");
+            }
         });
     }
 
@@ -152,6 +164,21 @@ class SpaceDevCommandsTest {
         assertEquals(List.of("discoveries()"), calls, "no player is the empty name");
         run("voidcraftdev space discoveries SpaceWitnessA", 4);
         assertEquals(List.of("discoveries(SpaceWitnessA)"), calls);
+    }
+
+    @Test
+    @DisplayName("status and despawn reach the vessel spawner (Issue #414), and despawn takes a resource location")
+    void spawnerForms() throws CommandSyntaxException {
+        run("voidcraftdev space vessels status", 4);
+        assertEquals(List.of("vesselSpawns()"), calls);
+        run("voidcraftdev space vessels despawn voidcraft:cradle_skiff", 4);
+        assertEquals(List.of("despawnVessel(voidcraft:cradle_skiff)"), calls);
+        assertEquals(List.of("vessel voidcraft:cradle_skiff r1 REMOVED ship#4"), said);
+        assertThrows(CommandSyntaxException.class,
+                () -> dispatcher.execute("voidcraftdev space vessels despawn", source(4)));
+        assertThrows(CommandSyntaxException.class,
+                () -> dispatcher.execute("voidcraftdev space vessels despawn voidcraft:cradle_skiff", source(2)),
+                "level 4 only, like every space command");
     }
 
     @Test

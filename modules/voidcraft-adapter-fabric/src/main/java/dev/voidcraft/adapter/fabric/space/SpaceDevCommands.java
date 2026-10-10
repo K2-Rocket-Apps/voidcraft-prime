@@ -34,7 +34,10 @@ import net.minecraft.world.phys.Vec3;
  *       has refused, and how full it is.
  *   <li>{@code space vessels}: each declared vessel, its binding and whether the ship resolves;
  *       {@code space vessels bind <key> <ship>} binds a declared vessel to a ship that exists now (the key a resource
- *       location, the ship the number {@code ship list} prints) and {@code space vessels unbind <key>} undoes it.
+ *       location, the ship the number {@code ship list} prints) and {@code space vessels unbind <key>} undoes it;
+ *       {@code space vessels status} lists the vessels content builds from a template (Issue #414), and
+ *       {@code space vessels despawn <key>} deletes the one ship a built vessel's label finds, refusing while a
+ *       player is aboard.
  * </ul>
  *
  * <p>Registered only beside the other developer commands, behind the same
@@ -96,6 +99,13 @@ public final class SpaceDevCommands {
                                         .then(Commands.argument("key", ResourceLocationArgument.id())
                                                 .executes(ctx -> print(ctx.getSource(),
                                                         diagnostics.unbindVessel(ResourceLocationArgument
+                                                                .getId(ctx, "key").toString())))))
+                                .then(Commands.literal("status")
+                                        .executes(ctx -> print(ctx.getSource(), diagnostics.vesselSpawns())))
+                                .then(Commands.literal("despawn")
+                                        .then(Commands.argument("key", ResourceLocationArgument.id())
+                                                .executes(ctx -> print(ctx.getSource(),
+                                                        diagnostics.despawnVessel(ResourceLocationArgument
                                                                 .getId(ctx, "key").toString()))))))
                         .then(Commands.literal("objects")
                                 .then(Commands.literal("near")

@@ -172,6 +172,8 @@ public final class SpaceRuntime {
         }
     });
     private boolean persistFailing;
+    /** Told the catalog after boot and after every reload that was applied (Issue #414). */
+    private java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> catalogListener;
 
     private final long[] costNanos = new long[COST_SAMPLES];
     private int costCount;
@@ -216,6 +218,10 @@ public final class SpaceRuntime {
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
+        // Issue #414: a vessel template that names a block the game lacks is refused at admission (the engine would
+        // build it as air and say nothing).
+        service.blockVocabulary(type -> net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .containsKey(new net.minecraft.resources.ResourceLocation(type.namespace(), type.path())));
         SpaceRuntime runtime = new SpaceRuntime(server, ships, service, store,
                 new ObjectsPersistence(new FileSpaceObjectsStore(directory, new SpaceObjectsCodec()),
                         service.layout(), ObjectsPersistence.QUIET_MILLIS, ObjectsPersistence.MAX_DELAY_MILLIS,
@@ -289,6 +295,7 @@ public final class SpaceRuntime {
             lastPersistedVersion = service.stateVersion();
             logContent(report);
             reportBand(pin);
+            notifyCatalog();
             LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks; "
                             + "{} discoveries, {} vessel bindings", states.size(),
                     service.activity().map(activity -> activity.unappliedGenerations()).orElse(0),
@@ -379,8 +386,13 @@ public final class SpaceRuntime {
         }
         List<String> notes = new ArrayList<>(operator.errors());
         notes.addAll(operator.warnings());
-        return new Loaded(SpaceContentFiles.overlay(base, operator.contents().get()), operator.contents().get(),
-                operator.droppedElements(), notes, false);
+        VesselTemplateFiles.Attached declared = VesselTemplateFiles.attach(operator.contents().get(), directory);
+        VesselTemplateFiles.Attached merged = VesselTemplateFiles.attach(
+                SpaceContentFiles.overlay(base, operator.contents().get()), directory);
+        merged.errors().forEach(error -> LOGGER.warn("Voidcraft space content: {}", error));
+        notes.addAll(merged.errors());
+        return new Loaded(merged.contents(), declared.contents(), operator.droppedElements() + merged.dropped(),
+                notes, false);
     }
 
     private static void logRefusals(SpaceSkyService.ContentReport report) {
@@ -401,6 +413,51 @@ public final class SpaceRuntime {
     }
 
     /**
+     * Asks to be told the content catalog: at once, if content has started, and again after every reload that is
+     * applied. Issue #414's vessel spawner is the one listener.
+     *
+     * @param listener what to tell
+     */
+    public void onCatalog(java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> listener) {
+        catalogListener = Objects.requireNonNull(listener, "listener");
+        notifyCatalog();
+    }
+
+    private void notifyCatalog() {
+        java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> listener = catalogListener;
+        if (listener != null) {
+            service.catalog().ifPresent(listener);
+        }
+    }
+
+    /** @return slice 3's vessel binding, for the spawner (Issue #414) */
+    public dev.voidcraft.domain.vessel.VesselBindings vesselBindings() {
+        return new dev.voidcraft.domain.vessel.VesselBindings() {
+            @Override
+            public boolean bind(CelestialKey vessel, ShipKey ship) {
+                VesselRegistry.Bind outcome = service.bindVessel(vessel, ship);
+                if (outcome == VesselRegistry.Bind.BOUND) {
+                    LOGGER.info("Voidcraft space: vessel {} bound to {}", LogText.safe(vessel.toString()), ship);
+                }
+                return outcome == VesselRegistry.Bind.BOUND || outcome == VesselRegistry.Bind.ALREADY_BOUND;
+            }
+
+            @Override
+            public void unbind(CelestialKey vessel) {
+                if (service.unbindVessel(vessel)) {
+                    LOGGER.info("Voidcraft space: vessel {} unbound", LogText.safe(vessel.toString()));
+                }
+            }
+
+            @Override
+            public Optional<ShipKey> boundTo(CelestialKey vessel) {
+                return service.vesselStatus().stream().filter(line -> line.vessel().equals(vessel)).findFirst()
+                        .flatMap(VesselRegistry.VesselStatus::ship);
+            }
+        };
+    }
+
+    /**
      * Re-read the operator's file and swap the content in, validated whole first. A file that is
      * refused, or that declares something and admits none of it, leaves the previous content in place.
      *
@@ -417,6 +474,9 @@ public final class SpaceRuntime {
         SpaceSkyService.ContentReport report = service.reloadContent(loaded.contents(), loaded.declared(),
                 loaded.droppedElements(), celestialTick(server));
         logRefusals(report);
+        if (report.applied()) {
+            notifyCatalog();
+        }
         String status = service.contentStats().map(SpaceRuntime::statusLine).orElse("");
         return ReloadReport.reply(report.applied(), loaded.fileNotes(), report.refusals(), status);
     }
@@ -828,6 +888,12 @@ public final class SpaceRuntime {
         }
         if (!ships.exists(shipKey)) {
             return List.of("refused: no active " + shipKey + " exists now (`/voidcraftdev ship list` shows them)");
+        }
+        if (service.catalog().flatMap(catalog -> catalog.vessel(vessel.get()))
+                .map(declaration -> declaration.spawn().isPresent()).orElse(false)) {
+            return List.of("refused: " + LogText.safe(vessel.get().toString()) + " is built from a template, so its "
+                    + "ship is the one its label finds; `space vessels despawn` it and raise its revision to "
+                    + "replace it");
         }
         VesselRegistry.Bind outcome = service.bindVessel(vessel.get(), shipKey);
         Optional<ShipKey> boundTo = service.vesselStatus().stream()
