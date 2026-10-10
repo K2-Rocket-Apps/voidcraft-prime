@@ -1047,6 +1047,23 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("once the occupant has moved the listing stops saying someone is in the way: the cause is the "
+                + "trigger again and the detail is what the build is doing (review m9)")
+        void theListingForgetsTheStallWhenItClears() {
+            Rig rig = new Rig(limits(32, 100, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(0));
+            rig.steps(60);
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            assertTrue(rig.view("a").orElseThrow().detail().contains("waiting for them to move"));
+            rig.players.set(0, at(100));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "it is building the cells it left");
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            assertEquals("realizing", rig.view("a").orElseThrow().detail());
+        }
+
+        @Test
         @DisplayName("the keep-out follows the positions of every tick, not those of the last activation pass: a "
                 + "player who walks into an unbuilt object between two passes is not built into (review m2)")
         void thePositionsAreOfThisTick() {

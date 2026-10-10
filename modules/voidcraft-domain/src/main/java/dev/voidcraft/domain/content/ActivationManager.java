@@ -366,9 +366,11 @@ public final class ActivationManager implements RealizationView {
             if (entry.state == ActivationState.ACTIVATING && entry.working) {
                 if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_CHUNKS) {
                     entry.cause = ActivationCause.CHUNKS_NOT_RESIDENT;
+                    entry.detail = "waiting for a chunk of its footprint to load";
                     count(ActivationCause.CHUNKS_NOT_RESIDENT);
                 } else if (entry.jobStatus == BudgetedPlacer.JobStatus.WAITING_BUDGET) {
                     entry.cause = ActivationCause.BUDGET_BACKLOG;
+                    entry.detail = "waiting for the placer's budget";
                     count(ActivationCause.BUDGET_BACKLOG);
                 } else if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
                     if (!entry.occupiedToldThisBuild) {
@@ -383,6 +385,9 @@ public final class ActivationManager implements RealizationView {
                 } else {
                     entry.cause = entry.verifying ? ActivationCause.RESTORED_FROM_SAVE
                             : entry.protectedNow ? entry.trigger : ActivationCause.HYSTERESIS;
+                    // What it is doing now, not what it was waiting for a moment ago.
+                    entry.detail = entry.repairing ? "a player touched it: checking its chunks for ones a crash lost"
+                            : entry.verifying ? "verifying what an earlier run built" : "realizing";
                 }
             }
         }

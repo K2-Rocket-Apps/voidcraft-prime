@@ -17,8 +17,8 @@ import java.util.Optional;
  * @param counters how often each cause has been the reason for a decision since boot: an activation (by
  *     {@code PLAYER_RANGE}, {@code HULL_RANGE} or {@code RESTORED_FROM_SAVE}), an object entering hysteresis or its
  *     grace, a deferral (by {@code CAP_DEFERRED}, {@code STATE_CAP} or {@code ADMISSION_REFUSED}), an eviction, and,
- *     for the two stalls, each
- *     tick an object spent stalled by them; a build finishing or an object returning from its grace is not a
+ *     for the three stalls ({@code BUDGET_BACKLOG}, {@code CHUNKS_NOT_RESIDENT} and {@code OCCUPIED}), each tick an
+ *     object spent stalled by them; a build finishing or an object returning from its grace is not a
  *     decision and is not counted
  * @param maxActiveObjects the cap on held objects
  * @param held how many objects are held: activating, active or releasing
