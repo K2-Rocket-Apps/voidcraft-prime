@@ -97,6 +97,7 @@ class ActivationManagerTest {
         final ObjectStateTable table;
         ActivationManager manager;
         boolean indexFails;
+        double lastSearchRadius;
         BlueprintFactory factory = Blueprints::of;
         long now = 1_000;
 
@@ -123,6 +124,7 @@ class ActivationManagerTest {
 
         ActivationManager newManager(ContentCatalog catalog) {
             ObjectIndex index = (at, radius) -> {
+                lastSearchRadius = radius;
                 if (indexFails) {
                     throw new IllegalStateException("the index is down");
                 }
@@ -1899,6 +1901,18 @@ class ActivationManagerTest {
             rig.steps(30);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
             assertTrue(rig.world.writes.stream().allMatch(write -> yOf(write) >= -64 && yOf(write) <= 319));
+        }
+
+        @Test
+        @DisplayName("a touched block searches the band's own reach: a generation 1 world keeps its 514 m, a generation "
+                + "2 world looks 1,346 m")
+        void touchSearchesTheBandsOwnReach() {
+            Rig one = new Rig(ContentLimits.standard(), SlabBand.G1);
+            one.manager.touch(0, 100, 0);
+            assertEquals(128 + 2 + 384, one.lastSearchRadius);
+            Rig two = new Rig(ContentLimits.standard(), SlabBand.G2);
+            two.manager.touch(0, 100, 0);
+            assertEquals(320 + 2 + 1_024, two.lastSearchRadius);
         }
 
         private int yOf(long[] write) {
