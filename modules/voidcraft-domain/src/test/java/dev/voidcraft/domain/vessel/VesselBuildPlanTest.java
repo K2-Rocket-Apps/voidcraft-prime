@@ -1,0 +1,139 @@
+package dev.voidcraft.domain.vessel;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.VesselTemplate;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class VesselBuildPlanTest {
+
+    private static final CelestialKey KEY = new CelestialKey("test", "hull");
+    private static final BlockTypeId HULL = new BlockTypeId("voidcraft", "hull_plating");
+    private static final BlockCell PLATE = new BlockCell(1_000, 128, 2_000);
+
+    private static VesselTemplate.Block block(int x, int y, int z) {
+        return new VesselTemplate.Block(new BlockCell(x, y, z), HULL, Optional.of(BlockFacing.NORTH));
+    }
+
+    /** A solid box of the given extent, 1..dx by 1..dy by 1..dz. */
+    private static VesselTemplate solid(int dx, int dy, int dz, List<BlockCell> removals) {
+        List<VesselTemplate.Block> blocks = new ArrayList<>();
+        for (int x = 1; x <= dx; x++) {
+            for (int y = 1; y <= dy; y++) {
+                for (int z = 1; z <= dz; z++) {
+                    blocks.add(block(x - 32, y, z - 32));
+                }
+            }
+        }
+        return new VesselTemplate(KEY, "", blocks, removals);
+    }
+
+    private static Set<BlockCell> cellsOf(List<List<BlockMutation>> plans) {
+        Set<BlockCell> cells = new HashSet<>();
+        int total = 0;
+        for (List<BlockMutation> plan : plans) {
+            for (BlockMutation mutation : plan) {
+                cells.add(mutation.cell());
+                total++;
+            }
+        }
+        assertEquals(total, cells.size(), "every cell appears once");
+        return cells;
+    }
+
+    @Test
+    @DisplayName("a small hull is one plan: its blocks, with the template's facings, placed from the plate centre")
+    void smallHull() {
+        VesselTemplate template = new VesselTemplate(KEY, "", List.of(block(0, 1, 0), block(2, 1, -1)), List.of());
+        List<List<BlockMutation>> plans = VesselBuildPlan.of(template, PLATE);
+        assertEquals(1, plans.size());
+        assertEquals(List.of(
+                (BlockMutation) new BlockMutation.SetBlock(new BlockCell(1_000, 129, 2_000), HULL,
+                        Optional.of(BlockFacing.NORTH)),
+                new BlockMutation.SetBlock(new BlockCell(1_002, 129, 1_999), HULL, Optional.of(BlockFacing.NORTH))),
+                plans.get(0).stream().sorted(java.util.Comparator.comparingInt(m -> m.cell().x())).toList());
+    }
+
+    @Test
+    @DisplayName("plate removals are RemoveBlock mutations in the first plan")
+    void plateRemovals() {
+        VesselTemplate template = new VesselTemplate(KEY, "", List.of(block(0, 1, 0)),
+                List.of(new BlockCell(3, 0, 3), new BlockCell(-3, 0, -3)));
+        List<List<BlockMutation>> plans = VesselBuildPlan.of(template, PLATE);
+        long removals = plans.get(0).stream().filter(m -> m instanceof BlockMutation.RemoveBlock).count();
+        assertEquals(2, removals);
+        assertTrue(plans.get(0).get(0) instanceof BlockMutation.RemoveBlock, "removals come first");
+    }
+
+    @Test
+    @DisplayName("9,000 blocks make three plans of whole sections, none over 4,096, and every cell once")
+    void manyBlocks() {
+        VesselTemplate template = solid(20, 20, 23, List.of());
+        assertEquals(9_200, template.blockCount());
+        List<List<BlockMutation>> plans = VesselBuildPlan.of(template, PLATE);
+        assertEquals(3, plans.size());
+        int total = 0;
+        for (List<BlockMutation> plan : plans) {
+            assertTrue(plan.size() <= VesselBuildPlan.MAX_PLAN_MUTATIONS, "plan of " + plan.size());
+            total += plan.size();
+        }
+        assertEquals(9_200, total);
+        assertEquals(9_200, cellsOf(plans).size());
+    }
+
+    @Test
+    @DisplayName("the union of the plans' cells is exactly the template's blocks plus its plate removals")
+    void union() {
+        List<BlockCell> removals = List.of(new BlockCell(0, 0, 0), new BlockCell(1, 0, 1));
+        VesselTemplate template = solid(5, 5, 5, removals);
+        Set<BlockCell> expected = new HashSet<>();
+        for (VesselTemplate.Block b : template.blocks()) {
+            expected.add(new BlockCell(PLATE.x() + b.cell().x(), PLATE.y() + b.cell().y(), PLATE.z() + b.cell().z()));
+        }
+        for (BlockCell r : removals) {
+            expected.add(new BlockCell(PLATE.x() + r.x(), PLATE.y() + r.y(), PLATE.z() + r.z()));
+        }
+        assertEquals(expected, cellsOf(VesselBuildPlan.of(template, PLATE)));
+    }
+
+    @Test
+    @DisplayName("plans are in keel-up order: no plan starts lower than the one before it")
+    void keelUp() {
+        VesselTemplate template = solid(20, 40, 23, List.of());
+        List<List<BlockMutation>> plans = VesselBuildPlan.of(template, PLATE);
+        int previousLowest = Integer.MIN_VALUE;
+        for (List<BlockMutation> plan : plans) {
+            int lowest = plan.stream().mapToInt(m -> m.cell().y()).min().orElseThrow();
+            assertTrue(lowest >= previousLowest, "a plan starts at y " + lowest + " after one at " + previousLowest);
+            previousLowest = lowest;
+        }
+    }
+
+    @Test
+    @DisplayName("two calls give equal lists, and a turned template gives the cells of the turned template")
+    void deterministicAndTurned() {
+        VesselTemplate template = solid(7, 4, 9, List.of(new BlockCell(2, 0, 2)));
+        assertEquals(VesselBuildPlan.of(template, PLATE), VesselBuildPlan.of(template, PLATE));
+        VesselTemplate east = template.turnedBowToward(BlockFacing.EAST);
+        Set<BlockCell> turned = cellsOf(VesselBuildPlan.of(east, PLATE));
+        Set<BlockCell> expected = new HashSet<>();
+        for (VesselTemplate.Block b : east.blocks()) {
+            expected.add(new BlockCell(PLATE.x() + b.cell().x(), PLATE.y() + b.cell().y(), PLATE.z() + b.cell().z()));
+        }
+        east.plateRemovals().forEach(r -> expected.add(
+                new BlockCell(PLATE.x() + r.x(), PLATE.y() + r.y(), PLATE.z() + r.z())));
+        assertEquals(expected, turned);
+    }
+}
