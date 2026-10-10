@@ -1193,21 +1193,90 @@ class ActivationManagerTest {
             assertEquals(blocks, rig.manager.snapshot().placerTotalPlaced());
         }
 
+        /** A rock four chunks across, built and let go, as after a clean run. */
+        private Rig realizedLarge() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 24, 24, 20);
+            rig.players.add(at(100));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            return rig;
+        }
+
+        private int forgetChunk(Rig rig, int chunkX, int chunkZ) {
+            int before = rig.world.blocks.size();
+            rig.world.blocks.keySet().removeIf(packed -> {
+                int x = (int) ((packed >> 38) & 0x3FFFFFF);
+                int z = (int) (packed & 0x3FFFFFF);
+                return Math.floorDiv(x, 16) == chunkX && Math.floorDiv(z, 16) == chunkZ;
+            });
+            return before - rig.world.blocks.size();
+        }
+
         @Test
-        @DisplayName("a modified object is taken as the world has it: nothing is verified, nothing refilled")
-        void modifiedIsLeftAlone() {
-            Rig rig = realized();
-            rig.manager.touch(8, 100, 8);
-            rig.world.blocks.clear();
+        @DisplayName("a crash after a right-click does not lose the object: touched, then a chunk lost, the chunk "
+                + "is refilled after the restart, without loot and without writing anything else (review I2)")
+        void aTouchedObjectLosesNoChunk() {
+            Rig rig = realizedLarge();
+            int blocks = rig.world.blocks.size();
+            assertEquals(List.of(key("a")), rig.manager.touch(24, 100, 24));
+            int lost = forgetChunk(rig, 1, 1);
+            assertTrue(lost > 500, "a real chunk's worth: " + lost);
             rig.manager = rig.newManager(ContentLimits.standard());
             rig.manager.drainEvents();
             rig.players.set(0, at(100));
             rig.step();
+            ActivationEvent first = rig.manager.drainEvents().get(0);
+            assertEquals(ActivationState.ACTIVATING, first.to());
+            assertEquals(ActivationCause.RESTORED_FROM_SAVE, first.cause());
+            assertTrue(first.detail().contains("touched"), first.detail());
+            assertFalse(rig.manager.simulated(key("a")), "not told SIMULATED while its blocks may be missing");
+            rig.steps(80);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
-            assertEquals(ActivationCause.RESTORED_FROM_SAVE, rig.manager.drainEvents().get(0).cause());
-            rig.steps(10);
-            assertEquals(0, rig.world.blocks.size());
-            assertEquals(0, rig.manager.snapshot().placerTotalExamined());
+            assertEquals(blocks, rig.world.blocks.size(), "the lost chunk is back");
+            assertEquals(lost, rig.manager.snapshot().placerTotalPlaced(), "and nothing else was written");
+            assertTrue(rig.world.loot.isEmpty());
+            assertTrue(rig.manager.simulated(key("a")));
+        }
+
+        @Test
+        @DisplayName("a touched object whose every chunk was lost is rebuilt whole")
+        void aTouchedObjectLostEntirely() {
+            Rig rig = realizedLarge();
+            int blocks = rig.world.blocks.size();
+            rig.manager.touch(24, 100, 24);
+            rig.world.blocks.clear();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.players.set(0, at(100));
+            rig.steps(120);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(blocks, rig.world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("what a player mined out of a touched object is not refilled by the check, however much of it "
+                + "there is, so long as something of its chunk stands")
+        void aPlayersDamageStays() {
+            Rig rig = realizedLarge();
+            rig.manager.touch(24, 100, 24);
+            for (int x = 20; x < 28; x++) {
+                for (int y = 90; y < 112; y++) {
+                    for (int z = 20; z < 28; z++) {
+                        rig.world.mine(x, y, z);
+                    }
+                }
+            }
+            int standing = rig.world.blocks.size();
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.players.set(0, at(100));
+            rig.steps(80);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(standing, rig.world.blocks.size(), "nothing came back");
+            assertEquals(0, rig.manager.snapshot().placerTotalPlaced());
+            assertTrue(rig.manager.snapshot().placerTotalExamined() > 0, "it did look");
         }
 
         @Test

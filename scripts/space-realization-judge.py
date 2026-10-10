@@ -352,12 +352,15 @@ if "B" in stages:
     now = activity(capture(log_b, "activity_rock"))
     audit_b = verify(capture(log_b, "verify_rock"))
     audit_a = verify(capture(log_a, "verify_rock"))
-    taken = [e for e in now["events"] if e["key"] == ROCK and e["cause"] == "RESTORED_FROM_SAVE"
-             and e["to"] == "ACTIVE" and "touched" in e["detail"]]
-    check("the rock the client broke a block of is taken as it stands: not verified, and the one block is still "
-          "missing",
-          bool(taken) and bool(audit_a) and bool(audit_b) and audit_b["expected"] == audit_a["expected"]
-          and audit_b["missing"] == 1 and audit_b["modified"], str(audit_b))
+    checking = [e for e in now["events"] if e["key"] == ROCK and e["cause"] == "RESTORED_FROM_SAVE"
+                and e["to"] == "ACTIVATING" and "touched" in e["detail"]]
+    checked = [e for e in now["events"] if e["key"] == ROCK and e["from"] == "ACTIVATING" and e["to"] == "ACTIVE"
+               and "only chunks a crash lost were refilled" in e["detail"]]
+    check("the rock the client broke a block of is checked for chunks a crash lost, not verified: nothing is "
+          "refilled, and the one block is still missing",
+          bool(checking) and bool(checked) and bool(audit_a) and bool(audit_b)
+          and audit_b["expected"] == audit_a["expected"] and audit_b["missing"] == 1 and audit_b["modified"],
+          str(audit_b))
     end_b = activity(capture(log_b, "activity_end"))
     check("the restart wrote no block at all, and no record was added",
           bool(end_b["placer"]) and end_b["placer"]["placed"] == 0 and end_b["placer"]["maxPerTick"] == 0

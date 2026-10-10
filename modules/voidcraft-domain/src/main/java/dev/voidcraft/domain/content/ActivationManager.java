@@ -48,8 +48,9 @@ import java.util.Set;
  * queues a {@link PlacementJob} through the {@link BudgetedPlacer}, and renews a ticket on each chunk of its
  * footprint about once a second; releasing an object just stops renewing, and the tickets lapse. An object whose
  * record says it was realized in an earlier run is verified once, air only, the first time it is held after a
- * boot (a crash can lose chunks the file says were built) unless a player touched it, in which case the world is
- * taken as it stands.
+ * boot (a crash can lose chunks the file says were built). One a player touched is not verified, because air only
+ * cannot tell a block a player mined from one a crash lost, but its chunks are checked: a chunk of it with none of
+ * the blocks its blueprint wants standing is one the crash lost, and is refilled; anything else is the player's.
  *
  * <p>The geometry of a tracked or recorded object is always its record's, so an edit to a type's radius range
  * cannot move or resize what stands.
@@ -86,6 +87,7 @@ public final class ActivationManager implements RealizationView {
         long lastRenewed = -1L;
         boolean working;
         boolean verifying;
+        boolean repairing;
         ActivationCause trigger = ActivationCause.PLAYER_RANGE;
         BudgetedPlacer.JobStatus jobStatus = BudgetedPlacer.JobStatus.RUNNING;
         boolean protectedNow;
@@ -609,12 +611,6 @@ public final class ActivationManager implements RealizationView {
         entry.nearestEdge = demand.proximity().nearest();
         entry.lastRenewed = -1L;
         entries.put(object.key(), entry);
-        if (state.realized() && state.modified()) {
-            entry.working = false;
-            decide(entry, from, ActivationState.ACTIVE, ActivationCause.RESTORED_FROM_SAVE,
-                    "a player touched it: the world is taken as it stands", tick);
-            return;
-        }
         boolean verify = state.realized();
         if (verify && verified.contains(object.key())) {
             entry.working = false;
@@ -623,11 +619,18 @@ public final class ActivationManager implements RealizationView {
         }
         entry.working = true;
         entry.verifying = verify;
+        entry.repairing = verify && state.modified();
+        // A touched object that was finished is not verified (air only cannot tell a block a player mined from one a
+        // crash lost) but its chunks are checked: a chunk with none of its blocks standing is one the crash lost
+        // and is refilled, and a chunk with any left is the player's and is left exactly as it is (review I2).
+        PlacementJob.Mode mode = !state.modified() ? PlacementJob.Mode.BUILD
+                : verify ? PlacementJob.Mode.REPAIR_LOST_CHUNKS : PlacementJob.Mode.BUILD_WITHOUT_LOOT;
         placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
-                state.modified() ? PlacementJob.Mode.BUILD_WITHOUT_LOOT : PlacementJob.Mode.BUILD));
+                mode));
         decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
-                verify ? "verifying what an earlier run built" : "realizing", tick);
+                entry.repairing ? "a player touched it: checking its chunks for ones a crash lost"
+                        : verify ? "verifying what an earlier run built" : "realizing", tick);
     }
 
     private void defer(Demand demand, ActivationCause cause, String detail, long tick) {
@@ -689,13 +692,17 @@ public final class ActivationManager implements RealizationView {
     }
 
     private void finish(Entry entry, long tick) {
+        boolean repaired = entry.repairing;
         entry.working = false;
         entry.verifying = false;
+        entry.repairing = false;
         table.complete(entry.object.key());
         verified.add(entry.object.key());
         if (entry.state == ActivationState.ACTIVATING) {
             ActivationCause cause = entry.unprotectedSince < 0 ? entry.trigger : ActivationCause.HYSTERESIS;
-            transition(entry, ActivationState.ACTIVE, cause, "its blocks are in the world", tick);
+            transition(entry, ActivationState.ACTIVE, cause, repaired
+                    ? "a player touched it: only chunks a crash lost were refilled" : "its blocks are in the world",
+                    tick);
         }
     }
 

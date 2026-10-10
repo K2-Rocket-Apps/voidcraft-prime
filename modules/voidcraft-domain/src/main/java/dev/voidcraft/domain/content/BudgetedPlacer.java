@@ -11,11 +11,13 @@ import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The one writer of realized blocks (ADR-0109 D7): bounded each tick, air only, and never in a chunk that is
@@ -132,6 +134,12 @@ public final class BudgetedPlacer {
 
     private static final int SECTION_CELLS = 16 * 16 * 16;
 
+    /**
+     * How many cells a chunk of an object must want before a chunk with none of them standing is judged lost: a
+     * sliver of an object that overlaps a chunk by a few cells is as likely cleared by a player as lost.
+     */
+    static final int LOST_CHUNK_MINIMUM_CELLS = 32;
+
     private static final class Job {
 
         final PlacementJob spec;
@@ -154,6 +162,13 @@ public final class BudgetedPlacer {
         long placed;
         /** Whether this sweep passed over a cell a player or ship was in, and the box of the cells it passed over. */
         boolean skipped;
+        /** A repair: whether it is filling a chunk it found lost (and not scanning), and what it has seen of one. */
+        final boolean repair;
+        boolean filling;
+        long groupStart;
+        long expectedInChunk;
+        long presentInChunk;
+        final Set<Long> lostChunks = new HashSet<>();
         int skipMinX;
         int skipMinY;
         int skipMinZ;
@@ -163,6 +178,7 @@ public final class BudgetedPlacer {
 
         Job(PlacementJob spec) {
             this.spec = spec;
+            this.repair = spec.mode() == PlacementJob.Mode.REPAIR_LOST_CHUNKS;
             BlockBox box = spec.blueprint().bounds();
             this.minX = spec.centreX() + box.minX();
             this.maxX = spec.centreX() + box.maxX();
@@ -194,6 +210,13 @@ public final class BudgetedPlacer {
             return section >= sections;
         }
 
+        /** Progress counts the cells looked at, not the second look a repair takes to fill a chunk it found lost. */
+        void countExamined() {
+            if (!filling) {
+                examined++;
+            }
+        }
+
         void skip(int x, int y, int z) {
             if (!skipped) {
                 skipped = true;
@@ -218,6 +241,10 @@ public final class BudgetedPlacer {
             section = 0;
             cell = 0;
             skipped = false;
+            filling = false;
+            groupStart = 0;
+            expectedInChunk = 0;
+            presentInChunk = 0;
         }
 
         int sectionX() {
@@ -355,14 +382,38 @@ public final class BudgetedPlacer {
                     status = JobStatus.BLOCKED_CHUNKS;
                     break;
                 }
+                if (job.repair && !job.filling) {
+                    if (job.section == job.groupStart && job.cell == 0
+                            && job.lostChunks.contains(chunkKey(chunkX, chunkZ))) {
+                        // Found lost by an earlier sweep: this one only fills what it had to leave.
+                        job.filling = true;
+                        continue;
+                    }
+                    examined += scanSection(job, world, examineBudget - examined);
+                    if (job.cell < SECTION_CELLS) {
+                        break;
+                    }
+                    boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
+                    job.section++;
+                    job.cell = 0;
+                    if (lastOfChunk) {
+                        endOfScan(job, chunkX, chunkZ);
+                    }
+                    continue;
+                }
                 int[] spent = examineSection(job, world, policy, blocksPerTick - placed, examineBudget - examined);
                 placed += spent[0];
                 examined += spent[1];
                 if (job.cell < SECTION_CELLS) {
                     break;
                 }
+                boolean lastOfChunk = (job.section + 1) % job.ny == 0 || job.section + 1 >= job.sections;
                 job.section++;
                 job.cell = 0;
+                if (job.repair && lastOfChunk) {
+                    job.filling = false;
+                    job.groupStart = job.section;
+                }
             }
             if (job.done() && job.skipped) {
                 // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
@@ -384,6 +435,65 @@ public final class BudgetedPlacer {
         totalPlaced += placed;
         totalExamined += examined;
         return new TickReport(placed, examined, completed, statuses);
+    }
+
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+    }
+
+    /** A repair has scanned every section of one chunk: judge it, and either go on or go back and fill it. */
+    private static void endOfScan(Job job, int chunkX, int chunkZ) {
+        boolean lost = job.expectedInChunk >= LOST_CHUNK_MINIMUM_CELLS && job.presentInChunk == 0;
+        job.expectedInChunk = 0;
+        job.presentInChunk = 0;
+        if (lost) {
+            job.lostChunks.add(chunkKey(chunkX, chunkZ));
+            job.section = job.groupStart;
+            job.cell = 0;
+            job.filling = true;
+        } else {
+            job.groupStart = job.section;
+        }
+    }
+
+    /**
+     * Count, for a repair, the cells of the job's current section the blueprint wants a block in and how many of
+     * them hold the block they should, from the job's cursor until the section is finished or the budget is
+     * spent.
+     *
+     * @return the cells examined
+     */
+    private static int scanSection(Job job, RealizationWorld world, int examineLeft) {
+        StructureBlueprint blueprint = job.spec.blueprint();
+        int baseX = job.sectionX() * 16;
+        int baseY = job.sectionY() * 16;
+        int baseZ = job.sectionZ() * 16;
+        int examined = 0;
+        while (job.cell < SECTION_CELLS) {
+            int cell = job.cell;
+            int x = baseX + (cell & 15);
+            int z = baseZ + ((cell >> 4) & 15);
+            int y = baseY + (cell >> 8);
+            if (x < job.minX || x > job.maxX || y < job.minY || y > job.maxY || z < job.minZ || z > job.maxZ) {
+                job.cell++;
+                continue;
+            }
+            if (examined >= examineLeft) {
+                break;
+            }
+            Optional<SpaceMaterial> material = blueprint.materialAt(x - job.spec.centreX(), y - job.spec.centreY(),
+                    z - job.spec.centreZ());
+            if (material.isPresent()) {
+                job.expectedInChunk++;
+                if (world.isMaterial(x, y, z, material.get())) {
+                    job.presentInChunk++;
+                }
+            }
+            job.cell++;
+            job.examined++;
+            examined++;
+        }
+        return examined;
     }
 
     /**
@@ -421,7 +531,7 @@ public final class BudgetedPlacer {
                     // A block here would bury a player or push through a ship. Leave the cell, and come back.
                     job.skip(x, y, z);
                     job.cell++;
-                    job.examined++;
+                    job.countExamined();
                     examined++;
                     continue;
                 }
@@ -431,7 +541,7 @@ public final class BudgetedPlacer {
                 SpaceMaterial wanted = material.get();
                 if (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.mode().fillsLoot()) {
                     job.cell++;
-                    job.examined++;
+                    job.countExamined();
                     examined++;
                     continue;
                 }
@@ -444,7 +554,7 @@ public final class BudgetedPlacer {
                 }
             }
             job.cell++;
-            job.examined++;
+            job.countExamined();
             examined++;
         }
         return new int[] {placed, examined};

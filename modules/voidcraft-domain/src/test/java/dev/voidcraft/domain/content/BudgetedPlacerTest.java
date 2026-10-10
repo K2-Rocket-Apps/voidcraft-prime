@@ -230,6 +230,219 @@ class BudgetedPlacerTest {
     }
 
     @Nested
+    @DisplayName("repairing a touched object: only a chunk a crash lost is refilled (review I2)")
+    class Repair {
+
+        private static final int CX = 24;
+        private static final int CY = 10;
+        private static final int CZ = 24;
+
+        private final List<LootStack> stacks = List.of(new LootStack("minecraft:iron_ingot", 3));
+
+        private BoxBlueprint blueprint() {
+            return BoxBlueprint.cube(20, SpaceMaterial.ROCK_DEEP);
+        }
+
+        private FakeRealizationWorld built() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint(), PlacementJob.Mode.BUILD));
+            drain(placer, world, 100);
+            assertEquals(41 * 41 * 41, world.blocks.size());
+            return world;
+        }
+
+        private int forgetChunk(FakeRealizationWorld world, int chunkX, int chunkZ) {
+            int before = world.blocks.size();
+            world.blocks.keySet().removeIf(packed -> {
+                int x = (int) ((packed >> 38) & 0x3FFFFFF);
+                int z = (int) (packed & 0x3FFFFFF);
+                x = x >= 0x2000000 ? x - 0x4000000 : x;
+                z = z >= 0x2000000 ? z - 0x4000000 : z;
+                return Math.floorDiv(x, 16) == chunkX && Math.floorDiv(z, 16) == chunkZ;
+            });
+            return before - world.blocks.size();
+        }
+
+        private BudgetedPlacer repairer(FakeRealizationWorld world, int budget, BoxBlueprint blueprint) {
+            BudgetedPlacer placer = new BudgetedPlacer(budget);
+            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+            return placer;
+        }
+
+        @Test
+        @DisplayName("a chunk a crash lost, with every block of it gone, is refilled; the rest is left alone")
+        void aLostChunkIsRefilled() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 1, 1);
+            assertTrue(lost > 1_000, "a chunk's worth: " + lost);
+            world.writes.clear();
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            drain(placer, world, 200);
+            assertEquals(41 * 41 * 41, world.blocks.size());
+            assertEquals(lost, world.writes.size(), "it wrote exactly what was lost");
+            assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("damage a player did, however large, is never refilled while any block of its chunk stands")
+        void partialDamageStays() {
+            FakeRealizationWorld world = built();
+            for (int x = 20; x < 30; x++) {
+                for (int y = 0; y < 15; y++) {
+                    for (int z = 20; z < 30; z++) {
+                        world.mine(x, y, z);
+                    }
+                }
+            }
+            world.mine(5, 10, 5);
+            // And a hole that takes everything of one chunk but its top layer.
+            for (int x = 32; x < 45; x++) {
+                for (int z = 4; z < 16; z++) {
+                    for (int y = -10; y < 30; y++) {
+                        world.mine(x, y, z);
+                    }
+                }
+            }
+            int standing = world.blocks.size();
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            drain(placer, world, 200);
+            assertEquals(standing, world.blocks.size(), "nothing a player mined came back");
+            assertEquals(0, placer.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("an object whose every chunk was lost is rebuilt whole: a crash after a right-click does not "
+                + "lose the station")
+        void aWholeObjectLost() {
+            FakeRealizationWorld world = built();
+            world.blocks.clear();
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            drain(placer, world, 200);
+            assertEquals(41 * 41 * 41, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("a repair never places a chest or fills loot: a chest in a lost chunk stays lost")
+        void noLootInARepair() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint withChest = blueprint().withChest(0, 0, 0, stacks);
+            BudgetedPlacer builder = new BudgetedPlacer(4_096);
+            builder.enqueue(new PlacementJob(A, CX, CY, CZ, withChest, PlacementJob.Mode.BUILD));
+            drain(builder, world, 100);
+            assertEquals(SpaceMaterial.LOOT_CHEST, world.at(CX, CY, CZ));
+            forgetChunk(world, 1, 1);
+            world.loot.clear();
+            drain(repairer(world, 4_096, withChest), world, 200);
+            assertNull(world.at(CX, CY, CZ), "no chest");
+            assertTrue(world.loot.isEmpty());
+        }
+
+        @Test
+        @DisplayName("a sliver of an object in a chunk of its own (fewer than 32 cells) is not judged lost, so "
+                + "clearing it is not undone, while a real chunk beside it still is")
+        void aSliverIsNotJudgedLost() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint slab = new BoxBlueprint(0, 0, 0, 16, 2, 2, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer builder = new BudgetedPlacer(4_096);
+            builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD));
+            drain(builder, world, 10);
+            assertEquals(17 * 3 * 3, world.blocks.size());
+            for (int y = 0; y <= 2; y++) {
+                for (int z = 0; z <= 2; z++) {
+                    world.mine(16, y, z);
+                }
+            }
+            BudgetedPlacer placer = new BudgetedPlacer(4_096);
+            placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+            drain(placer, world, 10);
+            assertNull(world.at(16, 1, 1), "the 9-cell sliver is not refilled");
+            assertEquals(0, placer.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("scanning is inside the same per-tick bounds: never more than the examine budget, and a small "
+                + "budget finishes the repair over many ticks")
+        void boundsHold() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 0, 0);
+            world.maxWritesInOneTick = 0;
+            BudgetedPlacer placer = repairer(world, 200, blueprint());
+            int ticks = 0;
+            while (placer.backlog() > 0 && ticks < 5_000) {
+                BudgetedPlacer.TickReport report = tick(placer, world);
+                ticks++;
+                assertTrue(report.placed() <= 200);
+                assertTrue(report.examined() <= 1_600, "examined " + report.examined());
+            }
+            assertEquals(0, placer.backlog());
+            assertEquals(41 * 41 * 41, world.blocks.size());
+            assertEquals(lost, placer.totalPlaced());
+            assertEquals(200, world.maxWritesInOneTick);
+        }
+
+        @Test
+        @DisplayName("a player standing in a lost chunk's cells is not buried by the repair, and when they leave "
+                + "the cells they stood in are filled too, though the chunk no longer looks lost")
+        void aPlayerInALostChunk() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 1, 1);
+            BudgetedPlacer.Policy player = new BudgetedPlacer.Policy() {
+                boolean present = true;
+
+                @Override
+                public java.util.Comparator<CelestialKey> order() {
+                    return (first, second) -> 0;
+                }
+
+                @Override
+                public boolean occupied(int x, int y, int z) {
+                    return present && x >= 20 && x <= 21 && y >= 5 && y <= 6 && z >= 20 && z <= 21;
+                }
+
+                @Override
+                public boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                    boolean overlaps = minX <= 21 && maxX >= 20 && minY <= 6 && maxY >= 5 && minZ <= 21 && maxZ >= 20;
+                    if (!overlaps) {
+                        return false;
+                    }
+                    // They have gone by the time the placer asks the second time.
+                    boolean stillThere = present;
+                    present = false;
+                    return stillThere;
+                }
+            };
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            for (int tick = 0; tick < 100 && placer.backlog() > 0; tick++) {
+                world.startTick();
+                placer.run(world, player);
+                world.endTick();
+            }
+            assertEquals(0, placer.backlog());
+            assertEquals(41 * 41 * 41, world.blocks.size(), "every lost cell is back, the occupied ones last");
+            assertEquals(lost, placer.totalPlaced());
+        }
+
+        @Test
+        @DisplayName("a chunk that is not resident is waited for, and the repair carries on from where it was")
+        void waitsForChunks() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 2, 2);
+            world.nonResident.add(FakeRealizationWorld.chunkKey(1, 1));
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            for (int i = 0; i < 20; i++) {
+                tick(placer, world);
+            }
+            assertEquals(1, placer.backlog(), "waiting for chunk 1,1");
+            world.nonResident.clear();
+            drain(placer, world, 200);
+            assertEquals(41 * 41 * 41, world.blocks.size());
+            assertEquals(lost, placer.totalPlaced());
+            assertEquals(List.of(), world.violations);
+        }
+    }
+
+    @Nested
     @DisplayName("a block is never placed where a player or a ship is (review I4)")
     class Occupied {
 

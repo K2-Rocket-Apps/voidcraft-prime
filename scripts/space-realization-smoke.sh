@@ -21,8 +21,9 @@
 #   - the placer never wrote more than its budget in one tick;
 #   - the server stops, and space-objects.dat holds the records on disk.
 # Stage B, the same world restarted, the client back: the records are as they were, the station is verified
-# (RESTORED_FROM_SAVE) and holds exactly the blocks it did, the modified rock is taken as it stands (the one block
-# the client broke is still missing), the restart wrote no block at all, and the file is byte for byte unchanged.
+# (RESTORED_FROM_SAVE) and holds exactly the blocks it did, the modified rock is checked for chunks a crash lost and
+# nothing is refilled (the one block the client broke is still missing), the restart wrote no block at all, and the
+# file is byte for byte unchanged.
 # Stage C, two more worlds, no client: one whose space-objects.dat is garbage and one whose is from a newer
 # build. Each file is left byte for byte as it was, procedural placement is off, and the curated rock is still
 # there.

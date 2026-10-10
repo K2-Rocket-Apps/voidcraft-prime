@@ -28,7 +28,15 @@ public record PlacementJob(
          * player has touched, whose loot is theirs and a chest they broke must not come back, and for an object
          * whose record cannot be kept, whose loot would be new every boot.
          */
-        BUILD_WITHOUT_LOOT;
+        BUILD_WITHOUT_LOOT,
+
+        /**
+         * For an object a player has touched, after a restart: refill, air only and without loot, each chunk of
+         * the object in which the blueprint wants blocks and none of them is there, which is what a crash that
+         * lost the chunk leaves. A chunk with any of its blocks standing is a player's work and is left exactly as
+         * it is, however much of it is missing.
+         */
+        REPAIR_LOST_CHUNKS;
 
         /** @return whether chests are placed and filled */
         boolean fillsLoot() {
