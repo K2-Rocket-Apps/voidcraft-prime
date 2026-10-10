@@ -5,6 +5,7 @@
 # or FAIL and the exit status says which.
 #
 # Stage A, a fresh world, the client present (a spectator, so nothing falls in vacuum, teleported with `tp`):
+#   - the client is sent to space with `space go` (and the sky it is then in is the one the rest of the stage looks at);
 #   - nothing is held while nobody is in the dimension;
 #   - approaching the Cradle's station, then its landmark rock, then its wreck, each ACTIVATES with the cause
 #     PLAYER_RANGE and is BUILT: `space objects verify` finds every block of the blueprint in the world, the
@@ -292,6 +293,21 @@ drive_a() {
     echo "gamemode spectator ${player}"
     sleep 2
     witness hidegui on || true
+
+    # `space go`, as the developer who wants to be in space types it (execute as is how a console names the player):
+    # the client must be in voidcraft:space at the default arrival, facing the station.
+    witness report before-go || true
+    echo "execute as ${player} at ${player} run voidcraftdev space go"
+    # Asked until the client says it is in space (a fixed wait would fail on a busy host for a reason that has nothing to
+    # do with the command), at most 60 s.
+    for attempt in $(seq 1 30); do
+        sleep 2
+        witness report "go-${attempt}" || true
+        if tail -n "+$((client_offset + 1))" "${client_log}" | grep -qE "REPORT go-${attempt} .*dimension=voidcraft:space"; then
+            break
+        fi
+    done
+    witness report after-go || true
 
     # The station: from 120 m of its edge, then close to its hull.
     approach station "${station_x}" "${station_y}" "${station_z}" "${station_r}" 80 voidcraft:cradle_station station
