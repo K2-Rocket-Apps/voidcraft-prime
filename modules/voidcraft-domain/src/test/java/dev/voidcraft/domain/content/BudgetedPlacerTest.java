@@ -27,26 +27,10 @@ class BudgetedPlacerTest {
         return new PlacementJob(key, x, y, z, blueprint, PlacementJob.Mode.BUILD);
     }
 
-    /** A policy that only orders the queue: nobody is in the way. */
-    private static BudgetedPlacer.Policy ordering(Comparator<CelestialKey> order) {
-        return new BudgetedPlacer.Policy() {
-            @Override
-            public Comparator<CelestialKey> order() {
-                return order;
-            }
-
-            @Override
-            public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
-                    int maxZ) {
-                return BudgetedPlacer.Occupancy.NONE;
-            }
-        };
-    }
-
     /** Run one tick and keep the fake's per-tick accounting. */
     private static BudgetedPlacer.TickReport tick(BudgetedPlacer placer, FakeRealizationWorld world) {
         world.startTick();
-        BudgetedPlacer.TickReport report = placer.run(world, BudgetedPlacer.Policy.queueOrder());
+        BudgetedPlacer.TickReport report = placer.run(world, TestPolicy.queueOrder());
         world.endTick();
         return report;
     }
@@ -224,7 +208,7 @@ class BudgetedPlacerTest {
             placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP)));
             placer.enqueue(job(C, 200, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_DEEP)));
             placer.enqueue(job(B, 100, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_STONE)));
-            BudgetedPlacer.Policy bFirst = ordering(Comparator.comparingInt(key -> key.equals(B) ? 0 : 1));
+            BudgetedPlacer.Policy bFirst = TestPolicy.ordering(Comparator.comparingInt(key -> key.equals(B) ? 0 : 1));
             world.startTick();
             BudgetedPlacer.TickReport first = placer.run(world, bFirst);
             world.endTick();

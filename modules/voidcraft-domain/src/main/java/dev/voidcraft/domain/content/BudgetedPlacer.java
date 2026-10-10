@@ -151,21 +151,6 @@ public final class BudgetedPlacer {
          * @return who is in the way inside the box; {@link Occupancy#NONE} when nobody is near it
          */
         Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ);
-
-        /** @return the queue order and nobody in the way: the jobs are served as they were queued */
-        static Policy queueOrder() {
-            return new Policy() {
-                @Override
-                public Comparator<CelestialKey> order() {
-                    return (first, second) -> 0;
-                }
-
-                @Override
-                public Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-                    return Occupancy.NONE;
-                }
-            };
-        }
     }
 
     private static final int SECTION_CELLS = 16 * 16 * 16;
