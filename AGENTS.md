@@ -443,7 +443,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   real: every held object with its state and cause, the caps against what is used, the placer's counters (the most blocks
   it wrote in one tick against its budget), how often each cause has happened, and the last events, which include every
   deferral and eviction with its cause. `/voidcraftdev space objects verify <key>` compares one object's blueprint with
-  the world, read only. See [`docs/space-content.md`](docs/space-content.md) for the file format, the operational caps and
+  the world, read only. Since slice 3, `/voidcraftdev space discoveries [player]` lists which player has discovered which
+  hidden ion current (and how full the shared durable cap is), and `/voidcraftdev space vessels [bind <key> <ship> | unbind
+  <key>]` shows and sets the binding of a declared vessel to a ship that already exists; no ship is spawned (Issue #414).
+  See [`docs/space-content.md`](docs/space-content.md) for the file format, the operational caps and
   their ceilings, what refuses at them, and the honest gaps; the dedicated-server smoke asserts the content boots with
   nothing refused.
 - **Client-side evidence harnesses** exist for judging things a test cannot: how something

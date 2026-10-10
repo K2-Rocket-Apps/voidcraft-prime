@@ -1,9 +1,10 @@
 # ADR-0109: A data-driven space content framework: versioned placement, interest, staged activation, and one sky renderer
 
 - **Status:** **Proposed.** Written before slice 1 of Issue #38 was built, and updated as each of the
-  four slices lands. **Slices 1 and 2 are built** (D6, D7 and D8's schema 2 landed with slice 2; the
-  [slice 2 as built](#slice-2-as-built-rulings-and-gaps) section lists every ruling it made); slices 3 and 4
-  remain, so the record stays Proposed.
+  four slices lands. **Slices 1 to 3 are built** (D6, D7 and D8's schema 2 landed with slice 2; D9, D10, D11 and
+  D8's schema 3 landed with slice 3; the [slice 2](#slice-2-as-built-rulings-and-gaps) and
+  [slice 3](#slice-3-as-built-rulings-and-gaps) sections list every ruling each made); slice 4 remains, so the
+  record stays Proposed.
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -186,11 +187,16 @@ appearance. It is never told a position, and it has no way to ask for one.
   provisional.
 - **Wire v2** appended one `SkyAppearance` byte per entry and the new kinds. **Wire v3** (slice 2) keeps that
   layout and adds ordinals: the `SIMULATED` level of detail, the `DERELICT` kind and the station and derelict
-  appearances. The codec reads only version 3, as it read only 2 before it; the bump is explained in the
-  slice 2 rulings. Appearance is chosen by the content pack and looked up on the server, so persisted bodies
+  appearances. **Wire v4** (slice 3) keeps it again and adds the `ANOMALY` and `VESSEL` kinds and the `ion_current` and
+  `vessel_hull` appearances. The codec reads only version 4, as it read only 3 before it, and tests assert that 1, 2 and
+  3 are refused as versions and not misread; the bump is explained in the slice 2 and slice 3 rulings. Appearance is chosen by the content pack and looked up on the server, so persisted bodies
   need no new field.
 - **A content revision joins the projector's coalescing key**, so a reload is sent promptly: on the next
-  tick, subject to the byte budget.
+  tick, subject to the byte budget. Slice 3 adds two more inputs, both per observer: a **visibility version**
+  (it moves when the observer discovers something) and **the ship the observer is aboard**. A change of the first is
+  *urgent*: it is sent at once, bypassing the 10-tick gap and the byte bucket's gate, and is charged to the bucket so
+  the bound above still holds (it adds one burst per discovery). A change of the second is ordinary, subject to
+  the gap.
 
 ## Decision D6 (ruled; built in slice 2): Activation is per object, with hysteresis, and protection beats the cap
 
@@ -396,7 +402,15 @@ server thread**: the state table keeps its records in key order, so taking one c
 the default cap of 65,536 and 10 ms at the ceiling of 262,144 (the first version sorted twice: 7, 54 and 277 ms, measured
 by a scratch benchmark on the development machine), and only in a second in which a record changed.
 
-## Decision D9 (slice 3): Discovery is per player, and hidden content is filtered before the wire
+**As built, slice 3.** Schema 3 appends a count and the discovery pairs (player, object), then a count and the binding pairs
+(vessel, ship), each sorted, after the object state. The decoder reads schemas 1 to 3 and refuses 4 and up; schema 2 migrates
+by having no discoveries and no bindings (a test decodes a hand-built schema 2 file and checks that the state survives the
+migration and that an unchanged world's bytes do not change). The three lists share the one record cap
+(`durableStateRecords`): the file's total is checked against the ceiling on decode, a repeated pair is refused by the
+snapshot's constructor so it can neither be written nor read, and a file that already holds more than the configured cap is
+kept whole. A pair whose object or vessel is no longer declared is kept and written back.
+
+## Decision D9 (ruled, built in slice 3): Discovery is per player, and hidden content is filtered before the wire
 
 - **A `DiscoveryLedger` records `(player, object)` pairs**, persisted in schema 3. The existing
   `KnowledgeLedger` is scoped to station seats and ship contacts and cannot hold a non-ship object.
@@ -407,7 +421,14 @@ by a scratch benchmark on the development machine), and only in a second in whic
   existing bucket. A test with two observers asserts at the wire level that the second never receives
   the hidden entry.
 
-## Decision D10 (ruled, slice 3): The ion current pushes weightless players and is server authoritative
+**As built.** `DiscoveryLedger` (domain) holds the pairs behind a `RecordCap` shared with `ObjectStateTable` and
+`VesselRegistry`, keeps a visibility version per player, and answers `Visibility`, the per-observer view that
+`ContentInterest` consults before it builds an entry. `SpaceSkyService.observe` records a discovery (the observer is inside an
+anomaly's field) **before** it projects, so the sky built the same tick already holds it, and returns the events the runtime
+logs. At the cap a discovery is not recorded and not sent, and the push still acts. The wire-level two-observer test
+(`SpaceSkyServiceDiscoveryTest.Wire`) encodes every sky each observer would be sent and searches the bytes for the key.
+
+## Decision D10 (ruled, built in slice 3): The ion current pushes weightless players and is server authoritative
 
 - **Strength 0.3 m/s^2**, in a **96 m** field, in a direction fixed by the object's seed. It affects
   **weightless players only**. Hull effects are deferred, since hull forces go through the Ship API.
@@ -416,7 +437,17 @@ by a scratch benchmark on the development machine), and only in a second in whic
   drift check as an unexplained deviation and rewound after three strikes in ten seconds.
 - **Discovery and the effect are decided from server state** (D13).
 
-## Decision D11 (ruled, slice 3): Vessels are tracked references to ships that already exist
+**As built.** The push is **not** literally "a `setDeltaMovement` with `hurtMarked` every tick built from the observed
+motion": that design has two defects, found while building it (see the slice 3 rulings). Every `hurtMarked` impulse reaches
+the drift check as an impulse and restarts its 20-tick window, so a push each tick would blind the check for a cheating client
+in the field; and an absolute velocity built from one tick's observed displacement is stopped or tripled by one stalled or
+bunched movement packet. So `WeightlessDriftCheck.accelerate(perTickSquared, tick)` advances the check's own reference line by
+the push, the velocity sent is that line's, and `WeightlessPush` ignores the echo of its own impulse and adds to an impulse
+already pending the same tick. The step runs in `CrewLifeSupportHook.police` after the drift check, for exactly the players
+the hook has just decided are weightless, so there is one rule for who is weightless. With no push the check behaves bit for
+bit as before (a test asserts the equivalence).
+
+## Decision D11 (ruled, built in slice 3): Vessels are tracked references to ships that already exist
 
 - A vessel object binds to a ship that exists, by an operator- or harness-supplied reference. The
   binding is persisted. **Spawning a vessel in production is not built**, for the reasons in the
@@ -427,6 +458,17 @@ by a scratch benchmark on the development machine), and only in a second in whic
 - **Visibility is the server's decision** (D9). The client renders only what the server sent it, and it
   never enumerates ships or decides what it may see. The ship the player is aboard is never projected
   to them.
+
+**As built.** A vessel is **declared** under `vessels` (a key and a look), **bound** by the `space vessels bind` command to a
+ship that exists, and **tracked** when its ship resolves. `VesselPoses` (application) reads a ship's pose through
+`ShipDirectory`, `ShipStatePort` and `ShipBlockPort` only: the centre of its block extent in world metres and half that
+extent's diagonal as a radius. No VS type is used outside the adapter and no ship state is written. Every fifth tick the
+runtime gives the service the poses of the bound ships that resolve in the space dimension; a ship that does not (unloaded,
+destroyed, in another dimension or outside the sector envelope) is simply absent, and its binding is kept. One ship is one
+vessel, so a hull is never projected twice. Within `nakedEyeRangeMetres` of the centre an observer who is not aboard is told
+the vessel; within the activation range of its hull the level is `SIMULATED`. `VesselRegistry` is in `voidcraft-domain` and its
+declarations are in `ContentCatalog` (and so in the fingerprint, only when there are any, so a pack without vessels keeps
+its slice 2 fingerprint).
 
 ## Decision D12 (ruled): Budgets are in three tiers, and measurement decides the numbers
 
@@ -444,9 +486,11 @@ by a scratch benchmark on the development machine), and only in a second in whic
 | `realizationBlocksPerTick` | 2,048 | 4,096 |
 | `activationRangeMetres` | 192 | 512 |
 | `ticketedChunks` | 512 | 2,048 |
-| `durableStateRecords` | 65,536 | 262,144 |
+| `durableStateRecords` | 65,536 | 262,144 (object state, discoveries and vessel bindings share it) |
 | `plannedCellCache` | 8,192 | 65,536 |
 | `cellsPerQuery` | 4,096 | 16,384 |
+| `maxVessels` | 32 | 256 |
+| `nakedEyeRangeMetres` | 20,000 | 100,000 |
 
 - **The slice 2 caps are built** and each refuses past its ceiling by falling back to its default with a warning, never by
   clamping: `max_active_objects` (an activation past it is deferred), `realization_blocks_per_tick` (the placer's bound),
@@ -573,6 +617,48 @@ with what it costs if it is wrong.
   the lightmap gives the End's effects; the live screenshots show a station, a wreck and a rock readable against the stars
   but dim.
 
+## Slice 3 as built: rulings and gaps
+
+Every value below is **provisional until slice 4 measures it**. A ruling is a decision this record did not already make, with
+what it costs if it is wrong. `GAMEPLAY-VALUE` marks a value that changes what a player experiences and that no ruling of the
+issue set; each is one constant or one line, named in the cost column.
+
+| Ruling | Why | Cost if wrong |
+|---|---|---|
+| **Wire 3 becomes 4.** `ANOMALY` and `VESSEL` are new kinds and `ion_current` and `vessel_hull` new appearances. | Slice 2's reasoning again: a v3 decoder refuses an unknown ordinal with a misleading message and only when something new is near; a version makes every mismatch an explicit, once-logged refusal. | A slice 2 build and a slice 3 build draw only their own stars for each other from the first packet. |
+| **The push is driven from the drift check's own line**, `WeightlessDriftCheck.accelerate`, with the echo of the push's own impulse ignored (`WeightlessPush.ownEcho`) and a pending impulse added to, never overwritten. This edits ADR-0107's code. | A `hurtMarked` impulse every tick restarts the check's 20-tick window, which would let a cheating client move freely inside a field; and an absolute velocity built from one tick's observed move is stopped or tripled by one stalled or bunched packet. With no push the check is bit for bit what it was (a test asserts the equivalence). | One method and one class. |
+| **The push acts on a weightless player who is touching nothing and whose drift line is being tracked.** | A player holding a hull or standing on one is held, and pushing them off a deck that does not move with them would be wrong. | A pushable window of about a second after contact is lost. |
+| **A player at rest is pushed about three seconds after they let go; a teleported player at once.** | The drift check takes a line from a window of movement; a teleport sets it directly. This is the check's own rule (ADR-0107), not new. | None; stated so a live run is not surprised. |
+| **GAMEPLAY-VALUE: the push's direction is horizontal**, `(cos p, 0, sin p)` for an angle `p` fixed by the object's seed. | A vertical component would carry a drifting player, who has no thrust, out of the slab and into the void below y -128 in about 25 s, killing them from an effect meant to be weak. | Less variety of direction; a vertical term is one line in `IonCurrent.direction`. |
+| **An anomaly's radius is the object's own** (a type's radius bounds, the default instance 96 m, the approved size); **0.3 m/s^2 is a class constant**. | Keeps the approved value fixed and lets an operator size a field without a new key. | An operator can size a field other than 96 m. |
+| **Discovery and bindings share the one `durable_state_records` cap with object state.** At the cap a discovery is not recorded and not sent (reported once per pair) and **the push still acts**; a bind is refused; a new realization defers. | The brief says reuse the cap and its behaviour; a second cap is a second number to tune. The push is the server's effect and the record a convenience. | A flood of discoveries can starve realizations at the cap; one `RecordCap` to split. |
+| **An anomaly is `SIMULATED` inside its field; a vessel is `SIMULATED` within the activation range of its hull.** | The glyph of a field or a hull the player is in or beside would cover the sky or ring a real ship: slice 2's reason for a realized object. | A client whose render distance is below the range sees neither the glyph nor the ship in the band. |
+| **Discovery does not depend on game mode**; only the push is limited to weightless players. | Discovery is "entering the field", decided from the server's position alone; the push's exclusions are the hook's own. | An operator who flies a spectator through a field has marked it discovered for themselves. |
+| **A bind is refused when the vessel is not declared, when it is bound to another ship, and when the ship is bound to another vessel; an identical bind is harmless.** | A hull stays one entry, and Issue #414's re-binding after a restart is idempotent. | An operator must unbind before rebinding. |
+| **`space vessels bind` takes the key as a resource location.** | A brigadier word cannot hold a colon. | A vessel key outside that character set can be tracked but not bound by command. |
+| **An anomaly can be curated only, and a vessel is declared under `vessels`, never as a type.** | A distribution of hidden fields is not asked for; and a vessel is not placed. | An operator cannot scatter fields. |
+| **`VesselDeclaration` does not check replicability itself.** | The catalog refuses it with `KEY_NOT_REPLICABLE` like every other element; a constructor check would make the refusal unreachable and drop the element silently as a parser error. | None. |
+| **A vessel becoming tracked or untracked moves the content revision for every observer.** | One global number is what the coalescing key already holds; the 10-tick gap and the byte bucket still bound it. A ship moving does not move it. | Each observer is sent one extra sky when a ship loads, unloads, is bound or unbound. |
+| **A discovery is sent urgently: it bypasses the 10-tick gap and the bucket's gate, and is charged to the bucket.** | A discovery must not wait for the next refresh; charging it keeps the bound at two bursts plus the rate plus one burst a discovery. | A player making many discoveries inside one second can exceed the mean by one burst each. |
+| **The bound ships are read every fifth tick, and an observer's aboard ship is asked only while a vessel is tracked.** | A vessel's glyph is angular (a 20 m error at 20 km is 0.06 degrees); a server with no vessels pays nothing. | A fast ship's glyph lags by up to a quarter of a second. |
+| **An observer exactly on the centre of a block-built object is told it** (slice 2 told nothing there). | A one-sky gap in the object's identity, found by walking every class to its centre through the service. It is told like an anomaly or a vessel at theirs: direction straight up, `SIMULATED` if it stands. This edits slice 2's code. | One guard in `ContentInterest.individual` and one assertion in `ContentInterestTest`. |
+| **GAMEPLAY-VALUE: `max_vessels` 32 (ceiling 256) and `naked_eye_range_m` 20,000 (ceiling 100,000).** | A tracked reference costs one pose read every five ticks and one entry in a capped sky, so the ceiling is generous; 100 km is five times the approved range and far under where detection belongs to sensors (Issue #35). | Config only. |
+| **GAMEPLAY-VALUE: the look.** A discovered anomaly is a translucent glow (alpha 0.30, corona 0.55) in `0x7C6CFF` (colour-safe `0xCC79A7`), pulsing 0.75 + 0.25 sin(0.9 t), not pulsing under reduced motion or reduced flashing; a vessel is a lit disc in `0xC9D3DE` (`0xD7E3EE`). The player gets one action-bar line, "An ion current pulls at you", when they first enter a field. | A field must be findable against black and a hull must look like a body; the pulse is slow (about seven seconds) and there is a real pulse for the accessibility setting to switch off; the message is modest because the push is what the player feels. | Two constants, a palette row and one lang key; the live screenshots are where it is judged. |
+
+**Honest gaps in slice 3.**
+
+- **Hulls are not pushed by the ion current.** Hull forces go through the Ship API and no issue has asked.
+- **The push starts about three seconds after a player at rest lets go** (the drift check's own rule), and a player holding a hull
+  or standing on one is not pushed.
+- **A vessel cannot be spawned in production** (Issue #414); the binding is made by a command or a harness.
+- **A discovered anomaly shows as a glow, not as the real field.** Nothing is built for it, and inside it the world shows the push
+  only through the player's motion.
+- **Each tracked-set change resends every observer's sky once.**
+- **A bound ship's pose is read every fifth tick**, so a fast ship's glyph can lag by up to a quarter of a second.
+- **Discovery is entering the field, nothing more**: no scan, no map, no sharing.
+- **A one-sky window remains for a player who steps aboard a ship and is told its vessel for up to the 10-tick gap** before the
+  entry is dropped: an aboard change is an ordinary change, not an urgent one.
+
 ## Rejected options
 
 - **Per-object Minecraft entities for far content.** Entities cost per-tick work for content nobody can
@@ -589,15 +675,15 @@ with what it costs if it is wrong.
 
 - **Block-built content exists only in the 384 m slab.** A ship flying above or below it meets sky
   glyphs and virtual content only. A taller dimension is a follow-up that affects saved worlds.
-- **Vessels cannot be spawned in production.** A follow-up issue covers a no-player stage and its chunk
+- **Vessels cannot be spawned in production.** Issue #414 covers a no-player stage and its chunk
   cost.
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so
   the client draws bodies largest first. Sending the order from the server would disclose a rank.
-- **A client and a server on different mod versions cannot read each other's sky.** The wire is version 3
+- **A client and a server on different mod versions cannot read each other's sky.** The wire is version 4
   and the client logs one line per connection and draws its own stars only.
 - **Stations are block structures with no ship atmosphere or power.** Slice 2 builds them, sealed, so a later issue can
   give them air.
-- **Hulls are not affected by the ion current.**
+- **Hulls are not affected by the ion current** (the slice 3 gap above).
 - **Object counts are proposals** until slice 4 measures them on the reference server.
 - **Frame times from a software rasterizer mean nothing for a player's hardware**, and are labelled
   as such wherever they appear.
@@ -623,3 +709,14 @@ added the `Refusal`, `TickIsolation`, `Occupied`, `Priority`, `Listing`, `Loot` 
 `DebouncedWriterTest`'s throttling, interrupt and ordering tests. The second review's fixes added `KeepOutTest`,
 `RealizationFailuresTest`, the `Failure` group of `BudgetedPlacerTest`, the `BuildFailure` group of
 `ActivationManagerTest` and the clearance-shortcut pins of `RockBlueprintTest`. Later slices append their suites here.
+
+Slice 3 adds `IonCurrentTest`, `VesselRecordsTest`, the anomaly and vessel groups of `ContentClassTest`, `ContentTypeTest`,
+`ContentRecordsTest`, `SkyAppearanceTest` and `CelestialKindTest`, `RecordCapTest`, `DiscoveryLedgerTest`,
+`VesselRegistryTest`, `ObjectStateTableTest` (the shared cap), `ContentInterestVisibilityTest` (anomalies, vessels and the
+every-class walk), the anomaly and vessel groups of `ContentCatalogTest`, `ActivationManagerTest.NotBlocks`,
+`BlueprintsTest.notMadeOfBlocks`, `SkyProjectorTest.Discovery`, the version 4 tests of `SkyProjectionCodecTest`,
+`SpaceSkyServiceDiscoveryTest` (including the two-observer wire test on encoded bytes), `SpaceSkyServiceVesselTest`,
+`SpaceDiscoveryIntegrationTest`, the schema 3 groups of `SpaceObjectsPersistenceTest` and `ObjectsPersistenceTest`,
+`SpaceDiscoveryRestartTest`, `WeightlessDriftCheckTest.Acceleration`, `WeightlessPushTest`, `VesselPosesTest`,
+`SpaceDiscoveryReportTest`, `SpaceDevCommandsTest`, `SpaceContentFilesTest` (the slice 3 pack and limits), and the anomaly and
+vessel group of `SkySceneTest`. Later slices append their suites here.

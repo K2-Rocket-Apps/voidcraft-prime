@@ -1,18 +1,20 @@
 # Space content
 
 What `voidcraft:space` holds, how an operator changes it, and how a player is told about it. The design is
-[ADR-0109](decisions/0109-space-content-framework.md); this page is the practical side. It describes **slices 1 and 2**
+[ADR-0109](decisions/0109-space-content-framework.md); this page is the practical side. It describes **slices 1 to 3**
 of Issue #38. Content is *projected* to players (a starfield, Sol and its planets, asteroid regions as dust, individual
 asteroids, stations and wrecks as you near them), and, since slice 2, **made real**: when a player or a hull comes near an
 object it is built from blocks, kept loaded while something is near, remembered across restarts, and shown to clients as
-`SIMULATED` so they stop drawing its sky glyph. Anomalies, vessels and discovery are slice 3.
+`SIMULATED` so they stop drawing its sky glyph. Since slice 3 there are two things that are **not blocks**: a hidden
+**ion current** that each player discovers for themselves by flying into it and that gently pushes a weightless player,
+and **vessels**, ships that already exist, tracked and shown in the sky to anyone within 20 km who is not aboard them.
 
 ## Where content comes from
 
 Two sources are laid over each other on every server start:
 
 1. **The default pack**, inside the jar: Sol, its planets, the Cradle Field, eight belt segments, a landmark rock, a
-   station and a wreck.
+   station, a wreck and, since slice 3, one ion current.
 2. **The operator file**, `<world>/voidcraft/space-content.json`, which is optional. An entry in it replaces the
    default entry with the same key, in place, and a new key is added. A missing file is simply "no operator
    content".
@@ -46,19 +48,25 @@ A file is one JSON object. `schema` is required and must be `1`. Every other key
     {"id": "voidcraft:rock", "class": "asteroid", "min_radius_m": 6, "max_radius_m": 40,
      "appearance": "rock_dark", "individual_range_m": 4000},
     {"id": "voidcraft:waystation", "class": "station", "min_radius_m": 28, "max_radius_m": 44,
-     "appearance": "station_steel", "individual_range_m": 8000, "activation_range_m": 250}
+     "appearance": "station_steel", "individual_range_m": 8000, "activation_range_m": 250},
+    {"id": "voidcraft:ion_current", "class": "anomaly", "min_radius_m": 96, "max_radius_m": 96,
+     "appearance": "ion_current", "individual_range_m": 8000}
   ],
   "regions": [{"id": "voidcraft:cradle", "centre": [150000, 0], "radius_m": 3000}],
   "distributions": [
     {"id": "voidcraft:cradle_rocks", "region": "voidcraft:cradle", "type": "voidcraft:rock",
      "density_milli": 500, "slots": 2, "salt": 11}
   ],
-  "curated": [{"id": "voidcraft:first_rock", "type": "voidcraft:rock", "at": [150300, 128, -200], "radius_m": 24}],
+  "curated": [{"id": "voidcraft:first_rock", "type": "voidcraft:rock", "at": [150300, 128, -200], "radius_m": 24},
+              {"id": "voidcraft:cradle_current", "type": "voidcraft:ion_current", "at": [150000, 128, 400],
+               "radius_m": 96}],
+  "vessels": [{"id": "voidcraft:harness", "appearance": "vessel_hull"}],
   "tuning": {"density_multiplier_permille": 1000, "disabled_types": []},
   "limits": {"max_addressable_objects": 100000, "projected_per_observer": 64,
              "planned_cell_cache": 8192, "cells_per_query": 4096,
              "max_active_objects": 32, "realization_blocks_per_tick": 2048, "activation_range_m": 192,
-             "ticketed_chunks": 512, "durable_state_records": 65536}
+             "ticketed_chunks": 512, "durable_state_records": 65536,
+             "max_vessels": 32, "naked_eye_range_m": 20000}
 }
 ```
 
@@ -70,16 +78,17 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 | system | `metres_per_world_metre` | The scale: 100,000 makes an astronomical unit 1,496 km of world. 1 to 1,000,000,000. |
 | body | `kind` | `star`, `planet`, `moon`, `station` or `waypoint`. **Never `asteroid` and never `field`**: asteroids are placed by distributions, and a field is a region (declare it under `regions`), not a registry body. |
 | body | `position` **or** `orbit` | Exactly one. `orbit` has `parent`, `radius_m`, `period_ticks`, `phase_ticks`, and optionally `inclination_mrad` and `node_mrad`. |
-| body | `appearance` | One of `default`, `star_yellow`, `rocky_grey`, `rocky_red`, `cloudy_pale`, `ocean_blue`, `gas_tan`, `ice_pale`, `rock_dark`, `dust_grey`. Unnamed bodies get their kind's default. |
-| type | `class` | `asteroid`, `station` or `derelict`. All three are built from blocks when something comes near (see below). |
-| type | `min_radius_m`, `max_radius_m` | 1 to 128, so a block-built object always fits the 384 m slab. A `station` or `derelict` needs a minimum of at least **16**: its ring, spokes and hub need the room. A type below that is dropped and named. |
+| body | `appearance` | One of `default`, `star_yellow`, `rocky_grey`, `rocky_red`, `cloudy_pale`, `ocean_blue`, `gas_tan`, `ice_pale`, `rock_dark`, `dust_grey`. Unnamed bodies get their kind's default. A type and a vessel may also use `station_steel`, `derelict_rust`, `ion_current` and `vessel_hull`. |
+| type | `class` | `asteroid`, `station`, `derelict` or `anomaly`. The first three are built from blocks when something comes near (see below); an **anomaly** is not blocks (see "The ion current"). **Never `vessel`**: a vessel is declared under `vessels`, and a type of that class is dropped and named. An anomaly can only be placed as a `curated` object, never by a distribution (`CLASS_NOT_DISTRIBUTABLE`). |
+| type | `min_radius_m`, `max_radius_m` | 1 to 128, so a block-built object always fits the 384 m slab. An anomaly's radius is its field's: the default pack's is 96 m, the approved size, and an operator may size another. A `station` or `derelict` needs a minimum of at least **16**: its ring, spokes and hub need the room. A type below that is dropped and named. |
 | type | `activation_range_m` | Optional. How near a player must be to the object's edge to activate it, 1 to 512; without it the `limits.activation_range_m` default (192) applies. A hull's range is this plus 128 m. |
 | type | `individual_range_m` | How near an observer must be to be told about one object of this type individually: 64 to 20,000. Beyond it, only the region's dust. |
 | region | `centre`, `radius_m` | A flat disc: `[x, z]` in world metres, radius 1 to 200,000. It lies in the build slab's plane. |
 | distribution | `id` | **At most 24 characters of path**, because the id prefixes every object it places and a replicable key is at most 64. |
 | distribution | `density_milli`, `slots` | Expected objects per 512 m cell in thousandths (1 to 4,000), over 1 to 8 slots; a slot holds at most one object, so `density_milli` is at most `slots` times 1,000. |
 | distribution | `salt` | Separates this distribution's pattern from every other's. |
-| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep the object inside the slab (`y` from `-64 + radius + 4` to `320 - radius - 4`); radius 1 to 128, and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
+| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep a block-built object inside the slab (`y` from `-64 + radius + 4` to `320 - radius - 4`; an anomaly is not blocks, so it is only kept inside the sector envelope); radius 1 to 128, and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
+| vessel | `id`, `appearance` | **A declaration, not a ship.** It names a vessel an operator or a test harness may bind to a ship that already exists (see "Vessels"), with the look the sky draws it in (default `vessel_hull`). At most `max_vessels` of them. |
 | tuning | `density_multiplier_permille` | Scales every density: 1000 leaves it alone, 2000 doubles it, 0 places nothing. 0 to 4,000. |
 | tuning | `disabled_types` | Types switched off: nothing of them is placed or told to anyone. |
 
@@ -124,7 +133,9 @@ past its ceiling falls back to its default.
 | `realization_blocks_per_tick` | 2,048 | 4,096 |
 | `activation_range_m` | 192 | 512 |
 | `ticketed_chunks` | 512 | 2,048 |
-| `durable_state_records` | 65,536 | 262,144 |
+| `durable_state_records` | 65,536 | 262,144 (now shared by object state, discoveries and vessel bindings) |
+| `max_vessels` | 32 | 256 |
+| `naked_eye_range_m` | 20,000 | 100,000 |
 
 The invariants are not configurable: work is bounded and incremental, there is no all-block-per-tick scan,
 identity is stable, and no coordinate ever reaches a client.
@@ -136,7 +147,9 @@ identity is stable, and no coordinate ever reaches a client.
 | `max_active_objects` | A new activation is **deferred**, nearest first and then by key, with the cause `CAP_DEFERRED`; an object held only by hysteresis or grace may be evicted for it (`CAP_EVICTED`), and one a player or hull is at never is. | `space activity`, one `WARN` in the log per deferral episode (it ends when nothing is within the object's release range) |
 | `ticketed_chunks` | The same, for an object whose footprint does not fit; if evicting every unprotected object still would not make room, nothing is evicted. | the deferral's detail names the chunks it needs |
 | `realization_blocks_per_tick` | The placer writes no more in a tick and examines at most 8 times as many cells; objects wait their turn (`BUDGET_BACKLOG`). | `space placer: maxPerTick` against `budget` |
-| `durable_state_records` | An object with no record **defers with `STATE_CAP`**; every object that has a record still activates. A file that already holds more is kept whole. | `space activity`, one `WARN` |
+| `durable_state_records` | An object with no record **defers with `STATE_CAP`**; every object that has a record still activates. A file that already holds more is kept whole. **Discoveries and vessel bindings count against the same number**: a new discovery is then not recorded and not sent (the push still acts), and a bind is refused. | `space activity`, `space discoveries`, one `WARN` for each pair |
+| `max_vessels` | A vessel declared past the cap is refused by the catalog (`REGISTRY_FULL`) and named. | the reload reply and the log |
+| `naked_eye_range_m` | A value past 100,000 falls back to 20,000 with a warning. | reload reply |
 | `activation_range_m` | A value past 512 falls back to 192 with a warning in the reload reply and the log. | reload reply |
 
 A value past its ceiling, or below 1, falls back to its default with a warning and the file still loads. **A type's own
@@ -188,6 +201,17 @@ rewritten as schema 2 the first time a record changes; a world nobody built anyt
 record for a generation this build does not implement is kept and written back, never applied, and counted in
 `space activity` as `unappliedGenerations`. At `durable_state_records` a new build defers (`STATE_CAP`) and nothing already
 built is lost; there is no garbage collection.
+
+### Schema 3: discoveries and vessel bindings
+
+Slice 3 appends two more lists after the object state: **discoveries** (`(player, object)` pairs: which player has entered which
+anomaly's field) and **vessel bindings** (`(vessel key, ship)` pairs), each sorted so two snapshots with the same content are the
+same bytes. A schema 2 file reads as a file with none of either and is rewritten as schema 3 the first time anything changes;
+a world nobody discovered anything in keeps its file byte for byte, which the live proof checks. A file from a **newer** build
+(schema 4 and up) is, like a corrupt one, never overwritten. Every record is a durable record: **object state, discoveries and
+bindings share the one `durable_state_records` cap** (65,536 by default), so a flood of one cannot be hidden behind the other.
+A discovery or binding whose object or vessel is no longer declared is kept and written back, and counted as
+`noLongerDeclared` in `space discoveries`, so an operator who removes a type and puts it back loses nothing.
 
 ## Near an object: activation and realization
 
@@ -277,6 +301,53 @@ and a resumed build agree on every block. All are inside the radius, and so insi
 The ore and the loot are **gameplay values chosen in slice 2**, not rulings of the issue; they are one table and two
 constants (and the clearance) in `LootTable` and `RockBlueprint`, and are meant to be tuned.
 
+## The ion current: a hidden anomaly, a push and a glow
+
+An **anomaly** is the one content class that is not blocks. The default pack has one type, `voidcraft:ion_current`, and one
+instance of it, `voidcraft:cradle_current`: a field of radius **96 m** centred on `(150000.5, 128.5, 400.5)`, 400 m from the
+Cradle Field's centre, so a player who has reached the Cradle by a teleport finds it a short flight away.
+
+- **It is hidden.** The server does not tell a client an anomaly exists until **that player** has entered its field, decided from
+  the server's own position for the player, before the sky is built. Another player's sky is the same as if the first never
+  existed: a test asserts it on the encoded bytes of two observers, and the live proof asserts it with two real clients, one of
+  which never held the key. A discovery is sent **at once** (it bypasses the 10-tick resend gap and the byte budget's gate, and is charged
+  to the budget so the bound still holds), is recorded for ever for that player (it survives a restart, and a reconnect is sent it in the first sky) and does
+  not depend on game mode.
+- **It pushes.** A **weightless** player inside the field is accelerated at **0.3 m/s^2** in a horizontal direction fixed by the
+  object's seed (`space objects inspect voidcraft:cradle_current` prints the direction). Weightless is ADR-0107's one rule,
+  decided by the life-support hook and nowhere else: in the space dimension, held by no ship's gravity, not riding, swimming or
+  gliding, and never a spectator, a creative player or a dead one. A player standing on the world's blocks or on a hull is not
+  pushed, nor in the first second after they leave them (the hook is still taking their drift line). The push is applied on the
+  server as a velocity the client is sent, so the anti-cheat drift check (three strikes in ten seconds rewinds a player who
+  moves with nothing to push off) is told about it and does not mistake it for a cheat; a player at rest waits up to about three
+  seconds for the check to take their line, and a teleported one is pushed from the next tick. **Hulls are not pushed.**
+- **It shows.** From outside its field a discovered anomaly is a translucent violet glow whose size is the field's apparent size,
+  pulsing slowly (about every seven seconds) unless the player has asked for less motion or less flashing, and drawn in a
+  colour-blind-safe pink when that palette is on. Inside the field the world is what shows it, so the client is told
+  `SIMULATED` and draws no glyph. The first time a player enters, the action bar says "An ion current pulls at you".
+- **It is capped.** A discovery is a durable record. At the cap it is **not recorded and not sent** to that player (the log says
+  so once for each pair), and **the push still acts**, because the effect is the server's and the record is a convenience.
+
+## Vessels: tracked references to ships that exist
+
+A **vessel** is a name an operator declares (`vessels`) and then binds to a ship that already exists. Nothing spawns a ship:
+**production spawning is not built** (Issue #414).
+
+- `space vessels bind <key> <ship>` binds a declared vessel to the ship `ship list` prints; `space vessels unbind <key>` undoes it.
+  A vessel must be declared, a ship must exist now, one ship is one vessel and one vessel is one ship (a refusal says which
+  binding is in the way). Repeating a bind is harmless. The binding is a durable record and survives a restart, an unloaded ship
+  and a destroyed one; **it resolves again when the ship does**.
+- **Every fifth server tick** the runtime reads the bound ships through the Ship API only (`VesselPoses`): a ship that resolves in
+  the space dimension gives a centre (the middle of its block extent, in world metres) and a radius (half the extent's diagonal);
+  one that does not (unloaded, destroyed, in another dimension, or outside the sector envelope) simply is not in the answer. A
+  tracked vessel is a declared vessel that is bound and whose ship resolved on the last pass.
+- **Who is told.** An observer **within `naked_eye_range_m` of the vessel's centre (20,000 m by default, up to 100,000 m)** who is
+  **not aboard it** is told its direction, apparent size and level of detail, like any other object, and **no coordinate**; the
+  server decides per player before the sky is built, and the ship a player is aboard is never sent to them (so a crew never sees
+  their own hull as a glyph). Within the activation range of its hull (192 m by default) the client is told `SIMULATED`, because
+  the real ship is what draws it. Beyond the naked-eye range detection belongs to the sensor system (Issue #35).
+- A bound ship **outside the sector envelope** is not tracked, like a hull outside it; `space vessels` counts them.
+
 ## Reloading
 
 `/voidcraftdev space content reload` re-reads the operator file. It builds the new catalog, the planner and a trial
@@ -289,7 +360,9 @@ lists what the parser dropped and what the catalog refused, the first 20 of each
 ## What a player is told
 
 A client is told, for each object, a **unit direction, an apparent size, a level of detail, a kind and an
-appearance** and nothing else. There is no coordinate in the packet and no channel for a client to ask for one.
+appearance** and nothing else. There is no coordinate in the packet and no channel for a client to ask for one. **What each
+player is told is decided on the server, per player, before the sky is built** (slice 3): a hidden anomaly only to a player who
+has discovered it, a vessel only within the naked-eye range and never to the crew aboard it.
 
 - A **region is one entry** while you are outside it. Every point of a horizontal disc is
   `normalize(u + tan(a) * r * (cos t, 0, sin t))`, with `u` the direction to its centre and `a` its angular radius,
@@ -299,7 +372,9 @@ appearance** and nothing else. There is no coordinate in the packet and no chann
   ring, across every distribution at once, so no distribution is starved by another), and the list is cut to
   `projected_per_observer`, largest apparent size first, with the count dropped disclosed.
 - A new sky is sent when the registry or content changes, when the refresh interval (2 s) passes, and when you
-  have moved 32 m since the last one. **These timings are provisional** until slice 4 measures them against
+  have moved 32 m since the last one. **A discovery is sent at once**, because each player has a visibility version in the
+  resend key, and a ship you step aboard or off drops or restores its entry within the 10-tick gap. A vessel becoming tracked or
+  untracked changes the content revision for every observer, so each is sent one extra sky then, however far they are. **These timings are provisional** until slice 4 measures them against
   ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick).
 - Each player also has a **byte budget** for their sky, about 4.9 KB/s with a burst of one full sky, which is what
   keeps a fast ship in a dense field inside that mean. A resend the budget cannot pay for waits (up to about 3.5
@@ -308,7 +383,10 @@ appearance** and nothing else. There is no coordinate in the packet and no chann
 
 ## Diagnostics
 
-All behind `-Dvoidcraft.devCommands=true` and permission level 4; see [`dev-commands.md`](dev-commands.md).
+All behind `-Dvoidcraft.devCommands=true` and permission level 4; see [`dev-commands.md`](dev-commands.md). Slice 3 adds
+`space discoveries [player]` (who has discovered what, what the shared durable cap has refused and how full it is) and
+`space vessels [bind <key> <ship> | unbind <key>]` (each declared vessel, its binding and whether its ship resolves; each bound
+key that is no longer declared; the counts). Their lines are fixed shapes that the live proof's oracle parses and a test pins.
 
 ```
 > /voidcraftdev space content status
@@ -387,21 +465,31 @@ look.
   Earth's 24,000 ticks. Jupiter and beyond lie outside the 6,500 km envelope at that scale and are omitted.
 - **The Cradle Field**: a 3 km disc at `(150000, 0)`, about 53 rocks, about two wrecks (`voidcraft:cradle_wrecks`, a
   `voidcraft:wreck` distribution of density 0.02), the landmark `voidcraft:first_rock`, a station
-  `voidcraft:cradle_station` (radius 40, at `(150700, 140, 150)`) and a wreck `voidcraft:cradle_wreck` (radius 22, at
-  `(149600, 150, 250)`). They are examples of the three block-built classes, not a claim about the game's eventual density.
+  `voidcraft:cradle_station` (radius 40, at `(150700, 140, 150)`), a wreck `voidcraft:cradle_wreck` (radius 22, at
+  `(149600, 150, 250)`) and, since slice 3, the ion current `voidcraft:cradle_current` (radius 96, at `(150000, 128, 400)`).
+  They are examples of the three block-built classes and of an anomaly, not a claim about the game's eventual density.
   150 km is chosen because the Sun's projected disc has a world radius of 6,960 m at the origin, so content near
   the origin lies inside or against it, and because the Issue #37 live run's "near Sol" rung used 100 to 200 km, so
   this keeps the same geometry as that evidence. **It is a ship-scale distance and is not reachable by a player
   drifting at 3 m/s** (about 13.9 hours). An Endeavour's main engines give about 4 m/s^2, which makes it minutes of
   flight in principle, but no cruise speed over that distance has been measured here, so none is claimed. The live proofs
-  reach it by a dev teleport. **Slice 2 adds no nearer test field**: nothing in the pack is reachable on foot, so a nearer
-  field would test nothing the teleport does not.
+  reach it by a dev teleport (`/execute in voidcraft:space run tp @s 150000.5 128.5 520.5` lands a player 120 m from the ion
+  current's centre, outside its field). **Slices 2 and 3 add no nearer test field**: nothing in the pack is reachable on foot,
+  so a nearer field would test nothing the teleport does not.
 - **Eight belt segments**, 25 km discs 3,600 km from the origin at 45 degree steps, about 2,621 rocks each.
 
 ## Honest gaps
 
-- **The ion-current anomaly, vessels, discovery and per-player visibility are slice 3.** A realized object is
-  not yet discovered by anyone.
+- **The ion current pushes players only.** A hull is not affected (hull forces go through the Ship API, and no issue has asked).
+  There is one anomaly class, one effect and one instance; a second effect is a new class.
+- **A discovery is entering the field, nothing more.** There is no scan, no map and no way to tell another player.
+  Discovery does not depend on game mode, so an operator who flies a spectator through the field has discovered it.
+- **A vessel's binding is made by an operator command or a harness**, and no ship is spawned or removed by the framework
+  (Issue #414). `space vessels bind` takes the key as a resource location (a colon and `[a-z0-9_./-]` only), so a declared
+  vessel key outside that set can be tracked but not bound by command.
+- **The push of a player at rest starts about three seconds after they let go**, because the drift check takes a player's line
+  only when they have moved for a full 20-tick window (ADR-0107's own rule). A teleported player is pushed at once.
+- **Each tracked-set change resends every observer's sky once**, near or far, because the content revision is global.
 - **Planets are placeholders** (a lit disc), not the detailed planets of Issue #40.
 - **A region's dust is a thin sheet, though its rocks fill the slab.** The wire carries a direction and an angle and
   deliberately no radius or distance, so the client cannot derive a thickness: seen from beside the slab, the dust is
@@ -414,10 +502,12 @@ look.
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so the
   client draws bodies largest first and a distant small planet in line with the Sun is painted over its disc. Sending
   the order from the server would disclose a rank, and that is a disclosure decision for a later slice.
-- **A client and a server on different versions of the mod cannot read each other's sky** (the wire is version 3).
+- **A client and a server on different versions of the mod cannot read each other's sky** (the wire is version 4).
   The client logs one line per connection saying so and draws only its own stars.
 - **The resend timings, the object-count caps and every activation value are provisional** until slice 4's measurements:
-  192 m, 256 m, the 10 s grace, 320 m, 32 active objects, 2,048 blocks a tick, 512 ticketed chunks and 65,536 records.
+  192 m, 256 m, the 10 s grace, 320 m, 32 active objects, 2,048 blocks a tick, 512 ticketed chunks and 65,536 records, and
+  slice 3's: the ion current's 0.3 m/s^2 and 96 m (approved, and fixed for the default instance), the 20,000 m naked-eye
+  range, 32 vessels, the vessel pose pass every 5 ticks and the glow's look.
 - **Two objects can overlap.** Procedural objects are placed independently; building is air only, so which block is where
   in the overlap depends on which was built first.
 - **A client's render distance is not known to the server's sky.** The glyph is hidden within the activation range, so a
