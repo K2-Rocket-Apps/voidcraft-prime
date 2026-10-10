@@ -1064,6 +1064,28 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("a build that stalls again after it went on says who it waits for again: the cause and the detail "
+                + "are told on every stall, the event only once per build (review m-a)")
+        void theListingSaysItAgainOnTheSecondStall() {
+            Rig rig = new Rig(limits(32, 100, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(0));
+            rig.steps(60);
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            rig.players.set(0, at(100));
+            rig.steps(2);
+            assertEquals("realizing", rig.view("a").orElseThrow().detail(), "it went on while they were away");
+            rig.players.set(0, at(0));
+            rig.steps(30);
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            assertTrue(rig.view("a").orElseThrow().detail().contains("waiting for them to move"),
+                    "the second stall says who it waits for, not what the build was doing: "
+                            + rig.view("a").orElseThrow().detail());
+            assertEquals(1, rig.manager.drainEvents().stream()
+                    .filter(event -> event.cause() == ActivationCause.OCCUPIED).count(), "still told once");
+        }
+
+        @Test
         @DisplayName("the keep-out follows the positions of every tick, not those of the last activation pass: a "
                 + "player who walks into an unbuilt object between two passes is not built into (review m2)")
         void thePositionsAreOfThisTick() {

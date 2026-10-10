@@ -65,6 +65,8 @@ import java.util.Set;
  */
 public final class ActivationManager implements RealizationView {
 
+    private static final String OCCUPIED_DETAIL =
+            "a player or hull is where its next blocks go; waiting for them to move";
     private static final int RECENT_EVENTS = 64;
     private static final int UNDRAINED_EVENTS = 1_024;
 
@@ -375,10 +377,11 @@ public final class ActivationManager implements RealizationView {
                     entry.detail = "waiting for the placer's budget";
                     count(ActivationCause.BUDGET_BACKLOG);
                 } else if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
+                    // The listing says who it waits for on every tick it waits; only the event is once per build,
+                    // however often an occupant steps out and back and it sweeps again (review m-a).
+                    entry.detail = OCCUPIED_DETAIL;
                     if (!entry.occupiedToldThisBuild) {
-                        // Once per build, however often an occupant steps out and back and it sweeps again.
                         entry.occupiedToldThisBuild = true;
-                        entry.detail = "a player or hull is where its next blocks go; waiting for them to move";
                         record(new ActivationEvent(tick, entry.object.key(), ActivationState.ACTIVATING,
                                 ActivationState.ACTIVATING, ActivationCause.OCCUPIED, entry.detail));
                     }
