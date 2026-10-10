@@ -49,5 +49,11 @@ public enum ActivationCause {
      * A player or a hull is where the next block of the object would go, so the build is waiting for them to move
      * rather than bury them or push terrain through a ship.
      */
-    OCCUPIED
+    OCCUPIED,
+
+    /**
+     * The dimension the world runs in does not contain the band the object was placed in, so a block could not be
+     * written where it belongs.
+     */
+    BAND_NOT_IN_DIMENSION
 }

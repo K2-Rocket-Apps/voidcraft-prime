@@ -56,7 +56,13 @@ public final class ObjectPlanner {
         Objects.requireNonNull(catalog, "catalog");
         if (!ObjectGeneration.isSupported(generation)) {
             return SpaceResult.unavailable(SpaceFaultCode.GENERATION_UNSUPPORTED,
-                    "generation " + generation + ", this build implements " + ObjectGeneration.G1);
+                    "generation " + generation + ", this build implements " + ObjectGeneration.G1 + " and "
+                            + ObjectGeneration.G2);
+        }
+        SlabBand expected = SlabBand.forGeneration(generation).orElseThrow();
+        if (!catalog.band().equals(expected)) {
+            throw new IllegalArgumentException("the catalog was admitted under " + catalog.band().describe()
+                    + ", but generation " + generation + " places in " + expected.describe());
         }
         return SpaceResult.of(new ObjectPlanner(spaceSeed, generation, catalog));
     }
@@ -85,6 +91,7 @@ public final class ObjectPlanner {
         }
         double perSlot = Math.min(1.0,
                 distribution.densityMilli() * (double) multiplier / 1_000_000.0 / distribution.slots());
+        SlabBand band = catalog.band();
         long minRadius = type.get().minRadiusMetres();
         long maxRadius = type.get().maxRadiusMetres();
         List<SpaceObject> objects = new ArrayList<>(distribution.slots());
@@ -109,8 +116,8 @@ public final class ObjectPlanner {
             double spread = StrictMath.pow((double) maxRadius / (double) minRadius,
                     ContentRandom.unit(draw(distribution, cx, cz, slot, ContentRandom.RADIUS)));
             long radius = Math.max(minRadius, Math.min(maxRadius, Math.round(minRadius * spread)));
-            long lowestY = (long) SlabBand.MIN_Y + radius + SlabBand.EDGE_MARGIN_METRES;
-            long highestY = (long) SlabBand.MAX_Y_EXCLUSIVE - radius - SlabBand.EDGE_MARGIN_METRES;
+            long lowestY = band.lowestCentreY(radius);
+            long highestY = band.highestCentreY(radius);
             long y = lowestY + (long) Math.floor(ContentRandom.unit(draw(distribution, cx, cz, slot, ContentRandom.Y))
                     * (highestY - lowestY + 1));
             objects.add(new SpaceObject(

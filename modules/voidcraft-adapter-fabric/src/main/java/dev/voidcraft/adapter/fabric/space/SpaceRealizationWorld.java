@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.space;
 import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -73,6 +74,11 @@ public final class SpaceRealizationWorld implements RealizationWorld {
                     .orElseThrow(() -> new IllegalStateException("the block " + id + " for " + material
                             + " is not registered")).defaultBlockState();
         });
+    }
+
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
     @Override

@@ -33,10 +33,11 @@ public record ContentType(
         OptionalLong activationRangeMetres) {
 
     /**
-     * The largest radius a type may name. Twice this plus the slab margins fits the 384 m slab, so a
-     * block-built object of any type always has a vertical position that keeps it inside it.
+     * The largest radius a type may name in any generation's band: the largest band's ceiling. A world's own band
+     * may allow less (generation 1: 128), which {@code ContentCatalog} enforces at admission, because a type that
+     * fits one band is not thereby legal in another.
      */
-    public static final long MAX_RADIUS_METRES = 128;
+    public static final long MAX_RADIUS_METRES = SlabBand.G2.maxObjectRadiusMetres();
 
     /** The shortest individual range a type may name. */
     public static final long MIN_INDIVIDUAL_RANGE_METRES = 64;

@@ -340,9 +340,10 @@ public final class ContentInterest implements ObjectIndex {
     private Optional<CelestialProjection> aggregate(DiscRegion region, WorldPoint observer) {
         double dx = observer.x() - region.centreX();
         double dz = observer.z() - region.centreZ();
-        double dy = observer.y() - SlabBand.CENTRE_Y;
+        SlabBand band = catalog.band();
+        double dy = observer.y() - band.centreY();
         boolean inside = Math.sqrt(dx * dx + dz * dz) <= region.radiusMetres()
-                && Math.abs(dy) <= SlabBand.HEIGHT / 2.0;
+                && Math.abs(dy) <= band.height() / 2.0;
         if (inside) {
             return Optional.empty();
         }

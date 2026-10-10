@@ -19,6 +19,7 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
@@ -281,7 +282,7 @@ class SpaceInterestManagerTest {
                     List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
                             densityMilli, slots, 11L)),
                     List.of(), ContentTuning.none(), limits);
-            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());
             content.install(catalog, Optional.of(new PlannedCells(
                     ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));
@@ -340,7 +341,7 @@ class SpaceInterestManagerTest {
                     List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
                             2_000, 2, 11L)),
                     List.of(), ContentTuning.none(), ContentLimits.standard());
-            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, tight);
             content.install(catalog, Optional.of(new PlannedCells(
                     ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));

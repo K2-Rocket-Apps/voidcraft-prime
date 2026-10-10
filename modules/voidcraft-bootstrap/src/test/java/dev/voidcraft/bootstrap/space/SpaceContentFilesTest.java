@@ -17,6 +17,7 @@ import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import java.io.IOException;
@@ -66,7 +67,7 @@ class SpaceContentFilesTest {
             assertEquals(List.of(), result.warnings());
             ContentContents pack = result.contents().orElseThrow();
             assertEquals(pack, SpaceContentFiles.defaultPack());
-            ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT);
+            ContentCatalog.Admission admission = ContentCatalog.admit(pack, LAYOUT, SlabBand.G1);
             assertEquals(List.of(), admission.refusals());
             ContentCatalog catalog = admission.catalog();
             assertEquals(3, catalog.types().size());
@@ -122,7 +123,7 @@ class SpaceContentFilesTest {
                 + "Cradle's landmark rock, and wrecks scattered among its rocks")
         void stationAndWreck() {
             ContentContents pack = SpaceContentFiles.defaultPack();
-            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(pack, LAYOUT, SlabBand.G1).catalog();
             ContentType yard = catalog.type(key("voidcraft:waystation")).orElseThrow();
             ContentType wreck = catalog.type(key("voidcraft:wreck")).orElseThrow();
             assertEquals(dev.voidcraft.model.content.ContentClass.STATION, yard.contentClass());
@@ -164,7 +165,8 @@ class SpaceContentFilesTest {
         @Test
         @DisplayName("the admitted default pack has a frozen fingerprint, so an accidental edit is visible")
         void fingerprintIsFrozen() {
-            long fingerprint = ContentCatalog.admit(SpaceContentFiles.defaultPack(), LAYOUT).catalog().fingerprint();
+            long fingerprint = ContentCatalog.admit(SpaceContentFiles.defaultPack(), LAYOUT, SlabBand.G1).catalog()
+                    .fingerprint();
             assertEquals(EXPECTED_DEFAULT_FINGERPRINT, fingerprint);
         }
 
@@ -403,7 +405,7 @@ class SpaceContentFilesTest {
                         + "\",\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,"
                         + "\"individual_range_m\":4000}]}");
                 assertEquals(1, loaded.types().size());
-                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+                ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT, SlabBand.G1);
                 assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code(), escape);
             }
         }
@@ -446,7 +448,7 @@ class SpaceContentFilesTest {
             ContentContents loaded = contents("{\"schema\":1,\"types\":[{\"id\":\"voidcraft:r\\u00f6ck\","
                     + "\"class\":\"asteroid\",\"min_radius_m\":6,\"max_radius_m\":40,\"individual_range_m\":4000}]}");
             assertEquals(1, loaded.types().size());
-            ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT);
+            ContentCatalog.Admission admission = ContentCatalog.admit(loaded, LAYOUT, SlabBand.G1);
             assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, admission.refusals().get(0).code());
         }
 

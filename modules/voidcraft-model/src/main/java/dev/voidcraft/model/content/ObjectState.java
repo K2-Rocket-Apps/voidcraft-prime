@@ -43,9 +43,10 @@ public record ObjectState(
             throw new IllegalArgumentException("radiusMetres must be in [1, " + ContentType.MAX_RADIUS_METRES
                     + "], got " + radiusMetres);
         }
-        if (centreY < SlabBand.MIN_Y || centreY >= SlabBand.MAX_Y_EXCLUSIVE) {
-            throw new IllegalArgumentException("centreY must be inside the slab [" + SlabBand.MIN_Y + ", "
-                    + (SlabBand.MAX_Y_EXCLUSIVE - 1) + "], got " + centreY);
+        SlabBand widest = SlabBand.widest();
+        if (centreY < widest.minY() || centreY >= widest.maxYExclusive()) {
+            throw new IllegalArgumentException("centreY must be inside the widest band [" + widest.minY() + ", "
+                    + (widest.maxYExclusive() - 1) + "], got " + centreY);
         }
     }
 

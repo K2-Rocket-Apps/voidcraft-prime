@@ -234,8 +234,8 @@ public final class BudgetedPlacer {
             BlockBox box = spec.blueprint().bounds();
             this.minX = spec.centreX() + box.minX();
             this.maxX = spec.centreX() + box.maxX();
-            this.minY = Math.max(SlabBand.MIN_Y, spec.centreY() + box.minY());
-            this.maxY = Math.min(SlabBand.MAX_Y_EXCLUSIVE - 1, spec.centreY() + box.maxY());
+            this.minY = Math.max(spec.band().minY(), spec.centreY() + box.minY());
+            this.maxY = Math.min(spec.band().maxYExclusive() - 1, spec.centreY() + box.maxY());
             this.minZ = spec.centreZ() + box.minZ();
             this.maxZ = spec.centreZ() + box.maxZ();
             if (minY > maxY) {

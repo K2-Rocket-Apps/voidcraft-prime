@@ -15,9 +15,11 @@ import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.space.DebouncedWriter;
@@ -110,6 +112,8 @@ public final class SpaceRuntime {
     private final SpaceStore store;
     private final ObjectsPersistence persistence;
     private final Path directory;
+    private volatile boolean bandFits = true;
+    private volatile String bandLine = "";
     /** Who was in the dimension last tick, with the uuid that finds them again to tell them they left. */
     private final Map<ActorKey, UUID> observed = new HashMap<>();
     private final Set<ActorKey> failedOnce = new HashSet<>();
@@ -240,6 +244,7 @@ public final class SpaceRuntime {
                     celestialTick(server));
             lastPersistedVersion = service.stateVersion();
             logContent(report);
+            reportBand(pin);
             LOGGER.info("Voidcraft space object state: {} records, {} for a generation this build lacks",
                     states.size(), service.activity().map(activity -> activity.unappliedGenerations()).orElse(0));
         } catch (RuntimeException failure) {
@@ -273,6 +278,34 @@ public final class SpaceRuntime {
                     + "and curated ones continue", failure);
             return Optional.empty();
         }
+    }
+
+    /**
+     * The world's band is the pinned generation's, and the dimension owes it containment. A band the dimension does
+     * not hold is reported loudly and never clamped: block realization must refuse (ADR-0113 D3).
+     */
+    private void reportBand(SpaceSkyService.ObjectsPin pin) {
+        SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            bandFits = false;
+            bandLine = "band: voidcraft:space is not loaded; " + band.describe() + " cannot be checked";
+            LOGGER.error("Voidcraft space band: {}", bandLine);
+            return;
+        }
+        SpaceResult<SlabBand> fit = band.requireContainedIn(level.getMinBuildHeight(), level.getMaxBuildHeight());
+        bandFits = fit.isAvailable();
+        bandLine = SpaceBandReport.line(band, level.getMinBuildHeight(), level.getMaxBuildHeight());
+        if (bandFits) {
+            LOGGER.info(bandLine);
+        } else {
+            LOGGER.error("{}: {}", bandLine, fit.fault().orElseThrow().detail().orElse(""));
+        }
+    }
+
+    /** @return whether the pinned band lies inside the dimension this server has; block realization asks first */
+    public boolean bandFits() {
+        return bandFits;
     }
 
     /**
@@ -351,6 +384,9 @@ public final class SpaceRuntime {
         }
         List<String> lines = new ArrayList<>();
         lines.add(statusLine(stats.get()));
+        if (!bandLine.isEmpty()) {
+            lines.add(bandLine);
+        }
         lines.add(cacheLine(stats.get()));
         Path operatorFile = directory.resolve(OPERATOR_FILE).normalize();
         lines.add("operator file: " + operatorFile + (Files.exists(operatorFile) ? "" : " (none)"));

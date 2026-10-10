@@ -32,6 +32,7 @@ import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.ObjectState;
@@ -376,7 +377,8 @@ public final class SpaceSkyService {
                 current.systems(), current.bodies(), contents.systems(), contents.bodies());
         Set<CelestialKey> bodyKeys = new HashSet<>();
         merged.bodies().forEach(body -> bodyKeys.add(body.key()));
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys);
+        SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys, band);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
         SpaceResult<ObjectPlanner> created = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
@@ -764,7 +766,7 @@ public final class SpaceSkyService {
         }
         StructureAudit.Audit audit = StructureAudit.audit(
                 Blueprints.of(type.contentClass(), key, state.seed(), state.radiusMetres()), state.centreX(),
-                state.centreY(), state.centreZ(), world, maxCells);
+                state.centreY(), state.centreZ(), world, maxCells, catalog.get().band());
         return new AuditReport(true, audit.refused() ? "the object's box is over the limit of " + maxCells + " cells"
                 : "", record, Optional.of(audit));
     }

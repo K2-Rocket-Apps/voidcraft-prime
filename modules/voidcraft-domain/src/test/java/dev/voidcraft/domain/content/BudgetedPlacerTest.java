@@ -10,6 +10,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.SpaceMaterial;
+import dev.voidcraft.model.content.SlabBand;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -24,7 +25,7 @@ class BudgetedPlacerTest {
     private static final CelestialKey C = new CelestialKey("voidcraft", "c");
 
     private static PlacementJob job(CelestialKey key, int x, int y, int z, BoxBlueprint blueprint) {
-        return new PlacementJob(key, x, y, z, blueprint, PlacementJob.Mode.BUILD);
+        return new PlacementJob(key, x, y, z, blueprint, PlacementJob.Mode.BUILD, SlabBand.G1);
     }
 
     /** Run one tick and keep the fake's per-tick accounting. */
@@ -280,7 +281,7 @@ class BudgetedPlacerTest {
         private FakeRealizationWorld built() {
             FakeRealizationWorld world = new FakeRealizationWorld();
             BudgetedPlacer placer = new BudgetedPlacer(4_096);
-            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint(), PlacementJob.Mode.BUILD));
+            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint(), PlacementJob.Mode.BUILD, SlabBand.G1));
             drain(placer, world, 100);
             assertEquals(41 * 41 * 41, world.blocks.size());
             return world;
@@ -300,7 +301,8 @@ class BudgetedPlacerTest {
 
         private BudgetedPlacer repairer(FakeRealizationWorld world, int budget, BoxBlueprint blueprint) {
             BudgetedPlacer placer = new BudgetedPlacer(budget);
-            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+            placer.enqueue(new PlacementJob(A, CX, CY, CZ, blueprint, PlacementJob.Mode.REPAIR_LOST_CHUNKS,
+                    SlabBand.G1));
             return placer;
         }
 
@@ -362,7 +364,7 @@ class BudgetedPlacerTest {
             FakeRealizationWorld world = new FakeRealizationWorld();
             BoxBlueprint withChest = blueprint().withChest(0, 0, 0, stacks);
             BudgetedPlacer builder = new BudgetedPlacer(4_096);
-            builder.enqueue(new PlacementJob(A, CX, CY, CZ, withChest, PlacementJob.Mode.BUILD));
+            builder.enqueue(new PlacementJob(A, CX, CY, CZ, withChest, PlacementJob.Mode.BUILD, SlabBand.G1));
             drain(builder, world, 100);
             assertEquals(SpaceMaterial.LOOT_CHEST, world.at(CX, CY, CZ));
             forgetChunk(world, 1, 1);
@@ -379,7 +381,7 @@ class BudgetedPlacerTest {
             FakeRealizationWorld world = new FakeRealizationWorld();
             BoxBlueprint slab = new BoxBlueprint(0, 0, 0, 16, 2, 2, SpaceMaterial.ROCK_DEEP);
             BudgetedPlacer builder = new BudgetedPlacer(4_096);
-            builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD));
+            builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD, SlabBand.G1));
             drain(builder, world, 10);
             assertEquals(17 * 3 * 3, world.blocks.size());
             for (int y = 0; y <= 2; y++) {
@@ -388,7 +390,7 @@ class BudgetedPlacerTest {
                 }
             }
             BudgetedPlacer placer = new BudgetedPlacer(4_096);
-            placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+            placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS, SlabBand.G1));
             drain(placer, world, 10);
             assertNull(world.at(16, 1, 1), "the 9-cell sliver is not refilled");
             assertEquals(0, placer.totalPlaced());
@@ -470,14 +472,14 @@ class BudgetedPlacerTest {
                 FakeRealizationWorld world = new FakeRealizationWorld();
                 BoxBlueprint slab = new BoxBlueprint(0, 0, 0, 16, cells - 1, 0, SpaceMaterial.ROCK_DEEP);
                 BudgetedPlacer builder = new BudgetedPlacer(4_096);
-                builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD));
+                builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD, SlabBand.G1));
                 drain(builder, world, 20);
                 assertEquals(17 * cells, world.blocks.size());
                 for (int y = 0; y < cells; y++) {
                     world.mine(16, y, 0);
                 }
                 BudgetedPlacer placer = new BudgetedPlacer(4_096);
-                placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+                placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS, SlabBand.G1));
                 drain(placer, world, 20);
                 assertEquals(cells >= BudgetedPlacer.LOST_CHUNK_MINIMUM_CELLS ? cells : 0, (int) placer.totalPlaced(),
                         cells + " cells in the chunk");
@@ -1376,7 +1378,7 @@ class BudgetedPlacerTest {
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
                     BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
-                    PlacementJob.Mode.BUILD));
+                    PlacementJob.Mode.BUILD, SlabBand.G1));
             drain(placer, world, 10);
             assertEquals(SpaceMaterial.LOOT_CHEST, world.at(100, 10, 100));
             assertEquals(stacks, world.loot.get(FakeRealizationWorld.key(100, 10, 100)));
@@ -1390,7 +1392,7 @@ class BudgetedPlacerTest {
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
                     BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
-                    PlacementJob.Mode.BUILD_WITHOUT_LOOT));
+                    PlacementJob.Mode.BUILD_WITHOUT_LOOT, SlabBand.G1));
             drain(placer, world, 10);
             assertNull(world.at(100, 10, 100));
             assertTrue(world.loot.isEmpty());
@@ -1406,7 +1408,7 @@ class BudgetedPlacerTest {
             BudgetedPlacer placer = new BudgetedPlacer(2_048);
             placer.enqueue(new PlacementJob(A, 100, 10, 100,
                     BoxBlueprint.cube(2, SpaceMaterial.HULL_PLATE).withChest(0, 0, 0, stacks),
-                    PlacementJob.Mode.BUILD));
+                    PlacementJob.Mode.BUILD, SlabBand.G1));
             drain(placer, world, 10);
             assertEquals(SpaceMaterial.WALKWAY, world.at(100, 10, 100));
             assertTrue(world.loot.isEmpty());
@@ -1429,6 +1431,22 @@ class BudgetedPlacerTest {
             assertEquals(List.of(), world.violations);
             assertTrue(world.blocks.size() > 0);
             assertEquals(21 * 21 * 15 * 2, world.blocks.size(), "y 305..319 and y -64..-50");
+        }
+
+        @Test
+        @DisplayName("a blueprint that reaches past generation 2's band is clipped to it: nothing above 639 or "
+                + "below -384")
+        void slabGenerationTwo() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.setRange(-384, 640);
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(new PlacementJob(A, 0, 635, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP),
+                    PlacementJob.Mode.BUILD, SlabBand.G2));
+            placer.enqueue(new PlacementJob(B, 100, -380, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP),
+                    PlacementJob.Mode.BUILD, SlabBand.G2));
+            drain(placer, world, 20);
+            assertEquals(List.of(), world.violations);
+            assertEquals(21 * 21 * 15 * 2, world.blocks.size(), "y 625..639 and y -384..-370");
         }
 
         @Test

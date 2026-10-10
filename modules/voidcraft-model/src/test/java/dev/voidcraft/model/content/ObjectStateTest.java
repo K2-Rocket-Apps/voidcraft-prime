@@ -49,11 +49,12 @@ class ObjectStateTest {
     @DisplayName("a radius outside 1 to 128 and a centre outside the slab are refused")
     void bounds() {
         assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 0, 1L, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 129, 1L, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, 320, 0));
-        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, -65, 0));
-        assertEquals(-64, new ObjectState(KEY, false, false, 5, 1L, 0, -64, 0).centreY());
-        assertEquals(319, new ObjectState(KEY, false, false, 5, 1L, 0, 319, 0).centreY());
+        long over = ContentType.MAX_RADIUS_METRES + 1;
+        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, over, 1L, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, 640, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, -385, 0));
+        assertEquals(-384, new ObjectState(KEY, false, false, 5, 1L, 0, -384, 0).centreY());
+        assertEquals(639, new ObjectState(KEY, false, false, 5, 1L, 0, 639, 0).centreY());
     }
 
     @Test

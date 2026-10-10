@@ -9,17 +9,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.space.SectorLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -124,6 +127,28 @@ class SpaceObjectsPersistenceTest {
                     assertEquals(extreme, codec.decode(codec.encode(extreme)));
                 }
             }
+        }
+
+        @Test
+        @DisplayName("the 36 bytes a pre-change world wrote decode to generation 1 and the pinned seed")
+        void aPreChangeFileStillReads() throws IOException {
+            byte[] written;
+            try (InputStream in = getClass().getResourceAsStream("/space/pre-change-world/space-objects.dat")) {
+                written = in.readAllBytes();
+            }
+            assertEquals(36, written.length);
+            assertEquals("00000000ecf2f7f70000000100000000000f424000000006375d04ebac33887700000001",
+                    HexFormat.of().formatHex(written));
+            SpaceObjectsSnapshot snapshot = codec.decode(written);
+            assertEquals(new SpaceObjectsSnapshot(1_000_000L, 6, 0x375d04ebac338877L, ObjectGeneration.G1), snapshot);
+            assertEquals(snapshot, codec.decode(codec.encode(snapshot)), "re-encoding is faithful");
+        }
+
+        @Test
+        @DisplayName("generation 2 is a faithful record too")
+        void generationTwo() {
+            assertEquals(ObjectGeneration.G2,
+                    codec.decode(codec.encode(SpaceObjectsSnapshot.of(LAYOUT, 5L, ObjectGeneration.G2))).generation());
         }
 
         @Test

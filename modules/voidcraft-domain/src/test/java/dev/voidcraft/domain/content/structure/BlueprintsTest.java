@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.EnumSet;
 import java.util.Map;
@@ -38,11 +39,12 @@ class BlueprintsTest {
     }
 
     @Test
-    @DisplayName("a radius a class cannot honour, and a radius past the slab's 128 m, are refused")
+    @DisplayName("a radius a class cannot honour, and a radius past the ceiling, are refused")
     void radii() {
         assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.STATION, KEY, 5L, 15));
         assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 0));
-        assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 129));
+        long over = ContentType.MAX_RADIUS_METRES + 1;
+        assertThrows(IllegalArgumentException.class, () -> Blueprints.of(ContentClass.ASTEROID, KEY, 5L, over));
         assertTrue(Blueprints.of(ContentClass.ASTEROID, KEY, 5L, 1).bounds().volume() >= 1);
     }
 

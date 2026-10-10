@@ -199,7 +199,16 @@ public enum SpaceFaultCode {
      * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 2): a ring, spokes and a hub do not
      * fit in a few metres, and a blueprint refuses a radius it cannot honour.
      */
-    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED);
+    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED),
+
+    /**
+     * A world's pinned band does not lie inside the dimension the server actually has, so a block cannot exist
+     * where an object of that generation may be placed.
+     *
+     * <p>Produced by {@code SlabBand.requireContainedIn} (Issue #415, ADR-0113 D3), which the space runtime
+     * calls at boot and block realization calls before it places anything.
+     */
+    BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

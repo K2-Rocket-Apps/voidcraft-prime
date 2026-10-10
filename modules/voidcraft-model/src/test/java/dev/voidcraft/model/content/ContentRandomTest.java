@@ -94,14 +94,4 @@ class ContentRandomTest {
         assertEquals(0x85944171f73967e8L, ContentRandom.fnv1a("foobar"));
         assertNotEquals(ContentRandom.fnv1a("voidcraft:rock"), ContentRandom.fnv1a("voidcraft:rocl"));
     }
-
-    @Test
-    @DisplayName("only generation 1 is supported, and it is the latest")
-    void generations() {
-        assertTrue(ObjectGeneration.isSupported(ObjectGeneration.G1));
-        assertEquals(ObjectGeneration.G1, ObjectGeneration.LATEST);
-        assertTrue(!ObjectGeneration.isSupported(0));
-        assertTrue(!ObjectGeneration.isSupported(2));
-        assertTrue(!ObjectGeneration.isSupported(-1));
-    }
 }

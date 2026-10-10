@@ -75,6 +75,7 @@ public final class ContentCatalog {
         }
     }
 
+    private final SlabBand band;
     private final ContentLimits limits;
     private final int densityMultiplierPermille;
     private final Set<CelestialKey> disabled;
@@ -88,6 +89,7 @@ public final class ContentCatalog {
     private final long fingerprint;
 
     private ContentCatalog(
+            SlabBand band,
             ContentLimits limits,
             int densityMultiplierPermille,
             Set<CelestialKey> disabled,
@@ -97,6 +99,7 @@ public final class ContentCatalog {
             List<CuratedObject> curated,
             Map<SectorIndex, List<DiscRegion>> regionsBySector,
             long addressableObjects) {
+        this.band = band;
         this.limits = limits;
         this.densityMultiplierPermille = densityMultiplierPermille;
         this.disabled = Set.copyOf(disabled);
@@ -117,8 +120,8 @@ public final class ContentCatalog {
 
     /** @return a catalog holding nothing, with the standard limits */
     public static ContentCatalog empty() {
-        return new ContentCatalog(ContentLimits.standard(), 1_000, Set.of(), Map.of(), Map.of(), List.of(),
-                List.of(), Map.of(), 0L);
+        return new ContentCatalog(SlabBand.narrowest(), ContentLimits.standard(), 1_000, Set.of(), Map.of(), Map.of(),
+                List.of(), List.of(), Map.of(), 0L);
     }
 
     /**
@@ -126,27 +129,29 @@ public final class ContentCatalog {
      *
      * @param contents what a pack and an operator file declared, overlaid
      * @param layout the sector lattice, whose envelope bounds every position
+     * @param band the band of the world's pinned generation, which every curated object and type must fit
      * @return the admitted catalog and everything refused
      */
-    public static Admission admit(ContentContents contents, SectorLayout layout) {
+    public static Admission admit(ContentContents contents, SectorLayout layout, SlabBand band) {
         Objects.requireNonNull(contents, "contents");
-        return admit(contents, layout, Set.of());
+        return admit(contents, layout, Set.of(), band);
     }
 
     /**
-     * Admit content, reserving the keys of registry bodies the contents do not themselves declare, such
-     * as a saved-only body a world kept. A region or a curated object is a sky entry like a body, and two
-     * sky entries may not share a key.
+     * Admit content, reserving the keys of registry bodies the contents do not themselves declare.
      *
      * @param contents what a pack and an operator file declared, overlaid
      * @param layout the sector lattice, whose envelope bounds every position
      * @param registryBodyKeys the keys of every body the registry will hold beyond {@code contents.bodies()}
+     * @param band the band of the world's pinned generation
      * @return the admitted catalog and everything refused
      */
-    public static Admission admit(ContentContents contents, SectorLayout layout, Set<CelestialKey> registryBodyKeys) {
+    public static Admission admit(ContentContents contents, SectorLayout layout, Set<CelestialKey> registryBodyKeys,
+            SlabBand band) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(layout, "layout");
         Objects.requireNonNull(registryBodyKeys, "registryBodyKeys");
+        Objects.requireNonNull(band, "band");
         Set<CelestialKey> bodyKeys = new HashSet<>(registryBodyKeys);
         contents.bodies().forEach(body -> bodyKeys.add(body.key()));
         ContentLimits limits = contents.limits();
@@ -159,6 +164,10 @@ public final class ContentCatalog {
                 refuse(refusals, "type", type.key(), SpaceFaultCode.KEY_NOT_REPLICABLE, "key is not replicable");
             } else if (types.containsKey(type.key())) {
                 refuse(refusals, "type", type.key(), SpaceFaultCode.DUPLICATE_KEY, "type declared twice");
+            } else if (type.maxRadiusMetres() > band.maxObjectRadiusMetres()) {
+                refuse(refusals, "type", type.key(), SpaceFaultCode.NOT_IN_SLAB,
+                        "radius up to " + type.maxRadiusMetres() + " m is over the " + band.maxObjectRadiusMetres()
+                                + " m this world's band allows (" + band.describe() + ")");
             } else if (types.size() >= limits.maxTypes()) {
                 refuse(refusals, "type", type.key(), SpaceFaultCode.REGISTRY_FULL,
                         "catalog holds " + types.size() + " types");
@@ -189,7 +198,7 @@ public final class ContentCatalog {
                                 + region.radiusMetres() + " leaves the " + envelope + " m envelope");
             } else {
                 SpaceResult<SectorIndex> sector = layout.sectorOf(
-                        new WorldPoint(region.centreX(), SlabBand.CENTRE_Y, region.centreZ()));
+                        new WorldPoint(region.centreX(), band.centreY(), region.centreZ()));
                 if (!sector.isAvailable()) {
                     refuse(refusals, "region", region.key(), SpaceFaultCode.OUTSIDE_ENVELOPE,
                             "centre has no sector");
@@ -239,8 +248,8 @@ public final class ContentCatalog {
         Set<CelestialKey> curatedKeys = new HashSet<>();
         for (CuratedObject object : contents.curated()) {
             CelestialKey key = object.key();
-            long lowestY = (long) SlabBand.MIN_Y + object.radiusMetres() + SlabBand.EDGE_MARGIN_METRES;
-            long highestY = (long) SlabBand.MAX_Y_EXCLUSIVE - object.radiusMetres() - SlabBand.EDGE_MARGIN_METRES;
+            long lowestY = band.lowestCentreY(object.radiusMetres());
+            long highestY = band.highestCentreY(object.radiusMetres());
             if (!key.isReplicable()) {
                 refuse(refusals, "curated", key, SpaceFaultCode.KEY_NOT_REPLICABLE, "key is not replicable");
             } else if (curatedKeys.contains(key)) {
@@ -264,16 +273,21 @@ public final class ContentCatalog {
             } else if (object.y() < lowestY || object.y() > highestY) {
                 refuse(refusals, "curated", key, SpaceFaultCode.NOT_IN_SLAB,
                         "y " + object.y() + " is outside [" + lowestY + ", " + highestY + "] for radius "
-                                + object.radiusMetres());
+                                + object.radiusMetres() + " in " + band.describe());
             } else {
                 curatedKeys.add(key);
                 curated.add(object);
             }
         }
 
-        ContentCatalog catalog = new ContentCatalog(limits, multiplier, contents.tuning().disabledTypes(), types,
+        ContentCatalog catalog = new ContentCatalog(band, limits, multiplier, contents.tuning().disabledTypes(), types,
                 regions, distributions, curated, immutableIndex(regionsBySector), addressable);
         return new Admission(catalog, refusals);
+    }
+
+    /** @return the band this catalog was admitted under: the pinned generation's, which placement and interest read */
+    public SlabBand band() {
+        return band;
     }
 
     /**

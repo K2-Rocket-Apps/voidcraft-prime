@@ -2,6 +2,7 @@ package dev.voidcraft.replication.space;
 
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.RealizationWorld;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +24,11 @@ final class RecordingRealizationWorld implements RealizationWorld {
 
     long chestsPlaced() {
         return blocks.values().stream().filter(material -> material == SpaceMaterial.LOOT_CHEST).count();
+    }
+
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return true;
     }
 
     @Override

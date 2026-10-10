@@ -244,7 +244,7 @@ public final class ActivationManager implements RealizationView {
         if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
             lastPass = tick;
             try {
-                update(tick, players, hulls);
+                update(tick, players, hulls, world);
                 passFailing = false;
             } catch (RuntimeException thrown) {
                 passFailing = true;
@@ -284,12 +284,15 @@ public final class ActivationManager implements RealizationView {
      * @param tick the server tick
      * @param players the authoritative positions of the players in the dimension
      * @param hulls the authoritative anchors of the hulls in the dimension
+     * @param world the world, asked once whether it holds the catalog's band (ADR-0113 D3)
      */
-    void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls) {
+    void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world) {
         Objects.requireNonNull(players, "players");
         Objects.requireNonNull(hulls, "hulls");
+        Objects.requireNonNull(world, "world");
         lastTick = tick;
         ContentLimits limits = catalog.limits();
+        boolean bandHeld = world.holdsBand(catalog.band());
 
         Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
         for (List<WorldPoint> group : List.of(players, hulls)) {
@@ -324,7 +327,7 @@ public final class ActivationManager implements RealizationView {
                 .thenComparing(demand -> demand.object().key().toString()));
         for (Demand demand : demands) {
             try {
-                admit(demand, tick, limits);
+                admit(demand, tick, limits, bandHeld);
             } catch (RuntimeException failure) {
                 // One object that cannot be admitted must never stop the others, or the placer and the tickets
                 // that every held object depends on (review I1): it is refused, visibly, and the pass goes on.
@@ -481,7 +484,7 @@ public final class ActivationManager implements RealizationView {
         for (Entry entry : entries.values()) {
             near.put(entry.object.key(), entry.object);
         }
-        for (SpaceObject planned : index.near(at, ContentType.MAX_RADIUS_METRES + 2 + SlabBand.HEIGHT)) {
+        for (SpaceObject planned : index.near(at, ContentType.MAX_RADIUS_METRES + 2 + catalog.band().height())) {
             near.putIfAbsent(planned.key(), planned);
         }
         List<CelestialKey> marked = new ArrayList<>();
@@ -637,7 +640,12 @@ public final class ActivationManager implements RealizationView {
         }
     }
 
-    private void admit(Demand demand, long tick, ContentLimits limits) {
+    private void admit(Demand demand, long tick, ContentLimits limits, boolean bandHeld) {
+        if (!bandHeld) {
+            defer(demand, ActivationCause.BAND_NOT_IN_DIMENSION,
+                    catalog.band().describe() + " is not inside the dimension this server runs", tick);
+            return;
+        }
         SpaceObject object = demand.object();
         Optional<ObjectState> record = table.get(object.key());
         // Everything that can say no, and everything that can throw, comes before anything is changed: a record
@@ -706,7 +714,7 @@ public final class ActivationManager implements RealizationView {
                 : PlacementJob.Mode.BUILD_WITHOUT_LOOT)
                 : verify ? PlacementJob.Mode.REPAIR_LOST_CHUNKS : PlacementJob.Mode.BUILD_WITHOUT_LOOT;
         placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
-                mode));
+                mode, catalog.band()));
         Set<Long> unfinished = pendingRepairs.get(object.key());
         if (unfinished != null && mode == PlacementJob.Mode.REPAIR_LOST_CHUNKS) {
             placer.seedLostChunks(object.key(), unfinished);

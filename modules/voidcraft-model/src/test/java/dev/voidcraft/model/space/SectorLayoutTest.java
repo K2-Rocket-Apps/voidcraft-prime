@@ -273,7 +273,9 @@ class SectorLayoutTest {
                             "GENERATION_UNSUPPORTED",
                             // Issue #38 slice 2: produced by ContentCatalog for a curated station or derelict
                             // too small for its design.
-                            "RADIUS_BELOW_CLASS_MINIMUM"),
+                            "RADIUS_BELOW_CLASS_MINIMUM",
+                            // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
+                            "BAND_NOT_IN_DIMENSION"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 
