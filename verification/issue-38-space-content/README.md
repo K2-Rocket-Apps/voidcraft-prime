@@ -106,8 +106,8 @@ judge: **65 of 65 assertions** in three stages on one machine, a dedicated serve
 
 **Stage B, the same world restarted, the client back.** The records are exactly the ones the first run ended with and
 nothing is held. The station and the wreck are **verified, not built again** (`RESTORED_FROM_SAVE`) and hold exactly the
-blocks they did; the rock the client broke a block of is taken as it stands (**one block still missing**, not
-refilled); **the restart wrote no block at all**; the client is told `SIMULATED` for the station again; and
+blocks they did; the rock the client broke a block of is checked for chunks a crash lost and nothing is refilled (**one block still
+missing**); **the restart wrote no block at all**; the client is told `SIMULATED` for the station again; and
 `space-objects.dat` is **byte for byte** what it was.
 
 **Stage C, no client.** A world whose `space-objects.dat` is garbage and one whose file is from a newer schema (99, with a

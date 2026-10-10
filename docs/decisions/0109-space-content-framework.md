@@ -206,10 +206,10 @@ An object is **ACTIVE** when something it could affect is near it.
   are never evicted.** At the global cap a new activation is **deferred**, ordered nearest first and
   then by key. Only objects held by hysteresis or grace may be evicted, the one longest unprotected
   first and then by key, to make room for a protected demand. Every deferral and eviction is reported in
-  diagnostics with its cause, and a deferral is warned about once.
+  diagnostics with its cause, and a deferral is warned about once per episode (see the as-built notes).
 - **Causes** are an enumerated set: `PLAYER_RANGE`, `HULL_RANGE`, `GRACE`, `HYSTERESIS`,
   `CAP_DEFERRED`, `CAP_EVICTED`, `BUDGET_BACKLOG`, `CHUNKS_NOT_RESIDENT`, `STATE_CAP`,
-  `RESTORED_FROM_SAVE`.
+  `RESTORED_FROM_SAVE`, and, added by the slice 2 review, `ADMISSION_REFUSED` and `OCCUPIED`.
 - **`SpaceLod.SIMULATED`** is appended in this slice, because realization is the code that assigns it.
   It tells the client the object exists as real blocks, so it stops drawing the sky glyph. Identity is
   the same key throughout, so an approach or a retreat neither duplicates nor drops an object.
@@ -229,17 +229,31 @@ An object is **ACTIVE** when something it could affect is near it.
   not admit; `CAP_EVICTED`: an unprotected object released to make room, or because a reload lowered the cap;
   `BUDGET_BACKLOG` and `CHUNKS_NOT_RESIDENT`: a job the placer did not reach this tick, or one blocked on a chunk that
   is not loaded; `STATE_CAP`: a demand for an object with no record while the file is at its cap;
-  `RESTORED_FROM_SAVE`: an object realized in an earlier run, verified or taken as it stands. The counters count
-  decisions, and for the two stalls each tick an object spent stalled.
+  `RESTORED_FROM_SAVE`: an object realized in an earlier run, being verified (or, if a player touched it, checked for
+  chunks a crash lost); `ADMISSION_REFUSED`: an object something is near that cannot be built (its recorded radius is
+  below its class's minimum, say), deferred with the reason; `OCCUPIED`: a build waiting for a player or a hull to move
+  out of the cells it must fill. The counters count decisions, and for the three stalls each tick an object spent
+  stalled.
+- **One object never stops the others.** Everything that can say no (the radius against the class, the record cap, the
+  caps and the eviction plan) and everything that can throw (making the blueprint) is settled before a record is
+  begun, an object evicted or an entry registered, so a refused admission leaves nothing behind. An object that cannot
+  be admitted is `DEFERRED` with `ADMISSION_REFUSED` and its reason, once, and the pass goes on; a failure inside a pass
+  is caught per object. `ActivationManager.tick` runs the placer and the ticket renewals even when the pass threw. (The
+  review found one bad record, reachable by editing a type's class, threw out of every pass for ever.)
 - **Eviction is planned before it is done.** The unprotected held objects are ordered longest unprotected first and
   then by key, as few as make room are taken, and if taking all of them would still not make room nothing is evicted
-  and the demand is deferred. A deferral is one event when the object enters `DEFERRED` or its cause changes, never
-  one a pass, and the runtime warns about each once.
+  and the demand is deferred. "Unprotected" is a span: an object that returns from its grace into the hysteresis band
+  keeps the time it has already spent unprotected. A deferred object has hysteresis too: it stays `DEFERRED` until
+  nothing is within its release range, so an observer at the edge of the range does not end the episode. A deferral is
+  one event (and one `WARN`) per episode, when the object enters `DEFERRED` and again only if its cause changes,
+  never one a pass or one per crossing of the range.
 - **`SIMULATED` is per observer.** It is told for an object that is realized (its record says so) and held, to an
   observer within the object's activation range of its edge; otherwise the ordinary level. A realized object stays
   realized for ever, so telling every observer would make a rock vanish from a sky whose client cannot draw its blocks.
-  An object whose blocks are still being placed is never `SIMULATED`, and an observer's sky is resent promptly (within
-  the projector's gap) when the answer changes.
+  An object whose blocks are still being placed, or are being verified or checked after a restart, is never
+  `SIMULATED`, and an observer's sky is resent promptly (within the projector's gap) when the answer changes. A
+  record begun, finished or touched changes nothing a sky shows and sends nothing (the sky coalesces on the simulated
+  set and on a restore, not on every change to the state table).
 
 ## Decision D7 (built in slice 2): Realization is budgeted, fills air only, and uses tickets that lapse
 
@@ -271,7 +285,17 @@ An object is **ACTIVE** when something it could affect is near it.
   as many cells a tick, all jobs together. The second bound is there because a verification pass writes nothing, so a
   bound on writes alone would not bound its work. It walks the world's own 16-cube sections (each in one chunk) in a
   fixed order, checks the chunk is resident before it reads or writes a cell, and never loads one. A job that cannot
-  proceed (no budget left, or a chunk that is not loaded) says which and never stops another.
+  proceed (no budget left, a chunk that is not loaded, or a player or hull in the way) says which and never stops
+  another. **Jobs are served by priority, not in the order queued**: an object an observer is within range of before one
+  held only by hysteresis or grace, then the nearer, then the lower key, so a small object a player has just come to is
+  not left behind a huge one that was queued first (the bounds are exact across jobs whatever the order).
+- **Nobody is built into.** `placeIfAir` sees only the block state, so a player standing in an unbuilt object, or a
+  Valkyrien Skies hull (whose world cells are air), would be buried or have terrain placed through it. The placer is
+  told which cells are occupied: a cube of 3 blocks round each player's position and of 40 blocks round each hull's
+  anchor, as the last pass saw them. It passes over an occupied cell it wants to fill, finishes everything else, and while
+  an occupant is still on the cells it passed over the job reports `BLOCKED_OCCUPIED` (the entry says `OCCUPIED`, once)
+  and is not finished and the object is not `SIMULATED`; when they have gone it sweeps again and fills them. Waiting
+  costs no budget and holds no other job up. A player in a hollow of the blueprint, where it wants nothing, delays nothing.
 - **Air only** is the port's contract (`RealizationWorld.placeIfAir`). Running a finished job again writes nothing, and
   a job resumed after a restart cannot erase what a player built. A cell a player *mined out* of an object whose
   realization was still unfinished is air again, and the resume fills it: air only protects what stands, not what is
@@ -281,15 +305,27 @@ An object is **ACTIVE** when something it could affect is near it.
   type radius range would move it. Every later decision uses the record's geometry, in the world, in activation and in
   the sky glyph. `realized` is set when the last section is done; `modified` when a player breaks or uses a block in
   the object's cube plus one block (two Fabric events, no mixin). Explosions, pistons and commands do not set it.
-- **An object built in an earlier run is verified once**, air only, the first time it is held after a boot, unless a
-  player touched it (then the world is taken as it stands). Vanilla's worldgen regenerates a chunk a crash lost; a
-  content flag would not, so without this a crash leaves a permanent hole under a `realized` flag.
+- **An object built in an earlier run is verified once**, air only, the first time it is held after a boot. Vanilla's
+  worldgen regenerates a chunk a crash lost; a content flag would not, so without this a crash leaves a permanent hole
+  under a `realized` flag.
+- **A touched object is checked chunk by chunk instead** (review I2). `modified` is set by any right-click and reaches
+  the disk 2 to 10 s later, but the object's chunks reach it only at an autosave (every 5 minutes) or when they unload,
+  so a crash in between left "realized, modified" over empty chunks, with nothing to rebuild a whole station. Air only
+  cannot tell a block a player mined from one a crash lost, so a touched object is not verified; the placer scans
+  it (inside its per-tick bounds) and refills, air only and without loot, each chunk in which the blueprint wants at
+  least 32 cells and **none** of them stands, which is what a lost chunk is. A chunk with any block standing is the
+  player's and is left exactly as it is, however much they mined. The object is not `SIMULATED` until the check ends.
 - **Blueprints** (`StructureBlueprint`) are pure functions of `(class, key, seed, radius)` in the domain, using integer
   arithmetic and `StrictMath`, and are asked for one cell at a time so a 100 m object is never held in memory. An
   abstract palette (`SpaceMaterial`) keeps the inward modules free of block names; the Fabric adapter maps it to
   vanilla rock and ore and to the mod's own plain hull blocks (`SpaceMaterialIds`). A rock is a lumpy ellipsoid with a
-  mottled skin and a little iron and copper; a station is a sealed hub, ring, spokes and mast; a derelict is the same
-  station wrecked, with one to three chests of repair salvage.
+  mottled skin and a little iron and copper, **buried**: ore is chosen only among cells every one of whose neighbours
+  within 3 blocks in every direction is rock, so the nearest open space is at least 4 blocks away (a rock under about
+  10 m radius has none); a station is a sealed hub, ring, spokes and mast; a derelict is the same station wrecked, with
+  one to three chests of repair salvage.
+- **A world whose `space-objects.dat` cannot be used remembers nothing** (`ObjectsPin.durable` is false), so a curated
+  object is rebuilt, air only, after every restart: a mined cell refills and a broken block returns. No chest is placed
+  while that lasts, because its loot would be new every boot.
 
 ## Decision D8 (ruled; schema 2 built in slice 2): Persistence is a sibling file with its own schema, written off the tick
 
@@ -314,9 +350,14 @@ state, and its next write is schema 2. `ObjectsPersistence` reads the file once 
 newer, another lattice), never writes it: nothing is submitted and a final flush does nothing, which a test checks by the
 bytes. `DebouncedWriter` takes the newest immutable snapshot, writes it on its own thread after 2 s with no change or
 10 s after the first unwritten one, retries a failure rather than dropping it, never lets an old snapshot land after a
-new one, and flushes synchronously on shutdown. The runtime checks for a change every 20 ticks and submits nothing for
-an unchanged world, so a restart that changes nothing leaves the file byte for byte as it was. The temporary file is
-forced to the disk before it is moved.
+new one (even one that arrives while the failing write is still in the sink), and flushes synchronously on shutdown. A
+write that keeps failing is said once with its stack trace, then once a minute with a count, and its recovery once; an
+interrupted writer thread makes one last attempt and ends, and the next submit starts another. The runtime checks for a
+change every 20 ticks and submits nothing for an unchanged world, so a restart that changes nothing leaves the file byte
+for byte as it was. The temporary file is forced to the disk before it is moved. **The snapshot is a linear copy on the
+server thread**: the state table keeps its records in key order, so taking one costs 0.35 ms at 10,000 records, 2.0 ms at
+the default cap of 65,536 and 10 ms at the ceiling of 262,144 (the first version sorted twice: 7, 54 and 277 ms, measured
+by a scratch benchmark on the development machine), and only in a second in which a record changed.
 
 ## Decision D9 (slice 3): Discovery is per player, and hidden content is filtered before the wire
 
@@ -372,10 +413,13 @@ forced to the disk before it is moved.
 
 - **The slice 2 caps are built** and each refuses past its ceiling by falling back to its default with a warning, never by
   clamping: `max_active_objects` (an activation past it is deferred), `realization_blocks_per_tick` (the placer's bound),
-  `activation_range_m` (a type's own `activation_range_m` is bounded the same way), `ticketed_chunks` (a demand whose
+  `activation_range_m`, `ticketed_chunks` (a demand whose
   footprint does not fit is deferred, and nothing is evicted in vain) and `durable_state_records` (a new realization defers
   with `STATE_CAP`; a file already past it is kept whole). A reload applies a changed cap at once: a lowered
-  `max_active_objects` evicts the objects nothing protects and never one a player or hull is at.
+  `max_active_objects` evicts the objects nothing protects and never one a player or hull is at. **A type's own
+  `activation_range_m` is not a limit and does not fall back**: one outside 1 to 512 m drops the whole type from the
+  file with an error naming it, and every distribution or curated object that names it is then refused for naming an
+  unknown type.
 - **`projectedPerObserver` cannot exceed 64**, `LodPolicy.standard()`'s own cap. The interest manager
   takes the lower of the two, so a larger setting would do nothing, and 256 entries at the longest keys
   are 38,672 bytes, over the 16 KiB per-tick ceiling. A value above 64 falls back to the default with a
@@ -429,13 +473,22 @@ with what it costs if it is wrong.
 | **Tickets are per chunk, at the chunk's own position, 60 ticks lifespan, renewed every 20.** | Blocks need residency, not ticking; a radius ticket would tick up to 289 chunks for one rock. | If a version of Minecraft stopped giving a loaded chunk to such a ticket the live proof would fail, and the radius would become 1. |
 | **The placer also bounds examined cells, at 8 times the write budget.** | A verification pass writes nothing. | Verifying a very large object is slower. |
 | **An activation pass every 5 ticks.** | The grace is accurate to 5 ticks and a candidate walk is not paid 20 times a second per player. | Activation is up to a quarter of a second late. |
-| **An object built in an earlier run is verified once, air only, at its first activation after a boot, unless a player touched it.** | A crash can lose chunks the file says were built, and worldgen would not regenerate them. | One scan of the object's box per boot. A modified object is never verified, because air only cannot tell a mined cell from a lost one. |
+| **An object built in an earlier run is verified once, air only, at its first activation after a boot, unless a player touched it.** | A crash can lose chunks the file says were built, and worldgen would not regenerate them. | One scan of the object's box per boot, inside the placer's bounds. |
+| **A touched, realized object is checked at its first activation per boot instead: a chunk is lost if the blueprint wants at least 32 cells in it and none stands, and lost chunks are refilled, air only and without loot; every other chunk is left as it is.** (Review I2; replaces "a modified object is never verified".) | `modified` reaches disk 2 to 10 s after any right-click, the chunks only at an autosave (5 minutes), so a crash in between lost a whole unique structure while the record said "realized, modified" and players were told SIMULATED for nothing. Persisting `modified` only after a chunk save was rejected: it needs a save hook the adapter does not have, delays the bit a garbage collector must trust, and still loses the chunks. | A player who deliberately mines out every block an object has within one chunk (of 32 or more cells) gets that chunk back once per boot; a thin sliver of an object (under 32 cells in a chunk) that a crash loses stays lost. GAMEPLAY-VALUE `LOST_CHUNK_MINIMUM_CELLS` = 32. |
 | **`modified` is set by a player's break or use of a block in the object's cube plus one block.** | Conservative in the direction that matters: a later issue's garbage collection must never delete what a player touched. | A block changed by an explosion, a piston or a command does not set it, so an object only they touched could be regenerated. |
 | **A station or derelict needs a radius of at least 16 m.** | Its ring, spokes and hub need room. A type below it is dropped, a curated object below it is refused (`RADIUS_BELOW_CLASS_MINIMUM`). | A 14 m wreck cannot be expressed. |
 | **The pack gains a station, a wreck and a wreck distribution; no nearer test field.** | The Cradle is reached by a dev teleport as in slice 1, and nothing in the pack is reachable on foot. | None. |
 | **GAMEPLAY-VALUE: a derelict's chests.** One to three, each 2 to 4 stacks of different items from `voidcraft:component_parts` 1-4, `console_parts` 1-2, `fire_suppressant` 1-3, `hull_plating` 4-16, `power_conduit` 4-16, `emergency_cable` 2-8 and `minecraft:iron_ingot` 2-8. | Repair salvage is on theme and skips no progression (no space-suit piece). | A wreck is too generous or too poor; one table (`LootTable`). |
-| **GAMEPLAY-VALUE: a rock's ore.** Iron 1.4% and copper 0.8% of the blocks, only 5 or more cells under the surface. | A rock that cannot be mined for anything is dull, and slice 1's guide promised mining. | A rock yields too much or too little; two constants in `RockBlueprint`. |
-| **The cause counters count decisions**, and for the two stalls each tick an object spent stalled. | A stall is a state, not an event. | Totals mean different things for different causes; the guide says which. |
+| **GAMEPLAY-VALUE: a rock's ore.** Iron is chosen for 1.4% and copper for 0.8% of the **buried** cells, those every one of whose neighbours within 3 blocks in every direction is rock (the nearest open space is at least 4 blocks away). Measured share of a rock's blocks, six seeds: iron 0.00, 0.16, 0.49, 0.80 and 1.01% and copper 0.00, 0.08, 0.27, 0.45 and 0.57% at radius 8, 12, 24, 40 and 64 m. (Review M3; the first version claimed "5 or more cells under the surface" and "1.4%", which measurement showed false: the nearest ore to open space was 2.2 cells and iron was 0.21%, 0.64% and 0.88% at radius 12, 24 and 40.) | A rock that cannot be mined for anything is dull, and slice 1's guide promised mining; digging a few blocks in must not pay. | A rock yields less ore than the 1.4% and 0.8% suggest, and one under about 10 m radius none; two constants and `ORE_CLEARANCE` in `RockBlueprint`. The check costs about 62 ns a cell against 33. |
+| **The cause counters count decisions**, and for the three stalls each tick an object spent stalled. | A stall is a state, not an event. | Totals mean different things for different causes; the guide says which. |
+| **A class edit is only caught when the recorded radius is below the new class's minimum.** The object is `DEFERRED` with `ADMISSION_REFUSED` and its reason; nothing is begun, evicted or held for it. (Review I1.) | `ObjectState` records no class, and schema 2 is shared with slice 3's stacked work, so a layout change here would collide. | A rock edited to a station at a valid radius grows station blocks into its air (air only, around what stands) and is not refused; it is documented as unsupported. |
+| **Jobs are served protected first, then nearest, then by key.** (Review M12.) | A 128 m rock is about a million blocks, 25 s at the default budget, and a first-in first-out queue kept a small object a player had just come to waiting behind it. | Two huge protected objects still queue by distance, and a protected huge object nearer than a protected small one is built first. The per-tick bounds are unchanged. |
+| **No block is placed in a cube of 3 blocks round a player or 40 blocks round a hull anchor** (positions as the last pass, at most 5 ticks old). GAMEPLAY-VALUE `PLAYER_KEEP_OUT_METRES` = 3 and `HULL_KEEP_OUT_METRES` = 40. (Review I4.) | Nothing but the block state was checked, so a player teleported into an unbuilt object was entombed and a hull's world cells (air) could have terrain placed through them. No hull extent reaches the server through the ports, so 40 m is an assumed half-extent. | A hull longer than 80 m can still be clipped at its ends; a player who parks inside an object's cells delays up to a 7 by 7 by 7 cube of them until they move, and the object stays unrealized (not `SIMULATED`) until then. |
+| **A deferral is one event per episode**, an episode ending when nothing is within the object's release range. (Review M2; corrects "warns about each once".) | A deferred object had no hysteresis, so an observer at 191 to 194 m made 49 deferral events in 100 passes. | A cause change inside an episode (`CAP_DEFERRED` to `STATE_CAP`) is told again. |
+| **The object-state snapshot is a linear copy in key order, not a sort.** Measured: 0.35 / 2.0 / 10 ms at 10,000 / 65,536 / 262,144 records, from 7 / 54 / 277 ms. (Review I3; corrects "at most once a second", which was true but at the default cap cost more than a 50 ms tick.) | The table is a `TreeMap` in `CelestialKey.TEXT_ORDER`, the order the file already used, so the bytes for equal content are unchanged. | A lookup is O(log n) rather than O(1). |
+| **A write that keeps failing is reported once, then once a minute with its count, and its recovery once.** (Review M6.) | A full disk logged a stack trace every 2 s for ever; an interrupted writer thread spun. | A disk that recovers inside a minute is told by the recovery line only. |
+| **No chest is placed while `space-objects.dat` cannot be used.** (Review M8; corrects the earlier "curated objects realize in memory only" cost.) | Nothing is remembered, so each boot rebuilt a curated wreck and its chests came back with fresh loot; mined cells and broken blocks still refill, which cannot be helped without a record. | A curated wreck built during an unusable-file run has no loot until the file is fixed and it is built again. |
+| **An object being verified or checked is not `SIMULATED`, and a touch, a begun record or a finished check sends no sky.** (Review M10, M5.) | The record says "realized" during a restart's check while blocks may be missing; and the table version moved on every change, resending every observer's sky. | A client waits for the check (a few ticks to a few seconds) before it stops drawing the glyph. |
 
 **Honest gaps in slice 2.**
 
@@ -448,10 +501,18 @@ with what it costs if it is wrong.
   object's `at` after it was built leaves it where it was built, as blocks nothing offers any more; remove it and add a
   new key. A height change (from an edited radius range) is followed, because the index looks a slab's height beyond a touch.
 - **A reload leaves a held object as it is admitted.** A type's changed `activation_range_m` applies to objects admitted
-  after it, and changing a type's `class` after objects of it were built is unsupported: the verification pass would
-  build the new class's blueprint, air only, around what stands. Nothing checks for it.
-- **A crash can lose a modified object's blocks.** Verification restores an untouched one; for a touched one the world
-  is taken as it stands, as for any block a vanilla crash loses.
+  after it. Changing a type's `class` after objects of it were built is unsupported: a record whose radius is below the
+  new class's minimum is refused visibly (`ADMISSION_REFUSED`, no stall for the others), but one whose radius is still
+  valid is built to the new class's blueprint, air only, around what stands, because the record holds no class.
+- **A crash can still cost a touched object a thin sliver of blocks.** A chunk in which the object has fewer than 32
+  cells is never judged lost, so if a crash loses it (a chunk is lost whole) that sliver stays lost; a chunk with any
+  block of the object standing is never refilled, because a player's mining is indistinguishable from a loss. A lost
+  chunk comes back whole, including cells the player had mined from it, which the crash had lost anyway. Verification
+  of an untouched object has no such limit.
+- **A hull's size is not known to the server**, so its keep-out is an assumed 40 m cube, and positions are those of the
+  last activation pass, up to 5 ticks old.
+- **A world with an unusable `space-objects.dat` rebuilds curated objects every boot**: mined cells refill and broken
+  blocks return (no loot is placed).
 - **A cell mined out of an object whose build had not finished is filled again** on resume (air only protects what
   stands).
 - **Stations have no atmosphere, power or crew** (the existing gap), and a derelict's loot is a `GAMEPLAY-VALUE` that no
@@ -505,5 +566,8 @@ Slice 2 adds `ActivationPolicyTest`, `ContentClassTest`, `ObjectStateTest`, `Roc
 `ObjectStateTableTest`, `ActivationManagerTest`, the `Near` and `Simulated` groups of `ContentInterestTest`,
 `SpaceSkyServiceActivationTest`, the schema 2 groups of `SpaceObjectsPersistenceTest`, `DebouncedWriterTest`,
 `ObjectsPersistenceTest`, `SpaceMaterialIdsTest`, `SpaceActivityReportTest`, the wire version 3 tests of
-`SkyProjectionCodecTest`, the `SIMULATED` group of `SkySceneTest`, and a live run, `scripts/space-realization-smoke.sh`,
-recorded under `verification/issue-38-space-content/pr2/`. Later slices append their suites here.
+`SkyProjectionCodecTest`, the `SIMULATED` group of `SkySceneTest`, `SkySettingsTest`, `CelestialKeyTest`, and a live
+run, `scripts/space-realization-smoke.sh`, recorded under `verification/issue-38-space-content/pr2/`. The review fixes
+added the `Refusal`, `TickIsolation`, `Occupied`, `Priority`, `Listing`, `Loot` and `Verify` groups of
+`ActivationManagerTest`, the `Occupied`, `Priority` and `Repair` groups of `BudgetedPlacerTest`, and
+`DebouncedWriterTest`'s throttling, interrupt and ordering tests. Later slices append their suites here.

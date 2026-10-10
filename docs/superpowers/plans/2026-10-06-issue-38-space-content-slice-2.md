@@ -551,3 +551,16 @@ Boots and what each decides:
 - [ ] Re-read the whole diff adversarially against the Review Focus list; list every mutation checked.
 - [ ] `./gradlew build --console=plain` green after the last code change; record the test count.
 - [ ] `git status` clean; the ledger holds every `Ruling:`; write the final report in the protocol's format.
+
+---
+
+## Addendum: what the independent review changed
+
+An independent review of the finished slice found five Important and twelve Minor defects, all fixed in later commits
+(see ADR-0109, "Slice 2 as built"). Where this plan above differs from the code, the code and the ADR win: the palette has
+no `HULL_PANEL` or `GRATING` (nothing placed them); a touched object is checked for chunks a crash lost instead of being
+"taken as it stands"; the placer serves jobs by priority, skips cells a player or hull occupies, and an object that cannot
+be built is refused with `ADMISSION_REFUSED` instead of stopping activation; the state snapshot is a linear copy; ore is
+buried at least four blocks from open space; `PlacementJob` has a `Mode` and not a `fillLoot` flag; and
+`ObjectsPin` says whether the state is durable.
+
