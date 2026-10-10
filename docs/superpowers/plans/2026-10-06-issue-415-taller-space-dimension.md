@@ -83,6 +83,26 @@ named.
    `EDGE_MARGIN_METRES`. Phase B removes them on purpose so every such read fails to compile and is edited to read the
    world's band. (Task 7.)
 
+## Trial run of this plan (Phase A, in a scratch copy)
+
+Tasks 1 to 5 were applied exactly as written to a scratch copy of slice 1's head `a99b2040` (a `git archive` extracted outside the worktree, so nothing under `modules/`
+changed here), to find what in the plan was wrong before anyone relied on it. What it found, all fixed in this text: `ContentRandomTest.generations` asserts that only generation 1
+exists and had to be deleted; the planner's new band check makes a G2 planner over a G1 catalog an error, so `ObjectPlannerTest.generations` needs a G2 catalog; `ObjectGeneration`'s
+old `isSupported` had to be replaced, not added beside; fifteen lines in the plan's own snippets were over 120 columns; the smoke's log parser had to accept the development
+environment's `[time] [thread/LEVEL] (logger) text` lines as well as the packaged server's `: text`; and `SpaceSkyService` needs its import. With those fixed:
+
+| Check | Result on the scratch copy |
+|---|---|
+| `./gradlew build --console=plain` (every gate: format, both architecture checks, pins, all tests) | `BUILD SUCCESSFUL`, 7,194 tests, 0 failures |
+| `ObjectPlannerTest.Bands.g1DigestsMatchSliceOne` | passes: slice 1's twelve digests reproduce through the new code |
+| mutation: `planCell` reads `SlabBand.G1`; `ContentInterest.aggregate` reads `SlabBand.G1`; the type-ceiling check removed; the planner's band check removed | each fails the new test the plan names (`g2UsesItsBand`, `g2AtTheOldLimits`, `typeCeilingIsPerBand`, `bandMustMatchTheGeneration`) |
+| `scripts/dedicated-server-smoke.sh` with the plan's two assertions | PASS; the log shows `generation=2 fingerprint=67a1638ec04c4a2b` (the same fingerprint as generation 1) and `Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true` |
+| `scripts/space-taller-migration-smoke.sh` on the committed fixture | **23 of 23** |
+| the same smoke with the dimension JSON put back to 384 m (mutation) | 18 of 23: the band-fits line, the two new-space placements, the heightmap line and the restart check fail |
+
+Not run in the trial, and so still to be proved in Phase B: Tasks 6 and 7 (the documents and slice 2's sites, which did not exist on that tree), `scripts/space-content-smoke.sh` (needs a real
+client), and the review.
+
 ## Slice 2 merge notes (read this before Task 0)
 
 Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
@@ -229,7 +249,7 @@ Run `scripts/dedicated-server-smoke.sh` (the baseline of the server boot), then 
 - Rewrite: `M/voidcraft-model/src/main/java/dev/voidcraft/model/content/SlabBand.java`
 - Modify: `M/voidcraft-model/src/main/java/dev/voidcraft/model/content/ContentType.java:28-33`
 - Modify: `M/voidcraft-model/src/main/java/dev/voidcraft/model/space/SpaceFaultCode.java:178-194`
-- Test: `SlabBandTest.java` (create), `ObjectGenerationTest.java` (create), `ContentTypeTest.java:46-53`,
+- Test: `SlabBandTest.java` (create), `ObjectGenerationTest.java` (create), `ContentRandomTest.java:82-90` (delete `generations`), `ContentTypeTest.java:46-53`,
   `M/voidcraft-model/src/test/java/dev/voidcraft/model/space/SectorLayoutTest.java:262-275`
 
 **Interfaces:**
@@ -309,7 +329,8 @@ class SlabBandTest {
     @DisplayName("every band holds an object of its own ceiling radius with its margins")
     void everyBandHoldsItsCeiling() {
         for (SlabBand band : List.of(SlabBand.G1, SlabBand.G2)) {
-            assertTrue(2 * band.maxObjectRadiusMetres() + 2L * band.edgeMarginMetres() <= band.height(), band.describe());
+            assertTrue(2 * band.maxObjectRadiusMetres() + 2L * band.edgeMarginMetres() <= band.height(),
+                    band.describe());
             assertTrue(band.lowestCentreY(band.maxObjectRadiusMetres())
                     <= band.highestCentreY(band.maxObjectRadiusMetres()), band.describe());
         }
@@ -418,6 +439,8 @@ class ObjectGenerationTest {
 }
 ```
 
+Delete `ContentRandomTest.generations` (its `@Test`, `@DisplayName` and method, lines 82-90): it asserts that only generation 1 exists, and `ObjectGenerationTest` replaces it.
+
 Edit `ContentTypeTest.radiusCeiling` to:
 
 ```java
@@ -457,7 +480,7 @@ A test that cannot compile is not yet a RED run; Step 4 makes it one by mutation
 
 - [ ] **Step 3: Write the implementation**
 
-`ObjectGeneration.java` body (keep the class doc, add the constants):
+`ObjectGeneration.java`: keep the class doc and replace everything inside the class with:
 
 ```java
     /** The first placement algorithm: {@link ContentRandom}'s hash and the rules in ADR-0109 D4 over a 384 m band. */
@@ -472,6 +495,13 @@ A test that cannot compile is not yet a RED run; Step 4 makes it one by mutation
     /** The newest generation this build implements, and the one a new world is pinned to. */
     public static final int LATEST = G2;
 
+    private ObjectGeneration() {
+    }
+
+    /**
+     * @param generation a generation read from a save or a command
+     * @return whether this build implements it
+     */
     public static boolean isSupported(int generation) {
         return generation == G1 || generation == G2;
     }
@@ -550,7 +580,8 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
 
     /**
      * The band that contains every implemented generation's: the bound a record that cannot know its world checks
-     * against, such as a durable object state read from a file. The world's own band is enforced where the state is applied.
+     * against, such as a durable object state read from a file. The world's own band is enforced where the state
+     * is applied.
      *
      * @return the newest generation's band
      */
@@ -602,8 +633,9 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
         if (containedIn(minBuildHeight, maxBuildHeightExclusive)) {
             return SpaceResult.of(this);
         }
-        return SpaceResult.unavailable(SpaceFaultCode.BAND_NOT_IN_DIMENSION, describe() + " does not fit a dimension of y "
-                + minBuildHeight + " to " + (maxBuildHeightExclusive - 1));
+        return SpaceResult.unavailable(SpaceFaultCode.BAND_NOT_IN_DIMENSION,
+                describe() + " does not fit a dimension of y " + minBuildHeight + " to "
+                        + (maxBuildHeightExclusive - 1));
     }
 
     /** @return {@code generation 2: y -384 to 639 (1024 m)}, for logs, refusals and diagnostics */
@@ -692,18 +724,33 @@ and 2 together if the repository's hooks require a compiling commit, and say so 
 
 - [ ] **Step 1: Migrate the existing tests mechanically, and write the new failing tests**
 
-Every existing call gains `SlabBand.G1`: `ContentCatalog.admit(X, LAYOUT)` becomes `ContentCatalog.admit(X, LAYOUT, SlabBand.G1)`
-and `ContentCatalog.admit(X, LAYOUT, keys)` becomes `ContentCatalog.admit(X, LAYOUT, keys, SlabBand.G1)`. List the sites with
-`git grep -n 'ContentCatalog.admit(' -- 'modules/*/src/test'`; the planner and interest tests go through one helper each
-(`ObjectPlannerTest.fixture`, `ContentInterestTest.catalog`), `SpaceInterestManagerTest` has two sites,
-`ContentCatalogTest` about thirty. Every `SlabBand.MIN_Y`, `MAX_Y_EXCLUSIVE`, `EDGE_MARGIN_METRES`, `CENTRE_Y` and
-`HEIGHT` in these tests becomes `SlabBand.G1.minY()` and so on (generation 1 is what each was written against), and
-`ObjectPlannerTest.generations`'s unsupported list becomes `{0, 3, 99, -1}` with `ObjectGeneration.G2` added to the
-supported assertions. Add the import `dev.voidcraft.model.content.SlabBand` where missing. These edits change no
-expected value.
+Migrate the existing tests mechanically; none of these edits changes an expected value. This was run once on slice 1's head in a scratch copy, and
+it compiled and passed with exactly the edits below.
 
-Run `./gradlew :voidcraft-domain:test --tests 'dev.voidcraft.domain.*' --console=plain` after the main edits of
-Step 3; before them it cannot compile, which is expected.
+```bash
+# 1. SlabBand.G1 becomes the last argument of every ContentCatalog.admit( call (and the import is added): about 40 calls in 5 files
+python3 -I verification/issue-415-taller-space/migrate_admit.py $(git grep -l 'ContentCatalog.admit(' -- 'modules/*/src/test')
+
+# 2. every read of a removed constant in a test becomes generation 1's accessor (generation 1 is what each test was written against)
+for f in $(git grep -l -E 'SlabBand\.(MIN_Y|HEIGHT|MAX_Y_EXCLUSIVE|CENTRE_Y|EDGE_MARGIN_METRES)' -- 'modules/*/src/test'); do
+  sed -i -e 's/SlabBand\.MIN_Y\b/SlabBand.G1.minY()/g' -e 's/SlabBand\.HEIGHT\b/SlabBand.G1.height()/g' \
+      -e 's/SlabBand\.MAX_Y_EXCLUSIVE\b/SlabBand.G1.maxYExclusive()/g' -e 's/SlabBand\.CENTRE_Y\b/SlabBand.G1.centreY()/g' \
+      -e 's/SlabBand\.EDGE_MARGIN_METRES\b/SlabBand.G1.edgeMarginMetres()/g' "$f"
+done
+```
+
+The appended argument can push a line past 120 columns (one line each in `ContentCatalogTest`, `ObjectPlannerTest` and `SpaceContentFilesTest` did): `./gradlew checkFormat`
+names them; wrap each. Then three helper edits, which the new tests below need:
+
+- `ObjectPlannerTest.fixture(regionRadius, densityMilli, slots, tuning, seed)` becomes a one-line delegation to a new six-argument overload with `SlabBand.G1`;
+  the six-argument one admits under `band` and builds its planner with `band.generation()` instead of `ObjectGeneration.G1`. `generations()`'s unsupported list becomes
+  `{0, 3, 99, -1}`, and it also asserts that `ObjectPlanner.create(SEED, ObjectGeneration.G2, fixture(25_000, 500, 2, ContentTuning.none(), SEED, SlabBand.G2).catalog())`
+  is available (a G2 planner needs a G2 catalog, which `create` now insists on).
+- `ContentInterestTest`: `catalog(contents)` delegates to a new `catalog(contents, band)`; `beltCatalog(density, range, limits)` delegates to a new four-argument overload
+  that passes `band` through; `interestOver(catalog)` builds its planner with `catalog.band().generation()`.
+- `SpaceSkyServiceContentTest` (Task 3) gets the one helper given there.
+
+Run `./gradlew :voidcraft-domain:test --tests 'dev.voidcraft.domain.*' --console=plain` after the main edits of Step 3; before them it cannot compile, which is expected.
 
 New tests, `ObjectPlannerTest` (add a nested class; `fixture(...)` gains a `SlabBand band` parameter, with `SlabBand.G1`
 passed by the existing callers and the planner built with `band.generation()`):
@@ -870,9 +917,10 @@ rendered exactly as `g1PlansThese` renders them. Look at the six lines for plaus
         }
 
         @Test
-        @DisplayName("a type over the band's radius ceiling is refused with the ceiling named, and legal in the taller band")
+        @DisplayName("a type over the band's radius ceiling is refused with it named, and legal in the taller band")
         void typeCeilingIsPerBand() {
-            ContentType big = new ContentType(key("big"), ContentClass.ASTEROID, 6, 200, SkyAppearance.ROCK_DARK, 4_000);
+            ContentType big = new ContentType(key("big"), ContentClass.ASTEROID, 6, 200, SkyAppearance.ROCK_DARK,
+                    4_000);
             ContentContents contents = contents(List.of(big), List.of(), List.of(), List.of());
             ContentCatalog.Admission g1 = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
             assertTrue(refused(g1, "type", "big", SpaceFaultCode.NOT_IN_SLAB));
@@ -988,9 +1036,9 @@ Expected: compile errors for `admit(..., SlabBand)` and `catalog.band()`.
 
 ```java
             } else if (type.maxRadiusMetres() > band.maxObjectRadiusMetres()) {
-                refuse(refusals, "type", type.key(), SpaceFaultCode.NOT_IN_SLAB, "radius up to " + type.maxRadiusMetres()
-                        + " m is over the " + band.maxObjectRadiusMetres() + " m this world's band allows ("
-                        + band.describe() + ")");
+                refuse(refusals, "type", type.key(), SpaceFaultCode.NOT_IN_SLAB,
+                        "radius up to " + type.maxRadiusMetres() + " m is over the " + band.maxObjectRadiusMetres()
+                                + " m this world's band allows (" + band.describe() + ")");
 ```
 
 5. Region sector: `new WorldPoint(region.centreX(), band.centreY(), region.centreZ())`.
@@ -1078,10 +1126,15 @@ EOF
 
 - [ ] **Step 1: Write the failing tests**
 
-`SpaceSkyServiceContentTest`, new nested class beside `Generations`/`Upgrade` (use the file's own `fullPack()`, `service`,
-`at(...)`, `PIN`; add a helper `packWithCuratedAt(long y)` that returns `fullPack()` with one extra curated
-`voidcraft:high_rock` of type `voidcraft:rock` at `[150300, y, -200]` radius 24, built with `SpaceContentFiles`-free record
-constructors as `fullPack()` does):
+`SpaceSkyServiceContentTest`, new nested class beside `Generations`/`Upgrade` (use the file's own `fullPack()`, `service`, `at(...)`, `PIN`; add the helper below beside `fullPack()`):
+
+```java
+    private static ContentContents packWithCuratedAt(long y) {
+        return pack(List.of(SolSeed.SUN, SolSeed.EARTH, mars()), List.of(firstRock(),
+                new CuratedObject(new CelestialKey("voidcraft", "high_rock"), ROCK, 150_300, y, -200, 24)));
+    }
+```
+
 
 ```java
     @Nested
@@ -1094,7 +1147,7 @@ constructors as `fullPack()` does):
         }
 
         @Test
-        @DisplayName("a world pinned to generation 1 admits against 384 m: a rock at y 500 is refused and the reason names it")
+        @DisplayName("a world pinned to generation 1 admits against 384 m: a rock at y 500 is refused, with a reason")
         void g1Refuses() {
             SpaceSkyService.ContentReport report =
                     service.applyContent(packWithCuratedAt(500), new SpaceSkyService.ObjectsPin(42L, 1), at(0));
@@ -1114,7 +1167,7 @@ constructors as `fullPack()` does):
         }
 
         @Test
-        @DisplayName("a generation this build lacks turns procedural placement off and admits against the narrowest band")
+        @DisplayName("a generation this build lacks turns procedural placement off and uses the narrowest band")
         void unknownGenerationUsesTheNarrowestBand() {
             SpaceSkyService.ContentReport report =
                     service.applyContent(packWithCuratedAt(500), new SpaceSkyService.ObjectsPin(42L, 99), at(0));
@@ -1300,12 +1353,13 @@ class SpaceDimensionTypeTest {
         }
         for (int[] earlier : EARLIER_TYPES) {
             assertTrue(earlier[0] >= minY && earlier[0] + earlier[1] <= top,
-                    "an earlier dimension type (y " + earlier[0] + ", height " + earlier[1] + ") is not inside this one");
+                    "an earlier dimension type (y " + earlier[0] + ", height " + earlier[1]
+                            + ") is not inside this one");
         }
     }
 
     @Test
-    @DisplayName("Minecraft 1.20.1's rules for a dimension type hold, as booted: multiples of 16, ranges, min_y + height")
+    @DisplayName("Minecraft 1.20.1's rules for a dimension type hold, as booted: multiples of 16, ranges, sum")
     void minecraftAcceptsIt() throws IOException {
         JsonObject type = shipped();
         int minY = type.get("min_y").getAsInt();
@@ -1319,7 +1373,7 @@ class SpaceDimensionTypeTest {
     }
 
     @Test
-    @DisplayName("savedHeightmapsCannotBeMisread: the packed length differs from every earlier type's, so they are recomputed")
+    @DisplayName("savedHeightmapsCannotBeMisread: the packed length differs from every earlier type's")
     void savedHeightmapsCannotBeMisread() throws IOException {
         int height = shipped().get("height").getAsInt();
         for (int[] earlier : EARLIER_TYPES) {
@@ -1370,7 +1424,8 @@ final class SpaceBandReport {
     }
 
     static String line(SlabBand band, int minBuildHeight, int maxBuildHeightExclusive) {
-        return String.format(Locale.ROOT, "Voidcraft space band: generation=%d y=%d..%d (%d m) dimension y=%d..%d fits=%s",
+        return String.format(Locale.ROOT,
+                "Voidcraft space band: generation=%d y=%d..%d (%d m) dimension y=%d..%d fits=%s",
                 band.generation(), band.minY(), band.maxYExclusive() - 1, band.height(), minBuildHeight,
                 maxBuildHeightExclusive - 1, band.containedIn(minBuildHeight, maxBuildHeightExclusive));
     }
@@ -1603,7 +1658,8 @@ def block(log, label):
         elif "MIGRATION-END-" + label in line:
             inside = False
         elif inside:
-            lines.append(line.split("]: ", 1)[-1])
+            # a dev-environment log line is "[time] [thread/LEVEL] (logger) text", a packaged one "[time] [thread/LEVEL]: text"
+            lines.append(re.sub(r"^\[[^\]]*\] \[[^\]]*\](?::| \([^)]*\)) ?", "", line))
     return "\n".join(lines)
 
 

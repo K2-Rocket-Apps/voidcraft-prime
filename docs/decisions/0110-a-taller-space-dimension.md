@@ -293,7 +293,7 @@ Phase A (this record), all under `verification/issue-415-taller-space/`: `result
 `profile-load.json`, `heap-128grid.json`, `upgrade-*.json` and `upgrade-summary.txt`, `fixture-*.json` (the committed pre-change world booted on 384 m and on 1,024 m), `capacity.txt`, `g1-digest.txt`,
 `ship-flight.json` and `client-view.json` (a real client, under Xvfb), and `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`).
 
-Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
+The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
 `generationsShareNothing`), `ContentCatalogTest.Bands`, `ContentInterestTest.Bands`, `SpaceSkyServiceContentTest.Bands`, `SpaceObjectsPersistenceTest.aPreChangeFileStillReads`,
 `SpaceDimensionTypeTest` (including `savedHeightmapsCannotBeMisread`), `SpaceBandReportTest`; `scripts/dedicated-server-smoke.sh` for a dedicated-server boot,
 `scripts/space-taller-migration-smoke.sh` for the pre-change world, and `scripts/space-content-smoke.sh` for the sky.
