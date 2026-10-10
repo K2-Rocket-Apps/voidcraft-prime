@@ -148,31 +148,15 @@ public final class ActivationManager implements RealizationView {
         }
 
         @Override
-        public boolean occupied(int x, int y, int z) {
-            for (int[] box : keepOut) {
-                if (x >= box[0] && x <= box[3] && y >= box[1] && y <= box[4] && z >= box[2] && z <= box[5]) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
-        public boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-            for (int[] box : keepOut) {
-                if (minX <= box[3] && maxX >= box[0] && minY <= box[4] && maxY >= box[1] && minZ <= box[5]
-                        && maxZ >= box[2]) {
-                    return true;
-                }
-            }
-            return false;
+        public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            return keepOut.within(minX, minY, minZ, maxX, maxY, maxZ);
         }
     }
 
     private final BudgetedPlacer.Policy servingOrder = new Serving();
 
-    /** The boxes no block is placed in: around each player and hull as the last pass saw them (minX..maxZ). */
-    private List<int[]> keepOut = List.of();
+    /** Where no block is placed: round each player and hull, as of the positions this tick was given. */
+    private KeepOut keepOut = KeepOut.of(List.of(), List.of());
     private ContentCatalog catalog = ContentCatalog.empty();
     private Set<CelestialKey> simulated = Set.of();
     private long simulatedVersion;
@@ -238,7 +222,7 @@ public final class ActivationManager implements RealizationView {
         Objects.requireNonNull(world, "world");
         // Where nobody may be built into is as fresh as the positions this tick was given, not as old as the last
         // pass: a player can walk into an unbuilt object between two passes.
-        keepOut = keepOutBoxes(players, hulls);
+        keepOut = KeepOut.of(players, hulls);
         try {
             if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
                 lastPass = tick;
@@ -276,7 +260,7 @@ public final class ActivationManager implements RealizationView {
         Objects.requireNonNull(hulls, "hulls");
         lastTick = tick;
         ContentLimits limits = catalog.limits();
-        keepOut = keepOutBoxes(players, hulls);
+        keepOut = KeepOut.of(players, hulls);
 
         Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
         for (List<WorldPoint> group : List.of(players, hulls)) {
@@ -320,24 +304,6 @@ public final class ActivationManager implements RealizationView {
             }
         }
         updateSimulated();
-    }
-
-    private static List<int[]> keepOutBoxes(List<WorldPoint> players, List<WorldPoint> hulls) {
-        List<int[]> boxes = new ArrayList<>(players.size() + hulls.size());
-        for (WorldPoint player : players) {
-            boxes.add(box(player, ActivationPolicy.PLAYER_KEEP_OUT_METRES));
-        }
-        for (WorldPoint hull : hulls) {
-            boxes.add(box(hull, ActivationPolicy.HULL_KEEP_OUT_METRES));
-        }
-        return List.copyOf(boxes);
-    }
-
-    private static int[] box(WorldPoint centre, int half) {
-        int x = (int) Math.floor(centre.x());
-        int y = (int) Math.floor(centre.y());
-        int z = (int) Math.floor(centre.z());
-        return new int[] {x - half, y - half, z - half, x + half, y + half, z + half};
     }
 
     /**

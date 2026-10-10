@@ -27,6 +27,22 @@ class BudgetedPlacerTest {
         return new PlacementJob(key, x, y, z, blueprint, PlacementJob.Mode.BUILD);
     }
 
+    /** A policy that only orders the queue: nobody is in the way. */
+    private static BudgetedPlacer.Policy ordering(Comparator<CelestialKey> order) {
+        return new BudgetedPlacer.Policy() {
+            @Override
+            public Comparator<CelestialKey> order() {
+                return order;
+            }
+
+            @Override
+            public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                    int maxZ) {
+                return BudgetedPlacer.Occupancy.NONE;
+            }
+        };
+    }
+
     /** Run one tick and keep the fake's per-tick accounting. */
     private static BudgetedPlacer.TickReport tick(BudgetedPlacer placer, FakeRealizationWorld world) {
         world.startTick();
@@ -208,7 +224,7 @@ class BudgetedPlacerTest {
             placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP)));
             placer.enqueue(job(C, 200, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_DEEP)));
             placer.enqueue(job(B, 100, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_STONE)));
-            BudgetedPlacer.Policy bFirst = () -> Comparator.comparingInt(key -> key.equals(B) ? 0 : 1);
+            BudgetedPlacer.Policy bFirst = ordering(Comparator.comparingInt(key -> key.equals(B) ? 0 : 1));
             world.startTick();
             BudgetedPlacer.TickReport first = placer.run(world, bFirst);
             world.endTick();
@@ -387,29 +403,35 @@ class BudgetedPlacerTest {
         void aPlayerInALostChunk() {
             FakeRealizationWorld world = built();
             int lost = forgetChunk(world, 1, 1);
-            BudgetedPlacer.Policy player = new BudgetedPlacer.Policy() {
-                boolean present = true;
-
-                @Override
-                public java.util.Comparator<CelestialKey> order() {
-                    return (first, second) -> 0;
-                }
-
+            boolean[] present = {true};
+            BudgetedPlacer.Occupancy standing = new BudgetedPlacer.Occupancy() {
                 @Override
                 public boolean occupied(int x, int y, int z) {
-                    return present && x >= 20 && x <= 21 && y >= 5 && y <= 6 && z >= 20 && z <= 21;
+                    return present[0] && x >= 20 && x <= 21 && y >= 5 && y <= 6 && z >= 20 && z <= 21;
                 }
 
                 @Override
-                public boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
                     boolean overlaps = minX <= 21 && maxX >= 20 && minY <= 6 && maxY >= 5 && minZ <= 21 && maxZ >= 20;
                     if (!overlaps) {
                         return false;
                     }
                     // They have gone by the time the placer asks the second time.
-                    boolean stillThere = present;
-                    present = false;
+                    boolean stillThere = present[0];
+                    present[0] = false;
                     return stillThere;
+                }
+            };
+            BudgetedPlacer.Policy player = new BudgetedPlacer.Policy() {
+                @Override
+                public Comparator<CelestialKey> order() {
+                    return (first, second) -> 0;
+                }
+
+                @Override
+                public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                        int maxZ) {
+                    return standing;
                 }
             };
             BudgetedPlacer placer = repairer(world, 4_096, blueprint());
@@ -447,7 +469,7 @@ class BudgetedPlacerTest {
     class Occupied {
 
         /** A policy in which the cells of one box are taken, and a flag says whether they still are. */
-        private static final class Occupant implements BudgetedPlacer.Policy {
+        private static final class Occupant implements BudgetedPlacer.Policy, BudgetedPlacer.Occupancy {
 
             boolean present = true;
             final int minX;
@@ -477,9 +499,15 @@ class BudgetedPlacerTest {
             }
 
             @Override
-            public boolean occupiedWithin(int bMinX, int bMinY, int bMinZ, int bMaxX, int bMaxY, int bMaxZ) {
+            public boolean anyWithin(int bMinX, int bMinY, int bMinZ, int bMaxX, int bMaxY, int bMaxZ) {
                 return present && bMinX <= maxX && bMaxX >= minX && bMinY <= maxY && bMaxY >= minY
                         && bMinZ <= maxZ && bMaxZ >= minZ;
+            }
+
+            @Override
+            public BudgetedPlacer.Occupancy occupancyWithin(int bMinX, int bMinY, int bMinZ, int bMaxX, int bMaxY,
+                    int bMaxZ) {
+                return anyWithin(bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ) ? this : BudgetedPlacer.Occupancy.NONE;
             }
         }
 
@@ -513,6 +541,49 @@ class BudgetedPlacerTest {
             drain(placer, world, 10);
             assertEquals(9 * 9 * 9, world.blocks.size(), "the cells are filled when they leave");
             assertEquals(List.of(), world.violations);
+        }
+
+        @Test
+        @DisplayName("who is in the way is asked once per job per tick, not once per cell, and a job nobody is near "
+                + "never asks about a cell (review m8)")
+        void occupancyIsAskedOncePerJobPerTick() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 200, 0, 0, BoxBlueprint.cube(4, SpaceMaterial.ROCK_STONE)));
+            int[] asked = {0};
+            int[] cellsAskedAbout = {0};
+            BudgetedPlacer.Policy policy = new BudgetedPlacer.Policy() {
+                @Override
+                public Comparator<CelestialKey> order() {
+                    return (first, second) -> 0;
+                }
+
+                @Override
+                public BudgetedPlacer.Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY,
+                        int maxZ) {
+                    asked[0]++;
+                    if (minX > 100) {
+                        return BudgetedPlacer.Occupancy.NONE;
+                    }
+                    return new BudgetedPlacer.Occupancy() {
+                        @Override
+                        public boolean occupied(int x, int y, int z) {
+                            cellsAskedAbout[0]++;
+                            return false;
+                        }
+
+                        @Override
+                        public boolean anyWithin(int a, int b, int c, int d, int e, int f) {
+                            return false;
+                        }
+                    };
+                }
+            };
+            run(placer, world, policy);
+            assertEquals(2, asked[0], "once for each of the two jobs served");
+            assertEquals(9 * 9 * 9, cellsAskedAbout[0], "and a cell is asked about only in the job somebody is near");
+            assertEquals(0, placer.backlog());
         }
 
         @Test

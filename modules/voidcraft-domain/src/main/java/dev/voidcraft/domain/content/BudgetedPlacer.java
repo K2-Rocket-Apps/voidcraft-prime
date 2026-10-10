@@ -96,12 +96,21 @@ public final class BudgetedPlacer {
     public record Progress(long examined, long total, long placed) {
     }
 
-    /** How the caller wants the queue served this tick. */
-    @FunctionalInterface
-    public interface Policy {
+    /** Who is standing where blocks would go, for the cells of one job's box. */
+    public interface Occupancy {
 
-        /** @return the order jobs are served in; equal jobs keep the order they were queued in */
-        Comparator<CelestialKey> order();
+        /** Nobody: what a box that no player or ship overlaps gets, so no cell of it is asked about at all. */
+        Occupancy NONE = new Occupancy() {
+            @Override
+            public boolean occupied(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                return false;
+            }
+        };
 
         /**
          * @param x a cell's {@code x}
@@ -109,9 +118,7 @@ public final class BudgetedPlacer {
          * @param z a cell's {@code z}
          * @return whether a player or a ship is where this cell is, so that no block may be placed in it
          */
-        default boolean occupied(int x, int y, int z) {
-            return false;
-        }
+        boolean occupied(int x, int y, int z);
 
         /**
          * @param minX the lowest {@code x} of a box of cells
@@ -122,13 +129,42 @@ public final class BudgetedPlacer {
          * @param maxZ the highest {@code z}
          * @return whether any player or ship overlaps the box
          */
-        default boolean occupiedWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-            return false;
-        }
+        boolean anyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ);
+    }
+
+    /** How the caller wants the queue served this tick. */
+    public interface Policy {
+
+        /** @return the order jobs are served in; equal jobs keep the order they were queued in */
+        Comparator<CelestialKey> order();
+
+        /**
+         * Asked once per job per tick, not once per cell: the players and ships near this job's box are found
+         * here, so that the cells of a job nobody is near cost nothing.
+         *
+         * @param minX the lowest {@code x} of the job's box
+         * @param minY the lowest {@code y}
+         * @param minZ the lowest {@code z}
+         * @param maxX the highest {@code x}
+         * @param maxY the highest {@code y}
+         * @param maxZ the highest {@code z}
+         * @return who is in the way inside the box; {@link Occupancy#NONE} when nobody is near it
+         */
+        Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ);
 
         /** @return the queue order and nobody in the way: the jobs are served as they were queued */
         static Policy queueOrder() {
-            return () -> (first, second) -> 0;
+            return new Policy() {
+                @Override
+                public Comparator<CelestialKey> order() {
+                    return (first, second) -> 0;
+                }
+
+                @Override
+                public Occupancy occupancyWithin(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+                    return Occupancy.NONE;
+                }
+            };
         }
     }
 
@@ -373,6 +409,7 @@ public final class BudgetedPlacer {
                 continue;
             }
             JobStatus status = JobStatus.RUNNING;
+            Occupancy occupancy = policy.occupancyWithin(job.minX, job.minY, job.minZ, job.maxX, job.maxY, job.maxZ);
             while (!job.done()) {
                 int chunkX = job.sectionX();
                 int chunkZ = job.sectionZ();
@@ -401,7 +438,7 @@ public final class BudgetedPlacer {
                     }
                     continue;
                 }
-                int[] spent = examineSection(job, world, policy, blocksPerTick - placed, examineBudget - examined);
+                int[] spent = examineSection(job, world, occupancy, blocksPerTick - placed, examineBudget - examined);
                 placed += spent[0];
                 examined += spent[1];
                 if (job.cell < SECTION_CELLS) {
@@ -418,7 +455,7 @@ public final class BudgetedPlacer {
             if (job.done() && job.skipped) {
                 // The sweep is over but passed over cells a player or ship was in. Once they have moved off those
                 // cells the job sweeps again and fills them; until then it waits, at no cost, and is not finished.
-                if (policy.occupiedWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
+                if (occupancy.anyWithin(job.skipMinX, job.skipMinY, job.skipMinZ, job.skipMaxX, job.skipMaxY,
                         job.skipMaxZ)) {
                     status = JobStatus.BLOCKED_OCCUPIED;
                 } else {
@@ -502,7 +539,7 @@ public final class BudgetedPlacer {
      *
      * @return the blocks written and the cells examined
      */
-    private static int[] examineSection(Job job, RealizationWorld world, Policy policy, int writes,
+    private static int[] examineSection(Job job, RealizationWorld world, Occupancy occupancy, int writes,
             int examineLeft) {
         StructureBlueprint blueprint = job.spec.blueprint();
         int baseX = job.sectionX() * 16;
@@ -538,7 +575,7 @@ public final class BudgetedPlacer {
                     examined++;
                     continue;
                 }
-                if (policy.occupied(x, y, z)) {
+                if (occupancy.occupied(x, y, z)) {
                     // A block here would bury a player or push through a ship. Leave the cell, and come back.
                     job.skip(x, y, z);
                     job.cell++;
