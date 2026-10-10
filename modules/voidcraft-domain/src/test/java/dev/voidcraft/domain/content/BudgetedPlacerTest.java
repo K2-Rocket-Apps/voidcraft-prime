@@ -361,6 +361,42 @@ class BudgetedPlacerTest {
         }
 
         @Test
+        @DisplayName("a chunk is judged lost at exactly 32 wanted cells and not at 31 (review m5)")
+        void theThresholdIsExactly32() {
+            for (int cells : new int[] {31, 32, 33}) {
+                FakeRealizationWorld world = new FakeRealizationWorld();
+                BoxBlueprint slab = new BoxBlueprint(0, 0, 0, 16, cells - 1, 0, SpaceMaterial.ROCK_DEEP);
+                BudgetedPlacer builder = new BudgetedPlacer(4_096);
+                builder.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.BUILD));
+                drain(builder, world, 20);
+                assertEquals(17 * cells, world.blocks.size());
+                for (int y = 0; y < cells; y++) {
+                    world.mine(16, y, 0);
+                }
+                BudgetedPlacer placer = new BudgetedPlacer(4_096);
+                placer.enqueue(new PlacementJob(A, 0, 0, 0, slab, PlacementJob.Mode.REPAIR_LOST_CHUNKS));
+                drain(placer, world, 20);
+                assertEquals(cells >= BudgetedPlacer.LOST_CHUNK_MINIMUM_CELLS ? cells : 0, (int) placer.totalPlaced(),
+                        cells + " cells in the chunk");
+            }
+            assertEquals(32, BudgetedPlacer.LOST_CHUNK_MINIMUM_CELLS);
+        }
+
+        @Test
+        @DisplayName("one block standing makes a chunk the player's: however much of it is gone, nothing is refilled "
+                + "(review m5)")
+        void oneStandingBlockIsEnough() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 1, 1);
+            assertTrue(lost > 1_000);
+            world.build(20, 10, 20, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            drain(placer, world, 200);
+            assertEquals(0, placer.totalPlaced(), "a single block of the chunk is standing, so it is the player's");
+            assertEquals(41 * 41 * 41 - lost + 1, world.blocks.size());
+        }
+
+        @Test
         @DisplayName("scanning is inside the same per-tick bounds: never more than the examine budget, and a small "
                 + "budget finishes the repair over many ticks")
         void boundsHold() {
@@ -419,11 +455,24 @@ class BudgetedPlacerTest {
                 }
             };
             BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            boolean waited = false;
             for (int tick = 0; tick < 100 && placer.backlog() > 0; tick++) {
                 world.startTick();
-                placer.run(world, player);
+                BudgetedPlacer.TickReport report = placer.run(world, player);
                 world.endTick();
+                if (report.statuses().get(A) == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
+                    waited = true;
+                    for (int x = 20; x <= 21; x++) {
+                        for (int y = 5; y <= 6; y++) {
+                            for (int z = 20; z <= 21; z++) {
+                                assertNull(world.at(x, y, z), "the player's cell " + x + "," + y + "," + z
+                                        + " was built while they stood in it");
+                            }
+                        }
+                    }
+                }
             }
+            assertTrue(waited, "the repair waited for the player to move");
             assertEquals(0, placer.backlog());
             assertEquals(41 * 41 * 41, world.blocks.size(), "every lost cell is back, the occupied ones last");
             assertEquals(lost, placer.totalPlaced());
