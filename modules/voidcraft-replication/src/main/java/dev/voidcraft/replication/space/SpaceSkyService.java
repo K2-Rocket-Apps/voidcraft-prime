@@ -35,6 +35,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
+import dev.voidcraft.model.content.BlockVocabulary;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
@@ -126,6 +127,8 @@ public final class SpaceSkyService {
     private final Map<ActorKey, WorldPoint> positions = new LinkedHashMap<>();
     private final Map<ShipKey, WorldPoint> anchors = new LinkedHashMap<>();
     private Optional<ContentCatalog> catalog = Optional.empty();
+    /** Which blocks the running game has; every block until the runtime says (Issue #414). */
+    private BlockVocabulary blockVocabulary = type -> true;
     private Optional<ObjectPlanner> planner = Optional.empty();
     private Optional<PlannedCells> plannedCells = Optional.empty();
     private ObjectsPin pin;
@@ -406,7 +409,8 @@ public final class SpaceSkyService {
         Set<CelestialKey> bodyKeys = new HashSet<>();
         merged.bodies().forEach(body -> bodyKeys.add(body.key()));
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys, band);
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, layout, bodyKeys, band,
+                blockVocabulary);
         ContentCatalog newCatalog = admission.catalog();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>(admission.refusals());
         SpaceResult<ObjectPlanner> created = ObjectPlanner.create(pin.spaceSeed(), pin.generation(), newCatalog);
@@ -549,6 +553,16 @@ public final class SpaceSkyService {
     private ContentInspector.State inspectionState() {
         return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, contentInterest, planner,
                 plannedCells, pin == null ? 0 : pin.generation(), activation, stateTable, vessels, discoveries);
+    }
+
+    /**
+     * Tells admission which blocks the game has, so a vessel template naming one it lacks is refused rather than built
+     * as air (Issue #414). Takes effect at the next {@link #applyContent} or {@link #reloadContent}.
+     *
+     * @param vocabulary whether the running game has a block
+     */
+    public void blockVocabulary(BlockVocabulary vocabulary) {
+        this.blockVocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */

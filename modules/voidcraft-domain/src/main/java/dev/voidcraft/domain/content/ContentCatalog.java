@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.content;
 
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.BlockVocabulary;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentRandom;
@@ -10,6 +11,9 @@ import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.VesselDeclaration;
+import dev.voidcraft.model.content.VesselSpawn;
+import dev.voidcraft.model.content.VesselTemplate;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
@@ -87,6 +91,7 @@ public final class ContentCatalog {
     private final List<CuratedObject> curated;
     private final List<VesselDeclaration> vessels;
     private final Map<CelestialKey, VesselDeclaration> vesselsByKey;
+    private final Map<CelestialKey, VesselTemplate> templates;
     private final Map<SectorIndex, List<DiscRegion>> regionsBySector;
     private final long addressableObjects;
     private final long fingerprint;
@@ -101,6 +106,7 @@ public final class ContentCatalog {
             List<Distribution> distributions,
             List<CuratedObject> curated,
             List<VesselDeclaration> vessels,
+            Map<CelestialKey, VesselTemplate> templates,
             Map<SectorIndex, List<DiscRegion>> regionsBySector,
             long addressableObjects) {
         this.band = band;
@@ -115,6 +121,7 @@ public final class ContentCatalog {
         Map<CelestialKey, VesselDeclaration> byKey = new LinkedHashMap<>();
         this.vessels.forEach(vessel -> byKey.put(vessel.key(), vessel));
         this.vesselsByKey = Collections.unmodifiableMap(byKey);
+        this.templates = Collections.unmodifiableMap(new LinkedHashMap<>(templates));
         this.regionsBySector = regionsBySector;
         this.addressableObjects = addressableObjects;
         Map<CelestialKey, List<Distribution>> byRegion = new LinkedHashMap<>();
@@ -123,13 +130,13 @@ public final class ContentCatalog {
         }
         this.distributionsByRegion = byRegion;
         this.fingerprint = computeFingerprint(types, regions, this.distributions, this.curated, this.vessels,
-                densityMultiplierPermille, this.disabled);
+                this.templates, densityMultiplierPermille, this.disabled);
     }
 
     /** @return a catalog holding nothing, with the standard limits */
     public static ContentCatalog empty() {
         return new ContentCatalog(SlabBand.narrowest(), ContentLimits.standard(), 1_000, Set.of(), Map.of(), Map.of(),
-                List.of(), List.of(), List.of(), Map.of(), 0L);
+                List.of(), List.of(), List.of(), Map.of(), Map.of(), 0L);
     }
 
     /**
@@ -158,10 +165,27 @@ public final class ContentCatalog {
      */
     public static Admission admit(ContentContents contents, SectorLayout layout, Set<CelestialKey> registryBodyKeys,
             SlabBand band) {
+        return admit(contents, layout, registryBodyKeys, band, type -> true);
+    }
+
+    /**
+     * Admit content, asking the game which blocks it has (Issue #414): a vessel template that names a block the game
+     * lacks is refused, because the engine would build it as air and report success.
+     *
+     * @param contents what a pack and an operator file declared, overlaid
+     * @param layout the sector lattice, whose envelope bounds every position
+     * @param registryBodyKeys the keys of every body the registry will hold beyond {@code contents.bodies()}
+     * @param band the band of the world's pinned generation
+     * @param vocabulary whether the running game has a block
+     * @return the admitted catalog and everything refused
+     */
+    public static Admission admit(ContentContents contents, SectorLayout layout, Set<CelestialKey> registryBodyKeys,
+            SlabBand band, BlockVocabulary vocabulary) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(layout, "layout");
         Objects.requireNonNull(registryBodyKeys, "registryBodyKeys");
         Objects.requireNonNull(band, "band");
+        Objects.requireNonNull(vocabulary, "vocabulary");
         Set<CelestialKey> bodyKeys = new HashSet<>(registryBodyKeys);
         contents.bodies().forEach(body -> bodyKeys.add(body.key()));
         ContentLimits limits = contents.limits();
@@ -306,6 +330,10 @@ public final class ContentCatalog {
 
         List<VesselDeclaration> vessels = new ArrayList<>();
         Set<CelestialKey> vesselKeys = new HashSet<>();
+        Map<CelestialKey, VesselTemplate> templates = new LinkedHashMap<>();
+        Map<CelestialKey, VesselTemplate> available = new LinkedHashMap<>();
+        contents.templates().forEach(template -> available.putIfAbsent(template.key(), template));
+        List<VesselSite> sites = new ArrayList<>();
         for (VesselDeclaration vessel : contents.vessels()) {
             CelestialKey key = vessel.key();
             if (!key.isReplicable()) {
@@ -321,6 +349,22 @@ public final class ContentCatalog {
             } else if (vessels.size() >= limits.maxVessels()) {
                 refuse(refusals, "vessel", key, SpaceFaultCode.REGISTRY_FULL,
                         "catalog holds " + vessels.size() + " vessels");
+            } else if (vessel.spawn().isPresent()) {
+                Optional<Refusal> refused = admitSpawn(vessel, available, sites, curated, types, limits, envelope,
+                        new Span((long) band.minY() + band.edgeMarginMetres(),
+                                (long) band.maxYExclusive() - 1L - band.edgeMarginMetres(),
+                                "y " + band.minY() + " to " + (band.maxYExclusive() - 1) + ", " + band.describe()),
+                        vocabulary);
+                if (refused.isPresent()) {
+                    refusals.add(refused.get());
+                } else {
+                    VesselSpawn spawn = vessel.spawn().get();
+                    VesselTemplate template = available.get(spawn.template());
+                    templates.putIfAbsent(spawn.template(), template);
+                    sites.add(new VesselSite(key, hullBox(spawn, template)));
+                    vesselKeys.add(key);
+                    vessels.add(vessel);
+                }
             } else {
                 vesselKeys.add(key);
                 vessels.add(vessel);
@@ -328,13 +372,130 @@ public final class ContentCatalog {
         }
 
         ContentCatalog catalog = new ContentCatalog(band, limits, multiplier, contents.tuning().disabledTypes(), types,
-                regions, distributions, curated, vessels, immutableIndex(regionsBySector), addressable);
+                regions, distributions, curated, vessels, templates, immutableIndex(regionsBySector), addressable);
         return new Admission(catalog, refusals);
     }
 
     /** @return the band this catalog was admitted under: the pinned generation's, which placement and interest read */
     public SlabBand band() {
         return band;
+    }
+
+    /** What a vessel that asks to be built occupies in the world: its turned hull, in whole blocks, inclusive. */
+    private record Box(long minX, long minY, long minZ, long maxX, long maxY, long maxZ) {
+
+        Box grown(long metres) {
+            return new Box(minX - metres, minY - metres, minZ - metres, maxX + metres, maxY + metres, maxZ + metres);
+        }
+
+        boolean meets(Box other) {
+            return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY
+                    && minZ <= other.maxZ && other.minZ <= maxZ;
+        }
+
+        /** Whether a sphere about a point reaches into this box. */
+        boolean reachedBy(long x, long y, long z, long radius) {
+            double dx = Math.max(Math.max(minX - x, 0L), x - maxX);
+            double dy = Math.max(Math.max(minY - y, 0L), y - maxY);
+            double dz = Math.max(Math.max(minZ - z, 0L), z - maxZ);
+            return dx * dx + dy * dy + dz * dz <= (double) radius * radius;
+        }
+    }
+
+    private record VesselSite(CelestialKey vessel, Box hull) {
+    }
+
+    /** The heights a hull may span in the world's band, margins already kept, and how to say where they come from. */
+    private record Span(long lowest, long highest, String where) {
+    }
+
+    /** The clear metres kept round a vessel's hull, from every curated object and every other vessel. */
+    private static final long SITE_MARGIN_METRES = 8L;
+
+    private static Box hullBox(VesselSpawn spawn, VesselTemplate template) {
+        BlockRegion bounds = template.turnedBowToward(spawn.bow()).bounds();
+        return new Box(spawn.x() + bounds.min().x(), spawn.y() + bounds.min().y(), spawn.z() + bounds.min().z(),
+                spawn.x() + bounds.max().x(), spawn.y() + bounds.max().y(), spawn.z() + bounds.max().z());
+    }
+
+    /**
+     * Whether a vessel that asks to be built can be, before anything is built (ADR-0111 D9): its template is held, is
+     * not too large, names only blocks the game has, and its turned hull lies inside the envelope and the world's band
+     * and clear of every curated block-built object and every vessel admitted before it.
+     *
+     * @return the refusal, or empty when it can be built
+     */
+    private static Optional<Refusal> admitSpawn(
+            VesselDeclaration vessel,
+            Map<CelestialKey, VesselTemplate> available,
+            List<VesselSite> sites,
+            List<CuratedObject> curated,
+            Map<CelestialKey, ContentType> types,
+            ContentLimits limits,
+            long envelope,
+            Span heights,
+            BlockVocabulary vocabulary) {
+        CelestialKey key = vessel.key();
+        VesselSpawn spawn = vessel.spawn().orElseThrow();
+        long spawned = sites.size();
+        if (spawned >= limits.maxSpawnedVessels()) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.REGISTRY_FULL,
+                    "catalog holds " + spawned + " vessels that are built from a template"));
+        }
+        VesselTemplate template = available.get(spawn.template());
+        if (template == null) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.UNKNOWN_TYPE,
+                    "no template " + spawn.template()));
+        }
+        if (template.blockCount() > limits.maxVesselBlocks()) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.VESSEL_TOO_LARGE,
+                    "template " + spawn.template() + " places " + template.blockCount() + " blocks, over the "
+                            + limits.maxVesselBlocks() + " a vessel may have"));
+        }
+        List<String> unknown = template.blocks().stream().map(VesselTemplate.Block::type).distinct()
+                .filter(type -> !vocabulary.knows(type)).map(Object::toString).sorted().limit(3).toList();
+        if (!unknown.isEmpty()) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.UNKNOWN_BLOCK,
+                    "template " + spawn.template() + " names " + String.join(", ", unknown)
+                            + (unknown.size() == 3 ? " and perhaps more" : "")
+                            + ", which the game does not have and would build as air"));
+        }
+        Box hull = hullBox(spawn, template);
+        if (!inside(hull.minX(), envelope) || !inside(hull.maxX(), envelope) || !inside(hull.minZ(), envelope)
+                || !inside(hull.maxZ(), envelope) || !inside(hull.minY(), envelope) || !inside(hull.maxY(), envelope)) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
+                    "the hull at (" + spawn.x() + ", " + spawn.y() + ", " + spawn.z() + ") leaves the envelope of "
+                            + envelope + " m"));
+        }
+        if (hull.minY() < heights.lowest() || hull.maxY() > heights.highest()) {
+            return Optional.of(new Refusal("vessel", key, SpaceFaultCode.NOT_IN_SLAB,
+                    "the hull spans y " + hull.minY() + " to " + hull.maxY() + ", outside [" + heights.lowest() + ", "
+                            + heights.highest() + "] (" + heights.where() + ", with the clear margin)"));
+        }
+        Box margin = hull.grown(SITE_MARGIN_METRES);
+        for (CuratedObject object : curated) {
+            ContentType type = types.get(object.type());
+            if (type != null && type.contentClass().blockBuilt()
+                    && margin.reachedBy(object.x(), object.y(), object.z(), object.radiusMetres())) {
+                return Optional.of(new Refusal("vessel", key, SpaceFaultCode.SITE_OVERLAPS_CONTENT,
+                        "the hull and its " + SITE_MARGIN_METRES + " m margin reach curated object " + object.key()));
+            }
+        }
+        for (VesselSite other : sites) {
+            if (margin.meets(other.hull())) {
+                return Optional.of(new Refusal("vessel", key, SpaceFaultCode.SITE_OVERLAPS_CONTENT,
+                        "the hull and its " + SITE_MARGIN_METRES + " m margin reach vessel " + other.vessel()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * @param templateKey a template's key
+     * @return the template of an admitted vessel that asks to be built, or empty when none uses it
+     */
+    public Optional<VesselTemplate> template(CelestialKey templateKey) {
+        return Optional.ofNullable(templates.get(Objects.requireNonNull(templateKey, "templateKey")));
     }
 
     /**
@@ -503,6 +664,7 @@ public final class ContentCatalog {
             List<Distribution> distributions,
             List<CuratedObject> curated,
             List<VesselDeclaration> vessels,
+            Map<CelestialKey, VesselTemplate> templates,
             int multiplier,
             Set<CelestialKey> disabled) {
         long h = ContentRandom.mix(0x766F69642D636F6EL);
@@ -535,6 +697,17 @@ public final class ContentCatalog {
         // Folded only when there are vessels, so a catalog without any fingerprints as it did before slice 3.
         for (VesselDeclaration vessel : sorted(vessels, VesselDeclaration::key)) {
             h = fold(fold(h, vessel.key().toString()), vessel.appearance().ordinal());
+            // Folded only for a vessel that asks to be built, so a tracked vessel fingerprints as it did in slice 3 and
+            // a reload notices an edited place, bow, revision or template (Issue #414).
+            if (vessel.spawn().isPresent()) {
+                VesselSpawn spawn = vessel.spawn().get();
+                h = fold(fold(fold(fold(fold(fold(h, spawn.template().toString()), spawn.revision()), spawn.x()),
+                        spawn.y()), spawn.z()), spawn.bow().ordinal());
+                VesselTemplate template = templates.get(spawn.template());
+                if (template != null) {
+                    h = fold(h, template.fingerprint());
+                }
+            }
         }
         return h;
     }

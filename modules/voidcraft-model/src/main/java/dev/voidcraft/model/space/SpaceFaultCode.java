@@ -217,7 +217,30 @@ public enum SpaceFaultCode {
      * calls at boot. Block realization asks the same question through {@code RealizationWorld.holdsBand} and
      * defers the object with the activation cause of the same name, which carries no fault.
      */
-    BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED);
+    BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED),
+
+     * A vessel template places more blocks than {@code ContentLimits.maxVesselBlocks}, so building it would cost the
+     * server minutes: a capital hull is a build of its own (ADR-0111 D9, D10).
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    VESSEL_TOO_LARGE(FaultClass.DEGRADED),
+
+    /**
+     * A vessel template names a block the running game does not have, which the engine would otherwise build as air and
+     * report success (ADR-0111 fact 10).
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    UNKNOWN_BLOCK(FaultClass.DEGRADED),
+
+    /**
+     * A vessel's hull would stand inside, or within 8 m of, a curated block-built object or another vessel's hull: a
+     * hull is a rigid body in the world, and one spawned inside a rock would be shoved out of it.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    SITE_OVERLAPS_CONTENT(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 
