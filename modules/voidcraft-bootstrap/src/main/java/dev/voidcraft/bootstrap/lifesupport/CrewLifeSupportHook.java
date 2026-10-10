@@ -281,8 +281,8 @@ public final class CrewLifeSupportHook {
     }
 
     /**
-     * The most a player can plausibly move in one tick, in metres: far past a ship under full thrust. A larger step is a
-     * teleport, and what it moved is not a velocity.
+     * The most a player can plausibly move in one tick, in metres: far past a ship under full thrust. A larger step
+     * is a teleport, and what it moved is not a velocity.
      */
     static final double TELEPORT_STEP_METRES = 32.0;
 
