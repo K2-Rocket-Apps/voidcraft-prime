@@ -633,7 +633,7 @@ class VesselSpawnerTest {
         }
 
         @Test
-        @DisplayName("is refused when the label finds no ship or two, and deletes nothing")
+        @DisplayName("is refused when the label finds two ships, and deletes nothing")
         void notResolved() {
             VesselRig rig = new VesselRig();
             rig.declare(VesselRig.skiff());
@@ -642,12 +642,6 @@ class VesselSpawnerTest {
             VesselRefusal two = assertThrows(VesselRefusal.class, () -> rig.spawner.despawn(KEY));
             assertTrue(two.getMessage().startsWith("VESSEL_NOT_RESOLVED"), two.getMessage());
             assertEquals(0, rig.yard.deleteCalls());
-            VesselRig lonely = new VesselRig();
-            lonely.declare(VesselRig.skiff());
-            lonely.runUntilStanding(KEY, 800);
-            lonely.yard.destroyShip(onlyShip(lonely, LABEL));
-            VesselRefusal none = assertThrows(VesselRefusal.class, () -> lonely.spawner.despawn(KEY));
-            assertTrue(none.getMessage().startsWith("VESSEL_NOT_RESOLVED"), none.getMessage());
         }
 
         @Test
@@ -786,4 +780,241 @@ class VesselSpawnerTest {
             assertEquals(1, rig.yard.assembleCalls());
         }
     }
+
+    private static VesselSpawner.Declared big() {
+        return VesselRig.declared(KEY, VesselRig.solid(20, 20, 23), 1, AT_X, AT_Z, BlockFacing.SOUTH);
+    }
+
+    /** A build that was interrupted after its ship was made and some of its blocks were committed, and saved. */
+    private static VesselRig interruptedBuild() {
+        VesselRig rig = new VesselRig();
+        rig.declare(big());
+        for (int i = 0; i < 2_000 && (rig.yard.assembleCalls() == 0 || commits(rig) == 0); i++) {
+            rig.tick();
+        }
+        assertTrue(rig.yard.assembleCalls() == 1 && commits(rig) > 0, "the build is under way");
+        rig.yard.save();
+        rig.crash(true, false);
+        return rig;
+    }
+
+    @Nested
+    @DisplayName("adopting the ship of an interrupted build is never done blindly (review of Issue #414)")
+    class Adoption {
+
+        @Test
+        @DisplayName("with crew aboard nothing is committed or deleted and the cause is ADOPT_REFUSED; once they have "
+                + "left the build is finished")
+        void crewAboard() {
+            VesselRig rig = interruptedBuild();
+            ShipKey ship = onlyShip(rig, LABEL);
+            ActorKey crew = new ActorKey(7);
+            rig.world.placeActor(ship, crew, new BlockCell(0, 0, 0));
+            int commits = commits(rig);
+            rig.declare(big());
+            rig.run(1_200);
+            assertEquals(commits, commits(rig), "nothing was committed to a ship people are aboard");
+            assertEquals(0, rig.yard.deleteCalls());
+            assertEquals(Optional.of(VesselCause.ADOPT_REFUSED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertTrue(rig.warns.stream().anyMatch(w -> w.contains("crew aboard")), rig.warns.toString());
+            rig.world.removeActor(ship, crew);
+            rig.runUntilStanding(KEY, 3_000);
+            assertEquals(1, rig.yard.assembleCalls());
+        }
+
+        @Test
+        @DisplayName("an edited declaration since the intent was written is not adopted: the ship is left as it is")
+        void editedSinceTheIntent() {
+            VesselRig rig = interruptedBuild();
+            ShipKey ship = onlyShip(rig, LABEL);
+            Map<BlockCell, BlockTypeId> before = new HashMap<>(rig.world.placedBlocks(ship));
+            rig.declare(VesselRig.declared(KEY, VesselRig.solid(20, 20, 23), 1, AT_X + 40, AT_Z, BlockFacing.SOUTH));
+            rig.run(1_200);
+            assertEquals(Optional.of(VesselCause.ADOPT_REFUSED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertEquals(before, rig.world.placedBlocks(ship), "not one block was committed");
+            assertEquals(0, rig.yard.deleteCalls());
+            assertEquals(1, rig.yard.assembleCalls());
+        }
+
+        @Test
+        @DisplayName("a ship carrying the label whose plate is not where the declaration says is left exactly as it "
+                + "is: nothing committed, nothing deleted")
+        void plateElsewhere() {
+            VesselRig rig = new VesselRig();
+            VesselSpawner.Declared declared = big();
+            long spec = dev.voidcraft.model.content.VesselSpec.fingerprint(declared.template(), declared.spawn());
+            rig.ledger.memory = rig.ledger.memory.with(new dev.voidcraft.model.content.VesselLedgerRecord(KEY, 1,
+                    VesselRecordState.SPAWNING, spec, 0L));
+            rig.ledger.durable = rig.ledger.memory;
+            ShipKey stray = rig.yard.impostor(SPACE, new BlockCell(AT_X + 300, AT_Y, AT_Z), LABEL);
+            Map<BlockCell, BlockTypeId> before = new HashMap<>(rig.world.placedBlocks(stray));
+            rig.declare(declared);
+            rig.run(1_200);
+            assertEquals(Optional.of(VesselCause.ADOPT_REFUSED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertEquals(before, rig.world.placedBlocks(stray));
+            assertEquals(0, rig.yard.deleteCalls());
+            assertTrue(rig.world.directory().resolve(stray).isAvailable());
+        }
+    }
+
+    @Nested
+    @DisplayName("what the ledger and the world say when they disagree (review of Issue #414)")
+    class Disagreement {
+
+        @Test
+        @DisplayName("a lost ledger does not make a second ship: the label finds the first, and the cause says so")
+        void lostLedger() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.save();
+            rig.boot();
+            rig.ledger.memory = dev.voidcraft.model.content.VesselLedgerSnapshot.empty();
+            rig.ledger.durable = rig.ledger.memory;
+            rig.declare(VesselRig.skiff());
+            rig.run(1_500);
+            assertEquals(1, rig.yard.assembleCalls(), "no second build");
+            assertEquals(1, rig.yard.shipCount());
+            assertEquals(Optional.of(VesselCause.LABEL_WITHOUT_RECORD), rig.spawner.view(KEY).orElseThrow().cause());
+        }
+
+        @Test
+        @DisplayName("a ship Voidcraft never discovers is named LABEL_UNDISCOVERED, not hidden behind the grace")
+        void undiscovered() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.save();
+            rig.boot();
+            rig.declare(VesselRig.skiff());
+            rig.yard.hideFromDiscovery(onlyShip(rig, LABEL));
+            rig.run(1_000);
+            assertEquals(Optional.of(VesselCause.LABEL_UNDISCOVERED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertTrue(rig.warns.stream().anyMatch(w -> w.contains("LABEL_UNDISCOVERED")), rig.warns.toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("the budget, the ledger and the bindings hold (review of Issue #414)")
+    class Limits {
+
+        @Test
+        @DisplayName("with a budget of 300, no tick commits more than 300 mutations, and the ship is still finished")
+        void budgetIsTheBudget() {
+            VesselRig rig = new VesselRig();
+            rig.spawner.catalogChanged(List.of(big()), 300);
+            int most = 0;
+            int total = 0;
+            for (int i = 0; i < 3_000; i++) {
+                int from = rig.log.size();
+                rig.tick();
+                int thisTick = 0;
+                for (String line : rig.log.subList(from, rig.log.size())) {
+                    if (line.startsWith("commit ")) {
+                        thisTick += Integer.parseInt(line.substring("commit ".length()));
+                    }
+                }
+                most = Math.max(most, thisTick);
+                total += thisTick;
+                if (rig.spawner.view(KEY).orElseThrow().state().equals("STANDING")) {
+                    break;
+                }
+            }
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertTrue(most > 0 && most <= 300, "the most one tick committed: " + most);
+            assertEquals(9_200, total, "every block of the template was committed once");
+        }
+
+        @Test
+        @DisplayName("a STANDING write that keeps failing is retried once a second and said once, not every tick")
+        void standingWriteBacksOff() {
+            VesselRig rig = new VesselRig();
+            rig.failStanding = true;
+            rig.declare(VesselRig.skiff());
+            rig.run(1_000);
+            assertTrue(rig.ledger.puts <= 60, "puts in 1,000 ticks: " + rig.ledger.puts);
+            assertEquals(1, rig.warns.stream().filter(w -> w.contains("STANDING could not be written")).count(),
+                    rig.warns.toString());
+            assertEquals(Optional.of(VesselCause.LEDGER_UNAVAILABLE), rig.spawner.view(KEY).orElseThrow().cause());
+            rig.failStanding = false;
+            rig.runUntilStanding(KEY, 400);
+            assertTrue(rig.standing(KEY, 1));
+        }
+
+        @Test
+        @DisplayName("a refused binding is tried again, and a refusal never costs a vessel the binding it had")
+        void bindingIsRetried() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            ShipKey ship = onlyShip(rig, LABEL);
+            rig.yard.save();
+            rig.boot();
+            rig.refuseBind = true;
+            rig.declare(VesselRig.skiff());
+            rig.run(800);
+            assertEquals(Optional.of(VesselCause.BIND_REFUSED), rig.spawner.view(KEY).orElseThrow().cause());
+            rig.refuseBind = false;
+            rig.run(800);
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertEquals(ship, rig.bound.get(KEY));
+        }
+
+        @Test
+        @DisplayName("the standing cap counts every revision the ledger holds: a new ship waits until one is removed")
+        void residentCap() {
+            VesselRig rig = new VesselRig();
+            rig.spawner.catalogChanged(List.of(VesselRig.skiff(),
+                    VesselRig.declared(SECOND, VesselRig.tug(), 1, AT_X + 300, AT_Z, BlockFacing.WEST)), 2_048, 1);
+            rig.run(1_500);
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertEquals(Optional.of(VesselCause.RESIDENT_CAP), rig.spawner.view(SECOND).orElseThrow().cause());
+            assertEquals(1, rig.yard.assembleCalls());
+            rig.spawner.despawn(KEY);
+            rig.run(1_500);
+            assertEquals("STANDING", rig.spawner.view(SECOND).orElseThrow().state());
+        }
+    }
+
+    @Nested
+    @DisplayName("removing an old revision, and a record whose ship is gone (review of Issue #414)")
+    class Removing {
+
+        @Test
+        @DisplayName("despawn can name the revision: the ship of a replaced declaration is removed, the new one stays")
+        void oldRevision() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            ShipKey old = onlyShip(rig, LABEL);
+            rig.yard.save();
+            rig.boot();
+            rig.declare(VesselRig.declared(KEY, VesselRig.tug(), 2, AT_X + 300, AT_Z, BlockFacing.WEST));
+            rig.runUntilStanding(KEY, 2_000);
+            VesselRefusal refused = assertThrows(VesselRefusal.class,
+                    () -> rig.spawner.despawn(KEY, java.util.OptionalInt.of(3)));
+            assertTrue(refused.getMessage().startsWith(VesselRefusal.UNKNOWN), refused.getMessage());
+            rig.spawner.despawn(KEY, java.util.OptionalInt.of(1));
+            assertEquals(VesselRecordState.REMOVED, rig.recordOf(KEY, 1).state());
+            assertEquals(VesselRecordState.STANDING, rig.recordOf(KEY, 2).state());
+            assertTrue(rig.shipsLabelled(LABEL).isEmpty(), "the old ship is gone");
+            assertEquals(1, rig.shipsLabelled(VesselLabel.of(KEY, 2)).size());
+            assertEquals(1, rig.yard.deleteCalls());
+            assertTrue(old.value() > 0);
+        }
+
+        @Test
+        @DisplayName("a record whose ship is gone is closed by despawn, so it no longer counts, and says so")
+        void closingARecord() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.destroyShip(onlyShip(rig, LABEL));
+            List<String> lines = rig.spawner.despawn(KEY);
+            assertTrue(lines.get(0).contains("no ship carries its label"), lines.toString());
+            assertEquals(VesselRecordState.REMOVED, rig.recordOf(KEY, 1).state());
+            assertEquals(0, rig.yard.deleteCalls());
+        }
+    }
 }
+

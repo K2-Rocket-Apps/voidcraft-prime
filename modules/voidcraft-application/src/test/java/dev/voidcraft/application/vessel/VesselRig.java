@@ -137,6 +137,8 @@ final class VesselRig {
             boolean fails = failNext > 0;
             if (fails) {
                 failNext--;
+            } else if (record.state() == VesselRecordState.STANDING && rig.failStanding) {
+                fails = true;
             }
             pending.add(new Pending(record, new int[] {WRITE_DELAY_TICKS}, onDurable, onFailed, fails));
         }
@@ -174,6 +176,7 @@ final class VesselRig {
     final List<Integer> assembleTicks = new ArrayList<>();
     final List<Integer> mutationsPerCommit = new ArrayList<>();
     boolean refuseBind;
+    boolean failStanding;
     int saveFails;
     Fuse fuse;
     VesselSpawner spawner;

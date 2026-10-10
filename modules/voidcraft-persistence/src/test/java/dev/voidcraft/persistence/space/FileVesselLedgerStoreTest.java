@@ -61,6 +61,18 @@ class FileVesselLedgerStoreTest {
     }
 
     @Test
+    @DisplayName("a file past a megabyte is refused as corrupt without being read, and is left as it was")
+    void oversizeIsRefused() throws IOException {
+        Path file = directory.resolve("space-vessels.dat");
+        try (java.io.RandomAccessFile huge = new java.io.RandomAccessFile(file.toFile(), "rw")) {
+            huge.setLength(FileVesselLedgerStore.MAX_FILE_BYTES + 1);
+        }
+        FileVesselLedgerStore store = new FileVesselLedgerStore(directory, new VesselLedgerCodec());
+        assertThrows(CorruptSpaceDataException.class, store::load);
+        assertEquals(FileVesselLedgerStore.MAX_FILE_BYTES + 1, Files.size(file));
+    }
+
+    @Test
     @DisplayName("a save into a directory that cannot be written throws, not silently loses the ledger")
     void unwritable() throws IOException {
         Path blocker = directory.resolve("not-a-directory");

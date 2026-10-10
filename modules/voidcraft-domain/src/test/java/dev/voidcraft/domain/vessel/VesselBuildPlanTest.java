@@ -136,4 +136,32 @@ class VesselBuildPlanTest {
                 new BlockCell(PLATE.x() + r.x(), PLATE.y() + r.y(), PLATE.z() + r.z())));
         assertEquals(expected, turned);
     }
+
+    @Test
+    @DisplayName("a plan is never larger than the budget it is cut for, a section larger than it is cut across plans "
+            + "in the same order, and every cell is still committed once")
+    void plansAreCutToTheBudget() {
+        VesselTemplate template = solid(20, 20, 23, List.of(new BlockCell(3, 0, 3)));
+        List<List<BlockMutation>> whole = VesselBuildPlan.of(template, PLATE);
+        for (int budget : new int[] {1, 7, 256, 300, 2_048, 4_096}) {
+            List<List<BlockMutation>> cut = VesselBuildPlan.of(template, PLATE, budget);
+            assertTrue(cut.stream().allMatch(plan -> !plan.isEmpty() && plan.size() <= budget), "budget " + budget);
+            assertEquals(cellsOf(whole), cellsOf(cut), "the same cells at budget " + budget);
+            assertEquals(whole.stream().mapToInt(List::size).sum(), cut.stream().mapToInt(List::size).sum(),
+                    "and each once, at budget " + budget);
+            List<BlockMutation> flatWhole = whole.stream().flatMap(List::stream).toList();
+            List<BlockMutation> flatCut = cut.stream().flatMap(List::stream).toList();
+            assertEquals(flatWhole, flatCut, "and in the same order, at budget " + budget);
+        }
+    }
+
+    @Test
+    @DisplayName("a budget outside 1 to 4,096 is refused")
+    void budgetBounds() {
+        VesselTemplate template = solid(2, 2, 2, List.of());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> VesselBuildPlan.of(template, PLATE, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> VesselBuildPlan.of(template, PLATE, 4_097));
+    }
 }

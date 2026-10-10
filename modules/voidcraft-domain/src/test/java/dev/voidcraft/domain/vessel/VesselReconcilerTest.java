@@ -44,8 +44,22 @@ class VesselReconcilerTest {
         assertEquals(new Build(), declared(Optional.empty(), ships(), true));
         assertEquals(new Nothing(Optional.of(VesselCause.STARTUP_GRACE)), declared(Optional.empty(), ships(), false),
                 "the site check cannot see a ship the engine has not loaded yet, so a first build waits as well");
-        assertEquals(new Build(), declared(Optional.empty(), ships(A), true),
-                "a ship that carries the label with no record is the site check's to refuse, not adopted");
+        assertEquals(new Unresolved(VesselCause.LABEL_WITHOUT_RECORD), declared(Optional.empty(), ships(A), true),
+                "a ship that carries the label with no record is the vessel, wherever it has been flown: a lost or "
+                        + "older ledger must not make a second one");
+        assertEquals(new Nothing(Optional.of(VesselCause.LABEL_UNDISCOVERED)),
+                declared(Optional.empty(), new Labelled(List.of(), 1), true),
+                "a labelled ship Voidcraft has not discovered yet is waited for, and named");
+    }
+
+    @Test
+    @DisplayName("a labelled ship that is never discovered is LABEL_UNDISCOVERED once the grace is over, not the grace")
+    void undiscovered() {
+        Optional<VesselLedgerRecord> standing = record(VesselRecordState.STANDING, SPEC);
+        assertEquals(new Nothing(Optional.of(VesselCause.STARTUP_GRACE)),
+                declared(standing, new Labelled(List.of(), 1), false));
+        assertEquals(new Nothing(Optional.of(VesselCause.LABEL_UNDISCOVERED)),
+                declared(standing, new Labelled(List.of(), 1), true));
     }
 
     @Test
@@ -75,14 +89,15 @@ class VesselReconcilerTest {
     }
 
     @Test
-    @DisplayName("before the grace is over, or while a labelled ship is undiscovered, a decision that needs the world "
-            + "waits")
+    @DisplayName("before the grace is over a decision that needs the world waits, and so does one while a labelled "
+            + "ship is undiscovered, which is named once the grace is over")
     void grace() {
         Nothing waiting = new Nothing(Optional.of(VesselCause.STARTUP_GRACE));
+        Nothing undiscovered = new Nothing(Optional.of(VesselCause.LABEL_UNDISCOVERED));
         for (VesselRecordState state : List.of(VesselRecordState.SPAWNING, VesselRecordState.STANDING)) {
             assertEquals(waiting, declared(record(state, SPEC), ships(), false));
             assertEquals(waiting, declared(record(state, SPEC), ships(A), false));
-            assertEquals(waiting, declared(record(state, SPEC), new Labelled(List.of(), 1), true));
+            assertEquals(undiscovered, declared(record(state, SPEC), new Labelled(List.of(), 1), true));
         }
     }
 

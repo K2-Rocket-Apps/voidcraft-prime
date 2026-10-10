@@ -52,5 +52,30 @@ public enum VesselCause {
      * inside a rock would be shoved out of it. A vessel already built is not affected, and neither is one whose
      * ship is found by its label.
      */
-    SITE_OVERLAPS_PLANNED
+    SITE_OVERLAPS_PLANNED,
+
+    /**
+     * A ship carrying the label of an interrupted build was found, and it is not taken over: it has crew aboard, or the
+     * declared plate is not where it says. It is left exactly as it is, and nothing is committed to it or deleted.
+     */
+    ADOPT_REFUSED,
+
+    /**
+     * The ledger has no record of the vessel and a ship carries its label: the ledger was lost or restored from before
+     * the vessel was built. Building another would duplicate it, so nothing is built.
+     */
+    LABEL_WITHOUT_RECORD,
+
+    /**
+     * A ship carries the vessel's label and Voidcraft has not discovered it yet, after the startup grace: the vessel
+     * waits, because what the ship is cannot be told.
+     */
+    LABEL_UNDISCOVERED,
+
+    /**
+     * As many ships built from content already stand as {@code max_spawned_vessels} allows, counting every revision
+     * the ledger holds: a declaration whose revision was raised leaves its old ship standing, and it counts until an
+     * operator removes it.
+     */
+    RESIDENT_CAP
 }

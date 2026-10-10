@@ -143,6 +143,9 @@ class VesselTemplateFilesTest {
                     refusal(GOOD.replace("\"palette\":{", "\"palette\":{\"z\":{\"block\":\"minecraft:dirt\"},")));
             assertEquals("op 0 has a cell (65, 1, 0) outside x and z within 64 and y -32..127 of the plate centre",
                     refusal(GOOD.replace("[0,1,0]", "[65,1,0]")));
+            assertEquals("op 0 has a cell (-9223372036854775808, 1, 0) outside x and z within 64 and y -32..127 of "
+                    + "the plate centre", refusal(GOOD.replace("[0,1,0]", "[-9223372036854775808,1,0]")),
+                    "the smallest long is outside the bounds, as Math.abs of it (still negative) would not say");
             assertEquals("not acceptable JSON: a number must be an integer with no fraction or exponent: 0.5",
                     refusal(GOOD.replace("[0,1,0]", "[0.5,1,0]")));
             assertEquals("palette \"a\" is air; use a remove operation to empty a cell",

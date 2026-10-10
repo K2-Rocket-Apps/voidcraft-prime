@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 
@@ -167,7 +168,6 @@ public final class VesselSpawner {
         final VesselTemplate turned;
         final BlockCell centre;
         final BlockRegion hullVolume;
-        final BlockRegion plateFootprint;
         final String label;
         final long spec;
         final Optional<String> planned;
@@ -194,11 +194,6 @@ public final class VesselSpawner {
                     new BlockCell(centre.x() + bounds.max().x() + SITE_MARGIN_METRES,
                             centre.y() + bounds.max().y() + SITE_MARGIN_METRES,
                             centre.z() + bounds.max().z() + SITE_MARGIN_METRES));
-            this.plateFootprint = BlockRegion.between(
-                    new BlockCell(centre.x() - VesselTemplate.PLATE_RADIUS, centre.y(),
-                            centre.z() - VesselTemplate.PLATE_RADIUS),
-                    new BlockCell(centre.x() + VesselTemplate.PLATE_RADIUS, centre.y(),
-                            centre.z() + VesselTemplate.PLATE_RADIUS));
             this.label = VesselLabel.of(key, spawn.revision());
             this.spec = VesselSpec.fingerprint(declared.template(), spawn);
         }
@@ -228,6 +223,8 @@ public final class VesselSpawner {
         int next;
         long settleAt;
         boolean held;
+        boolean saveWarned;
+        boolean standingWarned;
 
         Build(Slot slot, Optional<ShipKey> adopted, Phase phase, long tick) {
             this.slot = slot;
@@ -243,6 +240,7 @@ public final class VesselSpawner {
     private final Set<String> durableIntent = new HashSet<>();
     private final List<String> undeclaredLines = new ArrayList<>();
     private int blocksPerTick = 2_048;
+    private int maxResident = Integer.MAX_VALUE;
     private Build build;
     private long startedAt = -1L;
     private long lastTick;
@@ -270,18 +268,32 @@ public final class VesselSpawner {
      * @param vesselBlocksPerTick the most blocks committed in one tick, all vessels together
      */
     public void catalogChanged(List<Declared> declared, int vesselBlocksPerTick) {
+        catalogChanged(declared, vesselBlocksPerTick, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Takes the vessels the catalog now declares, with the most ships built from content that may stand.
+     *
+     * @param declared the declarations that ask for a ship to be built, in declaration order
+     * @param vesselBlocksPerTick the most blocks committed in one tick, all vessels together; a plan is never larger
+     * @param maxStanding the most ships the ledger may hold as standing, every revision of every vessel counted
+     *     (a ship stays resident for ever, and a declaration whose revision was raised leaves its old ship standing);
+     *     a new ship is not begun past it, and an adopted one, which is not new, is
+     */
+    public void catalogChanged(List<Declared> declared, int vesselBlocksPerTick, int maxStanding) {
         Objects.requireNonNull(declared, "declared");
         if (vesselBlocksPerTick < 1) {
             throw new IllegalArgumentException("vesselBlocksPerTick is at least 1, got " + vesselBlocksPerTick);
         }
+        if (maxStanding < 1) {
+            throw new IllegalArgumentException("maxStanding is at least 1, got " + maxStanding);
+        }
         blocksPerTick = vesselBlocksPerTick;
+        maxResident = maxStanding;
         slots.clear();
         for (Declared one : declared) {
             try {
-                Slot slot = new Slot(one);
-                slots.put(one.key(), slot);
-                one.planned().ifPresent(object -> deps.log.warn("vessel " + one.key() + " r" + one.spawn().revision()
-                        + " is not built: " + object + " reaches its hull and the 8 m margin (SITE_OVERLAPS_CONTENT)"));
+                slots.put(one.key(), new Slot(one));
             } catch (ArithmeticException outOfRange) {
                 deps.log.warn("vessel " + one.key() + " r" + one.spawn().revision()
                         + " is declared at a coordinate no block can have; skipped");
@@ -350,19 +362,41 @@ public final class VesselSpawner {
                 continue;
             }
             Optional<VesselLedgerRecord> record = deps.ledger.record(slot.key, slot.spawn.revision());
-            Labelled labelled = record.isPresent() ? deps.yard.shipsLabelled(slot.label) : new Labelled(List.of(), 0);
+            // Even a vessel with no record is looked for by its label once the grace is over: a ledger that was lost or
+            // restored from before the build must not make a second ship (ADR-0111 D6, D7).
+            Labelled labelled = graceOver ? deps.yard.shipsLabelled(slot.label) : new Labelled(List.of(), 0);
             VesselReconciler.Decision decision = VesselReconciler.decide(OptionalLong.of(slot.spec), record,
                     labelled, graceOver);
             if (decision instanceof VesselReconciler.Build && slot.planned.isPresent()) {
+                if (slot.cause != VesselCause.SITE_OVERLAPS_PLANNED) {
+                    deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " is not built: "
+                            + slot.planned.get() + " reaches its hull and the 8 m margin");
+                }
                 setWaiting(slot, UNRESOLVED, VesselCause.SITE_OVERLAPS_PLANNED);
+            } else if (decision instanceof VesselReconciler.Build && standingElsewhere(slot) >= maxResident) {
+                setWaiting(slot, WAITING, VesselCause.RESIDENT_CAP);
+                unsettled = true;
             } else if (decision instanceof VesselReconciler.Build) {
                 candidates.add(slot);
                 adopted.put(slot, Optional.empty());
             } else if (decision instanceof VesselReconciler.Adopt adopt) {
-                candidates.add(slot);
-                adopted.put(slot, Optional.of(adopt.ship()));
+                if (deps.yard.crewAboard(adopt.ship())) {
+                    // An interrupted build whose ship people are now aboard is theirs: nothing is committed to it.
+                    if (slot.cause != VesselCause.ADOPT_REFUSED) {
+                        deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " ship#"
+                                + adopt.ship().value() + " carries the label of an unfinished build and has crew "
+                                + "aboard; it is left as it is");
+                    }
+                    setWaiting(slot, UNRESOLVED, VesselCause.ADOPT_REFUSED);
+                    unsettled = true;
+                } else {
+                    candidates.add(slot);
+                    adopted.put(slot, Optional.of(adopt.ship()));
+                }
             } else if (decision instanceof VesselReconciler.Bind bind) {
-                bindStanding(slot, bind.ship(), bind.drifted());
+                if (!bindStanding(slot, bind.ship(), bind.drifted())) {
+                    unsettled = true;
+                }
             } else if (decision instanceof VesselReconciler.Unresolved unresolved) {
                 setWaiting(slot, UNRESOLVED, unresolved.cause());
                 unsettled = true;
@@ -440,11 +474,24 @@ public final class VesselSpawner {
         }
     }
 
-    private void bindStanding(Slot slot, ShipKey ship, boolean drifted) {
+    /** How many ships the ledger holds as standing, other than this vessel's own: what a new one would join. */
+    private int standingElsewhere(Slot slot) {
+        int count = 0;
+        for (VesselLedgerRecord record : deps.ledger.records()) {
+            if (record.state() == VesselRecordState.STANDING
+                    && !(record.key().equals(slot.key) && record.revision() == slot.spawn.revision())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** @return whether the vessel is tracked now; false leaves it unresolved, to be tried again */
+    private boolean bindStanding(Slot slot, ShipKey ship, boolean drifted) {
         slot.ship = ship;
         slot.drifted = drifted;
-        Optional<ShipKey> bound = deps.bindings.boundTo(slot.key);
-        if (bound.isPresent() && !bound.get().equals(ship)) {
+        Optional<ShipKey> previous = deps.bindings.boundTo(slot.key);
+        if (previous.isPresent() && !previous.get().equals(ship)) {
             deps.bindings.unbind(slot.key);
         }
         if (deps.bindings.bind(slot.key, ship)) {
@@ -455,9 +502,14 @@ public final class VesselSpawner {
                 deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision()
                         + " DRIFTED: the declaration no longer says what was built; the ship stays as it is");
             }
-        } else {
-            setWaiting(slot, UNRESOLVED, VesselCause.BIND_REFUSED);
+            return true;
         }
+        // The binding was refused: put back what was there, so a refusal never costs a vessel the tracking it had.
+        if (previous.isPresent() && !previous.get().equals(ship)) {
+            deps.bindings.bind(slot.key, previous.get());
+        }
+        setWaiting(slot, UNRESOLVED, VesselCause.BIND_REFUSED);
+        return false;
     }
 
     private void begin(Slot slot, Optional<ShipKey> adopted, long serverTick) {
@@ -533,7 +585,7 @@ public final class VesselSpawner {
     private void site(Build current, long serverTick) {
         Slot slot = current.slot;
         deps.tickets.renew(SPACE, slot.hullVolume);
-        SiteReport report = deps.yard.inspectSite(SPACE, slot.hullVolume, slot.plateFootprint);
+        SiteReport report = deps.yard.inspectSite(SPACE, slot.hullVolume);
         switch (report.kind()) {
             case CLEAR -> assemble(current, serverTick);
             case NOT_RESIDENT -> {
@@ -586,19 +638,26 @@ public final class VesselSpawner {
             return;
         }
         BlockCell plateCell = plateCellOf(frame.orElseThrow(), slot);
-        if (current.adopted.isEmpty()) {
-            ShipResult<BlockSample> sample = deps.blocks.sample(handle.orElseThrow(), plateCell);
-            if (!sample.isAvailable()) {
-                return;
-            }
-            if (!sample.orElseThrow().type().equals(PLATE_BLOCK)) {
-                deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the plate is not at "
-                        + slot.centre + ": the block at " + plateCell + " is " + sample.orElseThrow().type());
-                abort(current, VesselCause.ENGINE_REFUSED, serverTick);
-                return;
-            }
+        // The plate stays in every ship, so its centre block says whether the ship is where the declaration says, for a
+        // ship just assembled and for one adopted alike: the template is never committed to a ship that has moved.
+        ShipResult<BlockSample> sample = deps.blocks.sample(handle.orElseThrow(), plateCell);
+        if (!sample.isAvailable()) {
+            return;
         }
-        current.plans = VesselBuildPlan.of(slot.turned, plateCell);
+        if (!sample.orElseThrow().type().equals(PLATE_BLOCK)) {
+            deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the plate is not at "
+                    + slot.centre + ": the block at " + plateCell + " is " + sample.orElseThrow().type());
+            if (current.adopted.isPresent()) {
+                // Not a ship this build made: it is left exactly as it is, and an operator decides.
+                build = null;
+                slot.settled = true;
+                setWaiting(slot, UNRESOLVED, VesselCause.ADOPT_REFUSED);
+                return;
+            }
+            abort(current, VesselCause.ENGINE_REFUSED, serverTick);
+            return;
+        }
+        current.plans = VesselBuildPlan.of(slot.turned, plateCell, blocksPerTick);
         current.next = 0;
         deps.arrival.hold(current.ship);
         current.held = true;
@@ -627,18 +686,31 @@ public final class VesselSpawner {
         }
         // The ledger may say STANDING only for a ship the engine has saved: a hard stop between the two would
         // otherwise lose a vessel the ledger knows, and a vessel the ledger knows is never rebuilt (ADR-0111 D6).
+        long saveStarted = System.nanoTime();
         try {
             deps.saver.save();
         } catch (RuntimeException failed) {
-            deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the world could not be saved ("
-                    + failed.getMessage() + "); trying again");
+            if (!current.saveWarned) {
+                current.saveWarned = true;
+                deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the world could not be saved ("
+                        + failed.getMessage() + "); trying again every second, and the ledger still says SPAWNING");
+            }
+            slot.cause = VesselCause.LEDGER_UNAVAILABLE;
             current.settleAt = serverTick + ATTEMPT_GAP_TICKS;
             return;
         }
-        VesselLedgerRecord standing = new VesselLedgerRecord(slot.key, slot.spawn.revision(),
-                VesselRecordState.STANDING, slot.spec, serverTick);
+        deps.log.info("vessel " + slot.key + " r" + slot.spawn.revision() + " the world was saved in "
+                + (System.nanoTime() - saveStarted) / 1_000_000L + " ms");
         current.phase = Phase.WRITING_STANDING;
         current.phaseSince = serverTick;
+        current.ledgerRetryAt = 0;
+        putStanding(current, serverTick);
+    }
+
+    private void putStanding(Build current, long serverTick) {
+        Slot slot = current.slot;
+        VesselLedgerRecord standing = new VesselLedgerRecord(slot.key, slot.spawn.revision(),
+                VesselRecordState.STANDING, slot.spec, serverTick);
         current.awaitingLedger = true;
         deps.ledger.put(standing, () -> current.awaitingLedger = false, () -> {
             current.awaitingLedger = false;
@@ -652,14 +724,23 @@ public final class VesselSpawner {
         }
         Slot slot = current.slot;
         if (current.ledgerFailed) {
+            // The ship is whole and saved; only the record is missing. Say so once, and ask again every second: a
+            // full or read-only disk must not make the writer rewrite the file twenty times a second.
             current.ledgerFailed = false;
-            VesselLedgerRecord standing = new VesselLedgerRecord(slot.key, slot.spawn.revision(),
-                    VesselRecordState.STANDING, slot.spec, serverTick);
-            current.awaitingLedger = true;
-            deps.ledger.put(standing, () -> current.awaitingLedger = false, () -> {
-                current.awaitingLedger = false;
-                current.ledgerFailed = true;
-            });
+            current.ledgerRetryAt = serverTick + ATTEMPT_GAP_TICKS;
+            slot.cause = VesselCause.LEDGER_UNAVAILABLE;
+            if (!current.standingWarned) {
+                current.standingWarned = true;
+                deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " ship#" + current.ship.value()
+                        + " is whole, but STANDING could not be written to the ledger; trying again every second");
+            }
+            return;
+        }
+        if (current.ledgerRetryAt != 0) {
+            if (serverTick >= current.ledgerRetryAt) {
+                current.ledgerRetryAt = 0;
+                putStanding(current, serverTick);
+            }
             return;
         }
         deps.log.info("vessel " + slot.key + " r" + slot.spawn.revision() + " STANDING ship#"
@@ -686,8 +767,8 @@ public final class VesselSpawner {
     // -----------------------------------------------------------------
 
     /**
-     * Commits the next plans of the build under way, within the per-tick budget: whole plans, until the budget is
-     * spent, so a tick may run over by at most one plan.
+     * Commits the next plans of the build under way, within the per-tick budget: whole plans, and only while the next
+     * one fits, so a tick commits at most {@code vessel_blocks_per_tick} mutations (plans are cut to that size).
      *
      * @param serverTick the server's tick count
      */
@@ -701,8 +782,13 @@ public final class VesselSpawner {
             return;
         }
         int committed = 0;
-        while (current.next < current.plans.size() && committed < blocksPerTick) {
+        while (current.next < current.plans.size()) {
             List<BlockMutation> mutations = current.plans.get(current.next);
+            // A plan is never larger than the budget it was cut for, so a tick commits at most the budget; a reload
+            // that lowers it applies to the next build, and until then the first plan of a tick may run over it.
+            if (committed > 0 && committed + mutations.size() > blocksPerTick) {
+                break;
+            }
             ShipResult<?> result;
             try {
                 result = deps.blocks.commit(new BlockMutationPlan(handle.orElseThrow(),
@@ -768,7 +854,8 @@ public final class VesselSpawner {
             deps.arrival.arrived(current.ship);
             current.held = false;
         }
-        if (current.ship != null) {
+        if (current.ship != null && current.adopted.isEmpty()) {
+            // Only a ship this build made is ever deleted: an adopted one was there before, and may be used.
             deps.yard.delete(current.ship);
         }
         build = null;
@@ -796,19 +883,37 @@ public final class VesselSpawner {
     // -----------------------------------------------------------------
 
     /**
-     * Deletes the ship a vessel's label finds, writes {@code REMOVED}, and unbinds it. Only a ship that carries the
-     * vessel's label is ever deleted, and never one with a player aboard.
+     * Deletes the ship a vessel's label finds, writes {@code REMOVED}, and unbinds it; for the declared revision.
      *
      * @param key the vessel's content key
      * @return what was done, as lines
-     * @throws VesselRefusal when the key has no record, a build is under way, the label does not find exactly one
-     *     ship, or a player is aboard
+     * @throws VesselRefusal see {@link #despawn(CelestialKey, OptionalInt)}
      */
     public List<String> despawn(CelestialKey key) {
+        return despawn(key, OptionalInt.empty());
+    }
+
+    /**
+     * Deletes the ship a vessel's label finds, writes {@code REMOVED}, and unbinds it. Only a ship that carries the
+     * vessel's label is ever deleted, and never one with a player aboard. When no ship carries the label (it was
+     * destroyed, or removed with the engine's own tools) there is nothing to delete and the record is closed, so that
+     * it no longer counts against the standing-ships cap.
+     *
+     * @param key the vessel's content key
+     * @param requestedRevision the revision to remove: an old one whose declaration was replaced by a raised
+     *     revision, or empty for the declared one (or the newest the ledger holds, when it is no longer declared)
+     * @return what was done, as lines
+     * @throws VesselRefusal when the key has no live record at that revision, a build is under way, the label finds
+     *     more than one ship or one that is not yet discovered, or a player is aboard
+     */
+    public List<String> despawn(CelestialKey key, OptionalInt requestedRevision) {
         Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(requestedRevision, "requestedRevision");
         Slot slot = slots.get(key);
         int revision;
-        if (slot != null) {
+        if (requestedRevision.isPresent()) {
+            revision = requestedRevision.getAsInt();
+        } else if (slot != null) {
             revision = slot.spawn.revision();
         } else {
             revision = 0;
@@ -820,37 +925,46 @@ public final class VesselSpawner {
         }
         Optional<VesselLedgerRecord> record = revision == 0 ? Optional.empty() : deps.ledger.record(key, revision);
         if (record.isEmpty()) {
-            throw new VesselRefusal(VesselRefusal.UNKNOWN, key + " has no ledger record");
+            throw new VesselRefusal(VesselRefusal.UNKNOWN, key + " r" + revision + " has no ledger record");
         }
-        if (build != null && build.slot.key.equals(key)) {
-            throw new VesselRefusal(VesselRefusal.BUILDING, key + " is being built");
+        if (record.get().state() == VesselRecordState.REMOVED) {
+            throw new VesselRefusal(VesselRefusal.UNKNOWN, key + " r" + revision + " was removed already");
+        }
+        if (build != null && build.slot.key.equals(key) && build.slot.spawn.revision() == revision) {
+            throw new VesselRefusal(VesselRefusal.BUILDING, key + " r" + revision + " is being built");
         }
         Labelled labelled = deps.yard.shipsLabelled(VesselLabel.of(key, revision));
-        if (labelled.undiscovered() > 0 || labelled.ships().size() != 1) {
+        if (labelled.undiscovered() > 0 || labelled.ships().size() > 1) {
             throw new VesselRefusal(VesselRefusal.NOT_RESOLVED, "the label of " + key + " r" + revision + " finds "
                     + labelled.ships().size() + " ships and " + labelled.undiscovered() + " undiscovered");
         }
-        ShipKey ship = labelled.ships().get(0);
-        if (deps.yard.crewAboard(ship)) {
-            throw new VesselRefusal(VesselRefusal.OCCUPIED, "a player is aboard ship#" + ship.value());
-        }
-        if (!deps.yard.delete(ship)) {
-            throw new VesselRefusal(VesselRefusal.NOT_RESOLVED, "the engine did not delete ship#" + ship.value());
-        }
         int removedRevision = revision;
+        boolean current = slot != null && slot.spawn.revision() == revision;
+        String line;
+        if (labelled.ships().isEmpty()) {
+            line = "vessel " + key + " r" + revision + " REMOVED (no ship carries its label: the record is closed)";
+        } else {
+            ShipKey ship = labelled.ships().get(0);
+            if (deps.yard.crewAboard(ship)) {
+                throw new VesselRefusal(VesselRefusal.OCCUPIED, "a player is aboard ship#" + ship.value());
+            }
+            if (!deps.yard.delete(ship)) {
+                throw new VesselRefusal(VesselRefusal.NOT_RESOLVED, "the engine did not delete ship#" + ship.value());
+            }
+            if (deps.bindings.boundTo(key).map(ship::equals).orElse(false)) {
+                deps.bindings.unbind(key);
+            }
+            line = "vessel " + key + " r" + revision + " REMOVED ship#" + ship.value();
+        }
         deps.ledger.put(record.get().moved(VesselRecordState.REMOVED, lastTick), () -> { },
                 () -> deps.log.warn("vessel " + key + " r" + removedRevision
                         + " REMOVED could not be written; a restart will find no ship and report it unresolved"));
-        if (deps.bindings.boundTo(key).map(ship::equals).orElse(false)) {
-            deps.bindings.unbind(key);
-        }
-        if (slot != null) {
+        if (current) {
             slot.state = REMOVED;
             slot.cause = null;
             slot.ship = null;
             slot.settled = true;
         }
-        String line = "vessel " + key + " r" + revision + " REMOVED ship#" + ship.value();
         deps.log.info(line);
         return List.of(line);
     }

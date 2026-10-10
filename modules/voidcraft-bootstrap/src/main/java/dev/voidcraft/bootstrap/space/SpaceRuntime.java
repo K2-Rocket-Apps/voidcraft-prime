@@ -387,9 +387,14 @@ public final class SpaceRuntime {
         }
         List<String> notes = new ArrayList<>(operator.errors());
         notes.addAll(operator.warnings());
-        VesselTemplateFiles.Attached declared = VesselTemplateFiles.attach(operator.contents().get(), directory);
+        // The merged content goes first, because the call that reads a file is the one that reports why it was
+        // refused; the operator's own declarations then reuse what it read, and their refusals are the same ones.
+        java.util.Map<CelestialKey, Optional<dev.voidcraft.model.content.VesselTemplate>> read =
+                new java.util.LinkedHashMap<>();
         VesselTemplateFiles.Attached merged = VesselTemplateFiles.attach(
-                SpaceContentFiles.overlay(base, operator.contents().get()), directory);
+                SpaceContentFiles.overlay(base, operator.contents().get()), directory, read);
+        VesselTemplateFiles.Attached declared = VesselTemplateFiles.attach(operator.contents().get(), directory,
+                read);
         merged.errors().forEach(error -> LOGGER.warn("Voidcraft space content: {}", error));
         notes.addAll(merged.errors());
         return new Loaded(merged.contents(), declared.contents(), operator.droppedElements() + merged.dropped(),

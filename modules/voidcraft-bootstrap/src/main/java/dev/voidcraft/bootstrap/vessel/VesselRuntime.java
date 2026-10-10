@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,7 +48,8 @@ public final class VesselRuntime {
     private final MinecraftServer server;
     private final VesselSpawner spawner;
     private final AsyncVesselLedger ledger;
-    private int failuresInARow;
+    private int tickFailuresInARow;
+    private int commitFailuresInARow;
 
     private VesselRuntime(MinecraftServer server, VesselSpawner spawner, AsyncVesselLedger ledger) {
         this.server = server;
@@ -85,9 +87,20 @@ public final class VesselRuntime {
     /**
      * Writes every level to disk and waits for it, as {@code save-all flush} does, so that the ledger's STANDING
      * never outruns the engine's own copy of the ship (ADR-0111 D6).
+     *
+     * <p>It waits on the game thread for the region writes to finish, once for each vessel built: the same pause an
+     * operator's {@code save-all flush} makes, and measured on the reference server (ADR-0111, Verification). It does
+     * not override {@code save-off}: an operator who turned saving off for a backup is not written over, and the
+     * vessel waits, saying why, until saving is on again.
      */
     private static void saveWorld(MinecraftServer server) {
-        if (!server.saveAllChunks(true, true, true)) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (level.noSave) {
+                throw new IllegalStateException("saving is turned off (save-off), so the ship cannot be said to be "
+                        + "saved");
+            }
+        }
+        if (!server.saveAllChunks(true, true, false)) {
             throw new IllegalStateException("the server saved no level");
         }
     }
@@ -143,16 +156,19 @@ public final class VesselRuntime {
                             + " m)");
             declared.add(new VesselSpawner.Declared(vessel.key(), vessel.spawn().get(), template.get(), planned));
         }
-        spawner.catalogChanged(declared, catalog.limits().vesselBlocksPerTick());
+        spawner.catalogChanged(declared, catalog.limits().vesselBlocksPerTick(),
+                catalog.limits().maxSpawnedVessels());
     }
 
     /** P3: ledger completions, the build's phases and, when something is unsettled, a look at the vessels. */
     public void tick() {
         try {
             spawner.tick(server.getTickCount());
-            failuresInARow = 0;
+            tickFailuresInARow = 0;
         } catch (RuntimeException failure) {
-            failed("tick", failure);
+            if (tickFailuresInARow++ % FAILURE_LOG_PERIOD == 0) {
+                failed("tick", tickFailuresInARow, failure);
+            }
         }
     }
 
@@ -160,16 +176,16 @@ public final class VesselRuntime {
     public void commit() {
         try {
             spawner.commit(server.getTickCount());
+            commitFailuresInARow = 0;
         } catch (RuntimeException failure) {
-            failed("commit", failure);
+            if (commitFailuresInARow++ % FAILURE_LOG_PERIOD == 0) {
+                failed("commit", commitFailuresInARow, failure);
+            }
         }
     }
 
-    private void failed(String where, RuntimeException failure) {
-        if (failuresInARow++ % FAILURE_LOG_PERIOD == 0) {
-            LOGGER.error("Voidcraft vessel spawner failed in {} ({} in a row); the tick goes on", where,
-                    failuresInARow, failure);
-        }
+    private static void failed(String where, int inARow, RuntimeException failure) {
+        LOGGER.error("Voidcraft vessel spawner failed in {} ({} in a row); the tick goes on", where, inARow, failure);
     }
 
     /** @return one line per declared vessel and the counters, for {@code space vessels status} */
@@ -181,15 +197,17 @@ public final class VesselRuntime {
      * Deletes the ship a vessel's label finds, writes REMOVED and unbinds it.
      *
      * @param key {@code namespace:path}
+     * @param revision the revision to remove, or 0 for the declared one
      * @return what was done, or the refusal's reason as one line
      */
-    public List<String> despawn(String key) {
+    public List<String> despawn(String key, int revision) {
         Optional<CelestialKey> parsed = parse(key);
         if (parsed.isEmpty()) {
             return List.of(LogText.safe("\"" + key + "\" is not a namespaced key of the form namespace:path"));
         }
         try {
-            return spawner.despawn(parsed.get());
+            return spawner.despawn(parsed.get(),
+                    revision == 0 ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(revision));
         } catch (VesselRefusal refused) {
             return List.of(LogText.safe(refused.getMessage()));
         }

@@ -452,7 +452,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   deferral and eviction with its cause. `/voidcraftdev space objects verify <key>` compares one object's blueprint with
   the world, read only. Since slice 3, `/voidcraftdev space discoveries [player]` lists which player has discovered which
   hidden ion current (and how full the shared durable cap is), and `/voidcraftdev space vessels [bind <key> <ship> | unbind
-  <key> | status | despawn <key>]` shows and sets the binding of a declared vessel to a ship, and shows and removes the vessels
+  <key> | status | despawn <key> [revision]]` shows and sets the binding of a declared vessel to a ship, and shows and removes the vessels
   the server builds itself from a template (Issue #414, [ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md):
   one ship, built once, found again by its label, never rebuilt; `scripts/vessel-spawn-smoke.sh` is its live proof).
   See [`docs/space-content.md`](docs/space-content.md) for the file format, the operational caps and

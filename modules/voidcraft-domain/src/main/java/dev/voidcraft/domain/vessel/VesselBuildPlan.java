@@ -33,12 +33,29 @@ public final class VesselBuildPlan {
     /**
      * @param turned the template, already turned to the declared bow
      * @param plateCentre the shipyard cell of the assembled plate's centre block
-     * @return the plans in commit order; the plate cells the template empties come first, then sections bottom up,
-     *     then along {@code z}, then along {@code x}; every cell appears once
+     * @return the plans in commit order, none larger than {@value #MAX_PLAN_MUTATIONS}; see
+     *     {@link #of(VesselTemplate, BlockCell, int)}
      */
     public static List<List<BlockMutation>> of(VesselTemplate turned, BlockCell plateCentre) {
+        return of(turned, plateCentre, MAX_PLAN_MUTATIONS);
+    }
+
+    /**
+     * @param turned the template, already turned to the declared bow
+     * @param plateCentre the shipyard cell of the assembled plate's centre block
+     * @param maxPerPlan the most mutations one plan may hold, from 1 to {@value #MAX_PLAN_MUTATIONS}: the spawner's
+     *     per-tick budget, so that no plan is larger than what a tick may commit
+     * @return the plans in commit order, none larger than {@code maxPerPlan}; the plate cells the template empties
+     *     come first, then sections bottom up, then along {@code z}, then along {@code x}; every cell appears once, and
+     *     a section larger than a plan is cut, in the same order, across plans
+     */
+    public static List<List<BlockMutation>> of(VesselTemplate turned, BlockCell plateCentre, int maxPerPlan) {
         Objects.requireNonNull(turned, "turned");
         Objects.requireNonNull(plateCentre, "plateCentre");
+        if (maxPerPlan < 1 || maxPerPlan > MAX_PLAN_MUTATIONS) {
+            throw new IllegalArgumentException("maxPerPlan must be in [1, " + MAX_PLAN_MUTATIONS + "], got "
+                    + maxPerPlan);
+        }
         List<List<BlockMutation>> groups = new ArrayList<>();
         if (!turned.plateRemovals().isEmpty()) {
             List<BlockMutation> removals = new ArrayList<>();
@@ -62,11 +79,17 @@ public final class VesselBuildPlan {
         List<List<BlockMutation>> plans = new ArrayList<>();
         List<BlockMutation> current = new ArrayList<>();
         for (List<BlockMutation> group : groups) {
-            if (!current.isEmpty() && current.size() + group.size() > MAX_PLAN_MUTATIONS) {
+            if (!current.isEmpty() && current.size() + group.size() > maxPerPlan) {
                 plans.add(List.copyOf(current));
                 current = new ArrayList<>();
             }
-            current.addAll(group);
+            for (BlockMutation mutation : group) {
+                if (current.size() == maxPerPlan) {
+                    plans.add(List.copyOf(current));
+                    current = new ArrayList<>();
+                }
+                current.add(mutation);
+            }
         }
         if (!current.isEmpty()) {
             plans.add(List.copyOf(current));

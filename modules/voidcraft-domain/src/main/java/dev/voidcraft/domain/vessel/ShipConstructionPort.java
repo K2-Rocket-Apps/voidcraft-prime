@@ -28,10 +28,9 @@ public interface ShipConstructionPort {
      *
      * @param dimension the dimension
      * @param hullVolume the world blocks the turned template will occupy, plus the margin the caller wants kept clear
-     * @param plateFootprint the world blocks of the 7x7 plate, which must be air and not claimed by any ship
      * @return the first thing wrong, or a clear site
      */
-    SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume, BlockRegion plateFootprint);
+    SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume);
 
     /**
      * Builds the 7x7 plate around {@code plateCentre}, has the engine assemble it into a ship, and sets {@code label}

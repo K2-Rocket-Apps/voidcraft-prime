@@ -23,6 +23,9 @@ public final class FileVesselLedgerStore implements VesselLedgerStore {
 
     private static final String FILE_NAME = "space-vessels.dat";
 
+    /** A ledger of 1,024 records is about 100 KiB; a file past a megabyte was not written by this build. */
+    static final long MAX_FILE_BYTES = 1L << 20;
+
     private final Path directory;
     private final VesselLedgerCodec codec;
 
@@ -42,6 +45,13 @@ public final class FileVesselLedgerStore implements VesselLedgerStore {
             return Optional.empty();
         }
         try {
+            // The most a ledger can hold is far below this (1,024 records of about 100 bytes), so a file past it is not
+            // one this build wrote: it is refused as corrupt, and nothing is allocated for it.
+            long size = Files.size(file);
+            if (size > MAX_FILE_BYTES) {
+                throw new CorruptSpaceDataException("the ledger file is " + size + " bytes, past the " + MAX_FILE_BYTES
+                        + " a ledger can be");
+            }
             return Optional.of(codec.decode(Files.readAllBytes(file)));
         } catch (IOException e) {
             throw new UncheckedIOException("failed to read " + file, e);
@@ -64,8 +74,20 @@ public final class FileVesselLedgerStore implements VesselLedgerStore {
                 channel.force(true);
             }
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            // The rename is itself only durable once the directory that holds it is: without this a power loss can
+            // bring back the old file after the writer said the new one was written.
+            syncDirectory();
         } catch (IOException e) {
             throw new UncheckedIOException("failed to write " + file, e);
+        }
+    }
+
+    private void syncDirectory() {
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException | RuntimeException unsupported) {
+            // A platform that cannot fsync a directory (Windows) has nothing to do here, and a failure to is not a
+            // failure of the write that was already made.
         }
     }
 

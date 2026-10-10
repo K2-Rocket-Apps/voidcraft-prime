@@ -59,6 +59,7 @@ public final class FakeVesselYard implements ShipConstructionPort {
         String label;
         ShipKey key;
         boolean saved;
+        boolean hidden;
 
         Assembly(long engineId, DimensionKey dimension, BlockCell plateCentre, String label) {
             this.engineId = engineId;
@@ -97,7 +98,7 @@ public final class FakeVesselYard implements ShipConstructionPort {
     // -----------------------------------------------------------------
 
     @Override
-    public SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume, BlockRegion plateFootprint) {
+    public SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume) {
         for (Boxed region : unloaded) {
             if (region.dimension().equals(dimension) && overlaps(region.box(), hullVolume)) {
                 return new SiteReport(SiteReport.Kind.NOT_RESIDENT, "chunks around " + region.box().min()
@@ -206,7 +207,7 @@ public final class FakeVesselYard implements ShipConstructionPort {
      */
     public void reconcile() {
         for (Assembly assembly : new ArrayList<>(assemblies.values())) {
-            if (assembly.key == null) {
+            if (assembly.key == null && !assembly.hidden) {
                 assembly.key = addPlateShip(assembly);
             }
         }
@@ -323,6 +324,20 @@ public final class FakeVesselYard implements ShipConstructionPort {
     public Optional<String> labelOf(ShipKey ship) {
         Assembly assembly = assemblyOf(ship);
         return assembly == null ? Optional.empty() : Optional.of(assembly.label);
+    }
+
+    /**
+     * Makes a ship Voidcraft never discovers: the engine has it and it carries its label, and {@link #shipsLabelled}
+     * counts it as undiscovered for ever.
+     *
+     * @param ship a ship this yard assembled
+     */
+    public void hideFromDiscovery(ShipKey ship) {
+        Assembly assembly = assemblyOf(ship);
+        if (assembly != null) {
+            assembly.key = null;
+            assembly.hidden = true;
+        }
     }
 
     /**

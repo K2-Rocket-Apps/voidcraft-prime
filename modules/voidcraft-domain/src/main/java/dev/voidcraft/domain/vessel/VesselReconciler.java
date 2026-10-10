@@ -114,9 +114,17 @@ public final class VesselReconciler {
             if (!declared) {
                 return Nothing.done();
             }
-            // No record means no ship of this revision can exist, but the site check cannot see a ship the engine
-            // has not loaded yet, so a first build waits out the grace like every other decision about the world.
-            return settled ? new Build() : new Nothing(Optional.of(VesselCause.STARTUP_GRACE));
+            // No record normally means no ship of this revision exists, but a lost or older ledger looks the same
+            // as a new vessel: a ship that carries the label is then the vessel, however far it has been flown,
+            // and building another would duplicate it. The site check cannot see a ship the engine has not loaded
+            // yet either, so a first build waits out the grace like every other decision about the world.
+            if (!settled) {
+                return new Nothing(Optional.of(VesselCause.STARTUP_GRACE));
+            }
+            if (labelled.undiscovered() > 0) {
+                return new Nothing(Optional.of(VesselCause.LABEL_UNDISCOVERED));
+            }
+            return labelled.ships().isEmpty() ? new Build() : new Unresolved(VesselCause.LABEL_WITHOUT_RECORD);
         }
         VesselLedgerRecord held = record.orElseThrow();
         if (held.state() == VesselRecordState.REMOVED) {
@@ -130,7 +138,7 @@ public final class VesselReconciler {
             return Nothing.done();
         }
         if (!worldKnown) {
-            return new Nothing(Optional.of(VesselCause.STARTUP_GRACE));
+            return new Nothing(Optional.of(settled ? VesselCause.LABEL_UNDISCOVERED : VesselCause.STARTUP_GRACE));
         }
         int found = labelled.ships().size();
         if (held.state() == VesselRecordState.SPAWNING) {

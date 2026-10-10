@@ -104,8 +104,8 @@ class SpaceDevCommandsTest {
             }
 
             @Override
-            public List<String> despawnVessel(String key) {
-                calls.add("despawnVessel(" + key + ")");
+            public List<String> despawnVessel(String key, int revision) {
+                calls.add("despawnVessel(" + key + ", " + revision + ")");
                 return List.of("vessel " + key + " r1 REMOVED ship#4");
             }
         });
@@ -172,8 +172,12 @@ class SpaceDevCommandsTest {
         run("voidcraftdev space vessels status", 4);
         assertEquals(List.of("vesselSpawns()"), calls);
         run("voidcraftdev space vessels despawn voidcraft:cradle_skiff", 4);
-        assertEquals(List.of("despawnVessel(voidcraft:cradle_skiff)"), calls);
+        assertEquals(List.of("despawnVessel(voidcraft:cradle_skiff, 0)"), calls);
         assertEquals(List.of("vessel voidcraft:cradle_skiff r1 REMOVED ship#4"), said);
+        run("voidcraftdev space vessels despawn voidcraft:cradle_skiff 2", 4);
+        assertEquals(List.of("despawnVessel(voidcraft:cradle_skiff, 2)"), calls);
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(
+                "voidcraftdev space vessels despawn voidcraft:cradle_skiff 0", source(4)));
         assertThrows(CommandSyntaxException.class,
                 () -> dispatcher.execute("voidcraftdev space vessels despawn", source(4)));
         assertThrows(CommandSyntaxException.class,

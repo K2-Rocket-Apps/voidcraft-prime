@@ -106,7 +106,14 @@ public final class SpaceDevCommands {
                                         .then(Commands.argument("key", ResourceLocationArgument.id())
                                                 .executes(ctx -> print(ctx.getSource(),
                                                         diagnostics.despawnVessel(ResourceLocationArgument
-                                                                .getId(ctx, "key").toString()))))))
+                                                                .getId(ctx, "key").toString(), 0)))
+                                                .then(Commands.argument("revision",
+                                                                IntegerArgumentType.integer(1, 9_999))
+                                                        .executes(ctx -> print(ctx.getSource(),
+                                                                diagnostics.despawnVessel(ResourceLocationArgument
+                                                                        .getId(ctx, "key").toString(),
+                                                                        IntegerArgumentType.getInteger(ctx,
+                                                                                "revision"))))))))
                         .then(Commands.literal("objects")
                                 .then(Commands.literal("near")
                                         .executes(ctx -> near(ctx.getSource(), diagnostics, DEFAULT_RADIUS_METRES,

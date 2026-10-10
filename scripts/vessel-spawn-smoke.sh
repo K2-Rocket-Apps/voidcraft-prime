@@ -30,7 +30,7 @@
 #
 # Usage: scripts/vessel-spawn-smoke.sh
 #   VESSEL_SMOKE_DISPLAY    X display for the client (default :100)
-#   VESSEL_SMOKE_EVIDENCE   1 to copy the screenshots and the summary into verification/issue-414-vessel-spawning/pr
+#   VESSEL_SMOKE_EVIDENCE   1 to copy the screenshots and the summary into verification/issue-414-vessel-spawning/phase-b
 #   VESSEL_SMOKE_PHASES     which boots to run, a subset of "1 2 3 4 5 6 7 8 9 10" in order (default: all); a run that
 #                           does not start at 1 continues the world the last run left
 #   VESSEL_SMOKE_KILL_DELAY seconds between the second vessel's SPAWNING line and the kill (default 0.15)
@@ -42,7 +42,7 @@ cd "${repository_root}"
 
 report_dir="build/reports/runtime"
 summary_file="${report_dir}/vessel-spawn-smoke.txt"
-evidence_dir="verification/issue-414-vessel-spawning/pr"
+evidence_dir="verification/issue-414-vessel-spawning/phase-b"
 run_dir="run"
 level_name="voidcraft-vessel-smoke"
 world_dir="${run_dir}/${level_name}"
@@ -75,10 +75,29 @@ backup_dir="$(mktemp -d)"
 client_group=""
 xvfb_pid=""
 
+# The client is started by the server boot's driver, a subshell, so what it started is recorded in the summary file,
+# the one place the driver and this shell both see (a variable set there is gone when the pipeline ends).
+recorded() {
+    grep -E "^$1=" "${summary_file}" 2>/dev/null | tail -1 | cut -d= -f2-
+}
+
+stop_client() {
+    local group xvfb
+    group="$(recorded CLIENT_GROUP)"
+    xvfb="$(recorded XVFB_PID)"
+    # A group of 0 or one's own would be this script's: never signal either.
+    if [ -n "${group}" ] && [ "${group}" != "0" ] && [ "${group}" != "$(ps -o pgid= -p $$ | tr -d ' ')" ]; then
+        kill -TERM "-${group}" 2>/dev/null
+        sleep 2
+        kill -KILL "-${group}" 2>/dev/null
+    fi
+    [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null
+    true
+}
+
 restore() {
     set +e
-    [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
-    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+    stop_client
     rm -f "${witness_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     rm -rf "${backup_dir}"
@@ -359,6 +378,7 @@ start_client() {
     local client_pid=$!
     sleep 1
     client_group="$(ps -o pgid= -p "${client_pid}" 2>/dev/null | tr -d ' ' || true)"
+    printf 'CLIENT_GROUP=%s\nXVFB_PID=%s\n' "${client_group}" "${xvfb_pid}" >> "${summary_file}"
 }
 
 witness_sequence=0
@@ -482,7 +502,7 @@ fi
 if wants 10; then
     operator_file "$(skiff cradle_skiff "${site_x}" "${site_z}" west 1)" ""
     boot client drive_client
-    pkill -TERM -g "${client_group:-0}" 2>/dev/null || true
+    stop_client
     sleep 3
     boot after-despawn drive_after_despawn
 fi

@@ -91,10 +91,24 @@ final class VesselTemplateFiles {
      * @return the content with its templates, and what was dropped
      */
     static Attached attach(ContentContents contents, Path contentDirectory) {
+        return attach(contents, contentDirectory, new LinkedHashMap<>());
+    }
+
+    /**
+     * Reads the template of every declaration that spawns, once per distinct key, reusing what an earlier call read.
+     *
+     * @param contents parsed content, whose vessels may carry a spawn
+     * @param contentDirectory the world's {@code voidcraft} directory, where an operator's templates live
+     * @param read the templates already read by key (an unreadable one is empty), added to as more are read; a
+     *     refusal is reported by the call that read the file, so the call that reports to the operator goes first
+     * @return the content with its templates, and what was dropped
+     */
+    static Attached attach(ContentContents contents, Path contentDirectory,
+            Map<CelestialKey, Optional<VesselTemplate>> read) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(contentDirectory, "contentDirectory");
+        Objects.requireNonNull(read, "read");
         int maxBlocks = contents.limits().maxVesselBlocks();
-        Map<CelestialKey, Optional<VesselTemplate>> read = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
         List<VesselDeclaration> kept = new ArrayList<>();
         int dropped = 0;
@@ -390,8 +404,9 @@ final class VesselTemplateFiles {
         long x = (Long) list.get(0);
         long y = (Long) list.get(1);
         long z = (Long) list.get(2);
-        if (Math.abs(x) > VesselTemplate.HALF_EXTENT || Math.abs(z) > VesselTemplate.HALF_EXTENT
-                || y < VesselTemplate.MIN_Y || y > VesselTemplate.MAX_Y) {
+        // Compared, not Math.abs'd: abs of Long.MIN_VALUE is negative, and would pass for a cell of 0 once narrowed.
+        if (x < -VesselTemplate.HALF_EXTENT || x > VesselTemplate.HALF_EXTENT || z < -VesselTemplate.HALF_EXTENT
+                || z > VesselTemplate.HALF_EXTENT || y < VesselTemplate.MIN_Y || y > VesselTemplate.MAX_Y) {
             throw new TemplateRefusal("op " + index + " has a cell (" + x + ", " + y + ", " + z
                     + ") outside x and z within " + VesselTemplate.HALF_EXTENT + " and y " + VesselTemplate.MIN_Y
                     + ".." + VesselTemplate.MAX_Y + " of the plate centre");

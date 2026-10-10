@@ -548,13 +548,31 @@ public final class VsTestShipFixture {
      */
     public java.util.Optional<String> shipIntersecting(
             DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        return shipIntersecting(dimension, minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+    }
+
+    /**
+     * Whether a ship's world bounds reach into a box given in metres, a ship that merely touches it (its bounds end
+     * where the box begins) not counting: the engine's own test is inclusive, and a hull 8 m from another's must not
+     * read as inside the other's margin.
+     *
+     * @param dimension the dimension
+     * @param minX the box's lowest x
+     * @param minY the box's lowest y
+     * @param minZ the box's lowest z
+     * @param maxX the box's highest x
+     * @param maxY the box's highest y
+     * @param maxZ the box's highest z
+     * @return the ship's id, slug and world bounds, or empty when none reaches in
+     */
+    public java.util.Optional<String> shipIntersecting(
+            DimensionKey dimension, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
         ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
         if (level == null || shipWorld == null) {
             return java.util.Optional.empty();
         }
-        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(
-                minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(minX, minY, minZ, maxX, maxY, maxZ);
         for (ServerShip ship : shipWorld.getAllShips().getIntersecting(box,
                 ValkyrienSkies.api().getDimensionId(level))) {
             var bounds = ship.getWorldAABB();

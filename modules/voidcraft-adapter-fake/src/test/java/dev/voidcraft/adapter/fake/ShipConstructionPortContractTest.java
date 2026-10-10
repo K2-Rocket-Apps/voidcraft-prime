@@ -27,8 +27,6 @@ class ShipConstructionPortContractTest {
     private static final BlockCell CENTRE = new BlockCell(150_000, 128, 400);
     private static final BlockRegion HULL = BlockRegion.between(new BlockCell(149_990, 120, 390),
             new BlockCell(150_010, 140, 410));
-    private static final BlockRegion PLATE = BlockRegion.between(new BlockCell(149_997, 128, 397),
-            new BlockCell(150_003, 128, 403));
 
     private FakeShipWorld world;
     private FakeVesselYard yard;
@@ -91,29 +89,29 @@ class ShipConstructionPortContractTest {
     @Test
     @DisplayName("the site check reports the first thing wrong: unloaded, a block, a parked ship, a player; else clear")
     void inspectSite() {
-        assertEquals(SiteReport.Kind.CLEAR, yard.inspectSite(SPACE, HULL, PLATE).kind());
+        assertEquals(SiteReport.Kind.CLEAR, yard.inspectSite(SPACE, HULL).kind());
 
         yard.markUnloaded(SPACE,
                 BlockRegion.between(new BlockCell(150_005, 120, 395), new BlockCell(150_020, 140, 400)));
         yard.placeWorldBlock(SPACE, new BlockCell(150_001, 130, 401));
-        assertEquals(SiteReport.Kind.NOT_RESIDENT, yard.inspectSite(SPACE, HULL, PLATE).kind(),
+        assertEquals(SiteReport.Kind.NOT_RESIDENT, yard.inspectSite(SPACE, HULL).kind(),
                 "unloaded outranks a block");
         yard.markLoaded();
-        assertEquals(SiteReport.Kind.BLOCKS_IN_VOLUME, yard.inspectSite(SPACE, HULL, PLATE).kind());
+        assertEquals(SiteReport.Kind.BLOCKS_IN_VOLUME, yard.inspectSite(SPACE, HULL).kind());
 
         FakeVesselYard second = new FakeVesselYard(new FakeShipWorld());
         second.parkShip(SPACE,
                 BlockRegion.between(new BlockCell(150_005, 125, 405), new BlockCell(150_030, 135, 420)));
         second.placePlayer(SPACE, new BlockCell(150_000, 130, 400));
-        assertEquals(SiteReport.Kind.SHIP_IN_VOLUME, second.inspectSite(SPACE, HULL, PLATE).kind(),
+        assertEquals(SiteReport.Kind.SHIP_IN_VOLUME, second.inspectSite(SPACE, HULL).kind(),
                 "a ship outranks a player");
         FakeVesselYard third = new FakeVesselYard(new FakeShipWorld());
         third.placePlayer(SPACE, new BlockCell(150_000, 130, 400));
-        assertEquals(SiteReport.Kind.ENTITY_IN_VOLUME, third.inspectSite(SPACE, HULL, PLATE).kind());
+        assertEquals(SiteReport.Kind.ENTITY_IN_VOLUME, third.inspectSite(SPACE, HULL).kind());
         third.removePlayers();
-        assertEquals(SiteReport.Kind.CLEAR, third.inspectSite(SPACE, HULL, PLATE).kind());
+        assertEquals(SiteReport.Kind.CLEAR, third.inspectSite(SPACE, HULL).kind());
         assertEquals(SiteReport.Kind.CLEAR,
-                yard.inspectSite(new DimensionKey("minecraft", "overworld"), HULL, PLATE).kind(),
+                yard.inspectSite(new DimensionKey("minecraft", "overworld"), HULL).kind(),
                 "what stands in one dimension is not in another");
     }
 
@@ -121,7 +119,7 @@ class ShipConstructionPortContractTest {
     @DisplayName("an assembled plate is itself a ship in the way of the next site check")
     void anAssembledPlateIsInTheWay() throws Exception {
         yard.assemble(SPACE, CENTRE, "vessel-a-r1-aaaaaaaa");
-        assertEquals(SiteReport.Kind.SHIP_IN_VOLUME, yard.inspectSite(SPACE, HULL, PLATE).kind());
+        assertEquals(SiteReport.Kind.SHIP_IN_VOLUME, yard.inspectSite(SPACE, HULL).kind());
     }
 
     @Test

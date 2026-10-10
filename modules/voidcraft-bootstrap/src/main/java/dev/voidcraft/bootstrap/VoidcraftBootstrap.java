@@ -663,11 +663,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 }
 
                                 @Override
-                                public List<String> despawnVessel(String key) {
+                                public List<String> despawnVessel(String key, int revision) {
                                     dev.voidcraft.bootstrap.vessel.VesselRuntime running = vessels;
                                     return running == null
                                             ? List.of("refused: space did not start this run")
-                                            : running.despawn(key);
+                                            : running.despawn(key, revision);
                                 }
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
@@ -1435,19 +1435,31 @@ public final class VoidcraftBootstrap implements ModInitializer {
             });
             // Issue #414, ADR-0111: a vessel content declares with a spawn is built once, from its template, and
             // found again by its label after a restart. Production, not a developer command: only the two commands
-            // that look at it and despawn it sit behind the developer flag.
-            dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = dev.voidcraft.bootstrap.vessel.VesselRuntime
-                    .start(server,
-                            server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
-                                    .resolve("voidcraft"),
-                            new dev.voidcraft.bootstrap.vessel.VesselRuntime.ShipPorts(ships.directory(),
-                                    ships.state(), ships.blocks()),
-                            new dev.voidcraft.adapter.vs.VsShipConstruction(server,
-                                    VsTestShipFixture.attachedTo(server), ships),
-                            new dev.voidcraft.bootstrap.vessel.AtmosphereArrivalHold(atmosphereGas),
-                            space.vesselBindings());
-            vessels = vesselRuntime;
-            space.onCatalog(vesselRuntime::onCatalog);
+            // that look at it and despawn it sit behind the developer flag. Its own failure to start leaves space
+            // running: the sky, the content and the saves of space do not depend on it.
+            dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = null;
+            try {
+                vesselRuntime = dev.voidcraft.bootstrap.vessel.VesselRuntime.start(server,
+                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft"),
+                        new dev.voidcraft.bootstrap.vessel.VesselRuntime.ShipPorts(ships.directory(), ships.state(),
+                                ships.blocks()),
+                        new dev.voidcraft.adapter.vs.VsShipConstruction(server, VsTestShipFixture.attachedTo(server),
+                                ships),
+                        new dev.voidcraft.bootstrap.vessel.AtmosphereArrivalHold(atmosphereGas),
+                        space.vesselBindings());
+                vessels = vesselRuntime;
+                space.onCatalog(vesselRuntime::onCatalog);
+            } catch (RuntimeException failure) {
+                vessels = null;
+                if (vesselRuntime != null) {
+                    try {
+                        vesselRuntime.shutdown();
+                    } catch (RuntimeException ignored) {
+                        // The runtime that failed to start is being put away; its own failure is the one reported.
+                    }
+                }
+                LOGGER.error("Voidcraft vessel spawning did not start; space runs without it this run", failure);
+            }
         } catch (RuntimeException failure) {
             space = null;
             vessels = null;

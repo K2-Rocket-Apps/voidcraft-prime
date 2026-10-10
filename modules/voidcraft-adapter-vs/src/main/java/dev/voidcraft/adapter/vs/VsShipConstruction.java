@@ -38,6 +38,9 @@ public final class VsShipConstruction implements ShipConstructionPort {
 
     private static final Pattern SLUG = Pattern.compile("[a-z0-9-]{1,64}");
     private static final int CHUNK_SHIFT = 4;
+
+    /** How far inside a site volume a ship's bounds must reach to count as inside it. */
+    private static final double EDGE_TOUCH_METRES = 0.01;
     private static final int SECTION_EDGE = 16;
 
     private final MinecraftServer server;
@@ -56,7 +59,7 @@ public final class VsShipConstruction implements ShipConstructionPort {
     }
 
     @Override
-    public SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume, BlockRegion plateFootprint) {
+    public SiteReport inspectSite(DimensionKey dimension, BlockRegion hullVolume) {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(hullVolume, "hullVolume");
         ServerLevel level = levelOf(dimension);
@@ -78,8 +81,12 @@ public final class VsShipConstruction implements ShipConstructionPort {
         if (block.isPresent()) {
             return new SiteReport(SiteReport.Kind.BLOCKS_IN_VOLUME, "a block stands at " + block.get().toShortString());
         }
-        Optional<String> ship = fixture.shipIntersecting(dimension, hullVolume.min().x(), hullVolume.min().y(),
-                hullVolume.min().z(), hullVolume.max().x(), hullVolume.max().y(), hullVolume.max().z());
+        // Inset by a hundredth of a metre: admission keeps hulls a whole margin apart, so a ship whose bounds end
+        // exactly where this volume begins is not inside it, and the engine's own intersection test counts a touch.
+        Optional<String> ship = fixture.shipIntersecting(dimension, hullVolume.min().x() + EDGE_TOUCH_METRES,
+                hullVolume.min().y() + EDGE_TOUCH_METRES, hullVolume.min().z() + EDGE_TOUCH_METRES,
+                hullVolume.max().x() + 1.0 - EDGE_TOUCH_METRES, hullVolume.max().y() + 1.0 - EDGE_TOUCH_METRES,
+                hullVolume.max().z() + 1.0 - EDGE_TOUCH_METRES);
         if (ship.isPresent()) {
             return new SiteReport(SiteReport.Kind.SHIP_IN_VOLUME, ship.get());
         }
@@ -193,7 +200,8 @@ public final class VsShipConstruction implements ShipConstructionPort {
     @Override
     public boolean delete(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
-        return adapter.engineIdFor(ship).map(fixture::delete).orElse(true);
+        // A key no engine id answers for is a ship that is not there to delete: not a deletion that succeeded.
+        return adapter.engineIdFor(ship).map(fixture::delete).orElse(false);
     }
 
     private ServerLevel levelOf(DimensionKey dimension) {

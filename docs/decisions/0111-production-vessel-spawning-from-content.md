@@ -227,8 +227,10 @@ INTENT written and durable -> site: ticket, resident, clear -> assemble + label 
 - **Where in the tick.** Everything but the block commits runs in P3 beside the scenario framework's step (after the
   drain, reading last tick's committed state). The commits run in P8, beside the repair and damage commits, so that
   ADR-0006 D5 holds for a vessel as it does for a hull under fire. Discovery sees them as the next tick's structure events.
-- **Budget.** At most `vessel_blocks_per_tick` mutations (default 2,048, ceiling 4,096, the numbers slice 2 chose for
-  realization) in plans of at most 4,096 built from whole 16-cell sections in keel-up order, one plan always whole. A
+- **Budget.** At most `vessel_blocks_per_tick` mutations a tick (default 2,048, ceiling 4,096, the numbers slice 2 chose
+  for realization), in plans **cut to that size** (a plan is never larger than the budget, nor than 4,096) from whole
+  16-cell sections in keel-up order, a section larger than a plan cut across plans in the same order; a tick commits
+  plans only while the next one fits. A reload that lowers the budget applies from the next build. A
   plan that finds its region not resident waits, and a build that makes no progress for 600 ticks is abandoned and named
   (`BUILD_STALLED`). Idle, the spawner costs one map lookup per declared vessel every 200 ticks and nothing per tick.
   **Realization (world blocks, P3) and vessels (a ship's shipyard, P8) are different phases against different sinks, so
@@ -247,7 +249,12 @@ INTENT written and durable -> site: ticket, resident, clear -> assemble + label 
 - **Failure.** Before assembly a failure builds nothing and waits. After assembly it deletes the ship, which carries
   the label and has been shown to nobody, and tries again later, at most three times a run; then `GAVE_UP` with the
   cause until the next boot or reload. **A ship with crew aboard is never deleted** by an abort: the build keeps waiting
-  and the cause is `STUCK`, named, for the operator.
+  and the cause is `STUCK`, named, for the operator. **Only a ship this build made is ever deleted**: an adopted one
+  (D6) was there before, and an abort leaves it as it is.
+- **A new ship waits for room.** `max_spawned_vessels` bounds the declarations at admission, and at build time the
+  ledger's standing ships of **every revision** (a replaced declaration's old ship stays resident for ever) are counted
+  too: a new ship is not begun while that many stand (`RESIDENT_CAP`), an adopted one, which is not new, is. Removing an
+  old ship (D8) makes room.
 - **Interiors.** The atmosphere system's arrival hold brackets the build (as `streamedShip` does), so rooms are given
   air only once the ship is whole.
 
@@ -289,13 +296,15 @@ Recovery, after the startup grace and once `shipsLabelled` reports no undiscover
 
 | Ledger | Evidence | Action |
 |---|---|---|
-| none | | Build it, if it is declared, admitted and there is room. |
+| none | no ship carries the label | Build it, if it is declared, admitted and there is room. |
+| none | a ship carries the label | `UNRESOLVED(LABEL_WITHOUT_RECORD)`. **Nothing is built.** The ledger was lost or restored from before the build, and a ship that carries the label is the vessel wherever it has been flown. |
+| none or any | a labelled ship Voidcraft has not discovered | Waits, and says `LABEL_UNDISCOVERED` once the grace is over. |
 | `SPAWNING` | no ship carries the label | Nothing was kept. Build again from the site phase (the intent is already durable). |
-| `SPAWNING` | one ship carries it | Adopt it and re-commit the whole template. Re-committing identical blocks onto a ship nobody has been told about is idempotent. |
+| `SPAWNING` | one ship carries it | Adopt it and re-commit the whole template, **only when** nobody is aboard, the declaration still says what the intent recorded (the same fingerprint) and the plate is where the declaration says (the same check a new ship gets). Otherwise `UNRESOLVED(ADOPT_REFUSED)`: the ship is left exactly as it is, nothing is committed to it and it is never deleted. Re-committing identical blocks onto a ship nobody has used is idempotent; onto one people have used, or one that has moved, it would not be. |
 | `SPAWNING` | several | `LABEL_AMBIGUOUS`; no action; named. |
 | `STANDING` | one ship | Bind it. |
 | `STANDING` | none, or several | `UNRESOLVED(NO_SHIP_WITH_LABEL)` or `UNRESOLVED(LABEL_AMBIGUOUS)`. **No action, ever.** Absence is not evidence of destruction: a renamed ship, a lost save and a destroyed one look alike. |
-| `REMOVED` | any | None. A ship with the label is reported. |
+| `REMOVED` | any | None. Nothing is reported, even for a ship that still carries the label. |
 
 **Keys.** A `ShipKey` is as stable as ADR-0008's mapping makes it: stable across a graceful restart, and, in the one
 hard-kill run, across a kill (fact 5). The ledger stores none, so a key that did change could not make a vessel wrong;
@@ -311,7 +320,10 @@ stop between the ledger's write and the engine's autosave would leave a vessel t
 rules above never rebuild. So the spawner calls a `WorldSaver` once the ship is whole and before it writes `STANDING`; the
 server's saver is `save-all flush` (every level, flushed). A save that fails is logged and retried 20 ticks later, and the
 ledger still says `SPAWNING` meanwhile, so a crash in the gap adopts the labelled ship or builds again, which is the safe side.
-The cost is one world save per vessel built. The crash harness (`VesselSpawnerCrashTest`) asserts that a vessel the ledger says
+The save is not forced over `save-off` (an operator's backup is not written over: the vessel waits, saying why), and the
+ledger's STANDING write is retried once a second and said once if it keeps failing. The cost is one world save per vessel
+built, on the game thread: the pause an operator's `save-all flush` makes, once for each ship ever built, measured in
+Verification. The crash harness (`VesselSpawnerCrashTest`) asserts that a vessel the ledger says
 stands has a ship at every crash point, and a mutation that removes the call fails it.
 
 **Honest limit of the pair.** A vessel that is later destroyed, renamed, or lost with a corrupt save still reads
@@ -351,12 +363,15 @@ framework's setup engineers. Powering a vessel is the player's work, which is wh
 Content never despawns anything: not on a removed declaration, not on a destroyed hull, not on an idle one. There is no
 garbage collection, because ADR-0109 D7's "modified" bit was for a later issue to build a GC on, and this one does not.
 
-`/voidcraftdev space vessels despawn <key>` deletes the ship through `ShipConstructionPort.delete`, writes `REMOVED`
-(after the delete succeeds), and unbinds it. It **refuses with `VESSEL_OCCUPIED` while any player is aboard** and with
-`VESSEL_NOT_RESOLVED` when the label does not find exactly one ship, so a wrong or re-minted key cannot delete another
-ship: it deletes only a ship that carries the vessel's label. It does not need `force`: an operator who wants a crewed
-ship gone has `/vs delete`. A declaration is not changed, so the next boot reads `REMOVED` and builds nothing; to bring
-the vessel back, raise its revision.
+`/voidcraftdev space vessels despawn <key> [<revision>]` deletes the ship through `ShipConstructionPort.delete`, writes
+`REMOVED` (after the delete succeeds), and unbinds it. The revision defaults to the declared one; naming another removes
+the ship of a replaced declaration, which would otherwise stay for ever and count against the cap (D5). It **refuses with
+`VESSEL_OCCUPIED` while any player is aboard** and with `VESSEL_NOT_RESOLVED` when the label finds more than one ship, so
+a wrong or re-minted key cannot delete another ship: it deletes only a ship that carries the vessel's label. When the
+label finds **no** ship (it was destroyed, or removed with the engine's own tools) there is nothing to delete, and the
+record is closed (`REMOVED`) so that it stops counting. It does not need `force`: an operator who wants a crewed ship
+gone has `/vs delete`. A declaration is not changed, so the next boot reads `REMOVED` and builds nothing; to bring the
+vessel back, raise its revision.
 
 ## Decision D9: A refused entry is refused whole, named, and never takes the server down
 
@@ -367,7 +382,7 @@ Slice 1's three layers, extended; each refusal names a reason and lands with the
 | Template file | refused whole, the declarations that name it dropped and named | not valid JSON, over 1 MiB, an unknown key, a duplicate key, a fraction, `schema` not 1, `id` not the key, a palette entry unused or undeclared, air in the palette, a bad facing, a cell outside the bounds, an operation over the cap, no block left, too many blocks. The experiment's decoder produced thirteen of these, each with a one-line reason. |
 | Declaration (parser) | dropped and named, the rest applies | a key with no colon, a revision outside 1 to 9,999, a facing that is not horizontal, a template that cannot be read, a repeated id (the first is kept) |
 | Catalog admission | refused and named, the rest applies | `NOT_IN_SLAB`, `OUTSIDE_ENVELOPE`, `DUPLICATE_KEY`, `KEY_NOT_REPLICABLE`, `REGISTRY_FULL` (over `max_spawned_vessels`, or slice 3's `max_vessels` for all declared), and three that this issue adds: `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which would otherwise build as air, fact 10) and `SITE_OVERLAPS_CONTENT` |
-| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP`, `BIND_REFUSED` (the ship stands and slice 3's binding refused it), `SITE_OVERLAPS_PLANNED` (D3) |
+| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP`, `BIND_REFUSED` (the ship stands and slice 3's binding refused it; tried again every 200 ticks), `SITE_OVERLAPS_PLANNED` (D3), `ADOPT_REFUSED`, `LABEL_WITHOUT_RECORD`, `LABEL_UNDISCOVERED` (D6) and `RESIDENT_CAP` (D5) |
 
 **An unreadable ledger disables spawning for the run and nothing else.** Without it a spawn could not be idempotent, so
 none is attempted; the file is never overwritten (as ADR-0109 D8 does for the pin); the status says why; space and the
@@ -375,7 +390,9 @@ vessels already standing carry on. A write failure at `SPAWNING` stops that vess
 
 Fault codes are appended to `SpaceFaultCode` (written by ordinal) in the task that emits each, and the by-name pin
 `SectorLayoutTest` keeps is updated with it. No code is added for a reason nothing produces: a template that cannot be
-read is a parser drop, so there is no `UNKNOWN_TEMPLATE`.
+read is a parser drop, so there is no `UNKNOWN_TEMPLATE`. (A catalog that is handed a declaration whose template it was not
+given, which the files layer never does, still refuses it as `UNKNOWN_TYPE`, so that a catalog built by other means cannot hold a
+vessel it cannot build.)
 
 ## Decision D10: Caps, provisional until measured
 
@@ -385,7 +402,7 @@ issue requires.
 
 | `limits` key | Default | Ceiling | Why |
 |---|---|---|---|
-| `max_spawned_vessels` | 8 | 32 | (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
+| `max_spawned_vessels` | 8 | 32 | Bounds the declarations with a `spawn` and, at build time, the ships the ledger holds as standing of every revision (D5). (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
 | `max_vessel_blocks` | 25,000 | 25,000 | ADR-0003 D2's `ship-patrol`. A larger hull is a capital build (ADR-0069, ADR-0089) and its own issue. |
 | `vessel_blocks_per_tick` | 2,048 | 4,096 | Slice 2's realization default and ceiling. A 25,000-block hull is built in 13 ticks at the default. |
 
@@ -432,6 +449,18 @@ and the unit tests and the live proof pin each.
    state; the ledger state is in `space vessels status` (D11). One summary line carries the counters as written.
 7. **Slice 2 needed no guard added** (the honest gaps): its `KeepOut` already keeps 64 m round every hull's anchor free of blocks.
 8. **The scenario framework is untouched**: `ShipConstructionPort` is a second caller of `VsTestShipFixture`'s route, not a replacement.
+   `inspectSite` takes the hull volume and no plate footprint (the plate is the engine's to place, and the parameter was
+   never read).
+9. **Adoption is guarded** (D6): a ship carrying the label of an interrupted build is adopted only with nobody aboard, the
+   declaration unchanged since the intent, and the plate where it says; otherwise `ADOPT_REFUSED`, and an adopted ship is
+   never deleted. The first version re-committed the template onto whatever carried the label.
+10. **The block budget is enforced** (D5): plans are cut to the budget. The first version packed plans of 4,096 whatever the
+    setting, so a lower `vessel_blocks_per_tick` did nothing.
+11. **Three more guards the first version lacked** (D6, D5): a missing ledger no longer builds a second ship
+    (`LABEL_WITHOUT_RECORD`), the STANDING write backs off and says so, and the standing-ships cap counts every revision
+    (`RESIDENT_CAP`), with `despawn <key> <revision>` and a closed record to make room.
+12. **The world save no longer overrides `save-off`**; it still waits for the region writes on the game thread (Honest gaps).
+13. **A vessel's start-up failure leaves space running**, and a refused binding is retried.
 
 ## Rejected options
 
@@ -475,6 +504,12 @@ and the unit tests and the live proof pin each.
   `shipsIntersecting` guard to the realizer: the guard already existed.)
 - **Block commits from P8 for a ship still being assembled are proved on one build.** The scenario framework commits from P3
   and had never needed P8's discipline; the live proof (Verification) is the first evidence, with one real server.
+- **The world save before `STANDING` pauses the game thread**, for as long as a `save-all flush` of this world takes, once
+  for each ship built. On a world with a lot of loaded region data that is seconds. The alternative that does not pause
+  (waiting for the engine's own autosave, and for a hook that says it finished) delays `STANDING`, and so the vessel's
+  binding, by up to five minutes and needs a mixin; it was not built. The pause is measured in Verification.
+- **A ledger lost with its ships standing** reads `LABEL_WITHOUT_RECORD` and nothing is built, but `despawn` needs a record to
+  work from: the ship is removed with `/vs delete` and the vessel's revision is raised.
 - **Despawn needs the developer flag**, like every space operation today. A production verb is a follow-up if the owner wants one.
 - **Build time and the standing cost of a vessel are unmeasured.** The caps are the issue's "provisional until measured".
 - **The experiment did not show that a hand-written hull works aboard.** The worked example parses, round-trips and builds
