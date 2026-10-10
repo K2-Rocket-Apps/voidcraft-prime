@@ -46,7 +46,7 @@ class ObjectStateTest {
     }
 
     @Test
-    @DisplayName("a radius outside 1 to 128 and a centre outside the slab are refused")
+    @DisplayName("a radius outside 1 to the type ceiling and a centre outside the widest band are refused")
     void bounds() {
         assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 0, 1L, 0, 0, 0));
         long over = ContentType.MAX_RADIUS_METRES + 1;

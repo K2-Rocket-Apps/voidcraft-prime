@@ -484,7 +484,8 @@ public final class ActivationManager implements RealizationView {
         for (Entry entry : entries.values()) {
             near.put(entry.object.key(), entry.object);
         }
-        for (SpaceObject planned : index.near(at, catalog.band().maxObjectRadiusMetres() + 2 + catalog.band().height())) {
+        SlabBand band = catalog.band();
+        for (SpaceObject planned : index.near(at, band.maxObjectRadiusMetres() + 2 + band.height())) {
             near.putIfAbsent(planned.key(), planned);
         }
         List<CelestialKey> marked = new ArrayList<>();

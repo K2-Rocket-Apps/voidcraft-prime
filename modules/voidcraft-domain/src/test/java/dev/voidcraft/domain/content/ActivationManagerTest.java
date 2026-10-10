@@ -1904,7 +1904,7 @@ class ActivationManagerTest {
         }
 
         @Test
-        @DisplayName("a touched block searches the band's own reach: a generation 1 world keeps its 514 m, a generation "
+        @DisplayName("a touched block searches the band's own reach: generation 1 keeps its 514 m, generation "
                 + "2 world looks 1,346 m")
         void touchSearchesTheBandsOwnReach() {
             Rig one = new Rig(ContentLimits.standard(), SlabBand.G1);

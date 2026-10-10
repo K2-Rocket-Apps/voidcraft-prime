@@ -99,7 +99,8 @@ class SpaceDimensionTypeTest {
                             + " 1,024 to 2,047 and 2,048 to 4,064 both pack to 52 longs at different widths). Choose a"
                             + " height with another length, or ship a heightmap re-prime with the change.");
         }
-        assertTrue(listed, "the shipped type (min_y " + minY + ", height " + height + ") is not in SHIPPED_TYPES: add it"
+        assertTrue(listed, "the shipped type (min_y " + minY + ", height " + height + ") is not in SHIPPED_TYPES:"
+                + " add it"
                 + " in the same commit, so the next change is compared with it");
     }
 

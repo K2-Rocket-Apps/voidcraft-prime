@@ -79,7 +79,7 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 | distribution | `id` | **At most 24 characters of path**, because the id prefixes every object it places and a replicable key is at most 64. |
 | distribution | `density_milli`, `slots` | Expected objects per 512 m cell in thousandths (1 to 4,000), over 1 to 8 slots; a slot holds at most one object, so `density_milli` is at most `slots` times 1,000. |
 | distribution | `salt` | Separates this distribution's pattern from every other's. |
-| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep the object inside the world's band (`y` from the band's minimum `+ radius + 4` to its maximum `- radius - 4`: generation 2 is y -384 to 639, generation 1 is y -64 to 319, and the refusal names the band); radius 1 to 320 (128 in generation 1), and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
+| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep the object inside the world's band (`y` from the band's minimum `+ radius + 4` up to the first `y` above the band `- radius - 4`, inclusive at both ends: generation 2 is `-384 + radius + 4` to `640 - radius - 4`, so a 1 m rock may sit at y 635 and not at 636, and generation 1 is `-64 + radius + 4` to `320 - radius - 4`; the refusal names the band); radius 1 to 320 (128 in generation 1), and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
 | tuning | `density_multiplier_permille` | Scales every density: 1000 leaves it alone, 2000 doubles it, 0 places nothing. 0 to 4,000. |
 | tuning | `disabled_types` | Types switched off: nothing of them is placed or told to anyone. |
 
@@ -168,8 +168,9 @@ one exactly.
 pinned to, written once, when the world first runs content. It sits beside `space.dat` and is never part of it, so
 a world from before this feature carries no new risk.
 
-A world with no `space-objects.dat` is pinned to the newest generation (2); nothing ever re-pins a world, and deleting the
-file re-rolls the seed and abandons every object's identity (not supported). The server logs
+A world with no `space-objects.dat` is pinned to the newest generation (2); nothing ever re-pins a world. Deleting the
+file of a world that was on generation 1 re-pins it to generation 2 (the seed is derived from the overworld's, so it comes back
+the same), which renames and moves every procedural object and abandons every saved record of one: not supported. The server logs
 `Voidcraft space band: generation=N y=a..b (H m) dimension y=c..d fits=true` at boot and refuses to realize an object
 whose band the dimension does not hold (cause `BAND_NOT_IN_DIMENSION`), so an edited dimension type cannot drop blocks silently.
 
@@ -213,7 +214,7 @@ is one entry however many players are near it: one build, one set of tickets.
 | `RELEASING` | Nothing near; held for the grace. |
 | `DEFERRED` | Wanted, not admitted: a cap said no, or it cannot be built (`ADMISSION_REFUSED`). It stays deferred until nothing is within its release range, so an observer at the edge of the range does not make a new deferral each time they cross it. |
 
-Two causes are worth knowing when an object does not appear. **`ADMISSION_REFUSED`**: it cannot be built, and the detail says
+Three causes are worth knowing when an object does not appear. **`BAND_NOT_IN_DIMENSION`**: the world is pinned to a generation whose band the dimension this server runs does not hold (a generation 2 world on a 384 m dimension, an edited dimension type), so nothing is built, no block is ever clamped or dropped, and the log says so once at boot (`Voidcraft space band: ... fits=false`, an error) and once per deferral (`Voidcraft space deferred <key>: BAND_NOT_IN_DIMENSION`); the fix is the dimension, not the world. **`ADMISSION_REFUSED`**: it cannot be built, and the detail says
 why, usually that its recorded radius is below its class's minimum (a type was edited from `asteroid` to `station` after
 rocks of 6 m were built), or that its build threw (`its build failed: ...`, in which case it is not tried again until a reload);
 nothing is begun or evicted for it and no other object is affected. **`OCCUPIED`**: a player or a hull
@@ -221,7 +222,7 @@ is where blocks still have to be written (a cube of 3 blocks round a player, 7 a
 129 across; one that is already a block, a player standing on a built object, say, is not in the way of anything), so the
 build goes round them, finishes everything else and waits for them to move off the cells it passed over (not for the space
 between them: somebody floating where the object has nothing holds nothing up); it fills those cells afterwards. A hull
-that stays parked within 64 m of cells still to write holds the object like this for as long as it stays. Neither is a bug, and both are counted
+that stays parked within 64 m of cells still to write holds the object like this for as long as it stays. None of the three is a bug, and each is counted
 and logged once (`OCCUPIED` once per build, however often a moving player makes it sweep again).
 
 **Protection beats the cap.** An object a player or hull is within range of is *protected* and is never evicted. When the
@@ -326,38 +327,43 @@ space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited
 operator file: voidcraft-space-content/voidcraft/space-content.json (none)
 
 > /voidcraftdev space objects near 4000 500
-52 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
-voidcraft:cradle_rocks/g1/293.-1.1 asteroid 321.2 m 0.096215 rad lod=NEAR_FIELD told to this observer
+51 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
+voidcraft:cradle_rocks/g2/292.0.1 asteroid 333.9 m 0.038918 rad lod=NEAR_FIELD told to this observer
 voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-voidcraft:cradle_rocks/g1/292.1.1 asteroid 580.2 m 0.012064 rad lod=SHELL told to this observer
-voidcraft:cradle_rocks/g1/294.0.0 asteroid 664.7 m 0.052603 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_rocks/g2/292.0.0 asteroid 419.2 m 0.073819 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
 ...
 ```
 
-The next three commands are the slice 2 ones, captured verbatim from `scripts/space-realization-smoke.sh` with a client
-standing 230 m from the station after visiting the station, the rock and the wreck (the station is held by hysteresis
-only, and the rock and the wreck have already been let go):
+The next three commands are the slice 2 ones, captured verbatim from `scripts/space-realization-smoke.sh` runs on a
+generation 2 world: the `space activity` block from the Issue #415 run, with a client standing 230 m from the station after
+visiting the station, a rock on the way, the landmark rock and the wreck (the station is held by hysteresis only, and the
+others have been let go or are being), and `verify` and `inspect` from slice 2's run:
 
 ```
 > /voidcraftdev space activity
-space activity: tick=1956 held=1/32 deferred=0 chunks=36/512 records=3/65536 realized=3 modified=0 unappliedGenerations=0
-space placer: backlog=0 budget=2048 maxPerTick=2048 placed=35407 examined=421078 renewalSets=107
-space causes: PLAYER_RANGE=4 HULL_RANGE=0 GRACE=3 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=13 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0
-  voidcraft:cradle_station station ACTIVE HYSTERESIS since=1756 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
-space events: 13 recent
-  496 voidcraft:cradle_station DISTANT->ACTIVATING PLAYER_RANGE realizing
-  515 voidcraft:cradle_station ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1056 voidcraft:cradle_station ACTIVE->RELEASING GRACE nothing within the release range
-  1056 voidcraft:first_rock DISTANT->ACTIVATING PLAYER_RANGE realizing
-  1073 voidcraft:first_rock ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1256 voidcraft:cradle_station RELEASING->DISTANT GRACE the grace ended
-  1376 voidcraft:first_rock ACTIVE->RELEASING GRACE nothing within the release range
-  1376 voidcraft:cradle_wreck DISTANT->ACTIVATING PLAYER_RANGE realizing
-  1383 voidcraft:cradle_wreck ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
-  1576 voidcraft:first_rock RELEASING->DISTANT GRACE the grace ended
-  1756 voidcraft:cradle_wreck ACTIVE->RELEASING GRACE nothing within the release range
-  1756 voidcraft:cradle_station DISTANT->ACTIVE PLAYER_RANGE already verified this run
-  1956 voidcraft:cradle_wreck RELEASING->DISTANT GRACE the grace ended
+space activity: tick=2000 held=2/32 deferred=0 chunks=52/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=2048 maxPerTick=2048 placed=87121 examined=603407 renewalSets=123
+space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+  voidcraft:cradle_station station ACTIVE HYSTERESIS since=1861 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
+  voidcraft:cradle_wreck derelict RELEASING GRACE since=1861 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
+space events: 16 recent
+  601 voidcraft:cradle_station DISTANT->ACTIVATING PLAYER_RANGE realizing
+  620 voidcraft:cradle_station ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  921 voidcraft:cradle_rocks/g2/294.0.0 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  948 voidcraft:cradle_rocks/g2/294.0.0 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1161 voidcraft:cradle_rocks/g2/294.0.0 ACTIVE->RELEASING GRACE nothing within the release range
+  1161 voidcraft:cradle_station ACTIVE->RELEASING GRACE nothing within the release range
+  1161 voidcraft:first_rock DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1181 voidcraft:first_rock ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1361 voidcraft:cradle_rocks/g2/294.0.0 RELEASING->DISTANT GRACE the grace ended
+  1361 voidcraft:cradle_station RELEASING->DISTANT GRACE the grace ended
+  1481 voidcraft:first_rock ACTIVE->RELEASING GRACE nothing within the release range
+  1481 voidcraft:cradle_wreck DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1495 voidcraft:cradle_wreck ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1681 voidcraft:first_rock RELEASING->DISTANT GRACE the grace ended
+  1861 voidcraft:cradle_wreck ACTIVE->RELEASING GRACE nothing within the release range
+  1861 voidcraft:cradle_station DISTANT->ACTIVE PLAYER_RANGE already verified this run
 
 > /voidcraftdev space objects verify voidcraft:cradle_station
 space verify voidcraft:cradle_station: expected=9016 present=9016 missing=0 unloaded=0 realized=true modified=false
@@ -375,9 +381,9 @@ object voidcraft:cradle_wreck: derelict of type voidcraft:wreck, curated, centre
 
 How to read it. `chunks` is how many chunks the object keeps loaded and `resident` how many of them were loaded when
 its tickets were last renewed (a held object reading `resident` below `chunks` for longer than a second is one the
-tickets are not keeping, and `CHUNKS_NOT_RESIDENT` counts the ticks a build waited for that: 13 here, while the three
+tickets are not keeping, and `CHUNKS_NOT_RESIDENT` counts the ticks a build waited for that: 23 here, while the four
 objects were built one after another). `maxPerTick` is the most blocks the placer wrote in any one tick and is never
-above `budget`. `since` is the server tick the object entered its current state, so the station's `since=1756` is when
+above `budget`. `since` is the server tick the object entered its current state, so the station's `since=1861` is when
 it was re-admitted, and its cause changed from `PLAYER_RANGE` to `HYSTERESIS` without leaving `ACTIVE`; it was
 `already verified this run`, so no job ran. `expected` in `verify` is the number of blocks the blueprint places,
 `present` how many of them stand where they should, and `unloaded` how many were in a chunk nobody holds (so nothing
@@ -412,12 +418,12 @@ look.
 - **The ion-current anomaly, vessels, discovery and per-player visibility are slice 3.** A realized object is
   not yet discovered by anyone.
 - **Planets are placeholders** (a lit disc), not the detailed planets of Issue #40.
-- **A region's dust is a thin sheet, though its rocks fill the slab.** The wire carries a direction and an angle and
+- **A region's dust is a thin sheet, though its rocks fill the band.** The wire carries a direction and an angle and
   deliberately no radius or distance, so the client cannot derive a thickness: seen from beside the slab, the dust is
   a line and the rocks scatter a few degrees above and below it (`verification/issue-38-space-content/pr1/rim.png`).
   Giving the sheet the slab's thickness would need a deliberate disclosure decision.
 - **One change of the dimension's height is guarded, not prevented.** Rolling the dimension type back to 384 m loses every
-  block outside y -64 to 319 and leaves ghost ships (ADR-0113 D6), and a test fails if a change would silently misread saved
+  block outside y -64 to 319 (a ship built after the change survives it, because growth was symmetric about y 128 and a ship's shipyard is centred there; ADR-0113 D2 and D6), and a test fails if a change would silently misread saved
   heightmaps (D5). A region's dust sheet stays one flat sheet at y 128 while generation 2's rocks fill 1,024 m.
 - **Vessels cannot be spawned in production**, only tracked; spawning is a follow-up.
 - **A body cannot be removed from an existing world** by editing a file (see above).
