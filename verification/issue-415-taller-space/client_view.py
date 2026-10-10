@@ -21,7 +21,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import h415  # noqa: E402
 
-VARIANTS = {"shipped-384": (None, None), "up-1024": (-64, 1024), "up-2096": (-64, 2096)}
+VARIANTS = {"shipped-384": (None, None), "sym-1024": (-384, 1024), "up-2096": (-64, 2096)}
 INTEREST = re.compile(r"RenderChunk|VertexBuffer|LevelChunkSection|PalettedContainer|ChunkRenderDispatcher|"
                       r"SectionRenderDispatcher|ClientChunkCache|LevelChunk\b|ViewArea|RenderSection")
 

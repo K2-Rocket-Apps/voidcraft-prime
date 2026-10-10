@@ -1,0 +1,6 @@
+== results/client-view.json | host: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+a real client's Java heap after joining voidcraft:space at render distance 16 (software rendering; heap only)
+shipped-384  sections 24 | garbage-first heap   total 669696K, used 348648K [0x00000007 | RenderChunk (26136, 1672704) | VertexBuffer (130689, 6273072) | LevelChunkSection (35136, 1124352)
+sym-1024     sections 64 | garbage-first heap   total 765952K, used 416123K [0x00000007 | RenderChunk (69696, 4460544) | VertexBuffer (348489, 16727472) | LevelChunkSection (76016, 2432512)
+up-2096      sections 131 | garbage-first heap   total 1038336K, used 530528K [0x0000000 | RenderChunk (142659, 9130176) | VertexBuffer (713304, 34238592) | LevelChunkSection (144490, 4623680)
+

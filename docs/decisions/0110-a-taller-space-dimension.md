@@ -30,7 +30,8 @@ Everything that depends on the dimension's height or `min_y`, found by reading t
 |---|---|
 | `data/voidcraft/dimension_type/space.json` | `min_y` -64, `height` 384, `logical_height` 384. The only place the number is stated. |
 | `SlabBand` (`MIN_Y`, `HEIGHT`, `MAX_Y_EXCLUSIVE`, `CENTRE_Y`, `EDGE_MARGIN_METRES`) | Copies the JSON. Read by `ObjectPlanner` (an object's `y` range), `ContentCatalog` (a curated object's `y`, and the sector a region is anchored in) and `ContentInterest` (the plane a region's disc is drawn in, and whether an observer is inside it). |
-| `ContentType.MAX_RADIUS_METRES` (128) | Chosen so two radii and the margins fit 384 m. |
+| `ContentType.MAX_RADIUS_METRES` (128) | Chosen so two radii and the margins fit 384 m. Slice 2's `Blueprints`, `RockBlueprint`, `StationDesign` and `CuratedObject` refuse a radius over it. |
+| Slice 2 (`issue-38-slice-2` at `8955cab1`, under review): `BudgetedPlacer` (clamps a job's box to the slab), `StructureAudit` (counts only cells inside it), `ActivationManager.touch` (a search radius of `MAX_RADIUS_METRES + 2 + HEIGHT`), `ObjectState` (a durable record **throws** for a `centreY` outside the slab, and the codec builds it on decode) | Read the five `SlabBand` constants. `SpaceRealizationWorld` skips any cell the live level calls `isOutsideBuildHeight`, so in a dimension shorter than the band it **silently drops blocks**. |
 | `FabricScenarioStage.buildLimits`, then `ArenaSurveyor`, `FleetScenario`, `ScenarioBuild` | Read the live level's `getMinBuildHeight()` and `getMaxBuildHeight()`. Adjust by themselves. |
 | `VsTestShipFixture`, `VsTestShipPlan.isInsideBuildHeight` | The same live reads, for the developer fixture ship. |
 | `VsShipAdapter.readSection`, `countOccupied` | `sectionY - level.getMinSection()` with bounds checks: absolute section Y. Adjusts. |
@@ -108,9 +109,9 @@ What each row says:
   (a 128 by 128 block of forced columns and its ring) takes 0.87 GB of heap at 384 m, 1.97 GB at 1,024 m and 3.63 GB of a 4 GB heap at 2,096 m
   (`results/heap-128grid.json`: 36, 81 and 149 KB a chunk, more than the small-block fit because the larger Valkyrien Skies maps cost more per entry).
 - **CPU to make, save and read a void chunk grows with height but stays within 2.0 times at 1,024 m** (1.25 to make, 1.14 to read, 2.0 server-thread to save). The Java Flight Recording of six
-  64-by-64 loads and saves (`results/profile-load.json`) took 2,820 CPU samples at 384 m and 8,342 at 2,096 m; **the Valkyrien Skies physics thread
-  went from 244 samples to 2,760**, and 2,505 samples (30% of everything) were in `BlockPos2ObjectOpenHashMap.find` on that thread, called from
-  `getOrPut` and `put`, against 4 at 384 m. VS core is shaded and unnamed, so the cause is inferred from its stack, not read: it keeps a
+  64-by-64 loads and saves (`results/profile-load.json`, attributed in `results/profile-callers.txt`) took 2,824 CPU samples at 384 m and 8,348 at 2,096 m; **the Valkyrien Skies physics thread
+  went from 244 samples to 2,765**, and 2,505 samples (30.0% of everything) were in `BlockPos2ObjectOpenHashMap.find` on that thread, called from
+  `getOrPut` and `put`, against 4 (0.1%) at 384 m. VS core is shaded and unnamed, so the cause is inferred from its stack, not read: it keeps a
   per-section entry in a map keyed by three coordinates for every loaded chunk's sections, empty ones included. The cost is measured; the reason is reasoned.
 - **Disk does not grow.** A void chunk is one 4 KiB sector at every height: at 4,064 m it compresses to 1,095 B. A chunk whose compressed payload passes
   4,091 B takes a second sector, which no height here reaches. What is built costs what it costs and not more for the height: 32 sections of eight
@@ -124,7 +125,17 @@ What each row says:
   Valkyrien Skies physics thread's share is 3.2 ms at every height, so its per-section cost is paid when a chunk loads (above) and not each tick. On a 4 GB heap the same measurement is
   26.4, 28.2, 45.9 (range 25 to 63) and 127 ms: the difference is the collector, because 12,064 chunks at 4,064 m need 2.8 GB of the 4. A server that gives the dimension the heap its chunks
   need is not slowed by the height; one that does not pays in garbage collection. Server-thread CPU alone was 8.8, 8.7, 8.5 and 12.3 ms at 12 GB (`results/ticks-12g.json`).
-- @@CLIENT@@
+- **A vanilla client allocates its section grid for every section, whether or not anything is in it.** At render distance 16 (33 by 33 columns) one client joined
+  `voidcraft:space`, and its heap after a forced collection was 349 MB at 384 m, 416 MB at 1,024 m (+67 MB) and 531 MB at 2,096 m (+182 MB). `ChunkRenderDispatcher$RenderChunk`
+  instances were 26,136, 69,696 and 142,659 (exactly 1,089 columns times 24, 64 and 131 sections) and `VertexBuffer` instances 130,689, 348,489 and 713,304 (five each).
+  That is about 1.5 KB of Java heap per added section per view column; render distance 32 (4,225 columns) is 3.9 times that. It leaves out the GPU objects those
+  vertex buffers own (713,304 at 2,096 m) and the per-frame walk of the grid, which a software rasteriser cannot measure (`results/client-view.json`).
+- **A Valkyrien Skies ship assembles and flies at both extremes of the new range, and past them.** Valkyrien Skies integrates nothing on a server nobody is connected to
+  (`scripts/helm-flight-smoke.sh` records it), so one real client was connected under Xvfb. A fixture ship was assembled with its plate 40 m under the top of the dimension, 12 m
+  over its bottom and at y 100, and flown with `helm up`, `down` and `forward` for 14 s each (`results/ship-flight.json`, read from the server's own `inspect flight` and
+  `inspect ship`). On the 1,024 m type the top ship went from y 599.5 to 733.1, 94 m above the highest block (639), and the bottom ship from -371.5 to -506.0, 122 m below
+  the lowest (-384); on today's 384 m type from 279.5 to 417.2 and from -51.5 to -189.7. Every ship's shipyard anchor was y 128.5 on both types. The physics does not depend
+  on the build height; what the height decides is where a new ship's blocks are put (fact 3) and how tall it can be.
 
 ## What it buys
 
@@ -138,13 +149,13 @@ Arithmetic over the framework's own constants (`results/capacity.txt`; nothing i
 - **The slice-1 ceiling of 128 m is not the band's limit; the largest object that can be kept resident is.** An object's footprint is
   `(ceil(2R / 16) + 1)^2` chunk columns: 289 at R = 128, 1,089 at R = 256, 2,025 at R = 352 and 4,225 at R = 508. ADR-0109 D12 caps ticketed columns at
   512 by default and 2,048 at most, which holds an object of R = 168 m and R = 352 m. Beyond 352 m no band helps, so **a height above about 712 m (two radii of
-  352 and the margins) buys nothing for a sphere**, and 2,096 m and 4,064 m pay for it every tick.
+  352 and the margins) buys nothing for a sphere**, and 2,096 m and 4,064 m pay for it in memory, in the CPU to make and save every chunk, and in a heap that fills.
 - **The repository's own largest hull needs more than 384 m as a sphere.** The USS Cosco is 266 x 156 x 523 blocks (`docs/uss-cosco.md`). Her bounding sphere has
   a radius of 304 m (half the diagonal), so as a derelict she needs a band of 616 m with margins. She is only 156 m tall, so a ship does not need the height; a
   content object that has only a radius does. Today her radius (304) is over the ceiling (128), so she cannot be content at all.
 - **The squeeze is real today.** With types of radius 100 to 128 every object placed in the 384 m band has its centre between y 41.5 and 216.5, a window
   of 176 m of the 384 (`results/g1-digest.txt`). Generation 2 gives the same objects 760 m.
-- **A ship's height is capped by the dimension's** (its blocks must be set in the range), but no ship in the repository is within a third of 384 m.
+- **A ship's height is capped by the dimension's** (its blocks must be set in the range), but the tallest ship in the repository, the Cosco, is 156 m, 41% of 384, so ships alone do not need the height.
 
 ## Decision
 
@@ -204,7 +215,9 @@ every ship built since, as ghosts the physics engine still counts. A symmetric c
 A type's `max_radius_m` is validated against its world's band: G1 128 (unchanged), G2 320, so `ContentType.MAX_RADIUS_METRES` becomes 320 and the catalog
 refuses a larger type for a world whose ceiling is smaller. 320 is the Cosco's bounding radius (304) rounded up; its footprint is 41 x 41 = 1,681 columns, over the default
 `ticketedChunks` of 512 and within the ceiling of 2,048, so an operator must raise that cap before such an object can be resident, and until then slice 2 defers
-it visibly (cause `CHUNKS_NOT_RESIDENT`/cap) rather than failing. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
+it visibly (cause `CAP_DEFERRED`) rather than failing. Slice 2's placer bounds work per tick (it examines at most 8 times `blocksPerTick` cells, 16,384 by default), so a larger object cannot stall a tick, but it takes long to finish: a
+solid rock of radius 320 is 137 million blocks, about 56 minutes at 2,048 blocks a tick, while a station (a hollow ring and spokes) is a few hundred thousand cells. Phase B measures each
+blueprint at radius 320 before the value is accepted and lowers it, with a ruling, if one cannot be built within the budgets. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
 only changes its own objects' sizes) and lowering it would refuse operator content that was admitted.
 
 ### D5: the dimension type is chosen once, and a test fails when a change would silently corrupt heightmaps
@@ -228,14 +241,16 @@ space's gameplay, so a stale height changes nothing a player meets now, and it i
   above 320 and below -64 simply accept blocks now, and light crosses the old edges correctly (a glowstone at y 319 lights 320 to 333 at 14 down to 1, and breaking it leaves no stale light
   through the new sections). **One behaviour changes for every existing world:** the void line moves from y -128 to y -448, so a player drifting below -128 no longer dies there.
 - **Rolling back is not safe, and this record says so.** Taking the dimension back to 384 m drops every section outside y -64 to 319: blocks built in the new space are
-  lost (measured: a built section at y 959 and one at -384 went), and a G2 world's band no longer fits (D3 reports it). A ship built after the change survives because of D2.
+  lost (measured: a built section at the top of the new range, and a block at the new bottom, went), and a G2 world's band no longer fits (D3 reports it). A ship built after the change survives because of D2.
 
 ### D7: `SlabBand`'s shape changes, and slice 2's merge is a known edit
 
 The five constants (`MIN_Y`, `HEIGHT`, `MAX_Y_EXCLUSIVE`, `CENTRE_Y`, `EDGE_MARGIN_METRES`) are **deleted, not aliased**: an alias with G1's values would compile in slice 2's code
 and silently confine a G2 world's blocks to 384 m, and with `-Werror -Xlint:all` a deprecated alias fails the build anyway. Every read becomes a read of the world's band
 (`catalog.band()`, or `SlabBand.forGeneration(pin.generation())` where only the pin exists, or `SlabBand.G1`/`G2` in a test), by the table in the plan's "Slice 2 merge notes".
-A curated object's generation is 0, so a realization must never find its band from `object.generation()`.
+A curated object's generation is 0, so a realization must never find its band from `object.generation()`. Slice 2 adds three more edits that are not renames, all in the plan's
+Task 7: `ObjectState` validates against the widest band (else every generation 2 object below y -64 or above 319 makes `space-objects.dat` unreadable), `PlacementJob` and
+`StructureAudit` carry the band, and `RealizationWorld.holdsBand` lets `ActivationManager` refuse, with a new cause, an activation in a dimension that cannot hold its band.
 
 ## Rejected options
 
@@ -258,14 +273,15 @@ A curated object's generation is 0, so a realization must never find its band fr
 
 - **Not measured on the R710 reference server.** It was running a live `voidcraft-live` session and was left alone; the numbers are from a shared 16-thread Ryzen host at load
   average 5 to 25. Bytes, counts and heap are host-independent; CPU times are the process's own CPU seconds, not wall time, but cache and SMT effects still differ.
-  The harness is self-contained and `verification/issue-415-taller-space/README.md` says how to run it there. ADR-0003 asks that no number be accepted before that.
+  The harness is self-contained and `verification/issue-415-taller-space/README.md` says how to run it there. Issue #415 asks that no number be accepted before that, so these are findings that decide a design, and the R710 run is the acceptance of its numbers.
 - **No frame time, GPU memory or Sodium.** The client numbers are Java heap objects under a software rasteriser; the per-frame cost of walking `RenderSection`s is not measured.
 - **The world used for the upgrade experiments is small:** a 4 x 4 block of forced chunks with their ring, a few built sections, one chest, three stands, two ships. Chunk
   save semantics are per chunk so size does not change them, but a large played world was not run, and POI, structures and mobs were not exercised (the space has none).
-- **A ship's motion was observed with one client under Xvfb**, through `inspect flight` and `inspect ship`, not by eye. @@SHIPGAP@@
+- **A ship's motion was observed with one client under Xvfb**, through `inspect flight` and `inspect ship`, not by eye, for a 122 500 kg developer fixture with its own rig:
+  the distances flown are not a performance claim, and a loaded server answered the first run's `inspect` late (the harness waits for the reply now).
 - **VS core's behaviour is inferred**, not read: it is shaded and unnamed. The per-section map and its cost are measured; the reason is a reading of the stack.
-- **Slice 2 does not exist yet**, so the ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization, and Phase B's guard hooks into whatever
-  slice 2 names its realization entry point.
+- **Slice 2 is under review and not merged.** Its `SlabBand` and height reads were taken from its branch (`issue-38-slice-2` at `8955cab1`) and Phase B must re-list them on the merged
+  tree. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization, and no blueprint has been timed at a radius over 128.
 - **The dust sheet gets thinner against its rocks.** A region's dust is one flat sheet at y 128 while its rocks fill the band; at 1,024 m the rocks scatter 2.7 times further above and
   below it (ADR-0109's existing gap). Fixing it needs the wire to carry a thickness, which is a disclosure decision for a later issue.
 - **Rollback loses data** (D6) and a second change of the type is guarded by a test, not prevented.
@@ -274,8 +290,8 @@ A curated object's generation is 0, so a realization must never find its band fr
 ## Verification
 
 Phase A (this record), all under `verification/issue-415-taller-space/`: `results/limits.json`, `results/cost.json` and `cost-summary.txt`, `save.json`, `ticks*.json`,
-`profile-load*.json`, `upgrade-*.json` and `upgrade-summary.txt`, `capacity.txt`, `g1-digest.txt`, `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`),
-@@SHIPFILES@@.
+`profile-load.json`, `heap-128grid.json`, `upgrade-*.json` and `upgrade-summary.txt`, `fixture-*.json` (the committed pre-change world booted on 384 m and on 1,024 m), `capacity.txt`, `g1-digest.txt`,
+`ship-flight.json` and `client-view.json` (a real client, under Xvfb), and `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`).
 
 Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
 `generationsShareNothing`), `ContentCatalogTest.Bands`, `ContentInterestTest.Bands`, `SpaceSkyServiceContentTest.Bands`, `SpaceObjectsPersistenceTest.aPreChangeFileStillReads`,

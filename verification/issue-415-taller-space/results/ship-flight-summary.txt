@@ -1,0 +1,11 @@
+== results/ship-flight.json | host: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+a Valkyrien Skies fixture ship assembled and flown with a real client connected (software rendering, no frame time)
+shipped-384: dimension y -64 to 319
+  mid    plate y   100  shipyard anchor y 128.5  held helm forward  world y 100.5 -> 100.5   (2290.3 m moved)
+  top    plate y   279  shipyard anchor y 128.5  held helm up       world y 279.5 -> 417.2   (137.7 m moved)
+  bottom plate y   -52  shipyard anchor y 128.5  held helm down     world y -51.5 -> -189.7   (138.18 m moved)
+sym-1024: dimension y -384 to 639
+  mid    plate y   100  shipyard anchor y 128.5  held helm forward  world y 100.5 -> 100.5   (1918.34 m moved)
+  top    plate y   599  shipyard anchor y 128.5  held helm up       world y 599.5 -> 733.1   (133.56 m moved)
+  bottom plate y  -372  shipyard anchor y 128.5  held helm down     world y -371.5 -> -506.0   (134.52 m moved)
+

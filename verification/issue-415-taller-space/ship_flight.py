@@ -40,10 +40,13 @@ def latest_ids(server):
     return [int(n) for n in re.findall(r"ship#(\d+)", found.group(0))]
 
 
-def inspect(server, command, until):
+def inspect(server, command, until, last):
+    """Run an inspect command and return its lines matching `until`, waiting for the line matching `last` that ends its
+    output: a busy server answers late, and a fixed sleep once missed a whole reply."""
     offset = server.mark()
     server.cmd(command)
-    time.sleep(3.0)
+    server.wait_for(last, 90, start=offset)
+    time.sleep(1.0)
     text = server.text().encode()[offset:].decode("utf-8", "replace")
     return "\n".join(line.split("]: ", 1)[-1] for line in text.splitlines() if re.search(until, line))
 
@@ -91,19 +94,21 @@ def fly(variant, display, results):
                 record["sites"].append(site)
                 continue
             time.sleep(8)
-            inspected = inspect(server, "voidcraftdev inspect ship %d" % ship, r"frame:")
+            inspected = inspect(server, "voidcraftdev inspect ship %d" % ship, r"frame:", r"kinematics: ShipKinematics")
             site["modelAnchor"] = model_anchor(inspected)
             site["worldAnchorBefore"] = world_anchor(inspected)
             server.cmd("voidcraftdev fixture install %d" % ship)
             server.wait_for(r"installed fixture on ", 60)
             time.sleep(6)
-            flight0 = inspect(server, "voidcraftdev inspect flight %d" % ship, r".")
+            flight0 = inspect(server, "voidcraftdev inspect flight %d" % ship, r".", r"9 pose:")
             site["flightBefore"] = flight0[-1800:]
             server.cmd("voidcraftdev helm %d %s" % (ship, direction))
             time.sleep(14)
-            flight1 = inspect(server, "voidcraftdev inspect flight %d" % ship, r".")
+            flight1 = inspect(server, "voidcraftdev inspect flight %d" % ship, r".", r"9 pose:")
             site["flightAfter"] = flight1[-1800:]
-            after = inspect(server, "voidcraftdev inspect ship %d" % ship, r"frame:")
+            site["poseBefore"] = (re.search(r"9 pose: [^\n]*", flight0) or [None])[0] if re.search(r"9 pose: [^\n]*", flight0) else None
+            site["poseAfter"] = re.search(r"9 pose: [^\n]*", flight1).group(0) if re.search(r"9 pose: [^\n]*", flight1) else None
+            after = inspect(server, "voidcraftdev inspect ship %d" % ship, r"frame:", r"kinematics: ShipKinematics")
             site["worldAnchorAfter"] = world_anchor(after)
             site["modelAnchorAfter"] = model_anchor(after)
             server.cmd("voidcraftdev helm %d stop" % ship)

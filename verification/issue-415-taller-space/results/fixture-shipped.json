@@ -1,0 +1,234 @@
+{
+ "label": "fixture-shipped",
+ "warnings": {
+  "heightmapIgnored": 0,
+  "errors": [
+   "[22:19:26] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity",
+   "[22:19:26] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity"
+  ],
+  "wrongLocation": 0,
+  "failedBlockEntity": 0,
+  "spaceBoot": "Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0"
+ },
+ "typeInfo": {
+  "minBuildHeight": "-64",
+  "maxBuildHeight": "320",
+  "height": "384",
+  "logicalHeight": "384",
+  "sections": "24",
+  "minSection": "-4",
+  "maxSection": "20",
+  "hasSkyLight": "false",
+  "heightmapRawLongs": "37"
+ },
+ "differences": [],
+ "files": {
+  "space.dat": "2ac47cbfe36d6e0e7bb5275039a8d55ca98946e33900eca36f44be7e82a76fe1",
+  "space-objects.dat": "2ee3b2b75b06aa5ac49392f6b0c6b249b38d78699d02ae1eebd39d0160322a5f",
+  "ship-identity.bin": "d92ea6e2fbc604dbde6db008858ccbcc40fe429be935071abfe90c4a4a6d04da",
+  "regionSummary": {
+   "files": 8,
+   "chunks": 912,
+   "sectors": 912,
+   "compressedBytes": 332624,
+   "nbtBytes": 2865029,
+   "fileBytes": 3817472
+  },
+  "chunk(0,0)": {
+   "status": "minecraft:full",
+   "isLightOn": 1,
+   "yPos": -4,
+   "sectionCount": 26,
+   "sections": {
+    "-5": {
+     "palette": [],
+     "hasData": false,
+     "blockLight": 2048
+    },
+    "-4": {
+     "palette": [
+      "minecraft:stone",
+      "minecraft:glowstone",
+      "minecraft:air"
+     ],
+     "hasData": true,
+     "blockLight": 2048
+    },
+    "-3": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "-2": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "-1": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "0": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "1": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "2": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "3": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "4": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "5": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "6": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "7": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "8": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "9": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "10": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "11": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "12": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "13": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "14": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "15": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "16": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "17": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "18": {
+     "palette": [
+      "minecraft:air"
+     ],
+     "hasData": false,
+     "blockLight": 0
+    },
+    "19": {
+     "palette": [
+      "minecraft:air",
+      "minecraft:stone",
+      "minecraft:glowstone"
+     ],
+     "hasData": true,
+     "blockLight": 2048
+    },
+    "20": {
+     "palette": [],
+     "hasData": false,
+     "blockLight": 2048
+    }
+   },
+   "heightmapLongs": {
+    "OCEAN_FLOOR": 37,
+    "MOTION_BLOCKING_NO_LEAVES": 37,
+    "MOTION_BLOCKING": 37,
+    "WORLD_SURFACE": 37
+   }
+  }
+ }
+}

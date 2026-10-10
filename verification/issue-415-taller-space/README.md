@@ -33,10 +33,11 @@ of runs, recorded in every record). So:
 | `h415.py`, `region.py` | The driver (boot the server, send console commands, a world datapack that overrides the dimension type) and an Anvil/NBT reader that looks at the region files' bytes. |
 | `measure_cost.py`, `analyze_cost.py` | Memory, generation, light, disk and packet cost per height. Output `results/cost.json`, `results/cost-summary.txt`. |
 | `measure_save.py`, `measure_ticks.py`, `summarize_extra.py` | Save cost of fresh chunks and per-tick CPU of every thread. `results/save*.{json,txt}`, `results/ticks*.{json,txt}`. |
-| `profile_load.py` | A Java Flight Recording of chunk loading and saving at 384 m and 2,096 m. `results/profile-load.json`. |
+| `profile_load.py`, `profile_callers.py` | A Java Flight Recording of chunk loading and saving at 384 m and 2,096 m, and who the hot samples belong to. `results/profile-load.json`, `results/profile-callers.txt`. |
+| `heap_pressure.py` | The heap a 128 by 128 block of forced columns (24,335 chunks) takes at 384, 1,024 and 2,096 m on a 4 GB heap. `results/heap-128grid.json`. |
 | `limits_probe.py` | Boots a dimension type at ten limits to record what 1.20.1 accepts and says. `results/limits.json`. |
-| `upgrade_experiment.py`, `trim_fixture.py` | The upgrade-safety experiments, and the cut-down pre-change world. `results/upgrade-*.json`, `fixture-g1-384/`. |
-| `ship_flight.py`, `client_view.py` | A Valkyrien Skies ship assembled and flown at the extremes, and a real client's heap, per height. |
+| `upgrade_experiment.py`, `summarize_upgrade.py`, `trim_fixture.py` | The upgrade-safety experiments (a world built at 384 m, then the type changed under it six ways and rolled back two), the readable summary `results/upgrade-summary.txt`, and the cut-down pre-change world. `results/upgrade-*.json`, `results/fixture-*.json` (the committed fixture booted on 384 m and 1,024 m), `fixture-g1-384/`. |
+| `ship_flight.py`, `client_view.py`, `summarize_extra.py` | A Valkyrien Skies ship assembled and flown at the extremes, and a real client's heap, per height. `results/ship-flight*.{json,txt}`, `results/client-view*.{json,txt}`. |
 | `capacity.py`, `G1PlanDigest.java.txt`, `g1-digest.sh` | What the height buys, as arithmetic; and the digest of every generation-1 object, taken from the pre-change classes. |
 | `shipped-dimension-type.json` | A copy of the dimension type as slice 1 shipped it, so the scripts run without the source tree. |
 | `fixture-g1-384/` | A world saved by the pre-change build, 282 KB, with `expected.json` (what it reported then). Phase B's migration smoke boots it. |

@@ -85,25 +85,49 @@ named.
 
 ## Slice 2 merge notes (read this before Task 0)
 
-Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. Slice 1's own uses are four main
-files and four test files; slice 2 will add more. **Phase B deletes the five constants** and does not keep aliases: an
-alias with G1's values would compile in slice 2's code and silently confine a G2 world's blocks to 384 m, which is the
-exact failure this issue exists to prevent, and with `-Werror -Xlint:all` a `@Deprecated` alias would fail the build
-anyway. Every use is rewritten by this table, where `band` is the world's band:
+Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
+branch `issue-38-slice-2` at `8955cab1` (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
+under review when this was written). It reads the five constants at these sites, and nowhere else outside tests:
+
+| Slice 2 site | What it does with the slab | Phase B edit |
+|---|---|---|
+| `ContentCatalog.java:192, 242-243` (slice 1's sites, moved) | Region sector lookup; a curated object's `y` range | `band.centreY()`, `band.lowestCentreY(r)`, `band.highestCentreY(r)` (Task 2) |
+| `ObjectPlanner.java:112-113`, `ContentInterest.java:343-345` | An object's `y` range; the plane and thickness of a region's disc | the same, from `catalog.band()` (Task 2) |
+| `domain/content/BudgetedPlacer.java:113-114` (`Job` constructor) | Clamps a job's box to `[MIN_Y, MAX_Y_EXCLUSIVE - 1]`: a safety net that never places outside the slab | `PlacementJob` gains a `SlabBand band` component, which `ActivationManager` fills from `catalog.band()`; the clamp reads `spec.band().minY()` and `spec.band().maxYExclusive() - 1` (Task 7) |
+| `domain/content/StructureAudit.java:70` | An audit counts only cells inside the slab | the audit takes the band (`ActivationManager` passes `catalog.band()`) (Task 7) |
+| `domain/content/ActivationManager.java:292` (`touch`) | A search radius `MAX_RADIUS_METRES + 2 + SlabBand.HEIGHT` for planned objects near a changed block | `catalog.band().height()`; the manager already holds `catalog` from `install(ContentCatalog)` (Task 7) |
+| `model/content/ObjectState.java:46-48` | **A durable record refuses a `centreY` outside `[MIN_Y, MAX_Y_EXCLUSIVE)` by throwing**, and `SpaceObjectsCodec` builds it on decode | validate against the widest band: `SlabBand.widest()` (G2), so a G2 world's record is not read as corrupt; the world's own band is enforced where the state is applied (Task 7). Without this edit every G2 object below y -64 or above 319 makes the file unreadable |
+| `ContentTypeTest`, `ContentInterestTest`, `ObjectPlannerTest` (slice 1's sites plus slice 2's, about 25 reads) | Tests | `SlabBand.G1.<accessor>()` (generation 1 is what each was written against) |
+
+Not a `SlabBand` read but the same dependency, and **new in slice 2**:
+
+- `RealizationWorld` (model) has no height in it, and `SpaceRealizationWorld` (adapter-fabric) skips any cell for which
+  `level.isOutsideBuildHeight(pos)` is true: **in a dimension shorter than the band it silently drops blocks**, which is exactly the failure
+  `BAND_NOT_IN_DIMENSION` exists to make loud. Phase B adds `boolean holdsBand(SlabBand band)` to `RealizationWorld`, implemented in
+  `SpaceRealizationWorld` as `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`, and `ActivationManager` asks it
+  before it admits an activation and defers with a new `ActivationCause.BAND_NOT_IN_DIMENSION` (it needs a producer, and this is it) when it is false (Task 7).
+- `Blueprints.of`, `RockBlueprint`, `StationDesign` and `CuratedObject` refuse a radius over `ContentType.MAX_RADIUS_METRES`. The constant becomes 320 (D4), so
+  they accept radii slice 2 never built or timed. The placer bounds work per tick (`EXAMINE_FACTOR` 8 times `blocksPerTick`), so a large object cannot stall a tick, but
+  it can take long to finish: **a solid rock of radius 320 is 137 million blocks, about 67,000 ticks (56 minutes) at 2,048 blocks a tick**, while a station (a hollow
+  ring and spokes, a few hundred thousand cells) is cheap. Task 7 measures each blueprint at radius 320 (build time, cells examined, memory) before the ceiling is accepted;
+  if one cannot be built within the placer's budgets, lower G2's `maxObjectRadiusMetres` and record the ruling.
+- `ObjectGeneration.generationOf(key)` and `ObjectStateTable` (slice 2) keep a state keyed by a generation the build does not implement. Generation 2 becomes
+  implemented, so G2 states apply; the existing "unsupported generation is kept, not applied" test must move to generation 3.
+
+**Phase B deletes the five constants** and does not keep aliases: an alias with G1's values would compile in slice 2's code and silently confine a G2 world's blocks to
+384 m, which is the exact failure this issue exists to prevent, and with `-Werror -Xlint:all` a `@Deprecated` alias would fail the build anyway. Every use is rewritten by this
+table, where `band` is the world's band:
 
 | Old | New | Where `band` comes from |
 |---|---|---|
-| `SlabBand.MIN_Y` | `band.minY()` | code holding a `ContentCatalog`: `catalog.band()`; code holding only the pin: `SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest)`; a test of generation 1: `SlabBand.G1` |
+| `SlabBand.MIN_Y` | `band.minY()` | code holding a `ContentCatalog`: `catalog.band()`; code holding a `PlacementJob`: `job.band()`; code holding only the pin: `SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest)`; a test of generation 1: `SlabBand.G1`; a record that cannot know its world (`ObjectState`): `SlabBand.widest()` |
 | `SlabBand.HEIGHT` | `band.height()` | same |
 | `SlabBand.MAX_Y_EXCLUSIVE` | `band.maxYExclusive()` | same |
 | `SlabBand.CENTRE_Y` | `band.centreY()` | same |
 | `SlabBand.EDGE_MARGIN_METRES` | `band.edgeMarginMetres()` | same |
 | `MIN_Y + radius + EDGE_MARGIN_METRES` and `MAX_Y_EXCLUSIVE - radius - EDGE_MARGIN_METRES` | `band.lowestCentreY(radius)` and `band.highestCentreY(radius)` | same |
 
-A **curated object has generation 0**, so a realization must take its band from the world's catalog, never from
-`object.generation()`. A realization that places blocks must first call `band.requireContainedIn(level.getMinBuildHeight(),
-level.getMaxBuildHeight())` (or read `SpaceRuntime.bandFits()`, Task 4) and refuse with `SpaceFaultCode.BAND_NOT_IN_DIMENSION`
-when it fails.
+A **curated object has generation 0**, so a realization must take its band from the world's catalog, never from `object.generation()`.
 
 ## File Structure
 
@@ -132,7 +156,7 @@ The exact edits Phase B makes, as a list the orchestrator can check the diff aga
 1. `data/voidcraft/dimension_type/space.json`: `min_y` -64 to -384, `height` 384 to 1024, `logical_height` 384 to 1024.
 2. `ObjectGeneration`: add `G2 = 2`, `LATEST = G2`, `isSupported` accepts 1 and 2.
 3. `SlabBand`: constants removed; record `SlabBand(generation, minY, height, edgeMarginMetres, maxObjectRadiusMetres)`
-   with `G1`, `G2`, `forGeneration`, `narrowest`, `maxYExclusive`, `centreY`, `lowestCentreY`, `highestCentreY`,
+   with `G1`, `G2`, `forGeneration`, `narrowest`, `widest`, `maxYExclusive`, `centreY`, `lowestCentreY`, `highestCentreY`,
    `containedIn`, `requireContainedIn`, `describe`.
 4. `ContentType.MAX_RADIUS_METRES`: 128 to `SlabBand.G2.maxObjectRadiusMetres()` (320).
 5. `SpaceFaultCode`: append `BAND_NOT_IN_DIMENSION`; reword `NOT_IN_SLAB`'s doc.
@@ -213,7 +237,7 @@ Run `scripts/dedicated-server-smoke.sh` (the baseline of the server boot), then 
   - `ObjectGeneration.G1 = 1`, `G2 = 2`, `LATEST = G2`, `static boolean isSupported(int)` (true for 1 and 2).
   - `public record SlabBand(int generation, int minY, int height, int edgeMarginMetres, long maxObjectRadiusMetres)`
     - `static final SlabBand G1` = `(1, -64, 384, 4, 128)`, `static final SlabBand G2` = `(2, -384, 1024, 4, 320)`
-    - `static Optional<SlabBand> forGeneration(int)`, `static SlabBand narrowest()` (G1)
+    - `static Optional<SlabBand> forGeneration(int)`, `static SlabBand narrowest()` (G1), `static SlabBand widest()` (G2)
     - `int maxYExclusive()`, `int centreY()` (`minY + height / 2`), `long lowestCentreY(long radius)`,
       `long highestCentreY(long radius)`, `boolean containedIn(int minBuildHeight, int maxBuildHeightExclusive)`,
       `SpaceResult<SlabBand> requireContainedIn(int, int)`, `String describe()`
@@ -308,9 +332,15 @@ class SlabBandTest {
         }
 
         @Test
-        @DisplayName("the narrowest band is G1, the one every supported generation's dimension contains")
-        void narrowest() {
+        @DisplayName("the narrowest band is G1 and the widest is G2, and every band lies between them")
+        void narrowestAndWidest() {
             assertEquals(SlabBand.G1, SlabBand.narrowest());
+            assertEquals(SlabBand.G2, SlabBand.widest());
+            for (int generation = 1; generation <= ObjectGeneration.LATEST; generation++) {
+                SlabBand band = SlabBand.forGeneration(generation).orElseThrow();
+                assertTrue(band.containedIn(SlabBand.widest().minY(), SlabBand.widest().maxYExclusive()));
+                assertTrue(SlabBand.narrowest().containedIn(band.minY(), band.maxYExclusive()));
+            }
         }
     }
 
@@ -516,6 +546,16 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
      */
     public static SlabBand narrowest() {
         return G1;
+    }
+
+    /**
+     * The band that contains every implemented generation's: the bound a record that cannot know its world checks
+     * against, such as a durable object state read from a file. The world's own band is enforced where the state is applied.
+     *
+     * @return the newest generation's band
+     */
+    public static SlabBand widest() {
+        return G2;
     }
 
     /** @return one past the highest block {@code y} */
@@ -1704,36 +1744,114 @@ EOF
 
 ---
 
-### Task 7: Slice 2's reads, the full gate, and the review
+### Task 7: Slice 2's reads, the realization guard, the blueprint ceiling, the full gate and the review
 
-**Files:**
-- Modify: every file in `/tmp/issue415-slabband-uses.txt` that slice 2 added (Task 0, Step 2)
+**Files (all from slice 2; paths as on `issue-38-slice-2` at `8955cab1`, confirm with Task 0's `git grep`):**
+- Modify: `M/voidcraft-model/.../content/ObjectState.java:46-48`, `RealizationWorld.java`, `ActivationCause.java`
+- Modify: `M/voidcraft-domain/.../content/PlacementJob.java`, `BudgetedPlacer.java:113-114`, `StructureAudit.java:70`,
+  `ActivationManager.java:292` and its activation admission
+- Modify: `M/voidcraft-adapter-fabric/.../space/SpaceRealizationWorld.java:87,119` (add `holdsBand`)
+- Test: `ObjectStateTest`, `ActivationManagerTest`, `BudgetedPlacerTest`, `StructureAuditTest`, `FakeRealizationWorld` (test double in `domain`),
+  `RecordingRealizationWorld` (in `replication`), `SpaceSkyServiceActivationTest`, `BlueprintsTest`
 
-- [ ] **Step 1: Make slice 2 compile under the new API**
+**Interfaces:**
+- Consumes (Tasks 1 to 4): `SlabBand` (`widest()`, `containedIn`, accessors), `ContentCatalog.band()`.
+- Produces (exact):
+  - `PlacementJob(CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, boolean fillLoot, SlabBand band)`
+  - `StructureAudit.audit(StructureBlueprint, int, int, int, RealizationWorld, long maxCells, SlabBand band)`
+  - `RealizationWorld.boolean holdsBand(SlabBand band)`
+  - `ActivationCause.BAND_NOT_IN_DIMENSION` (appended last)
+
+- [ ] **Step 1: Make slice 2 compile under the new API, test first**
 
 ```bash
 export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
 ./gradlew compileJava compileTestJava --console=plain > /tmp/t7.log 2>&1; grep -E 'error:' /tmp/t7.log | sort | uniq | head -40
 ```
 
-Every error names a read of a removed constant. Rewrite each by the table in "Slice 2 merge notes". A realization that places
-blocks takes its band from `catalog.band()` and checks `band.requireContainedIn(...)` first; an object's `generation()` is
-never used to find the band, because a curated object's is 0. Add one test per realization entry point:
-"a G2 object is realized only where the band fits the level, and a level that does not contain the band refuses with
-`BAND_NOT_IN_DIMENSION` and places nothing".
+Every error is a read of a removed constant; rewrite each by the table in "Slice 2 merge notes". The five production sites and what each becomes are listed there. In
+`ObjectState`, validate against `SlabBand.widest()`:
 
-- [ ] **Step 2: Full gate**
+```java
+        SlabBand widest = SlabBand.widest();
+        if (centreY < widest.minY() || centreY >= widest.maxYExclusive()) {
+            throw new IllegalArgumentException("centreY must be inside the widest band [" + widest.minY() + ", "
+                    + (widest.maxYExclusive() - 1) + "], got " + centreY);
+        }
+```
+
+with this test in `ObjectStateTest`, written first and seen to fail on the old code (a G2 object low in the band is a valid record, and one outside every band is not):
+
+```java
+    @Test
+    @DisplayName("a record for a generation 2 object below y -64 is valid, and one outside every band is not")
+    void recordsFollowTheWidestBand() {
+        assertDoesNotThrow(() -> state(-300));
+        assertDoesNotThrow(() -> state(639));
+        assertThrows(IllegalArgumentException.class, () -> state(640));
+        assertThrows(IllegalArgumentException.class, () -> state(-385));
+    }
+```
+
+(`state(int centreY)` is the file's own record builder.)
+
+- [ ] **Step 2: The realization guard, test first**
+
+In `ActivationManagerTest`, with `FakeRealizationWorld` given a `heldBand` field (`holdsBand(band)` returns `band.containedIn(minY, maxYExclusive)` of the fake's configured range):
+
+```java
+    @Test
+    @DisplayName("a G2 object is not activated in a world whose dimension does not hold its band, and says why")
+    void aBandTheDimensionDoesNotHoldIsRefusedAndNothingIsPlaced() {
+        FakeRealizationWorld shortWorld = FakeRealizationWorld.withRange(-64, 320);   // the old dimension
+        ActivationManager manager = managerOver(SlabBand.G2, shortWorld);
+        manager.tick(playerNear(g2Object()), shortWorld, tick(1));
+        assertEquals(ActivationState.DEFERRED, manager.stateOf(g2Object().key()).orElseThrow());
+        assertEquals(ActivationCause.BAND_NOT_IN_DIMENSION, manager.causeOf(g2Object().key()).orElseThrow());
+        assertEquals(0, shortWorld.placedCount());
+    }
+
+    @Test
+    @DisplayName("the same object is activated and built where the dimension holds the band")
+    void aBandTheDimensionHoldsIsBuilt() {
+        FakeRealizationWorld tall = FakeRealizationWorld.withRange(-384, 640);
+        ActivationManager manager = managerOver(SlabBand.G2, tall);
+        manager.tick(playerNear(g2Object()), tall, tick(1));
+        assertEquals(ActivationState.ACTIVATING, manager.stateOf(g2Object().key()).orElseThrow());
+    }
+```
+
+(`managerOver`, `playerNear`, `g2Object`, `tick`, `stateOf` and `causeOf` are the file's own helpers or thin wrappers over them: read
+`ActivationManagerTest` first and follow its shape; the assertions above are the contract.) Implementation: in `ActivationManager`, before it admits a demand,
+`if (!world.holdsBand(catalog.band())) { entry.state = DEFERRED; entry.cause = BAND_NOT_IN_DIMENSION; ... counters ...; continue; }`, reported in the diagnostics
+like every other deferral and warned once. `SpaceRealizationWorld.holdsBand` is `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`.
+Mutation: remove the check and watch `aBandTheDimensionDoesNotHoldIsRefusedAndNothingIsPlaced` fail.
+
+- [ ] **Step 3: The blueprint ceiling is measured before it is accepted**
+
+`ContentType.MAX_RADIUS_METRES` is now 320, and `Blueprints.of`, `RockBlueprint` and `StationDesign` accept up to it. For each content class slice 2 built
+(asteroid, station, derelict) build the blueprint at radius 128 and at radius 320 and record, in
+`verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt`: construction time, the cells its box holds, the non-air cells counted by one pass of
+`materialAt`, the time of that pass, and the heap it holds. Write it as a throwaway `main` under `verification/issue-415-taller-space/` compiled against
+`build/subprojects/*/classes` in a scratch directory (the pattern of `g1-digest.sh`), never as a test. The placer examines
+`EXAMINE_FACTOR * blocksPerTick` = 16,384 cells a tick by default, so a radius-320 box of 263 million cells takes 16,000 ticks (13 minutes) to examine once.
+Accept 320 only if every class builds within a second and holds under 64 MB; otherwise lower `SlabBand.G2`'s `maxObjectRadiusMetres` to the largest value that does,
+re-run Task 1's `SlabBandTest`, and record `Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if wrong <...>`. Move
+`BlueprintsTest`'s "a radius over the ceiling" case to `MAX_RADIUS_METRES + 1`.
+
+- [ ] **Step 4: Full gate**
 
 ```bash
 ./gradlew build --console=plain > /tmp/issue415-final.log 2>&1; grep -E '^BUILD|Test.* > .*FAILED|tests completed' /tmp/issue415-final.log
 ```
 
-Expected: `BUILD SUCCESSFUL`. State the test count. Run `scripts/dedicated-server-smoke.sh`, `scripts/space-content-smoke.sh` with
-`SPACE_CONTENT_EVIDENCE=1`, and `scripts/space-taller-migration-smoke.sh` once more, and commit their evidence summaries under
-`verification/issue-415-taller-space/phase-b/`.
+Expected: `BUILD SUCCESSFUL`. State the test count. Run `scripts/dedicated-server-smoke.sh`, `scripts/space-content-smoke.sh` with `SPACE_CONTENT_EVIDENCE=1`, slice 2's
+realization smoke (named in its README), and `scripts/space-taller-migration-smoke.sh` once more, and commit their summaries under
+`verification/issue-415-taller-space/phase-b/`. The migration smoke gains one assertion for slice 2: on the pre-change world, an object near a player realizes inside
+generation 1's band, and nothing is placed at y 320 or above (`execute if block ... air`).
 
-- [ ] **Step 3: Review and ledger**
+- [ ] **Step 5: Review and ledger**
 
-One Opus 5.5 reviewer reads the whole diff with the brief "find a way a saved world loses, moves or duplicates an object, or a
-G2 world places a block where none can exist". Its findings are fixed and re-verified by execution. The ledger records both
-`Ruling: GAMEPLAY-VALUE` lines of the Global Constraints, and `git status` is clean.
+One Opus 5.5 reviewer reads the whole diff with the brief "find a way a saved world loses, moves or duplicates an object, or a G2 world places a block where none can exist,
+or a durable record of a G2 object is read as corrupt". Its findings are fixed and re-verified by execution. The ledger records both `Ruling: GAMEPLAY-VALUE` lines of the Global
+Constraints, and `git status` is clean. Commit: `Issue #415: slice 2 reads the world's band, and a realization checks the dimension holds it`.

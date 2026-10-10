@@ -1,0 +1,4 @@
+shipped-384: heap_info ['1659812:', ' garbage-first heap   total 669696K, used 348648K [0x0000000740000000, 0x0000000800000000)']
+sym-1024: heap_info ['1672114:', ' garbage-first heap   total 765952K, used 416123K [0x0000000740000000, 0x0000000800000000)']
+up-2096: heap_info ['1683648:', ' garbage-first heap   total 1038336K, used 530528K [0x0000000740000000, 0x0000000800000000)']
+finished-0

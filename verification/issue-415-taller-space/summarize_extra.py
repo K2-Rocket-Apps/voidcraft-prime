@@ -54,8 +54,46 @@ def ticks(data):
         print("%-52s %s" % (label, " | ".join("%-30s" % med_range([getter(r) for r in by[v]], fmt) for v in order)))
 
 
+def flights(data):
+    print("a Valkyrien Skies fixture ship assembled and flown with a real client connected (software rendering, no frame time)")
+    for r in data["records"]:
+        if "error" in r:
+            print(r["variant"], "ERROR", r["error"])
+            continue
+        print("%s: dimension y %s to %d" % (r["variant"], r["info"]["minBuildHeight"], int(r["info"]["maxBuildHeight"]) - 1))
+        for s in r["sites"]:
+            b, a = s.get("worldAnchorBefore"), s.get("worldAnchorAfter")
+            print("  %-6s plate y %5d  shipyard anchor y %.1f  held helm %-7s  world y %.1f -> %s   (%s m moved)" % (
+                s["site"], s["plate"][1], s["modelAnchor"][1], s["direction"], b[1], "%.1f" % a[1] if a else "n/a", s.get("movedMetres")))
+
+
+def clients(data):
+    print("a real client's Java heap after joining voidcraft:space at render distance 16 (software rendering; heap only)")
+    for r in data["records"]:
+        if "error" in r:
+            print(r["variant"], "ERROR", r["error"])
+            continue
+        used = r["heapInfo"][1].strip()
+        grids = {}
+        for line in r["histogramInteresting"]:
+            parts = line.split()
+            if len(parts) >= 4:
+                grids[parts[3].split(".")[-1]] = (int(parts[1]), int(parts[2]))
+        print("%-12s sections %s | %s | RenderChunk %s | VertexBuffer %s | LevelChunkSection %s" % (
+            r["variant"], r["info"]["sections"], used[:60], grids.get("ChunkRenderDispatcher$RenderChunk"),
+            grids.get("VertexBuffer"), grids.get("LevelChunkSection")))
+
+
 for path in sys.argv[1:]:
     data = json.load(open(path))
     print("== %s | host: %s" % (path, data["host"]["cpu"]))
-    (save if "saveFresh" in data["records"][0] else ticks)(data)
+    first = data["records"][0]
+    if "sites" in first:
+        flights(data)
+    elif "histogramInteresting" in first:
+        clients(data)
+    elif "saveFresh" in first:
+        save(data)
+    else:
+        ticks(data)
     print()

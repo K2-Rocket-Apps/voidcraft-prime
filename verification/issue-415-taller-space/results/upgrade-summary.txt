@@ -144,3 +144,5 @@ PRE-CHANGE WORLD (the shipped 384 m dimension, y -64 to 319)
   ship 1: anchor y 128.5, blocks in section(s) [8:16]
   the ship assembled after the change was at anchor y {'2': 128.5}
 
+== fixture on fixture-shipped: 0 differences from the untrimmed pre-change world, heightmap chunks recomputed 0
+== fixture on fixture--384-1024: 6 differences from the untrimmed pre-change world, heightmap chunks recomputed 192
