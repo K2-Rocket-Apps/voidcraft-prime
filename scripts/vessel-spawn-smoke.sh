@@ -16,7 +16,9 @@
 #   6  kill       a second vessel is declared and the server is killed with `kill -KILL` the moment its SPAWNING line
 #                 is in the log;
 #   7  recovery   exactly one ship carries the second vessel's label and the ledger says STANDING for it; the first
-#                 vessel is untouched; then `save-all flush` and another `kill -KILL`;
+#                 vessel is untouched; the log says whether the unfinished ship was adopted or the vessel built again;
+#                 then, with no `save-all` and no `stop`, the process is killed with `kill -KILL` the moment the status
+#                 answer is out: a second hard stop with the second ship made since the identity mapping was written;
 #   8  keys       after that second hard stop both vessels have the ship numbers they had before it;
 #   9  malformed  a declaration of an unknown template, one outside the slab, one on top of the first vessel, one whose
 #                 template names a block the game does not have, and a template file with a duplicate key: each is
@@ -66,6 +68,10 @@ case " ${phases} " in
     *" 1 "*) rm -rf "${world_dir}" ;;   # only the first boot starts a world: later phases continue the one that is there
 esac
 rm -rf "${run_dir}/crash-reports" "${client_dir}/screenshots"
+case " ${phases} " in
+    # A whole run reads only what it wrote: a previous run's logs and ledgers are not left for the oracle to find.
+    *" 1 "*) rm -f "${report_dir}"/vessel-spawn-smoke-*.log "${report_dir}"/vessel-ledger-*.dat ;;
+esac
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${summary_file}"
 : > "${client_log}"
@@ -78,7 +84,7 @@ xvfb_pid=""
 # The client is started by the server boot's driver, a subshell, so what it started is recorded in the summary file,
 # the one place the driver and this shell both see (a variable set there is gone when the pipeline ends).
 recorded() {
-    grep -E "^$1=" "${summary_file}" 2>/dev/null | tail -1 | cut -d= -f2-
+    { grep -E "^$1=" "${summary_file}" 2>/dev/null || true; } | tail -1 | cut -d= -f2-
 }
 
 stop_client() {
@@ -94,13 +100,26 @@ stop_client() {
     if [ -n "${xvfb}" ]; then
         kill "${xvfb}" 2>/dev/null || true
     fi
+    # What was stopped is not signalled again by a later call (a recorded pid minutes old may belong to someone else).
+    sed -i '/^CLIENT_GROUP=/d;/^XVFB_PID=/d' "${summary_file}" 2>/dev/null || true
 }
+
+witness_installed=0
 
 restore() {
     set +e
     stop_client
-    rm -f "${witness_destination}"
-    [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    # A watcher still waiting to kill a server, and a server still running, are this run's: neither outlives it.
+    local watcher_pid server
+    watcher_pid="$(recorded WATCHER_PID)"
+    [ -n "${watcher_pid}" ] && kill "${watcher_pid}" 2>/dev/null
+    server="$(server_pid || true)"
+    [ -n "${server}" ] && kill -KILL "${server}" 2>/dev/null
+    # The witness is put back only if this run put it there: a harness another run installed is not ours to remove.
+    if [ "${witness_installed}" = 1 ]; then
+        rm -f "${witness_destination}"
+        [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    fi
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
@@ -241,17 +260,30 @@ ready() {
     wait_for_line 'Voidcraft space content: types=' 60 || return 1
 }
 
-# Kill the server process the moment a log line appears, from a background watcher.
+# Kill the server process the moment a log line appears, from a background watcher. $1 names the kill in the summary
+# (KILLED_<name>=<pattern> only when a process was really killed), $2 is the log pattern, $3 the delay in seconds after
+# it. The watcher has a deadline of 400 s: past it the server is killed anyway and the summary says so
+# (KILL_TIMEOUT_<name>), so a boot that never gets to the line cannot hang the run.
 kill_when() {
-    local pattern="$1" delay="$2"
+    local name="$1" pattern="$2" delay="$3"
     (
-        until grep -qE -- "${pattern}" "${current_log}" 2>/dev/null; do sleep 0.1; done
+        waited=0
+        until grep -qE -- "${pattern}" "${current_log}" 2>/dev/null; do
+            sleep 0.1
+            waited=$((waited + 1))
+            if [ "${waited}" -ge 4000 ]; then
+                echo "KILL_TIMEOUT_${name}=${pattern}" >> "${summary_file}"
+                break
+            fi
+        done
         sleep "${delay}"
         pid="$(server_pid || true)"
-        [ -n "${pid}" ] && kill -KILL "${pid}"
-        echo "KILLED_AFTER=${pattern}" >> "${summary_file}"
+        if [ -n "${pid}" ] && kill -KILL "${pid}" 2>/dev/null; then
+            echo "KILLED_${name}=${pattern}" >> "${summary_file}"
+        fi
     ) &
     watcher=$!
+    echo "WATCHER_PID=${watcher}" >> "${summary_file}"
 }
 
 ledger_sha() {
@@ -309,9 +341,8 @@ PY
     echo "stop"
 }
 
-drive_second_vessel_killed() {
-    ready || { echo "kill-me"; return 0; }
-    # Held open until the watcher kills the server: a pipeline waits for its writer as well as the server.
+# Held open until the watcher kills the server: a pipeline waits for its writer as well as the server.
+hold_until_killed() {
     local waited=0
     while server_pid > /dev/null 2>&1 && [ "${waited}" -lt 600 ]; do
         sleep 1
@@ -319,12 +350,19 @@ drive_second_vessel_killed() {
     done
 }
 
+drive_second_vessel_killed() {
+    ready || { echo "stop"; return 0; }
+    hold_until_killed
+}
+
 drive_recover() {
     ready || { echo "stop"; return 0; }
     await_status 'cradle_skiff_b r1 STANDING ship#[0-9]+' 200 || { echo "stop"; return 0; }
     ask ships "voidcraftdev ship list"
     ask status "voidcraftdev space vessels status"
-    echo "stop"
+    # No `stop` and no `save-all`: the watcher kills the process the moment the status answer is out, a second hard stop
+    # with the second ship made since the last write of the identity mapping.
+    hold_until_killed
 }
 
 drive_after_second_kill() {
@@ -356,6 +394,7 @@ install_witness() {
     fi
     cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
     cp "${witness_source}" "${witness_destination}"
+    witness_installed=1
     python3 -I - "${client_bootstrap}" <<'PY'
 import sys
 path = sys.argv[1]
@@ -429,10 +468,6 @@ drive_after_despawn() {
 # Run
 # ---------------------------------------------------------------------------------------------------------------------
 
-if wants 10; then
-    install_witness
-fi
-
 if wants 1; then
     operator_file "" ""
     boot baseline drive_baseline
@@ -462,18 +497,18 @@ if wants 6; then
     operator_file "$(skiff cradle_skiff "${site_x}" "${site_z}" west 1), $(skiff cradle_skiff_b "${second_x}" "${site_z}" south 1)" ""
     current_log="${report_dir}/vessel-spawn-smoke-kill.log"
     : > "${current_log}"
-    kill_when 'vessel voidcraft:cradle_skiff_b r1 SPAWNING' "${VESSEL_SMOKE_KILL_DELAY:-0.15}"
+    kill_when kill 'vessel voidcraft:cradle_skiff_b r1 SPAWNING' "${VESSEL_SMOKE_KILL_DELAY:-0.15}"
     boot kill drive_second_vessel_killed
     wait "${watcher}" 2>/dev/null || true
-    pkill -KILL -f 'gradlew.*runServer' 2>/dev/null || true
     sleep 3
 fi
 
 if wants 7; then
+    current_log="${report_dir}/vessel-spawn-smoke-recover.log"
+    : > "${current_log}"
+    kill_when recover 'VESSEL-END-status' 1
     boot recover drive_recover
-    pid_now="$(server_pid || true)"
-    [ -n "${pid_now}" ] && kill -KILL "${pid_now}" 2>/dev/null || true
-    pkill -KILL -f 'gradlew.*runServer' 2>/dev/null || true
+    wait "${watcher}" 2>/dev/null || true
     sleep 3
 fi
 
@@ -501,6 +536,7 @@ if wants 9; then
 fi
 
 if wants 10; then
+    install_witness
     operator_file "$(skiff cradle_skiff "${site_x}" "${site_z}" west 1)" ""
     boot client drive_client
     stop_client
@@ -519,7 +555,7 @@ if [ "${VESSEL_SMOKE_EVIDENCE:-0}" = "1" ]; then
     sed -E 's/[[:space:]]+$//' "${summary_file}" > "${evidence_dir}/summary.txt"
     for log in "${report_dir}"/vessel-spawn-smoke-*.log; do
         case "${log}" in *-xvfb.log|*-client-output.log) continue ;; esac
-        grep -E 'vessel |Voidcraft vessel|space vessels|SPAWNING|STANDING|REMOVED|VESSEL-|ship#|DRIFTED|content refused' "${log}" \
+        grep -E 'vessel |Voidcraft vessel|space vessels|SPAWNING|STANDING|REMOVED|VESSEL-|ship#|DRIFTED|content refused|test ship assembled|adopting' "${log}" \
             | sed -E 's/[[:space:]]+$//' > "${evidence_dir}/$(basename "${log}")" || true
     done
 fi

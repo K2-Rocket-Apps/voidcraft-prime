@@ -8,13 +8,16 @@ import java.io.Serial;
  */
 public final class VesselRefusal extends RuntimeException {
 
-    /** No vessel by that key has a ledger record. */
+    /** No vessel by that key has a live ledger record at that revision: none, or one that was removed already. */
     public static final String UNKNOWN = "VESSEL_UNKNOWN";
 
     /** A player is aboard. */
     public static final String OCCUPIED = "VESSEL_OCCUPIED";
 
-    /** The label finds no ship, or more than one, so no ship may be deleted. */
+    /**
+     * The label finds more than one ship, or one Voidcraft has not discovered yet, so no ship may be deleted. (A label
+     * that finds none is not a refusal: there is nothing to delete, and the record is closed.)
+     */
     public static final String NOT_RESOLVED = "VESSEL_NOT_RESOLVED";
 
     /** The vessel is being built right now. */

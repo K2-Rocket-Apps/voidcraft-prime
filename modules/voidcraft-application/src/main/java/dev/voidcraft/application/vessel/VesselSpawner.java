@@ -380,7 +380,17 @@ public final class VesselSpawner {
                 candidates.add(slot);
                 adopted.put(slot, Optional.empty());
             } else if (decision instanceof VesselReconciler.Adopt adopt) {
-                if (deps.yard.crewAboard(adopt.ship())) {
+                if (record.isPresent() && record.get().specFingerprint() != slot.spec) {
+                    // The template, the place or the facing was edited since the intent was written: the ship is half
+                    // of the old declaration, and committing the new one over it would make a hull that is neither.
+                    if (slot.cause != VesselCause.ADOPT_REFUSED) {
+                        deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " ship#"
+                                + adopt.ship().value() + " is an unfinished build of a declaration that has since "
+                                + "changed; it is left as it is (raise the revision to build the new one)");
+                    }
+                    setWaiting(slot, UNRESOLVED, VesselCause.ADOPT_REFUSED);
+                    slot.settled = true;
+                } else if (deps.yard.crewAboard(adopt.ship())) {
                     // An interrupted build whose ship people are now aboard is theirs: nothing is committed to it.
                     if (slot.cause != VesselCause.ADOPT_REFUSED) {
                         deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " ship#"
@@ -524,6 +534,8 @@ public final class VesselSpawner {
         if (adopted.isPresent()) {
             next.ship = adopted.get();
             slot.attempts++;
+            deps.log.info("vessel " + slot.key + " r" + slot.spawn.revision() + " adopting ship#"
+                    + adopted.get().value() + ", the unfinished build the label found");
         } else if (!durable) {
             next.phase = Phase.WRITING_INTENT;
             writeIntent(next, serverTick);
@@ -695,7 +707,7 @@ public final class VesselSpawner {
                 deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the world could not be saved ("
                         + failed.getMessage() + "); trying again every second, and the ledger still says SPAWNING");
             }
-            slot.cause = VesselCause.LEDGER_UNAVAILABLE;
+            slot.cause = VesselCause.WORLD_NOT_SAVED;
             current.settleAt = serverTick + ATTEMPT_GAP_TICKS;
             return;
         }
@@ -942,6 +954,9 @@ public final class VesselSpawner {
         boolean current = slot != null && slot.spawn.revision() == revision;
         String line;
         if (labelled.ships().isEmpty()) {
+            if (current) {
+                deps.bindings.unbind(key);
+            }
             line = "vessel " + key + " r" + revision + " REMOVED (no ship carries its label: the record is closed)";
         } else {
             ShipKey ship = labelled.ships().get(0);
@@ -951,7 +966,10 @@ public final class VesselSpawner {
             if (!deps.yard.delete(ship)) {
                 throw new VesselRefusal(VesselRefusal.NOT_RESOLVED, "the engine did not delete ship#" + ship.value());
             }
-            if (deps.bindings.boundTo(key).map(ship::equals).orElse(false)) {
+            // The declared revision's binding is the vessel's, whichever ship it was left naming (a key that a restart
+            // re-minted can name another ship); an old revision's ship is not what the key is bound to, and the
+            // binding is left unless it is that ship.
+            if (current || deps.bindings.boundTo(key).map(ship::equals).orElse(false)) {
                 deps.bindings.unbind(key);
             }
             line = "vessel " + key + " r" + revision + " REMOVED ship#" + ship.value();

@@ -164,4 +164,29 @@ class VesselBuildPlanTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> VesselBuildPlan.of(template, PLATE, 4_097));
     }
+
+    /** Two full-width sections side by side: x 0 to 15 and 16 to 31, z 0 to 15 and y 1 to 11 (2,816 cells each). */
+    private static VesselTemplate twoSections() {
+        List<VesselTemplate.Block> blocks = new ArrayList<>();
+        for (int x = 0; x < 32; x++) {
+            for (int y = 1; y <= 11; y++) {
+                for (int z = 0; z < 16; z++) {
+                    blocks.add(block(x, y, z));
+                }
+            }
+        }
+        return new VesselTemplate(KEY, "", blocks, List.of());
+    }
+
+    @Test
+    @DisplayName("sections stay whole where they fit: two sections of 2,816 are two plans at a budget of 4,096, not "
+            + "one of 4,096 and one of 1,536, and a section larger than the budget is cut in order")
+    void sectionsStayWhole() {
+        VesselTemplate template = twoSections();
+        assertEquals(List.of(2_816, 2_816),
+                VesselBuildPlan.of(template, PLATE, 4_096).stream().map(List::size).toList());
+        assertEquals(List.of(2_000, 816, 2_000, 816),
+                VesselBuildPlan.of(template, PLATE, 2_000).stream().map(List::size).toList());
+        assertEquals(5_632, VesselBuildPlan.of(template, PLATE, 4_096).stream().mapToInt(List::size).sum());
+    }
 }

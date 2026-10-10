@@ -109,8 +109,11 @@ if "1" in phases:
     # "<key> <class> <distance> m <angular radius> rad": the object's radius is about distance times its angular radius.
     edges = [float(m.group(1)) * (1.0 - float(m.group(2)))
              for m in re.finditer(r" ([0-9]+(?:\.[0-9]+)?) m ([0-9]+(?:\.[0-9]+)?) rad", near)]
-    check("baseline: no object the content places has its surface within 40 m of the site, so the spawn (a hull "
-          "of 14 m and a margin of 8) is not refused by a rock", all(edge > 40.0 for edge in edges), near[:300])
+    counted = re.search(r"(\d+) object\(s\) within", near)
+    check("baseline: `space objects near` answered, and no object the content places has its surface within 40 m of "
+          "the site, so the spawn (a hull of 14 m and a margin of 8) is not refused by a rock",
+          counted is not None and len(edges) == int(counted.group(1)) and all(edge > 40.0 for edge in edges),
+          near[:300])
 
 # --- 2 build ------------------------------------------------------------------------------------------------------------
 build_ship = None
@@ -183,9 +186,11 @@ second_ship = None
 if "6" in phases:
     print("-- 6 a kill the moment the second vessel's intent is written")
     text = log("kill")
-    check("kill: the second vessel reached SPAWNING and the process was killed after it",
-          lines_with(text, r"vessel voidcraft:cradle_skiff_b r1 SPAWNING") and "KILLED_AFTER" in summary,
-          lines_with(text, r"cradle_skiff_b"))
+    check("kill: the second vessel reached SPAWNING and the process was killed after it (a kill was made, and the "
+          "server did not exit by itself)",
+          lines_with(text, r"vessel voidcraft:cradle_skiff_b r1 SPAWNING") and "KILLED_kill=" in summary
+          and "KILL_TIMEOUT_kill" not in summary and summary_value("EXIT_kill") not in ("", "0"),
+          (lines_with(text, r"cradle_skiff_b"), summary_value("EXIT_kill")))
     check("kill: it never said STANDING for the second vessel",
           not lines_with(text, r"vessel voidcraft:cradle_skiff_b r1 STANDING"))
 if "7" in phases:
@@ -195,6 +200,15 @@ if "7" in phases:
     second = vessel_line(status_text, SECOND)
     second_ship = ship_of(second)
     check("recover: the second vessel stands, exactly once", "STANDING" in second and second_ship, second)
+    check("recover: the log says what recovery did: it adopted the unfinished ship, or built the vessel again",
+          bool(lines_with(text, r"adopting ship#")) or len(lines_with(text, r"test ship assembled")) >= 1,
+          (lines_with(text, r"adopting ship#")[:1], lines_with(text, r"test ship assembled")[:1]))
+    check("recover: this boot ended by a second hard stop, after STANDING and before anything saved the identity "
+          "mapping: the process was killed (not stopped) and no save-all was sent",
+          "KILLED_recover=" in summary and "KILL_TIMEOUT_recover" not in summary
+          and summary_value("EXIT_recover") not in ("", "0")
+          and not lines_with(text, r"Saved the game"),
+          (summary_value("EXIT_recover"), lines_with(text, r"Saved the game")[:2]))
     ships = block(text, "ships")
     check("recover: exactly two ships exist: one per vessel, never a duplicate",
           len(re.findall(r"ship#\d+@", ships)) == 2, ships[:300])

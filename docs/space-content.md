@@ -153,9 +153,9 @@ identity is stable, and no coordinate ever reaches a client.
 | `realization_blocks_per_tick` | The placer writes no more in a tick and examines at most 8 times as many cells; objects wait their turn (`BUDGET_BACKLOG`). | `space placer: maxPerTick` against `budget` |
 | `durable_state_records` | An object with no record **defers with `STATE_CAP`**; every object that has a record still activates. A file that already holds more is kept whole. **Discoveries and vessel bindings count against the same number**: a new discovery is then not recorded and not sent (the push still acts), and a bind is refused. | `space activity`, `space discoveries`, one `WARN` for each pair |
 | `max_vessels` | A vessel declared past the cap is refused by the catalog (`REGISTRY_FULL`) and named. | the reload reply and the log |
-| `max_spawned_vessels` | A vessel with a `spawn` past the cap is refused (`REGISTRY_FULL`) and named; it is not tracked either. | the reload reply and the log |
+| `max_spawned_vessels` | A vessel with a `spawn` past the cap is refused (`REGISTRY_FULL`) and named; it is not tracked either. At build time the ships the ledger holds as standing, **every revision of every vessel**, are counted too: a new ship waits (`RESIDENT_CAP`) until one is removed with `space vessels despawn <key> <revision>`. | the reload reply, the log and `space vessels status` |
 | `max_vessel_blocks` | A template that places more is refused (`VESSEL_TOO_LARGE`), and so is every declaration that names it. | the reload reply and the log |
-| `vessel_blocks_per_tick` | The build commits no more blocks than this in a tick (`BUDGET_BACKLOG`); a 25,000-block hull takes 13 ticks at the default. | `space vessels status` |
+| `vessel_blocks_per_tick` | The build commits no more blocks than this in a tick (`BUDGET_BACKLOG`): plans are cut to the budget (whole 16-block sections where they fit), so even a low setting holds; a 25,000-block hull takes about 13 to 15 ticks at the default. A reload that lowers it applies from the next build. | `space vessels status` |
 | `naked_eye_range_m` | A value past 100,000 falls back to 20,000 with a warning. | reload reply |
 | `activation_range_m` | A value past 512 falls back to 192 with a warning in the reload reply and the log. | reload reply |
 
@@ -427,7 +427,7 @@ reads `UNDECLARED` and its ship stays. A vessel is **unowned**: the unclaimed-sh
 | The template file | not valid JSON, over 1 MiB, an unknown key, a duplicate key, a fraction, `schema` not 1, `id` not the key, a palette entry unused or undeclared, air in the palette, a bad facing, a cell outside the bounds, an operation over the cap, no block left. The declarations that name it are dropped and named. |
 | The declaration | a key with no colon, a revision outside 1 to 9,999, a `facing` that is not horizontal, a template that cannot be read, a repeated id. |
 | The catalog | `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which the engine would build as air without a word), `OUTSIDE_ENVELOPE`, `NOT_IN_SLAB` (the hull must be inside the world's band, with its margin), `SITE_OVERLAPS_CONTENT` (the hull and 8 m round it reach a curated object or another vessel), `REGISTRY_FULL`, `DUPLICATE_KEY`. |
-| At run time | `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED` (no progress for 600 ticks; a ship with crew aboard is never deleted by this, and the cause becomes `STUCK`), `GAVE_UP` (three builds abandoned this run), `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `SITE_OVERLAPS_PLANNED` (a procedural object the seed places reaches the hull and its margin, so nothing is built), `RESIDENT_CAP` (as many ships built from content already stand as `max_spawned_vessels`, every revision counted), `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `LABEL_WITHOUT_RECORD` (the ledger has no record and a ship carries the label: a lost or older ledger; nothing is built), `LABEL_UNDISCOVERED`, `ADOPT_REFUSED` (an interrupted build's ship has crew aboard, or was built from a declaration since edited, or its plate is not where the declaration says: it is left exactly as it is), `BIND_REFUSED` (tried again every 200 ticks). Each is named once in the log and in `space vessels status`. |
+| At run time | `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED` (no progress for 600 ticks; a ship with crew aboard is never deleted by this, and the cause becomes `STUCK`), `GAVE_UP` (three builds abandoned this run), `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `SITE_OVERLAPS_PLANNED` (a procedural object the seed places reaches the hull and its margin, so nothing is built), `WORLD_NOT_SAVED` (the ship is whole but the world could not be saved, as with `save-off`; tried again every second, the ledger still saying `SPAWNING`), `RESIDENT_CAP` (as many ships built from content already stand as `max_spawned_vessels`, every revision counted), `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `LABEL_WITHOUT_RECORD` (the ledger has no record and a ship carries the label: a lost or older ledger; nothing is built), `LABEL_UNDISCOVERED`, `ADOPT_REFUSED` (an interrupted build's ship has crew aboard, or was built from a declaration since edited, or its plate is not where the declaration says: it is left exactly as it is), `BIND_REFUSED` (tried again every 200 ticks). Each shows in `space vessels status`, and each that means something is wrong is logged once at `WARN` when it first appears (the routine waits, `STARTUP_GRACE`, `OTHER_VESSEL_BUILDING`, `BUDGET_BACKLOG` and `CHUNKS_NOT_RESIDENT`, are not). |
 
 An unreadable ledger disables spawning for the run and nothing else (the file is never overwritten, and the status says why).
 
@@ -444,10 +444,14 @@ vessels: 2 declared with a spawn, 1 built this run, building none, ledger usable
 The position is where the ship is now, not `at`, and `blocks now` is what the ship holds: 337 is the first vessel after a hit
 took 11 blocks out, which stayed out across a restart.
 
-- `space vessels despawn <namespace:path>`: deletes the ship that carries the vessel's label, writes `REMOVED` (after the delete
-  succeeds) and unbinds it. It refuses with `VESSEL_UNKNOWN` (not declared), `VESSEL_OCCUPIED` (a player is aboard; use `/vs
-  delete` if you mean it), `VESSEL_NOT_RESOLVED` (the label finds no ship, or several: a wrong key can never delete another ship)
-  and `VESSEL_BUILDING`. The declaration is not changed, so the next boot builds nothing; raise `revision` to bring it back.
+- `space vessels despawn <namespace:path> [<revision>]`: deletes the ship that carries the vessel's label, writes `REMOVED` (after
+  the delete succeeds) and unbinds it. The revision is the declared one unless you name another: raising a declaration's
+  `revision` leaves the old ship standing, and this is how it is removed. It refuses with `VESSEL_UNKNOWN` (the ledger has no live
+  record at that revision: none, or already removed), `VESSEL_OCCUPIED` (a player is aboard; use `/vs delete` if you mean it),
+  `VESSEL_NOT_RESOLVED` (the label finds several ships, or one that is not discovered yet, or the engine declined to delete: a
+  wrong key can never delete another ship) and `VESSEL_BUILDING`. When the label finds **no** ship (it was destroyed) there is
+  nothing to delete and the record is closed, so that it stops counting against the cap. The declaration is not changed, so the
+  next boot builds nothing; raise `revision` to bring it back.
 
 **Caps** are `max_spawned_vessels`, `max_vessel_blocks` and `vessel_blocks_per_tick` (see "Operational caps"). Each standing vessel
 keeps about nine world chunks and as many shipyard chunks ticking for ever, because no ship unloads (ADR-0005 O4); the numbers

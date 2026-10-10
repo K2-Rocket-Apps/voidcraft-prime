@@ -382,7 +382,7 @@ Slice 1's three layers, extended; each refusal names a reason and lands with the
 | Template file | refused whole, the declarations that name it dropped and named | not valid JSON, over 1 MiB, an unknown key, a duplicate key, a fraction, `schema` not 1, `id` not the key, a palette entry unused or undeclared, air in the palette, a bad facing, a cell outside the bounds, an operation over the cap, no block left, too many blocks. The experiment's decoder produced thirteen of these, each with a one-line reason. |
 | Declaration (parser) | dropped and named, the rest applies | a key with no colon, a revision outside 1 to 9,999, a facing that is not horizontal, a template that cannot be read, a repeated id (the first is kept) |
 | Catalog admission | refused and named, the rest applies | `NOT_IN_SLAB`, `OUTSIDE_ENVELOPE`, `DUPLICATE_KEY`, `KEY_NOT_REPLICABLE`, `REGISTRY_FULL` (over `max_spawned_vessels`, or slice 3's `max_vessels` for all declared), and three that this issue adds: `VESSEL_TOO_LARGE` (more than `max_vessel_blocks`), `UNKNOWN_BLOCK` (a block the game does not have, which would otherwise build as air, fact 10) and `SITE_OVERLAPS_CONTENT` |
-| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP`, `BIND_REFUSED` (the ship stands and slice 3's binding refused it; tried again every 200 ticks), `SITE_OVERLAPS_PLANNED` (D3), `ADOPT_REFUSED`, `LABEL_WITHOUT_RECORD`, `LABEL_UNDISCOVERED` (D6) and `RESIDENT_CAP` (D5) |
+| Runtime | in memory, named, retried | `STARTUP_GRACE`, `SITE_OCCUPIED`, `CHUNKS_NOT_RESIDENT`, `BUDGET_BACKLOG`, `ENGINE_REFUSED`, `BUILD_STALLED`, `LEDGER_UNAVAILABLE`, `OTHER_VESSEL_BUILDING`, `LABEL_AMBIGUOUS`, `NO_SHIP_WITH_LABEL`, `STUCK`, `GAVE_UP`, `BIND_REFUSED` (the ship stands and slice 3's binding refused it; tried again every 200 ticks), `SITE_OVERLAPS_PLANNED` (D3), `ADOPT_REFUSED`, `LABEL_WITHOUT_RECORD`, `LABEL_UNDISCOVERED` (D6), `RESIDENT_CAP` (D5) and `WORLD_NOT_SAVED` (D6: the ship is whole and the save failed or is turned off) |
 
 **An unreadable ledger disables spawning for the run and nothing else.** Without it a spawn could not be idempotent, so
 none is attempted; the file is never overwritten (as ADR-0109 D8 does for the pin); the status says why; space and the
@@ -404,7 +404,7 @@ issue requires.
 |---|---|---|---|
 | `max_spawned_vessels` | 8 | 32 | Bounds the declarations with a `spawn` and, at build time, the ships the ledger holds as standing of every revision (D5). (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
 | `max_vessel_blocks` | 25,000 | 25,000 | ADR-0003 D2's `ship-patrol`. A larger hull is a capital build (ADR-0069, ADR-0089) and its own issue. |
-| `vessel_blocks_per_tick` | 2,048 | 4,096 | Slice 2's realization default and ceiling. A 25,000-block hull is built in 13 ticks at the default. |
+| `vessel_blocks_per_tick` | 2,048 | 4,096 | Slice 2's realization default and ceiling. A 25,000-block hull is built in about 13 to 15 ticks at the default (plans are cut at section boundaries). |
 
 Fixed, not configurable: one vessel building at a time; attempts at least 20 ticks apart; a 200-tick startup grace; three
 attempts per vessel per run; a 600-tick stall watchdog; template half-extent 64, `y` from -32 to 127, 4,096 operations;
@@ -415,7 +415,7 @@ many ships a server can hold and how big they can be.
 
 `/voidcraftdev space vessels status` prints, per declared vessel and per ledger record, its key, revision, state and
 cause, the resolved `ship#`, the world position (the live one, not `at`), the block count, and the counters (built,
-building, deferred and why, the ledger path and whether it is usable). `space objects inspect <key>` answers for a vessel
+building, deferred and why, whether the ledger is usable and why not). `space objects inspect <key>` answers for a vessel
 key with the same record. `space vessels despawn <key>` is D8. Every state change logs one line at `INFO`
 (`vessel <key> r<n> SPAWNING|STANDING|REMOVED`, with the ship), and a deferral logs at `WARN` once per change of cause.
 All sit behind `-Dvoidcraft.devCommands=true` and permission level 4, as ADR-0109 D3 put reload.
@@ -459,7 +459,9 @@ and the unit tests and the live proof pin each.
 11. **Three more guards the first version lacked** (D6, D5): a missing ledger no longer builds a second ship
     (`LABEL_WITHOUT_RECORD`), the STANDING write backs off and says so, and the standing-ships cap counts every revision
     (`RESIDENT_CAP`), with `despawn <key> <revision>` and a closed record to make room.
-12. **The world save no longer overrides `save-off`**; it still waits for the region writes on the game thread (Honest gaps).
+12. **The world save no longer overrides `save-off`**; it still waits for the region writes on the game thread (Honest gaps). A
+    world that cannot be saved (`save-off`, or a failing save) leaves the ship whole and the ledger at `SPAWNING`, names
+    `WORLD_NOT_SAVED` in `space vessels status` and tries again every second.
 13. **A vessel's start-up failure leaves space running**, and a refused binding is retried.
 
 ## Rejected options
@@ -581,9 +583,9 @@ despawn that is refused with a player aboard, no hull and a restart that builds 
 | Is a `ShipKey` stable across a graceful restart? | **Yes.** `ship#1` before and after. |
 | ... across a hard kill, for ships made since the last write? (fact 5) | **Yes in this run:** `ship#2` and `ship#3`, made in boot 2 and never written, were `ship#2` and `ship#3` in boot 3. This does not show the hazard cannot happen: re-minting in ascending engine-id order (4, 9, 10) reproduces the numbers. |
 | Can a plate be assembled in the void, and does the ship stay? (fact 7) | **Yes**, see fact 7. |
-| What does the world save before `STANDING` cost the game thread? (D6) | **507 ms and 417 ms** for the two ships built in the live run, on a fresh world with one dimension of void and a flat overworld, on a development laptop; the log line is `vessel <key> r<n> the world was saved in <ms> ms`. It grows with the world's loaded region data. |
-| Does a ship keep the label across a hard kill in this build, and does the ledger agree with the world? (D6) | **Yes**: `scripts/vessel-spawn-smoke.sh` phases 6 to 8: killed the moment a second vessel's intent was written, the restart built it once, the first vessel kept its ship number and the hit's block count, and a second hard stop changed nothing. |
-| Do block commits from P8 work for a ship still being assembled? (D5) | **Yes**: the live run commits 299 blocks and the plate's removals through `ShipBlockPort.commit` from P8 and discovery sees them as structure events (348 blocks counted afterwards). One engine build, one machine. |
+| What does the world save before `STANDING` cost the game thread? (D6) | **306 ms and 401 ms** for the two ships built in the live run, on a fresh world with one dimension of void and a flat overworld, on a development laptop; the log line is `vessel <key> r<n> the world was saved in <ms> ms`. It grows with the world's loaded region data. |
+| Does a ship keep the label across a hard kill in this build, and does the ledger agree with the world? (D6) | **Yes**: `scripts/vessel-spawn-smoke.sh` phases 6 to 8: killed the moment a second vessel's intent was written, the restart built it once (the kill came before the ship existed, so the recovery was a new build and not an adoption; adoption is proved by the unit tests, not by this run), the first vessel kept its ship number and the hit's block count, and a second hard stop (`kill -KILL` after the second vessel stood, with no save, exit status 1) changed nothing: both kept their ship numbers. |
+| Do block commits from P8 work for a ship still being assembled? (D5) | **Yes**: the live run commits the template's 299 blocks through `ShipBlockPort.commit` from P8 and discovery sees them as structure events (348 blocks counted afterwards). One engine build, one machine. |
 
 Three things the experiments did not do. They did not set a slug through `ServerShip.setSlug` itself, only through the
 engine's command that writes the same field. They did not open the window ADR-0008 describes: the first version of the

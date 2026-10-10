@@ -313,8 +313,9 @@ class VesselCatalogTest {
         }
 
         @Test
-        @DisplayName("a tracked vessel with no spawn fingerprints as it did before this issue")
-        void aTrackedVesselIsUnchanged() {
+        @DisplayName("a tracked vessel with no spawn is admitted and holds no template (that its fingerprint is what "
+                + "slice 3 made it is pinned by ContentCatalogTest's and SpaceContentFilesTest's frozen values)")
+        void aTrackedVesselHoldsNoTemplate() {
             ContentContents tracked = contents(List.of(new VesselDeclaration(key("tracked"), LOOK)));
             ContentCatalog.Admission admission = admit(tracked);
             assertEquals(List.of(), admission.refusals());

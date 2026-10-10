@@ -39,7 +39,12 @@ import java.util.regex.Pattern;
  *   <li>{@link #crash} models a hard stop, which is what lets the spawner's crash harness run in a unit test.
  * </ul>
  *
- * <p>It is never more permissive than the live adapter: a label that is not a slug is refused here too.
+ * <p>It is as strict as the live adapter about a label (one that is not a slug is refused here too) and <b>kinder than
+ * the engine</b> in four places the tests must not lean on: {@link #crash} keeps every block a surviving ship holds,
+ * where the engine loses what it had not saved; {@link #inspectSite} sees another ship's 7x7 plate and a player, where
+ * the engine checks a ship's whole bounds and any entity; {@link #delete} answers true unless {@link #failDeletes} says
+ * otherwise; and {@link #swapKeys} is the only way a stored key can come to name another ship. The live proof
+ * ({@code scripts/vessel-spawn-smoke.sh}) is where the engine's own behaviour is read.
  */
 public final class FakeVesselYard implements ShipConstructionPort {
 
@@ -85,6 +90,7 @@ public final class FakeVesselYard implements ShipConstructionPort {
     private final Deque<String> refusals = new ArrayDeque<>();
     private long nextEngineId = 1_000L;
     private int nextModelSlot;
+    private boolean deleteFails;
     private int assembleCalls;
     private int deleteCalls;
 
@@ -183,6 +189,9 @@ public final class FakeVesselYard implements ShipConstructionPort {
     @Override
     public boolean delete(ShipKey ship) {
         deleteCalls++;
+        if (deleteFails) {
+            return false;
+        }
         Assembly assembly = assemblyOf(ship);
         if (assembly != null) {
             assemblies.remove(assembly.engineId);
@@ -243,6 +252,42 @@ public final class FakeVesselYard implements ShipConstructionPort {
                 }
             }
         }
+    }
+
+    /**
+     * Exchanges the keys of two ships, with everything a restart that re-mints keys can do to a stored key: the key a
+     * record or a binding holds now names the other ship. Each ship keeps its blocks, its place and its label.
+     *
+     * @param a one ship's key
+     * @param b the other's
+     */
+    public void swapKeys(ShipKey a, ShipKey b) {
+        world.swap(a, b);
+        Assembly first = assemblyOf(a);
+        Assembly second = assemblyOf(b);
+        if (first != null) {
+            first.key = b;
+        }
+        if (second != null) {
+            second.key = a;
+        }
+        Boxed boxFirst = parkedShips.remove(a);
+        Boxed boxSecond = parkedShips.remove(b);
+        if (boxFirst != null) {
+            parkedShips.put(b, boxFirst);
+        }
+        if (boxSecond != null) {
+            parkedShips.put(a, boxSecond);
+        }
+    }
+
+    /**
+     * Makes the engine decline every deletion from now on, as {@code /vs delete} does for a ship it cannot find.
+     *
+     * @param fails whether {@link #delete} answers false
+     */
+    public void failDeletes(boolean fails) {
+        deleteFails = fails;
     }
 
     /** @param reason the refusal the next {@link #assemble} throws, once */

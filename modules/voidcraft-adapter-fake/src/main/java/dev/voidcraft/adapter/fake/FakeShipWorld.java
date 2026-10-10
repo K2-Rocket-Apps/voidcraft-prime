@@ -854,6 +854,29 @@ public final class FakeShipWorld {
         return fresh;
     }
 
+    /**
+     * Exchanges the keys of two ships, the hazard ADR-0111 fact 5 names: after a hard stop the identity store mints the
+     * keys again from an older counter, and a key a stored record holds can name another ship. Silent, like
+     * {@link #remint}.
+     *
+     * @param a one ship's key
+     * @param b the other's
+     */
+    void swap(ShipKey a, ShipKey b) {
+        FakeShip first = require(a);
+        FakeShip second = require(b);
+        FakeShip movedFirst = new FakeShip(b, first.frame(), first.mass(), first.claim(), RESULT_RING_CAPACITY);
+        movedFirst.blocks().putAll(first.blocks());
+        movedFirst.facings().putAll(first.facings());
+        movedFirst.actors().putAll(first.actors());
+        FakeShip movedSecond = new FakeShip(a, second.frame(), second.mass(), second.claim(), RESULT_RING_CAPACITY);
+        movedSecond.blocks().putAll(second.blocks());
+        movedSecond.facings().putAll(second.facings());
+        movedSecond.actors().putAll(second.actors());
+        ships.put(b, movedFirst);
+        ships.put(a, movedSecond);
+    }
+
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
     public void moveToDimension(ShipKey key, DimensionKey dimension, WorldPoint at) {
         FakeShip ship = require(key);

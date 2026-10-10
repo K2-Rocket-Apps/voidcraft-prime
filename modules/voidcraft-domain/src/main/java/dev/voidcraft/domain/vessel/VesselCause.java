@@ -77,5 +77,11 @@ public enum VesselCause {
      * the ledger holds: a declaration whose revision was raised leaves its old ship standing, and it counts until an
      * operator removes it.
      */
-    RESIDENT_CAP
+    RESIDENT_CAP,
+
+    /**
+     * The ship is whole but the world could not be saved (saving is turned off, or the save failed), so STANDING is not
+     * written: a ledger that says STANDING must mean the engine has the ship. It is tried again every second.
+     */
+    WORLD_NOT_SAVED
 }

@@ -673,23 +673,44 @@ class VesselSpawnerTest {
         }
 
         @Test
-        @DisplayName("is harmless to a key that was minted again: the label still finds the right ship")
+        @DisplayName("is harmless to a key that was minted again: the key the binding holds names the neighbour now, "
+                + "and only the ship the label finds is deleted")
         void aReMintedKeyIsHarmless() {
             VesselRig rig = new VesselRig();
             rig.declare(VesselRig.skiff());
             rig.runUntilStanding(KEY, 800);
             rig.yard.save();
+            ShipKey vessel = onlyShip(rig, LABEL);
             ShipKey neighbour = rig.yard.parkShip(SPACE,
                     rig.box(AT_X + 800, AT_Y, AT_Z, AT_X + 810, AT_Y + 5, AT_Z + 10));
-            rig.crash(true, true);
-            rig.declare(VesselRig.skiff());
-            rig.run(800);
-            ShipKey ship = onlyShip(rig, LABEL);
+            // ADR-0111 fact 5: after a hard stop the identity store mints the keys again, and the key the binding
+            // holds can name another ship. Before the vessel is bound again the operator asks for it to go.
+            rig.yard.swapKeys(vessel, neighbour);
+            assertEquals(vessel, rig.bound.get(KEY), "the stale binding still holds the old key");
             rig.spawner.despawn(KEY);
-            assertTrue(rig.shipsLabelled(LABEL).isEmpty());
-            assertTrue(rig.world.directory().resolve(neighbour).isAvailable() || true);
+            assertTrue(rig.shipsLabelled(LABEL).isEmpty(), "the vessel's own ship is gone");
+            assertFalse(rig.world.directory().resolve(neighbour).isAvailable(),
+                    "that ship now carries the other key, and is the one that was deleted");
+            assertTrue(rig.world.directory().resolve(vessel).isAvailable(),
+                    "the neighbour the stale key names is untouched");
             assertEquals(1, rig.yard.deleteCalls());
-            assertFalse(rig.world.directory().resolve(ship).isAvailable());
+            assertFalse(rig.bound.containsKey(KEY),
+                    "and the stale binding is dropped, so it does not track the neighbour");
+        }
+
+        @Test
+        @DisplayName("is refused, deleting nothing recorded, when the engine does not delete the ship, and the record "
+                + "stays STANDING")
+        void theEngineDeclines() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.failDeletes(true);
+            VesselRefusal declined = assertThrows(VesselRefusal.class, () -> rig.spawner.despawn(KEY));
+            assertTrue(declined.getMessage().startsWith("VESSEL_NOT_RESOLVED"), declined.getMessage());
+            assertTrue(declined.getMessage().contains("did not delete"), declined.getMessage());
+            assertEquals(VesselRecordState.STANDING, rig.recordOf(KEY, 1).state());
+            assertEquals(1, rig.shipsLabelled(LABEL).size());
         }
 
         @Test
@@ -751,10 +772,29 @@ class VesselSpawnerTest {
             rig.declare(VesselRig.skiff());
             rig.runUntilStanding(KEY, 1_500);
             assertEquals(3, rig.log.stream().filter(line -> line.equals("save")).count(), "two failures and a success");
+            assertEquals(1, rig.warns.stream().filter(w -> w.contains("could not be saved")).count(),
+                    "said once for the streak: " + rig.warns);
             assertTrue(rig.log.indexOf("ledger STANDING r1") > rig.log.lastIndexOf("save"), rig.log.toString());
             assertTrue(rig.warns.stream().anyMatch(w -> w.contains("could not be saved")), rig.warns.toString());
             assertEquals(1, rig.log.stream().filter(line -> line.equals("arrival arrived")).count(),
                     "the arrival hold is released once, not once per attempt");
+        }
+
+        @Test
+        @DisplayName("a world that cannot be saved is asked once a second, says why, and the ledger keeps saying "
+                + "SPAWNING")
+        void aWorldThatCannotBeSaved() {
+            VesselRig rig = new VesselRig();
+            rig.saveFails = 1_000_000;
+            rig.declare(VesselRig.skiff());
+            rig.run(400);
+            long saves = rig.log.stream().filter(line -> line.equals("save")).count();
+            assertTrue(saves >= 5 && saves <= 25, "about one attempt a second, not one a tick: " + saves);
+            assertEquals(Optional.of(VesselCause.WORLD_NOT_SAVED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertEquals(VesselRecordState.SPAWNING, rig.recordOf(KEY, 1).state());
+            rig.saveFails = 0;
+            rig.runUntilStanding(KEY, 400);
+            assertEquals(VesselRecordState.STANDING, rig.recordOf(KEY, 1).state());
         }
     }
 
@@ -823,17 +863,30 @@ class VesselSpawnerTest {
         }
 
         @Test
-        @DisplayName("an edited declaration since the intent was written is not adopted: the ship is left as it is")
+        @DisplayName("a declaration edited since the intent was written is not adopted, whatever was edited: the "
+                + "facing, the template or the place, and the plate is where it says in the first two")
         void editedSinceTheIntent() {
             VesselRig rig = interruptedBuild();
             ShipKey ship = onlyShip(rig, LABEL);
             Map<BlockCell, BlockTypeId> before = new HashMap<>(rig.world.placedBlocks(ship));
-            rig.declare(VesselRig.declared(KEY, VesselRig.solid(20, 20, 23), 1, AT_X + 40, AT_Z, BlockFacing.SOUTH));
+            // Only the facing: the same place, so the plate is exactly where the declaration says. What refuses is the
+            // fingerprint the intent recorded, and nothing else.
+            rig.declare(VesselRig.declared(KEY, VesselRig.solid(20, 20, 23), 1, AT_X, AT_Z, BlockFacing.NORTH));
             rig.run(1_200);
             assertEquals(Optional.of(VesselCause.ADOPT_REFUSED), rig.spawner.view(KEY).orElseThrow().cause());
             assertEquals(before, rig.world.placedBlocks(ship), "not one block was committed");
             assertEquals(0, rig.yard.deleteCalls());
             assertEquals(1, rig.yard.assembleCalls());
+            assertTrue(rig.warns.stream().anyMatch(w -> w.contains("changed")), rig.warns.toString());
+            // The template edited, the place and the facing kept: the same.
+            VesselRig again = interruptedBuild();
+            ShipKey other = onlyShip(again, LABEL);
+            Map<BlockCell, BlockTypeId> kept = new HashMap<>(again.world.placedBlocks(other));
+            again.declare(VesselRig.declared(KEY, VesselRig.solid(20, 20, 22), 1, AT_X, AT_Z, BlockFacing.SOUTH));
+            again.run(1_200);
+            assertEquals(Optional.of(VesselCause.ADOPT_REFUSED), again.spawner.view(KEY).orElseThrow().cause());
+            assertEquals(kept, again.world.placedBlocks(other));
+            assertEquals(0, again.yard.deleteCalls());
         }
 
         @Test
@@ -926,6 +979,33 @@ class VesselSpawnerTest {
         }
 
         @Test
+        @DisplayName("lowering the budget while a build is under way takes effect at once for what is committed each "
+                + "tick: no more than one already-cut plan a tick, and the ship is still finished")
+        void loweringTheBudgetMidBuild() {
+            VesselRig rig = new VesselRig();
+            rig.declare(big());
+            for (int i = 0; i < 2_000 && commits(rig) == 0; i++) {
+                rig.tick();
+            }
+            int committedAtTheChange = commits(rig);
+            rig.spawner.catalogChanged(List.of(big()), 300);
+            int most = 0;
+            for (int i = 0; i < 3_000; i++) {
+                int from = rig.log.size();
+                rig.tick();
+                int plans = (int) rig.log.subList(from, rig.log.size()).stream()
+                        .filter(line -> line.startsWith("commit ")).count();
+                most = Math.max(most, plans);
+                if (rig.spawner.view(KEY).orElseThrow().state().equals("STANDING")) {
+                    break;
+                }
+            }
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertTrue(committedAtTheChange > 0);
+            assertTrue(most <= 1, "at most one plan a tick once the budget is lower than the plans: " + most);
+        }
+
+        @Test
         @DisplayName("a STANDING write that keeps failing is retried once a second and said once, not every tick")
         void standingWriteBacksOff() {
             VesselRig rig = new VesselRig();
@@ -974,6 +1054,28 @@ class VesselSpawnerTest {
             rig.run(1_500);
             assertEquals("STANDING", rig.spawner.view(SECOND).orElseThrow().state());
         }
+
+        @Test
+        @DisplayName("the cap counts a replaced declaration's old ship: raising a revision does not make room, and "
+                + "removing the old revision does")
+        void residentCapCountsOldRevisions() {
+            VesselRig rig = new VesselRig();
+            rig.spawner.catalogChanged(List.of(VesselRig.skiff()), 2_048, 1);
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.save();
+            rig.boot();
+            // The same vessel at revision 2: r1 is no longer declared and its ship stays, standing.
+            rig.spawner.catalogChanged(List.of(
+                    VesselRig.declared(KEY, VesselRig.tug(), 2, AT_X + 300, AT_Z, BlockFacing.WEST)), 2_048, 1);
+            rig.run(1_500);
+            assertEquals(Optional.of(VesselCause.RESIDENT_CAP), rig.spawner.view(KEY).orElseThrow().cause(),
+                    "r1's ship still stands, and counts");
+            assertEquals(1, rig.yard.assembleCalls(), "nothing new was built");
+            rig.spawner.despawn(KEY, java.util.OptionalInt.of(1));
+            rig.run(1_500);
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertEquals(1, rig.shipsLabelled(VesselLabel.of(KEY, 2)).size());
+        }
     }
 
     @Nested
@@ -1001,6 +1103,8 @@ class VesselSpawnerTest {
             assertEquals(1, rig.shipsLabelled(VesselLabel.of(KEY, 2)).size());
             assertEquals(1, rig.yard.deleteCalls());
             assertTrue(old.value() > 0);
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state(), "the declared revision is untouched");
+            assertEquals(onlyShip(rig, VesselLabel.of(KEY, 2)), rig.bound.get(KEY), "and still bound to its own ship");
         }
 
         @Test
