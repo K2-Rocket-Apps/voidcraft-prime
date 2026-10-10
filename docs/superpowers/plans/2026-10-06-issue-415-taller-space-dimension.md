@@ -19,7 +19,7 @@ heightmaps).
 **Tech Stack:** Java 17 (JDK 17 only), Gradle 8.12 with Fabric Loom 1.10.5, JUnit 5, Gson (platform modules only),
 Minecraft 1.20.1, Valkyrien Skies 2.4.11.
 
-**Spec:** [`docs/decisions/0110-a-taller-space-dimension.md`](../../decisions/0110-a-taller-space-dimension.md)
+**Spec:** [`docs/decisions/0113-a-taller-space-dimension.md`](../../decisions/0113-a-taller-space-dimension.md)
 (the decision and its evidence), [`docs/decisions/0109-space-content-framework.md`](../../decisions/0109-space-content-framework.md)
 D2, D4, D7, D8 (identity, placement, the slab, the pin). Read both first. The evidence is
 [`verification/issue-415-taller-space/`](../../../verification/issue-415-taller-space/README.md).
@@ -50,7 +50,7 @@ D2, D4, D7, D8 (identity, placement, the slab, the pin). Read both first. The ev
   `ObjectPlannerTest.Pinned.g1PlansThese` are frozen. If any G1 test needs its expected value edited, stop: the
   change is wrong.
 - **Rulings to record in the ledger** (`Ruling: GAMEPLAY-VALUE <what> = <value> because <why>, cost if wrong <...>`):
-  the dimension's height 1,024 m and its centre y = 128 (ADR-0110 D1), generation 2's object radius ceiling of 320 m
+  the dimension's height 1,024 m and its centre y = 128 (ADR-0113 D1), generation 2's object radius ceiling of 320 m
   (D4). Both are the ADR's values; the ledger records them for the orchestrator's list.
 - **The sky and projected content never depend on the live dimension's height.** They depend on the pinned
   generation's band. No coordinate or height is added to any packet.
@@ -318,7 +318,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0110 D2, D3: a band belongs to a placement generation, and a generation's band never changes. */
+/** ADR-0113 D2, D3: a band belongs to a placement generation, and a generation's band never changes. */
 class SlabBandTest {
 
     @Test
@@ -498,7 +498,7 @@ In `SectorLayoutTest` append after the list's last entry (`"GENERATION_UNSUPPORT
 
 ```java
                             "GENERATION_UNSUPPORTED",
-                            // Issue #415: produced by SlabBand.requireContainedIn (ADR-0110 D3).
+                            // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
                             "BAND_NOT_IN_DIMENSION"),
 ```
 
@@ -522,7 +522,7 @@ the `LATEST` line with the three constants below, and `isSupported`'s body with 
     public static final int G1 = 1;
 
     /**
-     * The same algorithm over the 1,024 m band of the taller dimension (ADR-0110). Its hash input carries the
+     * The same algorithm over the 1,024 m band of the taller dimension (ADR-0113). Its hash input carries the
      * generation, so every stream differs from G1's and a G2 key can never name a G1 object.
      */
     public static final int G2 = 2;
@@ -545,7 +545,7 @@ import dev.voidcraft.model.space.SpaceResult;
 import java.util.Optional;
 
 /**
- * The vertical extent in which one placement generation puts block-built content (ADR-0109 D4, D7; ADR-0110).
+ * The vertical extent in which one placement generation puts block-built content (ADR-0109 D4, D7; ADR-0113).
  *
  * <p>A band belongs to a generation and never changes, because a generation's placement must be a pure function
  * of its inputs: the band is never read from the live dimension, so editing a dimension type cannot move an
@@ -565,14 +565,14 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
     /** Generation 1's band, as slice 1 shipped it: y -64 to 319. */
     public static final SlabBand G1 = new SlabBand(ObjectGeneration.G1, -64, 384, 4, 128);
 
-    /** Generation 2's band: y -384 to 639, the dimension of ADR-0110. */
+    /** Generation 2's band: y -384 to 639, the dimension of ADR-0113. */
     public static final SlabBand G2 = new SlabBand(ObjectGeneration.G2, -384, 1_024, 4, 320);
 
     public SlabBand {
         if (generation < 1) {
             throw new IllegalArgumentException("a band belongs to a generation of at least 1, got " + generation);
         }
-        // Minecraft 1.20.1's own limits for a dimension type, verified by booting each case (ADR-0110).
+        // Minecraft 1.20.1's own limits for a dimension type, verified by booting each case (ADR-0113).
         if (height < 16 || height % 16 != 0 || minY % 16 != 0 || minY < -2_032 || (long) minY + height > 2_032) {
             throw new IllegalArgumentException("y " + minY + " with height " + height
                     + " is not a dimension type Minecraft 1.20.1 accepts");
@@ -693,7 +693,7 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
      * A world's pinned band does not lie inside the dimension the server actually has, so a block cannot exist
      * where an object of that generation may be placed.
      *
-     * <p>Produced by {@code SlabBand.requireContainedIn} (Issue #415, ADR-0110 D3), which the space runtime
+     * <p>Produced by {@code SlabBand.requireContainedIn} (Issue #415, ADR-0113 D3), which the space runtime
      * calls at boot and block realization calls before it places anything.
      */
     BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED);
@@ -1125,7 +1125,7 @@ Do not fold the band into `computeFingerprint`: the fingerprint is the content's
 
 and in `planCell` replace lines 112-113 with `SlabBand band = catalog.band();` before the loop and
 `long lowestY = band.lowestCentreY(radius); long highestY = band.highestCentreY(radius);`. The arithmetic is identical for G1.
-Update the class doc: "Placement generations G1 and G2: one algorithm over each generation's band (ADR-0110)".
+Update the class doc: "Placement generations G1 and G2: one algorithm over each generation's band (ADR-0113)".
 
 `ContentInterest.aggregate`:
 
@@ -1368,7 +1368,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0110: the dimension the mod ships agrees with the newest band, and cannot silently corrupt a saved world. */
+/** ADR-0113: the dimension the mod ships agrees with the newest band, and cannot silently corrupt a saved world. */
 class SpaceDimensionTypeTest {
 
     /** Every dimension type {@code voidcraft:space} has shipped, as {minY, height}. Append when it changes. */
@@ -1436,7 +1436,7 @@ class SpaceDimensionTypeTest {
             assertNotEquals(packedLongs(earlier[1]), packedLongs(height),
                     "height " + height + " packs a chunk's heightmap into the same " + packedLongs(height)
                             + " longs as height " + earlier[1] + ". Minecraft then reads the old bytes as if they were"
-                            + " the new ones, without a warning, and every saved height is wrong (ADR-0110 D5:"
+                            + " the new ones, without a warning, and every saved height is wrong (ADR-0113 D5:"
                             + " 1,024 to 2,047 and 2,048 to 4,064 both pack to 52 longs at different widths). Choose a"
                             + " height with another length, or ship a heightmap re-prime with the change.");
         }
@@ -1473,7 +1473,7 @@ package dev.voidcraft.bootstrap.space;
 import dev.voidcraft.model.content.SlabBand;
 import java.util.Locale;
 
-/** The one line the space runtime logs at boot about a world's band and the dimension it has (ADR-0110 D3). */
+/** The one line the space runtime logs at boot about a world's band and the dimension it has (ADR-0113 D3). */
 final class SpaceBandReport {
 
     private SpaceBandReport() {
@@ -1498,7 +1498,7 @@ final class SpaceBandReport {
 ```java
     /**
      * The world's band is the pinned generation's, and the dimension owes it containment. A band the dimension does
-     * not hold is reported loudly and never clamped: block realization must refuse (ADR-0110 D3).
+     * not hold is reported loudly and never clamped: block realization must refuse (ADR-0113 D3).
      */
     private void reportBand(SpaceSkyService.ObjectsPin pin) {
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
@@ -1838,7 +1838,7 @@ expected hash by one hex digit) and see the matching assertion fail; restore. Co
   "Honest gaps"), `docs/decisions/0109-space-content-framework.md` (Context bullet 1, Scope, D4, D7 last bullet, Honest gaps,
   Rejected options), `docs/decisions/0107-...md:227`, `docs/dev-commands.md` (the `space content status` example),
   `AGENTS.md` (one pointer after the `/voidcraftdev space content` bullet), `verification/issue-415-taller-space/README.md`
-- Modify: `docs/decisions/0110-a-taller-space-dimension.md` (Status to Accepted, with the Verification section filled)
+- Modify: `docs/decisions/0113-a-taller-space-dimension.md` (Status to Accepted, with the Verification section filled)
 
 - [ ] **Step 1: Edit the operator guide**
 
@@ -1856,15 +1856,15 @@ In `docs/space-content.md`:
 - "The generation pin": add that a world with no `space-objects.dat` is pinned to generation 2, that nothing re-pins a
   world, and that deleting the file re-rolls the seed and abandons every object's identity (not supported);
 - the `content status` example gains the `band:` line and `generation=2`;
-- "Honest gaps": replace "Block-built content can only exist in the 384 m build slab" with ADR-0110's gaps (the dust sheet
+- "Honest gaps": replace "Block-built content can only exist in the 384 m build slab" with ADR-0113's gaps (the dust sheet
   is thin against a thicker rock spread; rollback loses blocks outside y -64 to 319; one change only).
 
 - [ ] **Step 2: Amend the records**
 
-ADR-0109: Context bullet 1 and Scope say what is now true and point to ADR-0110; D4 "inside the slab" becomes "inside the
-world's band"; D7's last bullet likewise; the first Honest gap is replaced by a pointer; add `ADR-0110` to Prerequisites of
-nothing, but under **Status** add one sentence: "Issue #415 (ADR-0110) made the slab a per-generation band." ADR-0107 line
-227: "(below y -128)" becomes "(below min_y - 64: y -448 since ADR-0110, -128 in a world that has not changed)".
+ADR-0109: Context bullet 1 and Scope say what is now true and point to ADR-0113; D4 "inside the slab" becomes "inside the
+world's band"; D7's last bullet likewise; the first Honest gap is replaced by a pointer; add `ADR-0113` to Prerequisites of
+nothing, but under **Status** add one sentence: "Issue #415 (ADR-0113) made the slab a per-generation band." ADR-0107 line
+227: "(below y -128)" becomes "(below min_y - 64: y -448 since ADR-0113, -128 in a world that has not changed)".
 `docs/dev-commands.md`: the example of `space content status`. `AGENTS.md`: after the `/voidcraftdev space content` bullet, add
 one bullet that names `scripts/space-taller-migration-smoke.sh` and `verification/issue-415-taller-space/` and says the
 measurement harness there is how the dimension's height was decided, with the one-line command to re-run it on another host.
@@ -1872,7 +1872,7 @@ measurement harness there is how the dimension's height was decided, with the on
 - [ ] **Step 3: Check every number against the code and the evidence**
 
 ```bash
-grep -rn -E '384|1,024|1024|-384|320' docs/space-content.md docs/decisions/0110-a-taller-space-dimension.md | head -60
+grep -rn -E '384|1,024|1024|-384|320' docs/space-content.md docs/decisions/0113-a-taller-space-dimension.md | head -60
 ```
 
 Every height, radius and range in the guide and the ADRs must equal `SlabBand.G1`/`G2`, `ContentType.MAX_RADIUS_METRES` and the

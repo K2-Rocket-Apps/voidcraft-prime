@@ -1,4 +1,4 @@
-# ADR-0110: `voidcraft:space` becomes 1,024 m tall about y = 128, block-built content gets placement generation 2, and a saved world crosses unchanged
+# ADR-0113: `voidcraft:space` becomes 1,024 m tall about y = 128, block-built content gets placement generation 2, and a saved world crosses unchanged
 
 - **Status:** **Proposed.** Phase A of Issue #415: the decision, measured. Nothing under `modules/` has changed. Phase B
   ([the plan](../superpowers/plans/2026-10-06-issue-415-taller-space-dimension.md)) builds it after Issue #38's slice 2 has

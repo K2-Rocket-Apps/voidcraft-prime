@@ -1,6 +1,6 @@
 # Issue #415: a taller `voidcraft:space`, the evidence
 
-The measurements and experiments behind [ADR-0110](../../docs/decisions/0110-a-taller-space-dimension.md), which decides
+The measurements and experiments behind [ADR-0113](../../docs/decisions/0113-a-taller-space-dimension.md), which decides
 whether `voidcraft:space` should be taller than 384 m and how a saved world crosses the change. Nothing here is part of the
 mod: no production code or resource was changed to produce it (the two temporary patches, below, are restored by their
 scripts and `git status` is clean), and every script runs on a dedicated server built from slice 1's head `a99b2040`.
