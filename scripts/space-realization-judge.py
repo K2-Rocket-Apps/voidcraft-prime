@@ -376,6 +376,15 @@ if "B" in stages:
     check("the restart wrote no block at all, and no record was added",
           bool(end_b["placer"]) and end_b["placer"]["placed"] == 0 and end_b["placer"]["maxPerTick"] == 0
           and end_b["summary"]["records"] == end_a["summary"]["records"], str(end_b["placer"]))
+    inside = activity(capture(log_b, "activity_inside"))
+    inside_entry = inside["entries"].get(STATION)
+    check("a player standing in the station's ring while it is verified does not hold the check: ACTIVE, realized, no "
+          "OCCUPIED",
+          bool(inside_entry) and inside_entry["state"] == "ACTIVE" and inside_entry["realized"]
+          and not any(event["cause"] == "OCCUPIED" for event in inside["events"]), str(inside_entry))
+    sky_inside = last_sky(session_b, "inside")
+    check("... and the client, with that player in the ring, is told SIMULATED for the station",
+          bool(sky_inside) and sky_inside["objects"].get(STATION) == "SIMULATED", str(sky_inside))
     sky = last_sky(session_b, "station")
     check("the client is told SIMULATED for the station again after the restart",
           bool(sky) and sky["objects"].get(STATION) == "SIMULATED" and sky["same"], str(sky))

@@ -22,7 +22,8 @@
 #   - a block a real client breaks in the rock marks it modified;
 #   - the placer never wrote more than its budget in one tick;
 #   - the server stops, and space-objects.dat holds the records on disk.
-# Stage B, the same world restarted, the client back: the records are as they were, the station is verified
+# Stage B, the same world restarted, the client back (standing first inside the station's ring): the records are as
+# they were, the station is verified with the player in the ring, no matter who is near it,
 # (RESTORED_FROM_SAVE) and holds exactly the blocks it did, the modified rock is checked for chunks a crash lost and
 # nothing is refilled (the one block the client broke is still missing), the restart wrote no block at all, and the
 # file is byte for byte unchanged.
@@ -423,6 +424,15 @@ drive_b() {
     sleep 2
     witness hidegui on || true
 
+    # First stand inside the station's ring, so the check of its blocks happens with a player standing in its walls' keep-out:
+    # nothing needs writing there, so it must finish and the client must be told SIMULATED (review N1; a check that asked who
+    # was in the way before asking whether a cell was already a block waited for ever).
+    tp_facing "$((station_x + 31)).5" "${station_y}.5" "${station_z}.5" "${station_x}.5" "${station_y}.5" "${station_z}.5"
+    await_activity "voidcraft:cradle_station station ACTIVE [A-Z_]+ since=[0-9]+ chunks=[0-9]+ resident=[0-9]+ realized=true" 120 \
+        || echo "inside: the station never finished its check with a player in its ring" >&2
+    sleep 3
+    ask activity_inside "voidcraftdev space activity"
+    witness sky inside || true
     approach station "${station_x}" "${station_y}" "${station_z}" "${station_r}" 80 voidcraft:cradle_station station
     sleep 3
     witness shot station-restart || true
