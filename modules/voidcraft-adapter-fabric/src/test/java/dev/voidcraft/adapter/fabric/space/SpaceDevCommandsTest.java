@@ -234,4 +234,20 @@ class SpaceDevCommandsTest {
             assertTrue(allowed.getContext().getCommand() != null, line);
         }
     }
+
+    @Test
+    @DisplayName("space go, with or without a position, reaches the travel code; a console has no player to move and "
+            + "is told how to name one, and a level-2 operator does not reach it")
+    void go() throws CommandSyntaxException {
+        assertEquals(0, run("voidcraftdev space go", 4));
+        assertEquals(1, said.size());
+        assertTrue(said.get(0).contains("only a player can go to space") && said.get(0).contains("execute as"),
+                said.toString());
+        assertEquals(0, run("voidcraftdev space go 2000000 128 1000", 4));
+        assertTrue(said.get(0).contains("only a player"), said.toString());
+        assertEquals(0, run("voidcraftdev space go ~ ~ ~", 4));
+        assertThrows(CommandSyntaxException.class, () -> run("voidcraftdev space go 1 2", 4),
+                "a position is three numbers or none");
+        assertThrows(CommandSyntaxException.class, () -> run("voidcraftdev space go", 2));
+    }
 }
