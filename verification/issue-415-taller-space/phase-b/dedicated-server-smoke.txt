@@ -1,8 +1,8 @@
 # dedicated-server smoke
-date: 2026-10-10T09:10:05Z
+date: 2026-10-10T17:58:57Z
 host: Linux 7.1.4-200.fc44.x86_64 x86_64
 java: openjdk version "17.0.18" 2026-01-20 LTS
-serverPort: 51719
+serverPort: 56193
 gradleExitStatus: 0
 
 ok   server finished starting

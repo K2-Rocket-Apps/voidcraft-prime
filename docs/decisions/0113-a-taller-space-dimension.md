@@ -1,9 +1,9 @@
 # ADR-0113: `voidcraft:space` becomes 1,024 m tall about y = 128, block-built content gets placement generation 2, and a saved world crosses unchanged
 
 - **Status:** **Accepted.** Phase A measured and decided; Phase B
-  ([the plan](../superpowers/plans/2026-10-06-issue-415-taller-space-dimension.md)) built it on top of Issue #38's slice 2, and
-  `scripts/space-taller-migration-smoke.sh` passed 23 of 23 on a world saved before the change. The three gameplay-affecting values
-  (the height, its centre and generation 2's radius ceiling) stay marked **(proposed)** until the human owner rules on them.
+  ([the plan](../superpowers/plans/2026-10-06-issue-415-taller-space-dimension.md)) built it on top of Issue #38's slices 2 and 3, and
+  `scripts/space-taller-migration-smoke.sh` passed 34 of 34 on a world saved before the change. The gameplay-affecting values
+  (the table under Rulings) stay marked **(proposed)** until the human owner rules on them.
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #415](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/415), filed from the Issue #38 design review
 - **Prerequisites:** [ADR-0025](0025-space-dimension-sectors-celestial-registry-and-transitions.md) (the dimension),
@@ -12,8 +12,16 @@
   [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md) (the reference server and its 12 GB heap)
 - **Evidence:** [`verification/issue-415-taller-space/`](../../verification/issue-415-taller-space/README.md). Every number below
   is in a file there, and the file is named next to it.
-- **Rulings:** none were given. The height, its centre and generation 2's radius ceiling are gameplay-affecting values this record
-  chose, each marked **(proposed)**, with what it costs if wrong. The orchestrator lists them for the human owner.
+- **Rulings:** none were given by the owner. Every gameplay-affecting value this record chose is below with what it costs if wrong, and
+  the orchestrator lists them for the human owner.
+
+| Ruling: GAMEPLAY-VALUE | Value | Cost if wrong |
+|---|---|---|
+| The dimension's height (D1) | 1,024 m, `min_y` -384 | Too small: a second change of the type (D5) and a new generation to use the room. Too big: memory and CPU every day (2.4 times the heap per resident chunk) and a harder rollback. |
+| Its centre (D2) | y = 128, symmetric growth | Upward only would have kept `min_y`, but a rollback then deletes ships built since (D2); a later move of the centre is a second change of the type. |
+| Generation 2's object radius ceiling (D4), for every class | 320 m | A validation ceiling moves no object: raising it later needs no new generation, and lowering it would refuse operator content already admitted. |
+| Where the void kills (D6) | y -448 for every world, was -128 | A player drifting below -128 no longer dies there in any existing world. Vanilla derives the line from `min_y`; keeping -128 would mean not changing `min_y`, which D2 rules out. |
+| How generation 2 spreads procedural objects | uniformly over the whole 1,024 m band, and a region's disc admits objects within the band's own half-height (about 512 m, was 192) | Fields are about 2.7 times sparser per volume than in generation 1, and a viewer in the plane sees fewer objects near it. A different spread is a new generation (a deliberate act), not an edit. |
 
 ## Context
 
@@ -31,7 +39,7 @@ Everything that depends on the dimension's height or `min_y`, found by reading t
 | `data/voidcraft/dimension_type/space.json` | `min_y` -64, `height` 384, `logical_height` 384. The only place the number is stated. |
 | `SlabBand` (`MIN_Y`, `HEIGHT`, `MAX_Y_EXCLUSIVE`, `CENTRE_Y`, `EDGE_MARGIN_METRES`) | Copies the JSON. Read by `ObjectPlanner` (an object's `y` range), `ContentCatalog` (a curated object's `y`, and the sector a region is anchored in) and `ContentInterest` (the plane a region's disc is drawn in, and whether an observer is inside it). |
 | `ContentType.MAX_RADIUS_METRES` (128) | Chosen so two radii and the margins fit 384 m. Slice 2's `Blueprints`, `RockBlueprint`, `StationDesign` and `CuratedObject` refuse a radius over it. |
-| Slice 2 (`issue-38-slice-2` at `045e7e87`, under review): `BudgetedPlacer` (clamps a job's box to the slab), `StructureAudit` (counts only cells inside it), `ActivationManager.touch` (a search radius of `MAX_RADIUS_METRES + 2 + HEIGHT`), `ObjectState` (a durable record **throws** for a `centreY` outside the slab, and the codec builds it on decode) | Read the five `SlabBand` constants. `SpaceRealizationWorld` skips any cell the live level calls `isOutsideBuildHeight`, so in a dimension shorter than the band it **silently drops blocks**. |
+| Slice 2 (merged as `835e11d5`): `BudgetedPlacer` (clamps a job's box to the slab), `StructureAudit` (counts only cells inside it), `ActivationManager.touch` (a search radius of `MAX_RADIUS_METRES + 2 + HEIGHT`), `ObjectState` (a durable record **throws** for a `centreY` outside the slab, and the codec builds it on decode) | Read the five `SlabBand` constants. `SpaceRealizationWorld` skips any cell the live level calls `isOutsideBuildHeight`, so in a dimension shorter than the band it **silently drops blocks**. |
 | `FabricScenarioStage.buildLimits`, then `ArenaSurveyor`, `FleetScenario`, `ScenarioBuild` | Read the live level's `getMinBuildHeight()` and `getMaxBuildHeight()`. Adjust by themselves. |
 | `VsTestShipFixture`, `VsTestShipPlan.isInsideBuildHeight` | The same live reads, for the developer fixture ship. |
 | `VsShipAdapter.readSection`, `countOccupied` | `sectionY - level.getMinSection()` with bounds checks: absolute section Y. Adjusts. |
@@ -153,7 +161,7 @@ Arithmetic over the framework's own constants (`results/capacity.txt`; nothing i
 - **The repository's own largest hull needs more than 384 m as a sphere.** The USS Cosco is 266 x 156 x 523 blocks (`docs/uss-cosco.md`). Her bounding sphere has
   a radius of 304 m (half the diagonal), so as a derelict she needs a band of 616 m with margins. She is only 156 m tall, so a ship does not need the height; a
   content object that has only a radius does. Today her radius (304) is over the ceiling (128), so she cannot be content at all.
-- **The squeeze is real today.** With types of radius 100 to 128 every object placed in the 384 m band has its centre between y 41.5 and 216.5, a window
+- **The squeeze is real today.** With types of radius 100 to 128 every object placed in the 384 m band has its centre between y 40.5 and 216.5, a window
   of 176 m of the 384 (`results/g1-digest.txt`). Generation 2 gives the same objects 760 m.
 - **A ship's height is capped by the dimension's** (its blocks must be set in the range), but the tallest ship in the repository, the Cosco, is 156 m, 41% of 384, so ships alone do not need the height.
 
@@ -194,33 +202,38 @@ every ship built since, as ghosts the physics engine still counts. A symmetric c
 - `SlabBand` becomes a record per generation: **G1** is `(minY -64, height 384, margin 4, radius ceiling 128)` exactly as slice 1 shipped it, **G2** is
   `(-384, 1024, 4, 320)`. `ObjectGeneration.G2 = 2` and `LATEST = G2`. A world with no `space-objects.dat` is pinned to the latest generation, as ADR-0109 D8 already
   says; a file that says 1 stays 1 for ever.
+- **The two margins are not mirror images, in either generation.** An object centred as low as the band allows has 4 clear blocks below it and one centred as
+  high as allowed has 3 above, because the band's top is exclusive and generation 1 shipped that way; its formula cannot change without moving every generation 1 object, and
+  generation 2 keeps it so that "the same algorithm over another band" stays true. At G2's radius ceiling the lowest block is y -380 and the highest 636.
 - **Placement for G2 is G1's algorithm over G2's band.** `ContentRandom` is untouched and its pinned test stays green. Because the generation is hashed into every
   stream (`mix(spaceSeed ^ (generation << 56))`), a G2 object shares no stream, key (`.../g2/...`) or position with a G1 object: every stream changes at once, so no durable
   state can attach to a different object (ADR-0109 D2). Measured against slice 1's binary (`results/g1-digest.txt`): twelve digests over 43,200 cells reproduce through
   the new code, which Phase B asserts.
 - **The catalog is admitted under the band** (`ContentCatalog.admit(contents, layout, band)`) and carries it. A curated object legal in G2 and not in G1 is refused in
-  a G1 world with `NOT_IN_SLAB` and a detail naming generation 1's `y -64 to 319`; a type whose radius is over the band's ceiling likewise. `ObjectPlanner` and
+  a G1 world with `NOT_IN_SLAB` and a detail naming generation 1's `y -64 to 319`; a curated object, or a type, whose radius is over the band's ceiling (G1 128, G2 320) is refused likewise, so a
+  generation 1 world admits exactly what slice 1 admitted. `ObjectPlanner` and
   `ContentInterest` read the band from the catalog. The fingerprint does not include it, so G1's does not change.
 - **A world whose pinned generation this build lacks** (the `0` of an unreadable pin, or a newer generation) keeps its curated objects and admits them against
   the narrowest band, G1's, which every generation's dimension contains.
 - **The dimension owes the band containment, and the server says whether it has it.** At boot `SlabBand.requireContainedIn(level.getMinBuildHeight(),
-  level.getMaxBuildHeight())` is checked and logged as `Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true`, with
-  `BAND_NOT_IN_DIMENSION` and an error line when it does not (a G2 world on the old dimension, an edited datapack). Block realization (slice 2) calls the same check before it
-  places anything and refuses; nothing is clamped.
+  level.getMaxBuildHeight())` is checked and logged as `Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true`; when it does not fit (a G2
+  world on the old dimension, an edited datapack) the line says `fits=false` at `ERROR` and carries the `BAND_NOT_IN_DIMENSION` fault's explanation. Block realization (slice 2) asks the same
+  question through `RealizationWorld.holdsBand` before it places anything, and defers the object with the activation cause `BAND_NOT_IN_DIMENSION` (a warning once per object); the
+  placer still clamps a job's box to the band it works in, so a block outside the band is never written even if the check were skipped.
 - The sky and projected content depend on the pinned generation's band, never on the live dimension: no coordinate or height reaches a client that did not already
   (ADR-0109 D5), and a dimension taller or shorter than the band changes nothing a client is told.
 
 ### D4 (proposed): generation 2's object radius ceiling is 320 m
 
 A type's `max_radius_m` is validated against its world's band: G1 128 (unchanged), G2 320, so `ContentType.MAX_RADIUS_METRES` becomes 320 and the catalog
-refuses a larger type for a world whose ceiling is smaller. 320 is the Cosco's bounding radius (304) rounded up; its footprint is 41 x 41 = 1,681 columns, over the default
+refuses a larger type, or a larger curated object, for a world whose ceiling is smaller. The ceiling applies to every class, so a generation 2 anomaly's field may also be up to 320 m. 320 is the Cosco's bounding radius (304) rounded up; its footprint is 41 x 41 = 1,681 columns, over the default
 `ticketedChunks` of 512 and within the ceiling of 2,048, so an operator must raise that cap before such an object can be resident, and until then slice 2 defers
 it visibly (cause `CAP_DEFERRED`) rather than failing. Slice 2's placer bounds work per tick (it examines at most 8 times `blocksPerTick` cells, 16,384 by default), so a larger object cannot stall a tick, but it takes long to finish.
 Measured on slice 2's blueprints at radius 320 (`results/blueprint-ceiling.txt`, a sampled walk of each box, indicative to about a factor of two on this host): building one costs nothing
-(construction under a millisecond, under 0.2 MB, because a blueprint is arithmetic on a cell and holds no blocks); a cell costs 6 to 27 ns, so a tick's 16,384 examined cells cost at most 0.43 ms;
+(construction under a millisecond, under 0.2 MB, because a blueprint is arithmetic on a cell and holds no blocks); a cell costs 6 to 47 ns (the rock about 44 to 47 ns), so a tick's 16,384 examined cells cost at most about 0.8 ms;
 a rock's box is 191 million cells of which about 65 million are rock, which at 2,048 blocks a tick is **about 31,800 ticks (26 minutes)**, and a station's or a derelict's 119 million cells hold
 about 100,000 blocks but take **about 7,200 ticks (6 minutes)** to examine. Nothing about a 320 m object stalls a tick or holds memory; what it costs is minutes before it is finished, which only matters
-for content that asks for it, and the default pack's types stay at 40 m or less. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
+for content that asks for it, and the default pack's block-built types stay at 44 m or less (the waystation) and its ion current is a 96 m anomaly. **Cost if wrong:** a validation ceiling moves no object, so raising it later needs no new generation (a type
 only changes its own objects' sizes) and lowering it would refuse operator content that was admitted.
 
 ### D5: the dimension type is chosen once, and a test fails when a change would silently corrupt heightmaps
@@ -287,11 +300,19 @@ Task 7: `ObjectState` validates against the widest band (else every generation 2
 - **A ship's motion was observed with one client under Xvfb**, through `inspect flight` and `inspect ship`, not by eye, for a 122 500 kg developer fixture with its own rig:
   the distances flown are not a performance claim, and a loaded server answered the first run's `inspect` late (the harness waits for the reply now).
 - **VS core's behaviour is inferred**, not read: it is shaded and unnamed. The per-section map and its cost are measured; the reason is a reading of the stack.
-- **Slice 3 of Issue #38 is not merged.** It also edits `ObjectState` consumers, `SpaceObjectsSnapshot` (schema 3), `ContentLimits`, `ContentType`, `Blueprints.refusal`, `ObjectStateTable` and `ContentInterest`, so its merge with this change needs the same re-listing of `SlabBand` reads that this change did for slice 2. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization.
+- **Slice 3 of Issue #38 was merged into this branch late (`b6528704`), after the Phase A and slice 2 evidence was taken.** It edits `ObjectState` consumers, `SpaceObjectsSnapshot` (schema 3), `ContentLimits`, `ContentType`, `Blueprints.refusal`, `ObjectStateTable`, `ContentInterest` and the default pack (a fourth type and a fourth curated object, the ion current). Every `SlabBand` read it added was moved to the world's band in the merge, and the evidence under `phase-b/` was re-taken on the merged tree (see Verification). The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization.
 - **The dust sheet gets thinner against its rocks.** A region's dust is one flat sheet at y 128 while its rocks fill the band; at 1,024 m the rocks scatter 2.7 times further above and
   below it (ADR-0109's existing gap). Fixing it needs the wire to carry a thickness, which is a disclosure decision for a later issue.
 - **Rollback loses data** (D6) and a second change of the type is guarded by a test, not prevented.
-- **The blueprint ceiling was measured by sampling, not by a full pass.** `phase-b/blueprint-ceiling.txt` walks every eighth layer of each box on the merged tree, including slice 2's review change to the rock's ore rule: a cell costs 9 to 63 ns (the rock about 55 to 63 ns, twice what it cost before that change), so a tick's 16,384 examined cells cost at most about 1 ms, and 320 m stands. A real 320 m object was never built in a world; the largest the live smokes built was 40 m.
+- **`scripts/space-discovery-smoke.sh` was intermittently red on this branch before its last two green runs, and one run hung the server.** On a fresh generation 2 world on the taller dimension, 4 of 6 full runs
+  failed where `main` passed 3 of 3 and a generation 1 world on the same dimension passed 1 of 1 (too few runs to say the dimension or the generation is the cause). Three failures were the harness's
+  counter of skipped skies reading 1: the client applied the server's first two skies inside one client tick while it was still joining, so the poll saw only the later one, and every later assertion that quotes the counter
+  failed with it (the join work is larger on a 1,024 m dimension under a software rasteriser: 64 sections a column to build, the client row of the cost table). The witness now counts a skipped sky only after the client
+  holds its first usable one, which is a weaker guarantee at join and says so in its comment; the unit tests assert the encoded bytes of every sky, and the last full run passed 80 of 80.
+  **The fourth failure was a 60 second server watchdog**: the server thread waited in `ServerChunkCache.getChunk`, from a player's pose update after a teleport, for a chunk another worker was converting
+  (`protoChunkToFullChunk`), with no exception logged. It was seen once in six runs and not again, its thread dump was not kept; nothing in this change loads a chunk synchronously or loops over a chunk's height,
+  and a generation 1 world on this dimension did not reproduce it, so it is recorded as unexplained, neither caused nor cleared by the dimension.
+- **The blueprint ceiling was measured by sampling, not by a full pass.** `phase-b/blueprint-ceiling.txt` walks every eighth layer of each box on the merged tree (slice 3 included), with slice 2's review change to the rock's ore rule: a cell costs 6 to 47 ns (the rock about 44 to 47 ns; an earlier run on a busier host read 55 to 63 ns, so trust it to a factor of two), so a tick's 16,384 examined cells cost at most about 0.8 ms, and 320 m stands. A real 320 m object was never built in a world; the largest the live smokes built was 40 m.
 
 ## Verification
 
@@ -299,12 +320,16 @@ Phase A (this record), all under `verification/issue-415-taller-space/`: `result
 `profile-load.json`, `heap-128grid.json`, `upgrade-*.json` and `upgrade-summary.txt`, `fixture-*.json` (the committed pre-change world booted on 384 m and on 1,024 m), `capacity.txt`, `g1-digest.txt`,
 `ship-flight.json` and `client-view.json` (a real client, under Xvfb), and `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`).
 
-The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). The plan was applied again to slice 2's tip (`045e7e87`) once slice 2 existed: 7,565 tests passed, the migration smoke passed 23 of 23 after recording a control on the build under test (slice 2 changed the default pack), and slice 2's own realization smoke passed 64 of 65 on the taller dimension (see Honest gaps). `results/blueprint-ceiling.txt` holds the radius-320 blueprint measurement.
+The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). The plan was applied again to slice 2's tip (`045e7e87`) once slice 2 existed: 7,565 tests passed, the migration smoke passed 23 of 23 after recording a control on the build under test (slice 2 changed the default pack), and slice 2's own realization smoke passed 64 of 65 on the taller dimension (the plan's Trial run section says which assertion). `results/blueprint-ceiling.txt` holds the radius-320 blueprint measurement.
 
-Phase B, on the merged tree (main `835e11d5`), under `verification/issue-415-taller-space/phase-b/`: `./gradlew build` green (7,771 tests, 0 failures; 7,731 before this change);
-`scripts/dedicated-server-smoke.sh` PASS (its new assertion: `Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true`);
-`scripts/space-taller-migration-smoke.sh` 23 of 23 (a G1 world saved at 384 m, crossed to 1,024 m, against a control recorded on the same build with the old dimension: `fixture-g1-384/control.json`);
-`scripts/space-realization-smoke.sh` 70 of 70 on a fresh generation 2 world in the 1,024 m dimension (a real client under Xvfb, display :99); `scripts/space-content-smoke.sh` 25 of 25.
+Phase B, on the merged tree (main `a32512b6`, slice 3 included), under `verification/issue-415-taller-space/phase-b/`, all run on one machine with nothing else
+heavy running: `./gradlew build` green (7,963 tests, 0 failures; 7,903 on main); `scripts/dedicated-server-smoke.sh` PASS (its new assertion:
+`Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true`); `scripts/space-taller-migration-smoke.sh` 34 of 34 (a G1 world saved at 384 m, crossed to
+1,024 m: every object of every class the server told an observer about, all nine recorded blocks and both chests, the ship's frame, the two files byte for byte, against a control recorded on the
+same build with the old dimension: `fixture-g1-384/control.json`); `scripts/space-realization-smoke.sh` 70 of 70 on a fresh generation 2 world in the 1,024 m dimension (a real client under Xvfb);
+`scripts/space-content-smoke.sh` 25 of 25; `scripts/space-taller-live-smoke.sh` 33 of 33 (a real client under Xvfb: a generation 1 world on the old dimension, the same world on the new one verified
+from the save with the restart writing no block, a fresh generation 2 world with curated rocks at y 500 and y -300 built in full, and a generation 2 world on the old dimension refused with
+`BAND_NOT_IN_DIMENSION` and nothing written); `scripts/space-discovery-smoke.sh` 80 of 80 (two real clients).
 Mutations, each caught by the test that names it: the planner, the interest, the catalog's curated bounds, the placer clamp and the audit reading G1's bounds; the realization guard disabled; the service always admitting under G1;
 the dimension JSON put back to 384 m or made 2,096 m tall; `ObjectState` validating against the narrowest band; generation 2 not supported.
 The tests Phase B added: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,

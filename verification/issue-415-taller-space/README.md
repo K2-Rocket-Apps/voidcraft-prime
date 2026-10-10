@@ -3,7 +3,7 @@
 The measurements and experiments behind [ADR-0113](../../docs/decisions/0113-a-taller-space-dimension.md), which decides
 whether `voidcraft:space` should be taller than 384 m and how a saved world crosses the change. Nothing here is part of the
 mod: no production code or resource was changed to produce it (the two temporary patches, below, are restored by their
-scripts and `git status` is clean), and every script runs on a dedicated server built from slice 1's head `a99b2040`.
+scripts and `git status` is clean). The Phase A scripts ran on a dedicated server built from slice 1's head `a99b2040`; the Phase B scripts (`scripts/space-taller-migration-smoke.sh`, `blueprint-ceiling.sh`) need the tree the ADR names, and `G1PlanDigest.java.txt` / `g1-digest.sh` are the record of the pre-change classes (their six-argument `ContentType` and two-argument `admit` no longer compile on a tree with the band, so they run against `a99b2040` only).
 
 ## The host, and what that does to the numbers
 
@@ -45,7 +45,7 @@ of runs, recorded in every record). So:
 | `BlueprintCeiling.java.txt`, `blueprint-ceiling.sh` | What a block-built object costs at radius 128, 200 and 320, on a tree that has slice 2's `Blueprints` (`results/blueprint-ceiling.txt` is from slice 2's tip with the ceiling patched to 320 in a scratch copy). |
 | `migrate_args.py` | A Phase B tool: appends one argument (here `SlabBand.G1`) to every call of a method in the files it is given, however the call wraps. |
 | `shipped-dimension-type.json` | A copy of the dimension type as slice 1 shipped it, so the scripts run without the source tree. |
-| `fixture-g1-384/` | A world saved by the pre-change build, 282 KB, with `expected.json` (what it reported then). Phase B's migration smoke boots it. |
+| `fixture-g1-384/` | A world saved by the pre-change build, 282 KB, with `expected.json` (what it reported then) and `control.json` (what the same world reports on the build under test with the old 384 m dimension put back, recorded by `H415_CONTROL=1 scripts/space-taller-migration-smoke.sh`, because the default pack has grown since the fixture was saved). Phase B's migration smoke boots it. |
 
 ## What each experiment shows, and what it does not
 

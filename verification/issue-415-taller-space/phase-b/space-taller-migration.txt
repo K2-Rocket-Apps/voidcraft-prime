@@ -1,5 +1,5 @@
 PASS both boots exited cleanly -- 0 0
-PASS the content booted on generation 1 with nothing refused, exactly as it did on the old dimension -- Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 fingerprint=706fe679eb99de9d refused=0
+PASS the content booted on generation 1 with nothing refused, exactly as it did on the old dimension -- Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=1 fingerprint=ec0edee47170d418 refused=0
 PASS the world's band is generation 1's 384 m and it fits the new 1,024 m dimension
 PASS the server did not repin the world
 PASS pre-change blocks_top survives -- Test passed
@@ -7,12 +7,23 @@ PASS pre-change blocks_bottom survives -- Test passed
 PASS pre-change stand_top survives -- Test passed, count: 1
 PASS pre-change stand_bottom survives -- Test passed, count: 1
 PASS pre-change stand_sky survives -- Test passed, count: 1
+PASS pre-change block minecraft:glowstone at 8,319,8 is still there -- Test passed
+PASS pre-change block minecraft:stone at 0,319,0 is still there -- Test passed
+PASS pre-change block minecraft:stone at 15,318,15 is still there -- Test passed
+PASS pre-change block minecraft:glowstone at 8,-64,8 is still there -- Test passed
+PASS pre-change block minecraft:stone at 0,-64,0 is still there -- Test passed
+PASS pre-change block minecraft:chest at 20,317,22 is still there -- Test passed
+PASS pre-change block minecraft:chest at 20,-62,22 is still there -- Test passed
+PASS pre-change block minecraft:oak_planks at 20,300,20 is still there -- Test passed
+PASS pre-change block minecraft:oak_planks at 20,317,20 is still there -- Test passed
+PASS the chest at the old bottom still holds its emeralds -- 20, -62, 22 has the following block data: [{Slot: 0b, id: "minecraft:emerald", Count: 3b}]
 PASS the chest at the old top still holds its diamonds -- 20, 317, 22 has the following block data: [{Slot: 0b, id: "minecraft:diamond", Count: 5b}]
 PASS the ship is still an ACTIVE ship -- active ships: ship#1@3
 PASS the ship's frame is exactly what it was, shipyard y 128.5 included -- ship#1@3
 lifecycle: ACTIVE
 frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987
-PASS every object near the Cradle Field is the same, at the same distance and level of detail -- 61 objects
+PASS every object near the Cradle Field, of every class, is the same as on the old dimension: the same list, at the same distance and level of detail, and nothing lost or added -- 68 objects against the control's 68
+PASS every object the pre-change world reported is still there with the same key, class, distance, size and level of detail -- 59 of 59
 PASS the content status says generation 1 with procedural placement on
 PASS the new space accepts blocks: y 639 and y 600 placed
 PASS the new bottom accepts a block at y -384
@@ -23,4 +34,4 @@ PASS space-objects.dat is byte for byte what the pre-change world wrote
 PASS space.dat is byte for byte what the pre-change world wrote
 PASS after a restart the blocks placed in the new space are still there
 PASS after a restart the same objects, the same ship and no new heightmap warning
-PASS: 23 of 23 assertions
+PASS: 34 of 34 assertions

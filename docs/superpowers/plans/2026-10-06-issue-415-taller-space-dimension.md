@@ -50,7 +50,7 @@ D2, D4, D7, D8 (identity, placement, the slab, the pin). Read both first. The ev
   `ObjectPlannerTest.Pinned.g1PlansThese` are frozen. If any G1 test needs its expected value edited, stop: the
   change is wrong.
 - **Rulings to record in the ledger** (`Ruling: GAMEPLAY-VALUE <what> = <value> because <why>, cost if wrong <...>`):
-  the dimension's height 1,024 m and its centre y = 128 (ADR-0113 D1), generation 2's object radius ceiling of 320 m
+  the dimension's height 1,024 m (ADR-0113 D1) and its centre y = 128 (D2), generation 2's object radius ceiling of 320 m
   (D4). Both are the ADR's values; the ledger records them for the orchestrator's list.
 - **The sky and projected content never depend on the live dimension's height.** They depend on the pinned
   generation's band. No coordinate or height is added to any packet.
@@ -131,7 +131,7 @@ The trial ran `test`, `checkFormat` and the two smokes above; it did not run `./
 > `ContentInterest.java:343, 345`, `ObjectPlanner.java:112-113`; `ActivationManager.tick(tick, players, hulls, everyone, world)` calls `update` inside a `try` (so `update` gains the `RealizationWorld` and asks
 > `holdsBand` once per pass, line 288); the job is built at line 708; `SpaceSkyService` admits at 379 and audits at 765; `RealizationWorld.isAir` is new, and the test fake's hard-coded `y >= -64 && y <= 319`
 > there becomes `minY`/`maxYExclusive`; `ObjectsPin` has a `durable` flag (`new ObjectsPin(42L, 2, true)`); `ActivationCause` ends with more constants than `OCCUPIED`, and `BAND_NOT_IN_DIMENSION` is appended after
-> the last; the default pack is slice 2's (`types=3 ... curated=3`), so the migration smoke records its own control. Slice 3 (in review, not merged) also edits `ObjectState` consumers,
+> the last; the default pack is slice 2's (`types=3 ... curated=3`), so the migration smoke records its own control. Slice 3 (merged as `a32512b6`, and merged into this branch at `b6528704`) also edits `ObjectState` consumers,
 > `SpaceObjectsSnapshot` (schema 3), `ContentLimits`, `ContentType`, `Blueprints.refusal`, `ObjectStateTable`, `ContentInterest`, docs and scripts, so every edit here is the smallest mechanical one in those files.
 
 Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
@@ -221,7 +221,7 @@ The exact edits Phase B makes, as a list the orchestrator can check the diff aga
    the catalog; the unsupported-generation detail names both generations.
 8. `ContentInterest.aggregate`: the plane and the thickness come from `catalog.band()`.
 9. `SpaceSkyService.install`: admit under `SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest)`.
-10. `SpaceRuntime`: boot check, `SpaceBandReport` log line, a `band:` line in `content status`.
+10. `SpaceRuntime`: boot check, `SpaceBandReport` log line (it starts `Voidcraft space band:`), the same line in `content status`.
 11. Slice 2's sites (Tasks 1 and 7), each a read of a removed constant or a signature that gains the band:
     - `ObjectState` validates `centreY` against `SlabBand.widest()` (Task 1);
     - `RealizationWorld.holdsBand(SlabBand)`, implemented by `SpaceRealizationWorld` as `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`;
@@ -1840,8 +1840,8 @@ expected hash by one hex digit) and see the matching assertion fail; restore. Co
 
 **Files:**
 - Modify: `docs/space-content.md` (lines 69, 76, the `generation=1` status example, "How placement works", "The generation pin",
-  "Honest gaps"), `docs/decisions/0109-space-content-framework.md` (Context bullet 1, Scope, D4, D7 last bullet, Honest gaps,
-  Rejected options), `docs/decisions/0107-...md:227`, `docs/dev-commands.md` (the `space content status` example),
+  "Honest gaps"), `docs/decisions/0109-space-content-framework.md` (its Status note, Context bullet 1 and Honest gaps; D4 and D7 say "the slab",
+  which the Status note now tells a reader to take as the world's band), `docs/decisions/0107-...md:227`, `docs/dev-commands.md` (the `space content status` example),
   `AGENTS.md` (one pointer after the `/voidcraftdev space content` bullet), `verification/issue-415-taller-space/README.md`
 - Modify: `docs/decisions/0113-a-taller-space-dimension.md` (Status to Accepted, with the Verification section filled)
 
@@ -1947,7 +1947,7 @@ Production edits, in the order the compiler finds them:
 - `BudgetedPlacer.Job`: `this.minY = Math.max(spec.band().minY(), spec.centreY() + box.minY());` and
   `this.maxY = Math.min(spec.band().maxYExclusive() - 1, spec.centreY() + box.maxY());`.
 - `StructureAudit.audit` takes the band and compares `y < band.minY() || y >= band.maxYExclusive()`; its production caller (`SpaceSkyService.java:752`) passes `catalog.get().band()`, and the migration command above adds `SlabBand.G1` to the tests'.
-- `ActivationManager.touch`: `index.near(at, ContentType.MAX_RADIUS_METRES + 2 + catalog.band().height())`.
+- `ActivationManager.touch`: `index.near(at, catalog.band().maxObjectRadiusMetres() + 2 + catalog.band().height())`.
 - `ObjectState` already validates against the widest band: that edit is Task 1's, because `ObjectState` is in the model module and the module does not compile without it.
 - `FakeRealizationWorld` stops hard-coding the slab: add `int minY = -64;`, `int maxYExclusive = 320;`, `void setRange(int minY, int maxYExclusive)`, change line 56 to
   `if (y < minY || y >= maxYExclusive) {`, and add
@@ -2112,7 +2112,7 @@ verification/issue-415-taller-space/blueprint-ceiling.sh . | tee verification/is
 Accept 320 if every class builds in under a millisecond, holds under 1 MB, and a cell costs under 1 microsecond (so a tick's 16,384 examined cells cost under 16 ms, a third of a 50 ms tick; Phase A saw 6 to 27 ns).
 If the rock's per-cell cost has grown past that, lower `SlabBand.G2`'s `maxObjectRadiusMetres` to the largest radius that passes, re-run Task 1's `SlabBandTest`, and record
 `Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if wrong <...>`. The minutes to finish a 320 m object (26 for a rock, 6 for a station) are not a reason to lower
-it: the ceiling is a limit and the default pack's types are at most 40 m; they are a fact the guide records (Task 6). `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_RADIUS_METRES + 1`.
+it: the ceiling is a limit and the default pack's block-built types are at most 44 m (the waystation; its ion current is a 96 m anomaly); they are a fact the guide records (Task 6). `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_RADIUS_METRES + 1`.
 
 - [ ] **Step 5: Full gate**
 

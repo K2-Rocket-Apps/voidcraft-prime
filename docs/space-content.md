@@ -399,17 +399,17 @@ key that is no longer declared; the counts). Their lines are fixed shapes that t
 
 ```
 > /voidcraftdev space content status
-space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=2 procedural=on fingerprint=706fe679eb99de9d revision=1
+space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 procedural=on fingerprint=ec0edee47170d418 revision=1
 Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
 space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
 operator file: voidcraft-space-content/voidcraft/space-content.json (none)
 
 > /voidcraftdev space objects near 4000 500
-51 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
-voidcraft:cradle_rocks/g2/292.0.1 asteroid 333.9 m 0.038918 rad lod=NEAR_FIELD told to this observer
+65 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500
 voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-voidcraft:cradle_rocks/g2/292.0.0 asteroid 419.2 m 0.073819 rad lod=NEAR_FIELD told to this observer
+voidcraft:cradle_current anomaly 400.0 m 0.235545 rad lod=NEAR_FIELD curated; hidden: told only to a player who has entered its field
 voidcraft:cradle_wreck derelict 472.2 m 0.046556 rad lod=NEAR_FIELD curated; told to this observer
+voidcraft:cradle_rocks/g2/293.0.1 asteroid 474.2 m 0.056880 rad lod=NEAR_FIELD told to this observer
 ...
 ```
 
