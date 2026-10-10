@@ -177,10 +177,10 @@ displays** (`:97` and `:95`), on a fresh flat world with a fixed level seed. The
 
 1. *Discovery.* Both stand in spectator 400 m from the field's centre: neither client was sent the anomaly (five skies
    each, none skipped), the server has no discovery, and `space objects near` lists it as `hidden`. A steps into the field:
-   **the server logs the discovery on the same tick as the teleport** (tick 1597) and **A's client holds it one tick
-   later** (1598), as `SIMULATED` because it is inside; **B's client has never held it**, after skies it did receive.
+   **the server logs the discovery on the same tick as the teleport** (tick 1697) and **A's client holds it one tick
+   later** (1698), as `SIMULATED` because it is inside; **B's client has never held it**, after skies it did receive.
    `space discoveries` counts one, A's. 600 m out, A's client holds the glow (`NEAR_FIELD`) and B's holds nothing, and
-   the framebuffers agree: **72,260 violet pixels in A's, none in B's**, looking the same way.
+   the framebuffers agree: **75,987 violet pixels in A's, none in B's**, looking the same way.
 2. *The push.* A, in survival in a full suit with a full tank, is put at rest in the field's centre (clear air, nothing else
    within 140 m) and the server's own `Pos` and game tick are read every second for 15 s, after 8 s of settling. A quadratic
    fit along the direction `space objects inspect` printed gives **0.3000 m/s^2** (20% allowed), 0.020 m across it and
@@ -191,11 +191,11 @@ displays** (`:97` and `:95`), on a fresh flat world with a fixed level seed. The
    it (`bound ... to ship#1`; again is harmless; an undeclared vessel is refused). Both clients, 19,980 m away, hold it
    (`IMPOSTOR`); A moved to 20,040 m **loses it** while B keeps it; **A inside the ship's volume is never sent it** in any
    sky since stepping in, and B is; unbound, it leaves B's sky and returns when rebound.
-4. *Reconnect.* A's client is stopped and started again with the same name: its new session holds the anomaly it
-   discovered, in the skies sent after it joined, and B's client is exactly as it was.
+4. *Reconnect.* A's client is stopped and started again with the same name: its new session was told the anomaly it
+   discovered in the first usable sky it was sent after joining (and holds it), and B's client is exactly as it was.
 
 **Stage B, the same world restarted, A and a new player C.** The boot line says `2 discoveries, 1 vessel bindings`, the
-same as stage A ended with. A is told the anomaly in its first skies; **C, who never discovered anything, is told nothing**
+same as stage A ended with. A is told the anomaly in the first usable sky it is sent (the second it receives: the first is the omission for the dimension it joined in), which the witness records and the judge checks; **C, who never discovered anything, is told nothing**
 until it enters the field, where the server records it on the tick of the teleport (a third discovery, the earlier two
 kept). The bound ship resolves again once it is loaded and A, 19,980 m away, is told it.
 
