@@ -459,6 +459,44 @@ after every restart, which that run asserts. The cache line reads zero here, aft
 asking a diagnostic is not a query: `cells`, `hits` and `misses` move when players' skies are built, not when you
 look.
 
+The slice 3 commands, captured verbatim from `scripts/space-discovery-smoke.sh`'s fresh-world stage with two real clients
+(A has entered the ion current's field and B has not yet; later the operator's `vessels` declaration is bound to a fixture
+ship built in the space dimension). Player numbers are the actor keys the server derives from a player's UUID:
+
+```
+> /voidcraftdev space objects inspect voidcraft:cradle_current
+object voidcraft:cradle_current: anomaly of type voidcraft:ion_current, curated, centre (150000.5, 128.5, 400.5), radius 96 m, seed 3183913463945255327, sector sector(0,0,0)
+  from you: 150001.2 m away, 0.000640 rad, level of detail IMPOSTOR, individual range 8000 m
+  field: radius 96 m, pushes weightless players at 0.30 m/s^2 along (0.976, 0, 0.217), a pure function of its seed
+  hidden until a player enters its field; discovered by 0 player(s)
+
+> /voidcraftdev space objects near 1000 50        (from an observer 400 m from the field's centre, who has discovered nothing)
+5 object(s) within 1000 m of (150000.5, 128.5, 800.5), nearest first, at most 50
+voidcraft:cradle_current anomaly 400.0 m 0.235545 rad lod=NEAR_FIELD curated; hidden: told only to a player who has entered its field
+...
+
+> /voidcraftdev space discoveries
+space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=3/65536
+  SpaceWitnessB (actor#2701918933873917070): 1 discovered
+  SpaceWitnessA (actor#3876428605296036982): 1 discovered
+
+> /voidcraftdev space discoveries SpaceWitnessA
+space discoveries: records=1 players=1 noLongerDeclared=0 refusedAtCap=0 durable=1/65536
+  SpaceWitnessA (actor#3876428605296036982) discovered voidcraft:cradle_current
+
+> /voidcraftdev space vessels bind voidcraft:harness_vessel 1
+bound voidcraft:harness_vessel to ship#1
+
+> /voidcraftdev space vessels
+space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+  voidcraft:harness_vessel declared ship#1 resolves at (1000000.5, 128.5, 1000000.5) extent radius 5.0 m
+```
+
+How to read it. `durable=3/65536` is the shared cap in use: two discoveries and one vessel binding (the second call printed
+`durable=1/65536`, taken when only one discovery existed). Players are listed in actor-key order. A discovery names the object
+whether or not its player is online; a name is shown for an online player only. `extent radius` is half the diagonal of the
+ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the middle of that extent, in world metres.
+
 ## The default pack, and why its coordinates are where they are
 
 - **Sol and four planets** at the real orbital radii, compressed 1:100,000, with Kepler-scaled periods against

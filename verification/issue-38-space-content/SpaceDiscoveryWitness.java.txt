@@ -1,0 +1,264 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.client.space.SkyScene;
+import dev.voidcraft.client.space.SkySettings;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.celestial.SpaceLod;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #38 slice 3's live run, with two real clients. It must never be committed into
+ * the mod source tree: it lives in {@code verification/issue-38-space-content/} as a {@code .java.txt} so no build
+ * tool picks it up, and {@code scripts/space-discovery-smoke.sh} copies it in for a run and removes it afterwards.
+ *
+ * <p>It reports what the <i>client actually received and holds</i>: every sky the server sent (it polls the receive
+ * counter every client tick and says when it was ever more than one behind), the objects of the kinds this slice adds
+ * in the sky it holds now, and whether any sky received since the last {@code mark} held one. Control file lines are
+ * {@code <sequence> <verb> [args...]}, executed once each in order:
+ *
+ * <pre>
+ *   mark                 forget what skies held since the last mark, and count skies again from zero
+ *   sky tag              the sky now: its objects of kind ANOMALY or VESSEL with their level, the skies received, the
+ *                        skies missed by polling, and which keys any sky since the mark held
+ *   report tag           where the player is, in which dimension and game mode, and their health
+ *   speed tag            the client's own velocity and position, for the push
+ *   shot name            save a screenshot to screenshots/name.png
+ *   pixels tag           the framebuffer: lit pixels, violet pixels, mean luma and a grid hash
+ *   hidegui on|off       hide or show the HUD
+ * </pre>
+ */
+public final class SpaceDiscoveryWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/space-discovery-witness");
+    private static final String TAG = "DISCOVERY-WITNESS";
+    private static final String CONTROL_FILE = "discovery-witness-control.txt";
+    private static final int GRID_X = 80;
+    private static final int GRID_Y = 45;
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+
+    private static long lastReceived = -1;
+    private static long missed;
+    /** Every key of the new kinds that any sky received since the last mark held, with the client tick it first did. */
+    private static final Map<String, Long> heldSinceMark = new LinkedHashMap<>();
+    private static long skiesSinceMark;
+
+    private SpaceDiscoveryWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SpaceDiscoveryWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        pollSkies(client);
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    /**
+     * Every client tick: if the server sent a sky since the last tick, note which new-kind objects it held. A sky
+     * replaced twice inside one tick would be invisible to a poll, so the receive counter is compared, and a jump of
+     * more than one is counted as missed and reported with every {@code sky}.
+     */
+    private static void pollSkies(Minecraft client) {
+        long received = SkyProjectionClientState.received();
+        if (received == lastReceived) {
+            return;
+        }
+        if (lastReceived >= 0 && received > lastReceived + 1) {
+            missed += received - lastReceived - 1;
+        }
+        skiesSinceMark += lastReceived < 0 ? 0 : Math.max(0, received - lastReceived);
+        lastReceived = received;
+        SkyProjection sky = SkyProjectionClientState.current();
+        for (CelestialProjection body : sky.bodies()) {
+            if (body.kind() == CelestialKind.ANOMALY || body.kind() == CelestialKind.VESSEL) {
+                heldSinceMark.putIfAbsent(body.key().toString(), client.level.getGameTime());
+            }
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "mark":
+                heldSinceMark.clear();
+                skiesSinceMark = 0;
+                LOGGER.info("{} MARK {} tick={} received={}", TAG, tag, client.level.getGameTime(),
+                        SkyProjectionClientState.received());
+                return "marked";
+            case "sky":
+                sky(client, tag);
+                return "sky";
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT,
+                        "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s health=%.1f", TAG, tag,
+                        client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location(), client.gameMode.getPlayerMode(),
+                        client.player.getHealth()));
+                return "reported";
+            case "speed":
+                LOGGER.info(String.format(Locale.ROOT, "%s SPEED %s tick=%d pos=(%.4f,%.4f,%.4f) "
+                                + "velocity=(%.6f,%.6f,%.6f)", TAG, tag, client.level.getGameTime(),
+                        client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.player.getDeltaMovement().x, client.player.getDeltaMovement().y,
+                        client.player.getDeltaMovement().z));
+                return "speed";
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    /** What the client holds of the new kinds, and which keys any sky held since the last mark. */
+    private static void sky(Minecraft client, String tag) {
+        SkyProjection sky = SkyProjectionClientState.current();
+        SkySettings settings = new SkySettings(true, false, 0.001, false, false, false);
+        SkyScene.Frame frame = SkyScene.build(sky, settings);
+        String objects = sky.bodies().stream()
+                .filter(body -> body.kind() == CelestialKind.ANOMALY || body.kind() == CelestialKind.VESSEL)
+                .map(body -> body.key() + ":" + body.kind() + ":" + body.lod().name())
+                .sorted().collect(Collectors.joining(","));
+        long simulated = sky.bodies().stream().filter(body -> body.lod() == SpaceLod.SIMULATED).count();
+        LOGGER.info(String.format(Locale.ROOT,
+                "%s SKY %s tick=%d dimension=%s available=%s received=%d missed=%d total=%d simulated=%d drawn=%d "
+                        + "skiesSinceMark=%d objects=%s heldSinceMark=%s", TAG, tag, client.level.getGameTime(),
+                client.level.dimension().location(), sky.available(), SkyProjectionClientState.received(), missed,
+                sky.bodies().size(), simulated, frame.bodyCount(), skiesSinceMark, objects.isEmpty() ? "-" : objects,
+                heldSinceMark.isEmpty() ? "-" : heldSinceMark.entrySet().stream()
+                        .map(entry -> entry.getKey() + "@" + entry.getValue()).collect(Collectors.joining(","))));
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long lit = 0;
+            long violet = 0;
+            double sum = 0;
+            double[] cell = new double[GRID_X * GRID_Y];
+            int[] cellCount = new int[GRID_X * GRID_Y];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int abgr = image.getPixelRGBA(x, y);
+                    int r = abgr & 0xFF;
+                    int g = (abgr >> 8) & 0xFF;
+                    int b = (abgr >> 16) & 0xFF;
+                    double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    sum += luma;
+                    if (luma > 12.0) {
+                        lit++;
+                    }
+                    // The ion current's glow is violet-blue: blue dominant, red above green.
+                    if (b >= 40 && b >= 1.5 * g && r >= 0.3 * b) {
+                        violet++;
+                    }
+                    int index = (y * GRID_Y / height) * GRID_X + (x * GRID_X / width);
+                    cell[index] += luma;
+                    cellCount[index]++;
+                }
+            }
+            long hash = 0xCBF29CE484222325L;
+            for (int i = 0; i < cell.length; i++) {
+                int level = cellCount[i] == 0 ? 0 : (int) (cell[i] / cellCount[i] / 16.0);
+                hash = (hash ^ level) * 0x100000001B3L;
+            }
+            LOGGER.info(String.format(Locale.ROOT,
+                    "%s PIXELS %s width=%d height=%d lit=%d violet=%d meanLuma=%.3f grid=%016x", TAG, tag, width,
+                    height, lit, violet, sum / ((double) width * height), hash));
+        } finally {
+            image.close();
+        }
+    }
+}

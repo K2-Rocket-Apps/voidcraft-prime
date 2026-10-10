@@ -627,7 +627,7 @@ public final class SpaceRuntime {
      * discovery the durable cap refused is warned about and not announced: the player has not been told, and will
      * not be.
      */
-    private void announceDiscoveries(Map<ActorKey, UUID> here) {
+    private void announceDiscoveries(Map<ActorKey, UUID> here, long gameTick) {
         for (SpaceSkyService.DiscoveryEvent event : service.drainDiscoveries()) {
             UUID uuid = here.get(event.player());
             ServerPlayer player = uuid == null ? null : server.getPlayerList().getPlayer(uuid);
@@ -635,13 +635,14 @@ public final class SpaceRuntime {
                     : LogText.safe(player.getGameProfile().getName());
             String what = LogText.safe(event.object().toString());
             if (event.outcome() == DiscoveryLedger.Outcome.RECORDED) {
-                LOGGER.info("Voidcraft space: {} discovered {}", who, what);
+                LOGGER.info("Voidcraft space: {} discovered {} at tick {}", who, what, gameTick);
                 if (player != null) {
                     SpaceMessages.ionCurrentEntered(player);
                 }
             } else {
-                LOGGER.warn("Voidcraft space could not record {}'s discovery of {}: the durable record cap is full "
-                        + "(STATE_CAP). It is not sent to them, and its effect still acts", who, what);
+                LOGGER.warn("Voidcraft space could not record {}'s discovery of {} at tick {}: the durable record cap "
+                        + "is full (STATE_CAP). It is not sent to them, and its effect still acts", who, what,
+                        gameTick);
             }
         }
     }

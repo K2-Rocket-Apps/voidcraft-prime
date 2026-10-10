@@ -445,7 +445,9 @@ bunched movement packet. So `WeightlessDriftCheck.accelerate(perTickSquared, tic
 the push, the velocity sent is that line's, and `WeightlessPush` ignores the echo of its own impulse and adds to an impulse
 already pending the same tick. The step runs in `CrewLifeSupportHook.police` after the drift check, for exactly the players
 the hook has just decided are weightless, so there is one rule for who is weightless. With no push the check behaves bit for
-bit as before (a test asserts the equivalence).
+bit as before (a test asserts the equivalence). The position in the hook's sequence, after the drift check, is the
+convention this record chose and **not a requirement of the as-built design**: a live run with the push moved ahead of the
+check passes every assertion, because the check is told about the push through `accelerate` and not through the impulse.
 
 ## Decision D11 (ruled, built in slice 3): Vessels are tracked references to ships that already exist
 
@@ -719,4 +721,6 @@ every-class walk), the anomaly and vessel groups of `ContentCatalogTest`, `Activ
 `SpaceDiscoveryIntegrationTest`, the schema 3 groups of `SpaceObjectsPersistenceTest` and `ObjectsPersistenceTest`,
 `SpaceDiscoveryRestartTest`, `WeightlessDriftCheckTest.Acceleration`, `WeightlessPushTest`, `VesselPosesTest`,
 `SpaceDiscoveryReportTest`, `SpaceDevCommandsTest`, `SpaceContentFilesTest` (the slice 3 pack and limits), and the anomaly and
-vessel group of `SkySceneTest`. Later slices append their suites here.
+vessel group of `SkySceneTest`, and a live run with **two real clients**, `scripts/space-discovery-smoke.sh`, recorded under
+`verification/issue-38-space-content/pr3/` (80 of 80 assertions; its live mutations, one of which survived and one of which
+shows the push's order is a convention, are in that directory's README). Later slices append their suites here.

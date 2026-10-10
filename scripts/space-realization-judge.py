@@ -313,8 +313,9 @@ if "A" in stages:
     after_a = os.path.join(report_dir, "space-realization.after-a.dat")
     persisted = decode_objects_file(after_a) if os.path.isfile(after_a) else None
     records = (persisted or {}).get("records", {})
-    check("after the server stopped, space-objects.dat is schema 2 with a record for every object built",
-          bool(persisted) and persisted["version"] == 2 and bool(end["summary"])
+    check("after the server stopped, space-objects.dat is schema 3 (slice 3's, which appends discoveries and bindings "
+          "after the object state this reads) with a record for every object built",
+          bool(persisted) and persisted["version"] == 3 and bool(end["summary"])
           and len(records) == end["summary"]["records"] and len(records) >= 5, str(persisted and persisted["version"])
           + " " + str(len(records)))
     check("... the station and wreck are realized and untouched, the rock is realized and modified",
