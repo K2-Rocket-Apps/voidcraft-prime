@@ -1,0 +1,14 @@
+# Issue #415 Phase B: blueprint cost at the generation 2 radius ceiling (320), on the merged tree (main 835e11d5 plus Phase B).
+# Method as in results/blueprint-ceiling.txt (every 8th z-layer walked with materialAt after a warm-up pass; one JVM, -Xmx2g, host in use).
+# The rock now includes slice 2's review change: ore is chosen among cells buried 3 blocks deep (RockBlueprint.buried).
+MAX_RADIUS_METRES=320
+class	radius	boxCells	constructMs	heapMB	layersSampled	nsPerCell	solidShareInSample	estimatedFullPassSeconds	examineTicksAt16384PerTick	estimatedBlocks	placeTicksAt2048PerTick
+ASTEROID	128	12349953	16.4	0.4	27	62.7	0.334	0.8	754	4120666	2013
+ASTEROID	200	46959963	0.1	0.0	42	56.4	0.334	2.6	2867	15683931	7659
+ASTEROID	320	190657533	0.1	0.0	66	54.5	0.341	10.4	11637	65097443	31786
+STATION	128	7816650	0.8	0.0	26	60.1	0.005	0.5	478	36514	18
+STATION	200	29612451	0.1	0.0	40	9.2	0.002	0.3	1808	56726	28
+STATION	320	118586625	0.1	0.0	64	9.1	0.001	1.1	7238	102460	51
+DERELICT	128	7816650	1.9	0.1	26	27.2	0.004	0.2	478	29906	15
+DERELICT	200	29612451	0.1	0.1	40	22.2	0.002	0.7	1808	46933	23
+DERELICT	320	118586625	0.1	0.1	64	12.3	0.001	1.5	7238	84974	42

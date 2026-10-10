@@ -1,9 +1,9 @@
 # ADR-0113: `voidcraft:space` becomes 1,024 m tall about y = 128, block-built content gets placement generation 2, and a saved world crosses unchanged
 
-- **Status:** **Proposed.** Phase A of Issue #415: the decision, measured. Nothing under `modules/` has changed. Phase B
-  ([the plan](../superpowers/plans/2026-10-06-issue-415-taller-space-dimension.md)) builds it after Issue #38's slice 2 has
-  merged, because both change `SlabBand`, and this record becomes **Accepted** when Phase B's migration smoke passes on a world
-  saved before the change.
+- **Status:** **Accepted.** Phase A measured and decided; Phase B
+  ([the plan](../superpowers/plans/2026-10-06-issue-415-taller-space-dimension.md)) built it on top of Issue #38's slice 2, and
+  `scripts/space-taller-migration-smoke.sh` passed 23 of 23 on a world saved before the change. The three gameplay-affecting values
+  (the height, its centre and generation 2's radius ceiling) stay marked **(proposed)** until the human owner rules on them.
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #415](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/415), filed from the Issue #38 design review
 - **Prerequisites:** [ADR-0025](0025-space-dimension-sectors-celestial-registry-and-transitions.md) (the dimension),
@@ -274,25 +274,24 @@ Task 7: `ObjectState` validates against the widest band (else every generation 2
 
 ## Honest gaps
 
-- **Not measured on the R710 reference server.** It was running a live `voidcraft-live` session and was left alone; the numbers are from a shared 16-thread Ryzen host at load
-  average 5 to 25. Bytes, counts and heap are host-independent; CPU times are the process's own CPU seconds, not wall time, but cache and SMT effects still differ.
-  The harness is self-contained and `verification/issue-415-taller-space/README.md` says how to run it there. Issue #415 asks that no number be accepted before that, so these are findings that decide a design, and the R710 run is the acceptance of its numbers.
+- **The R710 reference server ran a reduced measurement, beside its live session.** `results/cost-r710.json` (summary `cost-r710-summary.txt`) is `measure_cost.py` at 384, 1,024 and 2,096 m,
+  two repetitions each, on the R710's Xeon X5690 (8 cores, Java 17.0.20), as a separate low-priority (`nice -n 19`) server with its own directory and a loopback port, `sync-chunk-writes=false`, 4 GB heap, while
+  the `voidcraft-live` server kept running at load average 2 to 6. So it is a confirmation of the shapes, not the full accepted matrix: **the 4,064 m variant, the 12 GB tick runs, the ship flights and the client runs were not repeated there.**
+  What it shows agrees with the Ryzen host: heap per loaded chunk 29.8 KB at 384 m, 61.6 KB at 1,024 m (2.06 times; the Ryzen run said 2.03) and 114 KB at 2,096 m; generate and light CPU per chunk 3.13, 3.77 (1.2 times) and 4.68 ms;
+  resident server-thread CPU per tick 12.3, 14.0 (+14 percent) and 15.7 ms; a save 640 to 715 ms wall and the same 7,605 stored chunks and 31.2 MB of region files at every height; compressed bytes per stored chunk 429, 550 and 724;
+  the packet for an empty column 83, 90 and 100 bytes deflated; and block, light and heightmaps agreed after a restart in every run. The times are slower than the Ryzen's (an older CPU, and a live server beside it);
+  the ratios are what carries over. The host-load caveat for the rest still stands: Ryzen numbers were taken at load average 5 to 25.
 - **No frame time, GPU memory or Sodium.** The client numbers are Java heap objects under a software rasteriser; the per-frame cost of walking `RenderSection`s is not measured.
 - **The world used for the upgrade experiments is small:** a 4 x 4 block of forced chunks with their ring, a few built sections, one chest, three stands, two ships. Chunk
   save semantics are per chunk so size does not change them, but a large played world was not run, and POI, structures and mobs were not exercised (the space has none).
 - **A ship's motion was observed with one client under Xvfb**, through `inspect flight` and `inspect ship`, not by eye, for a 122 500 kg developer fixture with its own rig:
   the distances flown are not a performance claim, and a loaded server answered the first run's `inspect` late (the harness waits for the reply now).
 - **VS core's behaviour is inferred**, not read: it is shaded and unnamed. The per-section map and its cost are measured; the reason is a reading of the stack.
-- **Slice 2 is under review and not merged.** Its `SlabBand` and height reads were taken from its branch (`issue-38-slice-2` at `045e7e87`, re-checked unchanged at `69ec9c05`) and Phase B must re-list them on the merged
-  tree. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization. The blueprints were timed at radius 320 (D4), but on `045e7e87`: slice 2's review then replaced
-  the rock's ore rule by a clearance test that costs 343 lookups per candidate cell, which that measurement does not include, so Phase B measures again before the ceiling is accepted.
-- **A realization into the taller dimension was run once, on a stale script.** Slice 2's own live realization smoke (a real server and client) passed 64 of 65 assertions on a fresh generation 2 world in the 1,024 m
-  dimension; the one failure is that script at `045e7e87` predating slice 2's own review fix (a player standing in an object makes it wait), which slice 2 fixed in a later commit. It is not a clean 65 of 65, and it was run on
-  a scratch copy with Phase B's edits, not on a merged tree.
+- **Slice 3 of Issue #38 is not merged.** It also edits `ObjectState` consumers, `SpaceObjectsSnapshot` (schema 3), `ContentLimits`, `ContentType`, `Blueprints.refusal`, `ObjectStateTable` and `ContentInterest`, so its merge with this change needs the same re-listing of `SlabBand` reads that this change did for slice 2. The ticket arithmetic (a 41 x 41 footprint against `ticketedChunks`) is not a measured realization.
 - **The dust sheet gets thinner against its rocks.** A region's dust is one flat sheet at y 128 while its rocks fill the band; at 1,024 m the rocks scatter 2.7 times further above and
   below it (ADR-0109's existing gap). Fixing it needs the wire to carry a thickness, which is a disclosure decision for a later issue.
 - **Rollback loses data** (D6) and a second change of the type is guarded by a test, not prevented.
-- **Phase A built nothing in `modules/`**, so every statement about generation 2 is from the code and the arithmetic, and is pinned by Phase B's tests.
+- **The blueprint ceiling was measured by sampling, not by a full pass.** `phase-b/blueprint-ceiling.txt` walks every eighth layer of each box on the merged tree, including slice 2's review change to the rock's ore rule: a cell costs 9 to 63 ns (the rock about 55 to 63 ns, twice what it cost before that change), so a tick's 16,384 examined cells cost at most about 1 ms, and 320 m stands. A real 320 m object was never built in a world; the largest the live smokes built was 40 m.
 
 ## Verification
 
@@ -300,7 +299,15 @@ Phase A (this record), all under `verification/issue-415-taller-space/`: `result
 `profile-load.json`, `heap-128grid.json`, `upgrade-*.json` and `upgrade-summary.txt`, `fixture-*.json` (the committed pre-change world booted on 384 m and on 1,024 m), `capacity.txt`, `g1-digest.txt`,
 `ship-flight.json` and `client-view.json` (a real client, under Xvfb), and `fixture-g1-384/` (a world saved by the pre-change build, 282 KB, with `expected.json`).
 
-The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). The plan was applied again to slice 2's tip (`045e7e87`) once slice 2 existed: 7,565 tests passed, the migration smoke passed 23 of 23 after recording a control on the build under test (slice 2 changed the default pack), and slice 2's own realization smoke passed 64 of 65 on the taller dimension (see Honest gaps). `results/blueprint-ceiling.txt` holds the radius-320 blueprint measurement. Phase B adds, and each must fail when its subject is mutated: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
+The plan's Tasks 1 to 5 were also applied, as written, to a scratch copy of slice 1's head (outside the worktree): its full `./gradlew build` passed with 7,194 tests, the migration smoke passed 23 of 23 on the committed fixture and 18 of 23 with the old dimension put back, and the four mutations tried were each caught by the test the plan names (the plan's "Trial run" section). The plan was applied again to slice 2's tip (`045e7e87`) once slice 2 existed: 7,565 tests passed, the migration smoke passed 23 of 23 after recording a control on the build under test (slice 2 changed the default pack), and slice 2's own realization smoke passed 64 of 65 on the taller dimension (see Honest gaps). `results/blueprint-ceiling.txt` holds the radius-320 blueprint measurement.
+
+Phase B, on the merged tree (main `835e11d5`), under `verification/issue-415-taller-space/phase-b/`: `./gradlew build` green (7,771 tests, 0 failures; 7,731 before this change);
+`scripts/dedicated-server-smoke.sh` PASS (its new assertion: `Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true`);
+`scripts/space-taller-migration-smoke.sh` 23 of 23 (a G1 world saved at 384 m, crossed to 1,024 m, against a control recorded on the same build with the old dimension: `fixture-g1-384/control.json`);
+`scripts/space-realization-smoke.sh` 70 of 70 on a fresh generation 2 world in the 1,024 m dimension (a real client under Xvfb, display :99); `scripts/space-content-smoke.sh` 25 of 25.
+Mutations, each caught by the test that names it: the planner, the interest, the catalog's curated bounds, the placer clamp and the audit reading G1's bounds; the realization guard disabled; the service always admitting under G1;
+the dimension JSON put back to 384 m or made 2,096 m tall; `ObjectState` validating against the narrowest band; generation 2 not supported.
+The tests Phase B added: `SlabBandTest`, `ObjectGenerationTest`, `ObjectPlannerTest.Bands` (`g1DigestsMatchSliceOne`, `g2UsesItsBand`,
 `generationsShareNothing`), `ContentCatalogTest.Bands`, `ContentInterestTest.Bands`, `SpaceSkyServiceContentTest.Bands`, `SpaceObjectsPersistenceTest.aPreChangeFileStillReads`,
 `SpaceDimensionTypeTest` (including `savedHeightmapsCannotBeMisread`), `SpaceBandReportTest`; `scripts/dedicated-server-smoke.sh` for a dedicated-server boot,
 `scripts/space-taller-migration-smoke.sh` for the pre-change world, and `scripts/space-content-smoke.sh` for the sky.

@@ -20,9 +20,12 @@ of runs, recorded in every record). So:
   the noise that made the first pass unusable for time.
 - **Nothing is a frame time.** The two client runs are Java heap objects under Xvfb with Mesa's software rasteriser; no frame time,
   GPU memory or driver cost is recorded or claimed.
-- **To confirm on the R710**, stop the live server there, copy `build/h415/server` and this directory, set `H415_HOME` to a scratch
+- **The R710 was used afterwards, beside its live server**, for a reduced run (`results/cost-r710.json`, `cost-r710-summary.txt`: 384, 1,024 and
+  2,096 m, two repetitions, `nice -n 19`, its own directory, a loopback port, `H415_SYNC_CHUNK_WRITES=false`); the ratios agree with this host's.
+  To run the full matrix there, stop the live server first (it was not stopped), copy `build/h415/server` and this directory, set `H415_HOME` to a scratch
   directory and `JAVA_HOME` to its JDK 17, and run `python3 measure_cost.py cost.json 3` (and `measure_save.py`, `measure_ticks.py`
   with `H415_HEAP=12G`). `python3` and JDK 17 are installed there.
+- `phase-b/` holds the Phase B live evidence: the four smokes' summaries, the 70 realization assertions, and the blueprint measurement on the merged tree.
 
 ## Files
 

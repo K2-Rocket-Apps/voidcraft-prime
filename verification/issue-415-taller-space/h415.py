@@ -83,6 +83,8 @@ def write_properties(run, level, view_distance, simulation_distance, seed, extra
         "server-port": str(free_port()),
         "gamemode": "creative",
         "spawn-protection": "0",
+        # the earlier runs used the server default (true); a shared host sets H415_SYNC_CHUNK_WRITES=false so a save does not fsync every chunk
+        "sync-chunk-writes": os.environ.get("H415_SYNC_CHUNK_WRITES", "true"),
     }
     props.update(extra)
     with open(os.path.join(run, "server.properties"), "w") as handle:
