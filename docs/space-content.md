@@ -319,7 +319,7 @@ Cradle Field's centre, so a player who has reached the Cradle by a teleport find
   gliding, and never a spectator, a creative player or a dead one. A player standing on the world's blocks or on a hull is not
   pushed, nor in the first second after they leave them (the hook is still taking their drift line). The push is applied on the
   server as a velocity the client is sent, so the anti-cheat drift check (three strikes in ten seconds rewinds a player who
-  moves with nothing to push off) is told about it and does not mistake it for a cheat; a player at rest waits up to about three
+  moves with nothing to push off) is told about it and does not mistake it for a cheat, and **speed the push gave a player buys no allowance** (the check's tolerance is 1 m/s plus a quarter of the player's *own* speed, so time spent in a field does not let a client thrust more than it could at rest); a player at rest waits up to about three
   seconds for the check to take their line, and a teleported one is pushed from the next tick. **Hulls are not pushed.**
 - **It shows.** From outside its field a discovered anomaly is a translucent violet glow whose size is the field's apparent size,
   pulsing slowly (about every seven seconds) unless the player has asked for less motion or less flashing, and drawn in a

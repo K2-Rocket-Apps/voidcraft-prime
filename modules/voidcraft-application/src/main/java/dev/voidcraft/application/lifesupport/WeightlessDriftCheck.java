@@ -24,7 +24,9 @@ import java.util.Optional;
  * strike, which let a client set any velocity twice in ten seconds and never be rewound; nothing
  * the client does alone changes the line now.
  *
- * <p><b>The server may accelerate a player it is tracking</b> (ADR-0109 D10: the ion current).
+ * <p><b>The server may accelerate a player it is tracking</b> (ADR-0109 D10: the ion current). The speed it grants
+ * is the line's but not the player's own, and the allowance below is made from the player's own, so a player who has
+ * been carried through a field is judged as strictly as one at rest.
  * {@link #accelerate} changes the line's velocity from this tick on without restarting the window, so the player
  * stays policed against the line the push makes. A server velocity delivered as an {@link #impulse} every tick would
  * restart the window every tick and no window would ever reach the {@value #WINDOW_TICKS} ticks that are judged, so
@@ -81,6 +83,12 @@ public final class WeightlessDriftCheck {
     private long windowStartTick;
     private WorldVector reference = WorldVector.ZERO;
     /**
+     * How much of the line's velocity the server itself gave since the line was last taken from the player or set
+     * by an impulse: the sum of every acceleration. The allowance for a window is made from the rest, the player's
+     * own velocity, and not from this, so that time in a field buys no allowance (review I2).
+     */
+    private WorldVector granted = WorldVector.ZERO;
+    /**
      * What the line has gained by acceleration since the window began, weighted by when: the sum of each
      * acceleration times the ticks into the window it was applied. The line has moved
      * {@code reference * elapsed - deficit} since the window began, which is {@code reference * elapsed} when nothing
@@ -120,11 +128,15 @@ public final class WeightlessDriftCheck {
         WorldVector average = position.minus(windowStart).scaled(1.0 / elapsed);
         if (phase == Phase.SETTLING) {
             reference = average;
+            granted = WorldVector.ZERO;
             startWindow(position, position, tick, Phase.TRACKING);
             return Verdict.OK;
         }
         WorldPoint onTheLine = lineStart.plus(reference.scaled(elapsed).minus(deficit));
-        double allowed = TOLERANCE_PER_TICK + RELATIVE_TOLERANCE * reference.length();
+        // The allowance scales with the player's own speed, as before. Speed the server gave them (the ion current)
+        // buys none: it would grow with every second in a field, outlast it, and let through thrust that is struck at
+        // rest. With nothing granted this is exactly the reference's length, so the check is as it always was.
+        double allowed = TOLERANCE_PER_TICK + RELATIVE_TOLERANCE * reference.minus(granted).length();
         // The line's mean velocity over the window is the reference less the deficit's share, which is the
         // reference itself when nothing was accelerated.
         if (average.minus(reference).plus(deficit.scaled(1.0 / elapsed)).length() <= allowed) {
@@ -160,6 +172,7 @@ public final class WeightlessDriftCheck {
         Objects.requireNonNull(position, "position");
         Objects.requireNonNull(velocity, "velocity");
         reference = velocity;
+        granted = WorldVector.ZERO;
         startWindow(position, position, tick, Phase.TRACKING);
     }
 
@@ -182,6 +195,7 @@ public final class WeightlessDriftCheck {
             return Optional.empty();
         }
         reference = reference.plus(perTickSquared);
+        granted = granted.plus(perTickSquared);
         deficit = deficit.plus(perTickSquared.scaled((double) (tick - windowStartTick)));
         return Optional.of(reference);
     }

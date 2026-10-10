@@ -304,6 +304,148 @@ class WeightlessDriftCheckTest {
             assertEquals(ghostWhenRewound.z(), rewoundTo.z(), 1.0e-6);
         }
 
+        /** An honest player the server pushes every tick whose packets are late by up to {@code maxLag} ticks. */
+        private int[] honestWithLag(int maxLag, int ticks, long seed) {
+            WorldPoint[] position = {at(0)};
+            WorldVector[] velocity = {WorldVector.ZERO};
+            WeightlessDriftCheck check = settled(position, velocity);
+            java.util.ArrayList<WorldPoint> truth = new java.util.ArrayList<>();
+            Random random = new Random(seed);
+            WorldPoint ghostNow = position[0];
+            int rewinds = 0;
+            for (long tick = 66; tick < 66 + ticks; tick++) {
+                ghostNow = place(ghostNow, velocity[0]);
+                truth.add(ghostNow);
+                int lag = Math.min(truth.size() - 1, random.nextInt(maxLag + 1));
+                WorldPoint seen = truth.get(truth.size() - 1 - lag);
+                if (check.observe(seen, true, tick) == WeightlessDriftCheck.Verdict.REWIND) {
+                    rewinds++;
+                    ghostNow = check.rewindTo();
+                    truth.clear();
+                    truth.add(ghostNow);
+                    velocity[0] = check.referenceVelocity();
+                } else {
+                    velocity[0] = check.accelerate(push, tick).orElseThrow();
+                }
+            }
+            return new int[] {check.violations(), rewinds};
+        }
+
+        @Test
+        @DisplayName("the price of I2: crossing a field at up to 11 m/s, an honest player whose packets are up to one "
+                + "tick late is never struck and one up to two ticks late is never rewound (three ticks late is: "
+                + "that is a lagging connection, and the rewind puts them on their own line)")
+        void honestJitterAtGrantedSpeed() {
+            int strikesAtOne = 0;
+            int rewindsAtTwo = 0;
+            for (long seed = 1; seed <= 40; seed++) {
+                strikesAtOne += honestWithLag(1, 730, seed)[0];
+                rewindsAtTwo += honestWithLag(2, 730, seed)[1];
+            }
+            assertEquals(0, strikesAtOne);
+            assertEquals(0, rewindsAtTwo);
+        }
+
+        @Test
+        @DisplayName("an impulse makes everything the player has is their own: a check that was pushed and is then "
+                + "hit judges exactly as a fresh check given the same hit, over 400 random streams")
+        void impulseForgetsWhatWasGranted() {
+            Random random = new Random(11);
+            for (int stream = 0; stream < 400; stream++) {
+                WorldPoint[] position = {at(0)};
+                WorldVector[] velocity = {WorldVector.ZERO};
+                WeightlessDriftCheck pushed = settled(position, velocity);
+                assertEquals(WeightlessDriftCheck.Verdict.OK,
+                        follow(pushed, position, velocity, WorldVector.ZERO, 66, 300, true));
+                long tick = 366;
+                WorldVector hit = new WorldVector(random.nextDouble() * 0.4 - 0.2, 0.0,
+                        random.nextDouble() * 0.4 - 0.2);
+                WeightlessDriftCheck fresh = new WeightlessDriftCheck();
+                pushed.impulse(position[0], hit, tick);
+                fresh.impulse(position[0], hit, tick);
+                WorldPoint at = position[0];
+                double thrust = random.nextDouble() * 0.15;
+                for (int i = 1; i <= 200; i++) {
+                    at = at.plus(hit).plus(new WorldVector(thrust, 0.0, 0.0));
+                    WeightlessDriftCheck.Verdict a = pushed.observe(at, true, tick + i);
+                    WeightlessDriftCheck.Verdict b = fresh.observe(at, true, tick + i);
+                    assertEquals(b, a, "stream " + stream + " tick " + i);
+                    assertEquals(fresh.violations(), pushed.violations(), "stream " + stream + " tick " + i);
+                    if (a == WeightlessDriftCheck.Verdict.REWIND) {
+                        at = pushed.rewindTo();
+                        assertEquals(fresh.rewindTo(), at);
+                    }
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("touching something makes the next line the player's own too: a pushed check that touched a hull "
+                + "judges exactly as a fresh one that did, over 400 random streams")
+        void contactForgetsWhatWasGranted() {
+            Random random = new Random(13);
+            for (int stream = 0; stream < 400; stream++) {
+                WorldPoint[] position = {at(0)};
+                WorldVector[] velocity = {WorldVector.ZERO};
+                WeightlessDriftCheck pushed = settled(position, velocity);
+                assertEquals(WeightlessDriftCheck.Verdict.OK,
+                        follow(pushed, position, velocity, WorldVector.ZERO, 66, 300, true));
+                WeightlessDriftCheck fresh = new WeightlessDriftCheck();
+                long tick = 366;
+                pushed.observe(position[0], false, tick);
+                fresh.observe(position[0], false, tick);
+                WorldVector own = new WorldVector(random.nextDouble() * 0.4 - 0.2, 0.0,
+                        random.nextDouble() * 0.4 - 0.2);
+                double thrust = random.nextDouble() * 0.15;
+                WorldPoint at = position[0];
+                for (int i = 1; i <= 300; i++) {
+                    at = at.plus(own).plus(i > 70 ? new WorldVector(thrust, 0.0, 0.0) : WorldVector.ZERO);
+                    WeightlessDriftCheck.Verdict a = pushed.observe(at, true, tick + i);
+                    WeightlessDriftCheck.Verdict b = fresh.observe(at, true, tick + i);
+                    assertEquals(b, a, "stream " + stream + " tick " + i);
+                    assertEquals(fresh.violations(), pushed.violations(), "stream " + stream + " tick " + i);
+                    if (a == WeightlessDriftCheck.Verdict.REWIND) {
+                        at = pushed.rewindTo();
+                    }
+                }
+            }
+        }
+
+        /** A cheater who follows every velocity told and adds {@code thrust} a tick; how often is it rewound? */
+        private int rewinds(boolean inField, WorldVector thrust, int ticks) {
+            WorldPoint[] position = {at(0)};
+            WorldVector[] velocity = {WorldVector.ZERO};
+            WeightlessDriftCheck check = settled(position, velocity);
+            int count = 0;
+            for (long tick = 66; tick < 66 + ticks; tick++) {
+                position[0] = place(position[0], velocity[0].plus(thrust));
+                if (check.observe(position[0], true, tick) == WeightlessDriftCheck.Verdict.REWIND) {
+                    count++;
+                    position[0] = check.rewindTo();
+                    velocity[0] = check.referenceVelocity();
+                } else if (inField) {
+                    velocity[0] = check.accelerate(push, tick).orElseThrow();
+                }
+            }
+            return count;
+        }
+
+        @Test
+        @DisplayName("the speed the server gave a player buys no allowance: a cheater adding 1.2 m/s is rewound as "
+                + "often inside the field, after any time in it, as at rest, and a larger cheat is caught too "
+                + "(review I2)")
+        void grantedSpeedBuysNoAllowance() {
+            WorldVector small = new WorldVector(0.06, 0.0, 0.0);
+            int atRest = rewinds(false, small, 2_000);
+            assertTrue(atRest > 20, "the cheat is caught at rest: " + atRest);
+            assertEquals(atRest, rewinds(true, small, 2_000),
+                    "inside the field the same cheat is caught exactly as often");
+            for (double thrust : new double[] {0.08, 0.2}) {
+                WorldVector big = new WorldVector(thrust, 0.0, 0.0);
+                assertEquals(rewinds(false, big, 2_000), rewinds(true, big, 2_000));
+            }
+        }
+
         @Test
         @DisplayName("a velocity the server changed without telling the check is rewound after three strikes in "
                 + "ten seconds: the flag is what makes the push legitimate")
