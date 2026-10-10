@@ -24,6 +24,8 @@ import java.util.Objects;
  * @param tuning the operator's density multiplier and disabled types
  * @param limits the operator's caps
  * @param vessels vessels to declare: keys a ship can be bound to (ADR-0109 D11)
+ * @param templates the templates the vessels that spawn are built from, read once per declaration that names one
+ *     (ADR-0111 D2)
  */
 public record ContentContents(
         List<SystemDescriptor> systems,
@@ -35,7 +37,37 @@ public record ContentContents(
         List<CuratedObject> curated,
         ContentTuning tuning,
         ContentLimits limits,
-        List<VesselDeclaration> vessels) {
+        List<VesselDeclaration> vessels,
+        List<VesselTemplate> templates) {
+
+    /**
+     * Content with no vessel template, which is what every pack had before Issue #414.
+     *
+     * @param systems celestial systems to register
+     * @param bodies celestial bodies to register
+     * @param appearances the look of a celestial body that is not the default for its kind
+     * @param types content types
+     * @param regions disc regions
+     * @param distributions where each type is placed
+     * @param curated hand-placed objects
+     * @param tuning the operator's density multiplier and disabled types
+     * @param limits the operator's caps
+     * @param vessels vessels to declare
+     */
+    public ContentContents(
+            List<SystemDescriptor> systems,
+            List<CelestialBody> bodies,
+            Map<CelestialKey, SkyAppearance> appearances,
+            List<ContentType> types,
+            List<DiscRegion> regions,
+            List<Distribution> distributions,
+            List<CuratedObject> curated,
+            ContentTuning tuning,
+            ContentLimits limits,
+            List<VesselDeclaration> vessels) {
+        this(systems, bodies, appearances, types, regions, distributions, curated, tuning, limits, vessels,
+                List.of());
+    }
 
     /**
      * Content with no vessel, which is what every pack had before slice 3.
@@ -60,7 +92,8 @@ public record ContentContents(
             List<CuratedObject> curated,
             ContentTuning tuning,
             ContentLimits limits) {
-        this(systems, bodies, appearances, types, regions, distributions, curated, tuning, limits, List.of());
+        this(systems, bodies, appearances, types, regions, distributions, curated, tuning, limits, List.of(),
+                List.of());
     }
 
     public ContentContents {
@@ -74,6 +107,7 @@ public record ContentContents(
         Objects.requireNonNull(tuning, "tuning");
         Objects.requireNonNull(limits, "limits");
         vessels = List.copyOf(Objects.requireNonNull(vessels, "vessels"));
+        templates = List.copyOf(Objects.requireNonNull(templates, "templates"));
     }
 
     /** @return no content, the authored density and the standard limits */

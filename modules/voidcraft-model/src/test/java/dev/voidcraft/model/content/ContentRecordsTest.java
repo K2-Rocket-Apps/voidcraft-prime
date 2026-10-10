@@ -103,6 +103,39 @@ class ContentRecordsTest {
         }
 
         @Test
+        @DisplayName("the three vessel-spawning caps default to 8, 25,000 and 2,048, and each refuses zero and a "
+                + "value past its ceiling")
+        void vesselSpawnCaps() {
+            ContentLimits standard = ContentLimits.standard();
+            assertEquals(8, standard.maxSpawnedVessels());
+            assertEquals(25_000, standard.maxVesselBlocks());
+            assertEquals(2_048, standard.vesselBlocksPerTick());
+            assertEquals(32, ContentLimits.CEILING_SPAWNED_VESSELS);
+            assertEquals(25_000, ContentLimits.CEILING_VESSEL_BLOCKS);
+            assertEquals(4_096, ContentLimits.CEILING_VESSEL_BLOCKS_PER_TICK);
+            int[] ceilings = {ContentLimits.CEILING_SPAWNED_VESSELS, ContentLimits.CEILING_VESSEL_BLOCKS,
+                ContentLimits.CEILING_VESSEL_BLOCKS_PER_TICK};
+            for (int cap = 0; cap < 3; cap++) {
+                int which = cap;
+                assertDoesNotThrow(() -> vesselCaps(which, ceilings[which]));
+                assertThrows(IllegalArgumentException.class, () -> vesselCaps(which, 0));
+                assertThrows(IllegalArgumentException.class, () -> vesselCaps(which, ceilings[which] + 1));
+            }
+        }
+
+        private ContentLimits vesselCaps(int which, int value) {
+            ContentLimits base = ContentLimits.standard();
+            int[] caps = {base.maxSpawnedVessels(), base.maxVesselBlocks(), base.vesselBlocksPerTick()};
+            caps[which] = value;
+            return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
+                    base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
+                    base.plannedCellCache(), base.cellsPerQuery(), base.maxActiveObjects(),
+                    base.realizationBlocksPerTick(), base.activationRangeMetres(), base.ticketedChunks(),
+                    base.durableStateRecords(), base.maxVessels(), base.nakedEyeRangeMetres(), caps[0], caps[1],
+                    caps[2]);
+        }
+
+        @Test
         @DisplayName("the slice 2 constructor carries the two slice 3 caps at their defaults")
         void slice2Constructor() {
             ContentLimits base = ContentLimits.standard();
