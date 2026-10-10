@@ -151,6 +151,12 @@ class ActivationManagerTest {
             }
         }
 
+        void ticks(int count) {
+            for (int i = 0; i < count; i++) {
+                tick();
+            }
+        }
+
         void step() {
             now++;
             world.startTick();
@@ -1042,7 +1048,7 @@ class ActivationManagerTest {
             Rig rig = new Rig(ContentLimits.standard());
             rig.rock("a", 0, 0, 12);
             rig.players.add(at(0));
-            rig.steps(80);
+            rig.ticks(80);
             assertEquals(ActivationState.ACTIVATING, rig.state("a"));
             assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
             assertFalse(rig.table.get(key("a")).orElseThrow().realized(), "not finished with a player in the way");
@@ -1055,7 +1061,7 @@ class ActivationManagerTest {
             assertTrue(rig.manager.snapshot().counters().get(ActivationCause.OCCUPIED) > 1L, "counted per tick");
 
             rig.players.set(0, at(100));
-            rig.steps(40);
+            rig.ticks(40);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
             assertTrue(rig.table.get(key("a")).orElseThrow().realized());
             assertTrue(entombed(rig, 0, 100, 0, 2) > 0, "their cells are filled once they have gone");
@@ -1067,12 +1073,12 @@ class ActivationManagerTest {
             Rig rig = new Rig(ContentLimits.standard());
             rig.rock("a", 0, 0, 12);
             rig.hulls.add(at(0));
-            rig.steps(80);
+            rig.ticks(80);
             assertEquals(ActivationState.ACTIVATING, rig.state("a"));
             assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
             assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.HULL_KEEP_OUT_METRES / 2));
             rig.hulls.set(0, at(100));
-            rig.steps(60);
+            rig.ticks(60);
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
         }
 
