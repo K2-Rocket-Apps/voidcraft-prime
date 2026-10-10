@@ -9,11 +9,15 @@ import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.AppearanceTable;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.DiscoveryLedger;
 import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.content.ObjectStateTable;
 import dev.voidcraft.domain.content.PlannedCells;
+import dev.voidcraft.domain.content.RecordCap;
 import dev.voidcraft.domain.content.RegistryMerge;
 import dev.voidcraft.domain.content.StructureAudit;
+import dev.voidcraft.domain.content.VesselRegistry;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.domain.content.structure.Blueprints;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.RegistryLimits;
@@ -34,17 +38,23 @@ import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.Discovery;
+import dev.voidcraft.model.content.IonCurrent;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.RealizationWorld;
 import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.content.VesselBinding;
+import dev.voidcraft.model.content.VesselPose;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -98,7 +108,14 @@ public final class SpaceSkyService {
     private final AppearanceTable appearances = new AppearanceTable();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
-    private final ObjectStateTable stateTable = new ObjectStateTable(ContentLimits.standard().durableStateRecords());
+    /** One cap for every durable record: object state, discoveries and vessel bindings (ADR-0109 D8). */
+    private final RecordCap records = new RecordCap(ContentLimits.standard().durableStateRecords());
+    private final ObjectStateTable stateTable = new ObjectStateTable(records);
+    private final DiscoveryLedger discoveries = new DiscoveryLedger(records);
+    private final VesselRegistry vessels = new VesselRegistry(records);
+    private final List<DiscoveryEvent> pendingDiscoveries = new ArrayList<>();
+    private final Set<Discovery> reportedAtCap = new HashSet<>();
+    private long vesselsOutsideEnvelope;
     private final ActivationManager activation;
     private final Map<ActorKey, WorldPoint> positions = new LinkedHashMap<>();
     private final Map<ShipKey, WorldPoint> anchors = new LinkedHashMap<>();
@@ -161,6 +178,7 @@ public final class SpaceSkyService {
         this.contentInterest = new ContentInterest(layout, lod);
         this.activation = new ActivationManager(contentInterest, stateTable, Blueprints::of);
         this.contentInterest.attach(activation);
+        this.contentInterest.attachVessels(vessels);
         this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
         this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
                 contentInterest::coalescingRevision);
@@ -313,9 +331,31 @@ public final class SpaceSkyService {
      */
     public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, List<ObjectState> states,
             TickStamp tick) {
+        return applyContent(contents, newPin, states, List.of(), List.of(), tick);
+    }
+
+    /**
+     * Apply a content pack over what boot loaded, with everything {@code space-objects.dat} held (ADR-0109 D8,
+     * schema 3): the object state, the discoveries and the vessel bindings. Every record is kept, a binding for a
+     * vessel that is no longer declared and a discovery of an object that is no longer declared included; they are
+     * inert, counted and reported. Restoring a discovery is not discovering it: nobody is sent anything for it.
+     *
+     * @param contents what the pack and operator file declare, overlaid
+     * @param newPin the world's pinned seed and generation
+     * @param states the object state records the world saved, empty for a world with none
+     * @param savedDiscoveries the discoveries the world saved
+     * @param savedBindings the vessel bindings the world saved
+     * @param tick the server tick
+     * @return what was admitted, refused and quarantined
+     * @throws IllegalStateException when called before {@link #boot} or twice
+     */
+    public ContentReport applyContent(ContentContents contents, ObjectsPin newPin, List<ObjectState> states,
+            List<Discovery> savedDiscoveries, List<VesselBinding> savedBindings, TickStamp tick) {
         Objects.requireNonNull(contents, "contents");
         Objects.requireNonNull(newPin, "newPin");
         Objects.requireNonNull(states, "states");
+        Objects.requireNonNull(savedDiscoveries, "savedDiscoveries");
+        Objects.requireNonNull(savedBindings, "savedBindings");
         Objects.requireNonNull(tick, "tick");
         requireBooted();
         if (pin != null) {
@@ -324,6 +364,8 @@ public final class SpaceSkyService {
         this.pin = newPin;
         stateTable.setDurable(newPin.durable());
         stateTable.restore(states);
+        discoveries.restore(savedDiscoveries);
+        vessels.restore(savedBindings);
         return install(contents, Optional.empty(), 0);
     }
 
@@ -398,6 +440,7 @@ public final class SpaceSkyService {
 
         contentInterest.install(newCatalog, cells);
         activation.install(newCatalog);
+        vessels.install(newCatalog.vessels());
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
         this.catalog = Optional.of(newCatalog);
@@ -509,7 +552,7 @@ public final class SpaceSkyService {
 
     private ContentInspector.State inspectionState() {
         return new ContentInspector.State(layout, lodPolicy, radiusSectors, interest, contentInterest, planner,
-                plannedCells, pin == null ? 0 : pin.generation(), activation, stateTable);
+                plannedCells, pin == null ? 0 : pin.generation(), activation, stateTable, vessels, discoveries);
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */
@@ -545,9 +588,28 @@ public final class SpaceSkyService {
      * @return the sky to send, or empty when they are already up to date
      */
     public Optional<SkyProjection> observe(ActorKey observer, WorldPoint at, TickStamp tick) {
+        return observe(observer, at, tick, Optional.empty());
+    }
+
+    /**
+     * Place an observer at their authoritative position and return their sky if it needs sending, decided for
+     * them (ADR-0109 D9, D11). The position first earns any discovery (every hidden anomaly whose field holds it),
+     * and then the sky is projected for what this player has discovered and without the ship they are aboard, so
+     * a hidden entry is never built for a player who has not found it, and a discovery is sent on the tick it is
+     * made.
+     *
+     * @param observer the player
+     * @param at where the server holds them
+     * @param tick the server tick
+     * @param aboard the ship the server holds them aboard, never projected to them
+     * @return the sky to send, or empty when they are already up to date
+     */
+    public Optional<SkyProjection> observe(ActorKey observer, WorldPoint at, TickStamp tick,
+            Optional<ShipKey> aboard) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(tick, "tick");
+        Objects.requireNonNull(aboard, "aboard");
         requireBooted();
         observers.add(observer);
         if (!activity.placeObserver(observer, at, tick).isAvailable()) {
@@ -559,7 +621,176 @@ public final class SpaceSkyService {
         }
         omitted.remove(observer);
         positions.put(observer, at);
-        return projector.project(observer, at, radiusSectors, tick.tick());
+        discover(observer, at);
+        return projector.project(observer, at, radiusSectors, tick.tick(),
+                Visibility.of(discoveries, observer, aboard));
+    }
+
+    /** Record what a position discovers: every hidden anomaly whose field holds it, once for ever. */
+    private void discover(ActorKey observer, WorldPoint at) {
+        if (!contentInterest.hasAnomalies()) {
+            return;
+        }
+        for (SpaceObject anomaly : contentInterest.anomaliesContaining(at)) {
+            DiscoveryLedger.Outcome outcome = discoveries.record(observer, anomaly.key());
+            if (outcome == DiscoveryLedger.Outcome.RECORDED) {
+                pendingDiscoveries.add(new DiscoveryEvent(observer, anomaly.key(), outcome));
+            } else if (outcome == DiscoveryLedger.Outcome.STATE_CAP
+                    && reportedAtCap.add(new Discovery(observer, anomaly.key()))) {
+                pendingDiscoveries.add(new DiscoveryEvent(observer, anomaly.key(), outcome));
+            }
+        }
+    }
+
+    /**
+     * What a position's discovery did.
+     *
+     * @param player who was in the field
+     * @param object the anomaly
+     * @param outcome {@code RECORDED} for a new discovery, {@code STATE_CAP} for one the durable cap refused
+     *     (reported once per pair per run, not every tick the player stays)
+     */
+    public record DiscoveryEvent(ActorKey player, CelestialKey object, DiscoveryLedger.Outcome outcome) {
+
+        public DiscoveryEvent {
+            Objects.requireNonNull(player, "player");
+            Objects.requireNonNull(object, "object");
+            Objects.requireNonNull(outcome, "outcome");
+        }
+    }
+
+    /** @return every discovery event since the last call, oldest first */
+    public List<DiscoveryEvent> drainDiscoveries() {
+        List<DiscoveryEvent> drained = List.copyOf(pendingDiscoveries);
+        pendingDiscoveries.clear();
+        return drained;
+    }
+
+    /**
+     * The push of every ion current whose field holds a point, per tick: the one question the server's push asks,
+     * decided by the same test discovery uses.
+     *
+     * @param point a weightless player's position
+     * @return the velocity change per tick, in metres per tick, summed over the fields that hold it; zero outside
+     *     every field and before content is applied
+     */
+    public WorldVector ionAccelerationAt(WorldPoint point) {
+        Objects.requireNonNull(point, "point");
+        if (catalog.isEmpty()) {
+            return WorldVector.ZERO;
+        }
+        WorldVector sum = WorldVector.ZERO;
+        for (SpaceObject anomaly : contentInterest.anomaliesContaining(point)) {
+            sum = sum.plus(IonCurrent.accelerationPerTick(anomaly.seed()));
+        }
+        return sum;
+    }
+
+    /**
+     * Bind a declared vessel to a ship. The caller has checked that the ship exists.
+     *
+     * @param vessel the vessel's key
+     * @param ship the ship's key
+     * @return what happened
+     */
+    public VesselRegistry.Bind bindVessel(CelestialKey vessel, ShipKey ship) {
+        return vessels.bind(vessel, ship);
+    }
+
+    /**
+     * @param vessel the vessel's key
+     * @return whether a binding was removed
+     */
+    public boolean unbindVessel(CelestialKey vessel) {
+        return vessels.unbind(vessel);
+    }
+
+    /** @return every ship a vessel is bound to, which the runtime must try to resolve each pass */
+    public Set<ShipKey> boundVessels() {
+        return vessels.boundShips();
+    }
+
+    /** @return whether any vessel is tracked right now, so an observer's aboard ship is worth asking */
+    public boolean trackingVessels() {
+        return !vessels.tracked().isEmpty();
+    }
+
+    /**
+     * The result of this pass's resolution of the bound ships (ADR-0109 D11). A ship outside the sector envelope
+     * is not placed and so not tracked: the same rule {@link #trackShip} applies to a hull, and its binding is
+     * kept.
+     *
+     * @param poses each resolving ship's place and extent, read through the Ship API
+     * @param tick the server tick
+     */
+    public void trackVessels(Map<ShipKey, VesselPose> poses, TickStamp tick) {
+        Objects.requireNonNull(poses, "poses");
+        Objects.requireNonNull(tick, "tick");
+        requireBooted();
+        Map<ShipKey, VesselPose> placed = new HashMap<>();
+        long outside = 0;
+        for (Map.Entry<ShipKey, VesselPose> entry : poses.entrySet()) {
+            if (layout.sectorOf(entry.getValue().centre()).isAvailable()) {
+                placed.put(entry.getKey(), entry.getValue());
+            } else {
+                outside++;
+            }
+        }
+        this.vesselsOutsideEnvelope = outside;
+        vessels.update(placed);
+    }
+
+    /** @return how many bound ships the last pass found outside the envelope */
+    public long vesselsOutsideEnvelope() {
+        return vesselsOutsideEnvelope;
+    }
+
+    /** @return each declared vessel and each bound key that is not declared, with what the last pass found */
+    public List<VesselRegistry.VesselStatus> vesselStatus() {
+        return vessels.status();
+    }
+
+    /** @return every discovery, sorted, immutable: what a write persists */
+    public List<Discovery> discoverySnapshot() {
+        return discoveries.snapshot();
+    }
+
+    /** @return every vessel binding, sorted by key, immutable: what a write persists */
+    public List<VesselBinding> vesselBindingSnapshot() {
+        return vessels.snapshot();
+    }
+
+    /**
+     * What diagnostics report about discoveries.
+     *
+     * @param records how many discoveries are recorded
+     * @param noLongerDeclared how many are of an object the content no longer declares: inert, and kept
+     * @param refusedAtCap how many new discoveries the durable cap has refused
+     * @param byPlayer each player's discoveries, sorted by player and then key
+     */
+    public record DiscoveryReport(int records, int noLongerDeclared, long refusedAtCap,
+            Map<ActorKey, List<CelestialKey>> byPlayer) {
+
+        public DiscoveryReport {
+            byPlayer = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(byPlayer));
+        }
+    }
+
+    /** @return what is discovered, by whom, and what the cap has refused */
+    public DiscoveryReport discoveryReport() {
+        Set<CelestialKey> declared = new HashSet<>();
+        catalog.ifPresent(content -> content.curated().forEach(object -> declared.add(object.key())));
+        int stale = 0;
+        for (Discovery discovery : discoveries.snapshot()) {
+            if (!declared.contains(discovery.object())) {
+                stale++;
+            }
+        }
+        Map<ActorKey, List<CelestialKey>> byPlayer = new java.util.LinkedHashMap<>();
+        for (ActorKey player : discoveries.countsByPlayer().keySet()) {
+            byPlayer.put(player, discoveries.discoveriesOf(player));
+        }
+        return new DiscoveryReport(discoveries.size(), stale, discoveries.refusedAtCap(), byPlayer);
     }
 
     /**
@@ -697,9 +928,12 @@ public final class SpaceSkyService {
         return stateTable.snapshot();
     }
 
-    /** @return a number that grows with every change to the object state, so a caller knows to write it */
+    /**
+     * @return a number that grows with every change to the object state, the discoveries or the bindings, so a
+     *     caller knows to write the file
+     */
     public long stateVersion() {
-        return stateTable.version();
+        return stateTable.version() + discoveries.version() + vessels.version();
     }
 
     /** @return what diagnostics report about activation, empty until {@link #applyContent} */

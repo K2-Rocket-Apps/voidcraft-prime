@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.contract.space.SkyProjectionCodec;
+import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.RegistryLimits;
 import dev.voidcraft.domain.space.SectorActivity;
@@ -18,6 +23,14 @@ import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialPoint;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.OrbitElements;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.CuratedObject;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
@@ -333,6 +346,171 @@ class SkyProjectorTest {
         void contentRevisionBeatsTheGap() {
             contentRevision.incrementAndGet();
             assertTrue(slow.project(observer, STANDPOINT, 1, 2L).isPresent());
+        }
+    }
+
+    @Nested
+    @DisplayName("a discovery is urgent (ADR-0109 D9)")
+    class Discovery {
+
+        private static final long LONG_INTERVAL = 1_000L;
+
+        /** A visibility the test moves by hand: a discovery is a bump of the version. */
+        private final class Hand implements Visibility {
+
+            long version;
+            Optional<ShipKey> aboard = Optional.empty();
+
+            @Override
+            public boolean discovered(CelestialKey object) {
+                return false;
+            }
+
+            @Override
+            public Optional<ShipKey> aboard() {
+                return aboard;
+            }
+
+            @Override
+            public long version() {
+                return version;
+            }
+        }
+
+        private final Hand hand = new Hand();
+        private final AtomicLong contentRevision = new AtomicLong();
+        private ActorKey observer;
+        private SkyProjector slow;
+        private SkyProjector heavy;
+
+        /** A projector over a sky of 64 rocks with the longest keys: one send drains the whole byte budget. */
+        private SkyProjector heavyProjector() {
+            List<CuratedObject> rocks = new java.util.ArrayList<>();
+            CelestialKey type = new CelestialKey("voidcraft", "rock");
+            for (int i = 0; i < 64; i++) {
+                rocks.add(new CuratedObject(new CelestialKey("n".repeat(64), String.format("%064d", i)), type,
+                        200_000 + 300 + i * 20, 128, 0, 10));
+            }
+            ContentContents contents = new ContentContents(List.of(), List.of(), java.util.Map.of(),
+                    List.of(new ContentType(type, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000)),
+                    List.of(), List.of(), rocks, ContentTuning.none(), ContentLimits.standard());
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());
+            content.install(catalog, Optional.empty());
+            return new SkyProjector(registry, activity, new SpaceInterestManager(registry, LAYOUT,
+                    LodPolicy.standard(), content, new AppearanceTable()), LONG_INTERVAL,
+                    () -> contentRevision.get() + content.coalescingRevision());
+        }
+
+        @BeforeEach
+        void place() {
+            long key = 1;
+            while (SkyProjector.phaseOf(new ActorKey(key), LONG_INTERVAL) > LONG_INTERVAL - 500) {
+                key++;
+            }
+            observer = new ActorKey(key);
+            slow = new SkyProjector(registry, activity,
+                    new SpaceInterestManager(registry, LAYOUT, LodPolicy.standard()), LONG_INTERVAL);
+            heavy = heavyProjector();
+            activity.placeObserver(observer, STANDPOINT, new TickStamp(0));
+        }
+
+        private int bytes(Optional<SkyProjection> sky) {
+            return SkyProjectionCodec.encodedBytes(sky.orElseThrow());
+        }
+
+        @Test
+        @DisplayName("a visibility change two ticks after the last sky is sent at once, and an unchanged one is not")
+        void insideTheGap() {
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L, hand).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 2L, hand));
+            hand.version = 1;
+            assertTrue(slow.project(observer, STANDPOINT, 1, 3L, hand).isPresent(),
+                    "a discovery does not wait for the 10-tick gap");
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 4L, hand), "and only once");
+        }
+
+        @Test
+        @DisplayName("a visibility change in the middle of a refresh bucket is sent at once, not at the turn")
+        void inTheMiddleOfABucket() {
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L, hand).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 300L, hand));
+            hand.version = 1;
+            assertTrue(slow.project(observer, STANDPOINT, 1, 301L, hand).isPresent());
+        }
+
+        @Test
+        @DisplayName("a visibility change is sent while the byte budget is empty, where an ordinary change waits")
+        void whileTheBudgetIsEmpty() {
+            int first = bytes(heavy.project(observer, STANDPOINT, 1, 0L, hand));
+            assertTrue(first > 9_000, "the sky should be nearly the worst case, was " + first);
+            contentRevision.incrementAndGet();
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 12L, hand),
+                    "an ordinary change is deferred: the bucket cannot pay for another sky like the last");
+            hand.version = 1;
+            assertTrue(heavy.project(observer, STANDPOINT, 1, 12L, hand).isPresent(),
+                    "a discovery is not held back by the budget");
+            contentRevision.incrementAndGet();
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 13L, hand),
+                    "the discovery was charged, so the next ordinary sky waits for the bucket to refill");
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 50L, hand));
+            long sent = -1;
+            for (long tick = 51; tick <= 200 && sent < 0; tick++) {
+                if (heavy.project(observer, STANDPOINT, 1, tick, hand).isPresent()) {
+                    sent = tick;
+                }
+            }
+            assertTrue(sent > 50 && sent <= 120, "the deferred sky is sent once the bucket has refilled: " + sent);
+        }
+
+        @Test
+        @DisplayName("a change of the ship an observer is aboard is an ordinary change: the gap holds")
+        void aboardIsNotUrgent() {
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L, hand).isPresent());
+            hand.aboard = Optional.of(new ShipKey(7));
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 2L, hand));
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 9L, hand));
+            assertTrue(slow.project(observer, STANDPOINT, 1, 10L, hand).isPresent());
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 11L, hand));
+            hand.aboard = Optional.empty();
+            assertTrue(slow.project(observer, STANDPOINT, 1, 25L, hand).isPresent(), "and stepping off is one too");
+        }
+
+        @Test
+        @DisplayName("another observer's discovery is not this observer's change")
+        void perObserver() {
+            ActorKey other = new ActorKey(observer.value() + 1);
+            activity.placeObserver(other, STANDPOINT, new TickStamp(0));
+            Hand otherHand = new Hand();
+            assertTrue(slow.project(observer, STANDPOINT, 1, 0L, hand).isPresent());
+            assertTrue(slow.project(other, STANDPOINT, 1, 0L, otherHand).isPresent());
+            otherHand.version = 1;
+            assertEquals(Optional.empty(), slow.project(observer, STANDPOINT, 1, 20L, hand));
+            assertTrue(slow.project(other, STANDPOINT, 1, 20L, otherHand).isPresent());
+        }
+
+        @Test
+        @DisplayName("an observer who moves through a worst-case sky for two minutes and makes three discoveries stays "
+                + "within two bursts plus the rate plus one burst a discovery")
+        void byteBoundWithDiscoveries() {
+            long total = 0;
+            int sent = 0;
+            long ticks = 2_400;
+            for (long tick = 0; tick <= ticks; tick++) {
+                if (tick == 300 || tick == 900 || tick == 1_500) {
+                    hand.version++;
+                }
+                WorldPoint at = new WorldPoint(STANDPOINT.x() + tick * 5.0, STANDPOINT.y(), STANDPOINT.z());
+                Optional<SkyProjection> sky = heavy.project(observer, at, 1, tick, hand);
+                if (sky.isPresent()) {
+                    total += SkyProjectionCodec.encodedBytes(sky.get());
+                    sent++;
+                }
+            }
+            double bound = 2 * SkyProjector.BURST_BYTES + SkyProjector.SKY_BYTES_PER_TICK * ticks
+                    + 3 * SkyProjector.BURST_BYTES;
+            assertTrue(sent >= 4, "it did send, " + sent);
+            assertTrue(total <= bound, total + " bytes against a bound of " + bound);
         }
     }
 }

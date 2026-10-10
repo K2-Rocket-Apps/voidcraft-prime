@@ -2,11 +2,13 @@ package dev.voidcraft.replication.space;
 
 import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.contract.space.SkyProjectionCodec;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SectorActivity;
 import dev.voidcraft.domain.space.SpaceInterestManager;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SpaceResult;
@@ -46,6 +48,14 @@ import java.util.function.LongSupplier;
  * burst to start with, and one more because a sky is allowed to be bigger than the one before it, which
  * is what the gate is judged against. A small sky, the usual case, never notices the budget at all, and a
  * sky that has just shrunk waits for the bucket to cover the size of the one before it.
+ *
+ * <p><b>A discovery is urgent</b> (ADR-0109 D9). The coalescing key also holds the observer's <i>visibility version</i>
+ * (it moves when that player discovers something) and the ship they are aboard. A change of the version is sent on
+ * the tick it is made: it does not wait for the refresh bucket, the 10-tick gap or the byte budget, because a hidden
+ * thing a player has just found must appear at once, and it is charged to the bucket all the same (which may then
+ * go negative, so the next ordinary sky waits). That cannot be used to flood: a (player, object) pair is
+ * discovered once for ever, so over a window of {@code t} ticks the bound above gains at most one
+ * {@link #BURST_BYTES} per discovery the observer made. A change of the aboard ship alone is an ordinary change.
  *
  * <p><b>The bucket is not the coalescing key, and leaving the envelope forgets only the key.</b> A review
  * found the budget was forgotten with it, so an observer stepping out of the dimension and back sent a
@@ -100,11 +110,12 @@ public final class SkyProjector {
             + (double) LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
 
     private record Sent(long revision, long contentRevision, SectorIndex sector, int radiusSectors, long bucket,
-            long tick, WorldPoint at) {
+            long visibilityVersion, long aboard, long tick, WorldPoint at) {
 
         boolean sameKey(Sent other) {
             return other != null && revision == other.revision && contentRevision == other.contentRevision
-                    && sector.equals(other.sector) && radiusSectors == other.radiusSectors && bucket == other.bucket;
+                    && sector.equals(other.sector) && radiusSectors == other.radiusSectors && bucket == other.bucket
+                    && visibilityVersion == other.visibilityVersion && aboard == other.aboard;
         }
 
         boolean movedSince(Sent other) {
@@ -182,8 +193,25 @@ public final class SkyProjector {
      */
     public Optional<SkyProjection> project(
             ActorKey observer, WorldPoint at, int radiusSectors, long tick) {
+        return project(observer, at, radiusSectors, tick, Visibility.NONE);
+    }
+
+    /**
+     * Project the sky for one observer, given what the server has decided they may see, or report that nothing
+     * needs sending.
+     *
+     * @param observer the observer
+     * @param at the observer's authoritative world position
+     * @param radiusSectors how many sectors out to consider
+     * @param tick the server tick
+     * @param visibility the hidden objects this observer has discovered and the ship they are aboard
+     * @return the projection, or empty when this observer is already up to date
+     */
+    public Optional<SkyProjection> project(
+            ActorKey observer, WorldPoint at, int radiusSectors, long tick, Visibility visibility) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(visibility, "visibility");
         Optional<SectorIndex> sector = activity.sectorOfObserver(observer);
         if (sector.isEmpty()) {
             lastSent.remove(observer);
@@ -191,24 +219,25 @@ public final class SkyProjector {
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
         Sent current = new Sent(registry.revision(), contentRevision.getAsLong(), sector.get(), radiusSectors,
-                bucket, tick, at);
+                bucket, visibility.version(), visibility.aboard().map(ShipKey::value).orElse(0L), tick, at);
         Sent previous = lastSent.get(observer);
         if (current.sameKey(previous) && !current.movedSince(previous)) {
             return Optional.empty();
         }
-        if (previous != null && previous.revision == current.revision
+        boolean urgent = previous != null && current.visibilityVersion != previous.visibilityVersion;
+        if (!urgent && previous != null && previous.revision == current.revision
                 && previous.contentRevision == current.contentRevision && previous.bucket == current.bucket
                 && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
             return Optional.empty();
         }
         Bucket held = buckets.get(observer);
         double tokens = held == null ? BURST_BYTES : held.tokensAt(tick);
-        if (held != null && tokens < Math.min(held.bytes(), BURST_BYTES)) {
+        if (!urgent && held != null && tokens < Math.min(held.bytes(), BURST_BYTES)) {
             // The bucket cannot pay for another sky like the last one yet. Nothing is built and nothing
             // is recorded, so the next tick asks again from the same last send.
             return Optional.empty();
         }
-        SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);
+        SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick, visibility);
         if (!projected.isAvailable()) {
             lastSent.remove(observer);
             return Optional.of(SkyProjection.omitted());
