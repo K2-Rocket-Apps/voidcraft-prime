@@ -26,7 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * TEMPORARY evidence harness for Issue #38 slice 4's renderer matrix (Vanilla, Sodium, Sodium with Iris, shaders off). It
+ * TEMPORARY evidence harness for Issue #38 slice 4's renderer matrix (Vanilla, Sodium, Sodium with Iris with shaders off, and Iris with one named shader pack as an observation). It
  * must never be committed into the mod source tree: it lives in {@code verification/issue-38-space-content/pr4/} as a
  * {@code .java.txt} so no build tool picks it up, and {@code scripts/space-renderer-matrix.sh} copies it in for a run
  * and removes it afterwards.

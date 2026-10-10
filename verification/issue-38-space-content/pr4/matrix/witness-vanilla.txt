@@ -1,0 +1,54 @@
+MATRIX-WITNESS JOINED name=MatrixWitness dimension=minecraft:overworld
+MATRIX-WITNESS MODS vanilla voidcraft=0.1.0 valkyrienskies=2.4.11 fabric-api=0.92.6+1.20.1 minecraft=1.20.1
+MATRIX-WITNESS GL vanilla renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 615.78.08 fps_limit=260 vsync=false
+MATRIX-WITNESS SKY far-sky dimension=voidcraft:space available=true received=9 total=47 {ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=34, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS SHOT vanilla-1-far-sky.png Saved screenshot as vanilla-1-far-sky.png
+MATRIX-WITNESS PIXELS vanilla-far-sky width=1280 height=720 bright=3993 meanLuma=28.044 grid=d671699418385ad1
+MATRIX-WITNESS FRAMES vanilla-far-sky count=8683 mean_ms=1.152 median_ms=1.086 p95_ms=1.522 p99_ms=2.353 max_ms=5.923 fps=868.3
+MATRIX-WITNESS SKY rock-glyph dimension=voidcraft:space available=true received=22 total=64 {ASTEROID:NEAR_FIELD=9, ASTEROID:SHELL=50, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=1, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT vanilla-2-rock-glyph.png Saved screenshot as vanilla-2-rock-glyph.png
+MATRIX-WITNESS SKY rock-near dimension=voidcraft:space available=true received=37 total=64 {ASTEROID:NEAR_FIELD=6, ASTEROID:SHELL=52, ASTEROID:SIMULATED=1, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=1, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT vanilla-3-rock-near.png Saved screenshot as vanilla-3-rock-near.png
+MATRIX-WITNESS PIXELS vanilla-rock-near width=1280 height=720 bright=27882 meanLuma=29.503 grid=d10db4d89de84487
+MATRIX-WITNESS FRAMES vanilla-rock-near count=8336 mean_ms=1.200 median_ms=1.134 p95_ms=1.590 p99_ms=2.295 max_ms=9.034 fps=833.6
+MATRIX-WITNESS SHOT vanilla-4-station-near.png Saved screenshot as vanilla-4-station-near.png
+MATRIX-WITNESS SKY ion-glyph dimension=voidcraft:space available=true received=75 total=64 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=9, ASTEROID:SHELL=50, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT vanilla-5-anomaly-glyph.png Saved screenshot as vanilla-5-anomaly-glyph.png
+MATRIX-WITNESS PIXELS vanilla-before-options width=1280 height=720 bright=7923 meanLuma=28.176 grid=46603897c29cbd46
+MATRIX-WITNESS OPTION graphics-fast graphics=fast
+MATRIX-WITNESS PIXELS vanilla-fast width=1280 height=720 bright=6289 meanLuma=27.993 grid=eb6245e83a7f8eb9
+MATRIX-WITNESS SHOT vanilla-6-graphics-fast.png Saved screenshot as vanilla-6-graphics-fast.png
+MATRIX-WITNESS FRAMES vanilla-fast count=7576 mean_ms=0.792 median_ms=0.747 p95_ms=1.007 p99_ms=1.637 max_ms=5.079 fps=1262.7
+MATRIX-WITNESS OPTION graphics-fancy graphics=fancy
+MATRIX-WITNESS PIXELS vanilla-fancy width=1280 height=720 bright=6763 meanLuma=28.112 grid=be2220596385c109
+MATRIX-WITNESS OPTION rd-2 renderDistance=2
+MATRIX-WITNESS PIXELS vanilla-rd2 width=1280 height=720 bright=7518 meanLuma=24.122 grid=5b31e50437021923
+MATRIX-WITNESS SHOT vanilla-7-render-distance-2.png Saved screenshot as vanilla-7-render-distance-2.png
+MATRIX-WITNESS SKY rd2 dimension=voidcraft:space available=true received=100 total=48 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=34, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS OPTION rd-32 renderDistance=32
+MATRIX-WITNESS PIXELS vanilla-rd32 width=1280 height=720 bright=8336 meanLuma=32.223 grid=9ff55aae30cdce6e
+MATRIX-WITNESS SHOT vanilla-8-render-distance-32.png Saved screenshot as vanilla-8-render-distance-32.png
+MATRIX-WITNESS FRAMES vanilla-rd32 count=471 mean_ms=16.963 median_ms=16.596 p95_ms=21.605 p99_ms=24.301 max_ms=25.759 fps=59.0
+MATRIX-WITNESS OPTION rd-12 renderDistance=12
+MATRIX-WITNESS PIXELS vanilla-before-reload width=1280 height=720 bright=7077 meanLuma=28.121 grid=8bd25ad711f77f1d
+MATRIX-WITNESS RELOADED vanilla in 1276 ms
+MATRIX-WITNESS SKY after-reload dimension=voidcraft:space available=true received=130 total=48 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=34, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS PIXELS vanilla-after-reload width=1280 height=720 bright=7874 meanLuma=28.172 grid=07198cc84299c5c4
+MATRIX-WITNESS SHOT vanilla-9-after-reload.png Saved screenshot as vanilla-9-after-reload.png
+MATRIX-WITNESS RESIZE small 960x540
+MATRIX-WITNESS PIXELS vanilla-960x540 width=960 height=540 bright=4845 meanLuma=28.264 grid=f36872a7b69dc5f5
+MATRIX-WITNESS SHOT vanilla-10-resize-960x540.png Saved screenshot as vanilla-10-resize-960x540.png
+MATRIX-WITNESS RESIZE large 1600x900
+MATRIX-WITNESS PIXELS vanilla-1600x900 width=1600 height=900 bright=9329 meanLuma=27.996 grid=a6e95fe7d43e91a4
+MATRIX-WITNESS SHOT vanilla-11-resize-1600x900.png Saved screenshot as vanilla-11-resize-1600x900.png
+MATRIX-WITNESS RESIZE back 1280x720
+MATRIX-WITNESS SKY big-x-glyph dimension=voidcraft:space available=true received=149 total=6 {ASTEROID:NEAR_FIELD=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT vanilla-12-x2000000-glyph.png Saved screenshot as vanilla-12-x2000000-glyph.png
+MATRIX-WITNESS SKY big-x-near dimension=voidcraft:space available=true received=164 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT vanilla-13-x2000000-near.png Saved screenshot as vanilla-13-x2000000-near.png
+MATRIX-WITNESS PIXELS vanilla-x2000000-near width=1280 height=720 bright=20621 meanLuma=28.777 grid=a10ea77e751c2c99
+MATRIX-WITNESS SKY big-z-near dimension=voidcraft:space available=true received=181 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT vanilla-14-z2000000-near.png Saved screenshot as vanilla-14-z2000000-near.png
+MATRIX-WITNESS SKY envelope-omitted dimension=voidcraft:space available=false received=183 total=0 {}
+MATRIX-WITNESS SHOT vanilla-15-x29999000.png Saved screenshot as vanilla-15-x29999000.png
+MATRIX-WITNESS REPORT vanilla-end pos=(29999000.500,128.500,29999000.500) dimension=voidcraft:space mode=SPECTATOR

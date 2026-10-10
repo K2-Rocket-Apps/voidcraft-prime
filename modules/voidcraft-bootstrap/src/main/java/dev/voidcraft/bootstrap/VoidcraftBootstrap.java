@@ -1955,7 +1955,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
+    /** When this server tick began, for the whole-tick time {@code space stats} reports; the server thread's alone. */
+    private long tickStartedNanos;
+
     private void startTick(MinecraftServer server) {
+        tickStartedNanos = System.nanoTime();
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
@@ -2103,7 +2107,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.tractors().bind(active.ships().directory(), active.flight().pinned(active.ships().state()));
     }
 
+    /**
+     * The end of the tick, and the wall time the whole tick took from {@link #startTick}: vanilla tallies its own tick
+     * times before this event, so only this measure includes what Voidcraft does here (ADR-0109 D12).
+     */
     private void endTick(MinecraftServer server) {
+        try {
+            runEndTick(server);
+        } finally {
+            dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+            if (spaceRuntime != null && tickStartedNanos != 0L) {
+                spaceRuntime.recordWholeTick(System.nanoTime() - tickStartedNanos);
+            }
+        }
+    }
+
+    private void runEndTick(MinecraftServer server) {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;

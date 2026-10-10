@@ -3,9 +3,10 @@
 # Issue #38 slice 4, the renderer matrix (acceptance criterion 7, section 8: "client resource reload, graphics settings,
 # large coordinates, and supported renderer compatibility"), on THIS machine's real GPU display. ADR-0060 decides the
 # claim: the supported renderers are vanilla, vanilla with Sodium, and vanilla with Sodium and Iris with SHADERS OFF.
-# No shader pack is claimed, and none is loaded.
+# No shader pack is claimed. ADR-0109 D14 rules one more variant for what it shows and no more: Iris with one named
+# shader pack (sodium-iris-pack), an OBSERVATION: what the screenshots show is described, and nothing is claimed.
 #
-# For each variant (vanilla, sodium, sodium-iris) it boots a dedicated server on a fresh world with the default pack and
+# For each variant (vanilla, sodium, sodium-iris, sodium-iris-pack) it boots a dedicated server on a fresh world with the default pack and
 # two curated asteroids at large coordinates, joins one real development client (Gradle's runClient) on the display, and:
 #   - records which mods the loader holds and which GL renderer the context reports (is it the GPU);
 #   - looks at the sky from the Cradle (stars, the Sun, Earth, the Cradle's glyphs), at the landmark rock's glyph from
@@ -24,10 +25,13 @@
 #
 # Usage: scripts/space-renderer-matrix.sh
 #   MATRIX_DISPLAY   the X display of the real GPU session (default :0)
-#   MATRIX_VARIANTS  which variants, in order (default "vanilla sodium sodium-iris")
+#   MATRIX_VARIANTS  which variants, in order (default "vanilla sodium sodium-iris sodium-iris-pack")
+#   MATRIX_SHADER_PACK  the shader pack's file name inside MATRIX_MODS/shaderpacks, for the last variant
+#                    (default ComplementaryReimagined_r5.9.3.zip, from Modrinth, outside the repository)
 #   MATRIX_MODS      a directory holding the sodium-fabric-*.jar and iris-*.jar for 1.20.1 (default: the scratch directory
 #                    outside the repository that the run's notes name)
-#   MATRIX_EVIDENCE  1 copies the screenshots and the summary into verification/issue-38-space-content/pr4/matrix/
+#   MATRIX_EVIDENCE  1 copies six key frames of each variant (as JPEG), the summary and each client's witness lines into
+#                    verification/issue-38-space-content/pr4/matrix/
 # Exit: 0 when every variant ran to the end; it does not decide the look.
 set -euo pipefail
 
@@ -39,7 +43,8 @@ summary_file="${report_dir}/space-renderer-matrix.txt"
 evidence_dir="verification/issue-38-space-content/pr4/matrix"
 run_dir="run"
 display_number="${MATRIX_DISPLAY:-:0}"
-variants="${MATRIX_VARIANTS:-vanilla sodium sodium-iris}"
+variants="${MATRIX_VARIANTS:-vanilla sodium sodium-iris sodium-iris-pack}"
+shader_pack="${MATRIX_SHADER_PACK:-ComplementaryReimagined_r5.9.3.zip}"
 mods_source="${MATRIX_MODS:-/home/kihi2024/void/.scratch/matrix-mods}"
 player="MatrixWitness"
 witness_source="verification/issue-38-space-content/pr4/matrix/RendererMatrixWitness.java.txt"
@@ -73,10 +78,14 @@ stop_client() {
 restore() {
     set +e
     stop_client
-    rm -f "${witness_destination}"
-    [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    # Put back only what this run put there: a harness another run installed is not this run's to remove.
+    if [ "${witness_installed}" = 1 ]; then
+        rm -f "${witness_destination}"
+        [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    fi
     rm -rf "${backup_dir}"
 }
+witness_installed=0
 trap restore EXIT
 trap 'exit 143' TERM
 
@@ -87,8 +96,14 @@ fi
 for jar in sodium-fabric iris; do
     ls "${mods_source}"/${jar}*.jar > /dev/null 2>&1 || { echo "FAIL: no ${jar} jar in ${mods_source}" >&2; exit 2; }
 done
+case " ${variants} " in
+    *" sodium-iris-pack "*)
+        [ -f "${mods_source}/shaderpacks/${shader_pack}" ] \
+            || { echo "FAIL: no shader pack ${shader_pack} in ${mods_source}/shaderpacks" >&2; exit 2; } ;;
+esac
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${witness_source}" "${witness_destination}"
+witness_installed=1
 python3 -I - "${client_bootstrap}" <<'PY'
 import sys
 path = sys.argv[1]
@@ -303,6 +318,13 @@ start_client() {
             # Iris with its shaders off: nothing selects a pack.
             printf 'enableShaders=false\nshaderPack=\n' > "${dir}/config/iris.properties"
             ;;
+        sodium-iris-pack)
+            # Iris with one shader pack selected: an observation of what this renderer path does with the sky, not a claim.
+            cp "${mods_source}"/sodium-fabric*.jar "${mods_source}"/iris*.jar "${dir}/mods/"
+            mkdir -p "${dir}/shaderpacks"
+            cp "${mods_source}/shaderpacks/${shader_pack}" "${dir}/shaderpacks/"
+            printf 'enableShaders=true\nshaderPack=%s\n' "${shader_pack}" > "${dir}/config/iris.properties"
+            ;;
         *) echo "unknown variant ${variant}" >&2; return 1 ;;
     esac
     control_file="${dir}/matrix-witness-control.txt"
@@ -368,10 +390,24 @@ PROPERTIES
 done
 
 if [ "${MATRIX_EVIDENCE:-0}" = "1" ]; then
-    mkdir -p "${evidence_dir}/screenshots"
+    # Sixty full-size PNGs are 26 MiB of noise (the stars), so the repository keeps six frames of each variant as JPEG
+    # (quality 88): the sky, the rock realized, the station, the ion current, a rock at x = 2,000,000 and the sky outside the
+    # envelope. All of them stay in run/matrix-<variant>/screenshots/, and every step's framebuffer hash and lit-pixel count
+    # is in the witness file.
+    mkdir -p "${evidence_dir}/keyframes"
+    convert_image="$(command -v magick || command -v convert || true)"
     for variant in ${variants}; do
-        cp "${repository_root}/${run_dir}/matrix-${variant}/screenshots/"*.png "${evidence_dir}/screenshots/" 2>/dev/null || true
+        for shot in 1-far-sky 3-rock-near 4-station-near 5-anomaly-glyph 13-x2000000-near 15-x29999000; do
+            png="${repository_root}/${run_dir}/matrix-${variant}/screenshots/${variant}-${shot}.png"
+            [ -f "${png}" ] && [ -n "${convert_image}" ] \
+                && "${convert_image}" "${png}" -quality 88 "${evidence_dir}/keyframes/${variant}-${shot}.jpg"
+        done
     done
     sed -E 's/[[:space:]]+$//' "${summary_file}" > "${evidence_dir}/summary.txt"
+    # What each client reported: the mods, the renderer, every pixel count, hash and frame time, in the order it ran.
+    for variant in ${variants}; do
+        grep -h 'MATRIX-WITNESS [A-Z]' "${report_dir}/space-renderer-matrix-${variant}-client.log" 2>/dev/null \
+            | sed -E 's/^\[[^]]*\] \[[^]]*\] \([^)]*\) //; s/[[:space:]]+$//' > "${evidence_dir}/witness-${variant}.txt" || true
+    done
 fi
 echo "==> done; the summary is ${summary_file}" >&2

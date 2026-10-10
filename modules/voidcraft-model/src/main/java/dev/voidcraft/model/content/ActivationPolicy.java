@@ -9,8 +9,8 @@ package dev.voidcraft.model.content;
  * type's override moves both. Either range plus {@link #HYSTERESIS_METRES} is where the object is let
  * go, and the grace is {@link #GRACE_TICKS}.
  *
- * <p>These values are approved but provisional: slice 4 measures them. The pass interval, the ticket
- * timings and the examine factor are implementation values, not gameplay ones.
+ * <p>These values are approved, and slice 4 measured what they cost (ADR-0109 "Slice 4: measured budgets"). The pass
+ * interval, the ticket timings and the examine factor are implementation values, not gameplay ones.
  */
 public final class ActivationPolicy {
 

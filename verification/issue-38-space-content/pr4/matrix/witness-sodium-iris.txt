@@ -1,0 +1,54 @@
+MATRIX-WITNESS JOINED name=MatrixWitness dimension=minecraft:overworld
+MATRIX-WITNESS MODS sodium-iris valkyrienskies=2.4.11 minecraft=1.20.1 fabric-api=0.92.6+1.20.1 sodium=0.5.13+mc1.20.1 voidcraft=0.1.0 iris=1.7.6+mc1.20.1
+MATRIX-WITNESS GL sodium-iris renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 615.78.08 fps_limit=260 vsync=false
+MATRIX-WITNESS SKY far-sky dimension=voidcraft:space available=true received=9 total=37 {ASTEROID:SHELL=29, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS SHOT sodium-iris-1-far-sky.png Saved screenshot as sodium-iris-1-far-sky.png
+MATRIX-WITNESS PIXELS sodium-iris-far-sky width=1280 height=720 bright=3142 meanLuma=28.008 grid=d98edbd610304364
+MATRIX-WITNESS FRAMES sodium-iris-far-sky count=12033 mean_ms=0.831 median_ms=0.781 p95_ms=1.099 p99_ms=1.603 max_ms=21.417 fps=1203.4
+MATRIX-WITNESS SKY rock-glyph dimension=voidcraft:space available=true received=22 total=55 {ASTEROID:NEAR_FIELD=7, ASTEROID:SHELL=41, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT sodium-iris-2-rock-glyph.png Saved screenshot as sodium-iris-2-rock-glyph.png
+MATRIX-WITNESS SKY rock-near dimension=voidcraft:space available=true received=37 total=55 {ASTEROID:NEAR_FIELD=8, ASTEROID:SHELL=39, ASTEROID:SIMULATED=1, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT sodium-iris-3-rock-near.png Saved screenshot as sodium-iris-3-rock-near.png
+MATRIX-WITNESS PIXELS sodium-iris-rock-near width=1280 height=720 bright=34880 meanLuma=29.826 grid=54a4e66571876233
+MATRIX-WITNESS FRAMES sodium-iris-rock-near count=11200 mean_ms=0.893 median_ms=0.845 p95_ms=1.158 p99_ms=1.635 max_ms=5.528 fps=1120.0
+MATRIX-WITNESS SHOT sodium-iris-4-station-near.png Saved screenshot as sodium-iris-4-station-near.png
+MATRIX-WITNESS SKY ion-glyph dimension=voidcraft:space available=true received=76 total=56 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=6, ASTEROID:SHELL=42, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS SHOT sodium-iris-5-anomaly-glyph.png Saved screenshot as sodium-iris-5-anomaly-glyph.png
+MATRIX-WITNESS PIXELS sodium-iris-before-options width=1280 height=720 bright=7082 meanLuma=28.141 grid=013ed994d8856bac
+MATRIX-WITNESS OPTION graphics-fast graphics=fast
+MATRIX-WITNESS PIXELS sodium-iris-fast width=1280 height=720 bright=5464 meanLuma=27.958 grid=6e051c918a0a87e0
+MATRIX-WITNESS SHOT sodium-iris-6-graphics-fast.png Saved screenshot as sodium-iris-6-graphics-fast.png
+MATRIX-WITNESS FRAMES sodium-iris-fast count=10096 mean_ms=0.594 median_ms=0.552 p95_ms=0.827 p99_ms=1.217 max_ms=7.074 fps=1682.9
+MATRIX-WITNESS OPTION graphics-fancy graphics=fancy
+MATRIX-WITNESS PIXELS sodium-iris-fancy width=1280 height=720 bright=5917 meanLuma=28.076 grid=f51ff80a19013158
+MATRIX-WITNESS OPTION rd-2 renderDistance=2
+MATRIX-WITNESS PIXELS sodium-iris-rd2 width=1280 height=720 bright=6658 meanLuma=24.080 grid=5f80c9bfedb15279
+MATRIX-WITNESS SHOT sodium-iris-7-render-distance-2.png Saved screenshot as sodium-iris-7-render-distance-2.png
+MATRIX-WITNESS SKY rd2 dimension=voidcraft:space available=true received=101 total=38 {ANOMALY:NEAR_FIELD=1, ASTEROID:SHELL=29, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS OPTION rd-32 renderDistance=32
+MATRIX-WITNESS PIXELS sodium-iris-rd32 width=1280 height=720 bright=7506 meanLuma=32.194 grid=b65a438c2baeb28c
+MATRIX-WITNESS SHOT sodium-iris-8-render-distance-32.png Saved screenshot as sodium-iris-8-render-distance-32.png
+MATRIX-WITNESS FRAMES sodium-iris-rd32 count=9746 mean_ms=0.821 median_ms=0.783 p95_ms=1.049 p99_ms=1.453 max_ms=2.503 fps=1218.2
+MATRIX-WITNESS OPTION rd-12 renderDistance=12
+MATRIX-WITNESS PIXELS sodium-iris-before-reload width=1280 height=720 bright=6790 meanLuma=28.117 grid=eb2402b429733b8c
+MATRIX-WITNESS RELOADED sodium-iris in 1072 ms
+MATRIX-WITNESS SKY after-reload dimension=voidcraft:space available=true received=131 total=38 {ANOMALY:NEAR_FIELD=1, ASTEROID:SHELL=29, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS PIXELS sodium-iris-after-reload width=1280 height=720 bright=7047 meanLuma=28.138 grid=d8be55548da3569d
+MATRIX-WITNESS SHOT sodium-iris-9-after-reload.png Saved screenshot as sodium-iris-9-after-reload.png
+MATRIX-WITNESS RESIZE small 960x540
+MATRIX-WITNESS PIXELS sodium-iris-960x540 width=960 height=540 bright=4558 meanLuma=28.252 grid=8607a3971a43ec62
+MATRIX-WITNESS SHOT sodium-iris-10-resize-960x540.png Saved screenshot as sodium-iris-10-resize-960x540.png
+MATRIX-WITNESS RESIZE large 1600x900
+MATRIX-WITNESS PIXELS sodium-iris-1600x900 width=1600 height=900 bright=8917 meanLuma=27.991 grid=6f18367e80625c7e
+MATRIX-WITNESS SHOT sodium-iris-11-resize-1600x900.png Saved screenshot as sodium-iris-11-resize-1600x900.png
+MATRIX-WITNESS RESIZE back 1280x720
+MATRIX-WITNESS SKY big-x-glyph dimension=voidcraft:space available=true received=149 total=6 {ASTEROID:NEAR_FIELD=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT sodium-iris-12-x2000000-glyph.png Saved screenshot as sodium-iris-12-x2000000-glyph.png
+MATRIX-WITNESS SKY big-x-near dimension=voidcraft:space available=true received=165 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT sodium-iris-13-x2000000-near.png Saved screenshot as sodium-iris-13-x2000000-near.png
+MATRIX-WITNESS PIXELS sodium-iris-x2000000-near width=1280 height=720 bright=21928 meanLuma=28.839 grid=b47901297cd3b79f
+MATRIX-WITNESS SKY big-z-near dimension=voidcraft:space available=true received=182 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS SHOT sodium-iris-14-z2000000-near.png Saved screenshot as sodium-iris-14-z2000000-near.png
+MATRIX-WITNESS SKY envelope-omitted dimension=voidcraft:space available=false received=184 total=0 {}
+MATRIX-WITNESS SHOT sodium-iris-15-x29999000.png Saved screenshot as sodium-iris-15-x29999000.png
+MATRIX-WITNESS REPORT sodium-iris-end pos=(29999000.500,128.500,29999000.500) dimension=voidcraft:space mode=SPECTATOR

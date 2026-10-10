@@ -34,8 +34,8 @@ import java.util.function.LongSupplier;
  * visibly while the refresh interval is still counting, so an observer who has moved
  * {@link #MOVE_RESEND_METRES} since their <i>last send</i> is sent a new sky, subject to the minimum
  * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
- * the gap and the refresh interval are provisional values until slice 4 measures them against
- * ADR-0003's network budget.
+ * the gap and the refresh interval are values slice 4 measured against ADR-0003's network budget (ADR-0109
+ * "Slice 4: measured budgets").
  *
  * <p><b>A byte budget enforces that network budget, and a review is why.</b> The gap alone bounds a
  * moving observer at one sky per 10 ticks, which for a sky of 64 bodies is 2.4 times ADR-0003 D5's
@@ -92,15 +92,15 @@ public final class SkyProjector {
     public static final long MIN_RESEND_GAP_TICKS = 10L;
 
     /**
-     * How far an observer must have moved since their last sky for another to be sent: 32 m. A
-     * provisional value (ADR-0109 D5), to be measured against the network budget in slice 4.
+     * How far an observer must have moved since their last sky for another to be sent: 32 m (ADR-0109 D5), measured
+     * against the network budget in slice 4.
      */
     public static final double MOVE_RESEND_METRES = 32.0;
 
     /**
      * What one observer's sky may cost per tick on average: 60% of ADR-0003 D5's 8 KiB/s S-Patrol mean,
-     * 245.76 bytes, leaving the rest for everything else Voidcraft sends. A provisional share until
-     * slice 4 measures it, but the 8 KiB/s it is a share of is a hard limit.
+     * 245.76 bytes, leaving the rest for everything else Voidcraft sends. Slice 4 measured what a sky costs against it;
+     * the 8 KiB/s it is a share of is a hard limit.
      */
     public static final double SKY_BYTES_PER_TICK = 8.0 * 1024.0 * 0.6 / 20.0;
 

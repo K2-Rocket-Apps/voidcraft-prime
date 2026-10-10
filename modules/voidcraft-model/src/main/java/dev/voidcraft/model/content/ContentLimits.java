@@ -7,8 +7,8 @@ import dev.voidcraft.model.celestial.LodPolicy;
  * ceilings.
  *
  * <p>These are not architectural invariants. An operator may tune them within a ceiling, and slice 4
- * measures whether the defaults deserve to stay. What <i>is</i> invariant is that every one of them
- * exists: nothing about content is unbounded.
+ * measured what the defaults cost (ADR-0109 "Slice 4: measured budgets"). What <i>is</i> invariant is that every one of
+ * them exists: nothing about content is unbounded.
  *
  * @param maxTypes the most content types a catalog holds
  * @param maxRegions the most regions

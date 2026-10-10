@@ -91,10 +91,14 @@ restore() {
         [ -n "${group}" ] && kill -TERM "-${group}" 2>/dev/null
         [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null
     done
-    rm -f "${witness_destination}"
-    [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    # Put back only what this run put there: a harness another run installed is not this run's to remove.
+    if [ "${witness_installed}" = 1 ]; then
+        rm -f "${witness_destination}"
+        [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    fi
     rm -rf "${backup_dir}"
 }
+witness_installed=0
 trap restore EXIT
 
 if [ -e "${witness_destination}" ] || grep -q "SpaceDiscoveryWitness.register()" "${client_bootstrap}"; then
@@ -103,6 +107,7 @@ if [ -e "${witness_destination}" ] || grep -q "SpaceDiscoveryWitness.register()"
 fi
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${witness_source}" "${witness_destination}"
+witness_installed=1
 python3 -I - "${client_bootstrap}" <<'PY'
 import sys
 path = sys.argv[1]

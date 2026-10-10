@@ -130,29 +130,35 @@ PROPERTIES
 # The content: 64 asteroids of radius 24 m on a lattice round the origin, so that the nearest 32 are within the
 # activation range of a player at the middle and the rest are not admitted at the default cap; and a belt at the
 # densest the format allows for the flight. The cap and the ticket limit go up for the 64-object stage.
+# The curated content file: the 64-rock lattice at the origin, and any number of further 24-rock lattices of the same rocks
+# far away (one per budget set, so that each is built fresh), with the limits the stage runs under. $4 is a list of "label:x".
 content_file() {
-    local active="$1" tickets="$2"
-    python3 -I - "${active}" "${tickets}" <<'PY'
-import json, math, sys
-active, tickets = int(sys.argv[1]), int(sys.argv[2])
+    local active="$1" tickets="$2" blocks="$3" sets="${4:-}"
+    python3 -I - "${active}" "${tickets}" "${blocks}" "${sets}" <<'PY'
+import json, sys
+active, tickets, blocks = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+extra = [item.split(":") for item in sys.argv[4].split() if item]
 curated = []
-index = 0
 # A 9 x 9 lattice 52 m apart, nearest to the middle first, 64 of them: y alternates so the layers interleave.
 cells = sorted(((x, z) for x in range(-4, 5) for z in range(-4, 5)), key=lambda c: (c[0] ** 2 + c[1] ** 2, c))
-for (x, z) in cells[:64]:
+for index, (x, z) in enumerate(cells[:64]):
     curated.append({"id": "voidcraft:s4_rock_%d" % index, "type": "voidcraft:rock",
                     "at": [x * 52, 128 + (index % 3 - 1) * 20, z * 52], "radius_m": 24})
-    index += 1
+# A 5 x 5 lattice without its middle: 24 rocks, the player stands in the gap at (26, 26) of the middle.
+small = sorted(((x, z) for x in range(-2, 3) for z in range(-2, 3) if (x, z) != (0, 0)),
+               key=lambda c: (c[0] ** 2 + c[1] ** 2, c))
+for label, offset in extra:
+    for index, (x, z) in enumerate(small):
+        curated.append({"id": "voidcraft:s4%s_rock_%d" % (label, index), "type": "voidcraft:rock",
+                        "at": [int(offset) + x * 52, 128 + (index % 3 - 1) * 20, z * 52], "radius_m": 24})
 print(json.dumps({
     "schema": 1,
     "curated": curated,
-    "distributions": [{"id": "voidcraft:cradle_rocks", "region": "voidcraft:cradle", "type": "voidcraft:rock",
-                       "density_milli": 8000, "slots": 8, "salt": 11}],
-    "limits": {"max_active_objects": active, "realization_blocks_per_tick": 2048, "ticketed_chunks": tickets}}))
+    "limits": {"max_active_objects": active, "realization_blocks_per_tick": blocks, "ticketed_chunks": tickets}}))
 PY
 }
 remote "mkdir -p '${remote_dir}/${level_name}/voidcraft'"
-content_file 32 512 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+content_file 32 512 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
 
 remote "{ echo \"host: \$(hostname)\"; lscpu | grep -E 'Model name|^CPU\\(s\\)'; free -m | sed -n 2p; \
     ${remote_java}/bin/java -version 2>&1 | head -1; . /etc/os-release; echo \"os: \$PRETTY_NAME\"; uptime; \
@@ -235,6 +241,24 @@ stats() {
     ask "$1-stats" "voidcraftdev space stats"
     ask "$1-activity" "voidcraftdev space activity"
 }
+# A fine-grained look at a step, one saved answer a second: the stats are reset, a second passes (20 ticks), and the
+# answer is read, so each sample is the cost and the server's own tick times of that second alone. The loop runs on the
+# host (one ssh call), so the seconds are the host's. The answers are cut out of the console log afterwards.
+fine_sample() {
+    local step="$1" seconds="$2" from
+    from="$(server_lines)"
+    remote "i=1; while [ \$i -le ${seconds} ]; do \
+        tmux send-keys -t ${session_name} -l 'voidcraftdev space stats reset' && tmux send-keys -t ${session_name} Enter; \
+        sleep 1; \
+        tmux send-keys -t ${session_name} -l 'say S4-BEGIN-${step}-fine-'\$i && tmux send-keys -t ${session_name} Enter; \
+        tmux send-keys -t ${session_name} -l 'voidcraftdev space stats' && tmux send-keys -t ${session_name} Enter; \
+        tmux send-keys -t ${session_name} -l 'voidcraftdev space activity' && tmux send-keys -t ${session_name} Enter; \
+        tmux send-keys -t ${session_name} -l 'say S4-END-${step}-fine-'\$i && tmux send-keys -t ${session_name} Enter; \
+        i=\$((i + 1)); done"
+    wait_server "S4-END-${step}-fine-${seconds}" 120 "${from}" || { fail "no answer to the fine sampling of ${step}"; return 1; }
+    remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | sed -n '/S4-BEGIN-${step}-fine-1\$/,/S4-END-${step}-fine-${seconds}\$/p'" \
+        | sed -E 's/^\[[0-9:]+\] \[[^]]*\](:| \([^)]*\)) ?//' > "${out_dir}/${step}-fine.txt"
+}
 # One number out of a saved answer: the first value after a name, as in `held=32/32` (the number before the slash) or
 # `backlog=0`.
 number() { grep -oE -- "$2=[0-9]+" "${out_dir}/$1.txt" | head -1 | grep -oE '[0-9]+$'; }
@@ -251,14 +275,12 @@ sleep 30
 stats idle
 
 # ---------------------------------------------------------------------------
-# build32: at the middle of the lattice, the default cap of 32.
+# build32: in a gap of the lattice (26 m from the four nearest rocks' centres, 37 m from each: clear of every rock, because a
+# player inside an object that is being built stalls it, nobody being built into), the default cap of 32.
 # ---------------------------------------------------------------------------
 console "voidcraftdev space stats reset"
-to_space 0.5 128.5 0.5
-for second in 15 30 45 60; do
-    sleep 15
-    stats "build32-${second}s"
-done
+to_space 26.5 128.5 26.5
+fine_sample build32 60
 # Wait until the placer has nothing left, then measure the standing area.
 waited=0
 until placer_idle build32-wait || [ "${waited}" -ge 900 ]; do
@@ -275,13 +297,10 @@ if [ "${held32}" != "?" ] && [ "${held32}" -gt 32 ]; then fail "more than 32 obj
 # ---------------------------------------------------------------------------
 # build64: the ceilings, and a reload.
 # ---------------------------------------------------------------------------
-content_file 64 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+content_file 64 2048 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
 ask reload "voidcraftdev space content reload"
 console "voidcraftdev space stats reset"
-for second in 15 30 45 60; do
-    sleep 15
-    stats "build64-${second}s"
-done
+fine_sample build64 60
 waited=0
 until placer_idle build64-wait || [ "${waited}" -ge 1200 ]; do
     sleep 15; waited=$((waited + 15)); stats "build64-wait"
@@ -295,6 +314,29 @@ record "held at the ceiling: ${held64} (cap 64)"
 if [ "${held64}" != "?" ] && [ "${held64}" -gt 64 ]; then fail "more than 64 objects held at the ceiling"; fi
 
 # ---------------------------------------------------------------------------
+# budgets: the same 24 rocks built fresh, one set far from the others, at four values of `realization_blocks_per_tick`, on
+# the warm server, at the default 32 objects and 512 chunks. Each set is sampled a second at a time: the cost of the
+# space step and of the whole tick while it builds, and what the server's own tick looked like.
+# ---------------------------------------------------------------------------
+sets=""
+for budget in "b512 512 20000" "b1024 1024 40000" "b2048 2048 60000" "b4096 4096 80000"; do
+    read -r label blocks offset <<< "${budget}"
+    sets="${sets} ${label}:${offset}"
+    content_file 32 512 "${blocks}" "${sets}" | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+    ask "reload-${label}" "voidcraftdev space content reload"
+    console "voidcraftdev space stats reset"
+    to_space "$(( offset + 26 )).5" 128.5 26.5
+    fine_sample "${label}" 40
+    stats "${label}-wait"
+    waited=0
+    until placer_idle "${label}-wait" || [ "${waited}" -ge 300 ]; do
+        sleep 10; waited=$((waited + 10)); stats "${label}-wait"
+    done
+done
+content_file 32 512 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+ask reload-fly "voidcraftdev space content reload"
+
+# ---------------------------------------------------------------------------
 # fly: 100 m/s through the belt for 120 s, in one-second steps (a teleport a second: the server sees the position).
 # ---------------------------------------------------------------------------
 console "voidcraftdev space stats reset"
@@ -303,6 +345,7 @@ for second in $(seq 1 120); do
     to_space "${x}.5" 128.5 0.5
     x=$((x + 100))
     sleep 1
+    if [ $((second % 30)) -eq 0 ] && [ "${second}" -lt 120 ]; then stats "fly-${second}s"; fi
 done
 stats fly
 
@@ -315,9 +358,64 @@ stats leave
 remote "tail -3 '${remote_dir}/gc.log'" > "${out_dir}/gc-tail.txt" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
+# vessels (Issue #414, ADR-0111 D10, needs a server that builds them; R710_VESSELS=0 skips it): what a standing ship costs.
+# 8 hulls of 23,040 blocks, the default cap and the largest hull the cap allows, then 24 more of 299 blocks under the
+# ceiling of 32: how long they take to appear, what the world save before each one costs the game thread, what the whole
+# tick does while they build, and what 8 and 32 standing ships hold in chunks, heap and tick. The player stays 2 km away: a
+# vessel needs nobody near it.
+# ---------------------------------------------------------------------------
+if [ "${R710_VESSELS:-1}" = 1 ]; then
+    templates_dir="${remote_dir}/${level_name}/voidcraft/vessels/voidcraft"
+    remote "mkdir -p '${templates_dir}'"
+    printf '%s' '{"schema":1,"id":"voidcraft:big_hull","palette":{"h":{"block":"minecraft:stone_bricks"}},"ops":[{"op":"fill","from":[-12,1,-12],"to":[11,40,11],"with":"h"}]}' \
+        | remote_in "cat > '${templates_dir}/big_hull.json'"
+    vessel_file() {
+        # $1 how many big hulls, $2 how many survey skiffs, $3 the cap
+        python3 -I - "$1" "$2" "$3" <<'PY'
+import json, sys
+big, small, cap = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+vessels = []
+for index in range(big + small):
+    template = "voidcraft:big_hull" if index < big else "voidcraft:survey_skiff"
+    vessels.append({"id": "voidcraft:r710_vessel_%d" % index,
+                    "spawn": {"template": template, "at": [300000 + index * 400, 128, 5000], "facing": "north",
+                              "revision": 1}})
+print(json.dumps({"schema": 1, "vessels": vessels, "limits": {"max_spawned_vessels": cap}}))
+PY
+    }
+    standing_count() { grep -c ' STANDING ship#' "${out_dir}/$1.txt" 2>/dev/null || true; }
+    to_space 2000.5 128.5 2000.5
+    sleep 5
+    stats vessels0
+    for vessel_step in "vessels8 8 0 8" "vessels32 8 24 32"; do
+        read -r label big small cap <<< "${vessel_step}"
+        vessel_file "${big}" "${small}" "${cap}" | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+        console "voidcraftdev space stats reset"
+        ask "reload-${label}" "voidcraftdev space content reload"
+        fine_sample "${label}" 60
+        waited=0
+        while :; do
+            ask "${label}-status" "voidcraftdev space vessels status"
+            [ "$(standing_count "${label}-status")" -ge $((big + small)) ] && break
+            [ "${waited}" -ge 900 ] && { fail "${label}: ${big}+${small} vessels were not all standing after 900 s"; break; }
+            sleep 15; waited=$((waited + 15))
+        done
+        record "${label}: $(standing_count "${label}-status") of $((big + small)) standing after about $((60 + waited)) s"
+        sleep 20
+        console "voidcraftdev space stats reset"
+        sleep 60
+        stats "${label}-steady"
+        ask "${label}-ships" "voidcraftdev ship list"
+    done
+    remote "grep 'the world was saved in' '${remote_dir}'/console.log | sed -E 's/^\\[[0-9:]+\\] \\[[^]]*\\](:| \\([^)]*\\)) ?//'" \
+        > "${out_dir}/vessel-saves.txt" || true
+    record "vessel saves: $(wc -l < "${out_dir}/vessel-saves.txt") world saves, $(awk '{for (i=1;i<=NF;i++) if ($i=="in") {gsub("ms","",$(i+1)); s+=$(i+1); if ($(i+1)>m) m=$(i+1)}} END {printf "%d ms in all, the longest %d ms", s, m}' "${out_dir}/vessel-saves.txt")"
+fi
+
+# ---------------------------------------------------------------------------
 # ADR-0003, read from the stats the stages saved: a mean of 8 KiB/s and 16 KiB in any one tick, for the one client.
 # ---------------------------------------------------------------------------
-for stage in idle steady32 steady64 fly leave; do
+for stage in idle steady32 steady64 fly leave vessels0 vessels8-steady vessels32-steady; do
     file="${out_dir}/${stage}-stats.txt"
     [ -f "${file}" ] || continue
     window="$(number "${stage}-stats" windowTicks || echo 0)"
@@ -325,7 +423,7 @@ for stage in idle steady32 steady64 fly leave; do
     largest="$(number "${stage}-stats" maxSkyBytes || echo 0)"
     per_second="$(python3 -I -c "w=int('${window:-0}'); print(round(int('${total:-0}') / (w / 20.0), 1) if w else 0)")"
     record "${stage}: ${total} sky bytes in ${window} ticks = ${per_second} B/s (limit 8192), largest single sky ${largest} bytes (limit 16384)"
-    record "${stage}: $(grep -E 'space cost|server: last100' "${file}" | tr '\n' ' ')"
+    record "${stage}: $(grep -E 'space cost|server: last100|server whole tick' "${file}" | tr '\n' ' ')"
     if python3 -I -c "import sys; sys.exit(0 if float('${per_second}') > 8192 else 1)" || [ "${largest:-0}" -gt 16384 ]; then
         fail "${stage}: ADR-0003's limit is exceeded, which is a defect to fix, not a budget to raise"
     fi
