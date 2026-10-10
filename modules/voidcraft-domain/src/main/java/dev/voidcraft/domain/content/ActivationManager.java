@@ -446,7 +446,10 @@ public final class ActivationManager implements RealizationView {
             }
             case RELEASING -> {
                 if (proximity.inRange() || proximity.holding()) {
-                    entry.unprotectedSince = proximity.inRange() ? -1L : tick;
+                    // Unprotected is a span, not a moment: coming back from the grace into the hysteresis band
+                    // keeps the time already spent unprotected, so the eviction order stays "longest first".
+                    entry.unprotectedSince = proximity.inRange() ? -1L
+                            : (entry.unprotectedSince >= 0 ? entry.unprotectedSince : tick);
                     ActivationCause cause = proximity.inRange() ? proximity.source() : ActivationCause.HYSTERESIS;
                     transition(entry, entry.working ? ActivationState.ACTIVATING : ActivationState.ACTIVE, cause,
                             "something came back", tick);

@@ -490,6 +490,30 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("an object that goes back from its grace into the hysteresis band keeps the time it has been "
+                + "unprotected, so it is still the one evicted first (review M1)")
+        void clockSurvivesTheGrace() {
+            Rig rig = threeObjects(2);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            rig.players.set(0, at(400));
+            rig.steps(21);
+            assertEquals(ActivationState.RELEASING, rig.state("a"), "a lost its protection first and is in its grace");
+            rig.players.set(1, at(2_250));
+            rig.steps(21);
+            rig.players.set(0, at(250));
+            rig.steps(2);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(ActivationCause.HYSTERESIS, rig.cause("a"));
+            assertEquals(ActivationCause.HYSTERESIS, rig.cause("b"));
+            rig.players.add(at(4_100));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "unprotected since before b");
+            assertEquals(ActivationState.ACTIVE, rig.state("b"));
+        }
+
+        @Test
         @DisplayName("two objects that lost their protection on the same tick: the lower key is evicted")
         void tieGoesToTheKey() {
             Rig rig = threeObjects(2);
