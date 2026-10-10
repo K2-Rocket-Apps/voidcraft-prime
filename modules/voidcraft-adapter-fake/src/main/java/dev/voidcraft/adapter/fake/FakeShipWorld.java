@@ -461,6 +461,14 @@ public final class FakeShipWorld {
         require(key).actors().put(Objects.requireNonNull(actor, "actor"), Objects.requireNonNull(cell, "cell"));
     }
 
+    /**
+     * @param key a ship
+     * @return whether any actor stands aboard it
+     */
+    boolean hasActors(ShipKey key) {
+        return !require(key).actors().isEmpty();
+    }
+
     public void removeActor(ShipKey key, ActorKey actor) {
         require(key).actors().remove(actor);
     }
@@ -815,6 +823,35 @@ public final class FakeShipWorld {
         FakeShip ship = require(key);
         transition(ship, ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED);
         ships.remove(key);
+    }
+
+    /**
+     * Drops a ship as a killed process would: no lifecycle event, no retirement fence, nothing told to any listener.
+     * For a harness that models a hard stop and then builds the application again over this world.
+     *
+     * @param key the ship to drop
+     */
+    void forget(ShipKey key) {
+        ships.remove(Objects.requireNonNull(key, "key"));
+    }
+
+    /**
+     * Gives a ship a freshly minted key and nothing else, as the identity store does for a ship it re-discovers after
+     * a hard stop it never wrote a mapping for. Silent, like {@link #forget}.
+     *
+     * @param key the ship's current key
+     * @return the key it has now: the next one this world would have minted
+     */
+    ShipKey remint(ShipKey key) {
+        FakeShip old = require(key);
+        ShipKey fresh = new ShipKey(nextShipKey++);
+        FakeShip moved = new FakeShip(fresh, old.frame(), old.mass(), old.claim(), RESULT_RING_CAPACITY);
+        moved.blocks().putAll(old.blocks());
+        moved.facings().putAll(old.facings());
+        moved.actors().putAll(old.actors());
+        ships.remove(key);
+        ships.put(fresh, moved);
+        return fresh;
     }
 
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
