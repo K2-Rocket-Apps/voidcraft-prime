@@ -195,7 +195,9 @@ final class ContentInspector {
     private static Optional<SpaceSkyService.NearbyObject> consider(State state, ContentCatalog catalog,
             SpaceObject object, WorldPoint at, int radiusMetres, Set<CelestialKey> told, boolean cellBudgetReached) {
         double distance = object.position().distanceTo(at);
-        if (!(distance > 0.0) || distance > radiusMetres) {
+        // An object exactly at the position is listed: the sky tells it from there, and a listing that left it out
+        // would disagree with what is sent.
+        if (distance > radiusMetres) {
             return Optional.empty();
         }
         ContentType type = catalog.type(object.type()).orElseThrow();
@@ -230,7 +232,7 @@ final class ContentInspector {
     private static Optional<SpaceSkyService.NearbyObject> considerVessel(State state, ContentCatalog catalog,
             TrackedVessel vessel, WorldPoint at, int radiusMetres, Set<CelestialKey> told) {
         double distance = vessel.pose().centre().distanceTo(at);
-        if (!(distance > 0.0) || distance > radiusMetres) {
+        if (distance > radiusMetres) {
             return Optional.empty();
         }
         double angular = Math.atan2(vessel.pose().radiusMetres(), distance);

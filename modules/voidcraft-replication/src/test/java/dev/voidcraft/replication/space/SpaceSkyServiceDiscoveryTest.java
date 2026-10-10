@@ -386,6 +386,18 @@ class SpaceSkyServiceDiscoveryTest {
             assertTrue(lines.stream().anyMatch(line -> line.contains("0.30 m/s^2")), lines.toString());
             assertFalse(lines.stream().anyMatch(line -> line.contains("activation")), lines.toString());
         }
+
+        @Test
+        @DisplayName("an object exactly at the console's position is listed, as the sky tells it from there")
+        void exactlyHere() {
+            service.applyContent(pack(ContentLimits.standard(), ContentTuning.none(), current()), PIN,
+                    new TickStamp(0));
+            WorldPoint centre = new WorldPoint(CX, CY, CZ);
+            SpaceSkyService.NearbyObject here = service.objectsNear(centre, 1_000, 10, tick).objects().stream()
+                    .filter(object -> object.key().equals(CURRENT)).findFirst().orElseThrow();
+            assertEquals(0.0, here.distanceMetres());
+            assertTrue(Double.isFinite(here.angularRadiusRadians()), String.valueOf(here.angularRadiusRadians()));
+        }
     }
 
     @Nested
