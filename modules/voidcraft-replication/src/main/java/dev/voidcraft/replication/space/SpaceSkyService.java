@@ -220,8 +220,11 @@ public final class SpaceSkyService {
      * @param spaceSeed the world's space seed
      * @param generation the placement generation; 0 or one this build lacks disables procedural
      *     placement, and curated content continues
+     * @param durable whether the object state will be written to disk: false when {@code space-objects.dat} could
+     *     not be used, in which case what is realized is remembered in memory until the server stops, and no loot
+     *     is placed, because it would be new on every boot
      */
-    public record ObjectsPin(long spaceSeed, int generation) {
+    public record ObjectsPin(long spaceSeed, int generation, boolean durable) {
 
         public ObjectsPin {
             if (generation < 0) {
@@ -319,6 +322,7 @@ public final class SpaceSkyService {
             throw new IllegalStateException("content is already applied; reload it instead");
         }
         this.pin = newPin;
+        stateTable.setDurable(newPin.durable());
         stateTable.restore(states);
         return install(contents, Optional.empty(), 0);
     }

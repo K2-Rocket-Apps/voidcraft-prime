@@ -21,6 +21,10 @@ final class RecordingRealizationWorld implements RealizationWorld {
         return ((long) x & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | ((long) z & 0x3FFFFFF);
     }
 
+    long chestsPlaced() {
+        return blocks.values().stream().filter(material -> material == SpaceMaterial.LOOT_CHEST).count();
+    }
+
     @Override
     public boolean isResident(int chunkX, int chunkZ) {
         return !nonResident.contains(((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL));

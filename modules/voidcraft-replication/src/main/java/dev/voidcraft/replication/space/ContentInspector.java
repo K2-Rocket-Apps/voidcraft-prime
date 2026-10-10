@@ -259,6 +259,11 @@ final class ContentInspector {
         if (planned.contentClass() != ContentClass.DERELICT) {
             return;
         }
+        if (!state.states().durable()) {
+            lines.add("  chests: none are placed while space-objects.dat cannot be used, because the loot would be "
+                    + "new on every boot");
+            return;
+        }
         SpaceObject built = state.states().effective(planned);
         Optional<String> cannotBuild = Blueprints.refusal(built.contentClass(), built.radiusMetres());
         if (cannotBuild.isPresent()) {

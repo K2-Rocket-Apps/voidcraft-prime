@@ -48,7 +48,8 @@ class SpaceContentIntegrationTest {
     private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
     private static final CelestialKey CRADLE = new CelestialKey("voidcraft", "cradle");
     private static final CelestialKey BELT = new CelestialKey("voidcraft", "belt");
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN =
+            new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1, true);
     private static final ActorKey PILOT = new ActorKey(11);
     private static final ActorKey WATCHER = new ActorKey(12);
 

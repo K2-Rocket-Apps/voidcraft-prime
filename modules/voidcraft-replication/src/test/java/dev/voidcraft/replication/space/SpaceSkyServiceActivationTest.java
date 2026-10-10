@@ -45,7 +45,8 @@ class SpaceSkyServiceActivationTest {
     private static final CelestialKey SECOND = new CelestialKey("voidcraft", "second_rock");
     private static final ActorKey NEAR = new ActorKey(11);
     private static final ActorKey FAR = new ActorKey(12);
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN =
+            new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1, true);
 
     private SpaceSkyService service;
     private RecordingRealizationWorld world;
@@ -256,7 +257,7 @@ class SpaceSkyServiceActivationTest {
         void unappliedGenerationIsKept() {
             ObjectState future = new ObjectState(new CelestialKey("voidcraft", "rocks/g99/1.1.0"), true, false, 10, 3L,
                     0, 100, 0);
-            service.applyContent(pack(ContentLimits.standard(), first()), new SpaceSkyService.ObjectsPin(7L, 0),
+            service.applyContent(pack(ContentLimits.standard(), first()), new SpaceSkyService.ObjectsPin(7L, 0, true),
                     List.of(future), new TickStamp(0));
             run(300, Map.of(NEAR, beside(first(), 100)), Map.of(NEAR, new Feed()));
             assertEquals(ActivationState.ACTIVE, entry(FIRST).orElseThrow().state(),
@@ -337,6 +338,29 @@ class SpaceSkyServiceActivationTest {
             for (String chest : chests) {
                 assertTrue(chest.matches("  chest at \\(-?\\d+, -?\\d+, -?\\d+\\): [2-4] stacks: .+"), chest);
             }
+        }
+
+        @Test
+        @DisplayName("when space-objects.dat cannot be used no chest is placed and inspect says so, because the "
+                + "loot would be new on every boot (review M8)")
+        void noLootWhenTheRecordCannotBeKept() {
+            CelestialKey wreck = new CelestialKey("voidcraft", "wreck");
+            CelestialKey hulk = new CelestialKey("voidcraft", "hulk");
+            ContentContents contents = new ContentContents(List.of(SolSeed.SYSTEM),
+                    List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
+                    List.of(new ContentType(wreck, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000,
+                            OptionalLong.empty())),
+                    List.of(), List.of(), List.of(new CuratedObject(hulk, wreck, 150_000, 150, 250, 22)),
+                    ContentTuning.none(), ContentLimits.standard());
+            service.applyContent(contents, new SpaceSkyService.ObjectsPin(0L, 0, false), List.of(),
+                    new TickStamp(0));
+            WorldPoint beside = new WorldPoint(150_000.5 - 22 - 100, 150.5, 250.5);
+            run(200, Map.of(NEAR, beside), Map.of(NEAR, new Feed()));
+            assertEquals(ActivationState.ACTIVE, entry(hulk).orElseThrow().state());
+            assertTrue(world.blocks.size() > 1_000, "the wreck itself is built");
+            assertEquals(0, world.chestsPlaced(), "but no chest");
+            assertTrue(service.inspect(hulk, beside, tick).stream()
+                    .anyMatch(line -> line.startsWith("  chests: none")), "inspect says why");
         }
 
         @Test

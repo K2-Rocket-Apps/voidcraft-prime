@@ -33,6 +33,7 @@ public final class ObjectStateTable {
     /** Kept in key order, so a snapshot is a copy and not a sort: it is taken on the server thread. */
     private final Map<CelestialKey, ObjectState> states = new TreeMap<>(CelestialKey.TEXT_ORDER);
     private int capacity;
+    private boolean durable = true;
     private long version;
     private long geometryVersion;
 
@@ -51,6 +52,19 @@ public final class ObjectStateTable {
             throw new IllegalArgumentException("capacity must be at least 1, got " + newCapacity);
         }
         this.capacity = newCapacity;
+    }
+
+    /**
+     * @param durable whether snapshots of this table will be written to disk; false when the file cannot be used,
+     *     in which case what is realized this run is remembered in memory only
+     */
+    public void setDurable(boolean durable) {
+        this.durable = durable;
+    }
+
+    /** @return whether a record made now will survive a restart */
+    public boolean durable() {
+        return durable;
     }
 
     /** @return the cap on records */

@@ -217,12 +217,12 @@ public final class SpaceRuntime {
      */
     private void startContent() {
         try {
-            SpaceSkyService.ObjectsPin pin = new SpaceSkyService.ObjectsPin(0L, 0);
+            SpaceSkyService.ObjectsPin pin = new SpaceSkyService.ObjectsPin(0L, 0, false);
             List<ObjectState> states = List.of();
             Optional<SpaceObjectsSnapshot> loaded = loadOrCreatePin();
             if (loaded.isPresent()) {
                 pinned = loaded.get();
-                pin = new SpaceSkyService.ObjectsPin(pinned.spaceSeed(), pinned.generation());
+                pin = new SpaceSkyService.ObjectsPin(pinned.spaceSeed(), pinned.generation(), true);
                 states = pinned.states();
             }
             Loaded contents = loadContents();

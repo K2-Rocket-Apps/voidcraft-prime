@@ -64,7 +64,8 @@ class SpaceSkyServiceContentTest {
     private static final CelestialKey SECOND = new CelestialKey("voidcraft", "second_rock");
     private static final ActorKey WATCHER = quietObserver();
     private static final WorldPoint IN_THE_CRADLE = new WorldPoint(150_000, 128.5, 0.5);
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN =
+            new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1, true);
 
     private SpaceSkyService service;
 
@@ -253,7 +254,7 @@ class SpaceSkyServiceContentTest {
         @DisplayName("an unimplemented generation disables procedural content, keeps curated, and says so")
         void unsupported() {
             SpaceSkyService.ContentReport report =
-                    service.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99), List.of(), at(0));
+                    service.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), at(0));
             assertTrue(report.applied());
             assertFalse(report.proceduralEnabled());
             assertEquals(99, report.generation());
@@ -743,7 +744,7 @@ class SpaceSkyServiceContentTest {
         void unsupportedGeneration() {
             SpaceSkyService blind = SpaceSkyService.standard();
             blind.boot(Optional.empty(), at(0));
-            blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99), List.of(), at(0));
+            blind.applyContent(fullPack(), new SpaceSkyService.ObjectsPin(42L, 99, true), List.of(), at(0));
             assertEquals(List.of(FIRST),
                     blind.objectsNear(IN_THE_CRADLE, 4_000, 5_000, 1L).objects().stream()
                             .map(SpaceSkyService.NearbyObject::key).toList());

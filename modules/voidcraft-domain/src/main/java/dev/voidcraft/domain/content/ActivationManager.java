@@ -626,7 +626,10 @@ public final class ActivationManager implements RealizationView {
         // A touched object that was finished is not verified (air only cannot tell a block a player mined from one a
         // crash lost) but its chunks are checked: a chunk with none of its blocks standing is one the crash lost
         // and is refilled, and a chunk with any left is the player's and is left exactly as it is (review I2).
-        PlacementJob.Mode mode = !state.modified() ? PlacementJob.Mode.BUILD
+        // A record that cannot be kept means the object is rebuilt, air only, after every restart: its loot would be
+        // new every boot (a chest a player emptied would come back full), so none is placed (review M8).
+        PlacementJob.Mode mode = !state.modified() ? (table.durable() ? PlacementJob.Mode.BUILD
+                : PlacementJob.Mode.BUILD_WITHOUT_LOOT)
                 : verify ? PlacementJob.Mode.REPAIR_LOST_CHUNKS : PlacementJob.Mode.BUILD_WITHOUT_LOOT;
         placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
                 mode));

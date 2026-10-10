@@ -1018,6 +1018,39 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("loot is only placed where its record can be kept (review M8)")
+    class Loot {
+
+        private long chests(Rig rig) {
+            return rig.world.blocks.values().stream().filter(material -> material == SpaceMaterial.LOOT_CHEST)
+                    .count();
+        }
+
+        @Test
+        @DisplayName("a wreck whose record is kept gets its chests, and one whose record cannot be kept (the file "
+                + "was unusable) gets none: loot that would be new every boot is not placed")
+        void noLootWithoutARecord() {
+            Rig kept = new Rig(ContentLimits.standard());
+            kept.wreck("w", 0, 0, 22);
+            kept.players.add(at(100));
+            kept.steps(40);
+            assertEquals(ActivationState.ACTIVE, kept.state("w"));
+            assertTrue(chests(kept) >= 1, "chests: " + chests(kept));
+            assertFalse(kept.world.loot.isEmpty());
+
+            Rig memoryOnly = new Rig(ContentLimits.standard());
+            memoryOnly.table.setDurable(false);
+            memoryOnly.wreck("w", 0, 0, 22);
+            memoryOnly.players.add(at(100));
+            memoryOnly.steps(40);
+            assertEquals(ActivationState.ACTIVE, memoryOnly.state("w"));
+            assertEquals(0, chests(memoryOnly));
+            assertTrue(memoryOnly.world.loot.isEmpty());
+            assertTrue(memoryOnly.world.blocks.size() > 2_000, "the rest of the wreck is built");
+        }
+    }
+
+    @Nested
     @DisplayName("recorded geometry of a finished object")
     class RecordedGeometry {
 
