@@ -260,6 +260,11 @@ final class ContentInspector {
             return;
         }
         SpaceObject built = state.states().effective(planned);
+        Optional<String> cannotBuild = Blueprints.refusal(built.contentClass(), built.radiusMetres());
+        if (cannotBuild.isPresent()) {
+            lines.add("  chests: none, the object cannot be built (" + cannotBuild.get() + ")");
+            return;
+        }
         if (!(Blueprints.of(built.contentClass(), built.key(), built.seed(), built.radiusMetres())
                 instanceof DerelictBlueprint wreck)) {
             return;

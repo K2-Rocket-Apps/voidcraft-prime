@@ -383,5 +383,28 @@ class SpaceSkyServiceActivationTest {
             assertFalse(service.audit(new CelestialKey("voidcraft", "nope"), world, 1_000L).found());
             assertTrue(service.audit(FIRST, world, 10L).audit().orElseThrow().refused());
         }
+
+        @Test
+        @DisplayName("a record below its class's minimum (the type was edited to another class) is refused when "
+                + "something is near, said by the audit, and breaks nothing: the tick still runs (review I1)")
+        void anUnbuildableRecord() {
+            CuratedObject big = new CuratedObject(FIRST, ROCK, 150_300, 128, -200, 20);
+            ContentContents edited = new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH),
+                    Map.of(), List.of(new ContentType(ROCK, ContentClass.STATION, 16, 40, SkyAppearance.ROCK_DARK,
+                            4_000, OptionalLong.empty())),
+                    List.of(), List.of(), List.of(big), ContentTuning.none(), ContentLimits.standard());
+            service.applyContent(edited, PIN, List.of(new ObjectState(FIRST, true, false, 6, 5L, 150_300, 128, -200)),
+                    new TickStamp(0));
+            run(60, Map.of(NEAR, beside(big, 100)), Map.of(NEAR, new Feed()));
+
+            assertEquals(ActivationState.DEFERRED, entry(FIRST).orElseThrow().state());
+            assertEquals(ActivationCause.ADMISSION_REFUSED, entry(FIRST).orElseThrow().cause());
+            SpaceSkyService.AuditReport report = service.audit(FIRST, world, 1_000_000L);
+            assertTrue(report.found());
+            assertTrue(report.audit().isEmpty());
+            assertTrue(report.note().contains("cannot be built"), report.note());
+            assertTrue(service.inspect(FIRST, beside(big, 100), tick).stream()
+                    .anyMatch(line -> line.contains("activation: DEFERRED (ADMISSION_REFUSED)")));
+        }
     }
 }

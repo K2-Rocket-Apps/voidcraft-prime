@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.content;
 
 import dev.voidcraft.domain.content.structure.Blueprints;
+import dev.voidcraft.domain.content.structure.StructureBlueprint;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ActivationCause;
 import dev.voidcraft.model.content.ActivationPolicy;
@@ -53,6 +54,12 @@ import java.util.Set;
  * <p>The geometry of a tracked or recorded object is always its record's, so an edit to a type's radius range
  * cannot move or resize what stands.
  *
+ * <p><b>One object never stops the others.</b> Whatever can say no (the cap, the record cap, a radius the class
+ * cannot be built at) and whatever can throw (making the blueprint) is settled before a record is begun, an
+ * object evicted or an entry registered; an object that cannot be admitted is {@code DEFERRED} with
+ * {@link ActivationCause#ADMISSION_REFUSED} and its reason, once, and the pass goes on. {@link #tick} runs the
+ * placer and the ticket renewals even when the pass threw.
+ *
  * <p>Thread ownership: the server game thread.
  */
 public final class ActivationManager implements RealizationView {
@@ -104,6 +111,7 @@ public final class ActivationManager implements RealizationView {
 
     private final ObjectIndex index;
     private final ObjectStateTable table;
+    private final BlueprintFactory blueprints;
     private final BudgetedPlacer placer;
     private final Map<CelestialKey, Entry> entries = new HashMap<>();
     private final Set<CelestialKey> verified = new HashSet<>();
@@ -115,14 +123,17 @@ public final class ActivationManager implements RealizationView {
     private long simulatedVersion;
     private long renewalSets;
     private long lastTick;
+    private long lastPass = Long.MIN_VALUE;
 
     /**
      * @param index finds the objects near a point
      * @param table the durable records, which this manager begins, completes and touches
+     * @param blueprints makes what an object is built to
      */
-    public ActivationManager(ObjectIndex index, ObjectStateTable table) {
+    public ActivationManager(ObjectIndex index, ObjectStateTable table, BlueprintFactory blueprints) {
         this.index = Objects.requireNonNull(index, "index");
         this.table = Objects.requireNonNull(table, "table");
+        this.blueprints = Objects.requireNonNull(blueprints, "blueprints");
         this.placer = new BudgetedPlacer(ContentLimits.standard().realizationBlocksPerTick());
     }
 
@@ -155,13 +166,35 @@ public final class ActivationManager implements RealizationView {
     }
 
     /**
+     * One server tick of activation: an activation pass every {@link ActivationPolicy#PASS_INTERVAL_TICKS}
+     * ticks, then, every tick, the ticket renewals and the placer. The second half runs even when the pass threw,
+     * so a failure in deciding what to hold never stops the objects already held from being kept and built.
+     *
+     * @param tick the server tick
+     * @param players the authoritative positions of the players in the dimension
+     * @param hulls the authoritative anchors of the hulls in the dimension
+     * @param world the world to keep resident and to write to
+     */
+    public void tick(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world) {
+        Objects.requireNonNull(world, "world");
+        try {
+            if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
+                lastPass = tick;
+                update(tick, players, hulls);
+            }
+        } finally {
+            advance(tick, world);
+        }
+    }
+
+    /**
      * One activation pass: who is near what, what to hold, what to let go, what to defer.
      *
      * @param tick the server tick
      * @param players the authoritative positions of the players in the dimension
      * @param hulls the authoritative anchors of the hulls in the dimension
      */
-    public void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls) {
+    void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls) {
         Objects.requireNonNull(players, "players");
         Objects.requireNonNull(hulls, "hulls");
         lastTick = tick;
@@ -199,7 +232,14 @@ public final class ActivationManager implements RealizationView {
         demands.sort(Comparator.<Demand>comparingDouble(demand -> demand.proximity().nearest())
                 .thenComparing(demand -> demand.object().key().toString()));
         for (Demand demand : demands) {
-            admit(demand, tick, limits);
+            try {
+                admit(demand, tick, limits);
+            } catch (RuntimeException failure) {
+                // One object that cannot be admitted must never stop the others, or the placer and the tickets
+                // that every held object depends on (review I1): it is refused, visibly, and the pass goes on.
+                defer(demand, ActivationCause.ADMISSION_REFUSED, "admission failed: "
+                        + failure.getClass().getSimpleName() + ": " + failure.getMessage(), tick);
+            }
         }
         updateSimulated();
     }
@@ -211,7 +251,7 @@ public final class ActivationManager implements RealizationView {
      * @param tick the server tick
      * @param world the world to keep resident and to write to
      */
-    public void advance(long tick, RealizationWorld world) {
+    void advance(long tick, RealizationWorld world) {
         Objects.requireNonNull(world, "world");
         lastTick = tick;
         for (Entry entry : sorted(entries.values())) {
@@ -441,14 +481,24 @@ public final class ActivationManager implements RealizationView {
     private void admit(Demand demand, long tick, ContentLimits limits) {
         SpaceObject object = demand.object();
         Optional<ObjectState> record = table.get(object.key());
+        // Everything that can say no, and everything that can throw, comes before anything is changed: a record
+        // begun, an object evicted or an entry registered for an object that then cannot be built would be a
+        // stall for every other object (review I1).
+        SpaceObject built = table.effective(object);
+        Optional<String> refusal = Blueprints.refusal(demand.type().contentClass(), built.radiusMetres());
+        if (refusal.isPresent()) {
+            defer(demand, ActivationCause.ADMISSION_REFUSED, refusal.get(), tick);
+            return;
+        }
         if (record.isEmpty() && !table.canCreate()) {
             defer(demand, ActivationCause.STATE_CAP, "the durable state holds " + table.size() + " of "
                     + table.capacity() + " records", tick);
             return;
         }
         int chunks = ChunkRect.of(object).count();
+        List<Entry> plan = List.of();
         if (!fits(chunks, limits)) {
-            List<Entry> plan = evictionPlan(chunks, limits);
+            plan = evictionPlan(chunks, limits);
             if (plan == null) {
                 defer(demand, ActivationCause.CAP_DEFERRED, "needs 1 of " + limits.maxActiveObjects() + " object slots"
                         + " and " + chunks + " chunks of " + limits.ticketedChunks() + "; "
@@ -456,9 +506,11 @@ public final class ActivationManager implements RealizationView {
                         tick);
                 return;
             }
-            for (Entry victim : plan) {
-                release(victim, ActivationCause.CAP_EVICTED, "to admit " + object.key(), tick);
-            }
+        }
+        StructureBlueprint blueprint = blueprints.make(demand.type().contentClass(), built.key(), built.seed(),
+                built.radiusMetres());
+        for (Entry victim : plan) {
+            release(victim, ActivationCause.CAP_EVICTED, "to admit " + object.key(), tick);
         }
         ObjectState state = record.orElseGet(() -> table.begin(object));
         Entry entry = demand.deferred() != null ? demand.deferred() : new Entry(object, demand.type());
@@ -483,9 +535,7 @@ public final class ActivationManager implements RealizationView {
         }
         entry.working = true;
         entry.verifying = verify;
-        SpaceObject built = table.effective(object);
-        placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(),
-                Blueprints.of(demand.type().contentClass(), built.key(), built.seed(), built.radiusMetres()),
+        placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
                 !state.modified()));
         decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,

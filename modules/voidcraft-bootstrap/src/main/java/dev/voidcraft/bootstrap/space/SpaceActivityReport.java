@@ -4,6 +4,7 @@ import dev.voidcraft.domain.content.ActivationEvent;
 import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ActivationCause;
+import dev.voidcraft.model.content.ActivationState;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.replication.space.SpaceSkyService;
 import java.util.ArrayList;
@@ -15,6 +16,9 @@ import java.util.Locale;
  * {@code scripts/space-realization-smoke.sh} reads them and a test pins them.
  */
 final class SpaceActivityReport {
+
+    /** The most tracked objects listed: the deferred of a dense field can be hundreds. */
+    static final int MAX_ENTRY_LINES = 100;
 
     private SpaceActivityReport() {
     }
@@ -40,13 +44,21 @@ final class SpaceActivityReport {
             causes.append(' ').append(cause).append('=').append(snapshot.counters().getOrDefault(cause, 0L));
         }
         lines.add(causes.toString());
-        for (ActivationSnapshot.EntryView entry : snapshot.entries()) {
+        // Held objects first, then the deferred, each in key order; a dense field can defer hundreds, and a chat
+        // line is cheap to bound where a flood of them is not.
+        List<ActivationSnapshot.EntryView> shown = new ArrayList<>(snapshot.entries().stream()
+                .filter(entry -> entry.state() != ActivationState.DEFERRED).toList());
+        shown.addAll(snapshot.entries().stream().filter(entry -> entry.state() == ActivationState.DEFERRED).toList());
+        for (ActivationSnapshot.EntryView entry : shown.subList(0, Math.min(MAX_ENTRY_LINES, shown.size()))) {
             lines.add(String.format(Locale.ROOT,
                     "  %s %s %s %s since=%d chunks=%d resident=%d realized=%b modified=%b job=%s : %s", entry.key(),
                     entry.contentClass().name().toLowerCase(Locale.ROOT), entry.state(), entry.cause(),
                     entry.sinceTick(), entry.chunks(), entry.residentChunks(), entry.realized(), entry.modified(),
                     entry.job().map(job -> job.examined() + "/" + job.total() + " placed=" + job.placed())
                             .orElse("-"), LogText.safe(entry.detail())));
+        }
+        if (shown.size() > MAX_ENTRY_LINES) {
+            lines.add("  ... and " + (shown.size() - MAX_ENTRY_LINES) + " more objects, not listed");
         }
         lines.add("space events: " + snapshot.recentEvents().size() + " recent");
         for (ActivationEvent event : snapshot.recentEvents()) {

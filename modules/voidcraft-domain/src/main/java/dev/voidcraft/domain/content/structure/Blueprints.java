@@ -5,6 +5,7 @@ import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.content.ContentType;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The one place a content class becomes a blueprint (ADR-0109 D7).
@@ -20,20 +21,35 @@ public final class Blueprints {
     }
 
     /**
+     * Whether a class can be built at a radius, without building it.
+     *
+     * @param contentClass what the object is
+     * @param radiusMetres the radius it would be built at
+     * @return why it cannot be built, or empty when it can: a radius below the class's minimum (an object
+     *     recorded when its type was another class) or past the slab's 128 m
+     */
+    public static Optional<String> refusal(ContentClass contentClass, long radiusMetres) {
+        Objects.requireNonNull(contentClass, "contentClass");
+        if (radiusMetres < contentClass.minimumRadiusMetres() || radiusMetres > ContentType.MAX_RADIUS_METRES) {
+            return Optional.of("a " + contentClass + " is built at a radius of " + contentClass.minimumRadiusMetres()
+                    + " to " + ContentType.MAX_RADIUS_METRES + " m, got " + radiusMetres);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * @param contentClass what the object is
      * @param key the object's key
      * @param seed the object's seed
      * @param radiusMetres the radius it is built at: at least the class's minimum, at most 128
      * @return its blueprint
-     * @throws IllegalArgumentException when the radius is out of range for the class
+     * @throws IllegalArgumentException when the radius is out of range for the class (see {@link #refusal})
      */
     public static StructureBlueprint of(ContentClass contentClass, CelestialKey key, long seed, long radiusMetres) {
-        Objects.requireNonNull(contentClass, "contentClass");
         Objects.requireNonNull(key, "key");
-        if (radiusMetres < contentClass.minimumRadiusMetres() || radiusMetres > ContentType.MAX_RADIUS_METRES) {
-            throw new IllegalArgumentException("a " + contentClass + " is built at a radius of "
-                    + contentClass.minimumRadiusMetres() + " to " + ContentType.MAX_RADIUS_METRES + " m, got "
-                    + radiusMetres);
+        Optional<String> refused = refusal(contentClass, radiusMetres);
+        if (refused.isPresent()) {
+            throw new IllegalArgumentException(refused.get());
         }
         long designSeed = ContentRandom.mix(seed ^ ContentRandom.fnv1a(key.toString()));
         return switch (contentClass) {

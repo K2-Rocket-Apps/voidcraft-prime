@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.content.structure.Blueprints;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.content.ActivationCause;
@@ -64,8 +65,13 @@ class ActivationManagerTest {
     }
 
     private static ContentCatalog catalog(ContentLimits limits) {
+        return catalog(limits, ContentClass.ASTEROID, 1);
+    }
+
+    /** A catalog whose "rock" type has been edited to another class, as an operator can. */
+    private static ContentCatalog catalog(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius) {
         ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(
-                new ContentType(ROCK, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000,
+                new ContentType(ROCK, rockClass, rockMinimumRadius, 40, SkyAppearance.ROCK_DARK, 4_000,
                         OptionalLong.empty()),
                 new ContentType(WRECK, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST, 6_000,
                         OptionalLong.empty())),
@@ -84,6 +90,8 @@ class ActivationManagerTest {
         final FakeRealizationWorld world = new FakeRealizationWorld();
         final ObjectStateTable table;
         ActivationManager manager;
+        boolean indexFails;
+        BlueprintFactory factory = Blueprints::of;
         long now = 1_000;
 
         Rig(ContentLimits limits) {
@@ -91,11 +99,27 @@ class ActivationManagerTest {
             this.manager = newManager(limits);
         }
 
+        /** A rig whose "rock" type is a different class from the one its objects were built as. */
+        Rig(ContentLimits limits, ContentClass rockClass, long rockMinimumRadius) {
+            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.manager = newManager(catalog(limits, rockClass, rockMinimumRadius));
+        }
+
         ActivationManager newManager(ContentLimits limits) {
-            ObjectIndex index = (at, radius) -> objects.stream()
-                    .filter(object -> object.position().distanceTo(at) <= radius + object.radiusMetres()).toList();
-            ActivationManager created = new ActivationManager(index, table);
-            created.install(catalog(limits));
+            return newManager(catalog(limits));
+        }
+
+        ActivationManager newManager(ContentCatalog catalog) {
+            ObjectIndex index = (at, radius) -> {
+                if (indexFails) {
+                    throw new IllegalStateException("the index is down");
+                }
+                return objects.stream()
+                        .filter(object -> object.position().distanceTo(at) <= radius + object.radiusMetres())
+                        .toList();
+            };
+            ActivationManager created = new ActivationManager(index, table, factory);
+            created.install(catalog);
             return created;
         }
 
@@ -254,6 +278,140 @@ class ActivationManagerTest {
             rig.players.set(0, at(119));
             rig.step();
             assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an object that cannot be built is refused and isolated, never a stall for the server (review I1)")
+    class Refusal {
+
+        private SpaceObject station(Rig rig, String path, double x, long radius) {
+            SpaceObject object = new SpaceObject(key(path), ROCK, ContentClass.STATION,
+                    new WorldPoint(x + 0.5, 100.5, 0.5), radius, 5L + path.hashCode(), 0);
+            rig.objects.add(object);
+            return object;
+        }
+
+        @Test
+        @DisplayName("a record whose radius is below its class's minimum (a type edited from asteroid to station) "
+                + "is DEFERRED with ADMISSION_REFUSED once, and an unrelated object still builds and finishes")
+        void aBadRecordDoesNotStopOthers() {
+            Rig rig = new Rig(ContentLimits.standard(), ContentClass.STATION, 16);
+            SpaceObject small = station(rig, "small", 0, 20);
+            rig.table.restore(List.of(new ObjectState(small.key(), true, false, 6, 5L, 0, 100, 0)));
+            station(rig, "other", 3_000, 20);
+            rig.players.add(at(100));
+            rig.players.add(at(3_100));
+            rig.steps(400);
+
+            assertEquals(ActivationState.DEFERRED, rig.state("small"));
+            assertEquals(ActivationCause.ADMISSION_REFUSED, rig.cause("small"));
+            assertTrue(rig.view("small").orElseThrow().detail().contains("6"), "it says what is wrong");
+            assertEquals(ActivationState.ACTIVE, rig.state("other"), "an unrelated object near another player builds");
+            assertTrue(rig.table.get(key("other")).orElseThrow().realized());
+            List<ActivationEvent> events = rig.manager.drainEvents();
+            assertEquals(1, events.stream().filter(ActivationEvent::isDeferral).count(), "said once");
+            assertEquals(1L, rig.manager.snapshot().counters().get(ActivationCause.ADMISSION_REFUSED));
+        }
+
+        @Test
+        @DisplayName("an object whose blueprint cannot be made gets no record and no entry: nothing is begun before "
+                + "the build is known to be possible")
+        void nothingBegunBeforeTheBuildIsKnown() {
+            Rig rig = new Rig(ContentLimits.standard(), ContentClass.STATION, 16);
+            station(rig, "tiny", 0, 6);
+            rig.players.add(at(100));
+            rig.steps(30);
+            assertEquals(ActivationState.DEFERRED, rig.state("tiny"));
+            assertEquals(ActivationCause.ADMISSION_REFUSED, rig.cause("tiny"));
+            assertEquals(Optional.empty(), rig.table.get(key("tiny")), "no record was begun");
+            assertEquals(0, rig.manager.snapshot().ticketedChunks());
+            assertEquals(0, rig.manager.snapshot().placerBacklog());
+        }
+
+        @Test
+        @DisplayName("a blueprint factory that throws for one object refuses that object with the reason, and the "
+                + "next object in the same pass is admitted")
+        void aThrowingFactoryIsIsolated() {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.factory = (contentClass, key, seed, radius) -> {
+                if (key.equals(key("bad"))) {
+                    throw new IllegalStateException("boom");
+                }
+                return Blueprints.of(contentClass, key, seed, radius);
+            };
+            rig.manager = rig.newManager(ContentLimits.standard());
+            rig.rock("bad", 0, 0, 20);
+            rig.rock("good", 50, 0, 20);
+            rig.players.add(at(100));
+            rig.steps(60);
+            assertEquals(ActivationState.DEFERRED, rig.state("bad"));
+            assertEquals(ActivationCause.ADMISSION_REFUSED, rig.cause("bad"));
+            assertTrue(rig.view("bad").orElseThrow().detail().contains("IllegalStateException: boom"),
+                    rig.view("bad").orElseThrow().detail());
+            assertEquals(Optional.empty(), rig.table.get(key("bad")), "nothing begun for it");
+            assertEquals(ActivationState.ACTIVE, rig.state("good"));
+        }
+
+        @Test
+        @DisplayName("a refusal does not evict anything to make room for an object that then cannot be built")
+        void noEvictionForARefusal() {
+            Rig rig = new Rig(limits(1, 2_048, 512, 65_536), ContentClass.STATION, 16);
+            rig.wreck("held", 0, 0, 20);
+            station(rig, "tiny", 2_000, 6);
+            rig.players.add(at(100));
+            rig.steps(5);
+            rig.players.set(0, at(250));
+            rig.players.add(at(2_100));
+            rig.steps(10);
+            assertEquals(ActivationState.ACTIVE, rig.state("held"), "still held by hysteresis, never evicted");
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.CAP_EVICTED, 0L));
+        }
+    }
+
+    @Nested
+    @DisplayName("the server's tick: a failed pass never stops the placer or the tickets (review I1)")
+    class TickIsolation {
+
+        @Test
+        @DisplayName("when the activation pass throws, the placer still runs that tick and the held object is "
+                + "still built and kept")
+        void advanceRunsEvenWhenThePassFails() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 40);
+            rig.players.add(at(150));
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            long lastPass = rig.now;
+            rig.indexFails = true;
+            int before = rig.world.blocks.size();
+            while (rig.now - lastPass < ActivationPolicy.PASS_INTERVAL_TICKS - 1) {
+                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            }
+            int beforeFailingTick = rig.world.blocks.size();
+            assertTrue(beforeFailingTick > before, "it builds between passes");
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world));
+            assertTrue(rig.world.blocks.size() > beforeFailingTick, "the placer ran in the tick whose pass threw");
+            rig.indexFails = false;
+            rig.steps(1);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "the object is still tracked and building");
+        }
+
+        @Test
+        @DisplayName("a pass runs every five ticks, and the placer and tickets run every tick")
+        void passEveryFiveTicks() {
+            Rig rig = new Rig(limits(32, 50, 512, 65_536));
+            rig.rock("a", 0, 0, 40);
+            rig.players.add(at(5_000));
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.players.set(0, at(150));
+            for (int i = 1; i < ActivationPolicy.PASS_INTERVAL_TICKS; i++) {
+                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                assertEquals(ActivationState.DISTANT, rig.state("a"), "no pass yet, tick " + i);
+            }
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "the fifth tick after the first is a pass");
         }
     }
 
@@ -921,7 +1079,8 @@ class ActivationManagerTest {
             ObjectStateTable restored = new ObjectStateTable(1_000);
             restored.restore(rig.table.snapshot());
             ActivationManager reborn = new ActivationManager((at, radius) -> rig.objects.stream()
-                    .filter(o -> o.position().distanceTo(at) <= radius + o.radiusMetres()).toList(), restored);
+                    .filter(o -> o.position().distanceTo(at) <= radius + o.radiusMetres()).toList(), restored,
+                    Blueprints::of);
             reborn.install(catalog(ContentLimits.standard()));
             rig.players.set(0, at(100));
             for (int i = 0; i < 30; i++) {

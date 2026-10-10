@@ -55,7 +55,8 @@ class SpaceActivityReportTest {
         assertEquals("space placer: backlog=1 budget=2048 maxPerTick=2048 placed=123456 examined=234567 "
                 + "renewalSets=77", lines.get(1));
         assertEquals("space causes: PLAYER_RANGE=3 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=1 CAP_EVICTED=2 "
-                + "BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0", lines.get(2));
+                + "BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0",
+                lines.get(2));
     }
 
     @Test
@@ -68,6 +69,29 @@ class SpaceActivityReportTest {
                 + "realized=false modified=false job=1200/45000 placed=600 : realizing", lines.get(4));
         assertEquals("  voidcraft:second_rock asteroid DEFERRED CAP_DEFERRED since=1210 chunks=0 resident=0 "
                 + "realized=false modified=false job=- : needs 1 of 1 object slots", lines.get(5));
+    }
+
+    @Test
+    @DisplayName("the object lines are bounded: the held first, then the deferred, and the rest are counted, not "
+            + "listed")
+    void entryLinesAreBounded() {
+        List<ActivationSnapshot.EntryView> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 130; i++) {
+            boolean deferred = i < 120;
+            many.add(new ActivationSnapshot.EntryView(key(String.format("rock_%03d", i)), ContentClass.ASTEROID,
+                    deferred ? ActivationState.DEFERRED : ActivationState.ACTIVE,
+                    deferred ? ActivationCause.CAP_DEFERRED : ActivationCause.PLAYER_RANGE, "", 1L, 0, 0,
+                    Optional.empty(), false, false));
+        }
+        ActivationSnapshot base = snapshot();
+        ActivationSnapshot crowded = new ActivationSnapshot(base.tick(), many, base.counters(), 32, 10, 120, 0, 512, 0,
+                2_048, 0, 0L, 0L, 0, 65_536, 0, 0, 0, 0L, List.of());
+        List<String> lines = SpaceActivityReport.lines(crowded);
+        long listed = lines.stream().filter(line -> line.startsWith("  voidcraft:rock_")).count();
+        assertEquals(SpaceActivityReport.MAX_ENTRY_LINES, listed);
+        assertTrue(lines.get(3).contains("rock_120") && lines.get(3).contains(" ACTIVE "),
+                "the held come first: " + lines.get(3));
+        assertTrue(lines.contains("  ... and 30 more objects, not listed"), lines.toString());
     }
 
     @Test

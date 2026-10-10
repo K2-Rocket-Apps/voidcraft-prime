@@ -31,7 +31,6 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
-import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentType;
@@ -103,7 +102,6 @@ public final class SpaceSkyService {
     private final ActivationManager activation;
     private final Map<ActorKey, WorldPoint> positions = new LinkedHashMap<>();
     private final Map<ShipKey, WorldPoint> anchors = new LinkedHashMap<>();
-    private long lastActivationPass = Long.MIN_VALUE;
     private Optional<ContentCatalog> catalog = Optional.empty();
     private Optional<ObjectPlanner> planner = Optional.empty();
     private Optional<PlannedCells> plannedCells = Optional.empty();
@@ -161,7 +159,7 @@ public final class SpaceSkyService {
         this.activity = new SectorActivity(layout, Objects.requireNonNull(sectors, "sectors"));
         this.lodPolicy = Objects.requireNonNull(lod, "lod");
         this.contentInterest = new ContentInterest(layout, lod);
-        this.activation = new ActivationManager(contentInterest, stateTable);
+        this.activation = new ActivationManager(contentInterest, stateTable, Blueprints::of);
         this.contentInterest.attach(activation);
         this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
         this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
@@ -661,12 +659,7 @@ public final class SpaceSkyService {
         if (catalog.isEmpty()) {
             return;
         }
-        if (lastActivationPass == Long.MIN_VALUE
-                || tick.tick() - lastActivationPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
-            activation.update(tick.tick(), List.copyOf(positions.values()), List.copyOf(anchors.values()));
-            lastActivationPass = tick.tick();
-        }
-        activation.advance(tick.tick(), world);
+        activation.tick(tick.tick(), List.copyOf(positions.values()), List.copyOf(anchors.values()), world);
     }
 
     /**
@@ -747,6 +740,11 @@ public final class SpaceSkyService {
         }
         ContentType type = catalog.get().type(object.get().type()).orElseThrow();
         ObjectState state = record.get();
+        Optional<String> cannotBuild = Blueprints.refusal(type.contentClass(), state.radiusMetres());
+        if (cannotBuild.isPresent()) {
+            return new AuditReport(true, "the object cannot be built, so there is nothing to compare: "
+                    + cannotBuild.get(), record, Optional.empty());
+        }
         StructureAudit.Audit audit = StructureAudit.audit(
                 Blueprints.of(type.contentClass(), key, state.seed(), state.radiusMetres()), state.centreX(),
                 state.centreY(), state.centreZ(), world, maxCells);

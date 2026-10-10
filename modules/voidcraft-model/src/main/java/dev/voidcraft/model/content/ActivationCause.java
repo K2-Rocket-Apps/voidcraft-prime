@@ -36,5 +36,12 @@ public enum ActivationCause {
     STATE_CAP,
 
     /** The object was realized in an earlier run: it is verified, or taken as it stands, not built again. */
-    RESTORED_FROM_SAVE
+    RESTORED_FROM_SAVE,
+
+    /**
+     * Something is within the object's activation range, but it cannot be built and is not admitted: its recorded
+     * radius is below what its class needs (a type was edited from one class to another), say. Nothing is
+     * begun or held for it.
+     */
+    ADMISSION_REFUSED
 }
