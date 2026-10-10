@@ -213,7 +213,16 @@ The exact edits Phase B makes, as a list the orchestrator can check the diff aga
 8. `ContentInterest.aggregate`: the plane and the thickness come from `catalog.band()`.
 9. `SpaceSkyService.install`: admit under `SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest)`.
 10. `SpaceRuntime`: boot check, `SpaceBandReport` log line, `bandFits()`, a `band:` line in `content status`.
-11. Tests, scripts and docs as listed per task.
+11. Slice 2's sites (Tasks 1 and 7), each a read of a removed constant or a signature that gains the band:
+    - `ObjectState` validates `centreY` against `SlabBand.widest()` (Task 1);
+    - `RealizationWorld.holdsBand(SlabBand)`, implemented by `SpaceRealizationWorld` as `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`;
+    - `ActivationCause.BAND_NOT_IN_DIMENSION` (last), produced by `ActivationManager.admit` when `world.holdsBand(catalog.band())` is false; `ActivationManager.update` takes the `RealizationWorld`;
+      `touch` reads `catalog.band().height()`;
+    - `PlacementJob` gains a final `SlabBand band`, set from `catalog.band()` where `ActivationManager` builds it; `BudgetedPlacer.Job` clamps to `spec.band()`;
+    - `StructureAudit.audit(..., long maxCells, SlabBand band)`, called from `SpaceSkyService` with `catalog.get().band()`;
+    - `Blueprints.refusal`'s message and Javadoc name `ContentType.MAX_RADIUS_METRES`, not 128.
+12. Tests, scripts and docs as listed per task, including `scripts/space-taller-migration-smoke.sh` and the control it records on the merged tree
+    (`H415_CONTROL=1 scripts/space-taller-migration-smoke.sh`, committed as `fixture-g1-384/control.json`).
 
 ---
 
