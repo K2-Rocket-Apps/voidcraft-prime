@@ -1,25 +1,30 @@
 package dev.voidcraft.persistence.space;
 
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.Discovery;
 import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.content.VesselBinding;
 import dev.voidcraft.model.space.SectorLayout;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * What {@code space-objects.dat} holds (ADR-0109 D2, D8): the lattice, the world's space seed and the
- * placement generation the world is pinned to, and, since schema 2, the state of every object the server has
- * begun to build.
+ * placement generation the world is pinned to, since schema 2 the state of every object the server has begun to
+ * build, and since schema 3 every player's discoveries and every vessel binding (ADR-0109 D9, D11).
  *
  * <p>The seed and generation are what make procedural identity stable: every procedural object is a
  * pure function of them, so they are written once, when a world first runs content, and never
  * recomputed. The states are keyed by the whole object key, which embeds the generation, so a record for an
  * object of a generation this build lacks is kept faithfully and never applied.
  *
- * <p>The states are held sorted by key, so two snapshots with the same content are equal and write the same
- * bytes whatever order they were assembled in. A snapshot is immutable: it is what the writer takes off the
+ * <p>The states are held sorted by key, the discoveries by player and then key, and the bindings by vessel key, so
+ * two snapshots with the same content are equal and write the same bytes whatever order they were assembled in.
+ * A snapshot is immutable: it is what the writer takes off the
  * server thread.
  *
  * @param layoutSpanMetres the span of the sector lattice this world runs
@@ -28,10 +33,12 @@ import java.util.Objects;
  * @param generation the placement generation the world is pinned to; an unimplemented one is still
  *     recorded faithfully, and the server reports it rather than guessing
  * @param states the object state records, in key order, at most one per key
+ * @param discoveries every player's discoveries, at most one per (player, object)
+ * @param bindings every vessel binding, at most one per vessel and per ship
  */
 public record SpaceObjectsSnapshot(
         long layoutSpanMetres, int layoutMaxIndexMagnitude, long spaceSeed, int generation,
-        List<ObjectState> states) {
+        List<ObjectState> states, List<Discovery> discoveries, List<VesselBinding> bindings) {
 
     public SpaceObjectsSnapshot {
         if (layoutSpanMetres < 1 || layoutMaxIndexMagnitude < 0) {
@@ -56,6 +63,31 @@ public record SpaceObjectsSnapshot(
             }
             states = List.copyOf(sorted);
         }
+        Objects.requireNonNull(discoveries, "discoveries");
+        Set<Discovery> seenDiscoveries = new HashSet<>();
+        for (Discovery discovery : discoveries) {
+            if (!seenDiscoveries.add(discovery)) {
+                throw new IllegalArgumentException("two records for one discovery: " + discovery);
+            }
+        }
+        List<Discovery> sortedDiscoveries = new ArrayList<>(discoveries);
+        sortedDiscoveries.sort(Comparator.<Discovery>comparingLong(discovery -> discovery.player().value())
+                .thenComparing(Discovery::object, CelestialKey.TEXT_ORDER));
+        discoveries = List.copyOf(sortedDiscoveries);
+        Objects.requireNonNull(bindings, "bindings");
+        Set<String> vessels = new HashSet<>();
+        Set<Long> ships = new HashSet<>();
+        for (VesselBinding binding : bindings) {
+            if (!vessels.add(binding.vessel().toString())) {
+                throw new IllegalArgumentException("two bindings for one vessel: " + binding.vessel());
+            }
+            if (!ships.add(binding.ship().value())) {
+                throw new IllegalArgumentException("two vessels bound to one ship: " + binding.ship());
+            }
+        }
+        List<VesselBinding> sortedBindings = new ArrayList<>(bindings);
+        sortedBindings.sort(Comparator.comparing(VesselBinding::vessel, CelestialKey.TEXT_ORDER));
+        bindings = List.copyOf(sortedBindings);
     }
 
     private static boolean strictlyInOrder(List<ObjectState> states) {
@@ -65,6 +97,20 @@ public record SpaceObjectsSnapshot(
             }
         }
         return true;
+    }
+
+    /**
+     * A snapshot with no discoveries and no bindings, which is what schemas 1 and 2 held.
+     *
+     * @param layoutSpanMetres the span of the sector lattice this world runs
+     * @param layoutMaxIndexMagnitude the lattice's largest sector index magnitude
+     * @param spaceSeed the world's pinned space seed
+     * @param generation the placement generation the world is pinned to
+     * @param states the object state records
+     */
+    public SpaceObjectsSnapshot(long layoutSpanMetres, int layoutMaxIndexMagnitude, long spaceSeed, int generation,
+            List<ObjectState> states) {
+        this(layoutSpanMetres, layoutMaxIndexMagnitude, spaceSeed, generation, states, List.of(), List.of());
     }
 
     /**
@@ -92,10 +138,23 @@ public record SpaceObjectsSnapshot(
 
     /**
      * @param newStates the object state records to hold instead
-     * @return the same pin with those records
+     * @return the same pin and the same discoveries and bindings with those records
      */
     public SpaceObjectsSnapshot withStates(List<ObjectState> newStates) {
-        return new SpaceObjectsSnapshot(layoutSpanMetres, layoutMaxIndexMagnitude, spaceSeed, generation, newStates);
+        return new SpaceObjectsSnapshot(layoutSpanMetres, layoutMaxIndexMagnitude, spaceSeed, generation, newStates,
+                discoveries, bindings);
+    }
+
+    /**
+     * @param newStates the object state records to hold
+     * @param newDiscoveries the discoveries to hold
+     * @param newBindings the vessel bindings to hold
+     * @return the same pin with all three kinds of record replaced: what a write persists
+     */
+    public SpaceObjectsSnapshot withRecords(List<ObjectState> newStates, List<Discovery> newDiscoveries,
+            List<VesselBinding> newBindings) {
+        return new SpaceObjectsSnapshot(layoutSpanMetres, layoutMaxIndexMagnitude, spaceSeed, generation, newStates,
+                newDiscoveries, newBindings);
     }
 
     /**
