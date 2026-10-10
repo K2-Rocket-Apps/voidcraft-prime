@@ -466,6 +466,35 @@ class SkyProjectorTest {
         }
 
         @Test
+        @DisplayName("a discovery made in the first sky back from another dimension is sent at once too, while the "
+                + "kept byte budget is empty, and is charged (review minor 4)")
+        void firstSkyBackIsUrgent() {
+            int first = bytes(heavy.project(observer, STANDPOINT, 1, 0L, hand));
+            assertTrue(first > 9_000);
+            heavy.forget(observer);
+            contentRevision.incrementAndGet();
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 12L, hand),
+                    "no discovery, so the first sky back waits for the budget it kept");
+            hand.version = 1;
+            assertTrue(heavy.project(observer, STANDPOINT, 1, 12L, hand).isPresent(),
+                    "a discovery new to the observer does not");
+            contentRevision.incrementAndGet();
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 13L, hand),
+                    "and it was charged");
+        }
+
+        @Test
+        @DisplayName("a discovery made before the observer's first sky ever, or already seen, is not urgent")
+        void notUrgentWithoutNews() {
+            hand.version = 3;
+            assertTrue(heavy.project(observer, STANDPOINT, 1, 0L, hand).isPresent(), "the first sky is full anyway");
+            heavy.forget(observer);
+            contentRevision.incrementAndGet();
+            assertEquals(Optional.empty(), heavy.project(observer, STANDPOINT, 1, 12L, hand),
+                    "version 3 was already in the sky they were last sent");
+        }
+
+        @Test
         @DisplayName("a change of the ship an observer is aboard is an ordinary change: the gap holds")
         void aboardIsNotUrgent() {
             assertTrue(slow.project(observer, STANDPOINT, 1, 0L, hand).isPresent());

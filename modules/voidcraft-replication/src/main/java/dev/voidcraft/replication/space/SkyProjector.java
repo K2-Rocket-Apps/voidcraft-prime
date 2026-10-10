@@ -81,6 +81,8 @@ public final class SkyProjector {
     private final LongSupplier contentRevision;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
     private final Map<ActorKey, Bucket> buckets = new HashMap<>();
+    /** The visibility version of the last sky an observer was sent: kept when the sky is forgotten, not the budget. */
+    private final Map<ActorKey, Long> forgottenVisibility = new HashMap<>();
 
     /**
      * The fewest ticks between two skies for one observer when only their sector or radius changed:
@@ -214,7 +216,7 @@ public final class SkyProjector {
         Objects.requireNonNull(visibility, "visibility");
         Optional<SectorIndex> sector = activity.sectorOfObserver(observer);
         if (sector.isEmpty()) {
-            lastSent.remove(observer);
+            forget(observer);
             return Optional.of(SkyProjection.omitted());
         }
         long bucket = Math.floorDiv(tick + phaseOf(observer, refreshIntervalTicks), refreshIntervalTicks);
@@ -224,7 +226,12 @@ public final class SkyProjector {
         if (current.sameKey(previous) && !current.movedSince(previous)) {
             return Optional.empty();
         }
-        boolean urgent = previous != null && current.visibilityVersion != previous.visibilityVersion;
+        // News since the last sky they were sent, even if that was before they stepped out of the dimension and the
+        // sky was forgotten: a discovery is urgent however the observer's previous sky is known. An observer never
+        // sent anything has no news: their first sky is a full one and their budget is full.
+        Long lastVisibility = previous != null ? Long.valueOf(previous.visibilityVersion)
+                : forgottenVisibility.get(observer);
+        boolean urgent = lastVisibility != null && current.visibilityVersion != lastVisibility;
         if (!urgent && previous != null && previous.revision == current.revision
                 && previous.contentRevision == current.contentRevision && previous.bucket == current.bucket
                 && tick - previous.tick < MIN_RESEND_GAP_TICKS) {
@@ -239,13 +246,14 @@ public final class SkyProjector {
         }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick, visibility);
         if (!projected.isAvailable()) {
-            lastSent.remove(observer);
+            forget(observer);
             return Optional.of(SkyProjection.omitted());
         }
         InterestSet set = projected.orElseThrow();
         SkyProjection sky = new SkyProjection(true, registry.revision(), set.bodies(), set.truncated());
         int bytes = SkyProjectionCodec.encodedBytes(sky);
         lastSent.put(observer, current);
+        forgottenVisibility.remove(observer);
         buckets.put(observer, new Bucket(tick, tokens - bytes, bytes));
         return Optional.of(sky);
     }
@@ -278,7 +286,11 @@ public final class SkyProjector {
      * @param observer the observer
      */
     public void forget(ActorKey observer) {
-        lastSent.remove(Objects.requireNonNull(observer, "observer"));
+        Sent last = lastSent.remove(Objects.requireNonNull(observer, "observer"));
+        if (last != null) {
+            // What they had been told is gone, but that it was told is not: a discovery after this is news.
+            forgottenVisibility.put(observer, last.visibilityVersion);
+        }
     }
 
     /**
@@ -289,7 +301,8 @@ public final class SkyProjector {
      * @param observer the observer
      */
     public void release(ActorKey observer) {
-        forget(observer);
+        lastSent.remove(Objects.requireNonNull(observer, "observer"));
+        forgottenVisibility.remove(observer);
         buckets.remove(observer);
     }
 
