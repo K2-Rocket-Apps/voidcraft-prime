@@ -106,16 +106,16 @@ client), and the review.
 ## Slice 2 merge notes (read this before Task 0)
 
 Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
-branch `issue-38-slice-2` at `8955cab1` (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
+branch `issue-38-slice-2` at `045e7e87` (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
 under review when this was written). It reads the five constants at these sites, and nowhere else outside tests:
 
 | Slice 2 site | What it does with the slab | Phase B edit |
 |---|---|---|
 | `ContentCatalog.java:192, 242-243` (slice 1's sites, moved) | Region sector lookup; a curated object's `y` range | `band.centreY()`, `band.lowestCentreY(r)`, `band.highestCentreY(r)` (Task 2) |
 | `ObjectPlanner.java:112-113`, `ContentInterest.java:343-345` | An object's `y` range; the plane and thickness of a region's disc | the same, from `catalog.band()` (Task 2) |
-| `domain/content/BudgetedPlacer.java:113-114` (`Job` constructor) | Clamps a job's box to `[MIN_Y, MAX_Y_EXCLUSIVE - 1]`: a safety net that never places outside the slab | `PlacementJob` gains a `SlabBand band` component, which `ActivationManager` fills from `catalog.band()`; the clamp reads `spec.band().minY()` and `spec.band().maxYExclusive() - 1` (Task 7) |
+| `domain/content/BudgetedPlacer.java:185-186` (`Job` constructor) | Clamps a job's box to `[MIN_Y, MAX_Y_EXCLUSIVE - 1]`: a safety net that never places outside the slab | `PlacementJob` gains a `SlabBand band` component, which `ActivationManager` fills from `catalog.band()`; the clamp reads `spec.band().minY()` and `spec.band().maxYExclusive() - 1` (Task 7) |
 | `domain/content/StructureAudit.java:70` | An audit counts only cells inside the slab | the audit takes the band (`ActivationManager` passes `catalog.band()`) (Task 7) |
-| `domain/content/ActivationManager.java:292` (`touch`) | A search radius `MAX_RADIUS_METRES + 2 + SlabBand.HEIGHT` for planned objects near a changed block | `catalog.band().height()`; the manager already holds `catalog` from `install(ContentCatalog)` (Task 7) |
+| `domain/content/ActivationManager.java:417` (`touch`) | A search radius `MAX_RADIUS_METRES + 2 + SlabBand.HEIGHT` for planned objects near a changed block | `catalog.band().height()`; the manager already holds `catalog` from `install(ContentCatalog)` (Task 7) |
 | `model/content/ObjectState.java:46-48` | **A durable record refuses a `centreY` outside `[MIN_Y, MAX_Y_EXCLUSIVE)` by throwing**, and `SpaceObjectsCodec` builds it on decode | validate against the widest band: `SlabBand.widest()` (G2), so a G2 world's record is not read as corrupt; the world's own band is enforced where the state is applied (Task 7). Without this edit every G2 object below y -64 or above 319 makes the file unreadable |
 | `ContentTypeTest`, `ContentInterestTest`, `ObjectPlannerTest` (slice 1's sites plus slice 2's, about 25 reads) | Tests | `SlabBand.G1.<accessor>()` (generation 1 is what each was written against) |
 
@@ -131,6 +131,10 @@ Not a `SlabBand` read but the same dependency, and **new in slice 2**:
   it can take long to finish: **a solid rock of radius 320 is 137 million blocks, about 67,000 ticks (56 minutes) at 2,048 blocks a tick**, while a station (a hollow
   ring and spokes, a few hundred thousand cells) is cheap. Task 7 measures each blueprint at radius 320 (build time, cells examined, memory) before the ceiling is accepted;
   if one cannot be built within the placer's budgets, lower G2's `maxObjectRadiusMetres` and record the ruling.
+- **Differences from slice 1's head that change the plan's snippets** (found by applying Task 1 to slice 2's tip): `ContentType` has a seventh component, `OptionalLong
+  activationRangeMetres`, so the two `new ContentType(...)` calls in the plan's Task 2 tests carry `, OptionalLong.empty()` (written below for slice 2's tree; drop it on slice 1's, and import `java.util.OptionalLong`); `SpaceFaultCode` ends with `RADIUS_BELOW_CLASS_MINIMUM`;
+  `ObjectGeneration` has `generationOf` and a `GENERATED` pattern; `ObjectState` is in the model module (Task 1); `PlacementJob` ends with a `Mode mode`, not a `fillLoot` flag;
+  `StructureAudit.audit` is called from `SpaceSkyService.java:748`.
 - `ObjectGeneration.generationOf(key)` and `ObjectStateTable` (slice 2) keep a state keyed by a generation the build does not implement. Generation 2 becomes
   implemented, so G2 states apply; the existing "unsupported generation is kept, not applied" test must move to generation 3.
 
@@ -460,7 +464,7 @@ Edit `ContentTypeTest.radiusCeiling` to:
 
 (add `import static org.junit.jupiter.api.Assertions.assertTrue;` if absent).
 
-In `SectorLayoutTest` append after `"GENERATION_UNSUPPORTED"`:
+In `SectorLayoutTest` append after the list's last entry (`"GENERATION_UNSUPPORTED"` on slice 1's head; slice 2 adds `"RADIUS_BELOW_CLASS_MINIMUM"` after it):
 
 ```java
                             "GENERATION_UNSUPPORTED",
@@ -480,7 +484,8 @@ A test that cannot compile is not yet a RED run; Step 4 makes it one by mutation
 
 - [ ] **Step 3: Write the implementation**
 
-`ObjectGeneration.java`: keep the class doc and replace everything inside the class with:
+`ObjectGeneration.java`: edit in place, leaving anything else in the class alone (slice 2 adds `generationOf` and a `GENERATED` pattern, which stay). Replace the `G1` doc comment and
+the `LATEST` line with the three constants below, and `isSupported`'s body with the one below it:
 
 ```java
     /** The first placement algorithm: {@link ContentRandom}'s hash and the rules in ADR-0109 D4 over a 384 m band. */
@@ -494,17 +499,10 @@ A test that cannot compile is not yet a RED run; Step 4 makes it one by mutation
 
     /** The newest generation this build implements, and the one a new world is pinned to. */
     public static final int LATEST = G2;
+```
 
-    private ObjectGeneration() {
-    }
-
-    /**
-     * @param generation a generation read from a save or a command
-     * @return whether this build implements it
-     */
-    public static boolean isSupported(int generation) {
+```java
         return generation == G1 || generation == G2;
-    }
 ```
 
 `SlabBand.java` (replace the whole file):
@@ -656,7 +654,7 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
     public static final long MAX_RADIUS_METRES = SlabBand.G2.maxObjectRadiusMetres();
 ```
 
-`SpaceFaultCode`: change `GENERATION_UNSUPPORTED(FaultClass.DEGRADED);` to end with a comma and append:
+`SpaceFaultCode`: change the last constant (`GENERATION_UNSUPPORTED` on slice 1's head, `RADIUS_BELOW_CLASS_MINIMUM` on slice 2's) to end with a comma and append:
 
 ```java
     GENERATION_UNSUPPORTED(FaultClass.DEGRADED),
@@ -673,6 +671,30 @@ public record SlabBand(int generation, int minY, int height, int edgeMarginMetre
 
 and reword `NOT_IN_SLAB`'s doc: "A curated object's height, or a type's radius, would put part of an object outside
 the world's band, where no block can exist. The detail names the band."
+
+**On the merged tree, one more model file reads the constants.** Slice 2's `ObjectState` (a durable record, built by `SpaceObjectsCodec` on decode) throws for a `centreY` outside
+`[MIN_Y, MAX_Y_EXCLUSIVE)`, so the model module does not compile without this edit, and without the right edit every generation 2 object below y -64 or above 319 would make
+`space-objects.dat` unreadable. It validates against the widest band, test first. Replace `ObjectStateTest.bounds`'s last four lines with:
+
+```java
+        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, 640, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ObjectState(KEY, false, false, 5, 1L, 0, -385, 0));
+        assertEquals(-384, new ObjectState(KEY, false, false, 5, 1L, 0, -384, 0).centreY());
+        assertEquals(639, new ObjectState(KEY, false, false, 5, 1L, 0, 639, 0).centreY());
+```
+
+(and its radius bound, `new ObjectState(KEY, false, false, 129, 1L, 0, 0, 0)`, becomes
+`long over = ContentType.MAX_RADIUS_METRES + 1;` on the line before and `() -> new ObjectState(KEY, false, false, over, 1L, 0, 0, 0)`, to stay inside 120 columns), then in `ObjectState`:
+
+```java
+        SlabBand widest = SlabBand.widest();
+        if (centreY < widest.minY() || centreY >= widest.maxYExclusive()) {
+            throw new IllegalArgumentException("centreY must be inside the widest band [" + widest.minY() + ", "
+                    + (widest.maxYExclusive() - 1) + "], got " + centreY);
+        }
+```
+
+The model tests that read the constants (`ContentTypeTest`, handled above) are the only others in the module.
 
 - [ ] **Step 4: Run the tests, then mutation-check them**
 
@@ -729,7 +751,7 @@ it compiled and passed with exactly the edits below.
 
 ```bash
 # 1. SlabBand.G1 becomes the last argument of every ContentCatalog.admit( call (and the import is added): about 40 calls in 5 files
-python3 -I verification/issue-415-taller-space/migrate_admit.py $(git grep -l 'ContentCatalog.admit(' -- 'modules/*/src/test')
+python3 -I verification/issue-415-taller-space/migrate_args.py 'ContentCatalog.admit(' 'SlabBand.G1' $(git grep -l 'ContentCatalog.admit(' -- 'modules/*/src/test')
 
 # 2. every read of a removed constant in a test becomes generation 1's accessor (generation 1 is what each test was written against)
 for f in $(git grep -l -E 'SlabBand\.(MIN_Y|HEIGHT|MAX_Y_EXCLUSIVE|CENTRE_Y|EDGE_MARGIN_METRES)' -- 'modules/*/src/test'); do
@@ -739,8 +761,9 @@ for f in $(git grep -l -E 'SlabBand\.(MIN_Y|HEIGHT|MAX_Y_EXCLUSIVE|CENTRE_Y|EDGE
 done
 ```
 
-The appended argument can push a line past 120 columns (one line each in `ContentCatalogTest`, `ObjectPlannerTest` and `SpaceContentFilesTest` did): `./gradlew checkFormat`
-names them; wrap each. Then three helper edits, which the new tests below need:
+The appended argument and the longer accessor names push lines past 120 columns: **ten on slice 2's tree** (four in `ContentCatalogTest`, one each in `SpaceContentFilesTest`,
+`BudgetedPlacerTest`, `ObjectPlannerTest` and `StructureAuditTest`, and the two this plan writes itself in `ObjectStateTest` and `BlueprintsTest`, which this plan's own text already wraps).
+`./gradlew checkFormat` names them; wrap each. Then three helper edits, which the new tests below need:
 
 - `ObjectPlannerTest.fixture(regionRadius, densityMilli, slots, tuning, seed)` becomes a one-line delegation to a new six-argument overload with `SlabBand.G1`;
   the six-argument one admits under `band` and builds its planner with `band.generation()` instead of `ObjectGeneration.G1`. `generations()`'s unsupported list becomes
@@ -777,7 +800,7 @@ passed by the existing callers and the planner built with `band.generation()`):
 
         private String digestOf(long seed, long minRadius, long maxRadius, SlabBand band) {
             ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, minRadius, maxRadius,
-                    SkyAppearance.ROCK_DARK, 4_000);
+                    SkyAppearance.ROCK_DARK, 4_000, OptionalLong.empty());
             Distribution distribution = new Distribution(DIST, BELT, ROCK, 1_500, 2, 11L);
             ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
                     List.of(new DiscRegion(BELT, 0, 0, 25_000)), List.of(distribution), List.of(),
@@ -920,7 +943,7 @@ rendered exactly as `g1PlansThese` renders them. Look at the six lines for plaus
         @DisplayName("a type over the band's radius ceiling is refused with it named, and legal in the taller band")
         void typeCeilingIsPerBand() {
             ContentType big = new ContentType(key("big"), ContentClass.ASTEROID, 6, 200, SkyAppearance.ROCK_DARK,
-                    4_000);
+                    4_000, OptionalLong.empty());
             ContentContents contents = contents(List.of(big), List.of(), List.of(), List.of());
             ContentCatalog.Admission g1 = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1);
             assertTrue(refused(g1, "type", "big", SpaceFaultCode.NOT_IN_SLAB));
@@ -1114,7 +1137,7 @@ EOF
 ### Task 3: Replication and persistence: the pin picks the band, and a pre-change file still reads
 
 **Files:**
-- Modify: `M/voidcraft-replication/src/main/java/dev/voidcraft/replication/space/SpaceSkyService.java:350-353`
+- Modify: `M/voidcraft-replication/src/main/java/dev/voidcraft/replication/space/SpaceSkyService.java:350-353` (377 on slice 2)
 - Test: `M/voidcraft-replication/src/test/java/dev/voidcraft/replication/space/SpaceSkyServiceContentTest.java`,
   `M/voidcraft-persistence/src/test/java/dev/voidcraft/persistence/space/SpaceObjectsPersistenceTest.java`
 - Create: `M/voidcraft-persistence/src/test/resources/space/pre-change-world/space-objects.dat` (36 bytes, copied from
@@ -1193,7 +1216,7 @@ EOF
                     HexFormat.of().formatHex(written));
             SpaceObjectsSnapshot snapshot = codec.decode(written);
             assertEquals(new SpaceObjectsSnapshot(1_000_000L, 6, 0x375d04ebac338877L, ObjectGeneration.G1), snapshot);
-            assertArrayEquals(written, codec.encode(snapshot), "re-encoding must reproduce the file byte for byte");
+            assertEquals(snapshot, codec.decode(codec.encode(snapshot)), "re-encoding is faithful");
         }
 
         @Test
@@ -1204,7 +1227,9 @@ EOF
         }
 ```
 
-(imports: `java.io.IOException`, `java.io.InputStream`, `java.util.HexFormat`, `ObjectGeneration`.)
+(imports: `java.io.IOException`, `java.io.InputStream`, `java.util.HexFormat`, `ObjectGeneration`.) **On slice 1's head the codec writes schema 1, so `assertArrayEquals(written, codec.encode(snapshot))`
+would also hold; on the merged tree it writes schema 2 (slice 2's states), so the re-encoded bytes differ from the schema 1 file and only the decoded equality is asserted.** What must not change is that a
+schema 1 file is *read* as generation 1 with no states; the smoke checks separately that a booted server leaves the file alone until something is realized (Task 5).
 
 - [ ] **Step 2: Run to see them fail**
 
@@ -1222,7 +1247,8 @@ Expected: the persistence tests pass (the format did not change: that is the poi
 
 - [ ] **Step 3: Write the implementation**
 
-In `SpaceSkyService.install`, add `import dev.voidcraft.model.content.SlabBand;` and replace line 350:
+In `SpaceSkyService.install`, add `import dev.voidcraft.model.content.SlabBand;` and replace the `ContentCatalog.admit(contents, layout, bodyKeys)` call (line 350 on slice 1's
+head, 377 on slice 2's) with:
 
 ```java
         SlabBand band = SlabBand.forGeneration(pin.generation()).orElseGet(SlabBand::narrowest);
@@ -1497,11 +1523,12 @@ change `containedIn` in `SpaceBandReport` to `>`. Commit: `Issue #415: voidcraft
 
 - [ ] **Step 1: Make the existing smokes follow the new generation**
 
-In `scripts/dedicated-server-smoke.sh` change the pattern to `generation=2` and add the band assertion after it:
+In `scripts/dedicated-server-smoke.sh` change only `generation=1` to `generation=2` in the existing pattern (slice 2 widened the counts to `types=3 regions=9 distributions=10 curated=3`; slice 1's
+head says `types=1 ... distributions=9 curated=1`: keep whichever the tree has) and add the band assertion after it:
 
 ```bash
 require_pattern "space content booted from the default pack with nothing refused" \
-    "Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=[0-9]+ generation=2 fingerprint=[0-9a-f]{16} refused=0"
+    "Voidcraft space content: types=3 regions=9 distributions=10 curated=3 addressable=[0-9]+ generation=2 fingerprint=[0-9a-f]{16} refused=0"
 require_pattern "a fresh world is pinned to generation 2 and its band fits the dimension" \
     "Voidcraft space band: generation=2 y=-384\\.\\.639 \\(1024 m\\) dimension y=-384\\.\\.639 fits=true"
 ```
@@ -1528,7 +1555,15 @@ A fresh world pins `ObjectGeneration.LATEST`, which is now 2; the stand height 1
 # What it does NOT show: block light after the change (a vanilla command cannot read it; the probe-based experiment
 # in verification/issue-415-taller-space/ did) and Valkyrien Skies physics motion (needs a client).
 #
-# Usage: scripts/space-taller-migration-smoke.sh
+# The fixture's expected.json was recorded against the pack of the build that wrote the world. When a later build
+# changes the default pack (as Issue #38 slice 2 did), the content line and the objects near the Cradle Field differ
+# for a reason that has nothing to do with the dimension, so the control is re-recorded on the build under test: the
+# same fixture is booted on the OLD 384 m dimension (the shipped file, as a world datapack) and what it reports is
+# written to fixture-g1-384/control.json. The assertions then compare the tall dimension with that control.
+#
+# Usage: scripts/space-taller-migration-smoke.sh              the migration, judged against control.json if there is
+#                                                              one and expected.json otherwise
+#        H415_CONTROL=1 scripts/space-taller-migration-smoke.sh   record control.json on the old dimension and stop
 # Exit:  0 only when every assertion holds.
 set -euo pipefail
 
@@ -1543,11 +1578,20 @@ run_dir="run"
 level_name="voidcraft-migration"
 fixture="verification/issue-415-taller-space/fixture-g1-384/world"
 expected="verification/issue-415-taller-space/fixture-g1-384/expected.json"
+control="verification/issue-415-taller-space/fixture-g1-384/control.json"
+control_mode="${H415_CONTROL:-0}"
+shipped_dimension="verification/issue-415-taller-space/shipped-dimension-type.json"
 
 mkdir -p "${report_dir}" "${run_dir}"
 rm -rf "${run_dir}/${level_name}" "${run_dir}/crash-reports"
 cp -r "${fixture}" "${run_dir}/${level_name}"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
+if [ "${control_mode}" = "1" ]; then
+    pack="${run_dir}/${level_name}/datapacks/h415-control"
+    mkdir -p "${pack}/data/voidcraft/dimension_type"
+    printf '{"pack":{"pack_format":15,"description":"Issue 415 control: the old 384 m dimension"}}' > "${pack}/pack.mcmeta"
+    cp "${shipped_dimension}" "${pack}/data/voidcraft/dimension_type/space.json"
+fi
 : > "${first_log}"; : > "${second_log}"; : > "${summary_file}"
 
 server_port="$(python3 -I - <<'PY'
@@ -1616,26 +1660,30 @@ drive() { # pass: first or second
     echo "stop"
 }
 
-echo "==> first boot: the pre-change world on the new dimension" >&2
+echo "==> first boot: the pre-change world on the $([ "${control_mode}" = "1" ] && echo "OLD (control)" || echo "new") dimension" >&2
 set +e
 current_log="${first_log}"
 drive first | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true 2>&1 | tee -a "${first_log}"
 first_status="${PIPESTATUS[1]}"
 sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" "${run_dir}/${level_name}/voidcraft/space.dat" \
     > "${report_dir}/space-taller-migration.first.sha"
-echo "==> second boot: the same world again" >&2
-current_log="${second_log}"
-drive second | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true 2>&1 | tee -a "${second_log}"
-second_status="${PIPESTATUS[1]}"
+second_status=0
+if [ "${control_mode}" != "1" ]; then
+    echo "==> second boot: the same world again" >&2
+    current_log="${second_log}"
+    drive second | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true 2>&1 | tee -a "${second_log}"
+    second_status="${PIPESTATUS[1]}"
+fi
 sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" "${run_dir}/${level_name}/voidcraft/space.dat" \
     > "${report_dir}/space-taller-migration.second.sha"
 set -e
 
 python3 -I - "${first_log}" "${second_log}" "${expected}" "${report_dir}/space-taller-migration.first.sha" \
-    "${report_dir}/space-taller-migration.second.sha" "${first_status}" "${second_status}" "${summary_file}" <<'PY'
-import json, re, sys
+    "${report_dir}/space-taller-migration.second.sha" "${first_status}" "${second_status}" "${summary_file}" \
+    "${control}" "${control_mode}" <<'PY'
+import json, os, re, sys
 
-first_log, second_log, expected_path, first_sha, second_sha, first_exit, second_exit, summary = sys.argv[1:9]
+first_log, second_log, expected_path, first_sha, second_sha, first_exit, second_exit, summary, control_path, control_mode = sys.argv[1:11]
 expected = json.load(open(expected_path))["observation"]
 files = json.load(open(expected_path))["files"]
 read = lambda path: open(path, encoding="utf-8", errors="replace").read()
@@ -1667,9 +1715,18 @@ def hashes(path):
     return {line.split()[1].rsplit("/", 1)[-1]: line.split()[0] for line in read(path).splitlines() if line.strip()}
 
 
+boot = re.search(r"Voidcraft space content: types=\S+ regions=\S+ distributions=\S+ curated=\S+ addressable=\d+ "
+                 r"generation=\d+ fingerprint=[0-9a-f]{16} refused=\d+", first)
+near = [l for l in block(first, "objects").splitlines() if re.search(r"voidcraft:\S+ asteroid", l)]
+if control_mode == "1":
+    json.dump({"contentBoot": boot.group(0) if boot else None, "objectsNear": near}, open(control_path, "w"), indent=1)
+    print("recorded %s: %s, %d objects" % (control_path, boot.group(0) if boot else None, len(near)))
+    sys.exit(0 if boot and len(near) >= 60 else 1)
+reference = json.load(open(control_path)) if os.path.exists(control_path) else {
+    "contentBoot": json.load(open(expected_path))["contentBoot"], "objectsNear": expected["objectsNear"]}
 check("both boots exited cleanly", first_exit == "0" and second_exit == "0", first_exit + " " + second_exit)
-check("the content booted on generation 1 with nothing refused",
-      "generation=1 fingerprint=67a1638ec04c4a2b refused=0" in first, "pre-change content line")
+check("the content booted on generation 1 with nothing refused, exactly as it did on the old dimension",
+      boot is not None and boot.group(0) == reference["contentBoot"], boot.group(0) if boot else "no content line")
 check("the world's band is generation 1's 384 m and it fits the new 1,024 m dimension",
       "Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true" in first)
 check("the server did not repin the world", "pinned this world to placement generation" not in first)
@@ -1682,9 +1739,8 @@ check("the ship is still an ACTIVE ship", "active ships: ship#1" in block(first,
 ship = re.sub(r", sourceTick=TickStamp\[tick=\d+\], physTickIndex=\d+", "", block(first, "ship"))
 check("the ship's frame is exactly what it was, shipyard y 128.5 included",
       expected["ships"]["1"]["text"].split("\n")[0] in ship, ship[:160])
-near = [l for l in block(first, "objects").splitlines() if re.search(r"voidcraft:\S+ asteroid", l)]
 check("every object near the Cradle Field is the same, at the same distance and level of detail",
-      near[:len(expected["objectsNear"])] == expected["objectsNear"][:len(near)] and len(near) >= 60,
+      near[:len(reference["objectsNear"])] == reference["objectsNear"][:len(near)] and len(near) >= 60,
       "%d objects" % len(near))
 check("the content status says generation 1 with procedural placement on",
       "generation=1 procedural=on" in block(first, "status"))
@@ -1716,8 +1772,13 @@ sys.exit(1 if failed else 0)
 PY
 ```
 
-Make it executable: `chmod +x scripts/space-taller-migration-smoke.sh`. Before the first run, copy `results/upgrade-pristine.json` to
-`verification/issue-415-taller-space/fixture-g1-384/expected.json` (Task 0's artefact; Phase A already committed it).
+Make it executable: `chmod +x scripts/space-taller-migration-smoke.sh`. `verification/issue-415-taller-space/fixture-g1-384/expected.json` is Phase A's artefact and is already committed.
+
+**Record the control first, on any tree whose default pack is not the one that wrote the fixture** (slice 2 changed it, so this is the merged tree): `H415_CONTROL=1 scripts/space-taller-migration-smoke.sh`
+boots the fixture on the OLD 384 m dimension (the shipped file, as a world datapack) and writes `fixture-g1-384/control.json` with what that build reports; commit it. Without it the smoke
+judges against `expected.json`, which names slice 1's pack, and on slice 2's tip two assertions then fail for a reason that has nothing to do with the dimension: the content line
+(`types=3 regions=9 distributions=10 curated=3 ... fingerprint=706fe679eb99de9d`, where `expected.json` says `types=1 ... distributions=9 curated=1 ... 67a1638ec04c4a2b`) and the object list (61 near the Cradle
+Field, where `expected.json` has 59). With the control recorded on slice 2's tip the smoke ended `PASS: 23 of 23 assertions`.
 
 - [ ] **Step 3: Run the three live checks**
 
@@ -1728,8 +1789,8 @@ scripts/space-taller-migration-smoke.sh 2>&1 | tail -25
 SPACE_CONTENT_DISPLAY=:99 SPACE_CONTENT_EVIDENCE=1 scripts/space-content-smoke.sh 2>&1 | tail -8
 ```
 
-Expected: `PASS: dedicated server booted and shut down cleanly`; the migration smoke ends `PASS: N of N assertions`;
-the content smoke ends `PASS: 25 of 25 assertions`. Look at each screenshot the content smoke keeps under
+Expected: `PASS: dedicated server booted and shut down cleanly`; the migration smoke ends `PASS: 23 of 23 assertions`;
+the content smoke ends with every assertion passing (`PASS: 25 of 25` on slice 1's head; take the count from the baseline run of Task 0). Look at each screenshot the content smoke keeps under
 `verification/issue-38-space-content/pr1/` and say in the ledger what it shows.
 
 - [ ] **Step 4: Mutation-check and commit**
@@ -1802,100 +1863,218 @@ EOF
 
 ### Task 7: Slice 2's reads, the realization guard, the blueprint ceiling, the full gate and the review
 
-**Files (all from slice 2; paths as on `issue-38-slice-2` at `8955cab1`, confirm with Task 0's `git grep`):**
-- Modify: `M/voidcraft-model/.../content/ObjectState.java:46-48`, `RealizationWorld.java`, `ActivationCause.java`
-- Modify: `M/voidcraft-domain/.../content/PlacementJob.java`, `BudgetedPlacer.java:113-114`, `StructureAudit.java:70`,
-  `ActivationManager.java:292` and its activation admission
-- Modify: `M/voidcraft-adapter-fabric/.../space/SpaceRealizationWorld.java:87,119` (add `holdsBand`)
-- Test: `ObjectStateTest`, `ActivationManagerTest`, `BudgetedPlacerTest`, `StructureAuditTest`, `FakeRealizationWorld` (test double in `domain`),
-  `RecordingRealizationWorld` (in `replication`), `SpaceSkyServiceActivationTest`, `BlueprintsTest`
+Everything here is written against `issue-38-slice-2` at `045e7e87`, which was under review; confirm each signature on the merged tree first (Task 0, Step 2) and adapt
+names only, not the behaviour.
+
+**Files:**
+- Modify (model): `content/RealizationWorld.java`, `content/ActivationCause.java` (`ObjectState` is Task 1's)
+- Modify (domain): `content/PlacementJob.java`, `content/BudgetedPlacer.java:185-186` (the `Job` constructor's clamp),
+  `content/StructureAudit.java:70`, `content/ActivationManager.java` (`update` at 254 and its caller at 240, the `admit`, `touch` at 417, the `new PlacementJob(` at 631)
+- Modify (replication): `space/SpaceSkyService.java:748` (the `StructureAudit.audit` call passes `catalog.get().band()`)
+- Modify (adapter-fabric): `space/SpaceRealizationWorld.java` (add `holdsBand`)
+- Modify (bootstrap): nothing in main; `SpaceActivityReportTest` names every cause, so its expected line gains one
+- Test: `BudgetedPlacerTest.java` (`job(...)` helper at line 27, `slab` at 687), `StructureAuditTest.java` (`realized` at 15, `slab` at 74),
+  `ActivationManagerTest.java` (`Rig`, `catalog(...)`, the two direct `update` callers at 144 and 1404), `FakeRealizationWorld.java:56`,
+  `replication/.../RecordingRealizationWorld.java`, `ObjectPlannerTest.generations`, `BlueprintsTest.radii`, `SpaceActivityReportTest.summaryLines`
 
 **Interfaces:**
 - Consumes (Tasks 1 to 4): `SlabBand` (`widest()`, `containedIn`, accessors), `ContentCatalog.band()`.
 - Produces (exact):
-  - `PlacementJob(CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, boolean fillLoot, SlabBand band)`
-  - `StructureAudit.audit(StructureBlueprint, int, int, int, RealizationWorld, long maxCells, SlabBand band)`
-  - `RealizationWorld.boolean holdsBand(SlabBand band)`
-  - `ActivationCause.BAND_NOT_IN_DIMENSION` (appended last)
+  - `PlacementJob(CelestialKey key, int centreX, int centreY, int centreZ, StructureBlueprint blueprint, Mode mode, SlabBand band)`
+  - `StructureAudit.audit(StructureBlueprint blueprint, int centreX, int centreY, int centreZ, RealizationWorld world, long maxCells, SlabBand band)`, called from `SpaceSkyService.java:748`, which passes the catalog's band
+  - `boolean RealizationWorld.holdsBand(SlabBand band)`
+  - `ActivationCause.BAND_NOT_IN_DIMENSION`, appended last, produced by `ActivationManager.admit`
 
-- [ ] **Step 1: Make slice 2 compile under the new API, test first**
+- [ ] **Step 1: Make slice 2 compile under the new API**
 
 ```bash
 export JAVA_HOME=/home/kihi2024/.local/jdks PATH=/home/kihi2024/.local/jdks/bin:$PATH
 ./gradlew compileJava compileTestJava --console=plain > /tmp/t7.log 2>&1; grep -E 'error:' /tmp/t7.log | sort | uniq | head -40
+python3 -I verification/issue-415-taller-space/migrate_args.py 'new PlacementJob(' 'SlabBand.G1' $(git grep -l 'new PlacementJob(' -- 'modules/*/src/test')
+python3 -I verification/issue-415-taller-space/migrate_args.py 'StructureAudit.audit(' 'SlabBand.G1' $(git grep -l 'StructureAudit.audit(' -- 'modules/*/src/test')
 ```
 
-Every error is a read of a removed constant; rewrite each by the table in "Slice 2 merge notes". The five production sites and what each becomes are listed there. In
-`ObjectState`, validate against `SlabBand.widest()`:
+Every compile error is a read of a removed constant or a call to a changed signature. The reads are rewritten by the table in "Slice 2 merge notes"; the two migrations above
+add generation 1's band to every test's `PlacementJob` and `StructureAudit.audit` call (production sites get the catalog's, below). The numbers the compiler **cannot** see are in the
+tests as literals: find them with `git grep -n -E '(-64\b|\b319\b|\b320\b|-65\b)' -- 'modules/*/src/test'`. On the slice 2 branch they are
+`FakeRealizationWorld.java:56` (a violation for any write outside y -64 to 319), `BudgetedPlacerTest.slab` (an expectation that nothing is placed above 319 or below -64),
+`StructureAuditTest.slab` (`y 312..319`) and `ObjectStateTest.bounds` (-64, 319, 320, -65). Each is a generation-1 fact and stays one, and each gets a generation-2 twin below.
+
+Production edits, in the order the compiler finds them:
+
+- **Found by applying this task to `045e7e87`**: `ActivationManager.update` takes the world (below), so its two direct callers in `ActivationManagerTest`
+  change by one argument (`manager.update(now, players, hulls, world)` in `Rig.step()`, and `reborn.update(rig.now, rig.players, rig.hulls, rig.world)` at line 1404);
+  `SpaceActivityReportTest.summaryLines` expects the cause line to end `... OCCUPIED=0 BAND_NOT_IN_DIMENSION=0` (the report prints every cause, so no main change);
+  `ObjectPlannerTest.generations`' unsupported list `{0, 2, 99, -1}` becomes `{0, 3, 99, -1}` and its display name says "generations 1 and 2";
+  `BlueprintsTest.radii` throws at `long over = ContentType.MAX_RADIUS_METRES + 1;` (a line above) where it had `129`, passed as `Blueprints.of(ContentClass.ASTEROID, KEY, 5L, over)` (add the `ContentType` import); `RecordingRealizationWorld.holdsBand` returns `true`
+  (it has no height); `FakeRealizationWorld.key` packs `y` in 12 bits, which is distinct for every `y` in -2048..2047, so the taller band collides with nothing.
+- `PlacementJob` gains a final `SlabBand band` component (compact constructor: `Objects.requireNonNull(band, "band")`). `ActivationManager` passes `catalog.band()` where it builds the job (line 631).
+- `BudgetedPlacer.Job`: `this.minY = Math.max(spec.band().minY(), spec.centreY() + box.minY());` and
+  `this.maxY = Math.min(spec.band().maxYExclusive() - 1, spec.centreY() + box.maxY());`.
+- `StructureAudit.audit` takes the band and compares `y < band.minY() || y >= band.maxYExclusive()`; its production caller (`SpaceSkyService.java:748`) passes `catalog.get().band()`, and the migration command above adds `SlabBand.G1` to the tests'.
+- `ActivationManager.touch`: `index.near(at, ContentType.MAX_RADIUS_METRES + 2 + catalog.band().height())`.
+- `ObjectState` already validates against the widest band: that edit is Task 1's, because `ObjectState` is in the model module and the module does not compile without it.
+- `FakeRealizationWorld` stops hard-coding the slab: add `int minY = -64;`, `int maxYExclusive = 320;`, `void setRange(int minY, int maxYExclusive)`, change line 56 to
+  `if (y < minY || y >= maxYExclusive) {`, and add
 
 ```java
-        SlabBand widest = SlabBand.widest();
-        if (centreY < widest.minY() || centreY >= widest.maxYExclusive()) {
-            throw new IllegalArgumentException("centreY must be inside the widest band [" + widest.minY() + ", "
-                    + (widest.maxYExclusive() - 1) + "], got " + centreY);
-        }
-```
-
-with this test in `ObjectStateTest`, written first and seen to fail on the old code (a G2 object low in the band is a valid record, and one outside every band is not):
-
-```java
-    @Test
-    @DisplayName("a record for a generation 2 object below y -64 is valid, and one outside every band is not")
-    void recordsFollowTheWidestBand() {
-        assertDoesNotThrow(() -> state(-300));
-        assertDoesNotThrow(() -> state(639));
-        assertThrows(IllegalArgumentException.class, () -> state(640));
-        assertThrows(IllegalArgumentException.class, () -> state(-385));
+    @Override
+    public boolean holdsBand(SlabBand band) {
+        return band.containedIn(minY, maxYExclusive);
     }
 ```
 
-(`state(int centreY)` is the file's own record builder.)
+  `RecordingRealizationWorld` (replication tests) and `SpaceRealizationWorld` implement `holdsBand` as `band.containedIn(<its range>)`; the latter with
+  `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`.
 
 - [ ] **Step 2: The realization guard, test first**
 
-In `ActivationManagerTest`, with `FakeRealizationWorld` given a `heldBand` field (`holdsBand(band)` returns `band.containedIn(minY, maxYExclusive)` of the fake's configured range):
+`ActivationManager.update` gains the world (`update(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world)`; `tick(...)` already holds it, and
+`Rig.step()` passes `world`), computes `boolean bandHeld = world.holdsBand(catalog.band());` once per pass and hands it to `admit`. `ActivationCause` gains, last,
+`BAND_NOT_IN_DIMENSION` with the doc "The dimension the world runs in does not contain the band the object was placed in, so a block could not be written where it belongs." The
+`Rig` in `ActivationManagerTest` gains a band. In the test file (names are slice 2's own): the three-argument `catalog(limits, rockClass, rockMinimumRadius)` becomes a delegation
+`return catalog(limits, rockClass, rockMinimumRadius, SlabBand.G1);` to a new four-argument overload whose last parameter is `SlabBand band` and whose `ContentCatalog.admit(contents, LAYOUT, SlabBand.G1)`
+becomes `ContentCatalog.admit(contents, LAYOUT, band)`; and `Rig` gains, beside its other constructors and `rock`,
 
 ```java
-    @Test
-    @DisplayName("a G2 object is not activated in a world whose dimension does not hold its band, and says why")
-    void aBandTheDimensionDoesNotHoldIsRefusedAndNothingIsPlaced() {
-        FakeRealizationWorld shortWorld = FakeRealizationWorld.withRange(-64, 320);   // the old dimension
-        ActivationManager manager = managerOver(SlabBand.G2, shortWorld);
-        manager.tick(playerNear(g2Object()), shortWorld, tick(1));
-        assertEquals(ActivationState.DEFERRED, manager.stateOf(g2Object().key()).orElseThrow());
-        assertEquals(ActivationCause.BAND_NOT_IN_DIMENSION, manager.causeOf(g2Object().key()).orElseThrow());
-        assertEquals(0, shortWorld.placedCount());
-    }
+        /** A rig whose catalog was admitted under another generation's band. */
+        Rig(ContentLimits limits, SlabBand band) {
+            this.table = new ObjectStateTable(limits.durableStateRecords());
+            this.manager = newManager(catalog(limits, ContentClass.ASTEROID, 1, band));
+        }
 
-    @Test
-    @DisplayName("the same object is activated and built where the dimension holds the band")
-    void aBandTheDimensionHoldsIsBuilt() {
-        FakeRealizationWorld tall = FakeRealizationWorld.withRange(-384, 640);
-        ActivationManager manager = managerOver(SlabBand.G2, tall);
-        manager.tick(playerNear(g2Object()), tall, tick(1));
-        assertEquals(ActivationState.ACTIVATING, manager.stateOf(g2Object().key()).orElseThrow());
+        /** A rock whose centre is at the given height rather than the usual 100. */
+        SpaceObject rockAt(String path, double x, double y, double z, long radius) {
+            SpaceObject object = new SpaceObject(key(path), ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(x + 0.5, y + 0.5, z + 0.5), radius, 1_000L + path.hashCode(), 0);
+            objects.add(object);
+            return object;
+        }
+```
+
+Then, as a new nested class at the end of `ActivationManagerTest` (this text compiled and passed on `045e7e87`), written first:
+
+```java
+    @Nested
+    @DisplayName("the band and the dimension")
+    class BandAndDimension {
+
+        @Test
+        @DisplayName("a generation 2 object is deferred, and nothing is written, in a dimension that does not hold "
+                + "its band")
+        void aBandTheDimensionDoesNotHoldIsDeferred() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G2);
+            rig.world.setRange(-64, 320);
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(150));
+            rig.steps(5);
+            assertEquals(ActivationState.DEFERRED, rig.state("a"));
+            assertEquals(ActivationCause.BAND_NOT_IN_DIMENSION, rig.cause("a"));
+            assertEquals(0, rig.world.blocks.size());
+            assertEquals(List.of(), rig.world.violations);
+        }
+
+        @Test
+        @DisplayName("the same object is built where the dimension holds the band, including above y 319")
+        void aBandTheDimensionHoldsIsBuilt() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G2);
+            rig.world.setRange(-384, 640);
+            rig.rockAt("high", 0, 500, 0, 20);
+            rig.players.add(new WorldPoint(150.5, 500.5, 0.5));
+            rig.steps(30);
+            assertEquals(ActivationState.ACTIVE, rig.state("high"));
+            assertTrue(rig.world.blocks.size() > 0);
+            assertTrue(rig.world.writes.stream().anyMatch(write -> yOf(write) > 319), "blocks above the old top");
+            assertEquals(List.of(), rig.world.violations);
+        }
+
+        @Test
+        @DisplayName("a generation 1 object keeps working on the taller dimension, and stays inside its own band")
+        void generationOneOnTheTallerDimension() {
+            Rig rig = new Rig(ContentLimits.standard(), SlabBand.G1);
+            rig.world.setRange(-384, 640);
+            rig.rock("a", 0, 0, 20);
+            rig.players.add(at(150));
+            rig.steps(30);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertTrue(rig.world.writes.stream().allMatch(write -> yOf(write) >= -64 && yOf(write) <= 319));
+        }
+
+        private int yOf(long[] write) {
+            return (int) write[1];
+        }
     }
 ```
 
-(`managerOver`, `playerNear`, `g2Object`, `tick`, `stateOf` and `causeOf` are the file's own helpers or thin wrappers over them: read
-`ActivationManagerTest` first and follow its shape; the assertions above are the contract.) Implementation: in `ActivationManager`, before it admits a demand,
-`if (!world.holdsBand(catalog.band())) { entry.state = DEFERRED; entry.cause = BAND_NOT_IN_DIMENSION; ... counters ...; continue; }`, reported in the diagnostics
-like every other deferral and warned once. `SpaceRealizationWorld.holdsBand` is `band.containedIn(level.getMinBuildHeight(), level.getMaxBuildHeight())`.
-Mutation: remove the check and watch `aBandTheDimensionDoesNotHoldIsRefusedAndNothingIsPlaced` fail.
+Watch them fail (the first on `BAND_NOT_IN_DIMENSION` not existing, then on the missing guard), then write the guard. `ActivationManager.update` gains the world:
+`void update(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world)` (with `Objects.requireNonNull(world, "world")`), its caller in `tick` passes the `world` it holds, and `update`
+computes `boolean bandHeld = world.holdsBand(catalog.band());` once per pass, after `ContentLimits limits = catalog.limits();`, and passes it to `admit(demand, tick, limits, bandHeld)`. `ActivationCause` gains, **after its
+last constant** (`OCCUPIED` on `045e7e87`), `BAND_NOT_IN_DIMENSION` with the doc "The dimension the world runs in does not contain the band the object was placed in, so a block could not be written where it belongs."
+`admit` begins with:
 
-- [ ] **Step 3: The blueprint ceiling is measured before it is accepted**
+```java
+        if (!bandHeld) {
+            defer(demand, ActivationCause.BAND_NOT_IN_DIMENSION,
+                    catalog.band().describe() + " is not inside the dimension this server runs", tick);
+            return;
+        }
+```
 
-`ContentType.MAX_RADIUS_METRES` is now 320, and `Blueprints.of`, `RockBlueprint` and `StationDesign` accept up to it. For each content class slice 2 built
+Mutation (done on `045e7e87`): change that `if` to `if (false && !bandHeld)` and `aBandTheDimensionDoesNotHoldIsDeferred` fails; make `FakeRealizationWorld.holdsBand` always true and it fails too.
+
+- [ ] **Step 3: The placer and the audit read the job's band**
+
+Beside `BudgetedPlacerTest.slab` (in `SlabAndQueue`) and `StructureAuditTest.slab`, written first (both compiled and passed on `045e7e87`):
+
+```java
+        @Test
+        @DisplayName("a blueprint that reaches past generation 2's band is clipped to it: nothing above 639 or "
+                + "below -384")
+        void slabGenerationTwo() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            world.setRange(-384, 640);
+            BudgetedPlacer placer = new BudgetedPlacer(2_048);
+            placer.enqueue(new PlacementJob(A, 0, 635, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP),
+                    PlacementJob.Mode.BUILD, SlabBand.G2));
+            placer.enqueue(new PlacementJob(B, 100, -380, 0, BoxBlueprint.cube(10, SpaceMaterial.ROCK_DEEP),
+                    PlacementJob.Mode.BUILD, SlabBand.G2));
+            drain(placer, world, 20);
+            assertEquals(List.of(), world.violations);
+            assertEquals(21 * 21 * 15 * 2, world.blocks.size(), "y 625..639 and y -384..-370");
+        }
+```
+
+A cube of radius 10 centred at 635 spans 625 to 645, so 15 layers are inside; centred at -380 it spans -390 to -370, so 15 are inside: the generation 1 test's count, at the other edges.
+`StructureAuditTest.realized(blueprint, x, y, z)` delegates to a new `realized(blueprint, x, y, z, SlabBand band)`, which calls `world.setRange(band.minY(), band.maxYExclusive())` and builds with `band`; then
+
+```java
+    @Test
+    @DisplayName("generation 2's band holds cells up to y 639, and the audit expects them")
+    void slabGenerationTwo() {
+        BoxBlueprint blueprint = BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP);
+        FakeRealizationWorld world = realized(blueprint, 0, 637, 0, SlabBand.G2);
+        StructureAudit.Audit audit =
+                StructureAudit.audit(blueprint, 0, 637, 0, world, 1_000_000, SlabBand.G2);
+        assertEquals(11L * 11 * 8, audit.expected(), "y 632..639");
+        assertEquals(0, audit.missing());
+    }
+```
+
+Mutation (done): make `BudgetedPlacer.Job` and `StructureAudit` read `SlabBand.G1`'s bounds instead of the band they were given, and both tests fail.
+
+- [ ] **Step 4: The blueprint ceiling is measured before it is accepted**
+
+`ContentType.MAX_RADIUS_METRES` is now 320, and `Blueprints.of`, `RockBlueprint`, `StationDesign` and `CuratedObject` accept up to it. For each content class slice 2 built
 (asteroid, station, derelict) build the blueprint at radius 128 and at radius 320 and record, in
-`verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt`: construction time, the cells its box holds, the non-air cells counted by one pass of
-`materialAt`, the time of that pass, and the heap it holds. Write it as a throwaway `main` under `verification/issue-415-taller-space/` compiled against
+`verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt`: construction time, the cells its box holds, the non-air cells one pass of
+`materialAt` counts, the time of that pass, and the heap it holds. Write it as a throwaway `main` under `verification/issue-415-taller-space/` compiled against
 `build/subprojects/*/classes` in a scratch directory (the pattern of `g1-digest.sh`), never as a test. The placer examines
-`EXAMINE_FACTOR * blocksPerTick` = 16,384 cells a tick by default, so a radius-320 box of 263 million cells takes 16,000 ticks (13 minutes) to examine once.
-Accept 320 only if every class builds within a second and holds under 64 MB; otherwise lower `SlabBand.G2`'s `maxObjectRadiusMetres` to the largest value that does,
-re-run Task 1's `SlabBandTest`, and record `Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if wrong <...>`. Move
-`BlueprintsTest`'s "a radius over the ceiling" case to `MAX_RADIUS_METRES + 1`.
+`ActivationPolicy.EXAMINE_FACTOR * blocksPerTick` = 16,384 cells a tick by default, so a radius-320 box of 263 million cells takes 16,000 ticks (13 minutes) to examine once and a solid
+rock of that radius is 137 million blocks (56 minutes of ticks at 2,048). Accept 320 only if every class builds within a second and holds under 64 MB; otherwise lower `SlabBand.G2`'s
+`maxObjectRadiusMetres` to the largest value that does, re-run Task 1's `SlabBandTest`, and record `Ruling: GAMEPLAY-VALUE generation 2 radius ceiling = <value> because <measured>, cost if
+wrong <...>`. `BlueprintsTest`'s "a radius over the ceiling" case moves to `MAX_RADIUS_METRES + 1`.
 
-- [ ] **Step 4: Full gate**
+- [ ] **Step 5: Full gate**
 
 ```bash
 ./gradlew build --console=plain > /tmp/issue415-final.log 2>&1; grep -E '^BUILD|Test.* > .*FAILED|tests completed' /tmp/issue415-final.log
@@ -1903,11 +2082,11 @@ re-run Task 1's `SlabBandTest`, and record `Ruling: GAMEPLAY-VALUE generation 2 
 
 Expected: `BUILD SUCCESSFUL`. State the test count. Run `scripts/dedicated-server-smoke.sh`, `scripts/space-content-smoke.sh` with `SPACE_CONTENT_EVIDENCE=1`, slice 2's
 realization smoke (named in its README), and `scripts/space-taller-migration-smoke.sh` once more, and commit their summaries under
-`verification/issue-415-taller-space/phase-b/`. The migration smoke gains one assertion for slice 2: on the pre-change world, an object near a player realizes inside
-generation 1's band, and nothing is placed at y 320 or above (`execute if block ... air`).
+`verification/issue-415-taller-space/phase-b/`. The migration smoke gains one assertion for slice 2: on the pre-change world, a player placed 150 m from an object realizes it inside
+generation 1's band, and `execute in voidcraft:space if block <x> 320 <z> minecraft:air` over its column holds (nothing placed at y 320 or above).
 
-- [ ] **Step 5: Review and ledger**
+- [ ] **Step 6: Review and ledger**
 
-One Opus 5.5 reviewer reads the whole diff with the brief "find a way a saved world loses, moves or duplicates an object, or a G2 world places a block where none can exist,
-or a durable record of a G2 object is read as corrupt". Its findings are fixed and re-verified by execution. The ledger records both `Ruling: GAMEPLAY-VALUE` lines of the Global
-Constraints, and `git status` is clean. Commit: `Issue #415: slice 2 reads the world's band, and a realization checks the dimension holds it`.
+One Opus 5.5 reviewer reads the whole diff with the brief "find a way a saved world loses, moves or duplicates an object, a G2 world places a block where none can exist, or a durable
+record of a G2 object is read as corrupt". Its findings are fixed and re-verified by execution. The ledger records both `Ruling: GAMEPLAY-VALUE` lines of the Global Constraints, and
+`git status` is clean. Commit: `Issue #415: slice 2 reads the world's band, and a realization checks the dimension holds it`.
