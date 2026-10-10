@@ -209,9 +209,11 @@ Two causes are worth knowing when an object does not appear. **`ADMISSION_REFUSE
 why, usually that its recorded radius is below its class's minimum (a type was edited from `asteroid` to `station` after
 rocks of 6 m were built), or that its build threw (`its build failed: ...`, in which case it is not tried again until a reload);
 nothing is begun or evicted for it and no other object is affected. **`OCCUPIED`**: a player or a hull
-is where blocks still have to be written (a cube of 3 blocks round a player, 64 round a hull's anchor; one that is
-already a block, a player standing on a built object, say, is not in the way of anything), so the build goes round them,
-finishes everything else and waits for them to move; it fills their cells afterwards. Neither is a bug, and both are counted
+is where blocks still have to be written (a cube of 3 blocks round a player, 7 across, and of 64 round a hull's anchor,
+129 across; one that is already a block, a player standing on a built object, say, is not in the way of anything), so the
+build goes round them, finishes everything else and waits for them to move off the cells it passed over (not for the space
+between them: somebody floating where the object has nothing holds nothing up); it fills those cells afterwards. A hull
+that stays parked within 64 m of cells still to write holds the object like this for as long as it stays. Neither is a bug, and both are counted
 and logged once (`OCCUPIED` once per build, however often a moving player makes it sweep again).
 
 **Protection beats the cap.** An object a player or hull is within range of is *protected* and is never evicted. When the
@@ -438,7 +440,13 @@ look.
   restart.
 - **A hull's size is not known to the server**, so no block is placed within an assumed 64 m cube round its anchor (a 40 m
   half-extent plus 24 m for a hull moving at 24 m/s), and a hull's anchor is read once a second, so it is up to 1 s old.
-  A player's position is the current tick's.
+  A player's position is the current tick's, for every player in the dimension.
+- **A hull parked near an object that still has blocks to write holds it unfinished.** The cube is 129 blocks across
+  (about 2.1 million cells; a player's is 7 across): while the hull stays within 64 m of such a block the object stays
+  `ACTIVATING` with cause `OCCUPIED`, the glyph is drawn beside the blocks that stand, and those blocks wait until the
+  hull leaves. It happens to an object the hull arrived at while it was still being built, and to blocks an explosion
+  took (explosions do not mark an object touched) that the check after a restart finds. An object that is built is not
+  held.
 - **A hull's trigger is proved by in-process tests, not live**, because a hull cannot be spawned in production.
 - **The dimension is dark** (ambient light 0): realized objects are readable against the stars but dim, and only lit panels
   and windows glow.
