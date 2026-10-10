@@ -131,6 +131,36 @@ class DebouncedWriterTest {
     }
 
     @Test
+    @DisplayName("a newer snapshot that arrives WHILE a write is failing is not overwritten by the failed one: the "
+            + "file only ever moves forward (review M7)")
+    void newerArrivingDuringTheFailingWriteWins() throws Exception {
+        CountDownLatch inTheSink = new CountDownLatch(1);
+        CountDownLatch letItFail = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        Recorder recorder = new Recorder();
+        try (DebouncedWriter writer = new DebouncedWriter(snapshot -> {
+            if (calls.incrementAndGet() == 1) {
+                inTheSink.countDown();
+                try {
+                    letItFail.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IllegalStateException("disk full");
+            }
+            recorder.accept(snapshot);
+        }, 20, 100, failure -> { })) {
+            writer.submit(snapshot(1));
+            assertTrue(inTheSink.await(10, TimeUnit.SECONDS), "the failing write never started");
+            writer.submit(snapshot(2));
+            letItFail.countDown();
+            await(() -> !recorder.seeds.isEmpty(), "the newer snapshot's write");
+            Thread.sleep(300);
+            assertEquals(List.of(2L), recorder.seeds, "the failed older snapshot must never be written after it");
+        }
+    }
+
+    @Test
     @DisplayName("an observer that never goes quiet is still written, because of the maximum delay")
     void maximumDelay() throws Exception {
         Recorder recorder = new Recorder();
