@@ -783,6 +783,67 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("who the placer serves first (review M12)")
+    class Priority {
+
+        /** When each object's build finished, from the events. */
+        private Map<String, Long> finishedAt(Rig rig) {
+            Map<String, Long> done = new java.util.HashMap<>();
+            for (ActivationEvent event : rig.manager.drainEvents()) {
+                if (event.from() == ActivationState.ACTIVATING && event.to() == ActivationState.ACTIVE) {
+                    done.put(event.key().path(), event.tick());
+                }
+            }
+            return done;
+        }
+
+        @Test
+        @DisplayName("a small object a player has just come to is built ahead of a huge one that was queued first")
+        void smallIsNotStarvedBehindHuge() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("huge", 0, 0, 40);
+            rig.rock("small", 3_000, 0, 6);
+            rig.players.add(at(100));
+            rig.steps(5);
+            assertEquals(ActivationState.ACTIVATING, rig.state("huge"));
+            rig.players.add(at(3_050));
+            rig.steps(8);
+            assertEquals(ActivationState.ACTIVE, rig.state("small"), "built within a few ticks");
+            assertEquals(ActivationState.ACTIVATING, rig.state("huge"), "the huge one is still going");
+        }
+
+        @Test
+        @DisplayName("an object a player is within range of is built before one held only by hysteresis, whichever "
+                + "was queued first")
+        void protectedBeforeHeldOnlyByHysteresis() {
+            Rig rig = new Rig(limits(32, 40, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.rock("b", 3_000, 0, 12);
+            rig.players.add(at(100));
+            rig.steps(3);
+            rig.players.set(0, at(250));
+            rig.players.add(at(3_100));
+            rig.steps(400);
+            Map<String, Long> done = finishedAt(rig);
+            assertTrue(done.get("b") < done.get("a"), "b is protected, a is held by hysteresis: " + done);
+        }
+
+        @Test
+        @DisplayName("among protected objects the nearer one is built first, then the lower key")
+        void nearestFirst() {
+            Rig rig = new Rig(limits(32, 40, 512, 65_536));
+            rig.rock("far", 0, 0, 12);
+            rig.rock("near", 3_000, 0, 12);
+            rig.players.add(at(150));
+            rig.steps(2);
+            rig.players.add(at(3_050));
+            rig.steps(400);
+            Map<String, Long> done = finishedAt(rig);
+            assertTrue(done.get("near") < done.get("far"), "near is nearer to its player: " + done);
+        }
+    }
+
+    @Nested
     @DisplayName("stalls: chunks and budget")
     class Stalls {
 

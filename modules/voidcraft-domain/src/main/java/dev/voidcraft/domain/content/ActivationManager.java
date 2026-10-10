@@ -89,6 +89,7 @@ public final class ActivationManager implements RealizationView {
         ActivationCause trigger = ActivationCause.PLAYER_RANGE;
         BudgetedPlacer.JobStatus jobStatus = BudgetedPlacer.JobStatus.RUNNING;
         boolean protectedNow;
+        double nearestEdge = Double.MAX_VALUE;
 
         Entry(SpaceObject object, ContentType type) {
             this.object = object;
@@ -118,6 +119,23 @@ public final class ActivationManager implements RealizationView {
     private final Map<ActivationCause, Long> counters = new EnumMap<>(ActivationCause.class);
     private final Deque<ActivationEvent> recent = new ArrayDeque<>();
     private final List<ActivationEvent> undrained = new ArrayList<>();
+    /**
+     * Who the placer serves first: an object an observer is within range of before one held only by hysteresis or
+     * grace, then the nearer, then the lower key, so a small object a player has just come to is not left behind
+     * a huge one that was queued first. A pure function of what the passes recorded, hence deterministic.
+     */
+    private final BudgetedPlacer.Policy servingOrder = () -> (first, second) -> {
+        Entry a = entries.get(first);
+        Entry b = entries.get(second);
+        if (a == null || b == null) {
+            return Boolean.compare(a == null, b == null);
+        }
+        if (a.protectedNow != b.protectedNow) {
+            return a.protectedNow ? -1 : 1;
+        }
+        int byDistance = Double.compare(a.nearestEdge, b.nearestEdge);
+        return byDistance != 0 ? byDistance : first.toString().compareTo(second.toString());
+    };
     private ContentCatalog catalog = ContentCatalog.empty();
     private Set<CelestialKey> simulated = Set.of();
     private long simulatedVersion;
@@ -278,7 +296,7 @@ public final class ActivationManager implements RealizationView {
                 renewalSets++;
             }
         }
-        BudgetedPlacer.TickReport report = placer.run(world);
+        BudgetedPlacer.TickReport report = placer.run(world, servingOrder);
         for (Map.Entry<CelestialKey, BudgetedPlacer.JobStatus> status : report.statuses().entrySet()) {
             Entry entry = entries.get(status.getKey());
             if (entry != null) {
@@ -418,6 +436,7 @@ public final class ActivationManager implements RealizationView {
     /** Move one tracked entry according to who is near it now. */
     private void followObservers(Entry entry, Proximity proximity, long tick, List<Demand> demands) {
         entry.protectedNow = proximity.inRange();
+        entry.nearestEdge = proximity.nearest();
         if (proximity.source() != null) {
             entry.trigger = proximity.source();
         }
@@ -526,6 +545,7 @@ public final class ActivationManager implements RealizationView {
         entry.trigger = demand.proximity().source();
         entry.unprotectedSince = -1L;
         entry.protectedNow = true;
+        entry.nearestEdge = demand.proximity().nearest();
         entry.lastRenewed = -1L;
         entries.put(object.key(), entry);
         if (state.realized() && state.modified()) {

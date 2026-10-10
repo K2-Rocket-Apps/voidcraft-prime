@@ -16,7 +16,7 @@ class StructureAuditTest {
         BudgetedPlacer placer = new BudgetedPlacer(4_096);
         placer.enqueue(new PlacementJob(new CelestialKey("voidcraft", "a"), x, y, z, blueprint, true));
         while (placer.backlog() > 0) {
-            placer.run(world);
+            placer.run(world, BudgetedPlacer.Policy.queueOrder());
         }
         return world;
     }

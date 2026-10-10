@@ -11,6 +11,7 @@ import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.LootStack;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,7 +30,7 @@ class BudgetedPlacerTest {
     /** Run one tick and keep the fake's per-tick accounting. */
     private static BudgetedPlacer.TickReport tick(BudgetedPlacer placer, FakeRealizationWorld world) {
         world.startTick();
-        BudgetedPlacer.TickReport report = placer.run(world);
+        BudgetedPlacer.TickReport report = placer.run(world, BudgetedPlacer.Policy.queueOrder());
         world.endTick();
         return report;
     }
@@ -191,6 +192,40 @@ class BudgetedPlacerTest {
             assertEquals(BudgetedPlacer.JobStatus.RUNNING, report.statuses().get(A));
             assertEquals(BudgetedPlacer.JobStatus.WAITING_BUDGET, report.statuses().get(B));
             assertEquals(List.of(A, B), new ArrayList<>(report.statuses().keySet()));
+        }
+    }
+
+    @Nested
+    @DisplayName("who is served first (review M12)")
+    class Priority {
+
+        @Test
+        @DisplayName("the policy orders the queue: a small job queued last but ranked first gets the budget and "
+                + "finishes while the big one queued first waits, and equal jobs keep the order they were queued in")
+        void policyOrdersTheQueue() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BudgetedPlacer placer = new BudgetedPlacer(10);
+            placer.enqueue(job(A, 0, 0, 0, BoxBlueprint.cube(5, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(C, 200, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_DEEP)));
+            placer.enqueue(job(B, 100, 0, 0, BoxBlueprint.cube(1, SpaceMaterial.ROCK_STONE)));
+            BudgetedPlacer.Policy bFirst = () -> Comparator.comparingInt(key -> key.equals(B) ? 0 : 1);
+            world.startTick();
+            BudgetedPlacer.TickReport first = placer.run(world, bFirst);
+            world.endTick();
+            assertEquals(List.of(B, A, C), new ArrayList<>(first.statuses().keySet()), "ties keep queue order");
+            assertEquals(BudgetedPlacer.JobStatus.RUNNING, first.statuses().get(B));
+            assertEquals(BudgetedPlacer.JobStatus.WAITING_BUDGET, first.statuses().get(A));
+            List<CelestialKey> finished = new ArrayList<>();
+            for (int tick = 0; tick < 200 && finished.size() < 3; tick++) {
+                world.startTick();
+                BudgetedPlacer.TickReport report = placer.run(world, bFirst);
+                world.endTick();
+                assertTrue(report.placed() <= 10, "the budget stays exact: " + report.placed());
+                finished.addAll(report.completed());
+            }
+            assertEquals(List.of(B, A, C), finished, "B first, then the queue order");
+            assertEquals(List.of(), world.violations);
+            assertEquals(10, world.maxWritesInOneTick);
         }
     }
 

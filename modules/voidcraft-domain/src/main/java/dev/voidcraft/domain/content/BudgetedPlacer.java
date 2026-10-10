@@ -9,6 +9,7 @@ import dev.voidcraft.model.content.RealizationWorld;
 import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.content.SpaceMaterial;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +24,9 @@ import java.util.Optional;
  * <p><b>The bounds.</b> A tick writes at most {@code blocksPerTick} blocks and examines at most
  * {@link ActivationPolicy#EXAMINE_FACTOR} times as many cells, all jobs together, however many are queued.
  * The second bound exists because a verification pass over an object that is already there writes nothing,
- * so a bound on writes alone would not bound its work. Jobs are served in the order they were queued and a
- * job that cannot proceed never stops the next one.
+ * so a bound on writes alone would not bound its work. Jobs are served in the order the caller's
+ * {@link Policy} gives (stably, so ties keep the order they were queued in), and a job that cannot proceed never
+ * stops the next one: a small object near a player is not left waiting behind a huge one that was queued first.
  *
  * <p><b>The order.</b> A job walks the world's own 16-cube sections, each of which lies in one chunk, in a
  * fixed order (x, then z, then y, ascending) and the cells of a section y, then z, then x. The order is a
@@ -60,8 +62,8 @@ public final class BudgetedPlacer {
      *
      * @param placed how many blocks it wrote
      * @param examined how many cells it asked the blueprints about
-     * @param completed the jobs that finished, in queue order
-     * @param statuses every job that was queued at the start of the tick, in queue order
+     * @param completed the jobs that finished, in the order they were served
+     * @param statuses every job that was queued at the start of the tick, in the order they were served
      */
     public record TickReport(int placed, int examined, List<CelestialKey> completed,
             Map<CelestialKey, JobStatus> statuses) {
@@ -80,6 +82,19 @@ public final class BudgetedPlacer {
      * @param placed the blocks it has written
      */
     public record Progress(long examined, long total, long placed) {
+    }
+
+    /** How the caller wants the queue served this tick. */
+    @FunctionalInterface
+    public interface Policy {
+
+        /** @return the order jobs are served in; equal jobs keep the order they were queued in */
+        Comparator<CelestialKey> order();
+
+        /** @return the queue order: no preference, so the jobs are served as they were queued */
+        static Policy queueOrder() {
+            return () -> (first, second) -> 0;
+        }
     }
 
     private static final int SECTION_CELLS = 16 * 16 * 16;
@@ -243,17 +258,22 @@ public final class BudgetedPlacer {
      * Run one tick.
      *
      * @param world the world to write to
+     * @param policy how to order the queue this tick
      * @return what it did
      */
-    public TickReport run(RealizationWorld world) {
+    public TickReport run(RealizationWorld world, Policy policy) {
         Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(policy, "policy");
         int examineBudget = ActivationPolicy.EXAMINE_FACTOR * blocksPerTick;
         int placed = 0;
         int examined = 0;
         List<CelestialKey> completed = new ArrayList<>();
         Map<CelestialKey, JobStatus> statuses = new LinkedHashMap<>();
         Map<Long, Boolean> resident = new HashMap<>();
-        for (Job job : List.copyOf(jobs)) {
+        List<Job> served = new ArrayList<>(jobs);
+        Comparator<CelestialKey> order = policy.order();
+        served.sort((first, second) -> order.compare(first.spec.key(), second.spec.key()));
+        for (Job job : served) {
             if (placed >= blocksPerTick || examined >= examineBudget) {
                 statuses.put(job.spec.key(), JobStatus.WAITING_BUDGET);
                 continue;
