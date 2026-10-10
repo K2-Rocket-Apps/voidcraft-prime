@@ -234,10 +234,12 @@ to_space() { console "execute in voidcraft:space run tp ${player} $1 $2 $3"; }
 stats() {
     ask "$1-stats" "voidcraftdev space stats"
     ask "$1-activity" "voidcraftdev space activity"
-    ask "$1-placer" "voidcraftdev space placer"
 }
-# One number out of a saved answer: the first match of a regular expression with one group.
-number() { grep -oE "$2" "${out_dir}/$1.txt" | head -1 | grep -oE '[0-9]+(\.[0-9]+)?' | head -1; }
+# One number out of a saved answer: the first value after a name, as in `held=32/32` (the number before the slash) or
+# `backlog=0`.
+number() { grep -oE -- "$2=[0-9]+" "${out_dir}/$1.txt" | head -1 | grep -oE '[0-9]+$'; }
+# Whether the placer has nothing left to do, from the stage's last `space activity`.
+placer_idle() { [ "$(number "$1-activity" backlog)" = "0" ]; }
 
 # ---------------------------------------------------------------------------
 # idle: in the space dimension, 2 km from anything.
@@ -259,14 +261,14 @@ for second in 15 30 45 60; do
 done
 # Wait until the placer has nothing left, then measure the standing area.
 waited=0
-until [ "$(number build32-60s-placer 'jobs[^0-9]*[0-9]+' || echo 1)" = "0" ] || [ "${waited}" -ge 600 ]; do
+until placer_idle build32-wait || [ "${waited}" -ge 900 ]; do
     sleep 15; waited=$((waited + 15)); stats "build32-wait"
 done
 sleep 20
 console "voidcraftdev space stats reset"
 sleep 60
 stats steady32
-held32="$(grep -oE 'held[ =]+[0-9]+' "${out_dir}/steady32-activity.txt" | head -1 | grep -oE '[0-9]+' || echo '?')"
+held32="$(number steady32-activity held || echo '?')"
 record "held at the default cap: ${held32} (cap 32)"
 if [ "${held32}" != "?" ] && [ "${held32}" -gt 32 ]; then fail "more than 32 objects held at the default cap"; fi
 
@@ -281,14 +283,14 @@ for second in 15 30 45 60; do
     stats "build64-${second}s"
 done
 waited=0
-until [ "$(number build64-60s-placer 'jobs[^0-9]*[0-9]+' || echo 1)" = "0" ] || [ "${waited}" -ge 900 ]; do
+until placer_idle build64-wait || [ "${waited}" -ge 1200 ]; do
     sleep 15; waited=$((waited + 15)); stats "build64-wait"
 done
 sleep 20
 console "voidcraftdev space stats reset"
 sleep 60
 stats steady64
-held64="$(grep -oE 'held[ =]+[0-9]+' "${out_dir}/steady64-activity.txt" | head -1 | grep -oE '[0-9]+' || echo '?')"
+held64="$(number steady64-activity held || echo '?')"
 record "held at the ceiling: ${held64} (cap 64)"
 if [ "${held64}" != "?" ] && [ "${held64}" -gt 64 ]; then fail "more than 64 objects held at the ceiling"; fi
 
@@ -313,15 +315,19 @@ stats leave
 remote "tail -3 '${remote_dir}/gc.log'" > "${out_dir}/gc-tail.txt" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
-# ADR-0003, read from the stats the stages saved.
+# ADR-0003, read from the stats the stages saved: a mean of 8 KiB/s and 16 KiB in any one tick, for the one client.
 # ---------------------------------------------------------------------------
 for stage in idle steady32 steady64 fly leave; do
-    if [ -f "${out_dir}/${stage}-stats.txt" ]; then
-        bytes_per_tick="$(grep -oE 'largest[^0-9]*[0-9]+' "${out_dir}/${stage}-stats.txt" | head -1 | grep -oE '[0-9]+' || true)"
-        record "${stage}: largest single sky ${bytes_per_tick:-?} bytes (limit 16384)"
-        if [ -n "${bytes_per_tick}" ] && [ "${bytes_per_tick}" -gt 16384 ]; then
-            fail "${stage}: a sky of ${bytes_per_tick} bytes is over ADR-0003's 16 KiB tick limit"
-        fi
+    file="${out_dir}/${stage}-stats.txt"
+    [ -f "${file}" ] || continue
+    window="$(number "${stage}-stats" windowTicks || echo 0)"
+    total="$(number "${stage}-stats" bytes || echo 0)"
+    largest="$(number "${stage}-stats" maxSkyBytes || echo 0)"
+    per_second="$(python3 -I -c "w=int('${window:-0}'); print(round(int('${total:-0}') / (w / 20.0), 1) if w else 0)")"
+    record "${stage}: ${total} sky bytes in ${window} ticks = ${per_second} B/s (limit 8192), largest single sky ${largest} bytes (limit 16384)"
+    record "${stage}: $(grep -E 'space cost|server: last100' "${file}" | tr '\n' ' ')"
+    if python3 -I -c "import sys; sys.exit(0 if float('${per_second}') > 8192 else 1)" || [ "${largest:-0}" -gt 16384 ]; then
+        fail "${stage}: ADR-0003's limit is exceeded, which is a defect to fix, not a budget to raise"
     fi
 done
 record "host after: $(remote 'uptime' | sed 's/.*load average/load average/')"
