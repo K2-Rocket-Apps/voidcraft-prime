@@ -564,3 +564,9 @@ be built is refused with `ADMISSION_REFUSED` instead of stopping activation; the
 buried at least four blocks from open space; `PlacementJob` has a `Mode` and not a `fillLoot` flag; and
 `ObjectsPin` says whether the state is durable.
 
+
+Two further review rounds changed the occupancy wait and the failure paths further: the placer remembers the cells it
+passed over (a bit each, by section) and waits for those cells and not their bounding box, re-sweeping only the sections
+that hold them; the keep-out is built once a tick from every player in the dimension and handed to `advance()`; a ticket
+renewal that throws stops nothing and is reported once until it works; a failed job's exception travels to the log with its
+stack; and a parked hull's 129-block cube is documented as able to hold an object with cells left to write.
