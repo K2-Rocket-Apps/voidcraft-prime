@@ -137,11 +137,25 @@ class ActivationManagerTest {
             return object;
         }
 
+        /** Every player in the dimension, whether or not their sky works; the observers when null. */
+        List<WorldPoint> present;
+
+        /** One server tick as the server runs it: a pass only when one is due. */
+        void tick() {
+            now++;
+            world.startTick();
+            try {
+                manager.tick(now, players, hulls, present != null ? present : players, world);
+            } finally {
+                world.endTick();
+            }
+        }
+
         void step() {
             now++;
             world.startTick();
             manager.update(now, players, hulls);
-            manager.advance(now, world);
+            manager.advance(now, KeepOut.of(players, hulls), world);
             world.endTick();
         }
 
@@ -472,18 +486,18 @@ class ActivationManagerTest {
             Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
             rig.rock("a", 0, 0, 40);
             rig.players.add(at(150));
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertEquals(ActivationState.ACTIVATING, rig.state("a"));
             long lastPass = rig.now;
             rig.indexFails = true;
             int before = rig.world.blocks.size();
             while (rig.now - lastPass < ActivationPolicy.PASS_INTERVAL_TICKS - 1) {
-                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                rig.tick();
             }
             int beforeFailingTick = rig.world.blocks.size();
             assertTrue(beforeFailingTick > before, "it builds between passes");
             org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                    () -> rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world));
+                    () -> rig.tick());
             assertTrue(rig.world.blocks.size() > beforeFailingTick, "the placer ran in the tick whose pass threw");
             rig.indexFails = false;
             rig.steps(1);
@@ -497,17 +511,17 @@ class ActivationManagerTest {
             Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
             rig.rock("a", 0, 0, 40);
             rig.players.add(at(150));
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertFalse(rig.manager.failing());
             rig.indexFails = true;
             for (int tick = 0; tick < ActivationPolicy.PASS_INTERVAL_TICKS - 1; tick++) {
-                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                rig.tick();
                 assertFalse(rig.manager.failing(), "no pass has run yet");
             }
             int throwing = 0;
             for (int tick = 0; tick < 43; tick++) {
                 try {
-                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                    rig.tick();
                 } catch (IllegalStateException failure) {
                     throwing++;
                 }
@@ -516,10 +530,10 @@ class ActivationManagerTest {
             assertEquals(9, throwing, "one pass in five throws, and the ticks between do not");
             rig.indexFails = false;
             for (int tick = 0; tick < 2; tick++) {
-                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                rig.tick();
                 assertTrue(rig.manager.failing(), "the ticks before the next pass cannot say it recovered");
             }
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertFalse(rig.manager.failing(), "a pass that worked");
         }
 
@@ -537,7 +551,7 @@ class ActivationManagerTest {
             int thrown = 0;
             for (int tick = 0; tick < 60; tick++) {
                 try {
-                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                    rig.tick();
                 } catch (IllegalStateException failure) {
                     thrown++;
                     assertTrue(failure.getMessage().contains("refused to keep 0,0"), failure.getMessage());
@@ -552,7 +566,7 @@ class ActivationManagerTest {
                             + rig.world.renewals.get(FakeRealizationWorld.chunkKey(-1, -1)));
             assertTrue(rig.manager.failing());
             rig.world.failKeepAt.clear();
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertFalse(rig.manager.failing(), "it worked on the next try, which comes at once and not in a second");
         }
 
@@ -566,7 +580,7 @@ class ActivationManagerTest {
             rig.world.failKeepAt.add(FakeRealizationWorld.chunkKey(0, 0));
             for (int tick = 0; tick < 20; tick++) {
                 try {
-                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                    rig.tick();
                 } catch (IllegalStateException expected) {
                     // told, and the test goes on
                 }
@@ -575,7 +589,7 @@ class ActivationManagerTest {
             rig.players.set(0, at(5_000));
             for (int tick = 0; tick < ActivationPolicy.GRACE_TICKS + 20; tick++) {
                 try {
-                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                    rig.tick();
                 } catch (IllegalStateException expected) {
                     // told while it is still held
                 }
@@ -590,13 +604,13 @@ class ActivationManagerTest {
             Rig rig = new Rig(limits(32, 50, 512, 65_536));
             rig.rock("a", 0, 0, 40);
             rig.players.add(at(5_000));
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             rig.players.set(0, at(150));
             for (int i = 1; i < ActivationPolicy.PASS_INTERVAL_TICKS; i++) {
-                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                rig.tick();
                 assertEquals(ActivationState.DISTANT, rig.state("a"), "no pass yet, tick " + i);
             }
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertEquals(ActivationState.ACTIVATING, rig.state("a"), "the fifth tick after the first is a pass");
         }
     }
@@ -1189,15 +1203,38 @@ class ActivationManagerTest {
             Rig rig = new Rig(limits(32, 100, 512, 65_536));
             rig.rock("a", 0, 0, 12);
             rig.players.add(at(60));
-            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            rig.tick();
             assertEquals(ActivationState.ACTIVATING, rig.state("a"), "admitted at the first pass");
             // The next pass is five ticks away; the player walks to the middle of the object now.
             rig.players.set(0, at(0));
             for (int tick = 0; tick < ActivationPolicy.PASS_INTERVAL_TICKS - 1; tick++) {
-                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                rig.tick();
             }
             assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.PLAYER_KEEP_OUT_METRES),
                     "no block within reach of the player, before any pass has seen them");
+        }
+
+        @Test
+        @DisplayName("a player the sky service is not tracking (their sky threw, or they are outside the envelope) is "
+                + "not built into either: where no block goes comes from every player in the dimension, not from "
+                + "the observers (review m-e)")
+        void aPlayerWhoseSkyFailed() {
+            Rig rig = new Rig(limits(32, 100, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(60));
+            rig.present = new ArrayList<>(List.of(at(60), at(0)));
+            for (int tick = 0; tick < 80; tick++) {
+                rig.tick();
+            }
+            assertEquals(0, entombed(rig, 0, 100, 0, ActivationPolicy.PLAYER_KEEP_OUT_METRES),
+                    "no block within reach of the player the sky service has forgotten");
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.OCCUPIED, rig.cause("a"));
+            rig.present.remove(1);
+            for (int tick = 0; tick < 40; tick++) {
+                rig.tick();
+            }
+            assertEquals(ActivationState.ACTIVE, rig.state("a"), "built once they have gone");
         }
 
         @Test
@@ -1763,7 +1800,7 @@ class ActivationManagerTest {
             for (int i = 0; i < 30; i++) {
                 rig.now++;
                 reborn.update(rig.now, rig.players, rig.hulls);
-                reborn.advance(rig.now, rig.world);
+                reborn.advance(rig.now, KeepOut.of(rig.players, rig.hulls), rig.world);
             }
             assertEquals(1, reborn.snapshot().entries().size());
             assertEquals(object.key(), reborn.snapshot().entries().get(0).key());

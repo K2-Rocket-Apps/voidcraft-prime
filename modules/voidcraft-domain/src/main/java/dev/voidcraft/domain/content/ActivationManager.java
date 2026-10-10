@@ -224,15 +224,22 @@ public final class ActivationManager implements RealizationView {
      * so a failure in deciding what to hold never stops the objects already held from being kept and built.
      *
      * @param tick the server tick
-     * @param players the authoritative positions of the players in the dimension
+     * @param players the authoritative positions of the observers: the players whose sky the service tracks, which
+     *     is what activates and holds objects
      * @param hulls the authoritative anchors of the hulls in the dimension
+     * @param everyone the position of every player in the dimension this tick, tracked or not: a player whose sky
+     *     threw, or who is outside the envelope, is not an observer for a while, and is not to be built into all the
+     *     same
      * @param world the world to keep resident and to write to
      */
-    public void tick(long tick, List<WorldPoint> players, List<WorldPoint> hulls, RealizationWorld world) {
+    public void tick(long tick, List<WorldPoint> players, List<WorldPoint> hulls, List<WorldPoint> everyone,
+            RealizationWorld world) {
         Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(everyone, "everyone");
         // Where nobody may be built into is as fresh as the positions this tick was given, not as old as the last
-        // pass: a player can walk into an unbuilt object between two passes.
-        keepOut = KeepOut.of(players, hulls);
+        // pass: a player can walk into an unbuilt object between two passes. It is made here, once, and handed to the
+        // half of the tick that writes.
+        KeepOut notBuiltInto = KeepOut.of(everyone, hulls);
         RuntimeException failure = null;
         if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
             lastPass = tick;
@@ -247,7 +254,7 @@ public final class ActivationManager implements RealizationView {
         // Whatever the pass did, the placer and the ticket renewals run: a failure in deciding what to hold never
         // stops the objects already held from being kept and built.
         try {
-            advance(tick, world);
+            advance(tick, notBuiltInto, world);
         } catch (RuntimeException thrown) {
             if (failure == null) {
                 failure = thrown;
@@ -283,7 +290,6 @@ public final class ActivationManager implements RealizationView {
         Objects.requireNonNull(hulls, "hulls");
         lastTick = tick;
         ContentLimits limits = catalog.limits();
-        keepOut = KeepOut.of(players, hulls);
 
         Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
         for (List<WorldPoint> group : List.of(players, hulls)) {
@@ -334,11 +340,14 @@ public final class ActivationManager implements RealizationView {
      * completed.
      *
      * @param tick the server tick
+     * @param notBuiltInto where no block is placed this tick: round each player and hull as this tick has them
      * @param world the world to keep resident and to write to
      */
-    void advance(long tick, RealizationWorld world) {
+    void advance(long tick, KeepOut notBuiltInto, RealizationWorld world) {
+        Objects.requireNonNull(notBuiltInto, "notBuiltInto");
         Objects.requireNonNull(world, "world");
         lastTick = tick;
+        keepOut = notBuiltInto;
         RuntimeException renewalFailure = null;
         for (Entry entry : sorted(entries.values())) {
             if (!entry.held()) {

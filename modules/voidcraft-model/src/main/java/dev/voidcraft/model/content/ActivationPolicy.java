@@ -40,8 +40,8 @@ public final class ActivationPolicy {
 
     /**
      * How far from a player's position no block of a realizing object is placed: a player's body and the blocks
-     * they can move in a tick or two, since players' positions are refreshed every tick (a GAMEPLAY-VALUE safety
-     * margin).
+     * they can move in a tick or two, since players' positions are refreshed every tick, for every player in the
+     * dimension and not only the ones whose sky works (a GAMEPLAY-VALUE safety margin).
      */
     public static final int PLAYER_KEEP_OUT_METRES = 3;
 

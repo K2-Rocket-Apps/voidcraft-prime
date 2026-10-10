@@ -462,18 +462,22 @@ public final class SpaceRuntime {
         }
 
         Map<ActorKey, UUID> here = new HashMap<>();
+        // Every player in the dimension, whether or not their sky works this tick: nobody is built into, observed
+        // or not (review m-e). A player whose sky threw is not an observer for a refresh interval.
+        List<WorldPoint> everyone = new ArrayList<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());
             if (space == null || player.level() != space) {
                 continue;
             }
             here.put(key, player.getUUID());
+            Vec3 at = player.position();
+            everyone.add(new WorldPoint(at.x, at.y, at.z));
             Long retry = retryAt.get(key);
             if (retry != null && tick.tick() < retry) {
                 continue;
             }
             retryAt.remove(key);
-            Vec3 at = player.position();
             try {
                 Optional<SkyProjection> sky = service.observe(key, new WorldPoint(at.x, at.y, at.z), tick);
                 if (sky.isPresent()) {
@@ -513,7 +517,7 @@ public final class SpaceRuntime {
         observed.clear();
         observed.putAll(here);
 
-        realizeAndRemember(space, tick);
+        realizeAndRemember(space, tick, everyone);
 
         try {
             SectorTickResult sectors = service.tick(tick);
@@ -546,14 +550,14 @@ public final class SpaceRuntime {
      * log every deferral and eviction once, and hand the object state to the writer when it has changed. Neither
      * half may take the server down or stop the other.
      */
-    private void realizeAndRemember(ServerLevel space, TickStamp tick) {
+    private void realizeAndRemember(ServerLevel space, TickStamp tick, List<WorldPoint> everyone) {
         if (space != null) {
             RuntimeException failure = null;
             try {
                 if (realization == null) {
                     realization = new SpaceRealizationWorld(space);
                 }
-                service.contentTick(tick, realization);
+                service.contentTick(tick, realization, everyone);
             } catch (RuntimeException thrown) {
                 failure = thrown;
             }

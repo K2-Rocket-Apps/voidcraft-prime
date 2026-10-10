@@ -307,7 +307,10 @@ An object is **ACTIVE** when something it could affect is near it.
   told, once per job per tick, who is near the job's box (`KeepOut` reduces the cubes to those that overlap it, so a
   job nobody is near asks about no cell, and a hundred players cost a cell only the few cubes near it): a cube of 3
   blocks round each player's position and of 64 blocks round each hull's anchor, rebuilt every tick from the positions
-  that tick was given. A player's position is that tick's; a hull's anchor is refreshed only by the 20-tick ship pass,
+  that tick was given. A player's position is that tick's, and the players are every player in the dimension, not the
+  sky service's observers (review m-e: a player whose sky threw is not an observer for 40 ticks, and an observer
+  outside the envelope is not tracked at all, and neither is to be built into); a hull's anchor is refreshed only by
+  the 20-tick ship pass,
   so it is up to a second old, which the 64 m (an assumed 40 m half-extent plus 24 m at 24 m/s) allows for. Occupancy is
   asked only about a cell that would really be written: one that already holds a block, or is an unfilled chest's,
   is passed over first, so a player standing on a built object, or a ship docked beside one, delays its verification
@@ -550,7 +553,8 @@ with what it costs if it is wrong.
   including cells the player had mined from it, which the crash had lost anyway. Verification of an untouched object
   has none of these limits.
 - **A hull's size is not known to the server**, so its keep-out is an assumed 40 m half-extent plus 24 m, and a hull's
-  anchor is up to 20 ticks old (the ship pass reads hulls once a second); a player's position is the tick's.
+  anchor is up to 20 ticks old (the ship pass reads hulls once a second); a player's position is the tick's, and every
+  player in the dimension has one, whether or not their sky works.
 - **A world with an unusable `space-objects.dat` rebuilds curated objects every boot**: mined cells refill and broken
   blocks return (no loot is placed).
 - **A cell mined out of an object whose build had not finished is filled again** on resume (air only protects what

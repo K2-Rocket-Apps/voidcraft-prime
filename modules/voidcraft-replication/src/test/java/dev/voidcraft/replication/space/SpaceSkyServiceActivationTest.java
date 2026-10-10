@@ -120,7 +120,7 @@ class SpaceSkyServiceActivationTest {
                 service.observe(observer.getKey(), observer.getValue(), new TickStamp(tick))
                         .ifPresent(sky -> feeds.get(observer.getKey()).received.add(sky));
             }
-            service.contentTick(new TickStamp(tick), world);
+            service.contentTick(new TickStamp(tick), world, List.copyOf(observers.values()));
         }
     }
 

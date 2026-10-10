@@ -650,20 +650,25 @@ public final class SpaceSkyService {
 
     /**
      * Everything activation does each tick (ADR-0109 D6, D7): decide, every few ticks, which objects near a
-     * player or a hull to hold, and every tick renew the tickets that are due and run the placer. The positions
-     * are the ones {@link #observe} and {@link #trackShip} were last given, so nothing here reads a client.
+     * player or a hull to hold, and every tick renew the tickets that are due and run the placer. What is held is
+     * decided from the positions {@link #observe} and {@link #trackShip} were last given, so nothing here reads a
+     * client; where no block is placed is decided from every player in the dimension, which is not the same set:
+     * a player whose sky threw, or who is outside the envelope, is not an observer for a while (review m-e).
      *
      * @param tick the server tick
      * @param world the world to keep resident and write to
+     * @param everyone where every player in the space dimension is this tick, whether or not they are observed
      */
-    public void contentTick(TickStamp tick, RealizationWorld world) {
+    public void contentTick(TickStamp tick, RealizationWorld world, List<WorldPoint> everyone) {
         Objects.requireNonNull(tick, "tick");
         Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(everyone, "everyone");
         requireBooted();
         if (catalog.isEmpty()) {
             return;
         }
-        activation.tick(tick.tick(), List.copyOf(positions.values()), List.copyOf(anchors.values()), world);
+        activation.tick(tick.tick(), List.copyOf(positions.values()), List.copyOf(anchors.values()),
+                List.copyOf(everyone), world);
     }
 
     /**
