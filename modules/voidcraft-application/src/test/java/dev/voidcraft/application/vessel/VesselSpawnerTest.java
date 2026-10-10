@@ -1017,4 +1017,3 @@ class VesselSpawnerTest {
         }
     }
 }
-

@@ -49,7 +49,7 @@ world_dir="${run_dir}/${level_name}"
 content_dir="${world_dir}/voidcraft"
 client_dir="${run_dir}/vessel-smoke-witness"
 control_file="${client_dir}/content-witness-control.txt"
-client_log="${report_dir}/vessel-spawn-smoke-client.log"
+client_log="${report_dir}/vessel-spawn-smoke-client-output.log"
 player="VesselWitness"
 display_number="${VESSEL_SMOKE_DISPLAY:-:100}"
 phases="${VESSEL_SMOKE_PHASES:-1 2 3 4 5 6 7 8 9 10}"
@@ -87,12 +87,13 @@ stop_client() {
     xvfb="$(recorded XVFB_PID)"
     # A group of 0 or one's own would be this script's: never signal either.
     if [ -n "${group}" ] && [ "${group}" != "0" ] && [ "${group}" != "$(ps -o pgid= -p $$ | tr -d ' ')" ]; then
-        kill -TERM "-${group}" 2>/dev/null
+        kill -TERM "-${group}" 2>/dev/null || true
         sleep 2
-        kill -KILL "-${group}" 2>/dev/null
+        kill -KILL "-${group}" 2>/dev/null || true
     fi
-    [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null
-    true
+    if [ -n "${xvfb}" ]; then
+        kill "${xvfb}" 2>/dev/null || true
+    fi
 }
 
 restore() {
@@ -517,7 +518,7 @@ if [ "${VESSEL_SMOKE_EVIDENCE:-0}" = "1" ]; then
     cp "${client_dir}"/screenshots/*.png "${evidence_dir}/screenshots/" 2>/dev/null || true
     sed -E 's/[[:space:]]+$//' "${summary_file}" > "${evidence_dir}/summary.txt"
     for log in "${report_dir}"/vessel-spawn-smoke-*.log; do
-        case "${log}" in *-xvfb.log|*-client.log) continue ;; esac
+        case "${log}" in *-xvfb.log|*-client-output.log) continue ;; esac
         grep -E 'vessel |Voidcraft vessel|space vessels|SPAWNING|STANDING|REMOVED|VESSEL-|ship#|DRIFTED|content refused' "${log}" \
             | sed -E 's/[[:space:]]+$//' > "${evidence_dir}/$(basename "${log}")" || true
     done

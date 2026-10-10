@@ -256,9 +256,13 @@ if "10" in phases:
           (with_1, with_2, without_1, without_2))
     if None not in (with_1, with_2, without_1, without_2):
         noise = max(abs(with_1 - with_2), abs(without_1 - without_2))
-        gap = min(with_1, with_2) - max(without_1, without_2)
-        check("client: with the hull 40 m off, thousands more pixels are lit than after it was despawned, and far "
-              "more than the noise between two frames of the same view", gap > 1000 and gap > 4 * noise,
+        gap = abs((with_1 + with_2) / 2 - (without_1 + without_2) / 2)
+        # The hull is 40 m off the stern, looking at its centre, with the Sun directly behind it: the hull is dark and
+        # hides the Sun's bright disc, so the framebuffer holds FEWER lit pixels with the hull than without it. What
+        # the check needs is that the hull changes the picture by far more than two frames of one view differ.
+        check("client: the hull changes the framebuffer by thousands of lit pixels (it stands in front of the Sun), "
+              "and far more than the noise between two frames of the same view",
+              gap > 1000 and gap > 20 * max(noise, 1),
               "with %s,%s without %s,%s noise %s" % (with_1, with_2, without_1, without_2, noise))
     occupied = block(text, "occupied")
     check("client: with the player aboard the despawn is refused by name", "VESSEL_OCCUPIED" in occupied, occupied[:200])

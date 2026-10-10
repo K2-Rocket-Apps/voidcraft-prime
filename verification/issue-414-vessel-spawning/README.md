@@ -3,7 +3,7 @@
 Nothing here is part of the mod, and nothing here is built by Gradle. These are the small throwaway experiments that
 Phase A of Issue #414 ran before writing [ADR-0111](../../docs/decisions/0111-production-vessel-spawning-from-content.md)
 and its plan, so that the design's claims about the engine and about the repository's hulls were measured and not
-assumed. Phase B's own live proof, `scripts/vessel-spawn-smoke.sh`, will add its evidence beside these.
+assumed. Phase B's own live proof, `scripts/vessel-spawn-smoke.sh`, is recorded beside these under [`phase-b/`](phase-b/README.md).
 
 | File | What it is |
 |---|---|

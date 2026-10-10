@@ -1,0 +1,6 @@
+[16:00:47] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 1 vessel bindings
+[16:00:57] [Server thread/WARN] (voidcraft/vessel) vessel voidcraft:cradle_skiff_b r1 UNDECLARED ship#2: the declaration is gone or is at another revision; the ship stays
+[16:01:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-status
+[16:01:48] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 REMOVED, template 299 blocks
+[16:01:48] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 UNDECLARED ship#2
+[16:01:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-status

@@ -6,12 +6,12 @@ PASS warship       blocks=1279    hash=129e53bbf2413a81 deterministic=true encod
 PASS tender        blocks=1722    hash=1a163df165dd064b deterministic=true encodingDeterministic=true roundTrip=identical ops=101 bytes=5855 gzip=930
 PASS endeavour     blocks=2356    hash=26d7710636174f84 deterministic=true encodingDeterministic=true roundTrip=identical ops=469 bytes=26591 gzip=3411
 == 4: the quarter turn, matrix form against Blueprint.turned ==
-PASS turn target_drone toward EAST 
-PASS turn endeavour toward EAST 
+PASS turn target_drone toward EAST
+PASS turn endeavour toward EAST
 PASS turn target_drone toward SOUTH
 PASS turn endeavour toward SOUTH
-PASS turn target_drone toward WEST 
-PASS turn endeavour toward WEST 
+PASS turn target_drone toward WEST
+PASS turn endeavour toward WEST
 PASS turn target_drone toward NORTH
 PASS turn endeavour toward NORTH
 == 4b: declared bow direction against HangarCraft.turnedBowToward (the shipped bow turn) ==

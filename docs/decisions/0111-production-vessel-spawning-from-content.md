@@ -551,16 +551,26 @@ Each is a defensible default, listed for review, with what it costs to change.
   reads its frame twice, twenty seconds apart. Their output is `slug-experiment-output.txt` and `space-assembly-output.txt`;
   the first is the fourth and last version of the script, after three that measured nothing or the wrong thing (below).
 
-**Phase B** adds, all in `./gradlew build` unless stated: `VesselTemplateTest`, `VesselLabelTest`, `ContentLimitsTest` (new
-ceilings), `VesselCatalogTest` (every refusal in D9), `VesselTemplateFilesTest` and `SpaceContentFilesTest` (the file and
-declaration refusals, path traversal, the jar resource), `VesselLedgerCodecTest` and `FileVesselLedgerStoreTest`,
-`ShipConstructionPortContractTest` (run against the fake), `VesselSpawnerTest` and `VesselSpawnerCrashTest` (a crash at every
-step boundary, with the engine keeping or losing the ship, and keys kept or re-minted: exactly one ship and one record at the
-end of every run), `VesselRuntimeIntegrationTest` (boot, spawn, restart, reload, despawn), and the command tests.
-`scripts/vessel-spawn-smoke.sh` is the live proof with one real client: the vessel appears at its declared place with a
-stable `ShipKey`; a graceful restart and a `kill -KILL` mid-spawn each end with one ship; a block removed from it stays
-removed after a restart; a malformed entry in the same file is refused by name and the server stays up; a despawn is
-refused with a player aboard. Its evidence is committed with screenshots, each described.
+**Phase B**, all in `./gradlew build` unless stated, which is green with 8,110 tests and no failures (7,963 on `main`):
+`VesselTemplateTest`, `VesselLabelTest`, `VesselLedgerTypesTest`, `ContentRecordsTest` (the new limits and records),
+`VesselCatalogTest` (every refusal in D9, and the band: a vessel at y 400 is refused in generation 1 and admitted in generation 2,
+each edge exact), `ObjectPlannerTest.Sites` (the planned rock that reaches a hull), `VesselTemplateFilesTest` and
+`SpaceContentFilesTest` (the file and declaration refusals, path traversal, the smallest long as a coordinate, the jar resource),
+`VesselLedgerCodecTest` (a golden hex), `FileVesselLedgerStoreTest` (an oversize file, a corrupt one), `AsyncVesselLedgerTest`,
+`ShipConstructionPortContractTest` (run against the fake), `VesselBuildPlanTest` (plans cut to the budget), `VesselReconcilerTest` (D6's
+whole table), `VesselSpawnerTest` (the order of effects; sites; restarts; lost ships; generations; aborts; despawn; adoption with
+crew aboard, an edited declaration or a ship elsewhere; a lost ledger; a failing STANDING write; a refused binding; the standing
+cap; an old revision) and `VesselSpawnerCrashTest` (a kill before every effect of a whole build, with the engine keeping or losing
+the unsaved ships and the keys kept or re-minted: exactly one ship and a ledger that progresses at every point, and a second
+restart that changes nothing), and `SpaceDevCommandsTest` (`status`, `despawn <key> [revision]`).
+`scripts/vessel-spawn-smoke.sh` is the live proof with one real client: **42 of 42 assertions**, recorded under
+`verification/issue-414-vessel-spawning/phase-b/` (its README describes each screenshot): the vessel appears once at its declared
+place holding the template's 299 blocks and the plate's 49; a graceful restart builds nothing and leaves the ledger byte for
+byte; a hit takes 11 blocks out and a restart leaves them out; a `kill -KILL` the moment a second vessel's intent is written ends
+with two ships, one each, and the first untouched; the keys survive that second hard stop; five malformed declarations (an
+unknown template, a block the game does not have, a template file with a duplicate key, a hull outside the band, a hull on the
+first vessel) are each refused by name beside two good ones; and a real client sees the hull in front of the Sun and, after a
+despawn that is refused with a player aboard, no hull and a restart that builds nothing.
 
 ### Measured
 
@@ -571,6 +581,9 @@ refused with a player aboard. Its evidence is committed with screenshots, each d
 | Is a `ShipKey` stable across a graceful restart? | **Yes.** `ship#1` before and after. |
 | ... across a hard kill, for ships made since the last write? (fact 5) | **Yes in this run:** `ship#2` and `ship#3`, made in boot 2 and never written, were `ship#2` and `ship#3` in boot 3. This does not show the hazard cannot happen: re-minting in ascending engine-id order (4, 9, 10) reproduces the numbers. |
 | Can a plate be assembled in the void, and does the ship stay? (fact 7) | **Yes**, see fact 7. |
+| What does the world save before `STANDING` cost the game thread? (D6) | **507 ms and 417 ms** for the two ships built in the live run, on a fresh world with one dimension of void and a flat overworld, on a development laptop; the log line is `vessel <key> r<n> the world was saved in <ms> ms`. It grows with the world's loaded region data. |
+| Does a ship keep the label across a hard kill in this build, and does the ledger agree with the world? (D6) | **Yes**: `scripts/vessel-spawn-smoke.sh` phases 6 to 8: killed the moment a second vessel's intent was written, the restart built it once, the first vessel kept its ship number and the hit's block count, and a second hard stop changed nothing. |
+| Do block commits from P8 work for a ship still being assembled? (D5) | **Yes**: the live run commits 299 blocks and the plate's removals through `ShipBlockPort.commit` from P8 and discovery sees them as structure events (348 blocks counted afterwards). One engine build, one machine. |
 
 Three things the experiments did not do. They did not set a slug through `ServerShip.setSlug` itself, only through the
 engine's command that writes the same field. They did not open the window ADR-0008 describes: the first version of the
