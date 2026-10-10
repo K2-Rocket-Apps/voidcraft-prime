@@ -300,7 +300,8 @@ public final class ActivationManager implements RealizationView {
                     entry.cause = ActivationCause.BUDGET_BACKLOG;
                     count(ActivationCause.BUDGET_BACKLOG);
                 } else {
-                    entry.cause = entry.verifying ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger;
+                    entry.cause = entry.verifying ? ActivationCause.RESTORED_FROM_SAVE
+                            : entry.protectedNow ? entry.trigger : ActivationCause.HYSTERESIS;
                 }
             }
         }

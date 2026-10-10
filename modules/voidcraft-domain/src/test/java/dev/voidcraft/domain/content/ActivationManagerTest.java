@@ -282,6 +282,30 @@ class ActivationManagerTest {
     }
 
     @Nested
+    @DisplayName("what the listing says about a building object (review M11)")
+    class Listing {
+
+        @Test
+        @DisplayName("an object still being built that nobody is within range of but something is within the "
+                + "release range says HYSTERESIS, not the trigger that has since left")
+        void buildingUnderHysteresis() {
+            Rig rig = new Rig(limits(32, 50, 512, 65_536));
+            rig.rock("a", 0, 0, 40);
+            rig.players.add(at(140));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"));
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"));
+            rig.players.set(0, at(290));
+            rig.steps(3);
+            assertEquals(ActivationState.ACTIVATING, rig.state("a"), "still building");
+            assertEquals(ActivationCause.HYSTERESIS, rig.cause("a"));
+            rig.players.set(0, at(140));
+            rig.steps(3);
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("a"), "and back");
+        }
+    }
+
+    @Nested
     @DisplayName("an object that cannot be built is refused and isolated, never a stall for the server (review I1)")
     class Refusal {
 
