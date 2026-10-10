@@ -84,6 +84,45 @@ class ObjectPlannerTest {
     }
 
     @Nested
+    @DisplayName("the site of a vessel (ADR-0111 D9)")
+    class Sites {
+
+        @Test
+        @DisplayName("blockBuiltReaching finds the planned rock that reaches a volume, and not one beside it")
+        void findsAPlannedRock() {
+            Fixture fixture = fixture(1_000);
+            SpaceObject rock = null;
+            for (int cx = -3; cx <= 3 && rock == null; cx++) {
+                for (int cz = -3; cz <= 3 && rock == null; cz++) {
+                    List<SpaceObject> planned = fixture.planner().planCell(fixture.distribution(), cx, cz);
+                    rock = planned.isEmpty() ? null : planned.get(0);
+                }
+            }
+            assertNotNull(rock, "the density plans a rock in a 7 by 7 block of cells");
+            long x = (long) Math.floor(rock.position().x());
+            long y = (long) Math.floor(rock.position().y());
+            long z = (long) Math.floor(rock.position().z());
+            ContentCatalog.SiteBox onIt = new ContentCatalog.SiteBox(x - 2, y - 2, z - 2, x + 2, y + 2, z + 2);
+            SpaceObject found = fixture.planner().blockBuiltReaching(onIt).orElseThrow();
+            assertTrue(onIt.reachedBy((long) Math.floor(found.position().x()), (long) Math.floor(found.position().y()),
+                    (long) Math.floor(found.position().z()), found.radiusMetres()),
+                    "what it names does reach the volume: " + found.key());
+            ContentCatalog.SiteBox clear = new ContentCatalog.SiteBox(x + 100_000, y, z, x + 100_004, y + 4, z + 4);
+            assertTrue(fixture.planner().blockBuiltReaching(clear).isEmpty(),
+                    "a volume 100 km away from every rock of a 25 km region is clear");
+        }
+
+        @Test
+        @DisplayName("blockBuiltReaching is the same on every call and ignores a type that is not built from blocks")
+        void isDeterministic() {
+            Fixture fixture = fixture(1_000);
+            ContentCatalog.SiteBox wide = new ContentCatalog.SiteBox(-3_000, -100, -3_000, 3_000, 100, 3_000);
+            assertEquals(fixture.planner().blockBuiltReaching(wide), fixture.planner().blockBuiltReaching(wide));
+            assertTrue(fixture.planner().blockBuiltReaching(wide).isPresent());
+        }
+    }
+
+    @Nested
     @DisplayName("identity")
     class Identity {
 

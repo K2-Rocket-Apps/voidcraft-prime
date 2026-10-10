@@ -1,0 +1,36 @@
+[16:38:24] [Server thread/WARN] (voidcraft/space) Voidcraft space content: vessel voidcraft:no_such was dropped: its template voidcraft:no_such_template cannot be used
+[16:38:24] [Server thread/WARN] (voidcraft/space) Voidcraft space content: vessel voidcraft:dup_key was dropped: its template voidcraft:dup_hull cannot be used
+[16:38:24] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:ghost_block: UNKNOWN_BLOCK: template voidcraft:ghost_hull names nonexistent:block, which the game does not have and would build as air
+[16:38:24] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:in_the_slab: NOT_IN_SLAB: the hull spans y 5000 to 5005, outside [-380, 635] (y -384 to 639, generation 2: y -384 to 639 (1024 m), with the clear margin)
+[16:38:24] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:on_top: SITE_OVERLAPS_CONTENT: the hull and its 8 m margin reach vessel voidcraft:cradle_skiff
+[16:38:24] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 1 records, 0 for a generation this build lacks; 0 discoveries, 2 vessel bindings
+[16:38:25] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll1
+[16:38:25] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll1
+[16:38:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll2
+[16:38:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll2
+[16:38:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll3
+[16:38:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll3
+[16:38:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll4
+[16:38:37] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+[16:38:37] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 STANDING ship#2 at (150300.5, 130.6, 900.4), 348 blocks now, template 299 blocks
+[16:38:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll4
+[16:38:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-before
+[16:38:38] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+[16:38:38] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 STANDING ship#2 at (150300.5, 130.6, 900.4), 348 blocks now, template 299 blocks
+[16:38:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-before
+[16:38:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-reload
+[16:38:39] [Server thread/WARN] (voidcraft/space) Voidcraft space content: vessel voidcraft:no_such was dropped: its template voidcraft:no_such_template cannot be used
+[16:38:39] [Server thread/WARN] (voidcraft/space) Voidcraft space content: vessel voidcraft:dup_key was dropped: its template voidcraft:dup_hull cannot be used
+[16:38:39] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:ghost_block: UNKNOWN_BLOCK: template voidcraft:ghost_hull names nonexistent:block, which the game does not have and would build as air
+[16:38:39] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:in_the_slab: NOT_IN_SLAB: the hull spans y 5000 to 5005, outside [-380, 635] (y -384 to 639, generation 2: y -384 to 639 (1024 m), with the clear margin)
+[16:38:39] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused vessel voidcraft:on_top: SITE_OVERLAPS_CONTENT: the hull and its 8 m margin reach vessel voidcraft:cradle_skiff
+[16:38:39] [Server thread/INFO] (Minecraft) file: vessel voidcraft:no_such was dropped: its template voidcraft:no_such_template cannot be used
+[16:38:39] [Server thread/INFO] (Minecraft) file: vessel voidcraft:dup_key was dropped: its template voidcraft:dup_hull cannot be used
+[16:38:39] [Server thread/INFO] (Minecraft) refused vessel voidcraft:ghost_block: UNKNOWN_BLOCK: template voidcraft:ghost_hull names nonexistent:block, which the game does not have and would build as air
+[16:38:39] [Server thread/INFO] (Minecraft) refused vessel voidcraft:in_the_slab: NOT_IN_SLAB: the hull spans y 5000 to 5005, outside [-380, 635] (y -384 to 639, generation 2: y -384 to 639 (1024 m), with the clear margin)
+[16:38:39] [Server thread/INFO] (Minecraft) refused vessel voidcraft:on_top: SITE_OVERLAPS_CONTENT: the hull and its 8 m margin reach vessel voidcraft:cradle_skiff
+[16:38:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-reload
+[16:38:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-after
+[16:38:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+[16:38:43] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 STANDING ship#2 at (150300.5, 130.6, 900.4), 348 blocks now, template 299 blocks
+[16:38:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-after

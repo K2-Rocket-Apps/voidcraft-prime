@@ -278,7 +278,9 @@ class SectorLayoutTest {
                             // not made of blocks, which only a curated entry can place.
                             "CLASS_NOT_DISTRIBUTABLE",
                             // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
-                            "BAND_NOT_IN_DIMENSION"),
+                            "BAND_NOT_IN_DIMENSION",
+                            // Issue #414: produced by ContentCatalog for a vessel that asks to be built.
+                            "VESSEL_TOO_LARGE", "UNKNOWN_BLOCK", "SITE_OVERLAPS_CONTENT"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

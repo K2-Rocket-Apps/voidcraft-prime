@@ -82,4 +82,19 @@ public interface SpaceDiagnostics {
      * @return whether a binding was removed
      */
     List<String> unbindVessel(String key);
+
+    /**
+     * @return each vessel content builds from a template: its revision, state, cause and ship, and the counters
+     *     (Issue #414)
+     */
+    List<String> vesselSpawns();
+
+    /**
+     * Delete the ship a built vessel's label finds, write the vessel REMOVED, and unbind it (Issue #414).
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param revision the revision to remove (an old one whose declaration was replaced), or 0 for the declared one
+     * @return what was done, or why it was refused
+     */
+    List<String> despawnVessel(String key, int revision);
 }

@@ -460,6 +460,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
+    /** Issue #414: the ships content declares, built once each; null when space did not start. */
+    private volatile dev.voidcraft.bootstrap.vessel.VesselRuntime vessels;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
@@ -650,6 +652,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 public List<String> unbindVessel(String key) {
                                     dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
                                     return running == null ? List.of() : running.unbindVessel(key);
+                                }
+
+                                @Override
+                                public List<String> vesselSpawns() {
+                                    dev.voidcraft.bootstrap.vessel.VesselRuntime running = vessels;
+                                    return running == null
+                                            ? List.of("vessels: space did not start this run, so none is built")
+                                            : running.status();
+                                }
+
+                                @Override
+                                public List<String> despawnVessel(String key, int revision) {
+                                    dev.voidcraft.bootstrap.vessel.VesselRuntime running = vessels;
+                                    return running == null
+                                            ? List.of("refused: space did not start this run")
+                                            : running.despawn(key, revision);
                                 }
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
@@ -1415,8 +1433,36 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     running.onBlockTouched(x, y, z);
                 }
             });
+            // Issue #414, ADR-0111: a vessel content declares with a spawn is built once, from its template, and
+            // found again by its label after a restart. Production, not a developer command: only the two commands
+            // that look at it and despawn it sit behind the developer flag. Its own failure to start leaves space
+            // running: the sky, the content and the saves of space do not depend on it.
+            dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = null;
+            try {
+                vesselRuntime = dev.voidcraft.bootstrap.vessel.VesselRuntime.start(server,
+                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft"),
+                        new dev.voidcraft.bootstrap.vessel.VesselRuntime.ShipPorts(ships.directory(), ships.state(),
+                                ships.blocks()),
+                        new dev.voidcraft.adapter.vs.VsShipConstruction(server, VsTestShipFixture.attachedTo(server),
+                                ships),
+                        new dev.voidcraft.bootstrap.vessel.AtmosphereArrivalHold(atmosphereGas),
+                        space.vesselBindings());
+                vessels = vesselRuntime;
+                space.onCatalog(vesselRuntime::onCatalog);
+            } catch (RuntimeException failure) {
+                vessels = null;
+                if (vesselRuntime != null) {
+                    try {
+                        vesselRuntime.shutdown();
+                    } catch (RuntimeException ignored) {
+                        // The runtime that failed to start is being put away; its own failure is the one reported.
+                    }
+                }
+                LOGGER.error("Voidcraft vessel spawning did not start; space runs without it this run", failure);
+            }
         } catch (RuntimeException failure) {
             space = null;
+            vessels = null;
             LOGGER.error("Voidcraft space did not start; voidcraft/space.dat was left in place and "
                     + "no sky will be sent this run", failure);
         }
@@ -1994,6 +2040,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // presses drain next tick like any seat's.
             spawns.tick(drained);
         }
+        dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = vessels;
+        if (vesselRuntime != null) {
+            // Issue #414: the ledger's completions and the vessel build's phases, beside the scenario framework's
+            // steps; its block commits wait for P8 in endTick.
+            vesselRuntime.tick();
+        }
         // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
         // presses its keys; what it submits drains next tick, as a console's presses do.
         active.engageAll().tick(drained, active.ships().tick());
@@ -2172,6 +2224,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.hazards().commitBlockDamage(ship.ship());
         }
         active.repairDriver().commit(active.ships().tick());
+        dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = vessels;
+        if (vesselRuntime != null) {
+            // ADR-0006 D5: a vessel's hull is committed in P8, where a repair is, within its per-tick budget.
+            vesselRuntime.commit();
+        }
         active.repairDriver().expireEmergencyCables(active.ships().tick());
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
@@ -2279,6 +2336,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
+            dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
+            vessels = null;
+            if (stoppingVessels != null) {
+                stoppingVessels.shutdown();
+            }
             if (stoppingSpace != null) {
                 stoppingSpace.stop();
             }
@@ -2406,6 +2468,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             crewPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
+            dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
+            vessels = null;
+            if (stoppingVessels != null) {
+                stoppingVessels.shutdown();
+            }
             if (stoppingSpace != null) {
                 stoppingSpace.stop();
             }
