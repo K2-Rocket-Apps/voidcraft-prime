@@ -260,8 +260,9 @@ and a resumed build agree on every block. All are inside the radius, and so insi
   ore buried in it**: ore is chosen (1.4% iron, 0.8% copper) only among cells every one of whose neighbours within 3 blocks in
   every direction is rock, so the nearest open space is at least 4 blocks away and breaking the skin, or digging a few blocks
   in, never yields ore. A rock is therefore less ore than those figures say, and more the bigger it is: measured over six seeds,
-  iron is about 0.16%, 0.5%, 0.8% and 1.0% of a rock's blocks at radius 12, 24, 40 and 64 m (copper about half that), and a
-  rock under about 10 m radius has none.
+  iron is about 0.16%, 0.5%, 0.8% and 1.0% of a rock's blocks at radius 12, 24, 40 and 64 m (copper about half that). A
+  rock of 8 m radius or less has none; six rocks of 9 m had five ore cells between them (2 iron, 3 copper) and six of 10 m
+  eight.
 - **A station** is a hollow, sealed hub (a sphere of `max(5, radius / 6)`), a ring in the horizontal plane (a tube 7 blocks
   across with a walkway along its floor, lights in its ceiling and windows in its outer wall), 3 to 6 spokes that join hub to
   ring, and a vertical mast with a docking collar, in the mod's own hull blocks (`voidcraft:hull_plate`,

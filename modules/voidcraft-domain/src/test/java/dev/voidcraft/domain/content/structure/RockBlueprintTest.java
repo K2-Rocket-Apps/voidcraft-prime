@@ -135,6 +135,26 @@ class RockBlueprintTest {
     }
 
     @Test
+    @DisplayName("the smallest rocks, measured: none has ore at 8 m radius or less, and six of 9 m have five ore "
+            + "cells between them, which the guide and the ADR quote (review m-k: they said none under about 10 m)")
+    void smallRocksHaveAlmostNoOre() {
+        long[][] expected = {
+                // radius, iron, copper, over seeds 1..6 as seed * 31 + radius, as the share test does
+                {6, 0, 0}, {7, 0, 0}, {8, 0, 0}, {9, 2, 3}, {10, 6, 2}};
+        for (long[] row : expected) {
+            long iron = 0;
+            long copper = 0;
+            for (long seed = 1; seed <= 6; seed++) {
+                Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(seed * 31 + row[0], row[0]));
+                iron += census.getOrDefault(SpaceMaterial.ORE_IRON, 0L);
+                copper += census.getOrDefault(SpaceMaterial.ORE_COPPER, 0L);
+            }
+            assertEquals(row[1], iron, "iron in six rocks of radius " + row[0]);
+            assertEquals(row[2], copper, "copper in six rocks of radius " + row[0]);
+        }
+    }
+
+    @Test
     @DisplayName("what a player sees of a rock is mottled: its exposed blocks are stone, tuff and dark deepslate")
     void theSkinIsMottled() {
         RockBlueprint rock = new RockBlueprint(GOLDEN_SEED, 40);
