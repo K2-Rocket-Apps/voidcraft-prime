@@ -677,6 +677,56 @@ class BudgetedPlacerTest {
         }
 
         @Test
+        @DisplayName("whatever way people move about while a repair refills lost chunks and waits, nothing is written "
+                + "into a cell somebody is in, and once they have gone every lost cell is back")
+        void aRepairUnderAMovingCrowd() {
+            int waits = 0;
+            for (long seed = 1; seed <= 8; seed++) {
+                java.util.Random random = new java.util.Random(seed);
+                FakeRealizationWorld world = built();
+                int lost = forgetChunk(world, 1, 1) + forgetChunk(world, 2, 0);
+                BudgetedPlacer placer = repairer(world, 1_000 + random.nextInt(3_000), blueprint());
+                BudgetedPlacerTest.Occupied.Crowd crowd = new BudgetedPlacerTest.Occupied.Crowd();
+                int checked = world.writes.size();
+                int holdUntil = 0;
+                for (int tick = 0; tick < 300; tick++) {
+                    if (tick >= holdUntil) {
+                        holdUntil = tick + 4 + random.nextInt(12);
+                        crowd.boxes.clear();
+                        int people = 1 + random.nextInt(3);
+                        for (int person = 0; person < people; person++) {
+                            // Somewhere in the two lost chunks (x 16 to 47, z 0 to 31).
+                            int x = 16 + random.nextInt(30);
+                            int y = random.nextInt(35) - 8;
+                            int z = random.nextInt(30);
+                            int size = 1 + random.nextInt(5);
+                            crowd.put(x, y, z, x + size, y + size, z + size);
+                        }
+                    }
+                    world.startTick();
+                    BudgetedPlacer.TickReport report = placer.run(world, crowd);
+                    world.endTick();
+                    waits += report.statuses().get(A) == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED ? 1 : 0;
+                    for (; checked < world.writes.size(); checked++) {
+                        long[] write = world.writes.get(checked);
+                        assertFalse(crowd.occupied((int) write[0], (int) write[1], (int) write[2]),
+                                "seed " + seed + " tick " + tick + ": a block was written at " + write[0] + ","
+                                        + write[1] + "," + write[2] + " where somebody was");
+                    }
+                }
+                crowd.boxes.clear();
+                for (int tick = 0; tick < 1_000 && placer.backlog() > 0; tick++) {
+                    world.startTick();
+                    placer.run(world, crowd);
+                    world.endTick();
+                }
+                assertEquals(0, placer.backlog(), "seed " + seed);
+                assertEquals(41 * 41 * 41, world.blocks.size(), "seed " + seed + ": all " + lost + " lost cells back");
+            }
+            assertTrue(waits > 5, "the crowd did make the repair wait: " + waits + " ticks");
+        }
+
+        @Test
         @DisplayName("a chunk that is not resident is waited for, and the repair carries on from where it was")
         void waitsForChunks() {
             FakeRealizationWorld world = built();
@@ -1060,6 +1110,54 @@ class BudgetedPlacerTest {
             assertTrue(worst <= BudgetedPlacer.WAIT_WORK_UNITS + 1, "most questions in a tick: " + worst);
             assertTrue(worst > BudgetedPlacer.WAIT_WORK_UNITS / 2, "the wait did use its bound: " + worst);
             assertEquals(49 * 49 * 49 - 41 * 41 * 41, world.blocks.size());
+        }
+
+        @Test
+        @DisplayName("whatever way people move about while a job sweeps and waits, nothing is ever written into a "
+                + "cell somebody is in, and once they have gone the job finishes with every cell there")
+        void anyMovementAtAll() {
+            int waits = 0;
+            for (long seed = 1; seed <= 12; seed++) {
+                java.util.Random random = new java.util.Random(seed);
+                FakeRealizationWorld world = new FakeRealizationWorld();
+                BudgetedPlacer placer = new BudgetedPlacer(20 + random.nextInt(100));
+                placer.enqueue(job(A, 0, 0, 0,
+                        BoxBlueprint.cube(9, SpaceMaterial.ROCK_DEEP).withHollow(-6, -6, -6, 6, 6, 6)));
+                Crowd crowd = new Crowd();
+                int checked = 0;
+                int holdUntil = 0;
+                for (int tick = 0; tick < 300; tick++) {
+                    if (tick >= holdUntil) {
+                        // People stand somewhere for a while and then move.
+                        holdUntil = tick + 4 + random.nextInt(12);
+                        crowd.boxes.clear();
+                        int people = 1 + random.nextInt(3);
+                        for (int person = 0; person < people; person++) {
+                            int x = random.nextInt(19) - 9;
+                            int y = random.nextInt(19) - 9;
+                            int z = random.nextInt(19) - 9;
+                            int size = 1 + random.nextInt(5);
+                            crowd.put(x, y, z, x + size, y + size, z + size);
+                        }
+                    }
+                    BudgetedPlacer.TickReport report = run(placer, world, crowd);
+                    waits += report.statuses().get(A) == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED ? 1 : 0;
+                    for (; checked < world.writes.size(); checked++) {
+                        long[] write = world.writes.get(checked);
+                        assertFalse(crowd.occupied((int) write[0], (int) write[1], (int) write[2]),
+                                "seed " + seed + " tick " + tick + ": a block was written at " + write[0] + ","
+                                        + write[1] + "," + write[2] + " where somebody was");
+                    }
+                }
+                crowd.boxes.clear();
+                for (int tick = 0; tick < 40 && placer.backlog() > 0; tick++) {
+                    run(placer, world, crowd);
+                }
+                assertEquals(0, placer.backlog(), "seed " + seed + ": finished once they had gone");
+                assertEquals(19 * 19 * 19 - 13 * 13 * 13, world.blocks.size(), "seed " + seed);
+                assertEquals(List.of(), world.violations);
+            }
+            assertTrue(waits > 20, "the crowd did make the job wait: " + waits + " ticks");
         }
 
         @Test
