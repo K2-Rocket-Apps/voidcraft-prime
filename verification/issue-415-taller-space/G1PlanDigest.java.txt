@@ -1,0 +1,74 @@
+import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ObjectPlanner;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.content.ContentContents;
+import dev.voidcraft.model.content.ContentLimits;
+import dev.voidcraft.model.content.ContentRandom;
+import dev.voidcraft.model.content.ContentTuning;
+import dev.voidcraft.model.content.ContentType;
+import dev.voidcraft.model.content.DiscRegion;
+import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.SpaceObject;
+import dev.voidcraft.model.space.SectorLayout;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Prints a digest of everything generation G1 places over a window of cells, for several seeds and types, from
+ * the classes built from slice 1's head (a99b2040). It exists so that the post-change code can be held to the
+ * pre-change binary's output, not to the post-change code's own idea of it: the digest below is what Phase B's
+ * regression test asserts.
+ *
+ * <p>Run by verification/issue-415-taller-space/g1-digest.sh, never as part of the build.
+ */
+public final class G1PlanDigest {
+
+    private static final CelestialKey ROCK = new CelestialKey("voidcraft", "rock");
+    private static final CelestialKey BELT = new CelestialKey("voidcraft", "belt");
+    private static final CelestialKey DIST = new CelestialKey("voidcraft", "belt_rocks");
+
+    public static void main(String[] args) {
+        long[] seeds = {42L, 7L, -9_000_000_000L, 0x5EEDL};
+        // (min radius, max radius): the small default-pack rock, a mid one, and the largest type G1 admits.
+        long[][] radii = {{6, 40}, {20, 80}, {100, 128}};
+        for (long seed : seeds) {
+            for (long[] radius : radii) {
+                ContentType type = new ContentType(ROCK, ContentClass.ASTEROID, radius[0], radius[1],
+                        SkyAppearance.ROCK_DARK, 4_000);
+                DiscRegion region = new DiscRegion(BELT, 0, 0, 25_000);
+                Distribution distribution = new Distribution(DIST, BELT, ROCK, 1_500, 2, 11L);
+                ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
+                        List.of(region), List.of(distribution), List.of(), ContentTuning.none(), ContentLimits.standard());
+                ContentCatalog.Admission admission = ContentCatalog.admit(contents, SectorLayout.standard());
+                if (!admission.refusals().isEmpty()) {
+                    throw new IllegalStateException("refused: " + admission.refusals());
+                }
+                ObjectPlanner planner = ObjectPlanner.create(seed, ObjectGeneration.G1, admission.catalog()).orElseThrow();
+                long digest = 0x6731D16E57L;
+                long count = 0;
+                double minY = Double.MAX_VALUE;
+                double maxY = -Double.MAX_VALUE;
+                for (int cx = -30; cx < 30; cx++) {
+                    for (int cz = -30; cz < 30; cz++) {
+                        for (SpaceObject object : planner.planCell(distribution, cx, cz)) {
+                            digest = ContentRandom.mix(digest ^ ContentRandom.fnv1a(object.key().toString()));
+                            digest = ContentRandom.mix(digest ^ Double.doubleToLongBits(object.position().x()));
+                            digest = ContentRandom.mix(digest ^ Double.doubleToLongBits(object.position().y()));
+                            digest = ContentRandom.mix(digest ^ Double.doubleToLongBits(object.position().z()));
+                            digest = ContentRandom.mix(digest ^ object.radiusMetres());
+                            digest = ContentRandom.mix(digest ^ object.seed());
+                            count++;
+                            minY = Math.min(minY, object.position().y());
+                            maxY = Math.max(maxY, object.position().y());
+                        }
+                    }
+                }
+                System.out.println("seed=" + seed + " radii=" + radius[0] + ".." + radius[1] + " cells=3600 objects="
+                        + count + " minY=" + minY + " maxY=" + maxY + " digest=" + Long.toHexString(digest));
+            }
+        }
+    }
+}

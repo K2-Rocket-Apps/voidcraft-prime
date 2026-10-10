@@ -1,0 +1,278 @@
+{
+ "host": {
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "cores": 16,
+  "memTotal": "63562412 kB",
+  "java": "openjdk version \"17.0.18\" 2026-01-20 LTS",
+  "kernel": "7.1.4-200.fc44.x86_64",
+  "loadAverageAtStart": [
+   "10.60",
+   "7.29",
+   "8.18"
+  ]
+ },
+ "records": [
+  {
+   "variant": "shipped-384",
+   "sites": [
+    {
+     "site": "mid",
+     "plate": [
+      4000,
+      100,
+      4000
+     ],
+     "direction": "forward",
+     "ship": 1,
+     "modelAnchor": [
+      -28669951.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      4000.500000026077,
+      100.5000000000002,
+      4000.4999999869615
+     ],
+     "flightBefore": "1 helm: status=IDLE token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 1172)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v478:tick=1172:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=4 at=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v478 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1412 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (4000.50, 100.50, 4000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "1 helm: status=ACHIEVED token=Optional[9223372036854775807] holder=Optional[1] stick:t=(0.000,0.000,1.000):r=(0.000,0.000,0.000):throttle=1.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,2450000.0):T=(0.0,-0.0,0.0) (tick 1512)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=2\n4 achieved:F=(0.0,-0.0,2450000.0):T=(-0.0,-0.0,-0.0)\n4b external: none\n5 published:v818:tick=1512:generation=2:wrench:F=(0.0,-0.0,2450000.0):T=(-0.0,-0.0,-0.0)\n6 physics consumed: engineShip=4 at=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v818 applied=true F=(0.0,-0.0,2450000.0) T=(-0.0,-0.0,-0.0) physTick=2431 delta=0.01667s\n7 body: static=false sleeping=false speed 279.3333 -> 279.6667 m/s (+0.3333) across the step that held F=(0.0,-0.0,2450000.0)\n8 kinematicsOf: 279.0000 m/s\n9 pose: at (4000.50, 100.50, 5946.64) heading -0.0 pitch +0.00 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +279.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 122500 kg",
+     "worldAnchorAfter": [
+      4000.500000026077,
+      100.5000000000002,
+      6873.666281929856
+     ],
+     "modelAnchorAfter": [
+      -28669951.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "movedMetres": 2873.17,
+     "deltaY": 0.0,
+     "buildLimits": [
+      -64,
+      320
+     ]
+    },
+    {
+     "site": "top",
+     "plate": [
+      8000,
+      279,
+      8000
+     ],
+     "direction": "up",
+     "ship": 2,
+     "modelAnchor": [
+      -28665855.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      8000.500000026077,
+      279.5000000000002,
+      8000.4999999869615
+     ],
+     "flightBefore": "1 helm: status=ALLOCATOR_FAILED token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 2292)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v494:tick=2292:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=5 at=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v494 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1393 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (8000.50, 279.50, 8000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "1 helm: status=ACHIEVED token=Optional[9223372036854775807] holder=Optional[1] stick:t=(0.000,1.000,0.000):r=(0.000,0.000,0.000):throttle=1.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,10.3,0.0):T=(0.3,0.0,-0.0) (tick 2631)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,10.3,0.0):T=(-0.0,0.0,-0.0)\n4b external: none\n5 published:v833:tick=2631:generation=2:wrench:F=(0.0,10.3,0.0):T=(-0.0,0.0,-0.0)\n6 physics consumed: engineShip=5 at=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v833 applied=true F=(0.0,10.3,0.0) T=(-0.0,0.0,-0.0) physTick=2399 delta=0.01667s\n7 body: static=false sleeping=false speed 9.9999 -> 9.9999 m/s (+0.0000) across the step that held F=(0.0,10.3,0.0)\n8 kinematicsOf: 9.9999 m/s\n9 pose: at (8000.50, 404.54, 8000.50) heading 0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, +10.000, +0.000) m/s | omega ship (pitch -0.0000, yaw -0.0000, roll -0.0000) rad/s | mass 122500 kg",
+     "worldAnchorAfter": [
+      8000.499902094825,
+      434.20756739917783,
+      8000.4999999869615
+     ],
+     "modelAnchorAfter": [
+      -28665855.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "movedMetres": 154.71,
+     "deltaY": 154.71,
+     "buildLimits": [
+      -64,
+      320
+     ]
+    },
+    {
+     "site": "bottom",
+     "plate": [
+      12000,
+      -52,
+      12000
+     ],
+     "direction": "down",
+     "ship": 3,
+     "modelAnchor": [
+      -28661759.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      12000.500000026077,
+      -51.4999999999998,
+      12000.499999986961
+     ],
+     "flightBefore": "1 helm: status=ALLOCATOR_FAILED token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 3188)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v308:tick=3188:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=6 at=ModelPoint[x=-2.8661759499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v308 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1488 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (12000.50, -51.50, 12000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "1 helm: status=ACHIEVED token=Optional[9223372036854775807] holder=Optional[1] stick:t=(0.000,-1.000,0.000):r=(0.000,0.000,0.000):throttle=1.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,-9.7,0.0):T=(-0.3,0.0,0.0) (tick 3528)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,-9.7,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v648:tick=3528:generation=2:wrench:F=(0.0,-9.7,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=6 at=ModelPoint[x=-2.8661759499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v648 applied=true F=(0.0,-9.7,0.0) T=(0.0,0.0,0.0) physTick=2495 delta=0.01667s\n7 body: static=false sleeping=false speed 9.9999 -> 9.9999 m/s (+0.0000) across the step that held F=(0.0,-9.7,0.0)\n8 kinematicsOf: 9.9999 m/s\n9 pose: at (12000.50, -177.12, 12000.50) heading 0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (-0.000, -10.000, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "worldAnchorAfter": [
+      12000.499862166016,
+      -206.78400831956682,
+      12000.499999986961
+     ],
+     "modelAnchorAfter": [
+      -28661759.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "movedMetres": 155.28,
+     "deltaY": -155.28,
+     "buildLimits": [
+      -64,
+      320
+     ]
+    }
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "serverErrors": [
+    "[22:09:23] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity",
+    "[22:09:23] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity",
+    "[22:09:24] [main/ERROR]: No key layers in MapLike[{}]"
+   ]
+  },
+  {
+   "variant": "sym-1024",
+   "sites": [
+    {
+     "site": "mid",
+     "plate": [
+      4000,
+      100,
+      4000
+     ],
+     "direction": "forward",
+     "ship": 1,
+     "modelAnchor": [
+      -28669951.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      4000.500000026077,
+      100.5000000000002,
+      4000.4999999869615
+     ],
+     "flightBefore": "1 helm: status=IDLE token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 1051)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v474:tick=1051:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=4 at=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v474 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1399 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (4000.50, 100.50, 4000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "1 helm: status=ACHIEVED token=Optional[9223372036854775807] holder=Optional[1] stick:t=(0.000,0.000,1.000):r=(0.000,0.000,0.000):throttle=1.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,2450000.0):T=(0.0,-0.0,0.0) (tick 1391)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=2\n4 achieved:F=(0.0,-0.0,2450000.0):T=(-0.0,0.0,-0.0)\n4b external: none\n5 published:v814:tick=1391:generation=2:wrench:F=(0.0,-0.0,2450000.0):T=(-0.0,0.0,-0.0)\n6 physics consumed: engineShip=4 at=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v814 applied=true F=(0.0,-0.0,2450000.0) T=(-0.0,0.0,-0.0) physTick=2413 delta=0.01667s\n7 body: static=false sleeping=false speed 277.6667 -> 278.0000 m/s (+0.3333) across the step that held F=(0.0,-0.0,2450000.0)\n8 kinematicsOf: 277.3333 m/s\n9 pose: at (4000.50, 100.50, 5923.46) heading -0.0 pitch +0.00 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +277.333) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 122500 kg",
+     "worldAnchorAfter": [
+      4000.500000026077,
+      100.5000000000002,
+      6555.302667279286
+     ],
+     "modelAnchorAfter": [
+      -28669951.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "movedMetres": 2554.8,
+     "deltaY": 0.0,
+     "buildLimits": [
+      -384,
+      640
+     ]
+    },
+    {
+     "site": "top",
+     "plate": [
+      8000,
+      599,
+      8000
+     ],
+     "direction": "up",
+     "ship": 2,
+     "modelAnchor": [
+      -28665855.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      8000.500000026077,
+      599.5000000000002,
+      8000.4999999869615
+     ],
+     "flightBefore": "1 helm: status=ALLOCATOR_FAILED token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 2181)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v542:tick=2181:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=5 at=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v542 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1360 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (8000.50, 599.50, 8000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "",
+     "worldAnchorAfter": null,
+     "modelAnchorAfter": null,
+     "movedMetres": null,
+     "deltaY": null,
+     "buildLimits": [
+      -384,
+      640
+     ]
+    },
+    {
+     "site": "bottom",
+     "plate": [
+      12000,
+      -372,
+      12000
+     ],
+     "direction": "down",
+     "ship": 3,
+     "modelAnchor": [
+      -28661759.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "worldAnchorBefore": [
+      12000.500000026077,
+      -371.4999999999998,
+      12000.499999986961
+     ],
+     "flightBefore": "1 helm: status=ALLOCATOR_FAILED token=Optional.empty holder=Optional.empty stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0) (tick 2938)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n4b external: none\n5 published:v302:tick=2938:generation=2:wrench:F=(0.0,0.0,0.0):T=(0.0,0.0,0.0)\n6 physics consumed: engineShip=6 at=ModelPoint[x=-2.8661759499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v301 applied=true F=(0.0,0.0,0.0) T=(0.0,0.0,0.0) physTick=1510 delta=0.01667s\n7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held F=(0.0,0.0,0.0)\n8 kinematicsOf: 0.0000 m/s\n9 pose: at (12000.50, -371.50, 12000.50) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "flightAfter": "1 helm: status=ACHIEVED token=Optional[9223372036854775807] holder=Optional[1] stick:t=(0.000,-1.000,0.000):r=(0.000,0.000,0.000):throttle=1.000 eStop=false\n1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4\n2 demand: requested:F=(-0.0,8.4,-0.0):T=(-0.3,0.0,0.1) (tick 3292)\n3 allocation: outcome=ACHIEVED feasible=12 excluded=0 saturated=0\n4 achieved:F=(-0.0,8.4,-0.0):T=(-0.0,0.0,0.1)\n4b external: none\n5 published:v656:tick=3292:generation=2:wrench:F=(-0.0,8.4,-0.0):T=(-0.0,0.0,0.1)\n6 physics consumed: engineShip=6 at=ModelPoint[x=-2.8661759499999974E7, y=128.5000000000002, z=1.2290047499999987E7] frame=v656 applied=true F=(-0.0,8.4,-0.0) T=(-0.0,0.0,0.1) physTick=2489 delta=0.01667s\n7 body: static=false sleeping=false speed 10.0001 -> 10.0001 m/s (-0.0000) across the step that held F=(-0.0,8.4,-0.0)\n8 kinematicsOf: 10.0001 m/s\n9 pose: at (12000.50, -493.93, 12000.50) heading 0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (-0.000, -10.000, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll +0.0000) rad/s | mass 122500 kg",
+     "worldAnchorAfter": [
+      12000.499859063366,
+      -521.9300540676824,
+      12000.499999986961
+     ],
+     "modelAnchorAfter": [
+      -28661759.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "movedMetres": 150.43,
+     "deltaY": -150.43,
+     "buildLimits": [
+      -384,
+      640
+     ]
+    }
+   ],
+   "info": {
+    "minBuildHeight": "-384",
+    "maxBuildHeight": "640",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-24",
+    "maxSection": "40",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "serverErrors": [
+    "[22:15:26] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity",
+    "[22:15:26] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity",
+    "[22:15:26] [main/ERROR]: No key layers in MapLike[{}]"
+   ]
+  }
+ ]
+}

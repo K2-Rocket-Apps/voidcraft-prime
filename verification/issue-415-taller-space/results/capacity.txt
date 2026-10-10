@@ -1,0 +1,28 @@
+bounding-square footprint, in chunk columns, of a block-built object of radius R:
+  R=  64 m:    81 columns  (within the default 512, within the ceiling 2,048)
+  R= 128 m:   289 columns  (within the default 512, within the ceiling 2,048)
+  R= 176 m:   529 columns  (over the default 512, within the ceiling 2,048)
+  R= 188 m:   625 columns  (over the default 512, within the ceiling 2,048)
+  R= 256 m:  1089 columns  (over the default 512, within the ceiling 2,048)
+  R= 352 m:  2025 columns  (over the default 512, within the ceiling 2,048)
+  R= 508 m:  4225 columns  (over the default 512, over the ceiling 2,048)
+largest R whose footprint fits: default cap 168 m, ceiling 352 m
+
+height             m  sections   largest R it holds   window left at R=128 (m)   window left at R=256 (m)
+384 (today)      384        24                  188                        120               does not fit
+768              768        48                  380                        504                        248
+1,024           1024        64                  508                        760                        504
+2,096           2096       131                 1044                       1832                       1576
+4,064           4064       254                 2028                       3800                       3544
+
+heightmap packing for each height (256 columns of ceil(log2(height + 1)) bits, values never span a long):
+  height  384:  9 bits, 7 per long, 37 longs
+  height  448:  9 bits, 7 per long, 37 longs
+  height  512: 10 bits, 6 per long, 43 longs
+  height  768: 10 bits, 6 per long, 43 longs
+  height 1024: 11 bits, 5 per long, 52 longs
+  height 1536: 11 bits, 5 per long, 52 longs
+  height 2047: 11 bits, 5 per long, 52 longs
+  height 2048: 12 bits, 5 per long, 52 longs
+  height 2096: 12 bits, 5 per long, 52 longs
+  height 4064: 12 bits, 5 per long, 52 longs

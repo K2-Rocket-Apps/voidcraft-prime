@@ -1,0 +1,1167 @@
+{
+ "name": "sym-1024",
+ "steps": [
+  [
+   -384,
+   1024
+  ]
+ ],
+ "boots": [
+  {
+   "step": 0,
+   "minY": -384,
+   "height": 1024,
+   "warnings": {
+    "heightmapIgnored": 448,
+    "errors": [
+     "[20:26:07] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity",
+     "[20:26:07] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity"
+    ],
+    "wrongLocation": 0,
+    "failedBlockEntity": 0,
+    "spaceBoot": "Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0"
+   },
+   "observation": {
+    "info": {
+     "minBuildHeight": "-384",
+     "maxBuildHeight": "640",
+     "height": "1024",
+     "logicalHeight": "1024",
+     "sections": "64",
+     "minSection": "-24",
+     "maxSection": "40",
+     "hasSkyLight": "false",
+     "heightmapRawLongs": "52"
+    },
+    "blocks": {
+     "8,319,8": "minecraft:glowstone",
+     "0,319,0": "minecraft:stone",
+     "15,318,15": "minecraft:stone",
+     "8,-64,8": "minecraft:glowstone",
+     "0,-64,0": "minecraft:stone",
+     "20,317,22": "minecraft:chest",
+     "20,-62,22": "minecraft:chest",
+     "20,300,20": "minecraft:oak_planks",
+     "20,317,20": "minecraft:oak_planks"
+    },
+    "light": {
+     "8,319,8": 15,
+     "8,318,8": 0,
+     "9,319,8": 0,
+     "8,316,8": 0,
+     "8,300,8": 0,
+     "8,320,8": 14,
+     "8,325,8": 9,
+     "8,334,8": 0,
+     "8,-64,8": 15,
+     "8,-63,8": 0,
+     "11,-61,8": 0,
+     "8,-50,8": 0,
+     "8,-65,8": 14,
+     "8,-70,8": 9
+    },
+    "height": {
+     "8,8": {
+      "motionBlocking": "320",
+      "worldSurface": "320",
+      "oceanFloor": "320",
+      "rawLongs": "52"
+     },
+     "20,20": {
+      "motionBlocking": "318",
+      "worldSurface": "318",
+      "oceanFloor": "318",
+      "rawLongs": "52"
+     },
+     "40,40": {
+      "motionBlocking": "-384",
+      "worldSurface": "-384",
+      "oceanFloor": "-384",
+      "rawLongs": "52"
+     },
+     "50,50": {
+      "motionBlocking": "-384",
+      "worldSurface": "-384",
+      "oceanFloor": "-384",
+      "rawLongs": "52"
+     }
+    },
+    "scan": {
+     "0,0": "[-4:512, 19:512]",
+     "1,0": "[]",
+     "0,1": "[]",
+     "2,2": "[]"
+    },
+    "chestTop": "20, 317, 22 has the following block data: [{Slot: 0b, id: \"minecraft:diamond\", Count: 5b}]",
+    "chestBottom": "20, -62, 22 has the following block data: [{Slot: 0b, id: \"minecraft:emerald\", Count: 3b}]",
+    "standTop": true,
+    "standBottom": true,
+    "standSky": true,
+    "ships": {
+     "1": {
+      "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+      "anchor": [
+       -28669951.499999974,
+       128.5000000000002,
+       12290047.499999987
+      ],
+      "shipyardScan": "[8:16]"
+     }
+    },
+    "contentStatus": "space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 procedural=on fingerprint=67a1638ec04c4a2b revision=1",
+    "objectsNear": [
+     "voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer",
+     "voidcraft:cradle_rocks/g1/291.0.1 asteroid 538.7 m 0.061184 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/292.0.0 asteroid 606.7 m 0.016481 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-1.1 asteroid 668.6 m 0.011965 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-1.0 asteroid 857.2 m 0.010499 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.-2.0 asteroid 1030.7 m 0.007761 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.0.0 asteroid 1098.7 m 0.010922 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.1.0 asteroid 1197.7 m 0.021706 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-2.0 asteroid 1226.8 m 0.026077 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-3.0 asteroid 1412.5 m 0.016989 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1450.5 m 0.017923 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.2.0 asteroid 1459.3 m 0.008223 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1485.1 m 0.004714 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-3.1 asteroid 1546.8 m 0.004525 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.0.0 asteroid 1570.3 m 0.005731 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-2.0 asteroid 1618.2 m 0.009269 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.0.1 asteroid 1670.5 m 0.012571 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.0.1 asteroid 1684.7 m 0.018993 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.2.1 asteroid 1714.3 m 0.006417 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.3.0 asteroid 1824.1 m 0.016993 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.1.1 asteroid 1824.7 m 0.008220 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.3.1 asteroid 1848.3 m 0.020557 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.3.0 asteroid 1852.0 m 0.005400 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.3.1 asteroid 1864.1 m 0.011801 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.-1.1 asteroid 1905.0 m 0.004724 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.1.0 asteroid 1910.5 m 0.006805 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-4.0 asteroid 2017.3 m 0.009418 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-1.1 asteroid 2038.0 m 0.003925 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.-2.0 asteroid 2049.3 m 0.009271 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-4.1 asteroid 2060.3 m 0.008736 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2068.4 m 0.016436 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/292.-5.1 asteroid 2110.4 m 0.018952 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.4.1 asteroid 2147.5 m 0.010244 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-4.1 asteroid 2166.0 m 0.018004 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2342.4 m 0.009819 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.0.1 asteroid 2377.9 m 0.003364 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.1.1 asteroid 2417.1 m 0.007447 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.4.1 asteroid 2447.3 m 0.005312 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.4.1 asteroid 2480.1 m 0.007258 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-5.1 asteroid 2480.6 m 0.008062 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-4.0 asteroid 2481.6 m 0.002418 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.4.0 asteroid 2513.4 m 0.006764 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.-2.0 asteroid 2562.9 m 0.002731 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.0.0 asteroid 2604.7 m 0.002304 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2624.1 m 0.002287 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.-1.0 asteroid 2638.2 m 0.011371 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.3.1 asteroid 2664.7 m 0.002627 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.5.0 asteroid 2741.9 m 0.002188 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-6.1 asteroid 2757.4 m 0.002176 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2790.0 m 0.006452 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-5.1 asteroid 2801.0 m 0.008925 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-5.0 asteroid 2813.6 m 0.002488 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.-2.1 asteroid 2828.7 m 0.007777 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/292.5.0 asteroid 2834.6 m 0.003881 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.3.1 asteroid 2863.7 m 0.003841 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/298.-2.1 asteroid 2867.2 m 0.005580 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.1.0 asteroid 2874.0 m 0.011134 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2898.1 m 0.007936 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-5.1 asteroid 2943.5 m 0.011890 rad lod=SHELL told to this observer"
+    ],
+    "objectsNearHeader": "61 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500"
+   },
+   "diffAgainstPrevious": [
+    [
+     "/height/20,20/rawLongs",
+     "37",
+     "52"
+    ],
+    [
+     "/height/40,40/motionBlocking",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/40,40/oceanFloor",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/40,40/rawLongs",
+     "37",
+     "52"
+    ],
+    [
+     "/height/40,40/worldSurface",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/50,50/motionBlocking",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/50,50/oceanFloor",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/50,50/rawLongs",
+     "37",
+     "52"
+    ],
+    [
+     "/height/50,50/worldSurface",
+     "-64",
+     "-384"
+    ],
+    [
+     "/height/8,8/rawLongs",
+     "37",
+     "52"
+    ],
+    [
+     "/info/height",
+     "384",
+     "1024"
+    ],
+    [
+     "/info/heightmapRawLongs",
+     "37",
+     "52"
+    ],
+    [
+     "/info/logicalHeight",
+     "384",
+     "1024"
+    ],
+    [
+     "/info/maxBuildHeight",
+     "320",
+     "640"
+    ],
+    [
+     "/info/maxSection",
+     "20",
+     "40"
+    ],
+    [
+     "/info/minBuildHeight",
+     "-64",
+     "-384"
+    ],
+    [
+     "/info/minSection",
+     "-4",
+     "-24"
+    ],
+    [
+     "/info/sections",
+     "24",
+     "64"
+    ]
+   ],
+   "mutations": {
+    "setblockAtNewTop": [
+     true,
+     "Changed the block"
+    ],
+    "setblockOneAboveNewTop": [
+     false,
+     "That position is out of this world"
+    ],
+    "setblockAtNewBottom": [
+     true,
+     "Changed the block"
+    ],
+    "setblockOneBelowNewBottom": [
+     false,
+     "That position is out of this world"
+    ],
+    "lightAfterBreak": {
+     "317": 0,
+     "318": 0,
+     "319": 0,
+     "320": 0,
+     "321": 0,
+     "322": 0,
+     "323": 0,
+     "324": 0,
+     "325": 0,
+     "326": 0,
+     "327": 0,
+     "328": 0,
+     "329": 0,
+     "330": 0,
+     "331": 0,
+     "332": 0,
+     "333": 0,
+     "334": 0,
+     "335": 0
+    },
+    "lightAfterReplace": {
+     "317": 0,
+     "318": 0,
+     "319": 15,
+     "320": 14,
+     "321": 13,
+     "322": 12,
+     "323": 11,
+     "324": 10,
+     "325": 9,
+     "326": 8,
+     "327": 7,
+     "328": 6,
+     "329": 5,
+     "330": 4,
+     "331": 3,
+     "332": 2,
+     "333": 1,
+     "334": 0,
+     "335": 0
+    },
+    "lightFromNewSpace": {
+     "330": 15,
+     "329": 14,
+     "325": 10,
+     "319": 4,
+     "318": 3,
+     "316": 1
+    },
+    "standAtMinus200Survives": true
+   },
+   "shipIdsAfter": [
+    2,
+    1
+   ],
+   "secondShip": {
+    "2": {
+     "anchor": [
+      -28665855.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#2@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+     "shipyardScan": "[8:16]"
+    }
+   },
+   "afterMutations": {
+    "info": {
+     "minBuildHeight": "-384",
+     "maxBuildHeight": "640",
+     "height": "1024",
+     "logicalHeight": "1024",
+     "sections": "64",
+     "minSection": "-24",
+     "maxSection": "40",
+     "hasSkyLight": "false",
+     "heightmapRawLongs": "52"
+    },
+    "blocks": {
+     "8,319,8": "minecraft:glowstone",
+     "0,319,0": "minecraft:stone",
+     "15,318,15": "minecraft:stone",
+     "8,-64,8": "minecraft:glowstone",
+     "0,-64,0": "minecraft:stone",
+     "20,317,22": "minecraft:chest",
+     "20,-62,22": "minecraft:chest",
+     "20,300,20": "minecraft:oak_planks",
+     "20,317,20": "minecraft:oak_planks"
+    },
+    "light": {
+     "8,319,8": 15,
+     "8,318,8": 0,
+     "9,319,8": 0,
+     "8,316,8": 0,
+     "8,300,8": 0,
+     "8,320,8": 14,
+     "8,325,8": 9,
+     "8,334,8": 0,
+     "8,-64,8": 15,
+     "8,-63,8": 0,
+     "11,-61,8": 0,
+     "8,-50,8": 0,
+     "8,-65,8": 14,
+     "8,-70,8": 9
+    },
+    "height": {
+     "8,8": {
+      "motionBlocking": "632",
+      "worldSurface": "632",
+      "oceanFloor": "632",
+      "rawLongs": "52"
+     },
+     "20,20": {
+      "motionBlocking": "318",
+      "worldSurface": "318",
+      "oceanFloor": "318",
+      "rawLongs": "52"
+     },
+     "40,40": {
+      "motionBlocking": "331",
+      "worldSurface": "331",
+      "oceanFloor": "331",
+      "rawLongs": "52"
+     },
+     "50,50": {
+      "motionBlocking": "-384",
+      "worldSurface": "-384",
+      "oceanFloor": "-384",
+      "rawLongs": "52"
+     }
+    },
+    "scan": {
+     "0,0": "[-4:512, 19:512, 39:2049]",
+     "1,0": "[]",
+     "0,1": "[]",
+     "2,2": "[-24:1, 20:1]"
+    },
+    "chestTop": "20, 317, 22 has the following block data: [{Slot: 0b, id: \"minecraft:diamond\", Count: 5b}]",
+    "chestBottom": "20, -62, 22 has the following block data: [{Slot: 0b, id: \"minecraft:emerald\", Count: 3b}]",
+    "standTop": true,
+    "standBottom": true,
+    "standSky": true,
+    "ships": {
+     "2": {
+      "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#2@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+      "anchor": [
+       -28665855.499999974,
+       128.5000000000002,
+       12290047.499999987
+      ],
+      "shipyardScan": "[8:16]"
+     },
+     "1": {
+      "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+      "anchor": [
+       -28669951.499999974,
+       128.5000000000002,
+       12290047.499999987
+      ],
+      "shipyardScan": "[8:16]"
+     }
+    },
+    "contentStatus": "space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 procedural=on fingerprint=67a1638ec04c4a2b revision=1",
+    "objectsNear": [
+     "voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer",
+     "voidcraft:cradle_rocks/g1/291.0.1 asteroid 538.7 m 0.061184 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/292.0.0 asteroid 606.7 m 0.016481 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-1.1 asteroid 668.6 m 0.011965 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-1.0 asteroid 857.2 m 0.010499 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.-2.0 asteroid 1030.7 m 0.007761 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.0.0 asteroid 1098.7 m 0.010922 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.1.0 asteroid 1197.7 m 0.021706 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-2.0 asteroid 1226.8 m 0.026077 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-3.0 asteroid 1412.5 m 0.016989 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1450.5 m 0.017923 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.2.0 asteroid 1459.3 m 0.008223 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1485.1 m 0.004714 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-3.1 asteroid 1546.8 m 0.004525 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.0.0 asteroid 1570.3 m 0.005731 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-2.0 asteroid 1618.2 m 0.009269 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.0.1 asteroid 1670.5 m 0.012571 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.0.1 asteroid 1684.7 m 0.018993 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.2.1 asteroid 1714.3 m 0.006417 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.3.0 asteroid 1824.1 m 0.016993 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.1.1 asteroid 1824.7 m 0.008220 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/294.3.1 asteroid 1848.3 m 0.020557 rad lod=NEAR_FIELD told to this observer",
+     "voidcraft:cradle_rocks/g1/291.3.0 asteroid 1852.0 m 0.005400 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.3.1 asteroid 1864.1 m 0.011801 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.-1.1 asteroid 1905.0 m 0.004724 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.1.0 asteroid 1910.5 m 0.006805 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-4.0 asteroid 2017.3 m 0.009418 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-1.1 asteroid 2038.0 m 0.003925 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.-2.0 asteroid 2049.3 m 0.009271 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-4.1 asteroid 2060.3 m 0.008736 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2068.4 m 0.016436 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/292.-5.1 asteroid 2110.4 m 0.018952 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.4.1 asteroid 2147.5 m 0.010244 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-4.1 asteroid 2166.0 m 0.018004 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2342.4 m 0.009819 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.0.1 asteroid 2377.9 m 0.003364 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.1.1 asteroid 2417.1 m 0.007447 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.4.1 asteroid 2447.3 m 0.005312 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.4.1 asteroid 2480.1 m 0.007258 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-5.1 asteroid 2480.6 m 0.008062 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-4.0 asteroid 2481.6 m 0.002418 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.4.0 asteroid 2513.4 m 0.006764 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/297.-2.0 asteroid 2562.9 m 0.002731 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.0.0 asteroid 2604.7 m 0.002304 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2624.1 m 0.002287 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.-1.0 asteroid 2638.2 m 0.011371 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/289.3.1 asteroid 2664.7 m 0.002627 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/293.5.0 asteroid 2741.9 m 0.002188 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/291.-6.1 asteroid 2757.4 m 0.002176 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2790.0 m 0.006452 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-5.1 asteroid 2801.0 m 0.008925 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/296.-5.0 asteroid 2813.6 m 0.002488 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.-2.1 asteroid 2828.7 m 0.007777 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/292.5.0 asteroid 2834.6 m 0.003881 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/288.3.1 asteroid 2863.7 m 0.003841 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/298.-2.1 asteroid 2867.2 m 0.005580 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/287.1.0 asteroid 2874.0 m 0.011134 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2898.1 m 0.007936 rad lod=SHELL told to this observer",
+     "voidcraft:cradle_rocks/g1/290.-5.1 asteroid 2943.5 m 0.011890 rad lod=SHELL told to this observer"
+    ],
+    "objectsNearHeader": "61 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500"
+   },
+   "files": {
+    "space.dat": "2ac47cbfe36d6e0e7bb5275039a8d55ca98946e33900eca36f44be7e82a76fe1",
+    "space-objects.dat": "2ee3b2b75b06aa5ac49392f6b0c6b249b38d78699d02ae1eebd39d0160322a5f",
+    "ship-identity.bin": "4eedd555b558da807b5096609285e7b304cfe3c910c7807679471044a76569fa",
+    "regionSummary": {
+     "files": 12,
+     "chunks": 979,
+     "sectors": 979,
+     "compressedBytes": 528891,
+     "nbtBytes": 8123862,
+     "fileBytes": 4141056
+    },
+    "chunk(0,0)": {
+     "status": "minecraft:full",
+     "isLightOn": 1,
+     "yPos": -24,
+     "sectionCount": 64,
+     "sections": {
+      "-24": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-23": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-22": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-21": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-20": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-19": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-18": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-17": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-16": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-15": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-14": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-13": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-12": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-11": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-10": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-9": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-8": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-7": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-6": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-5": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 2048
+      },
+      "-4": {
+       "palette": [
+        "minecraft:stone",
+        "minecraft:glowstone",
+        "minecraft:air"
+       ],
+       "hasData": true,
+       "blockLight": 2048
+      },
+      "-3": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-2": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "-1": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "0": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "1": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "2": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "3": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "4": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "5": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "6": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "7": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "8": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "9": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "10": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "11": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "12": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "13": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "14": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "15": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "16": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "17": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "18": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "19": {
+       "palette": [
+        "minecraft:air",
+        "minecraft:stone",
+        "minecraft:glowstone"
+       ],
+       "hasData": true,
+       "blockLight": 2048
+      },
+      "20": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 2048
+      },
+      "21": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "22": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "23": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "24": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "25": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "26": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "27": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "28": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "29": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "30": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "31": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "32": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "33": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "34": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "35": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "36": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "37": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "38": {
+       "palette": [
+        "minecraft:air"
+       ],
+       "hasData": false,
+       "blockLight": 0
+      },
+      "39": {
+       "palette": [
+        "minecraft:stone",
+        "minecraft:air"
+       ],
+       "hasData": true,
+       "blockLight": 0
+      }
+     },
+     "heightmapLongs": {
+      "OCEAN_FLOOR": 52,
+      "MOTION_BLOCKING_NO_LEAVES": 52,
+      "MOTION_BLOCKING": 52,
+      "WORLD_SURFACE": 52
+     }
+    }
+   }
+  }
+ ],
+ "reboot": {
+  "step": "reboot",
+  "warnings": {
+   "heightmapIgnored": 0,
+   "errors": [
+    "[20:27:21] [main/ERROR]: No data fixer registered for valkyrienskies:ship_mounting_entity",
+    "[20:27:21] [main/ERROR]: No data fixer registered for valkyrienskies:vs_physics_entity"
+   ],
+   "wrongLocation": 0,
+   "failedBlockEntity": 0,
+   "spaceBoot": "Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0"
+  },
+  "observation": {
+   "info": {
+    "minBuildHeight": "-384",
+    "maxBuildHeight": "640",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-24",
+    "maxSection": "40",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "blocks": {
+    "8,319,8": "minecraft:glowstone",
+    "0,319,0": "minecraft:stone",
+    "15,318,15": "minecraft:stone",
+    "8,-64,8": "minecraft:glowstone",
+    "0,-64,0": "minecraft:stone",
+    "20,317,22": "minecraft:chest",
+    "20,-62,22": "minecraft:chest",
+    "20,300,20": "minecraft:oak_planks",
+    "20,317,20": "minecraft:oak_planks"
+   },
+   "light": {
+    "8,319,8": 15,
+    "8,318,8": 0,
+    "9,319,8": 0,
+    "8,316,8": 0,
+    "8,300,8": 0,
+    "8,320,8": 14,
+    "8,325,8": 9,
+    "8,334,8": 0,
+    "8,-64,8": 15,
+    "8,-63,8": 0,
+    "11,-61,8": 0,
+    "8,-50,8": 0,
+    "8,-65,8": 14,
+    "8,-70,8": 9
+   },
+   "height": {
+    "8,8": {
+     "motionBlocking": "632",
+     "worldSurface": "632",
+     "oceanFloor": "632",
+     "rawLongs": "52"
+    },
+    "20,20": {
+     "motionBlocking": "318",
+     "worldSurface": "318",
+     "oceanFloor": "318",
+     "rawLongs": "52"
+    },
+    "40,40": {
+     "motionBlocking": "331",
+     "worldSurface": "331",
+     "oceanFloor": "331",
+     "rawLongs": "52"
+    },
+    "50,50": {
+     "motionBlocking": "-384",
+     "worldSurface": "-384",
+     "oceanFloor": "-384",
+     "rawLongs": "52"
+    }
+   },
+   "scan": {
+    "0,0": "[-4:512, 19:512, 39:2049]",
+    "1,0": "[]",
+    "0,1": "[]",
+    "2,2": "[-24:1, 20:1]"
+   },
+   "chestTop": "20, 317, 22 has the following block data: [{Slot: 0b, id: \"minecraft:diamond\", Count: 5b}]",
+   "chestBottom": "20, -62, 22 has the following block data: [{Slot: 0b, id: \"minecraft:emerald\", Count: 3b}]",
+   "standTop": true,
+   "standBottom": true,
+   "standSky": true,
+   "ships": {
+    "2": {
+     "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#2@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=60.50000002607703, y=100.5000000000002, z=60.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8665855499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+     "anchor": [
+      -28665855.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "shipyardScan": "[8:16]"
+    },
+    "1": {
+     "text": "frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]\nkinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=40.50000002607703, y=100.5000000000002, z=40.499999986961484], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=0.0, y=0.0, z=0.0], angularVelocityRadiansPerSecond=WorldVector[x=0.0, y=0.0, z=0.0]]",
+     "anchor": [
+      -28669951.499999974,
+      128.5000000000002,
+      12290047.499999987
+     ],
+     "shipyardScan": "[8:16]"
+    }
+   },
+   "contentStatus": "space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 procedural=on fingerprint=67a1638ec04c4a2b revision=1",
+   "objectsNear": [
+    "voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer",
+    "voidcraft:cradle_rocks/g1/291.0.1 asteroid 538.7 m 0.061184 rad lod=NEAR_FIELD told to this observer",
+    "voidcraft:cradle_rocks/g1/292.0.0 asteroid 606.7 m 0.016481 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-1.1 asteroid 668.6 m 0.011965 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-1.0 asteroid 857.2 m 0.010499 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/293.-2.0 asteroid 1030.7 m 0.007761 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.0.0 asteroid 1098.7 m 0.010922 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/294.1.0 asteroid 1197.7 m 0.021706 rad lod=NEAR_FIELD told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-2.0 asteroid 1226.8 m 0.026077 rad lod=NEAR_FIELD told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-3.0 asteroid 1412.5 m 0.016989 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1450.5 m 0.017923 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.2.0 asteroid 1459.3 m 0.008223 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1485.1 m 0.004714 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-3.1 asteroid 1546.8 m 0.004525 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.0.0 asteroid 1570.3 m 0.005731 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.-2.0 asteroid 1618.2 m 0.009269 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/289.0.1 asteroid 1670.5 m 0.012571 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.0.1 asteroid 1684.7 m 0.018993 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/294.2.1 asteroid 1714.3 m 0.006417 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/293.3.0 asteroid 1824.1 m 0.016993 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.1.1 asteroid 1824.7 m 0.008220 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/294.3.1 asteroid 1848.3 m 0.020557 rad lod=NEAR_FIELD told to this observer",
+    "voidcraft:cradle_rocks/g1/291.3.0 asteroid 1852.0 m 0.005400 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/293.3.1 asteroid 1864.1 m 0.011801 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/289.-1.1 asteroid 1905.0 m 0.004724 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/289.1.0 asteroid 1910.5 m 0.006805 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.-4.0 asteroid 2017.3 m 0.009418 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.-1.1 asteroid 2038.0 m 0.003925 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/289.-2.0 asteroid 2049.3 m 0.009271 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.-4.1 asteroid 2060.3 m 0.008736 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2068.4 m 0.016436 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/292.-5.1 asteroid 2110.4 m 0.018952 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.4.1 asteroid 2147.5 m 0.010244 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.-4.1 asteroid 2166.0 m 0.018004 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2342.4 m 0.009819 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/288.0.1 asteroid 2377.9 m 0.003364 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/297.1.1 asteroid 2417.1 m 0.007447 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.4.1 asteroid 2447.3 m 0.005312 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.4.1 asteroid 2480.1 m 0.007258 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-5.1 asteroid 2480.6 m 0.008062 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.-4.0 asteroid 2481.6 m 0.002418 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.4.0 asteroid 2513.4 m 0.006764 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/297.-2.0 asteroid 2562.9 m 0.002731 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/287.0.0 asteroid 2604.7 m 0.002304 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2624.1 m 0.002287 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/287.-1.0 asteroid 2638.2 m 0.011371 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/289.3.1 asteroid 2664.7 m 0.002627 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/293.5.0 asteroid 2741.9 m 0.002188 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/291.-6.1 asteroid 2757.4 m 0.002176 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2790.0 m 0.006452 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.-5.1 asteroid 2801.0 m 0.008925 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/296.-5.0 asteroid 2813.6 m 0.002488 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/287.-2.1 asteroid 2828.7 m 0.007777 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/292.5.0 asteroid 2834.6 m 0.003881 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/288.3.1 asteroid 2863.7 m 0.003841 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/298.-2.1 asteroid 2867.2 m 0.005580 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/287.1.0 asteroid 2874.0 m 0.011134 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2898.1 m 0.007936 rad lod=SHELL told to this observer",
+    "voidcraft:cradle_rocks/g1/290.-5.1 asteroid 2943.5 m 0.011890 rad lod=SHELL told to this observer"
+   ],
+   "objectsNearHeader": "61 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 500"
+  },
+  "diffAgainstPrevious": []
+ }
+}

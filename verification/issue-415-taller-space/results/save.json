@@ -1,0 +1,713 @@
+{
+ "host": {
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "cores": 16,
+  "memTotal": "63562412 kB",
+  "java": "openjdk version \"17.0.18\" 2026-01-20 LTS",
+  "kernel": "7.1.4-200.fc44.x86_64",
+  "loadAverageAtStart": [
+   "8.34",
+   "8.39",
+   "10.04"
+  ]
+ },
+ "jvm": "-Xms4G -Xmx4G",
+ "records": [
+  {
+   "variant": "shipped-384",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "8.13",
+    "8.34",
+    "10.01"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "24",
+    "totalMs": "3133",
+    "processCpuMs": "12130",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248683224",
+    "heapAfterBytes": "532160872",
+    "heapDeltaBytes": "283477648"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "8337",
+    "processCpuMs": "7790",
+    "serverThreadCpuMs": "984"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "19",
+    "processCpuMs": "120",
+    "serverThreadCpuMs": "17"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 2622518,
+    "nbtBytes": 24618409,
+    "fileBytes": 25918473
+   },
+   "perChunk": {
+    "wallMs": 0.985,
+    "processCpuMs": 0.92,
+    "serverThreadCpuMs": 0.116
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "8.04",
+    "8.30",
+    "9.92"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "64",
+    "totalMs": "3180",
+    "processCpuMs": "12390",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "247668728",
+    "heapAfterBytes": "823377112",
+    "heapDeltaBytes": "575708384"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "11348",
+    "processCpuMs": "10810",
+    "serverThreadCpuMs": "1867"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "21",
+    "processCpuMs": "110",
+    "serverThreadCpuMs": "20"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 3417362,
+    "nbtBytes": 54591266,
+    "fileBytes": 25920617
+   },
+   "perChunk": {
+    "wallMs": 1.341,
+    "processCpuMs": 1.277,
+    "serverThreadCpuMs": 0.221
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "12.22",
+    "9.17",
+    "10.12"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "131",
+    "totalMs": "3337",
+    "processCpuMs": "15100",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "247967248",
+    "heapAfterBytes": "1342349608",
+    "heapDeltaBytes": "1094382360"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "13379",
+    "processCpuMs": "25170",
+    "serverThreadCpuMs": "3771"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "13",
+    "processCpuMs": "40",
+    "serverThreadCpuMs": "13"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 4527972,
+    "nbtBytes": 100912821,
+    "fileBytes": 25923612
+   },
+   "perChunk": {
+    "wallMs": 1.581,
+    "processCpuMs": 2.974,
+    "serverThreadCpuMs": 0.446
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "13.53",
+    "9.89",
+    "10.30"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "254",
+    "totalMs": "4865",
+    "processCpuMs": "21190",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248348064",
+    "heapAfterBytes": "2284338464",
+    "heapDeltaBytes": "2035990400"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "16480",
+    "processCpuMs": "61110",
+    "serverThreadCpuMs": "7144"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "17",
+    "processCpuMs": "50",
+    "serverThreadCpuMs": "14"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 6884810,
+    "nbtBytes": 185950905,
+    "fileBytes": 25929959
+   },
+   "perChunk": {
+    "wallMs": 1.947,
+    "processCpuMs": 7.221,
+    "serverThreadCpuMs": 0.844
+   }
+  },
+  {
+   "variant": "shipped-384",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "13.95",
+    "10.80",
+    "10.59"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "24",
+    "totalMs": "2916",
+    "processCpuMs": "10430",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "247995672",
+    "heapAfterBytes": "533108392",
+    "heapDeltaBytes": "285112720"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "11767",
+    "processCpuMs": "8720",
+    "serverThreadCpuMs": "883"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "16",
+    "processCpuMs": "70",
+    "serverThreadCpuMs": "15"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 2621003,
+    "nbtBytes": 24618607,
+    "fileBytes": 25918485
+   },
+   "perChunk": {
+    "wallMs": 1.39,
+    "processCpuMs": 1.03,
+    "serverThreadCpuMs": 0.104
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "12.05",
+    "10.70",
+    "10.57"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "64",
+    "totalMs": "3019",
+    "processCpuMs": "12760",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "247732424",
+    "heapAfterBytes": "876678648",
+    "heapDeltaBytes": "628946224"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "9360",
+    "processCpuMs": "12240",
+    "serverThreadCpuMs": "1978"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "24",
+    "processCpuMs": "100",
+    "serverThreadCpuMs": "17"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 3417173,
+    "nbtBytes": 54591134,
+    "fileBytes": 25920605
+   },
+   "perChunk": {
+    "wallMs": 1.106,
+    "processCpuMs": 1.446,
+    "serverThreadCpuMs": 0.234
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "13.95",
+    "11.36",
+    "10.80"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "131",
+    "totalMs": "3832",
+    "processCpuMs": "16140",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248541616",
+    "heapAfterBytes": "1344605248",
+    "heapDeltaBytes": "1096063632"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "13889",
+    "processCpuMs": "25330",
+    "serverThreadCpuMs": "3639"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "15",
+    "processCpuMs": "60",
+    "serverThreadCpuMs": "14"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 4528081,
+    "nbtBytes": 100912986,
+    "fileBytes": 25923608
+   },
+   "perChunk": {
+    "wallMs": 1.641,
+    "processCpuMs": 2.993,
+    "serverThreadCpuMs": 0.43
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "16.12",
+    "12.11",
+    "11.07"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "254",
+    "totalMs": "6519",
+    "processCpuMs": "23780",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "268558472",
+    "heapAfterBytes": "2432443080",
+    "heapDeltaBytes": "2163884608"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "24069",
+    "processCpuMs": "60280",
+    "serverThreadCpuMs": "9320"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "55",
+    "processCpuMs": "160",
+    "serverThreadCpuMs": "20"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 6885195,
+    "nbtBytes": 185951301,
+    "fileBytes": 25929971
+   },
+   "perChunk": {
+    "wallMs": 2.844,
+    "processCpuMs": 7.123,
+    "serverThreadCpuMs": 1.101
+   }
+  },
+  {
+   "variant": "shipped-384",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "26.39",
+    "16.68",
+    "12.78"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "24",
+    "totalMs": "4308",
+    "processCpuMs": "12810",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "251777256",
+    "heapAfterBytes": "532099648",
+    "heapDeltaBytes": "280322392"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "12161",
+    "processCpuMs": "9890",
+    "serverThreadCpuMs": "1041"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "14",
+    "processCpuMs": "70",
+    "serverThreadCpuMs": "13"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 2613127,
+    "nbtBytes": 24617749,
+    "fileBytes": 25918429
+   },
+   "perChunk": {
+    "wallMs": 1.437,
+    "processCpuMs": 1.169,
+    "serverThreadCpuMs": 0.123
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "16.85",
+    "15.76",
+    "12.70"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "64",
+    "totalMs": "4193",
+    "processCpuMs": "14490",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248749304",
+    "heapAfterBytes": "813650792",
+    "heapDeltaBytes": "564901488"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "11313",
+    "processCpuMs": "13800",
+    "serverThreadCpuMs": "2300"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "18",
+    "processCpuMs": "90",
+    "serverThreadCpuMs": "16"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 3419121,
+    "nbtBytes": 54591728,
+    "fileBytes": 25920622
+   },
+   "perChunk": {
+    "wallMs": 1.337,
+    "processCpuMs": 1.631,
+    "serverThreadCpuMs": 0.272
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "16.70",
+    "15.76",
+    "12.87"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "131",
+    "totalMs": "7502",
+    "processCpuMs": "19780",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248213944",
+    "heapAfterBytes": "1378000016",
+    "heapDeltaBytes": "1129786072"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "24522",
+    "processCpuMs": "33500",
+    "serverThreadCpuMs": "4698"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "44",
+    "processCpuMs": "110",
+    "serverThreadCpuMs": "23"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 4527985,
+    "nbtBytes": 100912557,
+    "fileBytes": 25923612
+   },
+   "perChunk": {
+    "wallMs": 2.898,
+    "processCpuMs": 3.958,
+    "serverThreadCpuMs": 0.555
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "18.00",
+    "16.56",
+    "13.40"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "load": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "254",
+    "totalMs": "5202",
+    "processCpuMs": "23080",
+    "loadedBefore": "0",
+    "loadedAfter": "8463",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "248483392",
+    "heapAfterBytes": "2330514608",
+    "heapDeltaBytes": "2082031216"
+   },
+   "saveFresh": {
+    "ok": "true",
+    "ms": "19873",
+    "processCpuMs": "68910",
+    "serverThreadCpuMs": "8321"
+   },
+   "saveClean": {
+    "ok": "true",
+    "ms": "21",
+    "processCpuMs": "140",
+    "serverThreadCpuMs": "19"
+   },
+   "regionDir": {
+    "files": 24,
+    "chunks": 6309,
+    "sectors": 6309,
+    "compressedBytes": 6885429,
+    "nbtBytes": 185951268,
+    "fileBytes": 25929708
+   },
+   "perChunk": {
+    "wallMs": 2.348,
+    "processCpuMs": 8.143,
+    "serverThreadCpuMs": 0.983
+   }
+  }
+ ]
+}

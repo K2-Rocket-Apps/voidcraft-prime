@@ -1,0 +1,1122 @@
+{
+ "host": {
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "cores": 16,
+  "memTotal": "63562412 kB",
+  "java": "openjdk version \"17.0.18\" 2026-01-20 LTS",
+  "kernel": "7.1.4-200.fc44.x86_64",
+  "loadAverageAtStart": [
+   "8.02",
+   "4.90",
+   "6.18"
+  ]
+ },
+ "jvm": "-Xms4G -Xmx4G",
+ "records": [
+  {
+   "variant": "up-2096",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "8.02",
+    "4.90",
+    "6.18"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "bootHeapAfterGc": 444325664,
+   "ticksBaseline": {
+    "count": "200",
+    "meanMicros": "15707",
+    "p50Micros": "2032",
+    "p95Micros": "50300",
+    "p99Micros": "70307",
+    "maxMicros": "100041",
+    "loadedChunks": "0"
+   },
+   "loadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "131",
+    "totalMs": "2240",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "271597296",
+    "heapAfterBytes": "708377440",
+    "heapDeltaBytes": "436780144",
+    "heapPerLoadedChunk": 121362,
+    "msPerLoadedChunk": 0.6224
+   },
+   "loadB": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "131",
+    "totalMs": "3635",
+    "loadedBefore": "3600",
+    "loadedAfter": "12063",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "676863544",
+    "heapAfterBytes": "1747091872",
+    "heapDeltaBytes": "1070228328",
+    "heapPerLoadedChunk": 126460,
+    "msPerLoadedChunk": 0.4295
+   },
+   "heapAfterBothGc": 1780560728,
+   "histogramTop": [
+    "3310581:",
+    " num     #instances         #bytes  class name (module)",
+    "-------------------------------------------------------",
+    "   1:       4617073      147746336  java.util.concurrent.locks.ReentrantLock$NonfairSync (java.base@17.0.18)",
+    "   2:       4614321      147658272  java.util.concurrent.Semaphore$NonfairSync (java.base@17.0.18)",
+    "   3:       4614320      147658240  net.minecraft.class_2841",
+    "   4:       4614320      147658240  net.minecraft.class_5798",
+    "   5:       4614320      110743680  net.minecraft.class_2841$class_6560",
+    "   6:       4614320      110743680  net.minecraft.class_2841$class_6561",
+    "   7:       3665151       87963624  net.minecraft.class_6564",
+    "   8:       1428381       85353032  [Ljava.lang.Object; (java.base@17.0.18)",
+    "   9:       4617041       73872656  java.util.concurrent.locks.ReentrantLock (java.base@17.0.18)",
+    "  10:       4614321       73829136  java.util.concurrent.Semaphore (java.base@17.0.18)",
+    "  11:       2307160       73829120  net.minecraft.class_2826",
+    "  12:       3665151       58642416  net.minecraft.class_6502",
+    "  13:       1054537       56845880  [J (java.base@17.0.18)",
+    "  14:       1014484       48695232  net.minecraft.class_3508",
+    "  15:        594823       48185760  [B (java.base@17.0.18)",
+    "  16:       2307161       36914576  net.minecraft.class_2378$1",
+    "  17:        949169       30373408  net.minecraft.class_2834",
+    "  18:        427527       20521296  java.util.concurrent.CompletableFuture$BiApply (java.base@17.0.18)",
+    "  19:         26802       19435848  [I (java.base@17.0.18)",
+    "  20:        530681       16981792  org.valkyrienskies.core.impl.shadow.Io",
+    "  21:        664849       15956376  org.joml.Vector3i",
+    "  22:        598643       14367432  java.util.concurrent.CompletableFuture (java.base@17.0.18)",
+    "  23:        553001       13272024  java.lang.String (java.base@17.0.18)",
+    "  24:         22220       10984352  [Lit.unimi.dsi.fastutil.shorts.ShortList;",
+    "  25:         22220       10984352  [Lnet.minecraft.class_2826;",
+    "  26:        337596        8102304  com.google.common.collect.ImmutableMapEntry",
+    "  27:         14273        6810224  [Lit.unimi.dsi.fastutil.shorts.ShortSet;",
+    "  28:        190698        6102336  java.util.HashMap$Node (java.base@17.0.18)",
+    "  29:        125163        6007824  java.util.HashMap (java.base@17.0.18)",
+    "  30:        128542        5141680  java.util.LinkedHashMap$Entry (java.base@17.0.18)",
+    "  31:         90161        5049016  net.minecraft.class_262",
+    "  32:         43464        4596776  [Ljava.util.HashMap$Node; (java.base@17.0.18)",
+    "  33:         87661        4149488  [Lcom.google.common.collect.ImmutableMapEntry;",
+    "  34:        140253        3366072  java.util.ArrayList (java.base@17.0.18)",
+    "  35:        132718        3185232  com.google.common.collect.ImmutableMapEntry$NonTerminalImmutableMapEntry",
+    "  36:        129023        3096552  java.util.ArrayDeque (java.base@17.0.18)",
+    "  37:        128806        3091344  org.valkyrienskies.core.impl.shadow.FX",
+    "  38:         90161        2885152  net.minecraft.class_263",
+    "  39:         70663        2826520  com.google.common.collect.RegularImmutableMap",
+    "  40:         23020        2728032  java.lang.Class (java.base@17.0.18)",
+    "  41:         53762        2433080  [Ljava.util.Map$Entry; (java.base@17.0.18)",
+    "  42:         24547        2356512  net.minecraft.class_2680"
+   ],
+   "ticksLoaded": {
+    "count": "200",
+    "meanMicros": "26389",
+    "p50Micros": "24337",
+    "p95Micros": "43182",
+    "p99Micros": "52617",
+    "maxMicros": "59156",
+    "loadedChunks": "12064"
+   },
+   "saveEmpty": {
+    "ok": "true",
+    "ms": "6716"
+   },
+   "regionEmpty": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 5487151,
+    "nbtBytes": 122237667,
+    "fileBytes": 31251387
+   },
+   "packetEmpty": {
+    "cx": "1020",
+    "cz": "1020",
+    "sections": "131",
+    "rawBytes": "3384",
+    "deflatedBytes": "100"
+   },
+   "builtSections": 32,
+   "scanBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "minSection": "-4",
+    "filled": "[-4:4096, 126:4096]"
+   },
+   "packetBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "rawBytes": "15758",
+    "deflatedBytes": "530"
+   },
+   "saveBuilt": {
+    "ok": "true",
+    "ms": "55"
+   },
+   "regionBuilt": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 5491146,
+    "nbtBytes": 122343049,
+    "fileBytes": 31255644
+   },
+   "lightBefore": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightBefore": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "bootHeapAfterGc2": 254083504,
+   "reloadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "131",
+    "totalMs": "3015",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "266672840",
+    "heapAfterBytes": "612290672",
+    "heapDeltaBytes": "345617832",
+    "heapPerLoadedChunk": 96032,
+    "msPerLoadedChunk": 0.8377
+   },
+   "scanBuiltAfter": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "minSection": "-4",
+    "filled": "[-4:4096, 126:4096]"
+   },
+   "lightAfter": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightAfter": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "sameAfterRestart": {
+    "scan": true,
+    "light": true,
+    "height": true
+   },
+   "wallSeconds": 168.3
+  },
+  {
+   "variant": "shipped-384",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "15.88",
+    "9.38",
+    "7.67"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "bootHeapAfterGc": 305040472,
+   "ticksBaseline": {
+    "count": "200",
+    "meanMicros": "2462",
+    "p50Micros": "929",
+    "p95Micros": "4968",
+    "p99Micros": "49264",
+    "maxMicros": "49324",
+    "loadedChunks": "0"
+   },
+   "loadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "24",
+    "totalMs": "781",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "271624832",
+    "heapAfterBytes": "378189960",
+    "heapDeltaBytes": "106565128",
+    "heapPerLoadedChunk": 29610,
+    "msPerLoadedChunk": 0.217
+   },
+   "loadB": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "24",
+    "totalMs": "2172",
+    "loadedBefore": "3600",
+    "loadedAfter": "12063",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "399855296",
+    "heapAfterBytes": "623135320",
+    "heapDeltaBytes": "223280024",
+    "heapPerLoadedChunk": 26383,
+    "msPerLoadedChunk": 0.2566
+   },
+   "heapAfterBothGc": 620127936,
+   "histogramTop": [
+    "3327770:",
+    " num     #instances         #bytes  class name (module)",
+    "-------------------------------------------------------",
+    "   1:        595398       48228168  [B (java.base@17.0.18)",
+    "   2:        959777       30712864  java.util.concurrent.locks.ReentrantLock$NonfairSync (java.base@17.0.18)",
+    "   3:        957025       30624800  java.util.concurrent.Semaphore$NonfairSync (java.base@17.0.18)",
+    "   4:        957024       30624768  net.minecraft.class_2841",
+    "   5:        957024       30624768  net.minecraft.class_5798",
+    "   6:        503693       29004848  [Ljava.lang.Object; (java.base@17.0.18)",
+    "   7:        264324       26225016  [J (java.base@17.0.18)",
+    "   8:        957024       22968576  net.minecraft.class_2841$class_6560",
+    "   9:        957024       22968576  net.minecraft.class_2841$class_6561",
+    "  10:        782535       18780840  net.minecraft.class_6564",
+    "  11:        959745       15355920  java.util.concurrent.locks.ReentrantLock (java.base@17.0.18)",
+    "  12:        957025       15312400  java.util.concurrent.Semaphore (java.base@17.0.18)",
+    "  13:        478512       15312384  net.minecraft.class_2826",
+    "  14:        553589       13286136  java.lang.String (java.base@17.0.18)",
+    "  15:        782535       12520560  net.minecraft.class_6502",
+    "  16:        224432       10772736  net.minecraft.class_3508",
+    "  17:        330274        7926576  com.google.common.collect.ImmutableMapEntry",
+    "  18:        478513        7656208  net.minecraft.class_2378$1",
+    "  19:        192517        6160544  java.util.HashMap$Node (java.base@17.0.18)",
+    "  20:        117198        5625504  java.util.HashMap (java.base@17.0.18)",
+    "  21:        174489        5583648  net.minecraft.class_2834",
+    "  22:        128315        5132600  java.util.LinkedHashMap$Entry (java.base@17.0.18)",
+    "  23:         90161        5049016  net.minecraft.class_262",
+    "  24:         44311        4664632  [Ljava.util.HashMap$Node; (java.base@17.0.18)",
+    "  25:         87661        4149488  [Lcom.google.common.collect.ImmutableMapEntry;",
+    "  26:         26916        3659848  [I (java.base@17.0.18)",
+    "  27:        145447        3490728  java.util.concurrent.CompletableFuture (java.base@17.0.18)",
+    "  28:        140040        3360960  com.google.common.collect.ImmutableMapEntry$NonTerminalImmutableMapEntry",
+    "  29:        122904        2949696  org.joml.Vector3i",
+    "  30:         90161        2885152  net.minecraft.class_263",
+    "  31:        117997        2831928  java.util.ArrayList (java.base@17.0.18)",
+    "  32:         70663        2826520  com.google.common.collect.RegularImmutableMap",
+    "  33:         23034        2729616  java.lang.Class (java.base@17.0.18)",
+    "  34:         53762        2433080  [Ljava.util.Map$Entry; (java.base@17.0.18)",
+    "  35:         24547        2356512  net.minecraft.class_2680",
+    "  36:         35743        2287552  net.fabricmc.loader.impl.lib.mappingio.tree.MemoryMappingTree$MethodEntry",
+    "  37:         19938        2233056  [Lit.unimi.dsi.fastutil.shorts.ShortList;",
+    "  38:         19938        2233056  [Lnet.minecraft.class_2826;",
+    "  39:         79472        1961192  [Ljava.lang.String; (java.base@17.0.18)",
+    "  40:        120921        1934736  java.util.concurrent.atomic.AtomicReference (java.base@17.0.18)",
+    "  41:         39884        1914432  it.unimi.dsi.fastutil.objects.ObjectOpenCustomHashSet",
+    "  42:        117774        1884384  com.mojang.datafixers.util.Either$Left"
+   ],
+   "ticksLoaded": {
+    "count": "200",
+    "meanMicros": "12129",
+    "p50Micros": "11791",
+    "p95Micros": "16113",
+    "p99Micros": "17458",
+    "maxMicros": "17482",
+    "loadedChunks": "12064"
+   },
+   "saveEmpty": {
+    "ok": "true",
+    "ms": "5413"
+   },
+   "regionEmpty": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 3189021,
+    "nbtBytes": 30067156,
+    "fileBytes": 31245047
+   },
+   "packetEmpty": {
+    "cx": "1020",
+    "cz": "1020",
+    "sections": "24",
+    "rawBytes": "1111",
+    "deflatedBytes": "84"
+   },
+   "builtSections": 32,
+   "scanBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "24",
+    "minSection": "-4",
+    "filled": "[-4:4096, 19:4096]"
+   },
+   "packetBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "24",
+    "rawBytes": "13453",
+    "deflatedBytes": "517"
+   },
+   "saveBuilt": {
+    "ok": "true",
+    "ms": "28"
+   },
+   "regionBuilt": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 3192684,
+    "nbtBytes": 30172538,
+    "fileBytes": 31249262
+   },
+   "lightBefore": {
+    "16008,319,16008": "15",
+    "16008,318,16008": "0",
+    "16011,319,16008": "0",
+    "16011,316,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightBefore": {
+    "motionBlocking": "320",
+    "worldSurface": "320",
+    "oceanFloor": "320",
+    "rawLongs": "37"
+   },
+   "bootHeapAfterGc2": 249821160,
+   "reloadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "24",
+    "totalMs": "885",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "249811232",
+    "heapAfterBytes": "327109304",
+    "heapDeltaBytes": "77298072",
+    "heapPerLoadedChunk": 21478,
+    "msPerLoadedChunk": 0.2459
+   },
+   "scanBuiltAfter": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "24",
+    "minSection": "-4",
+    "filled": "[-4:4096, 19:4096]"
+   },
+   "lightAfter": {
+    "16008,319,16008": "15",
+    "16008,318,16008": "0",
+    "16011,319,16008": "0",
+    "16011,316,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightAfter": {
+    "motionBlocking": "320",
+    "worldSurface": "320",
+    "oceanFloor": "320",
+    "rawLongs": "37"
+   },
+   "sameAfterRestart": {
+    "scan": true,
+    "light": true,
+    "height": true
+   },
+   "wallSeconds": 153.5
+  },
+  {
+   "variant": "up-1024",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "11.08",
+    "9.82",
+    "8.10"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "bootHeapAfterGc": 342482328,
+   "ticksBaseline": {
+    "count": "200",
+    "meanMicros": "4146",
+    "p50Micros": "936",
+    "p95Micros": "49288",
+    "p99Micros": "49816",
+    "maxMicros": "50333",
+    "loadedChunks": "0"
+   },
+   "loadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "64",
+    "totalMs": "753",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "271643088",
+    "heapAfterBytes": "487971280",
+    "heapDeltaBytes": "216328192",
+    "heapPerLoadedChunk": 60108,
+    "msPerLoadedChunk": 0.2092
+   },
+   "loadB": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "64",
+    "totalMs": "2400",
+    "loadedBefore": "3600",
+    "loadedAfter": "12063",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "490606552",
+    "heapAfterBytes": "1097856488",
+    "heapDeltaBytes": "607249936",
+    "heapPerLoadedChunk": 71754,
+    "msPerLoadedChunk": 0.2836
+   },
+   "heapAfterBothGc": 1078297432,
+   "histogramTop": [
+    "3341412:",
+    " num     #instances         #bytes  class name (module)",
+    "-------------------------------------------------------",
+    "   1:       2327201       74470432  java.util.concurrent.locks.ReentrantLock$NonfairSync (java.base@17.0.18)",
+    "   2:       2324449       74382368  java.util.concurrent.Semaphore$NonfairSync (java.base@17.0.18)",
+    "   3:       2324448       74382336  net.minecraft.class_2841",
+    "   4:       2324448       74382336  net.minecraft.class_5798",
+    "   5:        993701       73496352  [Ljava.lang.Object; (java.base@17.0.18)",
+    "   6:       2324448       55786752  net.minecraft.class_2841$class_6560",
+    "   7:       2324448       55786752  net.minecraft.class_2841$class_6561",
+    "   8:        596647       48239336  [B (java.base@17.0.18)",
+    "   9:        569298       45140960  [J (java.base@17.0.18)",
+    "  10:       1860359       44648616  net.minecraft.class_6564",
+    "  11:       2327169       37234704  java.util.concurrent.locks.ReentrantLock (java.base@17.0.18)",
+    "  12:       2324449       37191184  java.util.concurrent.Semaphore (java.base@17.0.18)",
+    "  13:       1162224       37191168  net.minecraft.class_2826",
+    "  14:       1860359       29765744  net.minecraft.class_6502",
+    "  15:        529364       25409472  net.minecraft.class_3508",
+    "  16:       1162225       18595600  net.minecraft.class_2378$1",
+    "  17:        369118       17717664  java.util.concurrent.CompletableFuture$BiApply (java.base@17.0.18)",
+    "  18:        464089       14850848  net.minecraft.class_2834",
+    "  19:        554839       13316136  java.lang.String (java.base@17.0.18)",
+    "  20:         26743       13134008  [I (java.base@17.0.18)",
+    "  21:        536763       12882312  java.util.concurrent.CompletableFuture (java.base@17.0.18)",
+    "  22:        261504        8368128  org.valkyrienskies.core.impl.shadow.Io",
+    "  23:        328004        7872096  com.google.common.collect.ImmutableMapEntry",
+    "  24:        325912        7821888  org.joml.Vector3i",
+    "  25:        196096        6275072  java.util.HashMap$Node (java.base@17.0.18)",
+    "  26:        128878        6186144  java.util.HashMap (java.base@17.0.18)",
+    "  27:         22281        5651792  [Lit.unimi.dsi.fastutil.shorts.ShortList;",
+    "  28:         22281        5651792  [Lnet.minecraft.class_2826;",
+    "  29:        128478        5139120  java.util.LinkedHashMap$Entry (java.base@17.0.18)",
+    "  30:         90161        5049016  net.minecraft.class_262",
+    "  31:         46827        4865048  [Ljava.util.HashMap$Node; (java.base@17.0.18)",
+    "  32:        178513        4284312  java.util.ArrayDeque (java.base@17.0.18)",
+    "  33:        178296        4279104  org.valkyrienskies.core.impl.shadow.FX",
+    "  34:         87661        4149488  [Lcom.google.common.collect.ImmutableMapEntry;",
+    "  35:         14273        3528816  [Lit.unimi.dsi.fastutil.shorts.ShortSet;",
+    "  36:        142310        3415440  com.google.common.collect.ImmutableMapEntry$NonTerminalImmutableMapEntry",
+    "  37:        141902        3405648  java.util.ArrayList (java.base@17.0.18)",
+    "  38:         90161        2885152  net.minecraft.class_263",
+    "  39:         70663        2826520  com.google.common.collect.RegularImmutableMap",
+    "  40:         23117        2738896  java.lang.Class (java.base@17.0.18)",
+    "  41:         53762        2433080  [Ljava.util.Map$Entry; (java.base@17.0.18)",
+    "  42:         24547        2356512  net.minecraft.class_2680"
+   ],
+   "ticksLoaded": {
+    "count": "200",
+    "meanMicros": "23311",
+    "p50Micros": "22643",
+    "p95Micros": "32378",
+    "p99Micros": "39266",
+    "maxMicros": "48017",
+    "loadedChunks": "12064"
+   },
+   "saveEmpty": {
+    "ok": "true",
+    "ms": "6626"
+   },
+   "regionEmpty": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 4147065,
+    "nbtBytes": 66364130,
+    "fileBytes": 31247682
+   },
+   "packetEmpty": {
+    "cx": "1020",
+    "cz": "1020",
+    "sections": "64",
+    "rawBytes": "2111",
+    "deflatedBytes": "90"
+   },
+   "builtSections": 32,
+   "scanBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "64",
+    "minSection": "-4",
+    "filled": "[-4:4096, 59:4096]"
+   },
+   "packetBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "64",
+    "rawBytes": "14461",
+    "deflatedBytes": "521"
+   },
+   "saveBuilt": {
+    "ok": "true",
+    "ms": "29"
+   },
+   "regionBuilt": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 4150812,
+    "nbtBytes": 66469512,
+    "fileBytes": 31251880
+   },
+   "lightBefore": {
+    "16008,959,16008": "15",
+    "16008,958,16008": "0",
+    "16011,959,16008": "0",
+    "16011,956,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightBefore": {
+    "motionBlocking": "960",
+    "worldSurface": "960",
+    "oceanFloor": "960",
+    "rawLongs": "52"
+   },
+   "bootHeapAfterGc2": 249440272,
+   "reloadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "64",
+    "totalMs": "1263",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "249442352",
+    "heapAfterBytes": "422654040",
+    "heapDeltaBytes": "173211688",
+    "heapPerLoadedChunk": 48128,
+    "msPerLoadedChunk": 0.3509
+   },
+   "scanBuiltAfter": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "64",
+    "minSection": "-4",
+    "filled": "[-4:4096, 59:4096]"
+   },
+   "lightAfter": {
+    "16008,959,16008": "15",
+    "16008,958,16008": "0",
+    "16011,959,16008": "0",
+    "16011,956,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightAfter": {
+    "motionBlocking": "960",
+    "worldSurface": "960",
+    "oceanFloor": "960",
+    "rawLongs": "52"
+   },
+   "sameAfterRestart": {
+    "scan": true,
+    "light": true,
+    "height": true
+   },
+   "wallSeconds": 144.9
+  },
+  {
+   "variant": "full-4064",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "7.32",
+    "8.62",
+    "7.90"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "bootHeapAfterGc": 543000152,
+   "ticksBaseline": {
+    "count": "200",
+    "meanMicros": "11553",
+    "p50Micros": "897",
+    "p95Micros": "49922",
+    "p99Micros": "73671",
+    "maxMicros": "89103",
+    "loadedChunks": "0"
+   },
+   "loadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "254",
+    "totalMs": "1245",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "271418168",
+    "heapAfterBytes": "1000527632",
+    "heapDeltaBytes": "729109464",
+    "heapPerLoadedChunk": 202587,
+    "msPerLoadedChunk": 0.3459
+   },
+   "loadB": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "254",
+    "totalMs": "4358",
+    "loadedBefore": "3600",
+    "loadedAfter": "12063",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "1034043440",
+    "heapAfterBytes": "3016419840",
+    "heapDeltaBytes": "1982376400",
+    "heapPerLoadedChunk": 234240,
+    "msPerLoadedChunk": 0.5149
+   },
+   "heapAfterBothGc": 3096889264,
+   "histogramTop": [
+    "3352511:",
+    " num     #instances         #bytes  class name (module)",
+    "-------------------------------------------------------",
+    "   1:       8828909      282525088  java.util.concurrent.locks.ReentrantLock$NonfairSync (java.base@17.0.18)",
+    "   2:       8826157      282437024  java.util.concurrent.Semaphore$NonfairSync (java.base@17.0.18)",
+    "   3:       8826156      282436992  net.minecraft.class_2841",
+    "   4:       8826156      282436992  net.minecraft.class_5798",
+    "   5:       8826156      211827744  net.minecraft.class_2841$class_6560",
+    "   6:       8826156      211827744  net.minecraft.class_2841$class_6561",
+    "   7:       6986467      167675208  net.minecraft.class_6564",
+    "   8:       8828877      141262032  java.util.concurrent.locks.ReentrantLock (java.base@17.0.18)",
+    "   9:       8826157      141218512  java.util.concurrent.Semaphore (java.base@17.0.18)",
+    "  10:       4413078      141218496  net.minecraft.class_2826",
+    "  11:       2308298      114037536  [Ljava.lang.Object; (java.base@17.0.18)",
+    "  12:       6986467      111783472  net.minecraft.class_6502",
+    "  13:       1904949       91437552  net.minecraft.class_3508",
+    "  14:       1944999       78181912  [J (java.base@17.0.18)",
+    "  15:       4413079       70609264  net.minecraft.class_2378$1",
+    "  16:       1839689       58870048  net.minecraft.class_2834",
+    "  17:        595019       48183032  [B (java.base@17.0.18)",
+    "  18:       1026414       32845248  org.valkyrienskies.core.impl.shadow.Io",
+    "  19:         26796       32006216  [I (java.base@17.0.18)",
+    "  20:       1286534       30876816  org.joml.Vector3i",
+    "  21:        433236       20795328  java.util.concurrent.CompletableFuture$BiApply (java.base@17.0.18)",
+    "  22:         22198       20558656  [Lit.unimi.dsi.fastutil.shorts.ShortList;",
+    "  23:         22198       20558656  [Lnet.minecraft.class_2826;",
+    "  24:        604830       14515920  java.util.concurrent.CompletableFuture (java.base@17.0.18)",
+    "  25:        553205       13276920  java.lang.String (java.base@17.0.18)",
+    "  26:         14273       12697456  [Lit.unimi.dsi.fastutil.shorts.ShortSet;",
+    "  27:        332234        7973616  com.google.common.collect.ImmutableMapEntry",
+    "  28:        190743        6103776  java.util.HashMap$Node (java.base@17.0.18)",
+    "  29:        125080        6003840  java.util.HashMap (java.base@17.0.18)",
+    "  30:        128434        5137360  java.util.LinkedHashMap$Entry (java.base@17.0.18)",
+    "  31:         90161        5049016  net.minecraft.class_262",
+    "  32:         43454        4596296  [Ljava.util.HashMap$Node; (java.base@17.0.18)",
+    "  33:         87661        4149488  [Lcom.google.common.collect.ImmutableMapEntry;",
+    "  34:        140174        3364176  java.util.ArrayList (java.base@17.0.18)",
+    "  35:        138079        3313896  com.google.common.collect.ImmutableMapEntry$NonTerminalImmutableMapEntry",
+    "  36:         90161        2885152  net.minecraft.class_263",
+    "  37:        118530        2844720  java.util.ArrayDeque (java.base@17.0.18)",
+    "  38:        118313        2839512  org.valkyrienskies.core.impl.shadow.FX",
+    "  39:         70663        2826520  com.google.common.collect.RegularImmutableMap",
+    "  40:         23127        2740032  java.lang.Class (java.base@17.0.18)",
+    "  41:         53762        2433080  [Ljava.util.Map$Entry; (java.base@17.0.18)",
+    "  42:         24547        2356512  net.minecraft.class_2680"
+   ],
+   "ticksLoaded": {
+    "count": "200",
+    "meanMicros": "9673",
+    "p50Micros": "9662",
+    "p95Micros": "12022",
+    "p99Micros": "12780",
+    "maxMicros": "13504",
+    "loadedChunks": "12064"
+   },
+   "saveEmpty": {
+    "ok": "true",
+    "ms": "15214"
+   },
+   "regionEmpty": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 8331992,
+    "nbtBytes": 224809971,
+    "fileBytes": 31259224
+   },
+   "packetEmpty": {
+    "cx": "1020",
+    "cz": "1020",
+    "sections": "254",
+    "rawBytes": "5721",
+    "deflatedBytes": "105"
+   },
+   "builtSections": 32,
+   "scanBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "254",
+    "minSection": "-127",
+    "filled": "[-127:4096, 126:4096]"
+   },
+   "packetBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "254",
+    "rawBytes": "18111",
+    "deflatedBytes": "546"
+   },
+   "saveBuilt": {
+    "ok": "true",
+    "ms": "44"
+   },
+   "regionBuilt": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 8336196,
+    "nbtBytes": 224915353,
+    "fileBytes": 31263423
+   },
+   "lightBefore": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-2032,16008": "15",
+    "16008,-2031,16008": "14",
+    "16011,-2029,16011": "6",
+    "16008,-2018,16008": "0"
+   },
+   "heightBefore": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "bootHeapAfterGc2": 249613624,
+   "reloadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "254",
+    "totalMs": "2573",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "249617672",
+    "heapAfterBytes": "884894592",
+    "heapDeltaBytes": "635276920",
+    "heapPerLoadedChunk": 176515,
+    "msPerLoadedChunk": 0.7149
+   },
+   "scanBuiltAfter": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "254",
+    "minSection": "-127",
+    "filled": "[-127:4096, 126:4096]"
+   },
+   "lightAfter": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-2032,16008": "15",
+    "16008,-2031,16008": "14",
+    "16011,-2029,16011": "6",
+    "16008,-2018,16008": "0"
+   },
+   "heightAfter": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "sameAfterRestart": {
+    "scan": true,
+    "light": true,
+    "height": true
+   },
+   "wallSeconds": 150.5
+  },
+  {
+   "variant": "up-2096",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "6.28",
+    "7.97",
+    "7.79"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "bootHeapAfterGc": 449780048,
+   "ticksBaseline": {
+    "count": "200",
+    "meanMicros": "12911",
+    "p50Micros": "1753",
+    "p95Micros": "49905",
+    "p99Micros": "80751",
+    "maxMicros": "128561",
+    "loadedChunks": "0"
+   },
+   "loadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "131",
+    "totalMs": "3647",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "294799856",
+    "heapAfterBytes": "669865840",
+    "heapDeltaBytes": "375065984",
+    "heapPerLoadedChunk": 104214,
+    "msPerLoadedChunk": 1.0133
+   },
+   "loadB": {
+    "force": "true",
+    "columns": "4096",
+    "sections": "131",
+    "totalMs": "4547",
+    "loadedBefore": "3600",
+    "loadedAfter": "12063",
+    "loadedDelta": "8463",
+    "heapBeforeBytes": "664115928",
+    "heapAfterBytes": "1749143872",
+    "heapDeltaBytes": "1085027944",
+    "heapPerLoadedChunk": 128208,
+    "msPerLoadedChunk": 0.5373
+   },
+   "heapAfterBothGc": 1782393912,
+   "histogramTop": [
+    "3362774:",
+    " num     #instances         #bytes  class name (module)",
+    "-------------------------------------------------------",
+    "   1:       4618121      147779872  java.util.concurrent.locks.ReentrantLock$NonfairSync (java.base@17.0.18)",
+    "   2:       4615369      147691808  java.util.concurrent.Semaphore$NonfairSync (java.base@17.0.18)",
+    "   3:       4615368      147691776  net.minecraft.class_2841",
+    "   4:       4615368      147691776  net.minecraft.class_5798",
+    "   5:       4615368      110768832  net.minecraft.class_2841$class_6560",
+    "   6:       4615368      110768832  net.minecraft.class_2841$class_6561",
+    "   7:       1476211       89286128  [Ljava.lang.Object; (java.base@17.0.18)",
+    "   8:       3666199       87988776  net.minecraft.class_6564",
+    "   9:       4618089       73889424  java.util.concurrent.locks.ReentrantLock (java.base@17.0.18)",
+    "  10:       4615369       73845904  java.util.concurrent.Semaphore (java.base@17.0.18)",
+    "  11:       2307684       73845888  net.minecraft.class_2826",
+    "  12:       3666199       58659184  net.minecraft.class_6502",
+    "  13:       1054522       56817272  [J (java.base@17.0.18)",
+    "  14:       1014438       48693024  net.minecraft.class_3508",
+    "  15:        595001       48194344  [B (java.base@17.0.18)",
+    "  16:       2307685       36922960  net.minecraft.class_2378$1",
+    "  17:        949169       30373408  net.minecraft.class_2834",
+    "  18:        423631       20334288  java.util.concurrent.CompletableFuture$BiApply (java.base@17.0.18)",
+    "  19:         26811       19430616  [I (java.base@17.0.18)",
+    "  20:        530681       16981792  org.valkyrienskies.core.impl.shadow.Io",
+    "  21:        664849       15956376  org.joml.Vector3i",
+    "  22:        594449       14266776  java.util.concurrent.CompletableFuture (java.base@17.0.18)",
+    "  23:        553177       13276248  java.lang.String (java.base@17.0.18)",
+    "  24:         22217       10982720  [Lit.unimi.dsi.fastutil.shorts.ShortList;",
+    "  25:         22217       10982720  [Lnet.minecraft.class_2826;",
+    "  26:        336253        8070072  com.google.common.collect.ImmutableMapEntry",
+    "  27:         14273        6810224  [Lit.unimi.dsi.fastutil.shorts.ShortSet;",
+    "  28:        190772        6104704  java.util.HashMap$Node (java.base@17.0.18)",
+    "  29:        125173        6008304  java.util.HashMap (java.base@17.0.18)",
+    "  30:        128584        5143360  java.util.LinkedHashMap$Entry (java.base@17.0.18)",
+    "  31:         90161        5049016  net.minecraft.class_262",
+    "  32:         43492        4598120  [Ljava.util.HashMap$Node; (java.base@17.0.18)",
+    "  33:        177036        4248864  java.util.ArrayDeque (java.base@17.0.18)",
+    "  34:        176819        4243656  org.valkyrienskies.core.impl.shadow.FX",
+    "  35:         87661        4149488  [Lcom.google.common.collect.ImmutableMapEntry;",
+    "  36:        140074        3361776  java.util.ArrayList (java.base@17.0.18)",
+    "  37:        134062        3217488  com.google.common.collect.ImmutableMapEntry$NonTerminalImmutableMapEntry",
+    "  38:         90161        2885152  net.minecraft.class_263",
+    "  39:         70663        2826520  com.google.common.collect.RegularImmutableMap",
+    "  40:         23067        2733312  java.lang.Class (java.base@17.0.18)",
+    "  41:         53762        2433080  [Ljava.util.Map$Entry; (java.base@17.0.18)",
+    "  42:         24547        2356512  net.minecraft.class_2680"
+   ],
+   "ticksLoaded": {
+    "count": "200",
+    "meanMicros": "11683",
+    "p50Micros": "9032",
+    "p95Micros": "23322",
+    "p99Micros": "34441",
+    "maxMicros": "36078",
+    "loadedChunks": "12064"
+   },
+   "saveEmpty": {
+    "ok": "true",
+    "ms": "15169"
+   },
+   "regionEmpty": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 5479567,
+    "nbtBytes": 122236182,
+    "fileBytes": 31251102
+   },
+   "packetEmpty": {
+    "cx": "1020",
+    "cz": "1020",
+    "sections": "131",
+    "rawBytes": "3384",
+    "deflatedBytes": "100"
+   },
+   "builtSections": 32,
+   "scanBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "minSection": "-4",
+    "filled": "[-4:4096, 126:4096]"
+   },
+   "packetBuilt": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "rawBytes": "15758",
+    "deflatedBytes": "530"
+   },
+   "saveBuilt": {
+    "ok": "true",
+    "ms": "32"
+   },
+   "regionBuilt": {
+    "files": 33,
+    "chunks": 7605,
+    "sectors": 7605,
+    "compressedBytes": 5483628,
+    "nbtBytes": 122341564,
+    "fileBytes": 31255309
+   },
+   "lightBefore": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightBefore": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "bootHeapAfterGc2": 249459656,
+   "reloadA": {
+    "force": "true",
+    "columns": "1024",
+    "sections": "131",
+    "totalMs": "2788",
+    "loadedBefore": "0",
+    "loadedAfter": "3599",
+    "loadedDelta": "3599",
+    "heapBeforeBytes": "249499368",
+    "heapAfterBytes": "617456400",
+    "heapDeltaBytes": "367957032",
+    "heapPerLoadedChunk": 102239,
+    "msPerLoadedChunk": 0.7747
+   },
+   "scanBuiltAfter": {
+    "cx": "1000",
+    "cz": "1000",
+    "sections": "131",
+    "minSection": "-4",
+    "filled": "[-4:4096, 126:4096]"
+   },
+   "lightAfter": {
+    "16008,2031,16008": "15",
+    "16008,2030,16008": "0",
+    "16011,2031,16008": "0",
+    "16011,2028,16011": "0",
+    "16008,-64,16008": "15",
+    "16008,-63,16008": "14",
+    "16011,-61,16011": "6",
+    "16008,-50,16008": "0"
+   },
+   "heightAfter": {
+    "motionBlocking": "2032",
+    "worldSurface": "2032",
+    "oceanFloor": "2032",
+    "rawLongs": "52"
+   },
+   "sameAfterRestart": {
+    "scan": true,
+    "light": true,
+    "height": true
+   },
+   "wallSeconds": 165.8
+  }
+ ]
+}

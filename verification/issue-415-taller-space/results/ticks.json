@@ -1,0 +1,617 @@
+{
+ "host": {
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "cores": 16,
+  "memTotal": "63562412 kB",
+  "java": "openjdk version \"17.0.18\" 2026-01-20 LTS",
+  "kernel": "7.1.4-200.fc44.x86_64",
+  "loadAverageAtStart": [
+   "19.04",
+   "17.23",
+   "14.03"
+  ]
+ },
+ "jvm": "-Xms4G -Xmx4G",
+ "records": [
+  {
+   "variant": "shipped-384",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "19.61",
+    "17.46",
+    "14.16"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1133",
+    "p50Micros": "1003",
+    "p95Micros": "1969",
+    "p99Micros": "4397",
+    "maxMicros": "6527",
+    "cpuMeanMicros": "1012",
+    "cpuP50Micros": "969",
+    "cpuP95Micros": "1482",
+    "cpuP99Micros": "1892",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "15483",
+    "wallMicrosPerTick": "49915"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "18582",
+    "p50Micros": "16589",
+    "p95Micros": "30993",
+    "p99Micros": "51187",
+    "maxMicros": "91834",
+    "cpuMeanMicros": "15622",
+    "cpuP50Micros": "15704",
+    "cpuP95Micros": "18601",
+    "cpuP99Micros": "20542",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "26550",
+    "wallMicrosPerTick": "49916"
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "19.74",
+    "17.76",
+    "14.69"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1297",
+    "p50Micros": "1128",
+    "p95Micros": "2301",
+    "p99Micros": "4516",
+    "maxMicros": "11997",
+    "cpuMeanMicros": "1136",
+    "cpuP50Micros": "1092",
+    "cpuP95Micros": "1689",
+    "cpuP99Micros": "2376",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14350",
+    "wallMicrosPerTick": "49915"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "18606",
+    "p50Micros": "17023",
+    "p95Micros": "30730",
+    "p99Micros": "51145",
+    "maxMicros": "75884",
+    "cpuMeanMicros": "16183",
+    "cpuP50Micros": "16339",
+    "cpuP95Micros": "20780",
+    "cpuP99Micros": "23128",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "29150",
+    "wallMicrosPerTick": "49925"
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "13.23",
+    "16.77",
+    "14.80"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "991",
+    "p50Micros": "909",
+    "p95Micros": "1616",
+    "p99Micros": "3082",
+    "maxMicros": "4276",
+    "cpuMeanMicros": "932",
+    "cpuP50Micros": "896",
+    "cpuP95Micros": "1389",
+    "cpuP99Micros": "1873",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "15800",
+    "wallMicrosPerTick": "49916"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "25262",
+    "p50Micros": "20353",
+    "p95Micros": "46318",
+    "p99Micros": "79805",
+    "maxMicros": "150752",
+    "cpuMeanMicros": "21245",
+    "cpuP50Micros": "19153",
+    "cpuP95Micros": "37381",
+    "cpuP99Micros": "40321",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "62950",
+    "wallMicrosPerTick": "49777"
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 1,
+   "loadAverageAtStart": [
+    "18.62",
+    "17.68",
+    "15.41"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1068",
+    "p50Micros": "958",
+    "p95Micros": "1886",
+    "p99Micros": "3776",
+    "maxMicros": "6080",
+    "cpuMeanMicros": "974",
+    "cpuP50Micros": "935",
+    "cpuP95Micros": "1465",
+    "cpuP99Micros": "1857",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14516",
+    "wallMicrosPerTick": "49916"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "30124",
+    "p50Micros": "22240",
+    "p95Micros": "56088",
+    "p99Micros": "69932",
+    "maxMicros": "927262",
+    "cpuMeanMicros": "22118",
+    "cpuP50Micros": "19841",
+    "cpuP95Micros": "40314",
+    "cpuP99Micros": "47365",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "135950",
+    "wallMicrosPerTick": "49840"
+   }
+  },
+  {
+   "variant": "shipped-384",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "17.85",
+    "18.27",
+    "16.02"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "913",
+    "p50Micros": "832",
+    "p95Micros": "1327",
+    "p99Micros": "2102",
+    "maxMicros": "8937",
+    "cpuMeanMicros": "873",
+    "cpuP50Micros": "821",
+    "cpuP95Micros": "1257",
+    "cpuP99Micros": "1455",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14800",
+    "wallMicrosPerTick": "49917"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "15884",
+    "p50Micros": "15006",
+    "p95Micros": "23458",
+    "p99Micros": "31103",
+    "maxMicros": "44797",
+    "cpuMeanMicros": "14680",
+    "cpuP50Micros": "14634",
+    "cpuP95Micros": "18788",
+    "cpuP99Micros": "20738",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "26416",
+    "wallMicrosPerTick": "49943"
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "15.42",
+    "16.43",
+    "15.60"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1137",
+    "p50Micros": "957",
+    "p95Micros": "2186",
+    "p99Micros": "5460",
+    "maxMicros": "10578",
+    "cpuMeanMicros": "992",
+    "cpuP50Micros": "927",
+    "cpuP95Micros": "1574",
+    "cpuP99Micros": "2229",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14583",
+    "wallMicrosPerTick": "49912"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "16927",
+    "p50Micros": "15865",
+    "p95Micros": "24057",
+    "p99Micros": "35533",
+    "maxMicros": "48366",
+    "cpuMeanMicros": "15896",
+    "cpuP50Micros": "15550",
+    "cpuP95Micros": "20304",
+    "cpuP99Micros": "22195",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "28216",
+    "wallMicrosPerTick": "49889"
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "18.19",
+    "15.94",
+    "15.46"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1141",
+    "p50Micros": "935",
+    "p95Micros": "2309",
+    "p99Micros": "6010",
+    "maxMicros": "10994",
+    "cpuMeanMicros": "986",
+    "cpuP50Micros": "913",
+    "cpuP95Micros": "1653",
+    "cpuP99Micros": "2218",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14566",
+    "wallMicrosPerTick": "49915"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "21596",
+    "p50Micros": "18928",
+    "p95Micros": "37824",
+    "p99Micros": "60309",
+    "maxMicros": "76372",
+    "cpuMeanMicros": "17916",
+    "cpuP50Micros": "17876",
+    "cpuP95Micros": "22078",
+    "cpuP99Micros": "23541",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "45916",
+    "wallMicrosPerTick": "49924"
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 2,
+   "loadAverageAtStart": [
+    "25.15",
+    "18.08",
+    "16.22"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1205",
+    "p50Micros": "1032",
+    "p95Micros": "2101",
+    "p99Micros": "4984",
+    "maxMicros": "10371",
+    "cpuMeanMicros": "1083",
+    "cpuP50Micros": "1003",
+    "cpuP95Micros": "1748",
+    "cpuP99Micros": "2348",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14283",
+    "wallMicrosPerTick": "49914"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "24077",
+    "p50Micros": "19540",
+    "p95Micros": "50854",
+    "p99Micros": "58645",
+    "maxMicros": "83295",
+    "cpuMeanMicros": "21538",
+    "cpuP50Micros": "18826",
+    "cpuP95Micros": "43287",
+    "cpuP99Micros": "48359",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "121083",
+    "wallMicrosPerTick": "49848"
+   }
+  },
+  {
+   "variant": "shipped-384",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "20.00",
+    "18.91",
+    "16.82"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1122",
+    "p50Micros": "1032",
+    "p95Micros": "1718",
+    "p99Micros": "3904",
+    "maxMicros": "6928",
+    "cpuMeanMicros": "1038",
+    "cpuP50Micros": "1006",
+    "cpuP95Micros": "1484",
+    "cpuP99Micros": "1976",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14366",
+    "wallMicrosPerTick": "49917"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "14355",
+    "p50Micros": "13584",
+    "p95Micros": "20501",
+    "p99Micros": "31224",
+    "maxMicros": "47754",
+    "cpuMeanMicros": "13572",
+    "cpuP50Micros": "13313",
+    "cpuP95Micros": "17421",
+    "cpuP99Micros": "19606",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "25616",
+    "wallMicrosPerTick": "49915"
+   }
+  },
+  {
+   "variant": "up-1024",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "9.95",
+    "15.54",
+    "15.87"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "960",
+    "height": "1024",
+    "logicalHeight": "1024",
+    "sections": "64",
+    "minSection": "-4",
+    "maxSection": "60",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "900",
+    "p50Micros": "813",
+    "p95Micros": "1428",
+    "p99Micros": "2607",
+    "maxMicros": "4261",
+    "cpuMeanMicros": "862",
+    "cpuP50Micros": "804",
+    "cpuP95Micros": "1287",
+    "cpuP99Micros": "1732",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14366",
+    "wallMicrosPerTick": "49916"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "12717",
+    "p50Micros": "12523",
+    "p95Micros": "15316",
+    "p99Micros": "16861",
+    "maxMicros": "19057",
+    "cpuMeanMicros": "12565",
+    "cpuP50Micros": "12379",
+    "cpuP95Micros": "15100",
+    "cpuP99Micros": "16539",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "25733",
+    "wallMicrosPerTick": "49915"
+   }
+  },
+  {
+   "variant": "up-2096",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "10.60",
+    "13.46",
+    "15.03"
+   ],
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "833",
+    "p50Micros": "781",
+    "p95Micros": "1215",
+    "p99Micros": "1429",
+    "maxMicros": "2975",
+    "cpuMeanMicros": "823",
+    "cpuP50Micros": "774",
+    "cpuP95Micros": "1184",
+    "cpuP99Micros": "1409",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14650",
+    "wallMicrosPerTick": "49916"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "13392",
+    "p50Micros": "13236",
+    "p95Micros": "16254",
+    "p99Micros": "18458",
+    "maxMicros": "19732",
+    "cpuMeanMicros": "13205",
+    "cpuP50Micros": "13074",
+    "cpuP95Micros": "15740",
+    "cpuP99Micros": "17783",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "25350",
+    "wallMicrosPerTick": "49923"
+   }
+  },
+  {
+   "variant": "full-4064",
+   "rep": 3,
+   "loadAverageAtStart": [
+    "7.79",
+    "11.02",
+    "13.90"
+   ],
+   "info": {
+    "minBuildHeight": "-2032",
+    "maxBuildHeight": "2032",
+    "height": "4064",
+    "logicalHeight": "4064",
+    "sections": "254",
+    "minSection": "-127",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "baseline": {
+    "count": "600",
+    "meanMicros": "1739",
+    "p50Micros": "1209",
+    "p95Micros": "4706",
+    "p99Micros": "7952",
+    "maxMicros": "16683",
+    "cpuMeanMicros": "1244",
+    "cpuP50Micros": "1169",
+    "cpuP95Micros": "1984",
+    "cpuP99Micros": "2328",
+    "loadedChunks": "0",
+    "processCpuMicrosPerTick": "14366",
+    "wallMicrosPerTick": "49916"
+   },
+   "resident": {
+    "count": "600",
+    "meanMicros": "22117",
+    "p50Micros": "17085",
+    "p95Micros": "49408",
+    "p99Micros": "53961",
+    "maxMicros": "680905",
+    "cpuMeanMicros": "18868",
+    "cpuP50Micros": "16757",
+    "cpuP95Micros": "40043",
+    "cpuP99Micros": "43137",
+    "loadedChunks": "12064",
+    "processCpuMicrosPerTick": "127116",
+    "wallMicrosPerTick": "49843"
+   }
+  }
+ ]
+}

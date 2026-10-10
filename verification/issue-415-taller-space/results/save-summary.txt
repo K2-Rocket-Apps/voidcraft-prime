@@ -1,0 +1,14 @@
+== results/save.json | host: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+save of freshly generated void chunks, the next console command after the load (sync-chunk-writes=true)
+runs: {'shipped-384': 3, 'up-1024': 3, 'up-2096': 3, 'full-4064': 3}
+                                             shipped-384                    | up-1024                        | up-2096                        | full-4064                     
+sections                                     24 (24..24)                    | 64 (64..64)                    | 131 (131..131)                 | 254 (254..254)                
+chunks saved                                 8463 (8463..8463)              | 8463 (8463..8463)              | 8463 (8463..8463)              | 8463 (8463..8463)             
+wall ms per chunk                            1.39 (0.98..1.44)              | 1.34 (1.11..1.34)              | 1.64 (1.58..2.90)              | 2.35 (1.95..2.84)             
+process CPU ms per chunk                     1.03 (0.92..1.17)              | 1.45 (1.28..1.63)              | 2.99 (2.97..3.96)              | 7.22 (7.12..8.14)             
+server-thread CPU ms per chunk               0.116 (0.104..0.123)           | 0.234 (0.221..0.272)           | 0.446 (0.430..0.555)           | 0.983 (0.844..1.101)          
+whole save, wall s                           11.8 (8.3..12.2)               | 11.3 (9.4..11.3)               | 13.9 (13.4..24.5)              | 19.9 (16.5..24.1)             
+whole save, server-thread CPU s              0.98 (0.88..1.04)              | 1.98 (1.87..2.30)              | 3.77 (3.64..4.70)              | 8.32 (7.14..9.32)             
+a second save straight after, wall ms        16 (14..19)                    | 21 (18..24)                    | 15 (13..44)                    | 21 (17..55)                   
+region file bytes                            25918473 (25918429..25918485)  | 25920617 (25920605..25920622)  | 25923612 (25923608..25923612)  | 25929959 (25929708..25929971) 
+
