@@ -31,6 +31,11 @@ final class RecordingRealizationWorld implements RealizationWorld {
     }
 
     @Override
+    public boolean isAir(int x, int y, int z) {
+        return isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16)) && !blocks.containsKey(key(x, y, z));
+    }
+
+    @Override
     public boolean placeIfAir(int x, int y, int z, SpaceMaterial material) {
         if (blocks.containsKey(key(x, y, z))) {
             return false;

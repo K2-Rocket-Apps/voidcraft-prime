@@ -81,6 +81,13 @@ public final class SpaceRealizationWorld implements RealizationWorld {
     }
 
     @Override
+    public boolean isAir(int x, int y, int z) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        BlockPos pos = new BlockPos(x, y, z);
+        return chunk != null && !level.isOutsideBuildHeight(pos) && chunk.getBlockState(pos).isAir();
+    }
+
+    @Override
     public boolean placeIfAir(int x, int y, int z, SpaceMaterial material) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
         BlockPos pos = new BlockPos(x, y, z);

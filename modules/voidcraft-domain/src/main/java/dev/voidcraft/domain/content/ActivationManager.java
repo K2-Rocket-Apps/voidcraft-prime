@@ -88,6 +88,7 @@ public final class ActivationManager implements RealizationView {
         boolean working;
         boolean verifying;
         boolean repairing;
+        boolean occupiedToldThisBuild;
         ActivationCause trigger = ActivationCause.PLAYER_RANGE;
         BudgetedPlacer.JobStatus jobStatus = BudgetedPlacer.JobStatus.RUNNING;
         boolean protectedNow;
@@ -376,7 +377,9 @@ public final class ActivationManager implements RealizationView {
                     entry.cause = ActivationCause.BUDGET_BACKLOG;
                     count(ActivationCause.BUDGET_BACKLOG);
                 } else if (entry.jobStatus == BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED) {
-                    if (entry.cause != ActivationCause.OCCUPIED) {
+                    if (!entry.occupiedToldThisBuild) {
+                        // Once per build, however often an occupant steps out and back and it sweeps again.
+                        entry.occupiedToldThisBuild = true;
                         entry.detail = "a player or hull is where its next blocks go; waiting for them to move";
                         record(new ActivationEvent(tick, entry.object.key(), ActivationState.ACTIVATING,
                                 ActivationState.ACTIVATING, ActivationCause.OCCUPIED, entry.detail));

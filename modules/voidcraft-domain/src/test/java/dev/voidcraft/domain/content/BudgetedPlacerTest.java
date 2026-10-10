@@ -516,6 +516,29 @@ class BudgetedPlacerTest {
         }
 
         @Test
+        @DisplayName("an occupant standing on blocks that are already there is no reason to wait: a cell that holds "
+                + "a block is never written, so nothing in it can be buried (review N1)")
+        void anOccupantOnBuiltCells() {
+            FakeRealizationWorld world = new FakeRealizationWorld();
+            BoxBlueprint blueprint = BoxBlueprint.cube(4, SpaceMaterial.ROCK_DEEP);
+            BudgetedPlacer builder = new BudgetedPlacer(2_048);
+            builder.enqueue(job(A, 0, 0, 0, blueprint));
+            drain(builder, world, 10);
+            world.writes.clear();
+            BudgetedPlacer verifier = new BudgetedPlacer(2_048);
+            verifier.enqueue(job(A, 0, 0, 0, blueprint));
+            Occupant player = new Occupant(-1, -1, -1, 1, 1, 1);
+            drain(verifier, world, 5);
+            assertEquals(0, verifier.backlog());
+            BudgetedPlacer again = new BudgetedPlacer(2_048);
+            again.enqueue(job(A, 0, 0, 0, blueprint));
+            BudgetedPlacer.TickReport report = run(again, world, player);
+            assertEquals(0, again.backlog(), "finished at once with a player standing in it");
+            assertFalse(report.statuses().containsValue(BudgetedPlacer.JobStatus.BLOCKED_OCCUPIED));
+            assertEquals(0, world.writes.size());
+        }
+
+        @Test
         @DisplayName("a player in a hollow, where the blueprint wants nothing, never delays the job")
         void aPlayerInAHollow() {
             FakeRealizationWorld world = new FakeRealizationWorld();

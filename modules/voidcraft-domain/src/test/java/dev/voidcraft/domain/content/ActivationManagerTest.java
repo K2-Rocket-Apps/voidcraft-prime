@@ -900,6 +900,87 @@ class ActivationManagerTest {
             assertEquals(ActivationState.ACTIVE, rig.state("a"));
         }
 
+        /** A rock built, let go and restarted, so its next activation is a verification of blocks that all stand. */
+        private Rig builtThenRestarted(long radius) {
+            Rig rig = new Rig(ContentLimits.standard());
+            rig.rock("a", 8, 8, radius);
+            rig.players.add(at(150));
+            rig.steps(60);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            assertEquals(ActivationState.DISTANT, rig.state("a"));
+            rig.manager = rig.newManager(ContentLimits.standard());
+            return rig;
+        }
+
+        @Test
+        @DisplayName("a player standing on a built object, which a restart verifies, does not hold the check for ever: "
+                + "nothing needs writing there, so nothing is occupied (review N1)")
+        void aPlayerOnAnIntactObject() {
+            Rig rig = builtThenRestarted(12);
+            rig.players.set(0, new WorldPoint(8.5, 110.5, 8.5));
+            rig.steps(200);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertTrue(rig.manager.simulated(key("a")), "the glyph can go: every block is there");
+            assertEquals(0, rig.manager.snapshot().placerTotalPlaced());
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.OCCUPIED, 0L));
+        }
+
+        @Test
+        @DisplayName("a hull docked beside a built object, inside the hull's keep-out, does not hold the check "
+                + "either (review N1)")
+        void aHullBesideAnIntactObject() {
+            Rig rig = builtThenRestarted(12);
+            rig.players.set(0, at(50_000));
+            rig.hulls.add(new WorldPoint(8.5, 130.5, 8.5));
+            rig.steps(200);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertTrue(rig.manager.simulated(key("a")));
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.OCCUPIED, 0L));
+        }
+
+        @Test
+        @DisplayName("a player walking across a built object while it is verified does not make it sweep again and "
+                + "again: it finishes, and looks at each cell about once (review N1)")
+        void aPlayerWalkingAcrossAnIntactObject() {
+            Rig rig = builtThenRestarted(30);
+            for (int tick = 0; tick < 1_200; tick++) {
+                rig.players.set(0, new WorldPoint(8.5 - 10 + (tick / 10) % 20, 100.5, 8.5));
+                rig.step();
+            }
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(0L, rig.manager.snapshot().counters().getOrDefault(ActivationCause.OCCUPIED, 0L));
+            long box = 61L * 61 * 61;
+            assertTrue(rig.manager.snapshot().placerTotalExamined() <= box + 1_000,
+                    "examined " + rig.manager.snapshot().placerTotalExamined() + " of a box of " + box);
+        }
+
+        @Test
+        @DisplayName("a player who steps out and back in while an object is being built stalls it more than once but "
+                + "is told about once: one event for the whole build (review N1)")
+        void theStallIsToldOncePerBuild() {
+            Rig rig = new Rig(limits(32, 100, 512, 65_536));
+            rig.rock("a", 0, 0, 12);
+            rig.players.add(at(0));
+            int stalls = 0;
+            boolean waiting = false;
+            for (int cycle = 0; cycle < 4; cycle++) {
+                rig.players.set(0, at(0));
+                for (int tick = 0; tick < 60; tick++) {
+                    rig.step();
+                    boolean now = rig.view("a").map(view -> view.cause() == ActivationCause.OCCUPIED).orElse(false);
+                    stalls += now && !waiting ? 1 : 0;
+                    waiting = now;
+                }
+                rig.players.set(0, at(100));
+                rig.steps(3);
+            }
+            assertTrue(stalls >= 2, "it stalled " + stalls + " times: the test must make it stall more than once");
+            assertEquals(1, rig.manager.drainEvents().stream()
+                    .filter(event -> event.cause() == ActivationCause.OCCUPIED).count());
+        }
+
         @Test
         @DisplayName("a player beside the object, nowhere near its cells, delays nothing")
         void aPlayerBeside() {

@@ -23,6 +23,16 @@ public interface RealizationWorld {
     boolean isResident(int chunkX, int chunkZ);
 
     /**
+     * @param x the cell's {@code x}
+     * @param y the cell's {@code y}
+     * @param z the cell's {@code z}
+     * @return whether the cell is loaded air, so that {@link #placeIfAir} would write it: false when it holds any
+     *     block, is outside the build height, or is in a chunk that is not resident. A cell that is not air is never
+     *     written, so nothing about it needs protecting from a block.
+     */
+    boolean isAir(int x, int y, int z);
+
+    /**
      * Write a block if, and only if, the cell holds air. It never overwrites anything, which is what lets a
      * restart in the middle of a realization resume without erasing what a player built.
      *

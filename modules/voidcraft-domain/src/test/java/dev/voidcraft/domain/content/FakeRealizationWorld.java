@@ -48,6 +48,12 @@ final class FakeRealizationWorld implements RealizationWorld {
     }
 
     @Override
+    public boolean isAir(int x, int y, int z) {
+        return isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16)) && y >= -64 && y <= 319
+                && !blocks.containsKey(key(x, y, z));
+    }
+
+    @Override
     public boolean placeIfAir(int x, int y, int z, SpaceMaterial material) {
         if (!isResident(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) {
             violations.add("write into a chunk that is not resident at " + x + "," + y + "," + z);

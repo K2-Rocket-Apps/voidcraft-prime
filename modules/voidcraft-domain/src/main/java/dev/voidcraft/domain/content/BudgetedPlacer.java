@@ -527,6 +527,17 @@ public final class BudgetedPlacer {
             int dz = z - job.spec.centreZ();
             Optional<SpaceMaterial> material = blueprint.materialAt(dx, dy, dz);
             if (material.isPresent()) {
+                SpaceMaterial wanted = material.get();
+                // Only a cell that would really be written can bury anyone: one that already holds a block (the
+                // object standing, or a player's own) is never written, and an unfilled chest's cell is not either.
+                // Asking about occupants first made a verification of a built object wait for ever for a player
+                // standing on it (review N1).
+                if (!world.isAir(x, y, z) || (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.mode().fillsLoot())) {
+                    job.cell++;
+                    job.countExamined();
+                    examined++;
+                    continue;
+                }
                 if (policy.occupied(x, y, z)) {
                     // A block here would bury a player or push through a ship. Leave the cell, and come back.
                     job.skip(x, y, z);
@@ -537,13 +548,6 @@ public final class BudgetedPlacer {
                 }
                 if (placed >= writes) {
                     break;
-                }
-                SpaceMaterial wanted = material.get();
-                if (wanted == SpaceMaterial.LOOT_CHEST && !job.spec.mode().fillsLoot()) {
-                    job.cell++;
-                    job.countExamined();
-                    examined++;
-                    continue;
                 }
                 if (world.placeIfAir(x, y, z, wanted)) {
                     placed++;
