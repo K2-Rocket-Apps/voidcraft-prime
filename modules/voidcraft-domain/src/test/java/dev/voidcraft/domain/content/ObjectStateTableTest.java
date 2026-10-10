@@ -122,6 +122,48 @@ class ObjectStateTableTest {
     }
 
     @Test
+    @DisplayName("the snapshot is in the order of the keys' text however records were begun or restored, and "
+            + "restoring two records for one key is refused (review I3)")
+    void snapshotOrderAndDuplicates() {
+        ObjectStateTable table = new ObjectStateTable(100);
+        for (String path : List.of("rocks/g1/10.0.0", "rocks/g1/9.0.0", "rocks/g1/-1.0.0", "a", "rocks-b/x")) {
+            table.begin(object(path, 0.5, 0.5, 0.5, 5, 1L));
+        }
+        List<String> paths = table.snapshot().stream().map(s -> s.key().toString()).toList();
+        List<String> sorted = new ArrayList<>(paths);
+        sorted.sort(String::compareTo);
+        assertEquals(sorted, paths);
+        ObjectStateTable restored = new ObjectStateTable(100);
+        List<ObjectState> shuffled = new ArrayList<>(table.snapshot());
+        java.util.Collections.reverse(shuffled);
+        restored.restore(shuffled);
+        assertEquals(table.snapshot(), restored.snapshot());
+        ObjectState one = table.snapshot().get(0);
+        assertThrows(IllegalArgumentException.class, () -> new ObjectStateTable(10).restore(List.of(one, one)));
+    }
+
+    @Test
+    @DisplayName("the snapshot of 65,536 records costs the server thread a few milliseconds, not the tens a sort "
+            + "by key text did (review I3: 54 ms before, best of 12; the bound has ten times the headroom)")
+    void snapshotIsCheap() {
+        ObjectStateTable table = new ObjectStateTable(65_536);
+        List<ObjectState> saved = new ArrayList<>();
+        for (int i = 0; i < 65_536; i++) {
+            saved.add(new ObjectState(key("cradle_rocks/g1/" + (i % 500) + "." + (i / 500) + "." + (i % 2)), true,
+                    false, 20, i, i, 100, i));
+        }
+        table.restore(saved);
+        double best = Double.MAX_VALUE;
+        for (int round = 0; round < 9; round++) {
+            long started = System.nanoTime();
+            List<ObjectState> snapshot = table.snapshot();
+            best = Math.min(best, (System.nanoTime() - started) / 1e6);
+            assertEquals(65_536, snapshot.size());
+        }
+        assertTrue(best < 25.0, "best of 9 took " + best + " ms");
+    }
+
+    @Test
     @DisplayName("the capacity can change, as a reload may change it, and a lower one never drops a record")
     void capacityChanges() {
         ObjectStateTable table = new ObjectStateTable(5);

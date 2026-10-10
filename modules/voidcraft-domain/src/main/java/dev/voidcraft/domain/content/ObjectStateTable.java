@@ -6,13 +6,12 @@ import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.content.SpaceObject;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.TreeMap;
 
 /**
  * The durable state of every object the server has begun to build (ADR-0109 D7, D8), in memory, with its cap.
@@ -31,7 +30,8 @@ import java.util.OptionalInt;
  */
 public final class ObjectStateTable {
 
-    private final Map<CelestialKey, ObjectState> states = new HashMap<>();
+    /** Kept in key order, so a snapshot is a copy and not a sort: it is taken on the server thread. */
+    private final Map<CelestialKey, ObjectState> states = new TreeMap<>(CelestialKey.TEXT_ORDER);
     private int capacity;
     private long version;
     private long geometryVersion;
@@ -65,7 +65,7 @@ public final class ObjectStateTable {
      */
     public void restore(Collection<ObjectState> saved) {
         Objects.requireNonNull(saved, "saved");
-        Map<CelestialKey, ObjectState> restored = new HashMap<>();
+        Map<CelestialKey, ObjectState> restored = new TreeMap<>(CelestialKey.TEXT_ORDER);
         for (ObjectState state : saved) {
             if (restored.putIfAbsent(state.key(), state) != null) {
                 throw new IllegalArgumentException("two records for one object: " + state.key());
@@ -163,9 +163,13 @@ public final class ObjectStateTable {
                 state.radiusMetres(), state.seed(), planned.generation());
     }
 
-    /** @return an immutable copy of every record, sorted by key: what a write persists */
+    /**
+     * @return an immutable copy of every record, in the order of the keys' text: what a write persists. It is a
+     *     linear copy of what is already in order, so it costs the server thread a few milliseconds at the
+     *     default cap of 65,536 records and not the tens a sort by key text did
+     */
     public List<ObjectState> snapshot() {
-        return states.values().stream().sorted(Comparator.comparing(state -> state.key().toString())).toList();
+        return List.copyOf(states.values());
     }
 
     /** @return a number that grows with every change to any record */

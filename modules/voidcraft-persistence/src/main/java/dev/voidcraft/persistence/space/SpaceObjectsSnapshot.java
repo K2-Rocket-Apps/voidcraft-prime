@@ -1,13 +1,12 @@
 package dev.voidcraft.persistence.space;
 
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ObjectState;
 import dev.voidcraft.model.space.SectorLayout;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * What {@code space-objects.dat} holds (ADR-0109 D2, D8): the lattice, the world's space seed and the
@@ -43,15 +42,29 @@ public record SpaceObjectsSnapshot(
             throw new IllegalArgumentException("a pinned generation is at least 1, got " + generation);
         }
         Objects.requireNonNull(states, "states");
-        List<ObjectState> sorted = new ArrayList<>(states);
-        sorted.sort(Comparator.comparing(state -> state.key().toString()));
-        Set<String> keys = new HashSet<>();
-        for (ObjectState state : sorted) {
-            if (!keys.add(state.key().toString())) {
-                throw new IllegalArgumentException("two records for one object: " + state.key());
+        // Records that arrive already in key order (the state table's snapshot always does) are checked in one
+        // pass that allocates nothing and are not copied or sorted again: this runs on the server thread. Any
+        // other order is sorted here, so two snapshots of the same content are equal and write the same bytes.
+        states = List.copyOf(states);
+        if (!strictlyInOrder(states)) {
+            List<ObjectState> sorted = new ArrayList<>(states);
+            sorted.sort(Comparator.comparing(ObjectState::key, CelestialKey.TEXT_ORDER));
+            for (int i = 1; i < sorted.size(); i++) {
+                if (CelestialKey.TEXT_ORDER.compare(sorted.get(i - 1).key(), sorted.get(i).key()) == 0) {
+                    throw new IllegalArgumentException("two records for one object: " + sorted.get(i).key());
+                }
+            }
+            states = List.copyOf(sorted);
+        }
+    }
+
+    private static boolean strictlyInOrder(List<ObjectState> states) {
+        for (int i = 1; i < states.size(); i++) {
+            if (CelestialKey.TEXT_ORDER.compare(states.get(i - 1).key(), states.get(i).key()) >= 0) {
+                return false;
             }
         }
-        states = List.copyOf(sorted);
+        return true;
     }
 
     /**

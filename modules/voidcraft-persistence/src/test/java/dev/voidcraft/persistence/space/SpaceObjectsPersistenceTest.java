@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.space;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -180,6 +181,21 @@ class SpaceObjectsPersistenceTest {
             assertEquals(snapshot().withStates(states), snapshot().withStates(shuffled));
             assertArrayEquals(codec.encode(snapshot().withStates(states)),
                     codec.encode(snapshot().withStates(shuffled)));
+        }
+
+        @Test
+        @DisplayName("records already in key order are held as they are, not copied or sorted again, and the "
+                + "same records in another order give the same snapshot (review I3)")
+        void sortedInputIsKept() {
+            List<ObjectState> sorted = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                sorted.add(state(String.format("voidcraft:rocks/g1/%02d.0.0", i), false));
+            }
+            List<ObjectState> immutable = List.copyOf(sorted);
+            assertSame(immutable, snapshot().withStates(immutable).states());
+            List<ObjectState> backwards = new ArrayList<>(sorted);
+            Collections.reverse(backwards);
+            assertEquals(snapshot().withStates(immutable), snapshot().withStates(backwards));
         }
 
         @Test
