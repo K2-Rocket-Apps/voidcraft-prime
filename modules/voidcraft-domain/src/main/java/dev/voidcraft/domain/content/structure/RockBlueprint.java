@@ -13,13 +13,19 @@ import java.util.Optional;
  * farther than the radius, and the noise only ever pulls it in, which is what the bounds promise. The skin,
  * {@value #RIM_DEPTH} cells deep, is what a player sees, so it is mottled: pale stone with patches of tuff and of
  * dark deepslate, which is what gives a rock in the dark of space something to be seen by. Under it the body is
- * deepslate with patches of tuff, and ore (iron 1.4 percent, copper 0.8 percent of the blocks) only lies at least
- * {@value #ORE_MIN_DEPTH} cells under the surface, so a rock is never mined for ore by breaking its skin alone.
+ * deepslate with patches of tuff.
+ *
+ * <p><b>Ore</b> (iron 1.4 percent, copper 0.8 percent) is chosen among the cells <i>buried</i> in the rock: a cell is
+ * a candidate only when every cell within {@value #ORE_CLEARANCE} blocks of it in every direction (a 7 by 7 by 7
+ * cube) is rock too, so the nearest open space is at least {@code ORE_CLEARANCE + 1} blocks away and a rock is never
+ * mined for ore by breaking its skin or digging a few blocks in. Because only buried cells are candidates, ore
+ * is less than 1.4 + 0.8 percent of a rock's blocks, and less in a small rock, which has few buried cells: measured
+ * (seeds 1 to 6), iron is about 0.2, 0.6 and 0.9 percent of the blocks at radius 12, 24 and 40.
  */
 public final class RockBlueprint implements StructureBlueprint {
 
-    /** How deep under the surface ore may lie. */
-    static final double ORE_MIN_DEPTH = 5.0;
+    /** How many blocks of rock, in every direction, must surround a cell for it to be a candidate for ore. */
+    static final int ORE_CLEARANCE = 3;
 
     private static final double RIM_DEPTH = 3.0;
     private static final double IRON_CHANCE = 0.014;
@@ -66,6 +72,42 @@ public final class RockBlueprint implements StructureBlueprint {
         this.bounds = new BlockBox(-ex, -ey, -ez, ex, ey, ez);
     }
 
+    /** @return whether the cell and every cell within {@link #ORE_CLEARANCE} blocks of it are inside the rock */
+    private boolean buried(int dx, int dy, int dz) {
+        for (int x = -ORE_CLEARANCE; x <= ORE_CLEARANCE; x++) {
+            for (int y = -ORE_CLEARANCE; y <= ORE_CLEARANCE; y++) {
+                for (int z = -ORE_CLEARANCE; z <= ORE_CLEARANCE; z++) {
+                    if (depthOf(dx + x, dy + y, dz + z) < 0.0) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return how far inside the surface the cell is, in blocks along the line to the centre, or -1 when the cell
+     *     is not rock at all: outside the box, the ellipsoid or the lumpy surface
+     */
+    private double depthOf(int dx, int dy, int dz) {
+        if (!bounds.contains(dx, dy, dz)) {
+            return -1.0;
+        }
+        double ex = dx / ax;
+        double ey = dy / ay;
+        double ez = dz / az;
+        double d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 > (double) radius * radius) {
+            return -1.0;
+        }
+        double lump = (Noise.value(shapeSeed, dx / lumpScale, dy / lumpScale, dz / lumpScale) + 1.0) / 2.0;
+        double rough = (Noise.cell(roughSeed, dx, dy, dz) - 0.5) * 1.2;
+        double surface = Math.min((double) radius, radius * (0.72 + 0.28 * lump) + rough);
+        double distance = Math.sqrt(d2);
+        return distance > surface ? -1.0 : surface - distance;
+    }
+
     @Override
     public BlockBox bounds() {
         return bounds;
@@ -73,32 +115,13 @@ public final class RockBlueprint implements StructureBlueprint {
 
     @Override
     public Optional<SpaceMaterial> materialAt(int dx, int dy, int dz) {
-        if (!bounds.contains(dx, dy, dz)) {
+        double depth = depthOf(dx, dy, dz);
+        if (depth < 0.0) {
             return Optional.empty();
         }
-        double ex = dx / ax;
-        double ey = dy / ay;
-        double ez = dz / az;
-        double d2 = ex * ex + ey * ey + ez * ez;
-        if (d2 > (double) radius * radius) {
-            return Optional.empty();
-        }
-        double lump = (Noise.value(shapeSeed, dx / lumpScale, dy / lumpScale, dz / lumpScale) + 1.0) / 2.0;
-        double rough = (Noise.cell(roughSeed, dx, dy, dz) - 0.5) * 1.2;
-        double surface = Math.min((double) radius, radius * (0.72 + 0.28 * lump) + rough);
-        double distance = Math.sqrt(d2);
-        if (distance > surface) {
-            return Optional.empty();
-        }
-        double depth = surface - distance;
-        if (depth >= ORE_MIN_DEPTH) {
-            double roll = Noise.cell(oreSeed, dx, dy, dz);
-            if (roll < IRON_CHANCE) {
-                return StructureBlueprint.some(SpaceMaterial.ORE_IRON);
-            }
-            if (roll < IRON_CHANCE + COPPER_CHANCE) {
-                return StructureBlueprint.some(SpaceMaterial.ORE_COPPER);
-            }
+        double roll = Noise.cell(oreSeed, dx, dy, dz);
+        if (roll < IRON_CHANCE + COPPER_CHANCE && buried(dx, dy, dz)) {
+            return StructureBlueprint.some(roll < IRON_CHANCE ? SpaceMaterial.ORE_IRON : SpaceMaterial.ORE_COPPER);
         }
         double patch = Noise.value(materialSeed, dx / materialScale, dy / materialScale, dz / materialScale);
         if (depth < RIM_DEPTH) {

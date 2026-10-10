@@ -56,7 +56,7 @@ class RockBlueprintTest {
     }
 
     @Test
-    @DisplayName("a rock is solid: its middle is rock, every material is used, and ore is never at the surface")
+    @DisplayName("a rock is solid: its middle is rock, and every material is used")
     void shape() {
         RockBlueprint rock = new RockBlueprint(GOLDEN_SEED, 40);
         assertTrue(rock.materialAt(0, 0, 0).isPresent());
@@ -69,21 +69,69 @@ class RockBlueprintTest {
         long total = Cells.total(census);
         double ore = (census.get(SpaceMaterial.ORE_IRON) + census.get(SpaceMaterial.ORE_COPPER)) / (double) total;
         assertTrue(ore > 0.005 && ore < 0.04, "ore is " + ore + " of the rock");
-        BlockBox box = rock.bounds();
-        for (int x = box.minX(); x <= box.maxX(); x++) {
-            for (int y = box.minY(); y <= box.maxY(); y++) {
-                for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                    SpaceMaterial material = rock.materialAt(x, y, z).orElse(null);
-                    if (material == SpaceMaterial.ORE_IRON || material == SpaceMaterial.ORE_COPPER) {
-                        int[][] axes = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-                        for (int[] axis : axes) {
-                            assertTrue(rock.materialAt(x + axis[0], y + axis[1], z + axis[2]).isPresent(),
-                                    "ore at " + x + "," + y + "," + z + " is on the surface");
+    }
+
+    @Test
+    @DisplayName("ore is buried: every cell within three blocks of an ore cell, in every direction, is rock, so the "
+            + "nearest open space is at least four blocks away (review M3: a real distance check)")
+    void oreIsBuried() {
+        long oreCells = 0;
+        for (long radius : new long[] {8, 12, 24, 40}) {
+            for (long seed = 1; seed <= 4; seed++) {
+                RockBlueprint rock = new RockBlueprint(seed * 7_919 + radius, radius);
+                BlockBox box = rock.bounds();
+                for (int x = box.minX(); x <= box.maxX(); x++) {
+                    for (int y = box.minY(); y <= box.maxY(); y++) {
+                        for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                            SpaceMaterial material = rock.materialAt(x, y, z).orElse(null);
+                            if (material != SpaceMaterial.ORE_IRON && material != SpaceMaterial.ORE_COPPER) {
+                                continue;
+                            }
+                            oreCells++;
+                            assertEquals(Optional.empty(), nearestOpenWithin(rock, x, y, z, 3),
+                                    "ore at " + x + "," + y + "," + z + " of radius " + radius + " has open space "
+                                            + "within three blocks");
                         }
                     }
                 }
             }
         }
+        assertTrue(oreCells > 500, "the check saw " + oreCells + " ore cells");
+    }
+
+    private static Optional<String> nearestOpenWithin(RockBlueprint rock, int x, int y, int z, int blocks) {
+        for (int dx = -blocks; dx <= blocks; dx++) {
+            for (int dy = -blocks; dy <= blocks; dy++) {
+                for (int dz = -blocks; dz <= blocks; dz++) {
+                    if (rock.materialAt(x + dx, y + dy, z + dz).isEmpty()) {
+                        return Optional.of("(" + (x + dx) + ", " + (y + dy) + ", " + (z + dz) + ")");
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Test
+    @DisplayName("how much of a rock is ore, measured: the share the guide quotes, small rocks having less because "
+            + "they have fewer buried cells (review M3)")
+    void oreShare() {
+        double[] iron = new double[3];
+        long[] radii = {12, 24, 40};
+        for (int i = 0; i < radii.length; i++) {
+            long ore = 0;
+            long total = 0;
+            for (long seed = 1; seed <= 6; seed++) {
+                Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(seed * 31 + radii[i], radii[i]));
+                ore += census.getOrDefault(SpaceMaterial.ORE_IRON, 0L);
+                total += Cells.total(census);
+            }
+            iron[i] = ore / (double) total;
+        }
+        assertTrue(iron[0] < iron[1] && iron[1] < iron[2], "iron share grows with the rock: "
+                + java.util.Arrays.toString(iron));
+        assertTrue(iron[2] > 0.005 && iron[2] < 0.014, "a radius 40 rock is " + iron[2] + " iron");
+        assertTrue(iron[0] < 0.005, "a radius 12 rock is " + iron[0] + " iron");
     }
 
     @Test
@@ -151,10 +199,10 @@ class RockBlueprintTest {
         Map<SpaceMaterial, Long> census = Cells.census(new RockBlueprint(GOLDEN_SEED, 24));
         assertEquals(22_715L, Cells.total(census));
         assertEquals(4_668L, census.get(SpaceMaterial.ROCK_STONE));
-        assertEquals(12_169L, census.get(SpaceMaterial.ROCK_DEEP));
-        assertEquals(5_660L, census.get(SpaceMaterial.ROCK_TUFF));
-        assertEquals(133L, census.get(SpaceMaterial.ORE_IRON));
-        assertEquals(85L, census.get(SpaceMaterial.ORE_COPPER));
+        assertEquals(12_188L, census.get(SpaceMaterial.ROCK_DEEP));
+        assertEquals(5_678L, census.get(SpaceMaterial.ROCK_TUFF));
+        assertEquals(117L, census.get(SpaceMaterial.ORE_IRON));
+        assertEquals(64L, census.get(SpaceMaterial.ORE_COPPER));
         assertNotEquals(census, Cells.census(new RockBlueprint(GOLDEN_SEED + 1, 24)));
     }
 }
