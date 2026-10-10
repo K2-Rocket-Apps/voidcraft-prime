@@ -16,6 +16,9 @@ import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.VesselDeclaration;
+import dev.voidcraft.model.content.VesselSpawn;
+import dev.voidcraft.model.content.VesselTemplate;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.SectorIndex;
 import java.io.IOException;
 import java.io.InputStream;
@@ -188,7 +191,8 @@ public final class SpaceContentFiles {
                 replaceByKey(base.curated(), overlay.curated(), CuratedObject::key),
                 overlay.tuning().equals(ContentTuning.none()) ? base.tuning() : overlay.tuning(),
                 overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits(),
-                replaceByKey(base.vessels(), overlay.vessels(), VesselDeclaration::key));
+                replaceByKey(base.vessels(), overlay.vessels(), VesselDeclaration::key),
+                replaceByKey(base.templates(), overlay.templates(), VesselTemplate::key));
     }
 
     private static <T> List<T> replaceByKey(List<T> base, List<T> overlay, Function<T, CelestialKey> key) {
@@ -456,13 +460,35 @@ public final class SpaceContentFiles {
         }
 
         private VesselDeclaration vessel(Fields f) {
-            f.known(Set.of("id", "appearance"));
+            f.known(Set.of("id", "appearance", "spawn"));
             String id = f.string("id");
             Optional<String> lookText = f.optString("appearance");
             CelestialKey key = key(id);
             SkyAppearance look = lookText.map(this::appearance)
                     .orElse(SkyAppearance.defaultFor(ContentClass.VESSEL.celestialKind()));
-            return new VesselDeclaration(key, look);
+            Optional<VesselSpawn> spawn = f.optObject("spawn").map(this::spawn);
+            return new VesselDeclaration(key, look, spawn);
+        }
+
+        private VesselSpawn spawn(Fields s) {
+            s.known(Set.of("template", "at", "facing", "revision"));
+            CelestialKey template = key(s.string("template"));
+            long[] at = s.ints("at", 3);
+            String facing = s.optString("facing").orElse("south");
+            BlockFacing bow = switch (facing.toLowerCase(Locale.ROOT)) {
+                case "north" -> BlockFacing.NORTH;
+                case "south" -> BlockFacing.SOUTH;
+                case "east" -> BlockFacing.EAST;
+                case "west" -> BlockFacing.WEST;
+                default -> throw new ElementError("spawn.facing \"" + facing
+                        + "\" is not one of north, south, east, west: a vessel is turned about the vertical only");
+            };
+            long revision = s.optInteger("revision").orElse(VesselSpawn.MIN_REVISION);
+            if (revision < VesselSpawn.MIN_REVISION || revision > VesselSpawn.MAX_REVISION) {
+                throw new ElementError("spawn.revision " + revision + " is outside " + VesselSpawn.MIN_REVISION
+                        + " to " + VesselSpawn.MAX_REVISION);
+            }
+            return new VesselSpawn(template, (int) revision, at[0], at[1], at[2], bow);
         }
 
         private ContentTuning tuning(Fields f) {
@@ -494,7 +520,8 @@ public final class SpaceContentFiles {
             f.known(Set.of("max_types", "max_regions", "max_distributions", "max_curated", "max_addressable_objects",
                     "projected_per_observer", "planned_cell_cache", "cells_per_query", "max_active_objects",
                     "realization_blocks_per_tick", "activation_range_m", "ticketed_chunks",
-                    "durable_state_records", "max_vessels", "naked_eye_range_m"));
+                    "durable_state_records", "max_vessels", "naked_eye_range_m", "max_spawned_vessels",
+                    "max_vessel_blocks", "vessel_blocks_per_tick"));
             ContentLimits standard = ContentLimits.standard();
             return new ContentLimits(
                     (int) limit(f, "max_types", standard.maxTypes(), ContentLimits.CEILING_TYPES),
@@ -521,7 +548,13 @@ public final class SpaceContentFiles {
                             ContentLimits.CEILING_DURABLE_STATE_RECORDS),
                     (int) limit(f, "max_vessels", standard.maxVessels(), ContentLimits.CEILING_VESSELS),
                     (int) limit(f, "naked_eye_range_m", standard.nakedEyeRangeMetres(),
-                            ContentLimits.CEILING_NAKED_EYE_RANGE_METRES));
+                            ContentLimits.CEILING_NAKED_EYE_RANGE_METRES),
+                    (int) limit(f, "max_spawned_vessels", standard.maxSpawnedVessels(),
+                            ContentLimits.CEILING_SPAWNED_VESSELS),
+                    (int) limit(f, "max_vessel_blocks", standard.maxVesselBlocks(),
+                            ContentLimits.CEILING_VESSEL_BLOCKS),
+                    (int) limit(f, "vessel_blocks_per_tick", standard.vesselBlocksPerTick(),
+                            ContentLimits.CEILING_VESSEL_BLOCKS_PER_TICK));
         }
 
         private long limit(Fields f, String name, long standard, long ceiling) {

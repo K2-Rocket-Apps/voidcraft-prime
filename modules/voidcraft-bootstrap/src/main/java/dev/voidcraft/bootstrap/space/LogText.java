@@ -8,7 +8,7 @@ package dev.voidcraft.bootstrap.space;
  * written out as its escape ({@code \u000a}) instead. Ordinary text, punctuation and non-ASCII letters
  * pass through untouched.
  */
-final class LogText {
+public final class LogText {
 
     private LogText() {
     }
@@ -18,7 +18,7 @@ final class LogText {
      * @return the text with control characters, DEL and the Unicode line separators escaped; the same
      *     object when there was nothing to escape
      */
-    static String safe(String text) {
+    public static String safe(String text) {
         if (text == null) {
             return "null";
         }

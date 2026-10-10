@@ -219,6 +219,7 @@ public enum SpaceFaultCode {
      */
     BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED),
 
+    /**
      * A vessel template places more blocks than {@code ContentLimits.maxVesselBlocks}, so building it would cost the
      * server minutes: a capital hull is a build of its own (ADR-0111 D9, D10).
      *

@@ -19,6 +19,8 @@ import dev.voidcraft.model.content.ContentTuning;
 import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.ObjectGeneration;
 import dev.voidcraft.model.content.SlabBand;
+import dev.voidcraft.model.content.VesselSpawn;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import java.io.IOException;
@@ -946,6 +948,115 @@ class SpaceContentFilesTest {
             SpaceContentFiles.ParseResult result = SpaceContentFiles.readOperatorFile(file);
             assertEquals(java.util.Optional.empty(), result.contents());
             assertTrue(result.errors().get(0).contains("space-content.json"), result.errors().get(0));
+        }
+    }
+    @Nested
+    @DisplayName("vessels that ask to be built (Issue #414, ADR-0111 D3)")
+    class SpawningVessels {
+
+        private static String file(String... vessels) {
+            return "{\"schema\":1,\"vessels\":[" + String.join(",", vessels) + "]}";
+        }
+
+        private static String vessel(String id, String spawnBody) {
+            return "{\"id\":\"" + id + "\",\"spawn\":{" + spawnBody + "}}";
+        }
+
+        private static final String GOOD = "\"template\":\"voidcraft:survey_skiff\",\"at\":[150000,128,900],"
+                + "\"facing\":\"west\",\"revision\":2";
+
+        @Test
+        @DisplayName("a spawn is read as written, and facing and revision default to south and 1")
+        void read() {
+            ContentContents contents = contents(file(vessel("pack:skiff", GOOD), vessel("pack:plain",
+                    "\"template\":\"voidcraft:survey_skiff\",\"at\":[1,2,3]")));
+            VesselSpawn spawn = contents.vessels().get(0).spawn().orElseThrow();
+            assertEquals(new VesselSpawn(key("voidcraft:survey_skiff"), 2, 150_000, 128, 900, BlockFacing.WEST), spawn);
+            assertEquals(new VesselSpawn(key("voidcraft:survey_skiff"), 1, 1, 2, 3, BlockFacing.SOUTH),
+                    contents.vessels().get(1).spawn().orElseThrow());
+        }
+
+        @Test
+        @DisplayName("a vessel with no spawn is slice 3's tracked reference, unchanged")
+        void trackedStaysTracked() {
+            ContentContents contents = contents(file("{\"id\":\"pack:tracked\"}"));
+            assertEquals(java.util.Optional.empty(), contents.vessels().get(0).spawn());
+        }
+
+        @Test
+        @DisplayName("a revision of 0 or 10,000, a bow of up or sideways, and a template key with no colon each drop "
+                + "that declaration, by name, and the rest applies")
+        void droppedByName() {
+            SpaceContentFiles.ParseResult result = parse(file(
+                    vessel("pack:zero", "\"template\":\"voidcraft:t\",\"at\":[0,0,0],\"revision\":0"),
+                    vessel("pack:huge", "\"template\":\"voidcraft:t\",\"at\":[0,0,0],\"revision\":10000"),
+                    vessel("pack:up", "\"template\":\"voidcraft:t\",\"at\":[0,0,0],\"facing\":\"up\""),
+                    vessel("pack:askew", "\"template\":\"voidcraft:t\",\"at\":[0,0,0],\"facing\":\"sideways\""),
+                    vessel("pack:colonless", "\"template\":\"nocolon\",\"at\":[0,0,0]"),
+                    vessel("pack:fine", GOOD)));
+            assertEquals(List.of(key("pack:fine")),
+                    result.contents().orElseThrow().vessels().stream().map(v -> v.key()).toList());
+            assertEquals(5, result.droppedElements());
+            for (String name : List.of("pack:zero", "pack:huge", "pack:up", "pack:askew", "pack:colonless")) {
+                assertTrue(result.errors().stream().anyMatch(e -> e.contains(name) && e.contains("was dropped")),
+                        name + " in " + result.errors());
+            }
+        }
+
+        @Test
+        @DisplayName("a spawn of the wrong shape refuses the file whole, as every wrong shape does: an unknown key, "
+                + "two coordinates, a fraction, a missing template")
+        void shapeRefusesTheFile() {
+            for (String body : List.of(
+                    GOOD + ",\"speed\":3",
+                    "\"template\":\"voidcraft:t\",\"at\":[1,2]",
+                    "\"template\":\"voidcraft:t\",\"at\":[1,2.5,3]",
+                    "\"at\":[1,2,3]")) {
+                SpaceContentFiles.ParseResult result = parse(file(vessel("pack:bad", body)));
+                assertEquals(java.util.Optional.empty(), result.contents(), body);
+                assertFalse(result.errors().isEmpty(), body);
+            }
+        }
+
+        @Test
+        @DisplayName("a repeated vessel id keeps the first and names the later")
+        void repeatedId() {
+            SpaceContentFiles.ParseResult result = parse(file(vessel("pack:skiff", GOOD), vessel("pack:skiff",
+                    "\"template\":\"voidcraft:other\",\"at\":[9,9,9]")));
+            assertEquals(1, result.contents().orElseThrow().vessels().size());
+            assertEquals(key("voidcraft:survey_skiff"),
+                    result.contents().orElseThrow().vessels().get(0).spawn().orElseThrow().template());
+            assertTrue(result.errors().stream().anyMatch(e -> e.contains("pack:skiff") && e.contains("already")),
+                    result.errors().toString());
+        }
+
+        @Test
+        @DisplayName("the three vessel limits fall back with a warning past their ceilings, and are taken inside them")
+        void limits() {
+            SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":33,"
+                    + "\"max_vessel_blocks\":25001,\"vessel_blocks_per_tick\":4097}}");
+            ContentLimits defaults = ContentLimits.standard();
+            ContentLimits fallen = past.contents().orElseThrow().limits();
+            assertEquals(defaults.maxSpawnedVessels(), fallen.maxSpawnedVessels());
+            assertEquals(defaults.maxVesselBlocks(), fallen.maxVesselBlocks());
+            assertEquals(defaults.vesselBlocksPerTick(), fallen.vesselBlocksPerTick());
+            assertEquals(3, past.warnings().size(), past.warnings().toString());
+            ContentLimits taken = contents("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":32,"
+                    + "\"max_vessel_blocks\":1000,\"vessel_blocks_per_tick\":512}}").limits();
+            assertEquals(32, taken.maxSpawnedVessels());
+            assertEquals(1_000, taken.maxVesselBlocks());
+            assertEquals(512, taken.vesselBlocksPerTick());
+        }
+
+        @Test
+        @DisplayName("an operator's vessel replaces the default pack's of the same id, and templates are carried over")
+        void overlay() {
+            ContentContents base = contents(file(vessel("pack:skiff", GOOD)));
+            ContentContents operator = contents(file(vessel("pack:skiff",
+                    "\"template\":\"voidcraft:survey_skiff\",\"at\":[5,128,5]")));
+            ContentContents merged = SpaceContentFiles.overlay(base, operator);
+            assertEquals(1, merged.vessels().size());
+            assertEquals(5, merged.vessels().get(0).spawn().orElseThrow().x());
         }
     }
 }
