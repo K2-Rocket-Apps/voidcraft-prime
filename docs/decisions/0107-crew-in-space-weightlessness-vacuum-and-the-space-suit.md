@@ -225,7 +225,7 @@ harmless.
 
 - **Mobs, items and projectiles keep vanilla gravity in space.** A dropped item — a suit included —
   falls into the void below `min_y`. Weightless entities other than players are later work.
-- **Players can drift into the void** (below y −128) or away for ever. Nothing catches a lost player.
+- **Players can drift into the void** (below `min_y - 64`: y −448 since ADR-0113, −128 in a world whose dimension has not changed) or away for ever. Nothing catches a lost player.
 - **The drift check is lenient inside a hull's volume** (being aboard counts as contact) and within
   its tolerance (1 m/s plus a quarter of the line's speed, two strikes before a rewind).
 - **Water and lava in zero-g** behave as vanilla, gravity and drag included.

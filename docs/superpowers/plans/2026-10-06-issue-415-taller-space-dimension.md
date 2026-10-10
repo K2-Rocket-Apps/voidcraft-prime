@@ -125,6 +125,15 @@ The trial ran `test`, `checkFormat` and the two smokes above; it did not run `./
 
 ## Slice 2 merge notes (read this before Task 0)
 
+
+> **Phase B ran on the merged tree (`835e11d5`, PR #453), after slice 2's three review rounds.** What the merge changed in this plan's sites, all verified by compiling: the same 14 production reads of
+> the removed constants, at `ActivationManager.java:484` (`touch`), `BudgetedPlacer.java:237-238`, `StructureAudit.java:70`, `ObjectState.java:46-48`, `ContentCatalog.java:192, 242-243`,
+> `ContentInterest.java:343, 345`, `ObjectPlanner.java:112-113`; `ActivationManager.tick(tick, players, hulls, everyone, world)` calls `update` inside a `try` (so `update` gains the `RealizationWorld` and asks
+> `holdsBand` once per pass, line 288); the job is built at line 708; `SpaceSkyService` admits at 379 and audits at 765; `RealizationWorld.isAir` is new, and the test fake's hard-coded `y >= -64 && y <= 319`
+> there becomes `minY`/`maxYExclusive`; `ObjectsPin` has a `durable` flag (`new ObjectsPin(42L, 2, true)`); `ActivationCause` ends with more constants than `OCCUPIED`, and `BAND_NOT_IN_DIMENSION` is appended after
+> the last; the default pack is slice 2's (`types=3 ... curated=3`), so the migration smoke records its own control. Slice 3 (in review, not merged) also edits `ObjectState` consumers,
+> `SpaceObjectsSnapshot` (schema 3), `ContentLimits`, `ContentType`, `Blueprints.refusal`, `ObjectStateTable`, `ContentInterest`, docs and scripts, so every edit here is the smallest mechanical one in those files.
+
 Phase B starts after Issue #38's slice 2 has merged, because both touch `SlabBand`. **What slice 2 actually built**, read from
 branch `issue-38-slice-2` at `045e7e87`, and the same sites and signatures re-checked unchanged at `69ec9c05` apart from line numbers (read-only; re-run the `git grep` in Task 0 on the merged tree, because slice 2 was still
 under review when this was written). It reads the five constants at these sites, and nowhere else outside tests:

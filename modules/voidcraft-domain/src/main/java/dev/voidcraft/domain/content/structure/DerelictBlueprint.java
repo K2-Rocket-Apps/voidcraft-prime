@@ -46,7 +46,7 @@ public final class DerelictBlueprint implements StructureBlueprint {
 
     /**
      * @param seed the object's seed
-     * @param radius the radius, from 16 m to 128 m
+     * @param radius the radius, from 16 m to ContentType.MAX_RADIUS_METRES
      * @throws IllegalArgumentException when the radius is out of range
      */
     public DerelictBlueprint(long seed, long radius) {

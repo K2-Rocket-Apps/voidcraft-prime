@@ -72,14 +72,14 @@ All numbers are plain integers: no fractions, no exponents, no `NaN`. Every `id`
 | body | `position` **or** `orbit` | Exactly one. `orbit` has `parent`, `radius_m`, `period_ticks`, `phase_ticks`, and optionally `inclination_mrad` and `node_mrad`. |
 | body | `appearance` | One of `default`, `star_yellow`, `rocky_grey`, `rocky_red`, `cloudy_pale`, `ocean_blue`, `gas_tan`, `ice_pale`, `rock_dark`, `dust_grey`. Unnamed bodies get their kind's default. |
 | type | `class` | `asteroid`, `station` or `derelict`. All three are built from blocks when something comes near (see below). |
-| type | `min_radius_m`, `max_radius_m` | 1 to 128, so a block-built object always fits the 384 m slab. A `station` or `derelict` needs a minimum of at least **16**: its ring, spokes and hub need the room. A type below that is dropped and named. |
+| type | `min_radius_m`, `max_radius_m` | 1 to 320 in a generation 2 world and 1 to 128 in a generation 1 world (one created before the dimension grew), so a block-built object always fits its world's band; the server refuses a type over its world's ceiling and names it. A `station` or `derelict` needs a minimum of at least **16**: its ring, spokes and hub need the room. A type below that is dropped and named. |
 | type | `activation_range_m` | Optional. How near a player must be to the object's edge to activate it, 1 to 512; without it the `limits.activation_range_m` default (192) applies. A hull's range is this plus 128 m. |
 | type | `individual_range_m` | How near an observer must be to be told about one object of this type individually: 64 to 20,000. Beyond it, only the region's dust. |
 | region | `centre`, `radius_m` | A flat disc: `[x, z]` in world metres, radius 1 to 200,000. It lies in the build slab's plane. |
 | distribution | `id` | **At most 24 characters of path**, because the id prefixes every object it places and a replicable key is at most 64. |
 | distribution | `density_milli`, `slots` | Expected objects per 512 m cell in thousandths (1 to 4,000), over 1 to 8 slots; a slot holds at most one object, so `density_milli` is at most `slots` times 1,000. |
 | distribution | `salt` | Separates this distribution's pattern from every other's. |
-| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep the object inside the slab (`y` from `-64 + radius + 4` to `320 - radius - 4`); radius 1 to 128, and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
+| curated | `at`, `radius_m` | `[x, y, z]` in world metres, which must keep the object inside the world's band (`y` from the band's minimum `+ radius + 4` to its maximum `- radius - 4`: generation 2 is y -384 to 639, generation 1 is y -64 to 319, and the refusal names the band); radius 1 to 320 (128 in generation 1), and at least 16 for a station or derelict (the catalog refuses a smaller one, `RADIUS_BELOW_CLASS_MINIMUM`). **Once an object has been built, its position cannot be changed by editing this file**: it stays where it was built (see "Honest gaps"). Remove it and add a new key. |
 | tuning | `density_multiplier_permille` | Scales every density: 1000 leaves it alone, 2000 doubles it, 0 places nothing. 0 to 4,000. |
 | tuning | `disabled_types` | Types switched off: nothing of them is placed or told to anyone. |
 
@@ -96,7 +96,7 @@ There are four outcomes, from worst to mildest, and the server stays up in all o
   zero, a key with no colon, an unknown `appearance`, a body of kind `asteroid`, or an `id` already used earlier in
   the same array: the first one is kept and the log names the repeat). The rest of the file applies.
 - **An element is refused by the catalog**: it is well formed but cannot be admitted (a missing region or type, a
-  region outside the ±6,500 km envelope, a curated object outside the slab, a distribution that would take the
+  region outside the ±6,500 km envelope, a curated object outside the world's band, a distribution that would take the
   expected object count past `max_addressable_objects`, a key with a control character in it, or a region or curated
   object whose `id` is already a body's, a region's, or has the shape reserved for generated objects,
   `<name>/g<n>/<cx>.<cz>.<slot>`: two things in the sky may not share a key). The log names each one with its reason.
@@ -150,20 +150,28 @@ Procedural objects are **never stored**. Each is a pure function of the world's 
 generation, its distribution and a cell, so a restart, a second server and a reconnecting client all agree on every
 one exactly.
 
-- A **cell** is a 512 m column across the whole 384 m slab. A distribution offers `slots` positions per cell.
+- A **cell** is a 512 m column across the whole of the world's band. A distribution offers `slots` positions per cell.
 - A slot holds an object if a hash of `(seed, generation, salt, cell, slot)` falls under
   `density / slots`. Its position, radius and seed come from **independent** hashes, so **raising density only
   adds objects and lowering it only removes them**: no surviving object moves or is renamed.
 - An object's key is `<distribution>/g<generation>/<cx>.<cz>.<slot>`, for example
   `voidcraft:cradle_rocks/g1/292.-3.1`. A curated object's key is the author's.
-- **Everything block-built lives in the slab.** `voidcraft:space` is 384 m tall (y -64 to 319) although its
-  sectors are 3-D, so a ship flying above or below the slab meets sky and virtual content only.
+- **Everything block-built lives in the world's band.** `voidcraft:space` is 1,024 m tall (y -384 to 639) although its
+  sectors are 3-D, so a ship flying above or below the band meets sky and virtual content only. A world created after
+  Issue #415 is pinned to generation 2 and places across all of it; a world created before stays on generation 1 for
+  ever: its objects keep their keys and positions in the old 384 m band (y -64 to 319), which lies inside the taller
+  dimension (ADR-0113).
 
 ## The generation pin
 
 `<world>/voidcraft/space-objects.dat` records the world's **space seed** and the **placement generation** it is
 pinned to, written once, when the world first runs content. It sits beside `space.dat` and is never part of it, so
 a world from before this feature carries no new risk.
+
+A world with no `space-objects.dat` is pinned to the newest generation (2); nothing ever re-pins a world, and deleting the
+file re-rolls the seed and abandons every object's identity (not supported). The server logs
+`Voidcraft space band: generation=N y=a..b (H m) dimension y=c..d fits=true` at boot and refuses to realize an object
+whose band the dimension does not hold (cause `BAND_NOT_IN_DIMENSION`), so an edited dimension type cannot drop blocks silently.
 
 A newer build keeps using the pinned generation. Durable state is keyed by the whole object key, which embeds the
 generation, so state saved against a `g1` object can never attach to a different object of another generation.
@@ -256,7 +264,7 @@ Marking an object modified sends no client anything: nothing in a sky changes.
 ## What an object is made of
 
 Every block-built class is a pure function of its class, key, seed and radius (the *blueprint*), so a restart, a second server
-and a resumed build agree on every block. All are inside the radius, and so inside the 384 m slab.
+and a resumed build agree on every block. All are inside the radius, and so inside the world's band.
 
 - **An asteroid** is a lumpy ellipsoid of dark rock: stone, tuff and deepslate, mottled on its skin, with **iron and copper
   ore buried in it**: ore is chosen (1.4% iron, 0.8% copper) only among cells every one of whose neighbours within 3 blocks in
@@ -312,7 +320,8 @@ All behind `-Dvoidcraft.devCommands=true` and permission level 4; see [`dev-comm
 
 ```
 > /voidcraftdev space content status
-space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=1 procedural=on fingerprint=706fe679eb99de9d revision=1
+space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=2 procedural=on fingerprint=706fe679eb99de9d revision=1
+Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
 space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
 operator file: voidcraft-space-content/voidcraft/space-content.json (none)
 
@@ -407,8 +416,9 @@ look.
   deliberately no radius or distance, so the client cannot derive a thickness: seen from beside the slab, the dust is
   a line and the rocks scatter a few degrees above and below it (`verification/issue-38-space-content/pr1/rim.png`).
   Giving the sheet the slab's thickness would need a deliberate disclosure decision.
-- **Block-built content can only exist in the 384 m build slab.** A taller dimension affects saved worlds and is a
-  follow-up.
+- **One change of the dimension's height is guarded, not prevented.** Rolling the dimension type back to 384 m loses every
+  block outside y -64 to 319 and leaves ghost ships (ADR-0113 D6), and a test fails if a change would silently misread saved
+  heightmaps (D5). A region's dust sheet stays one flat sheet at y 128 while generation 2's rocks fill 1,024 m.
 - **Vessels cannot be spawned in production**, only tracked; spawning is a follow-up.
 - **A body cannot be removed from an existing world** by editing a file (see above).
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so the

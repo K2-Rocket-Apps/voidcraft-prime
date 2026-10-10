@@ -3,7 +3,8 @@
 - **Status:** **Proposed.** Written before slice 1 of Issue #38 was built, and updated as each of the
   four slices lands. **Slices 1 and 2 are built** (D6, D7 and D8's schema 2 landed with slice 2; the
   [slice 2 as built](#slice-2-as-built-rulings-and-gaps) section lists every ruling it made); slices 3 and 4
-  remain, so the record stays Proposed.
+  remain, so the record stays Proposed. Issue #415 ([ADR-0113](0113-a-taller-space-dimension.md)) made the slab a
+  per-generation band: where this record says "the slab" for a generation 2 world, read its 1,024 m band (y -384 to 639).
 - **Decision date:** 2026-10-06
 - **Owner:** [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -37,8 +38,9 @@ server authority throughout, and for evidence at stated object counts.
 
 Four facts about this repository shape the answer more than the issue text does.
 
-- **The dimension is 384 m tall** (`min_y` -64, `height` 384) although the sector lattice is three
-  dimensional. Block-built content can only exist in that slab.
+- **The dimension was 384 m tall** (`min_y` -64, `height` 384) although the sector lattice is three
+  dimensional. Block-built content can only exist in that slab. Since Issue #415 it is 1,024 m (ADR-0113), and a world
+  created before keeps the 384 m band as generation 1.
 - **No streamed world-block placer exists.** The only bulk placer for non-ship blocks fills at most
   16,384 cells in a single tick and does not check chunk residency.
 - **Vanilla forced chunks are persisted and unreferenced**, so a missed release leaks them across
@@ -587,8 +589,8 @@ with what it costs if it is wrong.
 
 ## Honest gaps
 
-- **Block-built content exists only in the 384 m slab.** A ship flying above or below it meets sky
-  glyphs and virtual content only. A taller dimension is a follow-up that affects saved worlds.
+- **Block-built content exists only in the world's band** (384 m in generation 1, 1,024 m in generation 2, ADR-0113). A ship
+  flying above or below it meets sky glyphs and virtual content only.
 - **Vessels cannot be spawned in production.** A follow-up issue covers a no-player stage and its chunk
   cost.
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so
