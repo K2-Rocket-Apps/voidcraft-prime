@@ -93,6 +93,13 @@ def held_of(sky):
     return table
 
 
+def first_sky_holds(sky, key):
+    """Whether the first usable sky a client was ever sent held a key, and was the first or second it received (the
+    poll starts when the player exists, so one sky can precede it: that one is the omission for another dimension)."""
+    return (key in sky.get("firstAvailableKeys", "-").split(",")
+            and 0 < int(number(sky.get("firstAvailableReceived"))) <= 2)
+
+
 def sessions(client_text):
     """The client log split at each JVM start, so a tag is read from the right session."""
     parts = re.split(r"(?=DISCOVERY-WITNESS harness installed)", client_text)
@@ -426,8 +433,10 @@ if "A" in stages:
         second_a = sessions_a[1] if len(sessions_a) > 1 else ""
         after = witness(second_a, "SKY", "s7_after")
         first_tick = held_of(after).get(CURRENT)
-        check("stage A reconnect: A's new session holds the anomaly it discovered, from a sky it was sent after joining",
-              CURRENT in objects_of(after) and first_tick is not None and after.get("available") == "true",
+        check("stage A reconnect: A's new session was told the anomaly it discovered in the first usable sky it was "
+              "sent after joining, and holds it",
+              CURRENT in objects_of(after) and first_tick is not None and after.get("available") == "true"
+              and first_sky_holds(after, CURRENT),
               str(after.get("_line", ""))[-200:])
         after_b = witness(first_b, "SKY", "s7_b_after")
         before_b = witness(first_b, "SKY", "s7_before")
@@ -478,11 +487,15 @@ if "B" in stages:
     last_c = sessions_c[-1] if sessions_c else ""
     sky_a = witness(last_a, "SKY", "sb1")
     sky_c = witness(last_c, "SKY", "sb1")
-    check("stage B sb1: A, discovered before the restart, holds the anomaly from its first sky (the file restored it)",
-          CURRENT in objects_of(sky_a) and CURRENT in held_of(sky_a), str(sky_a.get("_line", ""))[-200:])
-    check("stage B sb1: C, who has never discovered anything, holds nothing and was sent skies",
+    check("stage B sb1: A, discovered before the restart, was told the anomaly in the first usable sky it was sent "
+          "(the file restored the discovery) and holds it",
+          CURRENT in objects_of(sky_a) and CURRENT in held_of(sky_a) and first_sky_holds(sky_a, CURRENT),
+          str(sky_a.get("_line", ""))[-200:])
+    check("stage B sb1: C, who has never discovered anything, holds nothing, in skies it was sent (at least two) and "
+          "none it missed",
           sky_c.get("heldSinceMark") == "-" and CURRENT not in objects_of(sky_c)
-          and int(number(sky_c.get("skiesSinceMark"))) >= 0 and sky_c.get("missed") == "0",
+          and sky_c.get("firstAvailableKeys") == "-"
+          and int(number(sky_c.get("skiesSinceMark"))) >= 2 and sky_c.get("missed") == "0",
           str(sky_c.get("_line", ""))[-200:])
     enter = capture(server_b, "enter_c")
     ticks = [int(m.group(1)) for line in enter for m in [re.search(r"The time is (\d+)", line)] if m]

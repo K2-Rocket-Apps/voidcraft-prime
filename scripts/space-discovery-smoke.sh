@@ -703,6 +703,8 @@ if [ "${SPACE_DISCOVERY_EVIDENCE:-0}" = "1" ]; then
     grep -hE "DISCOVERY-WITNESS|Voidcraft space|SPACE-DISCOVERY-|space (discoveries|vessels|activity)|The time is|entity data|rewound" \
         "${client_log_a}" "${client_log_b}" "${log_a}" "${log_b}" "${log_c1}" "${log_c2}" "${log_c3}" \
         > "${evidence_dir}/evidence-lines.txt" 2>/dev/null || true
+    # The repository's whitespace check refuses trailing blanks, and a log line may end in one.
+    sed -i 's/[[:space:]]*$//' "${evidence_dir}/summary.txt" "${evidence_dir}/evidence-lines.txt"
     echo "==> evidence copied to ${evidence_dir}" >&2
 fi
 

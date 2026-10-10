@@ -18,6 +18,8 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
@@ -38,7 +40,8 @@ import org.slf4j.LoggerFactory;
  * <pre>
  *   mark                 forget what skies held since the last mark, and count skies again from zero
  *   sky tag              the sky now: its objects of kind ANOMALY or VESSEL with their level, the skies received, the
- *                        skies missed by polling, and which keys any sky since the mark held
+ *                        skies missed by polling, which keys any sky since the mark held, and what the first usable
+ *                        sky this client was ever sent held (firstAvailableKeys)
  *   report tag           where the player is, in which dimension and game mode, and their health
  *   speed tag            the client's own velocity and position, for the push
  *   shot name            save a screenshot to screenshots/name.png
@@ -65,6 +68,10 @@ public final class SpaceDiscoveryWitness {
     /** Every key of the new kinds that any sky received since the last mark held, with the client tick it first did. */
     private static final Map<String, Long> heldSinceMark = new LinkedHashMap<>();
     private static long skiesSinceMark;
+    /** The first usable sky this client received, and what of the new kinds it held: never cleared by a mark. */
+    private static long firstAvailableTick = -1;
+    private static long firstAvailableReceived;
+    private static String firstAvailableKeys = "-";
 
     private SpaceDiscoveryWitness() {
     }
@@ -129,10 +136,17 @@ public final class SpaceDiscoveryWitness {
         skiesSinceMark += lastReceived < 0 ? 0 : Math.max(0, received - lastReceived);
         lastReceived = received;
         SkyProjection sky = SkyProjectionClientState.current();
+        Set<String> keys = new TreeSet<>();
         for (CelestialProjection body : sky.bodies()) {
             if (body.kind() == CelestialKind.ANOMALY || body.kind() == CelestialKind.VESSEL) {
                 heldSinceMark.putIfAbsent(body.key().toString(), client.level.getGameTime());
+                keys.add(body.key().toString());
             }
+        }
+        if (firstAvailableTick < 0 && sky.available()) {
+            firstAvailableTick = client.level.getGameTime();
+            firstAvailableReceived = received;
+            firstAvailableKeys = keys.isEmpty() ? "-" : String.join(",", keys);
         }
     }
 
@@ -212,9 +226,11 @@ public final class SpaceDiscoveryWitness {
         long simulated = sky.bodies().stream().filter(body -> body.lod() == SpaceLod.SIMULATED).count();
         LOGGER.info(String.format(Locale.ROOT,
                 "%s SKY %s tick=%d dimension=%s available=%s received=%d missed=%d total=%d simulated=%d drawn=%d "
-                        + "skiesSinceMark=%d objects=%s heldSinceMark=%s", TAG, tag, client.level.getGameTime(),
+                        + "skiesSinceMark=%d firstAvailableTick=%d firstAvailableReceived=%d firstAvailableKeys=%s "
+                        + "objects=%s heldSinceMark=%s", TAG, tag, client.level.getGameTime(),
                 client.level.dimension().location(), sky.available(), SkyProjectionClientState.received(), missed,
-                sky.bodies().size(), simulated, frame.bodyCount(), skiesSinceMark, objects.isEmpty() ? "-" : objects,
+                sky.bodies().size(), simulated, frame.bodyCount(), skiesSinceMark, firstAvailableTick,
+                firstAvailableReceived, firstAvailableKeys, objects.isEmpty() ? "-" : objects,
                 heldSinceMark.isEmpty() ? "-" : heldSinceMark.entrySet().stream()
                         .map(entry -> entry.getKey() + "@" + entry.getValue()).collect(Collectors.joining(","))));
     }
