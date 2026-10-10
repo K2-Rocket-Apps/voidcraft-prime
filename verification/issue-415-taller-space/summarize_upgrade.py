@@ -2,6 +2,35 @@
 """A readable summary of every upgrade-*.json scenario (upgrade_experiment.py). Usage: summarize_upgrade.py > results/upgrade-summary.txt"""
 import json
 import os
+import sys
+import atexit
+
+class _NoTrailingBlanks:
+    """stdout without trailing blanks: the repository's whitespace check refuses them in a committed summary."""
+
+    def __init__(self, out):
+        self.out = out
+        self.pending = ""
+
+    def write(self, text):
+        self.pending += text
+        while "\n" in self.pending:
+            line, self.pending = self.pending.split("\n", 1)
+            self.out.write(line.rstrip() + "\n")
+        return len(text)
+
+    def flush(self):
+        self.out.flush()
+
+    def close(self):
+        if self.pending:
+            self.out.write(self.pending.rstrip() + "\n")
+            self.pending = ""
+        self.out.flush()
+
+
+sys.stdout = _NoTrailingBlanks(sys.stdout)
+atexit.register(sys.stdout.close)
 
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 

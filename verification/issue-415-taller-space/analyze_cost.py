@@ -8,6 +8,34 @@ import os
 import re
 import statistics
 import sys
+import atexit
+
+class _NoTrailingBlanks:
+    """stdout without trailing blanks: the repository's whitespace check refuses them in a committed summary."""
+
+    def __init__(self, out):
+        self.out = out
+        self.pending = ""
+
+    def write(self, text):
+        self.pending += text
+        while "\n" in self.pending:
+            line, self.pending = self.pending.split("\n", 1)
+            self.out.write(line.rstrip() + "\n")
+        return len(text)
+
+    def flush(self):
+        self.out.flush()
+
+    def close(self):
+        if self.pending:
+            self.out.write(self.pending.rstrip() + "\n")
+            self.pending = ""
+        self.out.flush()
+
+
+sys.stdout = _NoTrailingBlanks(sys.stdout)
+atexit.register(sys.stdout.close)
 
 MAPPINGS = os.path.expanduser(
     "~/.gradle/caches/fabric-loom/1.20.1/loom.mappings.1_20_1.layered+hash.2198-v2/mappings.tiny")

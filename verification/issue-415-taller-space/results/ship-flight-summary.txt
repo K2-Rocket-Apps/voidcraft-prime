@@ -8,4 +8,3 @@ sym-1024: dimension y -384 to 639
   mid    plate y   100  shipyard anchor y 128.5  held helm forward  world y 100.5 -> 100.5   (1918.34 m moved)
   top    plate y   599  shipyard anchor y 128.5  held helm up       world y 599.5 -> 733.1   (133.56 m moved)
   bottom plate y  -372  shipyard anchor y 128.5  held helm down     world y -371.5 -> -506.0   (134.52 m moved)
-

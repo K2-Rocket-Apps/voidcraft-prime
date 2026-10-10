@@ -1,12 +1,11 @@
 == results/ticks.json | host: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
 every thread's CPU per server tick (process CPU over 600 ticks / 600), voidcraft:space
 runs: {'shipped-384': 3, 'up-1024': 3, 'up-2096': 3, 'full-4064': 3}
-                                                     shipped-384                    | up-1024                        | up-2096                        | full-4064                     
-sections                                             24 (24..24)                    | 64 (64..64)                    | 131 (131..131)                 | 254 (254..254)                
-chunks resident when measured                        12064 (12064..12064)           | 12064 (12064..12064)           | 12064 (12064..12064)           | 12064 (12064..12064)          
-idle, nothing loaded: process CPU us per tick        14800 (14366..15483)           | 14366 (14350..14583)           | 14650 (14566..15800)           | 14366 (14283..14516)          
-resident: process CPU us per tick                    26416 (25616..26550)           | 28216 (25733..29150)           | 45916 (25350..62950)           | 127116 (121083..135950)       
-resident: server-thread CPU us per tick, mean        14680 (13572..15622)           | 15896 (12565..16183)           | 17916 (13205..21245)           | 21538 (18868..22118)          
-resident: server-thread CPU us per tick, p99         20542 (19606..20738)           | 22195 (16539..23128)           | 23541 (17783..40321)           | 47365 (43137..48359)          
-resident: wall us per tick                           49916 (49915..49943)           | 49915 (49889..49925)           | 49923 (49777..49924)           | 49843 (49840..49848)          
-
+                                                     shipped-384                    | up-1024                        | up-2096                        | full-4064
+sections                                             24 (24..24)                    | 64 (64..64)                    | 131 (131..131)                 | 254 (254..254)
+chunks resident when measured                        12064 (12064..12064)           | 12064 (12064..12064)           | 12064 (12064..12064)           | 12064 (12064..12064)
+idle, nothing loaded: process CPU us per tick        14800 (14366..15483)           | 14366 (14350..14583)           | 14650 (14566..15800)           | 14366 (14283..14516)
+resident: process CPU us per tick                    26416 (25616..26550)           | 28216 (25733..29150)           | 45916 (25350..62950)           | 127116 (121083..135950)
+resident: server-thread CPU us per tick, mean        14680 (13572..15622)           | 15896 (12565..16183)           | 17916 (13205..21245)           | 21538 (18868..22118)
+resident: server-thread CPU us per tick, p99         20542 (19606..20738)           | 22195 (16539..23128)           | 23541 (17783..40321)           | 47365 (43137..48359)
+resident: wall us per tick                           49916 (49915..49943)           | 49915 (49889..49925)           | 49923 (49777..49924)           | 49843 (49840..49848)

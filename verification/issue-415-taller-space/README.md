@@ -25,7 +25,7 @@ of runs, recorded in every record). So:
   To run the full matrix there, stop the live server first (it was not stopped), copy `build/h415/server` and this directory, set `H415_HOME` to a scratch
   directory and `JAVA_HOME` to its JDK 17, and run `python3 measure_cost.py cost.json 3` (and `measure_save.py`, `measure_ticks.py`
   with `H415_HEAP=12G`). `python3` and JDK 17 are installed there.
-- `phase-b/` holds the Phase B live evidence: the four smokes' summaries, the 70 realization assertions, and the blueprint measurement on the merged tree.
+- `phase-b/` holds the Phase B live evidence (copied with trailing blanks stripped, `sed -i 's/[[:space:]]*$//'`, because the repository's whitespace check refuses them; the summary scripts do the same themselves): the four smokes' summaries, the 70 realization assertions, and the blueprint measurement on the merged tree.
 
 ## Files
 

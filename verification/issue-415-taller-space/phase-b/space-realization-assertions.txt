@@ -9,7 +9,7 @@ PASS station: the client was told SIMULATED, its scene builder draws no glyph fo
 PASS station: the blocks reached the client's own level (counted in the cube round the object) -- {'solid': 9016, 'voidcraft': 9016, 'chests': 0}
 PASS rock: activated by a player in range and built: state ACTIVE, cause PLAYER_RANGE, realized -- {'class': 'asteroid', 'state': 'ACTIVE', 'cause': 'PLAYER_RANGE', 'chunks': 16, 'resident': 16, 'realized': True, 'modified': False, 'detail': 'its blocks are in the world'}
 PASS rock: the world holds every block of its blueprint (none missing, none unloaded) -- {'key': 'voidcraft:first_rock', 'expected': 23520, 'present': 23520, 'missing': 0, 'unloaded': 0, 'realized': True, 'modified': False}
-PASS rock: the client was told SIMULATED, its scene builder draws no glyph for it, and would draw one if it were an ordinary object -- {'dimension': 'voidcraft:space', 'received': 26, 'simulated': 1, 'drawn': 62, 'without': 62, 'ifGlyphs': 63, 'same': True, 'objects': {'voidcraft:cradle_rocks/g2/287.-1.0': 'SHELL', 'voidcraft:cradle_rocks/g2/287.2.0': 'SHELL', 'voidcraft:cradle_rocks/g2/288.2.1': 
+PASS rock: the client was told SIMULATED, its scene builder draws no glyph for it, and would draw one if it were an ordinary object -- {'dimension': 'voidcraft:space', 'received': 26, 'simulated': 1, 'drawn': 62, 'without': 62, 'ifGlyphs': 63, 'same': True, 'objects': {'voidcraft:cradle_rocks/g2/287.-1.0': 'SHELL', 'voidcraft:cradle_rocks/g2/287.2.0': 'SHELL', 'voidcraft:cradle_rocks/g2/288.2.1':
 PASS rock: the blocks reached the client's own level (counted in the cube round the object) -- {'solid': 23520, 'voidcraft': 0, 'chests': 0}
 PASS wreck: activated by a player in range and built: state ACTIVE, cause PLAYER_RANGE, realized -- {'class': 'derelict', 'state': 'ACTIVE', 'cause': 'PLAYER_RANGE', 'chunks': 16, 'resident': 16, 'realized': True, 'modified': False, 'detail': 'its blocks are in the world'}
 PASS wreck: the world holds every block of its blueprint (none missing, none unloaded) -- {'key': 'voidcraft:cradle_wreck', 'expected': 2871, 'present': 2871, 'missing': 0, 'unloaded': 0, 'realized': True, 'modified': False}
@@ -25,7 +25,7 @@ PASS retreating 3 km: the station is RELEASING with cause GRACE, not gone at onc
 PASS the grace is about ten seconds: the station was gone after at least 6 and at most 40 -- 10 s
 PASS its chunk is no longer loaded a few seconds later: the tickets lapsed -- lapsed=1
 PASS far away the glyph is back: the client is told the station at its ordinary level, not SIMULATED -- {'dimension': 'voidcraft:space', 'received': 64, 'simulated': 0, 'drawn': 50, 'without': 50, 'ifGlyphs': 50, 'same': True, 'objects': {'voidcraft:cradle_rocks/g2/287.2.0': 'SHELL', 'voidcraft:cradle_rocks/g2/288.2.1': 'SHELL', 'voidcraft:cradle_rocks/g2/288.3.0': 'SHELL', 'voidcraft:cradle_rocks
-PASS at a cap of one, the object the player is at stays ACTIVE while the second demand is deferred with CAP_DEFERRED -- {'test:cap_a': {'class': 'asteroid', 'state': 'ACTIVE', 'cause': 'PLAYER_RANGE', 'chunks': 6, 'resident': 6, 'realized': True, 'modified': False, 'detail': 'its blocks are in the world'}, 'test:cap_b': {'class': 'asteroid', 'state': 'DEFERRED', 'cause': 'CAP_DEFERRED', 'chunks': 
+PASS at a cap of one, the object the player is at stays ACTIVE while the second demand is deferred with CAP_DEFERRED -- {'test:cap_a': {'class': 'asteroid', 'state': 'ACTIVE', 'cause': 'PLAYER_RANGE', 'chunks': 6, 'resident': 6, 'realized': True, 'modified': False, 'detail': 'its blocks are in the world'}, 'test:cap_b': {'class': 'asteroid', 'state': 'DEFERRED', 'cause': 'CAP_DEFERRED', 'chunks':
 PASS ... and that deferral was warned about exactly once, however long it lasted -- 1 warnings
 PASS when the player is at the second and the first is held by hysteresis alone, the first is evicted with CAP_EVICTED and the second is ACTIVE -- {'test:cap_b': {'class': 'asteroid', 'state': 'ACTIVE', 'cause': 'PLAYER_RANGE', 'chunks': 4, 'resident': 4, 'realized': True, 'modified': False, 'detail': 'its blocks are in the world'}}
 PASS ... and the eviction is in the log with its cause
@@ -60,12 +60,12 @@ PASS the station-restart screenshot was saved -- run/space-realization-witness/s
 PASS the restarted client's sky renderer never logged a failure
 PASS stage C: the server with a corrupt file exited cleanly -- exit 0
 PASS a corrupt space-objects.dat: procedural placement is OFF and the log says the file was left in place -- [04:38:57] [Server thread/INFO] (Minecraft) space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 proce
-PASS a corrupt file: the curated rock is still there and no procedural object is -- [04:38:58] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 
+PASS a corrupt file: the curated rock is still there and no procedural object is -- [04:38:58] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most
 PASS a corrupt file: it is byte for byte as it was after the run, never overwritten -- 99258c499b95f281 | 99258c499b95f281
 PASS a corrupt file: nothing in the log says it was written
 PASS stage C: the server with a newer-schema file exited cleanly -- exit 0
 PASS a newer-schema space-objects.dat: procedural placement is OFF and the log says the file was left in place -- [04:39:17] [Server thread/INFO] (Minecraft) space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 proce
-PASS a newer-schema file: the curated rock is still there and no procedural object is -- [04:39:18] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 
+PASS a newer-schema file: the curated rock is still there and no procedural object is -- [04:39:18] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most
 PASS a newer-schema file: it is byte for byte as it was after the run, never overwritten -- b9edad6d374f141e | b9edad6d374f141e
 PASS a newer-schema file: nothing in the log says it was written
 PASS: 70 of 70 assertions
