@@ -293,7 +293,7 @@ class ActivationManagerTest {
             ContentLimits base = ContentLimits.standard();
             ContentLimits shortRange = new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                     base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
-                    base.plannedCellCache(), base.cellsPerQuery(), 32, 2_048, 100, 512, 65_536);
+                    base.plannedCellCache(), base.cellsPerQuery(), 32, 2_048, 100, 512, 65_536, 32, 20_000);
             Rig rig = new Rig(shortRange);
             rig.rock("a", 0, 0, 20);
             rig.players.add(at(150));

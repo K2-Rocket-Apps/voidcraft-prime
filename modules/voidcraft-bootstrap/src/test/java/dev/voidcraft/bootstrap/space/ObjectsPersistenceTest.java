@@ -206,7 +206,7 @@ class ObjectsPersistenceTest {
             byte[] schemaTwo = framed(2, body.toByteArray());
             Files.write(dir.resolve("space-objects.dat"), schemaTwo);
             try (ObjectsPersistence persistence = open(dir)) {
-                assertTrue(persistence.usable());
+                assertTrue(persistence.loaded().usable());
                 SpaceObjectsSnapshot pin = persistence.pin(() -> SpaceObjectsSnapshot.of(LAYOUT, 1L, 1)).orElseThrow();
                 assertEquals(1, pin.states().size());
                 assertEquals(List.of(), pin.discoveries());
@@ -218,7 +218,6 @@ class ObjectsPersistenceTest {
                 persistence.submit(pin.withRecords(pin.states(), List.of(new dev.voidcraft.model.content.Discovery(
                         new dev.voidcraft.model.actor.ActorKey(11), new CelestialKey("voidcraft", "cradle_current"))),
                         List.of()));
-                persistence.flush();
             }
             SpaceObjectsSnapshot reread = new FileSpaceObjectsStore(dir, CODEC).load().orElseThrow();
             assertEquals(0xBEEFL, reread.spaceSeed());

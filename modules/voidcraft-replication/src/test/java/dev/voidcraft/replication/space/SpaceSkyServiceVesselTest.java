@@ -44,7 +44,8 @@ class SpaceSkyServiceVesselTest {
     private static final CelestialKey HARNESS = new CelestialKey("voidcraft", "harness");
     private static final CelestialKey GHOST = new CelestialKey("voidcraft", "ghost_vessel");
     private static final ShipKey SHIP = new ShipKey(5);
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1,
+            true);
     private static final SkyProjectionCodec CODEC = new SkyProjectionCodec();
 
     private SpaceSkyService service;
@@ -68,7 +69,7 @@ class SpaceSkyServiceVesselTest {
     void setUp() {
         service = SpaceSkyService.standard();
         service.boot(Optional.empty(), new TickStamp(0));
-        service.applyContent(pack(harness()), PIN, new TickStamp(0));
+        service.applyContent(pack(harness()), PIN, List.of(), new TickStamp(0));
         tick = 1;
     }
 

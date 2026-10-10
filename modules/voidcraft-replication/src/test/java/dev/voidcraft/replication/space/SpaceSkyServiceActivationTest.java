@@ -77,7 +77,7 @@ class SpaceSkyServiceActivationTest {
         return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(), base.maxCurated(),
                 base.maxAddressableObjects(), base.projectedPerObserver(), base.plannedCellCache(),
                 base.cellsPerQuery(), maxActive, base.realizationBlocksPerTick(), base.activationRangeMetres(),
-                base.ticketedChunks(), base.durableStateRecords());
+                base.ticketedChunks(), base.durableStateRecords(), 32, 20_000);
     }
 
     @BeforeEach

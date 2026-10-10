@@ -467,7 +467,8 @@ class ContentCatalogTest {
     }
 
     private static ContentType anomaly(String path) {
-        return new ContentType(key(path), ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000);
+        return new ContentType(key(path), ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
+                OptionalLong.empty());
     }
 
     private static VesselDeclaration vessel(String path) {
@@ -502,7 +503,7 @@ class ContentCatalogTest {
                 + "station at that height is still refused for the slab")
         void notConfinedToTheSlab() {
             ContentType station = new ContentType(key("station"), ContentClass.STATION, 28, 44,
-                    SkyAppearance.STATION_STEEL, 8_000);
+                    SkyAppearance.STATION_STEEL, 8_000, OptionalLong.empty());
             ContentContents contents = contents(List.of(anomaly("ion"), station), List.of(), List.of(),
                     List.of(curated("high_current", "ion", 0, 5_000_000, 0, 96),
                             curated("low_current", "ion", 0, -5_000_000, 0, 96),

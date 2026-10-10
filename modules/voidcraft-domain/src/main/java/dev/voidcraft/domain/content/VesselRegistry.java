@@ -197,7 +197,7 @@ public final class VesselRegistry implements VesselView {
     public List<VesselBinding> snapshot() {
         List<VesselBinding> all = new ArrayList<>(bindings.size());
         bindings.forEach((vessel, ship) -> all.add(new VesselBinding(vessel, ship)));
-        all.sort(Comparator.comparing(binding -> binding.vessel().toString()));
+        all.sort(Comparator.comparing(VesselBinding::vessel, CelestialKey.TEXT_ORDER));
         return List.copyOf(all);
     }
 
@@ -269,7 +269,7 @@ public final class VesselRegistry implements VesselView {
                 now.add(new TrackedVessel(binding.getKey(), binding.getValue(), pose, declaration.appearance()));
             }
         }
-        now.sort(Comparator.comparing(vessel -> vessel.key().toString()));
+        now.sort(Comparator.comparing(TrackedVessel::key, CelestialKey.TEXT_ORDER));
         Set<CelestialKey> keys = new HashSet<>();
         now.forEach(vessel -> keys.add(vessel.key()));
         if (!keys.equals(trackedKeys)) {

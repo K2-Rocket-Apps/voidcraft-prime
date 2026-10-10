@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -64,7 +65,8 @@ class SpaceDiscoveryIntegrationTest {
     private static final CelestialKey CURRENT = new CelestialKey("voidcraft", "walk_current");
     private static final CelestialKey HARNESS = new CelestialKey("voidcraft", "harness");
     private static final ShipKey SHIP = new ShipKey(5);
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1,
+            true);
     private static final SkyProjectionCodec CODEC = new SkyProjectionCodec();
     private static final long RANGE = 20_000;
     /** A simulated object's range: a player this far from its surface is within the world's own detail. */
@@ -90,11 +92,14 @@ class SpaceDiscoveryIntegrationTest {
 
     static ContentContents walkPack() {
         return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
-                List.of(new ContentType(ROCK_TYPE, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, RANGE),
-                        new ContentType(YARD_TYPE, ContentClass.STATION, 28, 44, SkyAppearance.STATION_STEEL, RANGE),
+                List.of(new ContentType(ROCK_TYPE, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, RANGE,
+                        OptionalLong.empty()),
+                        new ContentType(YARD_TYPE, ContentClass.STATION, 28, 44, SkyAppearance.STATION_STEEL, RANGE,
+                                OptionalLong.empty()),
                         new ContentType(HULK_TYPE, ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST,
-                                RANGE),
-                        new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, RANGE)),
+                                RANGE, OptionalLong.empty()),
+                        new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, RANGE,
+                                OptionalLong.empty())),
                 List.of(), List.of(),
                 List.of(new CuratedObject(ROCK, ROCK_TYPE, 0, 128, 100_000, 24),
                         new CuratedObject(STATION, YARD_TYPE, 0, 128, 200_000, 40),
@@ -142,7 +147,7 @@ class SpaceDiscoveryIntegrationTest {
                         .computeIfAbsent(observer.getKey(), unused -> new ArrayList<>())
                         .add(new Sent(tick, observer.getValue(), sky, realized())));
             }
-            service.contentTick(new TickStamp(tick), world);
+            service.contentTick(new TickStamp(tick), world, List.copyOf(observers.values()));
         }
 
         void step(ActorKey who, WorldPoint at) {
@@ -417,9 +422,10 @@ class SpaceDiscoveryIntegrationTest {
         private ContentContents belt() {
             CelestialKey region = new CelestialKey("voidcraft", "belt");
             return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
-                    List.of(new ContentType(ROCK_TYPE, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000),
+                    List.of(new ContentType(ROCK_TYPE, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                            OptionalLong.empty()),
                             new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT,
-                                    RANGE)),
+                                    RANGE, OptionalLong.empty())),
                     List.of(new DiscRegion(region, 150_000, 0, 3_000)),
                     List.of(new Distribution(new CelestialKey("voidcraft", "belt_rocks"), region, ROCK_TYPE, 500, 2,
                             11L)),

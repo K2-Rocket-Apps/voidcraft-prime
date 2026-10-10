@@ -27,6 +27,7 @@ import dev.voidcraft.replication.space.SpaceSkyService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,14 +45,16 @@ class SpaceDiscoveryRestartTest {
     private static final CelestialKey CURRENT = new CelestialKey("voidcraft", "cradle_current");
     private static final CelestialKey HARNESS = new CelestialKey("voidcraft", "harness");
     private static final ShipKey SHIP = new ShipKey(5);
-    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1);
+    private static final SpaceSkyService.ObjectsPin PIN = new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1,
+            true);
     private static final WorldPoint FIELD_CENTRE = new WorldPoint(150_000.5, 128.5, 400.5);
     private static final WorldPoint OUTSIDE = new WorldPoint(150_000.5, 128.5, 700.5);
     private static final VesselPose POSE = new VesselPose(new WorldPoint(150_000.5, 128.5, 3_400.5), 6.0);
 
     private static ContentContents pack() {
         return new ContentContents(List.of(SolSeed.SYSTEM), List.of(SolSeed.SUN, SolSeed.EARTH), Map.of(),
-                List.of(new ContentType(ION, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000)),
+                List.of(new ContentType(ION, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
+                        OptionalLong.empty())),
                 List.of(), List.of(), List.of(new CuratedObject(CURRENT, ION, 150_000, 128, 400, 96)),
                 ContentTuning.none(), ContentLimits.standard(),
                 List.of(new VesselDeclaration(HARNESS, SkyAppearance.VESSEL_HULL)));
@@ -61,7 +64,7 @@ class SpaceDiscoveryRestartTest {
         SpaceSkyService service = SpaceSkyService.standard();
         service.boot(Optional.empty(), new TickStamp(0));
         if (saved == null) {
-            service.applyContent(pack(), PIN, new TickStamp(0));
+            service.applyContent(pack(), PIN, List.of(), new TickStamp(0));
         } else {
             service.applyContent(pack(), PIN, saved.states(), saved.discoveries(), saved.bindings(),
                     new TickStamp(0));

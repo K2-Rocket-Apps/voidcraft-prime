@@ -47,7 +47,8 @@ class ContentClassTest {
     @DisplayName("an anomaly may be a field of any size from one metre, and a type of one is accepted")
     void anomalyType() {
         CelestialKey key = new CelestialKey("voidcraft", "ion_current");
-        ContentType type = new ContentType(key, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000);
+        ContentType type = new ContentType(key, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, 8_000,
+                OptionalLong.empty());
         assertEquals(96, type.maxRadiusMetres());
         assertEquals(1, ContentClass.ANOMALY.minimumRadiusMetres());
     }
@@ -57,7 +58,7 @@ class ContentClassTest {
     void vesselIsNotAType() {
         CelestialKey key = new CelestialKey("voidcraft", "harness");
         assertThrows(IllegalArgumentException.class, () -> new ContentType(
-                key, ContentClass.VESSEL, 1, 40, SkyAppearance.VESSEL_HULL, 4_000));
+                key, ContentClass.VESSEL, 1, 40, SkyAppearance.VESSEL_HULL, 4_000, OptionalLong.empty()));
     }
 
     @Test

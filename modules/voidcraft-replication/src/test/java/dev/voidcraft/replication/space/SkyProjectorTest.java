@@ -37,6 +37,7 @@ import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -392,7 +393,8 @@ class SkyProjectorTest {
                         200_000 + 300 + i * 20, 128, 0, 10));
             }
             ContentContents contents = new ContentContents(List.of(), List.of(), java.util.Map.of(),
-                    List.of(new ContentType(type, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000)),
+                    List.of(new ContentType(type, ContentClass.ASTEROID, 1, 40, SkyAppearance.ROCK_DARK, 4_000,
+                            OptionalLong.empty())),
                     List.of(), List.of(), rocks, ContentTuning.none(), ContentLimits.standard());
             ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());

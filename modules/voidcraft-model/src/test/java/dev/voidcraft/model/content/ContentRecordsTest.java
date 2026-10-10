@@ -110,7 +110,7 @@ class ContentRecordsTest {
                     base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
                     base.plannedCellCache(), base.cellsPerQuery(), base.maxActiveObjects(),
                     base.realizationBlocksPerTick(), base.activationRangeMetres(), base.ticketedChunks(),
-                    base.durableStateRecords());
+                    base.durableStateRecords(), 32, 20_000);
             assertEquals(32, slice2.maxVessels());
             assertEquals(20_000, slice2.nakedEyeRangeMetres());
             assertEquals(base, slice2);
@@ -153,7 +153,8 @@ class ContentRecordsTest {
             caps[which] = value;
             return new ContentLimits(base.maxTypes(), base.maxRegions(), base.maxDistributions(),
                     base.maxCurated(), base.maxAddressableObjects(), base.projectedPerObserver(),
-                    base.plannedCellCache(), base.cellsPerQuery(), caps[0], caps[1], caps[2], caps[3], caps[4]);
+                    base.plannedCellCache(), base.cellsPerQuery(), caps[0], caps[1], caps[2], caps[3], caps[4], 32,
+                            20_000);
         }
 
         @Test

@@ -66,6 +66,9 @@ class BlueprintsTest {
     void everyMaterialIsProduced() {
         Set<SpaceMaterial> produced = EnumSet.noneOf(SpaceMaterial.class);
         for (ContentClass contentClass : ContentClass.values()) {
+            if (!contentClass.blockBuilt()) {
+                continue;
+            }
             long radius = contentClass == ContentClass.ASTEROID ? 30 : 40;
             for (long seed = 1; seed <= 6; seed++) {
                 produced.addAll(Cells.census(Blueprints.of(contentClass, KEY, seed, radius)).keySet());

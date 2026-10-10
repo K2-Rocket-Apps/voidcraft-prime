@@ -143,7 +143,7 @@ public final class DiscoveryLedger {
         List<Discovery> all = new ArrayList<>(size);
         byPlayer.forEach((player, objects) -> objects.forEach(object -> all.add(new Discovery(player, object))));
         all.sort(Comparator.<Discovery>comparingLong(discovery -> discovery.player().value())
-                .thenComparing(discovery -> discovery.object().toString()));
+                .thenComparing(Discovery::object, CelestialKey.TEXT_ORDER));
         return List.copyOf(all);
     }
 
@@ -156,7 +156,7 @@ public final class DiscoveryLedger {
         if (known == null) {
             return List.of();
         }
-        return known.stream().sorted(Comparator.comparing(CelestialKey::toString)).toList();
+        return known.stream().sorted(CelestialKey.TEXT_ORDER).toList();
     }
 
     /** @return every player with a discovery and how many each has, sorted by player */

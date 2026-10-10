@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -56,7 +57,8 @@ class ContentInterestVisibilityTest {
     private static final double CZ = 400.5;
 
     private static ContentType ion(long range) {
-        return new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, range);
+        return new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, range,
+                OptionalLong.empty());
     }
 
     private static ContentLimits limits(int nakedEye) {
@@ -373,7 +375,8 @@ class ContentInterestVisibilityTest {
 
         private static ContentType type(String path, ContentClass contentClass, long min, long max,
                 SkyAppearance look) {
-            return new ContentType(new CelestialKey("voidcraft", path), contentClass, min, max, look, RANGE);
+            return new ContentType(new CelestialKey("voidcraft", path), contentClass, min, max, look, RANGE,
+                    OptionalLong.empty());
         }
 
         @Test
@@ -388,7 +391,8 @@ class ContentInterestVisibilityTest {
                     type("rock", ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK),
                     type("yard", ContentClass.STATION, 28, 44, SkyAppearance.STATION_STEEL),
                     type("hulk", ContentClass.DERELICT, 16, 26, SkyAppearance.DERELICT_RUST),
-                    new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, RANGE)),
+                    new ContentType(ION_TYPE, ContentClass.ANOMALY, 96, 96, SkyAppearance.ION_CURRENT, RANGE,
+                            OptionalLong.empty())),
                     List.of(new CuratedObject(rock, new CelestialKey("voidcraft", "rock"), 0, 128, 100_000, 24),
                             new CuratedObject(station, new CelestialKey("voidcraft", "yard"), 0, 128, 200_000, 40),
                             new CuratedObject(wreck, new CelestialKey("voidcraft", "hulk"), 0, 128, 300_000, 22),
