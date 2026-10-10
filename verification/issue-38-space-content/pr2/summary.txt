@@ -60,12 +60,12 @@ PASS the station-restart screenshot was saved -- run/space-realization-witness/s
 PASS the restarted client's sky renderer never logged a failure
 PASS stage C: the server with a corrupt file exited cleanly -- exit 0
 PASS a corrupt space-objects.dat: procedural placement is OFF and the log says the file was left in place -- [00:44:42] [Server thread/INFO] (Minecraft) space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 proce
-PASS a corrupt file: the curated rock is still there and no procedural object is -- [00:44:43] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 
+PASS a corrupt file: the curated rock is still there and no procedural object is -- [00:44:43] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most
 PASS a corrupt file: it is byte for byte as it was after the run, never overwritten -- 99258c499b95f281 | 99258c499b95f281
 PASS a corrupt file: nothing in the log says it was written
 PASS stage C: the server with a newer-schema file exited cleanly -- exit 0
 PASS a newer-schema space-objects.dat: procedural placement is OFF and the log says the file was left in place -- [00:45:02] [Server thread/INFO] (Minecraft) space content: types=3 regions=9 distributions=10 curated=3 addressable=21023 generation=0 proce
-PASS a newer-schema file: the curated rock is still there and no procedural object is -- [00:45:03] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most 
+PASS a newer-schema file: the curated rock is still there and no procedural object is -- [00:45:03] [Server thread/INFO] (Minecraft) 3 object(s) within 4000 m of (150000.5, 128.5, 0.5), nearest first, at most
 PASS a newer-schema file: it is byte for byte as it was after the run, never overwritten -- b9edad6d374f141e | b9edad6d374f141e
 PASS a newer-schema file: nothing in the log says it was written
 PASS: 70 of 70 assertions

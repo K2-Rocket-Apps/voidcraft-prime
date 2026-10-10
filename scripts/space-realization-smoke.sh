@@ -539,6 +539,8 @@ if [ "${SPACE_REALIZATION_EVIDENCE:-0}" = "1" ]; then
     done
     grep -hE "REALIZATION-WITNESS|Voidcraft space|SPACE-REALIZATION-|voidcraft:.* (asteroid|station|derelict) |space (activity|placer|causes|events|verify)" \
         "${client_log}" "${log_a}" "${log_b}" "${log_c1}" "${log_c2}" > "${evidence_dir}/evidence-lines.txt" 2>/dev/null || true
+    # The repository's whitespace check refuses trailing blanks, and a log line may end in one.
+    sed -i 's/[[:space:]]*$//' "${evidence_dir}/summary.txt" "${evidence_dir}/evidence-lines.txt"
     echo "==> evidence copied to ${evidence_dir}" >&2
 fi
 
