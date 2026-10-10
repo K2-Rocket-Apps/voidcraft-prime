@@ -173,7 +173,8 @@ public final class SpaceRuntime {
     });
     private boolean persistFailing;
     /** Told the catalog after boot and after every reload that was applied (Issue #414). */
-    private java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> catalogListener;
+    private java.util.function.BiConsumer<dev.voidcraft.domain.content.ContentCatalog,
+            Optional<dev.voidcraft.domain.content.ObjectPlanner>> catalogListener;
 
     private final long[] costNanos = new long[COST_SAMPLES];
     private int costCount;
@@ -418,15 +419,17 @@ public final class SpaceRuntime {
      *
      * @param listener what to tell
      */
-    public void onCatalog(java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> listener) {
+    public void onCatalog(java.util.function.BiConsumer<dev.voidcraft.domain.content.ContentCatalog,
+            Optional<dev.voidcraft.domain.content.ObjectPlanner>> listener) {
         catalogListener = Objects.requireNonNull(listener, "listener");
         notifyCatalog();
     }
 
     private void notifyCatalog() {
-        java.util.function.Consumer<dev.voidcraft.domain.content.ContentCatalog> listener = catalogListener;
+        java.util.function.BiConsumer<dev.voidcraft.domain.content.ContentCatalog,
+                Optional<dev.voidcraft.domain.content.ObjectPlanner>> listener = catalogListener;
         if (listener != null) {
-            service.catalog().ifPresent(listener);
+            service.catalog().ifPresent(catalog -> listener.accept(catalog, service.planner()));
         }
     }
 

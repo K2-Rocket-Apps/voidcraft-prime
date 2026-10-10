@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.application.vessel.VesselRig.Crash;
 import dev.voidcraft.application.vessel.VesselRig.Fuse;
 import dev.voidcraft.domain.vessel.Labelled;
-import dev.voidcraft.domain.vessel.VesselCause;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.content.VesselLabel;
 import dev.voidcraft.model.content.VesselLedgerRecord;
@@ -132,13 +131,9 @@ class VesselSpawnerCrashTest {
         assertTrue(record.isPresent(), "the ledger progressed: " + context);
         assertEquals(VesselRecordState.STANDING, record.get().state(), "never left SPAWNING: " + context);
         List<ShipKey> ships = rig.yard.shipsLabelled(LABEL).ships();
-        if (ships.isEmpty()) {
-            VesselView view = rig.spawner.view(KEY).orElseThrow();
-            assertEquals(Optional.of(VesselCause.NO_SHIP_WITH_LABEL), view.cause(),
-                    "the engine lost a ship that stood, which is reported and never rebuilt: " + context);
-            return;
-        }
-        assertEquals(1, ships.size(), context);
+        // The ledger says STANDING only after the world was saved, so a hard stop can never leave a vessel the ledger
+        // knows and the engine lost (ADR-0111 D6): a ship that stood is always still there.
+        assertEquals(1, ships.size(), "STANDING means a saved ship: " + context);
         ShipKey ship = ships.get(0);
         VesselTemplate turned = VesselRig.solid(20, 20, 23).turnedBowToward(BlockFacing.SOUTH);
         BlockCell plate = rig.plateCell(ship, AT_X, VesselRig.AT_Y, AT_Z);

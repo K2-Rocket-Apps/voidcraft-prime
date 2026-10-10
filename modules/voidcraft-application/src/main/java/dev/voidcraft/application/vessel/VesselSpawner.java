@@ -16,6 +16,7 @@ import dev.voidcraft.domain.vessel.VesselCause;
 import dev.voidcraft.domain.vessel.VesselLedger;
 import dev.voidcraft.domain.vessel.VesselLog;
 import dev.voidcraft.domain.vessel.VesselReconciler;
+import dev.voidcraft.domain.vessel.WorldSaver;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -111,6 +112,7 @@ public final class VesselSpawner {
             VesselBindings bindings,
             SiteTickets tickets,
             ArrivalHold arrival,
+            WorldSaver saver,
             VesselLog log) {
 
         public Deps {
@@ -122,6 +124,7 @@ public final class VesselSpawner {
             Objects.requireNonNull(bindings, "bindings");
             Objects.requireNonNull(tickets, "tickets");
             Objects.requireNonNull(arrival, "arrival");
+            Objects.requireNonNull(saver, "saver");
             Objects.requireNonNull(log, "log");
         }
     }
@@ -132,13 +135,21 @@ public final class VesselSpawner {
      * @param key the vessel's content key
      * @param spawn what to build, where and under which revision
      * @param template the template the declaration names
+     * @param planned the procedural object that reaches the hull and its margin, when one does: such a vessel is not
+     *     built, though one already built is found and bound as usual
      */
-    public record Declared(CelestialKey key, VesselSpawn spawn, VesselTemplate template) {
+    public record Declared(CelestialKey key, VesselSpawn spawn, VesselTemplate template, Optional<String> planned) {
 
         public Declared {
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(spawn, "spawn");
             Objects.requireNonNull(template, "template");
+            Objects.requireNonNull(planned, "planned");
+        }
+
+        /** A declaration whose site is clear. */
+        public Declared(CelestialKey key, VesselSpawn spawn, VesselTemplate template) {
+            this(key, spawn, template, Optional.empty());
         }
     }
 
@@ -159,6 +170,7 @@ public final class VesselSpawner {
         final BlockRegion plateFootprint;
         final String label;
         final long spec;
+        final Optional<String> planned;
         String state = WAITING;
         VesselCause cause;
         ShipKey ship;
@@ -169,6 +181,7 @@ public final class VesselSpawner {
 
         Slot(Declared declared) {
             this.key = declared.key();
+            this.planned = declared.planned();
             this.spawn = declared.spawn();
             this.turned = declared.template().turnedBowToward(spawn.bow());
             this.centre = new BlockCell(Math.toIntExact(spawn.x()), Math.toIntExact(spawn.y()),
@@ -265,7 +278,10 @@ public final class VesselSpawner {
         slots.clear();
         for (Declared one : declared) {
             try {
-                slots.put(one.key(), new Slot(one));
+                Slot slot = new Slot(one);
+                slots.put(one.key(), slot);
+                one.planned().ifPresent(object -> deps.log.warn("vessel " + one.key() + " r" + one.spawn().revision()
+                        + " is not built: " + object + " reaches its hull and the 8 m margin (SITE_OVERLAPS_CONTENT)"));
             } catch (ArithmeticException outOfRange) {
                 deps.log.warn("vessel " + one.key() + " r" + one.spawn().revision()
                         + " is declared at a coordinate no block can have; skipped");
@@ -337,7 +353,9 @@ public final class VesselSpawner {
             Labelled labelled = record.isPresent() ? deps.yard.shipsLabelled(slot.label) : new Labelled(List.of(), 0);
             VesselReconciler.Decision decision = VesselReconciler.decide(OptionalLong.of(slot.spec), record,
                     labelled, graceOver);
-            if (decision instanceof VesselReconciler.Build) {
+            if (decision instanceof VesselReconciler.Build && slot.planned.isPresent()) {
+                setWaiting(slot, UNRESOLVED, VesselCause.SITE_OVERLAPS_PLANNED);
+            } else if (decision instanceof VesselReconciler.Build) {
                 candidates.add(slot);
                 adopted.put(slot, Optional.empty());
             } else if (decision instanceof VesselReconciler.Adopt adopt) {
@@ -603,8 +621,20 @@ public final class VesselSpawner {
             return;
         }
         Slot slot = current.slot;
-        deps.arrival.arrived(current.ship);
-        current.held = false;
+        if (current.held) {
+            deps.arrival.arrived(current.ship);
+            current.held = false;
+        }
+        // The ledger may say STANDING only for a ship the engine has saved: a hard stop between the two would
+        // otherwise lose a vessel the ledger knows, and a vessel the ledger knows is never rebuilt (ADR-0111 D6).
+        try {
+            deps.saver.save();
+        } catch (RuntimeException failed) {
+            deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the world could not be saved ("
+                    + failed.getMessage() + "); trying again");
+            current.settleAt = serverTick + ATTEMPT_GAP_TICKS;
+            return;
+        }
         VesselLedgerRecord standing = new VesselLedgerRecord(slot.key, slot.spawn.revision(),
                 VesselRecordState.STANDING, slot.spec, serverTick);
         current.phase = Phase.WRITING_STANDING;

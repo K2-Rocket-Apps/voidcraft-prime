@@ -134,6 +134,41 @@ public final class ObjectPlanner {
     }
 
     /**
+     * The first object this planner places, of a class that is built from blocks, whose sphere reaches a volume
+     * (ADR-0111 D9): what stops a vessel being built where a procedural rock would be shoved aside by it, or it by the
+     * rock.
+     *
+     * <p>Only the cells that can hold such an object are planned: an object's centre lies in its cell and its radius is
+     * at most its type's ceiling. Objects are visited in the catalog's distribution order, then cell by cell, so the
+     * answer is the same on every run for the same seed, generation and catalog.
+     *
+     * @param site the volume that must stay clear
+     * @return the object found, or empty when the volume is clear of them
+     */
+    public Optional<SpaceObject> blockBuiltReaching(ContentCatalog.SiteBox site) {
+        Objects.requireNonNull(site, "site");
+        for (Distribution distribution : catalog.distributions()) {
+            Optional<ContentType> type = catalog.type(distribution.type());
+            if (type.isEmpty() || !type.get().contentClass().blockBuilt()) {
+                continue;
+            }
+            long reach = type.get().maxRadiusMetres();
+            for (int cx = cellIndex(site.minX() - reach); cx <= cellIndex(site.maxX() + reach); cx++) {
+                for (int cz = cellIndex(site.minZ() - reach); cz <= cellIndex(site.maxZ() + reach); cz++) {
+                    for (SpaceObject object : planCell(distribution, cx, cz)) {
+                        if (site.reachedBy((long) Math.floor(object.position().x()),
+                                (long) Math.floor(object.position().y()), (long) Math.floor(object.position().z()),
+                                object.radiusMetres())) {
+                            return Optional.of(object);
+                        }
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * The catalog's curated objects as space objects.
      *
      * @return one object per curated entry, in the catalog's order

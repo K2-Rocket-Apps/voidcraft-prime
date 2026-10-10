@@ -381,20 +381,31 @@ public final class ContentCatalog {
         return band;
     }
 
-    /** What a vessel that asks to be built occupies in the world: its turned hull, in whole blocks, inclusive. */
-    private record Box(long minX, long minY, long minZ, long maxX, long maxY, long maxZ) {
+    /**
+     * A volume of the world, in whole blocks, inclusive: what a vessel that asks to be built occupies (its turned
+     * hull), or what must be clear of content (that hull and the margin round it).
+     *
+     * @param minX the lowest {@code x}
+     * @param minY the lowest {@code y}
+     * @param minZ the lowest {@code z}
+     * @param maxX the highest {@code x}
+     * @param maxY the highest {@code y}
+     * @param maxZ the highest {@code z}
+     */
+    public record SiteBox(long minX, long minY, long minZ, long maxX, long maxY, long maxZ) {
 
-        Box grown(long metres) {
-            return new Box(minX - metres, minY - metres, minZ - metres, maxX + metres, maxY + metres, maxZ + metres);
+        public SiteBox grown(long metres) {
+            return new SiteBox(minX - metres, minY - metres, minZ - metres, maxX + metres, maxY + metres,
+                    maxZ + metres);
         }
 
-        boolean meets(Box other) {
+        public boolean meets(SiteBox other) {
             return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY
                     && minZ <= other.maxZ && other.minZ <= maxZ;
         }
 
         /** Whether a sphere about a point reaches into this box. */
-        boolean reachedBy(long x, long y, long z, long radius) {
+        public boolean reachedBy(long x, long y, long z, long radius) {
             double dx = Math.max(Math.max(minX - x, 0L), x - maxX);
             double dy = Math.max(Math.max(minY - y, 0L), y - maxY);
             double dz = Math.max(Math.max(minZ - z, 0L), z - maxZ);
@@ -402,7 +413,7 @@ public final class ContentCatalog {
         }
     }
 
-    private record VesselSite(CelestialKey vessel, Box hull) {
+    private record VesselSite(CelestialKey vessel, SiteBox hull) {
     }
 
     /** The heights a hull may span in the world's band, margins already kept, and how to say where they come from. */
@@ -412,9 +423,9 @@ public final class ContentCatalog {
     /** The clear metres kept round a vessel's hull, from every curated object and every other vessel. */
     private static final long SITE_MARGIN_METRES = 8L;
 
-    private static Box hullBox(VesselSpawn spawn, VesselTemplate template) {
+    private static SiteBox hullBox(VesselSpawn spawn, VesselTemplate template) {
         BlockRegion bounds = template.turnedBowToward(spawn.bow()).bounds();
-        return new Box(spawn.x() + bounds.min().x(), spawn.y() + bounds.min().y(), spawn.z() + bounds.min().z(),
+        return new SiteBox(spawn.x() + bounds.min().x(), spawn.y() + bounds.min().y(), spawn.z() + bounds.min().z(),
                 spawn.x() + bounds.max().x(), spawn.y() + bounds.max().y(), spawn.z() + bounds.max().z());
     }
 
@@ -460,7 +471,7 @@ public final class ContentCatalog {
                             + (unknown.size() == 3 ? " and perhaps more" : "")
                             + ", which the game does not have and would build as air"));
         }
-        Box hull = hullBox(spawn, template);
+        SiteBox hull = hullBox(spawn, template);
         if (!inside(hull.minX(), envelope) || !inside(hull.maxX(), envelope) || !inside(hull.minZ(), envelope)
                 || !inside(hull.maxZ(), envelope) || !inside(hull.minY(), envelope) || !inside(hull.maxY(), envelope)) {
             return Optional.of(new Refusal("vessel", key, SpaceFaultCode.OUTSIDE_ENVELOPE,
@@ -472,7 +483,7 @@ public final class ContentCatalog {
                     "the hull spans y " + hull.minY() + " to " + hull.maxY() + ", outside [" + heights.lowest() + ", "
                             + heights.highest() + "] (" + heights.where() + ", with the clear margin)"));
         }
-        Box margin = hull.grown(SITE_MARGIN_METRES);
+        SiteBox margin = hull.grown(SITE_MARGIN_METRES);
         for (CuratedObject object : curated) {
             ContentType type = types.get(object.type());
             if (type != null && type.contentClass().blockBuilt()
@@ -485,6 +496,26 @@ public final class ContentCatalog {
             if (margin.meets(other.hull())) {
                 return Optional.of(new Refusal("vessel", key, SpaceFaultCode.SITE_OVERLAPS_CONTENT,
                         "the hull and its " + SITE_MARGIN_METRES + " m margin reach vessel " + other.vessel()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * What must be clear of content for a vessel to be built (ADR-0111 D9): its turned hull and the margin round it.
+     * Admission checks the curated objects and the other vessels against it; the planned objects depend on the world's
+     * seed and generation, which a catalog does not know, so {@link ObjectPlanner#blockBuiltReaching} checks those.
+     *
+     * @param vessel a vessel's key
+     * @return the volume, or empty when the vessel is not declared with a spawn or its spawn was refused
+     */
+    public Optional<SiteBox> site(CelestialKey vessel) {
+        Objects.requireNonNull(vessel, "vessel");
+        for (VesselDeclaration declared : vessels) {
+            if (declared.key().equals(vessel) && declared.spawn().isPresent()) {
+                VesselTemplate template = templates.get(declared.spawn().get().template());
+                return template == null ? Optional.empty()
+                        : Optional.of(hullBox(declared.spawn().get(), template).grown(SITE_MARGIN_METRES));
             }
         }
         return Optional.empty();

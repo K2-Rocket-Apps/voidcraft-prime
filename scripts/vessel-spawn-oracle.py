@@ -94,7 +94,7 @@ def blocks_of(line):
     return int(match.group(1)) if match else None
 
 
-SKIFF = "voidcraft:cradle_skiff "
+SKIFF = "voidcraft:cradle_skiff"
 SECOND = "voidcraft:cradle_skiff_b"
 
 # --- 1 baseline --------------------------------------------------------------------------------------------------------
@@ -106,9 +106,11 @@ if "1" in phases:
     check("baseline: `space vessels status` reports no vessel declared with a spawn",
           "0 declared with a spawn" in block(text, "status"), block(text, "status")[:200])
     near = block(text, "near")
-    distances = [float(m.group(1)) for m in re.finditer(r"([0-9]+(?:\.[0-9]+)?) m", near)]
-    check("baseline: nothing the content places lies within 150 m of the site, so the spawn is not refused by a rock",
-          all(d > 150.0 for d in distances), near[:300])
+    # "<key> <class> <distance> m <angular radius> rad": the object's radius is about distance times its angular radius.
+    edges = [float(m.group(1)) * (1.0 - float(m.group(2)))
+             for m in re.finditer(r" ([0-9]+(?:\.[0-9]+)?) m ([0-9]+(?:\.[0-9]+)?) rad", near)]
+    check("baseline: no object the content places has its surface within 40 m of the site, so the spawn (a hull "
+          "of 14 m and a margin of 8) is not refused by a rock", all(edge > 40.0 for edge in edges), near[:300])
 
 # --- 2 build ------------------------------------------------------------------------------------------------------------
 build_ship = None

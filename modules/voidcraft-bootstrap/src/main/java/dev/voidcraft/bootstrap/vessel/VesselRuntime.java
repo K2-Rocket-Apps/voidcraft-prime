@@ -4,6 +4,7 @@ import dev.voidcraft.application.vessel.VesselRefusal;
 import dev.voidcraft.application.vessel.VesselSpawner;
 import dev.voidcraft.bootstrap.space.LogText;
 import dev.voidcraft.domain.content.ContentCatalog;
+import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -76,8 +77,19 @@ public final class VesselRuntime {
                     + "exactly as it is", LogText.safe(ledger.unusableReason()));
         }
         VesselSpawner spawner = new VesselSpawner(new VesselSpawner.Deps(ports.directory(), ports.state(),
-                ports.blocks(), yard, ledger, bindings, new RegionSiteTickets(server), arrival, new Log()));
+                ports.blocks(), yard, ledger, bindings, new RegionSiteTickets(server), arrival,
+                () -> saveWorld(server), new Log()));
         return new VesselRuntime(server, spawner, ledger);
+    }
+
+    /**
+     * Writes every level to disk and waits for it, as {@code save-all flush} does, so that the ledger's STANDING
+     * never outruns the engine's own copy of the ship (ADR-0111 D6).
+     */
+    private static void saveWorld(MinecraftServer server) {
+        if (!server.saveAllChunks(true, true, true)) {
+            throw new IllegalStateException("the server saved no level");
+        }
     }
 
     /** The Ship API ports the spawner needs. */
@@ -107,9 +119,12 @@ public final class VesselRuntime {
      * Takes the vessels a catalog declares with a spawn, after boot and after every content reload.
      *
      * @param catalog the catalog now in force
+     * @param planner the world's procedural placement, empty when it is off (then no procedural object is there to
+     *     reach a hull)
      */
-    public void onCatalog(ContentCatalog catalog) {
+    public void onCatalog(ContentCatalog catalog, Optional<ObjectPlanner> planner) {
         Objects.requireNonNull(catalog, "catalog");
+        Objects.requireNonNull(planner, "planner");
         List<VesselSpawner.Declared> declared = new ArrayList<>();
         for (VesselDeclaration vessel : catalog.vessels()) {
             if (vessel.spawn().isEmpty()) {
@@ -122,7 +137,11 @@ public final class VesselRuntime {
                         LogText.safe(vessel.spawn().get().template().toString()));
                 continue;
             }
-            declared.add(new VesselSpawner.Declared(vessel.key(), vessel.spawn().get(), template.get()));
+            Optional<String> planned = catalog.site(vessel.key())
+                    .flatMap(site -> planner.flatMap(placing -> placing.blockBuiltReaching(site)))
+                    .map(object -> object.key() + " (" + object.contentClass() + ", radius " + object.radiusMetres()
+                            + " m)");
+            declared.add(new VesselSpawner.Declared(vessel.key(), vessel.spawn().get(), template.get(), planned));
         }
         spawner.catalogChanged(declared, catalog.limits().vesselBlocksPerTick());
     }

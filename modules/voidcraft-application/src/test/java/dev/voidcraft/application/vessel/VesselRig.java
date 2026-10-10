@@ -174,6 +174,7 @@ final class VesselRig {
     final List<Integer> assembleTicks = new ArrayList<>();
     final List<Integer> mutationsPerCommit = new ArrayList<>();
     boolean refuseBind;
+    int saveFails;
     Fuse fuse;
     VesselSpawner spawner;
     long now = 1_000L;
@@ -196,7 +197,14 @@ final class VesselRig {
     void boot() {
         spawner = new VesselSpawner(new VesselSpawner.Deps(world.directory(), world.state(), fusedBlocks(),
                 countingYard(), ledger, bindings(), (dimension, box) -> tickets.add(box.min() + ".." + box.max()),
-                arrival(), logSink()));
+                arrival(), () -> {
+                    effect("save");
+                    if (saveFails > 0) {
+                        saveFails--;
+                        throw new IllegalStateException("disk full");
+                    }
+                    yard.save();
+                }, logSink()));
     }
 
     /** A hard stop: the engine and the ledger lose what they had not saved, then a fresh spawner boots. */

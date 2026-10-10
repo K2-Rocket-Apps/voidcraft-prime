@@ -45,5 +45,12 @@ public enum VesselCause {
     GAVE_UP,
 
     /** The ship stands, and slice 3's binding refused to track it. */
-    BIND_REFUSED
+    BIND_REFUSED,
+
+    /**
+     * A procedural object the world's seed places reaches the hull or its margin, so nothing is built: a hull spawned
+     * inside a rock would be shoved out of it. A vessel already built is not affected, and neither is one whose
+     * ship is found by its label.
+     */
+    SITE_OVERLAPS_PLANNED
 }

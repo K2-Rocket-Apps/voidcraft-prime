@@ -31,7 +31,9 @@
 # Usage: scripts/vessel-spawn-smoke.sh
 #   VESSEL_SMOKE_DISPLAY    X display for the client (default :100)
 #   VESSEL_SMOKE_EVIDENCE   1 to copy the screenshots and the summary into verification/issue-414-vessel-spawning/pr
-#   VESSEL_SMOKE_PHASES     which boots to run, a subset of "1 2 3 4 5 6 7 8 9 10" in order (default: all)
+#   VESSEL_SMOKE_PHASES     which boots to run, a subset of "1 2 3 4 5 6 7 8 9 10" in order (default: all); a run that
+#                           does not start at 1 continues the world the last run left
+#   VESSEL_SMOKE_KILL_DELAY seconds between the second vessel's SPAWNING line and the kill (default 0.15)
 # Exit:  0 only when every assertion passes.
 set -euo pipefail
 
@@ -60,7 +62,10 @@ site_x=150000; site_y=128; site_z=900
 second_x=150300
 
 mkdir -p "${report_dir}" "${run_dir}" "${client_dir}"
-rm -rf "${world_dir}" "${run_dir}/crash-reports" "${client_dir}/screenshots"
+case " ${phases} " in
+    *" 1 "*) rm -rf "${world_dir}" ;;   # only the first boot starts a world: later phases continue the one that is there
+esac
+rm -rf "${run_dir}/crash-reports" "${client_dir}/screenshots"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${summary_file}"
 : > "${client_log}"
@@ -191,9 +196,9 @@ operator_file() {
 }
 
 skiff() {
-    # $1 id, $2 x, $3 z, $4 facing, $5 revision, $6 template (default the worked example)
+    # $1 id, $2 x, $3 z, $4 facing, $5 revision, $6 template (default the worked example), $7 y (default the site's)
     printf '{"id": "voidcraft:%s", "spawn": {"template": "%s", "at": [%s, %s, %s], "facing": "%s", "revision": %s}}' \
-        "$1" "${6:-voidcraft:survey_skiff}" "$2" "${site_y}" "$3" "$4" "$5"
+        "$1" "${6:-voidcraft:survey_skiff}" "$2" "${7:-${site_y}}" "$3" "$4" "$5"
 }
 
 boot() {
@@ -276,7 +281,7 @@ PY
 )"
     # Hits on the hull's roof and flank, hard enough to take blocks out.
     for offset in 0 1 -1; do
-        echo "voidcraftdev damage inject ship#${ship} $((site_x + offset)).5 $((site_y + 5)).5 $((site_z)).5 30000"
+        echo "voidcraftdev damage inject ${ship} $((site_x + offset)).5 $((site_y + 5)).5 $((site_z)).5 30000"
         sleep 1
     done
     sleep 8
@@ -286,7 +291,12 @@ PY
 
 drive_second_vessel_killed() {
     ready || { echo "kill-me"; return 0; }
-    sleep 600
+    # Held open until the watcher kills the server: a pipeline waits for its writer as well as the server.
+    local waited=0
+    while server_pid > /dev/null 2>&1 && [ "${waited}" -lt 600 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
 }
 
 drive_recover() {
@@ -294,8 +304,7 @@ drive_recover() {
     await_status 'cradle_skiff_b r1 STANDING ship#[0-9]+' 200 || { echo "stop"; return 0; }
     ask ships "voidcraftdev ship list"
     ask status "voidcraftdev space vessels status"
-    echo "save-all flush"
-    sleep 5
+    echo "stop"
 }
 
 drive_after_second_kill() {
@@ -432,7 +441,7 @@ if wants 6; then
     operator_file "$(skiff cradle_skiff "${site_x}" "${site_z}" west 1), $(skiff cradle_skiff_b "${second_x}" "${site_z}" south 1)" ""
     current_log="${report_dir}/vessel-spawn-smoke-kill.log"
     : > "${current_log}"
-    kill_when 'vessel voidcraft:cradle_skiff_b r1 SPAWNING' 0.4
+    kill_when 'vessel voidcraft:cradle_skiff_b r1 SPAWNING' "${VESSEL_SMOKE_KILL_DELAY:-0.15}"
     boot kill drive_second_vessel_killed
     wait "${watcher}" 2>/dev/null || true
     pkill -KILL -f 'gradlew.*runServer' 2>/dev/null || true
@@ -452,15 +461,16 @@ if wants 8; then
 fi
 
 if wants 9; then
-    bad_vessels="$(skiff cradle_skiff "${site_x}" "${site_z}" west 1), $(skiff cradle_skiff_b "${second_x}" "${site_z}" south 1),"
-    bad_vessels="${bad_vessels} $(skiff no_such "$((site_x + 600))" "${site_z}" north 1 voidcraft:no_such_template),"
-    bad_vessels="${bad_vessels} $(skiff ghost_block "$((site_x + 700))" "${site_z}" north 1 voidcraft:ghost_hull),"
-    bad_vessels="${bad_vessels} $(skiff dup_key "$((site_x + 800))" "${site_z}" north 1 voidcraft:dup_hull),"
-    bad_vessels="${bad_vessels} $(skiff in_the_slab "$((site_x + 900))" "${site_z}" north 1),"
-    bad_vessels="${bad_vessels} $(skiff on_top "${site_x}" "${site_z}" west 1)"
-    # The bad ones: one that sits at y 5000 (outside the slab), and one on top of the first.
-    bad_vessels="$(printf '%s' "${bad_vessels}" | sed 's|"at": \[\([0-9]*\), 128, \([0-9]*\)\], "facing": "north", "revision": 1}}, *$||')"
-    operator_file "${bad_vessels}" ""
+    # The two good vessels, and five that must each be refused by name: a template that is not there, a template that names
+    # a block the game does not have, a template file with a duplicate key, a hull outside the slab, and a hull on top of
+    # the first vessel.
+    bad="$(skiff cradle_skiff "${site_x}" "${site_z}" west 1), $(skiff cradle_skiff_b "${second_x}" "${site_z}" south 1)"
+    bad="${bad}, $(skiff no_such "$((site_x + 600))" "${site_z}" north 1 voidcraft:no_such_template)"
+    bad="${bad}, $(skiff ghost_block "$((site_x + 700))" "${site_z}" north 1 voidcraft:ghost_hull)"
+    bad="${bad}, $(skiff dup_key "$((site_x + 800))" "${site_z}" north 1 voidcraft:dup_hull)"
+    bad="${bad}, $(skiff in_the_slab "$((site_x + 900))" "${site_z}" north 1 voidcraft:survey_skiff 5000)"
+    bad="${bad}, $(skiff on_top "${site_x}" "${site_z}" west 1)"
+    operator_file "${bad}" ""
     mkdir -p "${content_dir}/vessels/voidcraft"
     printf '%s' '{"schema":1,"id":"voidcraft:ghost_hull","palette":{"a":{"block":"nonexistent:block"}},"ops":[{"op":"set","at":[0,1,0],"with":"a"}]}' \
         > "${content_dir}/vessels/voidcraft/ghost_hull.json"

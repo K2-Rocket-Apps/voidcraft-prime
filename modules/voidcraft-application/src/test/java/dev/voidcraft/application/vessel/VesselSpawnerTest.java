@@ -109,14 +109,15 @@ class VesselSpawnerTest {
         }
 
         @Test
-        @DisplayName("in the order the design says: intent durable, assemble, hold, plans, arrived, standing durable, "
-                + "bind")
+        @DisplayName("in the order the design says: intent durable, assemble, hold, plans, arrived, world saved, "
+                + "standing durable, bind")
         void effectOrder() {
             VesselRig rig = new VesselRig();
             rig.declare(VesselRig.skiff());
             rig.runUntilStanding(KEY, 800);
             List<String> markers = List.of("ledger SPAWNING r1", "durable SPAWNING r1", "assemble", "arrival hold",
-                    "commit ", "arrival arrived", "ledger STANDING r1", "durable STANDING r1", "bind " + KEY);
+                    "commit ", "arrival arrived", "save", "ledger STANDING r1", "durable STANDING r1",
+                    "bind " + KEY);
             int at = -1;
             for (String marker : markers) {
                 int found = -1;
@@ -267,6 +268,40 @@ class VesselSpawnerTest {
             assertFalse(rig.tickets.isEmpty(), "the site's chunks are asked to stay while it waits");
             rig.yard.markLoaded();
             rig.runUntilStanding(KEY, 1_000);
+        }
+
+        @Test
+        @DisplayName("a procedural object that reaches the hull stops a new build, names it, and a reload that clears "
+                + "it lets the build go on")
+        void aPlannedObject() {
+            VesselRig rig = new VesselRig();
+            VesselSpawner.Declared skiff = VesselRig.skiff();
+            rig.spawner.catalogChanged(List.of(new VesselSpawner.Declared(skiff.key(), skiff.spawn(), skiff.template(),
+                    Optional.of("voidcraft:belt_rocks/g2/3.4.1 (ASTEROID, radius 30 m)"))), 2_048);
+            rig.run(600);
+            assertEquals(0, rig.yard.assembleCalls());
+            assertEquals(Optional.of(VesselCause.SITE_OVERLAPS_PLANNED), rig.spawner.view(KEY).orElseThrow().cause());
+            assertTrue(rig.warns.stream().anyMatch(w -> w.contains("belt_rocks/g2/3.4.1")), rig.warns.toString());
+            rig.declare(skiff);
+            rig.runUntilStanding(KEY, 1_000);
+        }
+
+        @Test
+        @DisplayName("a vessel that stands is bound as usual when a procedural object now reaches its site")
+        void aPlannedObjectDoesNotUnsettleAStandingVessel() {
+            VesselRig rig = new VesselRig();
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 800);
+            rig.yard.save();
+            ShipKey ship = onlyShip(rig, LABEL);
+            rig.boot();
+            VesselSpawner.Declared skiff = VesselRig.skiff();
+            rig.spawner.catalogChanged(List.of(new VesselSpawner.Declared(skiff.key(), skiff.spawn(), skiff.template(),
+                    Optional.of("voidcraft:belt_rocks/g2/3.4.1 (ASTEROID, radius 30 m)"))), 2_048);
+            rig.run(800);
+            assertEquals("STANDING", rig.spawner.view(KEY).orElseThrow().state());
+            assertEquals(ship, rig.bound.get(KEY));
+            assertEquals(1, rig.yard.assembleCalls());
         }
 
         @Test
@@ -707,6 +742,25 @@ class VesselSpawnerTest {
             assertTrue(rig.log.indexOf("durable SPAWNING r1") == secondDurable, "only the retry became durable");
             assertTrue(firstAssemble > secondDurable, rig.log.toString());
             assertEquals(1, rig.yard.assembleCalls());
+        }
+    }
+
+    @Nested
+    @DisplayName("the world save before STANDING")
+    class Saving {
+
+        @Test
+        @DisplayName("a save that fails is tried again, and STANDING is written only after one succeeds")
+        void aFailedSaveIsRetried() {
+            VesselRig rig = new VesselRig();
+            rig.saveFails = 2;
+            rig.declare(VesselRig.skiff());
+            rig.runUntilStanding(KEY, 1_500);
+            assertEquals(3, rig.log.stream().filter(line -> line.equals("save")).count(), "two failures and a success");
+            assertTrue(rig.log.indexOf("ledger STANDING r1") > rig.log.lastIndexOf("save"), rig.log.toString());
+            assertTrue(rig.warns.stream().anyMatch(w -> w.contains("could not be saved")), rig.warns.toString());
+            assertEquals(1, rig.log.stream().filter(line -> line.equals("arrival arrived")).count(),
+                    "the arrival hold is released once, not once per attempt");
         }
     }
 

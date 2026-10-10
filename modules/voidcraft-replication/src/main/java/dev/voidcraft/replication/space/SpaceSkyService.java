@@ -570,6 +570,11 @@ public final class SpaceSkyService {
         return catalog;
     }
 
+    /** @return the world's procedural placement, empty until content is installed and when it is off */
+    public Optional<ObjectPlanner> planner() {
+        return planner;
+    }
+
     /** @return how many times content has been installed: a component of every sky's coalescing key */
     public long contentRevision() {
         return contentInterest.revision();
