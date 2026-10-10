@@ -514,6 +514,35 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("an observer at the edge of the range does not make a new deferral every time they cross it: "
+                + "one event for the whole episode, until nothing is within the release range (review M2)")
+        void deferralIsOneEventPerEpisode() {
+            Rig rig = new Rig(limits(1, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 6);
+            rig.rock("b", 2_000, 0, 6);
+            rig.players.add(at(100));
+            rig.players.add(at(2_100));
+            rig.steps(3);
+            assertEquals(ActivationState.DEFERRED, rig.state("b"));
+            rig.manager.drainEvents();
+            for (int i = 0; i < 100; i++) {
+                rig.players.set(1, at(2_000 + 6 + (i % 2 == 0 ? 191 : 194)));
+                rig.step();
+            }
+            assertEquals(ActivationState.DEFERRED, rig.state("b"), "still wanted, still waiting");
+            assertEquals(0, rig.manager.drainEvents().stream().filter(ActivationEvent::isDeferral).count(),
+                    "the one deferral was already told");
+            rig.players.set(1, at(100_000));
+            rig.step();
+            assertEquals(ActivationState.DISTANT, rig.state("b"), "nothing within the release range ends the episode");
+            rig.players.set(1, at(2_100));
+            rig.step();
+            assertEquals(ActivationState.DEFERRED, rig.state("b"));
+            assertEquals(1, rig.manager.drainEvents().stream().filter(ActivationEvent::isDeferral).count(),
+                    "a new episode is told again");
+        }
+
+        @Test
         @DisplayName("two objects that lost their protection on the same tick: the lower key is evicted")
         void tieGoesToTheKey() {
             Rig rig = threeObjects(2);

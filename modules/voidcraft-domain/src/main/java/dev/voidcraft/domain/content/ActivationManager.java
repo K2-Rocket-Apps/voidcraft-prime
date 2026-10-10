@@ -460,7 +460,10 @@ public final class ActivationManager implements RealizationView {
             case DEFERRED -> {
                 if (proximity.inRange()) {
                     demands.add(new Demand(entry.object, entry.type, proximity, entry));
-                } else {
+                } else if (!proximity.holding()) {
+                    // Hysteresis applies to a wait as it does to a hold: an observer hovering at the edge of the
+                    // range does not end the episode, only nothing within the release range does, so a deferral
+                    // is one event (and one warning) per episode, not one per crossing.
                     entries.remove(entry.object.key());
                     record(new ActivationEvent(tick, entry.object.key(), ActivationState.DEFERRED,
                             ActivationState.DISTANT, entry.cause, "no longer wanted"));
