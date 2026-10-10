@@ -119,6 +119,8 @@ public final class ActivationManager implements RealizationView {
     private final BudgetedPlacer placer;
     private final Map<CelestialKey, Entry> entries = new HashMap<>();
     private final Set<CelestialKey> verified = new HashSet<>();
+    /** For an object whose repair was cut short: the chunks it had found lost and not finished refilling. */
+    private final Map<CelestialKey, Set<Long>> pendingRepairs = new HashMap<>();
     /** Objects whose build threw, with why: not admitted again until a reload. */
     private final Map<CelestialKey, String> failedBuilds = new HashMap<>();
     private final Map<ActivationCause, Long> counters = new EnumMap<>(ActivationCause.class);
@@ -640,6 +642,10 @@ public final class ActivationManager implements RealizationView {
                 : verify ? PlacementJob.Mode.REPAIR_LOST_CHUNKS : PlacementJob.Mode.BUILD_WITHOUT_LOOT;
         placer.enqueue(new PlacementJob(object.key(), state.centreX(), state.centreY(), state.centreZ(), blueprint,
                 mode));
+        Set<Long> unfinished = pendingRepairs.get(object.key());
+        if (unfinished != null && mode == PlacementJob.Mode.REPAIR_LOST_CHUNKS) {
+            placer.seedLostChunks(object.key(), unfinished);
+        }
         decide(entry, from, ActivationState.ACTIVATING,
                 verify ? ActivationCause.RESTORED_FROM_SAVE : entry.trigger,
                 entry.repairing ? "a player touched it: checking its chunks for ones a crash lost"
@@ -696,6 +702,14 @@ public final class ActivationManager implements RealizationView {
 
     /** Let an entry go: its job is cancelled, its tickets are no longer renewed, and it is no longer tracked. */
     private void release(Entry entry, ActivationCause cause, String detail, long tick) {
+        // A repair cut short half way through a lost chunk must not leave it looking like the player's work: what it
+        // had found lost and not finished is handed to the next repair of this object.
+        Set<Long> unfinished = placer.unfinishedLostChunks(entry.object.key());
+        if (unfinished.isEmpty()) {
+            pendingRepairs.remove(entry.object.key());
+        } else {
+            pendingRepairs.put(entry.object.key(), unfinished);
+        }
         placer.cancel(entry.object.key());
         entries.remove(entry.object.key());
         record(new ActivationEvent(tick, entry.object.key(), entry.state, ActivationState.DISTANT, cause, detail));
@@ -710,6 +724,7 @@ public final class ActivationManager implements RealizationView {
      */
     private void failBuild(Entry entry, String reason, long tick) {
         failedBuilds.put(entry.object.key(), reason);
+        pendingRepairs.remove(entry.object.key());
         entry.working = false;
         entry.verifying = false;
         entry.repairing = false;
@@ -724,6 +739,7 @@ public final class ActivationManager implements RealizationView {
         entry.repairing = false;
         table.complete(entry.object.key());
         verified.add(entry.object.key());
+        pendingRepairs.remove(entry.object.key());
         if (entry.state == ActivationState.ACTIVATING) {
             ActivationCause cause = entry.unprotectedSince < 0 ? entry.trigger : ActivationCause.HYSTERESIS;
             transition(entry, ActivationState.ACTIVE, cause, repaired

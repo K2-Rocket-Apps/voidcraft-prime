@@ -1479,6 +1479,35 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("a repair cut short by the object being let go half way through a lost chunk is finished when "
+                + "the object is held again, not mistaken for the player's work (review m3)")
+        void aCancelledRepairResumes() {
+            Rig rig = realizedLarge();
+            int blocks = rig.world.blocks.size();
+            rig.manager.touch(24, 100, 24);
+            int lost = forgetChunk(rig, 1, 1);
+            rig.manager = rig.newManager(limits(32, 20, 512, 65_536));
+            rig.players.set(0, at(100));
+            int guard = 0;
+            while ((rig.world.blocks.size() <= blocks - lost + 50 || rig.world.blocks.size() >= blocks - 50)
+                    && guard++ < 3_000) {
+                rig.step();
+            }
+            int partial = rig.world.blocks.size();
+            assertTrue(partial > blocks - lost && partial < blocks, "half way through the chunk: " + partial);
+            rig.players.set(0, at(50_000));
+            rig.steps(ActivationPolicy.GRACE_TICKS + 5);
+            assertEquals(ActivationState.DISTANT, rig.state("a"), "let go before the repair finished");
+            assertTrue(rig.world.blocks.size() < blocks, "the chunk is still partial");
+
+            rig.manager.install(catalog(limits(32, 4_096, 512, 65_536)));
+            rig.players.set(0, at(100));
+            rig.steps(400);
+            assertEquals(ActivationState.ACTIVE, rig.state("a"));
+            assertEquals(blocks, rig.world.blocks.size(), "the second activation finished the chunk");
+        }
+
+        @Test
         @DisplayName("a touched object whose every chunk was lost is rebuilt whole")
         void aTouchedObjectLostEntirely() {
             Rig rig = realizedLarge();

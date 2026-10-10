@@ -361,6 +361,75 @@ class BudgetedPlacerTest {
         }
 
         @Test
+        @DisplayName("a repair cancelled half way through a lost chunk remembers which chunk it was, and a new job "
+                + "told so finishes it; without being told, the half-filled chunk looks like the player's (review m3)")
+        void aCancelledRepairIsRemembered() {
+            FakeRealizationWorld world = built();
+            int lost = forgetChunk(world, 1, 1);
+            int full = world.blocks.size() + lost;
+            BudgetedPlacer first = repairer(world, 400, blueprint());
+            int guard = 0;
+            while (world.blocks.size() <= full - lost + 300 && guard++ < 500) {
+                tick(first, world);
+            }
+            int partial = world.blocks.size();
+            assertTrue(partial > full - lost && partial < full, "half way: " + partial + " of " + full);
+            long chunk = FakeRealizationWorld.chunkKey(1, 1);
+            assertEquals(java.util.Set.of(chunk), first.unfinishedLostChunks(A));
+            first.cancel(A);
+
+            BudgetedPlacer forgetful = repairer(world, 4_096, blueprint());
+            drain(forgetful, world, 100);
+            assertEquals(partial, world.blocks.size(), "told nothing, it takes the half-filled chunk for the player's");
+
+            BudgetedPlacer told = repairer(world, 4_096, blueprint());
+            told.seedLostChunks(A, java.util.Set.of(chunk));
+            drain(told, world, 100);
+            assertEquals(full, world.blocks.size(), "told which chunk, it finishes it");
+            assertEquals(0, BudgetedPlacer.class.cast(told).unfinishedLostChunks(A).size());
+        }
+
+        @Test
+        @DisplayName("only the chunk still being refilled is pending: one that is done is dropped from what a "
+                + "cancelled repair hands on (review m3)")
+        void onlyTheUnfinishedChunkIsPending() {
+            FakeRealizationWorld world = built();
+            forgetChunk(world, 0, 0);
+            forgetChunk(world, 2, 2);
+            BudgetedPlacer placer = repairer(world, 400, blueprint());
+            long first = FakeRealizationWorld.chunkKey(0, 0);
+            long second = FakeRealizationWorld.chunkKey(2, 2);
+            boolean sawSecondAlone = false;
+            for (int tick = 0; tick < 600 && placer.backlog() > 0; tick++) {
+                tick(placer, world);
+                java.util.Set<Long> pending = placer.unfinishedLostChunks(A);
+                if (pending.contains(second) && !pending.contains(first)) {
+                    sawSecondAlone = pending.equals(java.util.Set.of(second));
+                    break;
+                }
+            }
+            assertTrue(sawSecondAlone, "the first chunk was finished and the second was not");
+        }
+
+        @Test
+        @DisplayName("a chunk whose refill has finished is no longer pending, and a repair that found nothing lost "
+                + "has nothing to remember (review m3)")
+        void nothingPendingOnceFinished() {
+            FakeRealizationWorld world = built();
+            forgetChunk(world, 0, 0);
+            BudgetedPlacer placer = repairer(world, 4_096, blueprint());
+            tick(placer, world);
+            assertEquals(java.util.Set.of(FakeRealizationWorld.chunkKey(0, 0)), placer.unfinishedLostChunks(A),
+                    "found lost, being refilled");
+            drain(placer, world, 100);
+            assertEquals(java.util.Set.of(), placer.unfinishedLostChunks(A), "the job is gone");
+            FakeRealizationWorld intact = built();
+            BudgetedPlacer nothing = repairer(intact, 4_096, blueprint());
+            tick(nothing, intact);
+            assertEquals(java.util.Set.of(), nothing.unfinishedLostChunks(A));
+        }
+
+        @Test
         @DisplayName("a chunk is judged lost at exactly 32 wanted cells and not at 31 (review m5)")
         void theThresholdIsExactly32() {
             for (int cells : new int[] {31, 32, 33}) {

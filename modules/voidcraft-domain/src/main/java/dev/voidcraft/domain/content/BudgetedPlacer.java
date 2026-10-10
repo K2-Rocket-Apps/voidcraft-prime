@@ -195,6 +195,8 @@ public final class BudgetedPlacer {
         long expectedInChunk;
         long presentInChunk;
         final Set<Long> lostChunks = new HashSet<>();
+        /** The chunks it found lost whose refill has not finished: what a cancelled repair must hand on. */
+        final Set<Long> unfinishedLost = new HashSet<>();
         int skipMinX;
         int skipMinY;
         int skipMinZ;
@@ -269,6 +271,8 @@ public final class BudgetedPlacer {
             skipped = false;
             filling = false;
             groupStart = 0;
+            // Cells passed over for an occupant may be in any chunk found lost, so all of them are unfinished again.
+            unfinishedLost.addAll(lostChunks);
             expectedInChunk = 0;
             presentInChunk = 0;
         }
@@ -334,6 +338,34 @@ public final class BudgetedPlacer {
      */
     public boolean cancel(CelestialKey key) {
         return jobs.removeIf(job -> job.spec.key().equals(key));
+    }
+
+    /**
+     * @param key a job's object
+     * @return the chunks of a repair that it found lost and has not finished refilling, empty for any other job
+     */
+    public Set<Long> unfinishedLostChunks(CelestialKey key) {
+        for (Job job : jobs) {
+            if (job.spec.key().equals(key)) {
+                return Set.copyOf(job.unfinishedLost);
+            }
+        }
+        return Set.of();
+    }
+
+    /**
+     * Tell a queued repair which chunks an earlier, cancelled one found lost and did not finish.
+     *
+     * @param key a repair's object
+     * @param chunks chunk keys as returned by {@link #unfinishedLostChunks}
+     */
+    public void seedLostChunks(CelestialKey key, Set<Long> chunks) {
+        for (Job job : jobs) {
+            if (job.spec.key().equals(key) && job.repair) {
+                job.lostChunks.addAll(chunks);
+                job.unfinishedLost.addAll(chunks);
+            }
+        }
     }
 
     /** @return how many jobs are queued */
@@ -470,6 +502,7 @@ public final class BudgetedPlacer {
             if (job.repair && lastOfChunk) {
                 job.filling = false;
                 job.groupStart = job.section;
+                job.unfinishedLost.remove(chunkKey(chunkX, chunkZ));
             }
         }
         if (job.skipped) {
@@ -496,6 +529,7 @@ public final class BudgetedPlacer {
         job.presentInChunk = 0;
         if (lost) {
             job.lostChunks.add(chunkKey(chunkX, chunkZ));
+            job.unfinishedLost.add(chunkKey(chunkX, chunkZ));
             job.section = job.groupStart;
             job.cell = 0;
             job.filling = true;
