@@ -120,7 +120,17 @@ public final class SpaceRuntime {
     private SpaceObjectsSnapshot pinned;
     private long lastPersistedVersion;
     private SpaceRealizationWorld realization;
-    private boolean realizationFailing;
+    private final RealizationFailures realizationFailures = new RealizationFailures(new RealizationFailures.Sink() {
+        @Override
+        public void failed(RuntimeException failure) {
+            LOGGER.error("Voidcraft space could not realize its objects; said once until it works again", failure);
+        }
+
+        @Override
+        public void recovered() {
+            LOGGER.info("Voidcraft space realizes its objects again");
+        }
+    });
     private boolean persistFailing;
 
     private final long[] costNanos = new long[COST_SAMPLES];
@@ -538,22 +548,20 @@ public final class SpaceRuntime {
      */
     private void realizeAndRemember(ServerLevel space, TickStamp tick) {
         if (space != null) {
+            RuntimeException failure = null;
             try {
                 if (realization == null) {
                     realization = new SpaceRealizationWorld(space);
                 }
                 service.contentTick(tick, realization);
-                for (ActivationEvent event : service.drainActivationEvents()) {
-                    logActivation(event);
-                }
-                realizationFailing = false;
-            } catch (RuntimeException failure) {
-                if (!realizationFailing) {
-                    LOGGER.error("Voidcraft space could not realize its objects; said once until it recovers",
-                            failure);
-                }
-                realizationFailing = true;
+            } catch (RuntimeException thrown) {
+                failure = thrown;
             }
+            // What happened is told even in a tick that failed: a deferral must not wait for the next good one.
+            for (ActivationEvent event : service.drainActivationEvents()) {
+                logActivation(event);
+            }
+            realizationFailures.afterTick(failure, service.activationPassFailing());
         }
         if (server.getTickCount() % SAVE_CHECK_INTERVAL_TICKS_FOR_STATE == 0) {
             rememberState();

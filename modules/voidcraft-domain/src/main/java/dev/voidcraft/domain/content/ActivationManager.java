@@ -179,6 +179,7 @@ public final class ActivationManager implements RealizationView {
     private long renewalSets;
     private long lastTick;
     private long lastPass = Long.MIN_VALUE;
+    private boolean passFailing;
 
     /**
      * @param index finds the objects near a point
@@ -238,11 +239,26 @@ public final class ActivationManager implements RealizationView {
         try {
             if (lastPass == Long.MIN_VALUE || tick - lastPass >= ActivationPolicy.PASS_INTERVAL_TICKS) {
                 lastPass = tick;
-                update(tick, players, hulls);
+                try {
+                    update(tick, players, hulls);
+                    passFailing = false;
+                } catch (RuntimeException failure) {
+                    passFailing = true;
+                    throw failure;
+                }
             }
         } finally {
             advance(tick, world);
         }
+    }
+
+    /**
+     * @return whether the last activation pass threw and no pass has worked since. The ticks between passes neither
+     *     fail nor recover it, so whoever reports a failing pass can say it once until a pass works, and not on every
+     *     pass for as long as it keeps failing
+     */
+    public boolean passFailing() {
+        return passFailing;
     }
 
     /**

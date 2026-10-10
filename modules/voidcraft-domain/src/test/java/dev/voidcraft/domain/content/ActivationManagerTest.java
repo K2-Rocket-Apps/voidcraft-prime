@@ -423,6 +423,39 @@ class ActivationManagerTest {
         }
 
         @Test
+        @DisplayName("a pass that threw keeps reporting itself as failing through the ticks between passes, until "
+                + "a pass succeeds (review m1: a latch cleared by an ordinary tick said it again every pass)")
+        void aFailingPassStaysFailingUntilAPassSucceeds() {
+            Rig rig = new Rig(limits(32, 2_048, 512, 65_536));
+            rig.rock("a", 0, 0, 40);
+            rig.players.add(at(150));
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertFalse(rig.manager.passFailing());
+            rig.indexFails = true;
+            for (int tick = 0; tick < ActivationPolicy.PASS_INTERVAL_TICKS - 1; tick++) {
+                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                assertFalse(rig.manager.passFailing(), "no pass has run yet");
+            }
+            int throwing = 0;
+            for (int tick = 0; tick < 43; tick++) {
+                try {
+                    rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                } catch (IllegalStateException failure) {
+                    throwing++;
+                }
+                assertTrue(rig.manager.passFailing(), "still failing at tick " + tick);
+            }
+            assertEquals(9, throwing, "one pass in five throws, and the ticks between do not");
+            rig.indexFails = false;
+            for (int tick = 0; tick < 2; tick++) {
+                rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+                assertTrue(rig.manager.passFailing(), "the ticks before the next pass cannot say it recovered");
+            }
+            rig.manager.tick(++rig.now, rig.players, rig.hulls, rig.world);
+            assertFalse(rig.manager.passFailing(), "a pass that worked");
+        }
+
+        @Test
         @DisplayName("a pass runs every five ticks, and the placer and tickets run every tick")
         void passEveryFiveTicks() {
             Rig rig = new Rig(limits(32, 50, 512, 65_536));

@@ -667,6 +667,14 @@ public final class SpaceSkyService {
     }
 
     /**
+     * @return whether the last activation pass threw and none has worked since; see
+     *     {@link ActivationManager#passFailing}
+     */
+    public boolean activationPassFailing() {
+        return activation.passFailing();
+    }
+
+    /**
      * A player changed a block. If it is inside the footprint of an object that has begun and nobody had
      * touched, the object is marked modified.
      *
