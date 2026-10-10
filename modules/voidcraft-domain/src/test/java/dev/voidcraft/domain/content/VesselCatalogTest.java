@@ -165,18 +165,18 @@ class VesselCatalogTest {
         }
 
         @Test
-        @DisplayName("nine spawning vessels with max_spawned_vessels 8: the ninth is refused, and tracked vessels do "
-                + "not count")
+        @DisplayName("five spawning vessels with the default max_spawned_vessels of 4: the fifth is refused, and "
+                + "tracked vessels do not count")
         void tooMany() {
             List<VesselDeclaration> vessels = new ArrayList<>();
-            for (int i = 0; i < 9; i++) {
+            for (int i = 0; i < 5; i++) {
                 vessels.add(vessel("v" + i, 150_000 + 300L * i, 128, 900, BlockFacing.WEST));
             }
             vessels.add(new VesselDeclaration(key("tracked"), LOOK));
             ContentCatalog.Admission admission = admit(contents(vessels));
-            assertTrue(refused(admission, "v8", SpaceFaultCode.REGISTRY_FULL));
+            assertTrue(refused(admission, "v4", SpaceFaultCode.REGISTRY_FULL));
             assertEquals(1, admission.refusals().size(), admission.refusals().toString());
-            assertEquals(9, admission.catalog().vessels().size(), "eight that spawn and the tracked one");
+            assertEquals(5, admission.catalog().vessels().size(), "four that spawn and the tracked one");
         }
 
         @Test
@@ -211,21 +211,26 @@ class VesselCatalogTest {
         @DisplayName("the band is the world's: y 400 and y -300 are refused in generation 1 and admitted in "
                 + "generation 2, whose edges are as exact")
         void theBandIsTheWorlds() {
+            // Four vessels at most spawn by default, so the edges are two sets of them.
             ContentContents tall = contents(List.of(
                     vessel("high", 150_000, 400, 0, BlockFacing.SOUTH),
                     vessel("low", 150_300, -300, 0, BlockFacing.SOUTH),
                     vessel("g2_top", 150_600, 634, 0, BlockFacing.SOUTH),
-                    vessel("g2_over", 150_900, 635, 0, BlockFacing.SOUTH),
+                    vessel("g2_over", 150_900, 635, 0, BlockFacing.SOUTH)));
+            ContentContents deep = contents(List.of(
                     vessel("g2_bottom", 151_200, -380, 0, BlockFacing.SOUTH),
                     vessel("g2_under", 151_500, -381, 0, BlockFacing.SOUTH)));
             ContentCatalog.Admission first = admit(tall, SlabBand.G1);
             assertTrue(refused(first, "high", SpaceFaultCode.NOT_IN_SLAB));
             assertTrue(refused(first, "low", SpaceFaultCode.NOT_IN_SLAB));
             ContentCatalog.Admission second = admit(tall, SlabBand.G2);
-            assertEquals(List.of(key("high"), key("low"), key("g2_top"), key("g2_bottom")),
+            assertEquals(List.of(key("high"), key("low"), key("g2_top")),
                     second.catalog().vessels().stream().map(VesselDeclaration::key).toList());
             assertTrue(refused(second, "g2_over", SpaceFaultCode.NOT_IN_SLAB));
-            assertTrue(refused(second, "g2_under", SpaceFaultCode.NOT_IN_SLAB));
+            ContentCatalog.Admission lower = admit(deep, SlabBand.G2);
+            assertEquals(List.of(key("g2_bottom")),
+                    lower.catalog().vessels().stream().map(VesselDeclaration::key).toList());
+            assertTrue(refused(lower, "g2_under", SpaceFaultCode.NOT_IN_SLAB));
             assertEquals(SlabBand.G2, second.catalog().band());
         }
     }

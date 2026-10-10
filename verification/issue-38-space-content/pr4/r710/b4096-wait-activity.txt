@@ -1,0 +1,94 @@
+[Not Secure] [Server] S4-BEGIN-b4096-wait-activity
+space activity: tick=13088 held=24/32 deferred=0 chunks=384/512 records=146/65536 realized=146 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=4096 maxPerTick=4096 placed=3657848 examined=12457566 renewalSets=19994
+space causes: PLAYER_RANGE=146 HULL_RANGE=0 GRACE=122 HYSTERESIS=0 CAP_DEFERRED=18 CAP_EVICTED=90 BUDGET_BACKLOG=33872 CHUNKS_NOT_RESIDENT=2489 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+  voidcraft:s4b4096_rock_0 asteroid ACTIVE PLAYER_RANGE since=12221 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_1 asteroid ACTIVE PLAYER_RANGE since=12202 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_10 asteroid ACTIVE PLAYER_RANGE since=12208 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_11 asteroid ACTIVE PLAYER_RANGE since=12228 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_12 asteroid ACTIVE PLAYER_RANGE since=12315 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_13 asteroid ACTIVE PLAYER_RANGE since=12283 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_14 asteroid ACTIVE PLAYER_RANGE since=12322 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_15 asteroid ACTIVE PLAYER_RANGE since=12262 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_16 asteroid ACTIVE PLAYER_RANGE since=12288 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_17 asteroid ACTIVE PLAYER_RANGE since=12235 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_18 asteroid ACTIVE PLAYER_RANGE since=12271 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_19 asteroid ACTIVE PLAYER_RANGE since=12214 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_2 asteroid ACTIVE PLAYER_RANGE since=12189 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_20 asteroid ACTIVE PLAYER_RANGE since=12336 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_21 asteroid ACTIVE PLAYER_RANGE since=12331 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_22 asteroid ACTIVE PLAYER_RANGE since=12308 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_23 asteroid ACTIVE PLAYER_RANGE since=12276 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_3 asteroid ACTIVE PLAYER_RANGE since=12196 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_4 asteroid ACTIVE PLAYER_RANGE since=12255 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_5 asteroid ACTIVE PLAYER_RANGE since=12242 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_6 asteroid ACTIVE PLAYER_RANGE since=12249 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_7 asteroid ACTIVE PLAYER_RANGE since=12182 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_8 asteroid ACTIVE PLAYER_RANGE since=12294 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4b4096_rock_9 asteroid ACTIVE PLAYER_RANGE since=12302 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+space events: 64 recent
+  12156 voidcraft:s4b2048_rock_0 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_17
+  12156 voidcraft:s4b4096_rock_17 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_1 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_5
+  12156 voidcraft:s4b4096_rock_5 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_10 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_6
+  12156 voidcraft:s4b4096_rock_6 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_11 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_4
+  12156 voidcraft:s4b4096_rock_4 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_12 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_15
+  12156 voidcraft:s4b4096_rock_15 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_13 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_18
+  12156 voidcraft:s4b4096_rock_18 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_14 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_23
+  12156 voidcraft:s4b4096_rock_23 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_15 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_13
+  12156 voidcraft:s4b4096_rock_13 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_16 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_16
+  12156 voidcraft:s4b4096_rock_16 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_17 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_8
+  12156 voidcraft:s4b4096_rock_8 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_18 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_9
+  12156 voidcraft:s4b4096_rock_9 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_19 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_22
+  12156 voidcraft:s4b4096_rock_22 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_2 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_12
+  12156 voidcraft:s4b4096_rock_12 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_20 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_14
+  12156 voidcraft:s4b4096_rock_14 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_21 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_21
+  12156 voidcraft:s4b4096_rock_21 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12156 voidcraft:s4b2048_rock_22 RELEASING->DISTANT CAP_EVICTED to admit voidcraft:s4b4096_rock_20
+  12156 voidcraft:s4b4096_rock_20 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  12182 voidcraft:s4b4096_rock_7 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12189 voidcraft:s4b4096_rock_2 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12196 voidcraft:s4b4096_rock_3 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12202 voidcraft:s4b4096_rock_1 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12208 voidcraft:s4b4096_rock_10 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12214 voidcraft:s4b4096_rock_19 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12221 voidcraft:s4b4096_rock_0 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12228 voidcraft:s4b4096_rock_11 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12235 voidcraft:s4b4096_rock_17 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12242 voidcraft:s4b4096_rock_5 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12249 voidcraft:s4b4096_rock_6 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12255 voidcraft:s4b4096_rock_4 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12262 voidcraft:s4b4096_rock_15 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12271 voidcraft:s4b4096_rock_18 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12276 voidcraft:s4b4096_rock_23 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12283 voidcraft:s4b4096_rock_13 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12288 voidcraft:s4b4096_rock_16 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12294 voidcraft:s4b4096_rock_8 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12302 voidcraft:s4b4096_rock_9 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12308 voidcraft:s4b4096_rock_22 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12315 voidcraft:s4b4096_rock_12 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12322 voidcraft:s4b4096_rock_14 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12331 voidcraft:s4b4096_rock_21 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12336 voidcraft:s4b4096_rock_20 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12356 voidcraft:s4b2048_rock_23 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_3 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_4 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_5 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_6 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_7 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_8 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_9 RELEASING->DISTANT GRACE the grace ended
+[Not Secure] [Server] S4-END-b4096-wait-activity

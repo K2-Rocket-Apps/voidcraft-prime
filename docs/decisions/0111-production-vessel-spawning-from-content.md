@@ -402,7 +402,7 @@ issue requires.
 
 | `limits` key | Default | Ceiling | Why |
 |---|---|---|---|
-| `max_spawned_vessels` | 8 | 32 | Bounds the declarations with a `spawn` and, at build time, the ships the ledger holds as standing of every revision (D5). (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) Each standing vessel keeps about nine world chunks and as many shipyard chunks ticking for ever (fact 8). 32 hulls is about 580 chunks, the size of slice 2's own default ticket budget (512, ceiling 2,048), and no measurement says more is safe. |
+| `max_spawned_vessels` | **4** | **8** | Bounds the declarations with a `spawn` and, at build time, the ships the ledger holds as standing of every revision (D5). (`max_vessels`, slice 3's 32 with ceiling 256, still bounds every declared vessel, tracked or built.) **Slice 4 measured it and lowered it from 8 and 32** ([ADR-0109](0109-space-content-framework.md), "Slice 4 as built"): this record guessed that each standing vessel keeps about nine world chunks and as many shipyard chunks, so that 32 hulls were about 580 chunks. **Each standing ship holds 2,775 chunks loaded and costs about 3 ms of every tick on the reference server, whatever its size** (8 hulls of 23,040 blocks cost what 8 skiffs of 299 do), so 32 of them held 91,000 chunks and a tick of 89 ms at p50 (11 TPS), and 12 already broke ADR-0003's whole-server targets. 8 holds p50 31 ms and p95 36 ms; 4 holds 18 and 21 ms. |
 | `max_vessel_blocks` | 25,000 | 25,000 | ADR-0003 D2's `ship-patrol`. A larger hull is a capital build (ADR-0069, ADR-0089) and its own issue. |
 | `vessel_blocks_per_tick` | 2,048 | 4,096 | Slice 2's realization default and ceiling. A 25,000-block hull is built in about 13 to 15 ticks at the default (plans are cut at section boundaries). |
 
@@ -441,7 +441,7 @@ and the unit tests and the live proof pin each.
    because the site check cannot see a ship the engine has not loaded yet.
 3. **Procedural objects at the site are a runtime deferral** (D3), `SITE_OVERLAPS_PLANNED`, and not a catalog refusal: the catalog
    does not know the world's seed. `ContentCatalog.site(key)` gives the volume and `ObjectPlanner.blockBuiltReaching` the answer.
-4. **The limit is `max_spawned_vessels`** (D10), 8 with ceiling 32, beside slice 3's `max_vessels` (32, ceiling 256), which still
+4. **The limit is `max_spawned_vessels`** (D10), 4 with ceiling 8 (8 and 32 when this record was accepted; slice 4 of Issue #38 measured the cost of a standing ship and lowered them), beside slice 3's `max_vessels` (32, ceiling 256), which still
    counts every declared vessel; a spawn vessel counts against both.
 5. **The band is the world's** (D3): `NOT_IN_SLAB` reads `ContentCatalog.band()`, so Issue #415's taller dimension widens what a
    generation 2 world admits (a vessel at y 400 is admitted there and refused in generation 1; `VesselCatalogTest.theBandIsTheWorlds`).
@@ -532,7 +532,7 @@ Each is a defensible default, listed for review, with what it costs to change.
 | An edited declaration is `DRIFTED` and changes nothing; a removed one is `UNDECLARED` and the ship stays | reported, never acted on | durable state must not attach to a different object | A `reconcile: replace` policy per entry, if wanted |
 | A renamed vessel reads `UNRESOLVED` | the ship is the player's | the label is a recovery tag, not an address | An attachment-based tag (Rejected options) |
 | The default pack declares no vessel | none, and ships `survey_skiff` as a template | a ship should not appear in every world unasked | One JSON element in the default pack |
-| `max_spawned_vessels` 8, `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | provisional | D10 | Config, no code |
+| `max_spawned_vessels` 4 (ceiling 8), `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | **measured in slice 4**; the first lowered | D10 | Config, no code |
 | Template half-extent 64, `y` -32 to 127, plate stays | fixed | D2 | A schema 2 |
 | Despawn refuses while anyone is aboard, with no `force` | refuse | `/vs delete` exists for the rest | One flag |
 

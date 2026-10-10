@@ -1,0 +1,19 @@
+[Not Secure] [Server] S4-BEGIN-sweep-skiff-16-status
+vessels: 16 declared with a spawn, 16 built this run, building none, ledger usable
+  voidcraft:skiff_0 r1 STANDING ship#1 at (300000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_1 r1 STANDING ship#2 at (300400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_2 r1 STANDING ship#3 at (300800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_3 r1 STANDING ship#4 at (301200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_4 r1 STANDING ship#5 at (301600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_5 r1 STANDING ship#6 at (302000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_6 r1 STANDING ship#7 at (302400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_7 r1 STANDING ship#8 at (302800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_8 r1 STANDING ship#9 at (303200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_9 r1 STANDING ship#10 at (303600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_10 r1 STANDING ship#11 at (304000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_11 r1 STANDING ship#12 at (304400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_12 r1 STANDING ship#13 at (304800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_13 r1 STANDING ship#14 at (305200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_14 r1 STANDING ship#15 at (305600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_15 r1 STANDING ship#16 at (306000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+[Not Secure] [Server] S4-END-sweep-skiff-16-status

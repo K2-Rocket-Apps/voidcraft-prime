@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-fly-stats
+space: observers=1 ships=0 activeSectors=1 registryRevision=52 bodies=5
+space content: types=4 regions=9 distributions=10 curated=68 addressable=21023 generation=2 procedural=on fingerprint=48781e5cba9dcd14 revision=7
+space content cache: cells=288/8192 hits=52356 misses=288 hitRate=0.995 lastCellsVisited=12 cellCapHits=0
+space cost: samples=1200 p50Us=40.9 p95Us=316.4 maxUs=1531.8
+space sky: windowTicks=3480 sent=211 bytes=356511 bytesPerTick=102.45 maxSkyBytes=2863 aggregateMaxTickBytes=2863
+server: last100Ticks msptP50=5.96 msptP95=48.29 msptMax=53.77 heapUsedMiB=7739 heapMaxMiB=12288
+server whole tick: samples=1200 p50Ms=4.33 p95Ms=49.52 maxMs=101.36 over50Ms=49 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+server chunks loaded: minecraft:overworld=2209 minecraft:the_nether=0 minecraft:the_end=0 voidcraft:space=2401
+observer Pilot dimension=voidcraft:space x=158900.500 y=128.500 z=0.500 sector=sector(0,0,0)
+[Not Secure] [Server] S4-END-fly-stats

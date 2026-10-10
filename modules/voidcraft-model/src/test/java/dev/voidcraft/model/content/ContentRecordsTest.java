@@ -103,14 +103,14 @@ class ContentRecordsTest {
         }
 
         @Test
-        @DisplayName("the three vessel-spawning caps default to 8, 25,000 and 2,048, and each refuses zero and a "
+        @DisplayName("the three vessel-spawning caps default to 4, 25,000 and 2,048, and each refuses zero and a "
                 + "value past its ceiling")
         void vesselSpawnCaps() {
             ContentLimits standard = ContentLimits.standard();
-            assertEquals(8, standard.maxSpawnedVessels());
+            assertEquals(4, standard.maxSpawnedVessels());
             assertEquals(25_000, standard.maxVesselBlocks());
             assertEquals(2_048, standard.vesselBlocksPerTick());
-            assertEquals(32, ContentLimits.CEILING_SPAWNED_VESSELS);
+            assertEquals(8, ContentLimits.CEILING_SPAWNED_VESSELS);
             assertEquals(25_000, ContentLimits.CEILING_VESSEL_BLOCKS);
             assertEquals(4_096, ContentLimits.CEILING_VESSEL_BLOCKS_PER_TICK);
             int[] ceilings = {ContentLimits.CEILING_SPAWNED_VESSELS, ContentLimits.CEILING_VESSEL_BLOCKS,

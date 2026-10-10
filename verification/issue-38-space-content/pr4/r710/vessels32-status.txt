@@ -1,0 +1,35 @@
+[Not Secure] [Server] S4-BEGIN-vessels32-status
+vessels: 32 declared with a spawn, 32 built this run, building none, ledger usable
+  voidcraft:r710_vessel_0 r1 STANDING ship#1 at (300001.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_1 r1 STANDING ship#2 at (300401.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_2 r1 STANDING ship#3 at (300801.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_3 r1 STANDING ship#4 at (301201.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_4 r1 STANDING ship#5 at (301601.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_5 r1 STANDING ship#6 at (302001.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_6 r1 STANDING ship#7 at (302401.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_7 r1 STANDING ship#8 at (302801.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_8 r1 STANDING ship#9 at (303200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_9 r1 STANDING ship#10 at (303600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_10 r1 STANDING ship#11 at (304000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_11 r1 STANDING ship#12 at (304400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_12 r1 STANDING ship#13 at (304800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_13 r1 STANDING ship#14 at (305200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_14 r1 STANDING ship#15 at (305600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_15 r1 STANDING ship#16 at (306000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_16 r1 STANDING ship#17 at (306400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_17 r1 STANDING ship#18 at (306800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_18 r1 STANDING ship#19 at (307200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_19 r1 STANDING ship#20 at (307600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_20 r1 STANDING ship#21 at (308000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_21 r1 STANDING ship#22 at (308400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_22 r1 STANDING ship#23 at (308800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_23 r1 STANDING ship#24 at (309200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_24 r1 STANDING ship#25 at (309600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_25 r1 STANDING ship#26 at (310000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_26 r1 STANDING ship#27 at (310400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_27 r1 STANDING ship#28 at (310800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_28 r1 STANDING ship#29 at (311200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_29 r1 STANDING ship#30 at (311600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_30 r1 STANDING ship#31 at (312000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:r710_vessel_31 r1 STANDING ship#32 at (312400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+[Not Secure] [Server] S4-END-vessels32-status

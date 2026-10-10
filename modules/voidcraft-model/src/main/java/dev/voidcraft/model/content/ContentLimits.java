@@ -29,7 +29,8 @@ import dev.voidcraft.model.celestial.LodPolicy;
  * @param nakedEyeRangeMetres how far away a vessel is still seen without a sensor: past it, detection belongs to
  *     the sensor system (Issue #35)
  * @param maxSpawnedVessels the most declared vessels that carry a {@code spawn}: each one, once built, keeps its
- *     chunks resident for ever (ADR-0111 D10)
+ *     chunks resident for ever (ADR-0111 D10), about 2,775 chunks loaded and about 3 ms of every tick on the reference
+ *     server, whatever its size (ADR-0109 "Slice 4 as built")
  * @param maxVesselBlocks the most blocks one vessel template may place (ADR-0111 D10)
  * @param vesselBlocksPerTick the most blocks the vessel spawner commits in one tick, all vessels together
  */
@@ -107,7 +108,7 @@ public record ContentLimits(
     public static final int CEILING_NAKED_EYE_RANGE_METRES = 100_000;
 
     /** The hard ceiling on {@link #maxSpawnedVessels}. */
-    public static final int CEILING_SPAWNED_VESSELS = 32;
+    public static final int CEILING_SPAWNED_VESSELS = 8;
 
     /** The hard ceiling on {@link #maxVesselBlocks}: ADR-0003 D2's {@code ship-patrol} class. */
     public static final int CEILING_VESSEL_BLOCKS = 25_000;
@@ -153,7 +154,7 @@ public record ContentLimits(
             int nakedEyeRangeMetres) {
         this(maxTypes, maxRegions, maxDistributions, maxCurated, maxAddressableObjects, projectedPerObserver,
                 plannedCellCache, cellsPerQuery, maxActiveObjects, realizationBlocksPerTick, activationRangeMetres,
-                ticketedChunks, durableStateRecords, maxVessels, nakedEyeRangeMetres, 8, CEILING_VESSEL_BLOCKS,
+                ticketedChunks, durableStateRecords, maxVessels, nakedEyeRangeMetres, 4, CEILING_VESSEL_BLOCKS,
                 2_048);
     }
 
@@ -184,12 +185,12 @@ public record ContentLimits(
      * @return 256 types, 1,024 regions, 2,048 distributions, 4,096 curated objects, 100,000
      *     addressable objects, 64 projected per observer, 8,192 cached cells, 4,096 cells per query, 32
      *     active objects, 2,048 blocks a tick, a 192 m activation range, 512 ticketed chunks, 65,536
-     *     durable records, 32 vessels, a naked-eye range of 20,000 m, 8 spawned vessels of at most 25,000 blocks
+     *     durable records, 32 vessels, a naked-eye range of 20,000 m, 4 spawned vessels of at most 25,000 blocks
      *     each, built at 2,048 blocks a tick
      */
     public static ContentLimits standard() {
         return new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 4_096, 32, 2_048, 192, 512,
-                65_536, 32, 20_000, 8, CEILING_VESSEL_BLOCKS, 2_048);
+                65_536, 32, 20_000, 4, CEILING_VESSEL_BLOCKS, 2_048);
     }
 
     private static void requireWithin(String name, long value, long ceiling) {

@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-sweep-skiff-8-status
+vessels: 8 declared with a spawn, 8 built this run, building none, ledger usable
+  voidcraft:skiff_0 r1 STANDING ship#1 at (300000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_1 r1 STANDING ship#2 at (300400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_2 r1 STANDING ship#3 at (300800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_3 r1 STANDING ship#4 at (301200.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_4 r1 STANDING ship#5 at (301600.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_5 r1 STANDING ship#6 at (302000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_6 r1 STANDING ship#7 at (302400.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+  voidcraft:skiff_7 r1 STANDING ship#8 at (302800.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+[Not Secure] [Server] S4-END-sweep-skiff-8-status

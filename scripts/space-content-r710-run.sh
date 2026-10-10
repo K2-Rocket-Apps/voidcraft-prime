@@ -29,6 +29,9 @@
 #   LIVE_HEAP     the server's heap (default 12G, ADR-0003's reference heap; the host's own server holds another 12G of its 32 GiB)
 #   LIVE_DISPLAY  an X display for the client (default :96, an Xvfb this script starts and stops)
 #   LIVE_OUT      evidence directory (default: build/reports/space-content-r710/<utc>)
+#   R710_STAGES   which parts to run, in order, from: framework (idle to leave), vessels (8 big hulls, then 32 ships) and
+#                 sweep (the cost of 1 to 32 standing ships, small and large). Default "framework vessels"; the vessel parts
+#                 need a server that builds vessels (Issue #414).
 # Exit: 0 only when ADR-0003's limits held in every stage and the framework's caps were respected.
 set -euo pipefail
 
@@ -47,6 +50,8 @@ out_dir="${LIVE_OUT:-build/reports/space-content-r710/$(date -u +%Y%m%dT%H%M%SZ)
 level_name="issue38-s4"
 session_name="voidcraft-s4"
 player="Pilot"
+stages="${R710_STAGES:-framework vessels}"
+want() { case " ${stages} " in *" $1 "*) return 0 ;; esac; return 1; }
 
 case "${remote_dir}" in
     voidcraft-live/issue38-s4|*/issue38-*) ;;
@@ -265,6 +270,7 @@ number() { grep -oE -- "$2=[0-9]+" "${out_dir}/$1.txt" | head -1 | grep -oE '[0-
 # Whether the placer has nothing left to do, from the stage's last `space activity`.
 placer_idle() { [ "$(number "$1-activity" backlog)" = "0" ]; }
 
+if want framework; then
 # ---------------------------------------------------------------------------
 # idle: in the space dimension, 2 km from anything.
 # ---------------------------------------------------------------------------
@@ -356,36 +362,51 @@ to_space 2000.5 128.5 2000.5
 sleep 45
 stats leave
 remote "tail -3 '${remote_dir}/gc.log'" > "${out_dir}/gc-tail.txt" 2>/dev/null || true
+fi
 
 # ---------------------------------------------------------------------------
-# vessels (Issue #414, ADR-0111 D10, needs a server that builds them; R710_VESSELS=0 skips it): what a standing ship costs.
-# 8 hulls of 23,040 blocks, the default cap and the largest hull the cap allows, then 24 more of 299 blocks under the
-# ceiling of 32: how long they take to appear, what the world save before each one costs the game thread, what the whole
-# tick does while they build, and what 8 and 32 standing ships hold in chunks, heap and tick. The player stays 2 km away: a
-# vessel needs nobody near it.
+# Vessels (Issue #414, ADR-0111 D10): what a standing ship costs. Both parts need a server that builds them. The player stays
+# 2 km away: a vessel needs nobody near it.
 # ---------------------------------------------------------------------------
-if [ "${R710_VESSELS:-1}" = 1 ]; then
+if want vessels || want sweep; then
     templates_dir="${remote_dir}/${level_name}/voidcraft/vessels/voidcraft"
     remote "mkdir -p '${templates_dir}'"
     printf '%s' '{"schema":1,"id":"voidcraft:big_hull","palette":{"h":{"block":"minecraft:stone_bricks"}},"ops":[{"op":"fill","from":[-12,1,-12],"to":[11,40,11],"with":"h"}]}' \
         | remote_in "cat > '${templates_dir}/big_hull.json'"
     vessel_file() {
-        # $1 how many big hulls, $2 how many survey skiffs, $3 the cap
-        python3 -I - "$1" "$2" "$3" <<'PY'
+        # $1 how many big hulls, $2 how many survey skiffs, $3 the cap, $4 the id prefix (the first x is the index of the
+        # vessel, 400 m apart along x from 300,000 at z 5,000, y 128: outside every region of the default pack)
+        python3 -I - "$1" "$2" "$3" "${4:-r710_vessel}" <<'PY'
 import json, sys
-big, small, cap = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+big, small, cap, prefix = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 vessels = []
 for index in range(big + small):
     template = "voidcraft:big_hull" if index < big else "voidcraft:survey_skiff"
-    vessels.append({"id": "voidcraft:r710_vessel_%d" % index,
+    vessels.append({"id": "voidcraft:%s_%d" % (prefix, index),
                     "spawn": {"template": template, "at": [300000 + index * 400, 128, 5000], "facing": "north",
                               "revision": 1}})
 print(json.dumps({"schema": 1, "vessels": vessels, "limits": {"max_spawned_vessels": cap}}))
 PY
     }
     standing_count() { grep -c ' STANDING ship#' "${out_dir}/$1.txt" 2>/dev/null || true; }
+    # Declares the file, reloads, waits until every vessel of it stands (900 s at most) and says how long that took.
+    vessels_stand() {
+        local label="$1" total="$2" waited=0
+        console "voidcraftdev space stats reset"
+        ask "reload-${label}" "voidcraftdev space content reload"
+        while :; do
+            sleep 5; waited=$((waited + 5))
+            ask "${label}-status" "voidcraftdev space vessels status"
+            [ "$(standing_count "${label}-status")" -ge "${total}" ] && break
+            [ "${waited}" -ge 900 ] && { fail "${label}: ${total} vessels were not all standing after 900 s"; break; }
+        done
+        record "${label}: $(standing_count "${label}-status") of ${total} standing after about ${waited} s"
+    }
     to_space 2000.5 128.5 2000.5
     sleep 5
+fi
+
+if want vessels; then
     stats vessels0
     for vessel_step in "vessels8 8 0 8" "vessels32 8 24 32"; do
         read -r label big small cap <<< "${vessel_step}"
@@ -407,6 +428,39 @@ PY
         stats "${label}-steady"
         ask "${label}-ships" "voidcraftdev ship list"
     done
+fi
+
+# ---------------------------------------------------------------------------
+# sweep: the steady cost of 1, 2, 4, 8, 12, 16, 24 and 32 survey skiffs (299 blocks each) standing: per step, the whole tick over
+# 30 s once everything stands and has settled, and the chunks the dimension holds; the log has what the world save before each
+# ship cost. The cap is raised to the ceiling in force when the evidence was made (32, before slice 4 lowered it to 8) so that
+# only the count differs. A hull of 23,040 blocks costs what a skiff does (8 of each: 32.4 and 31.1 ms at p50, `vessels` part),
+# so the sweep does not repeat for big hulls.
+# R710_DESPAWN_ALL=1 then despawns all 32 at once, which is what ended the committed run: about 91,000 chunks lost their tickets
+# in one tick, vanilla's unload processes every chunk past 2,000 queued without looking at the clock, and the watchdog killed the
+# server after 60 s in one tick. Off by default: it is a way to crash the server.
+# ---------------------------------------------------------------------------
+if want sweep; then
+    for count in 1 2 4 8 12 16 24 32; do
+        vessel_file 0 "${count}" 32 skiff | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+        vessels_stand "sweep-skiff-${count}" "${count}"
+        sleep 30
+        console "voidcraftdev space stats reset"
+        sleep 30
+        stats "sweep-skiff-${count}"
+    done
+    if [ "${R710_DESPAWN_ALL:-0}" = 1 ]; then
+        for index in $(seq 0 31); do
+            console "voidcraftdev space vessels despawn voidcraft:skiff_${index}"
+            sleep 1
+        done
+        sleep 60
+        ask sweep-after-despawn "voidcraftdev space vessels status"
+        stats sweep-after-despawn
+    fi
+fi
+
+if want vessels || want sweep; then
     remote "grep 'the world was saved in' '${remote_dir}'/console.log | sed -E 's/^\\[[0-9:]+\\] \\[[^]]*\\](:| \\([^)]*\\)) ?//'" \
         > "${out_dir}/vessel-saves.txt" || true
     record "vessel saves: $(wc -l < "${out_dir}/vessel-saves.txt") world saves, $(awk '{for (i=1;i<=NF;i++) if ($i=="in") {gsub("ms","",$(i+1)); s+=$(i+1); if ($(i+1)>m) m=$(i+1)}} END {printf "%d ms in all, the longest %d ms", s, m}' "${out_dir}/vessel-saves.txt")"
@@ -415,9 +469,9 @@ fi
 # ---------------------------------------------------------------------------
 # ADR-0003, read from the stats the stages saved: a mean of 8 KiB/s and 16 KiB in any one tick, for the one client.
 # ---------------------------------------------------------------------------
-for stage in idle steady32 steady64 fly leave vessels0 vessels8-steady vessels32-steady; do
-    file="${out_dir}/${stage}-stats.txt"
+for file in "${out_dir}"/*-stats.txt; do
     [ -f "${file}" ] || continue
+    stage="$(basename "${file}" -stats.txt)"
     window="$(number "${stage}-stats" windowTicks || echo 0)"
     total="$(number "${stage}-stats" bytes || echo 0)"
     largest="$(number "${stage}-stats" maxSkyBytes || echo 0)"

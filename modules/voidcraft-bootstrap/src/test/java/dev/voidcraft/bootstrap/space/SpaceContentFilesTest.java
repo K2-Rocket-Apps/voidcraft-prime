@@ -1033,7 +1033,7 @@ class SpaceContentFilesTest {
         @Test
         @DisplayName("the three vessel limits fall back with a warning past their ceilings, and are taken inside them")
         void limits() {
-            SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":33,"
+            SpaceContentFiles.ParseResult past = parse("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":9,"
                     + "\"max_vessel_blocks\":25001,\"vessel_blocks_per_tick\":4097}}");
             ContentLimits defaults = ContentLimits.standard();
             ContentLimits fallen = past.contents().orElseThrow().limits();
@@ -1041,9 +1041,9 @@ class SpaceContentFilesTest {
             assertEquals(defaults.maxVesselBlocks(), fallen.maxVesselBlocks());
             assertEquals(defaults.vesselBlocksPerTick(), fallen.vesselBlocksPerTick());
             assertEquals(3, past.warnings().size(), past.warnings().toString());
-            ContentLimits taken = contents("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":32,"
+            ContentLimits taken = contents("{\"schema\":1,\"limits\":{\"max_spawned_vessels\":8,"
                     + "\"max_vessel_blocks\":1000,\"vessel_blocks_per_tick\":512}}").limits();
-            assertEquals(32, taken.maxSpawnedVessels());
+            assertEquals(8, taken.maxSpawnedVessels());
             assertEquals(1_000, taken.maxVesselBlocks());
             assertEquals(512, taken.vesselBlocksPerTick());
         }

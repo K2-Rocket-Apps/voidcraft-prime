@@ -1,0 +1,120 @@
+[Not Secure] [Server] S4-BEGIN-steady32-activity
+space activity: tick=5036 held=32/32 deferred=18 chunks=512/512 records=32/65536 realized=32 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=2048 maxPerTick=2048 placed=787419 examined=2684096 renewalSets=5376
+space causes: PLAYER_RANGE=32 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=18 CAP_EVICTED=0 BUDGET_BACKLOG=5927 CHUNKS_NOT_RESIDENT=713 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+  voidcraft:s4_rock_0 asteroid ACTIVE PLAYER_RANGE since=1780 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_1 asteroid ACTIVE PLAYER_RANGE since=1798 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_10 asteroid ACTIVE PLAYER_RANGE since=1917 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_11 asteroid ACTIVE PLAYER_RANGE since=1821 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_12 asteroid ACTIVE PLAYER_RANGE since=1832 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_13 asteroid ACTIVE PLAYER_RANGE since=2021 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_14 asteroid ACTIVE PLAYER_RANGE since=1953 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_15 asteroid ACTIVE PLAYER_RANGE since=2045 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_16 asteroid ACTIVE PLAYER_RANGE since=1870 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_17 asteroid ACTIVE PLAYER_RANGE since=1964 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_18 asteroid ACTIVE PLAYER_RANGE since=1834 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_19 asteroid ACTIVE PLAYER_RANGE since=1882 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_2 asteroid ACTIVE PLAYER_RANGE since=1846 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_20 asteroid ACTIVE PLAYER_RANGE since=1748 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_22 asteroid ACTIVE PLAYER_RANGE since=2031 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_23 asteroid ACTIVE PLAYER_RANGE since=2058 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_24 asteroid ACTIVE PLAYER_RANGE since=1893 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_27 asteroid ACTIVE PLAYER_RANGE since=1978 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_28 asteroid ACTIVE PLAYER_RANGE since=1930 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_3 asteroid ACTIVE PLAYER_RANGE since=1764 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_32 asteroid ACTIVE PLAYER_RANGE since=2071 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_34 asteroid ACTIVE PLAYER_RANGE since=1942 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_35 asteroid ACTIVE PLAYER_RANGE since=2082 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_36 asteroid ACTIVE PLAYER_RANGE since=1993 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_4 asteroid ACTIVE PLAYER_RANGE since=1729 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_42 asteroid ACTIVE PLAYER_RANGE since=2096 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_44 asteroid ACTIVE PLAYER_RANGE since=2107 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_5 asteroid ACTIVE PLAYER_RANGE since=1905 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_6 asteroid ACTIVE PLAYER_RANGE since=1858 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_7 asteroid ACTIVE PLAYER_RANGE since=1816 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_8 asteroid ACTIVE PLAYER_RANGE since=1736 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_9 asteroid ACTIVE PLAYER_RANGE since=2007 chunks=16 resident=16 realized=true modified=false job=- : its blocks are in the world
+  voidcraft:s4_rock_21 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_25 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_26 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_29 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_30 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_31 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_33 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_38 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_40 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_41 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_43 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_47 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_48 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_52 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_54 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_55 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_56 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  voidcraft:s4_rock_60 asteroid DEFERRED CAP_DEFERRED since=1696 chunks=0 resident=0 realized=false modified=false job=- : needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+space events: 64 recent
+  1696 voidcraft:s4_rock_34 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_14 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_17 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_27 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_36 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_9 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_13 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_22 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_15 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_23 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_32 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_35 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_42 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_44 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  1696 voidcraft:s4_rock_25 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_40 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_43 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_21 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_26 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_30 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_33 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_47 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_48 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_54 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_56 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_60 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_31 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_52 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_55 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_29 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_38 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1696 voidcraft:s4_rock_41 DISTANT->DEFERRED CAP_DEFERRED needs 1 of 32 object slots and 16 chunks of 512; 32 objects and 512 chunks are held by protected objects
+  1729 voidcraft:s4_rock_4 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1736 voidcraft:s4_rock_8 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1748 voidcraft:s4_rock_20 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1764 voidcraft:s4_rock_3 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1780 voidcraft:s4_rock_0 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1798 voidcraft:s4_rock_1 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1816 voidcraft:s4_rock_7 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1821 voidcraft:s4_rock_11 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1832 voidcraft:s4_rock_12 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1834 voidcraft:s4_rock_18 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1846 voidcraft:s4_rock_2 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1858 voidcraft:s4_rock_6 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1870 voidcraft:s4_rock_16 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1882 voidcraft:s4_rock_19 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1893 voidcraft:s4_rock_24 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1905 voidcraft:s4_rock_5 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1917 voidcraft:s4_rock_10 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1930 voidcraft:s4_rock_28 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1942 voidcraft:s4_rock_34 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1953 voidcraft:s4_rock_14 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1964 voidcraft:s4_rock_17 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1978 voidcraft:s4_rock_27 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  1993 voidcraft:s4_rock_36 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2007 voidcraft:s4_rock_9 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2021 voidcraft:s4_rock_13 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2031 voidcraft:s4_rock_22 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2045 voidcraft:s4_rock_15 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2058 voidcraft:s4_rock_23 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2071 voidcraft:s4_rock_32 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2082 voidcraft:s4_rock_35 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2096 voidcraft:s4_rock_42 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  2107 voidcraft:s4_rock_44 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+[Not Secure] [Server] S4-END-steady32-activity

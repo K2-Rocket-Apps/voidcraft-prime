@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-vessels8-status
+vessels: 8 declared with a spawn, 8 built this run, building none, ledger usable
+  voidcraft:r710_vessel_0 r1 STANDING ship#1 at (300001.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_1 r1 STANDING ship#2 at (300401.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_2 r1 STANDING ship#3 at (300801.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_3 r1 STANDING ship#4 at (301201.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_4 r1 STANDING ship#5 at (301601.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_5 r1 STANDING ship#6 at (302001.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_6 r1 STANDING ship#7 at (302401.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+  voidcraft:r710_vessel_7 r1 STANDING ship#8 at (302801.0, 149.0, 5001.0), 23089 blocks now, template 23040 blocks
+[Not Secure] [Server] S4-END-vessels8-status

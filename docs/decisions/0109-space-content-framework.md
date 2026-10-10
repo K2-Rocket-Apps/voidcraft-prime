@@ -683,8 +683,9 @@ issue set; each is one constant or one line, named in the cost column.
 
 - **Block-built content exists only in the world's band** (384 m in generation 1, 1,024 m in generation 2, ADR-0113). A ship
   flying above or below it meets sky glyphs and virtual content only.
-- **A spawned vessel costs about nine world chunks and as many shipyard chunks for ever**, because no ship unloads
-  (ADR-0005 O4): `max_spawned_vessels` bounds it at 8 by default and slice 4 measures it (Issue #414, ADR-0111 D10).
+- **A spawned vessel holds 2,775 chunks and costs about 3 ms of every tick for ever**, because no ship unloads (ADR-0005 O4) and
+  the adapter keeps every chunk within nine of a ship resident (ADR-0030 D2): slice 4 measured it and lowered
+  `max_spawned_vessels` to 4 by default and 8 at most (Slice 4 as built; Issue #414, ADR-0111 D10).
 - **A small body can be drawn over a larger one it is not in front of.** The wire carries no distance, so
   the client draws bodies largest first. Sending the order from the server would disclose a rank.
 - **A client and a server on different mod versions cannot read each other's sky.** The wire is version 4
