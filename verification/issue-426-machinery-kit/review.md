@@ -194,3 +194,116 @@ unmerged draft PR. The latest burn harness selection edits are unfinished and
 have not received final independent review or live execution. `HANDOFF.md`
 records the exact remaining work. Earlier production review and executed fixes
 do not qualify this unfinished harness or the missing final framebuffer image.
+
+
+On 2026-10-11 the owner resumed Issue #426. The later owner instruction requires
+hands-on Minecraft laptop review and explicit approval before merge; the earlier
+pause above remains a historical record. The main intersection review found only
+AGENTS.md, gradle/format.gradle and VoidcraftBootstrap.java overlapping since the
+starting main. Integrated bootstrap preserves P5 allocation tracking, P10
+projection, and lifecycle wiring. The duplicate machinery ADR-0113 was reported
+and is now numbered ADR-0115; main's published space-dimension ADR remains 0113.
+
+Independently reviewed the narrow fake-host display fixture correction and ran:
+`python -m unittest discover -s verification/issue-426-machinery-kit -p test_client_evidence.py`
+(native Windows: 25 tests, 14.686 s, OK). Also loaded that same test module with
+importlib and ran its full unittest suite after wrapping only
+`client_evidence._check_display(display, platform_name, environ)` to call the
+original function with platform_name='Linux'. The real child-process launch and
+cleanup backends remained native Windows. This Linux display-validation
+simulation ran 25 tests, 15.799 s, OK. Positive fake-host fixtures explicitly
+supply DISPLAY=:voidcraft-test; the negative Linux test still supplies environ={}
+and verifies rejection before child launch. Production headless validation is
+unchanged. This simulation is not execution of Linux process cleanup or a real
+Minecraft capture.
+
+The current burn harness source selects from the actual decoded cap-12 plume
+store, validates PHYSICAL exact centre/type/facing/backing, and matches the record
+to a positive-Z allocation in a solution newer than the pre-Helm server tick with
+positive linear Z demand. It retains completed main-world/framebuffer and
+secondary-pass guards and next-tick unfaded sample revalidation. No new confirmed
+source bug was found. This proves a post-baseline authoritative solution plus an
+unfaded received set, not packet-to-solution tick identity. Complete 154-shot
+execution, ordered receipts and the original burn image remain pending review;
+no capture or acceptance success is claimed by this source/test review.
+
+
+Independently reviewed the opt-in interactive launcher and review.py on
+2026-10-11. Ran `python -m unittest discover -s verification/issue-426-machinery-kit -p test_client_evidence.py`:
+27 tests, 11.863 s, OK. The real fake-child tests cover existing-world refusal,
+retention of owner world edits and new screenshots, and restoration of original
+bootstrap, staged source, options and pre-existing screenshots.
+
+Also executed a separate controlled temporary-tree child reproduction using
+that suite's make_child('interactive-review') and run_capture(interactive=True,
+timeout=1.0). After its actual REVIEW_READY marker, appended a DONE marker and
+waited 1.3 s; the runner and child remained live beyond the startup deadline.
+Then wrote owner-input.dat and signalled the fake user's close. The runner exited
+normally, preserved the owner world edit and owner-review.png evidence, and
+passed the suite's complete managed-state restoration assertion. This verifies
+that READY removes the deadline and later DONE does not close an interactive
+review. No Minecraft client or Gradle was started by this review.
+
+The safe generated world name is initially nonexistent and the interactive
+world never enters the launcher's deletion/backup list. Production defaults
+retain automated-capture behavior. REVIEW_READY and clean process exit establish
+setup and closure respectively; neither is evidence of the owner's visual
+approval. No new confirmed launcher defect was found. Actual laptop review and
+explicit owner approval before merge remain required.
+
+
+Independently reviewed and executed the narrow FileShieldStore atomic-retry fix.
+The change retries exactly once, only for AccessDeniedException, using the same
+already-written temporary file and ATOMIC_MOVE + REPLACE_EXISTING. It introduces
+no target deletion, sleep, non-atomic fallback, or general IOException retry.
+Persistent denial keeps the prior valid target and propagates failure before
+ShieldPersister can acknowledge the dirty snapshot.
+
+Executed `.\gradlew.bat :voidcraft-persistence:test --tests dev.voidcraft.persistence.shield.FileShieldStoreAtomicRetryTest --console=plain`
+(log: build/shield-atomic-independent-review.log): BUILD SUCCESSFUL in 49 s.
+Independently parsed its new XML: 4 tests, zero failures/errors, including 1000
+actual native decoded saves on Java 17.0.20.1. Tests also prove same-temp reuse,
+persistent target/dirty preservation, and no retry for ordinary I/O errors or
+unsupported atomic moves. Before that focused run, independently summed the
+implementer's completed full persistence XML: 278 tests, zero failures/errors,
+and inspected the recorded behavioral RED with two genuine failures.
+
+The exploratory build/issue-426-atomic-replace-probe.log prints a PASS marker
+following a JShell AccessDenied exception. That marker is not evidence of 500
+completed replacements because later JShell snippets continue after an exception.
+The compiled JUnit loop above is the executed replacement proof. No additional
+confirmed production bug was found; this targeted result does not replace the
+remaining complete native capture and owner review/approval requirements.
+
+
+Independently verified the interactive-only fullscreen option on 2026-10-11.
+Ran the complete launcher unittest module with its actual fake-child scripts
+additionally asserting exact staged options bytes: DEFAULT_OPTIONS unchanged for
+every automated mode, DEFAULT_OPTIONS + 'fullscreen:true\n' for interactive
+review. All 27 tests passed in 5.149 s, including prior-options restoration and
+retained owner world/screenshot checks. No Gradle or Minecraft was launched or
+interrupted. The harness remains inert after REVIEW_READY; fullscreen setup,
+client exit and this test result do not constitute owner approval before merge.
+The interrupted partial capture does not establish the required 154-shot matrix.
+
+
+On 2026-10-11 independently checked the future-launch window-size guard:
+createWorld calls GLFW.glfwSetWindowSize(1280,720) only when !REVIEW_WORLD.
+Automated capture keeps its fixed size; interactive review keeps fullscreen
+configuration without that resize. Phase.DONE still returns before any camera
+or tick-script action. This guard received source review only, not native-client
+execution. Ran `python -m unittest discover -s verification/issue-426-machinery-kit -p test_*.py`:
+32 tests, 7.617 s, OK. No Minecraft, Gradle, camera or world control was used.
+
+Read the actual ongoing interactive receipt under
+build/reports/issue-426-machinery-kit/review/capture-issue426-20261011T043216Z-eb329372.
+It records world machinery-kit-review-20261011T043216Z-a29e364a, NVIDIA GeForce
+RTX 4070 Laptop GPU/PCIe/SSE2, Java 17.0.20.1 and REVIEW_READY ship=1,
+engineShip=4, registered=51. The staged Java bytes independently match receipt
+SHA256 9296f2e933ce5ac17b770f9f71f8c45d179880de303e05fe1962f31dffb934ec.
+That running staged source lacks the newly reviewed resize guard, so its readiness
+cannot qualify native execution of the future guard. The asset index receipt
+SHA256 is 02f2af8bb594ca51eb175543ee288a43f74ce9ed93a5232249fd19f8ea8127f0.
+Readiness is setup evidence, not visual approval. The full 154-shot capture,
+post-restoration full build, remaining CI results and explicit owner approval
+before merge remain outstanding.

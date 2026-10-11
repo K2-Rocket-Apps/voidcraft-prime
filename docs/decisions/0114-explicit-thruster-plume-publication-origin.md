@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-10-09
 - Implements: Issue #426; corrects Issue #157 / ADR-0042's coordinate projection
-- Pull request: linked by the implementing Issue #426 pull request
+- Pull request: [#459](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/459)
 
 ## Context
 

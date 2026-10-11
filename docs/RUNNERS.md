@@ -127,6 +127,7 @@ is introduced for it.
 The same `CI` workflow accepts the optional manual-dispatch input
 `extended_runtime_checks`. When true, one further job waits for the shield-TNT
 job and runs the capital scenarios, world-block weapons, space content,
+realization, discovery and production vessel spawning,
 restart-spanning torpedo cascade and seeded gate-failure checks serially.
 The gate-failure step sets `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` to include its two
 dedicated-server defect reproductions rather than recording their optional skip.

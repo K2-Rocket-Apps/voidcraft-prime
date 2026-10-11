@@ -1,5 +1,10 @@
 # Issue #426 paused handoff
 
+**Resumed 2026-10-11:** the owner asked to complete the work. The subsequent
+owner instruction requires a hands-on Minecraft review on the laptop, feedback,
+and explicit approval **before merging**. The pause instructions below describe
+the historical handoff; current work continues toward that review gate.
+
 The owner paused implementation on 2026-10-10 to conserve weekly usage and
 requested that all work be pushed to a PR targeting **main**, without merging.
 Keep the PR draft and issue #426 open. Do not enable auto-merge or start more

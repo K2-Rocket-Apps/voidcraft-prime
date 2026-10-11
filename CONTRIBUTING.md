@@ -53,10 +53,12 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 Reports land under `build/reports/` and `build/subprojects/<module>/reports/`. CI
 retains them as artifacts for 14 days.
 
-For the full live baseline in `AGENTS.md`, manually dispatch the existing `CI`
+For the live regression suite, manually dispatch the existing `CI`
 workflow with `extended_runtime_checks=true`. After the usual build, dedicated
 server, client, hull and shield-TNT checks, it runs `capitalScenarioTest`,
 `scripts/world-block-weapons-smoke.sh`, `scripts/space-content-smoke.sh`,
+`scripts/space-realization-smoke.sh`, `scripts/space-discovery-smoke.sh`,
+`scripts/vessel-spawn-smoke.sh`,
 `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` in
 sequence, including the latter's two live seeded torpedo defects through
 `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1`. This opt-in run uses the existing shared-runner concurrency group;

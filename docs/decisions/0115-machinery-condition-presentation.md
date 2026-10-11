@@ -1,7 +1,7 @@
 # ADR-0115: Persistent machinery appearance from committed availability
 
-Status: Implemented for [Issue #426](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/426);
-pull request link is added when the implementing PR exists.
+Status: Implemented for [Issue #426](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/426)
+in [PR #459](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/459).
 
 The machinery kit needs operational, offline and damaged world models. Most machinery previously
 carried only its facing, or no blockstate at all. Client effects such as plumes and weapon flashes

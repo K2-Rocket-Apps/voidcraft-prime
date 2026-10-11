@@ -15,7 +15,8 @@ Run the independent shot-matrix wrapper on a host display:
 
 ```text
 python verification/issue-426-machinery-kit/capture.py --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
-python verification/issue-426-machinery-kit/capture.py --profile cosco --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
+python verification/issue-426-machinery-kit/capture.py --profile cosco `
+  --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
 ```
 
 It supplies the temporary JVM flags, preserves each profile's existing world, and requires all 154
@@ -23,6 +24,35 @@ Endeavour photographs or all three Cosco photographs before reporting success. A
 cannot excuse a missing registered item, facing rack or condition-family photograph.
 The staged temporary source compiles with `./gradlew.bat compileClientJava
 --console=plain`; the root project owns the client source set.
+
+Open an owner-controlled Minecraft review with:
+
+```text
+python verification/issue-426-machinery-kit/review.py --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
+```
+
+The review opens in full screen without requesting the capture's fixed window
+size. The startup deadline ends at `REVIEW_READY`; the client then stays open until
+the owner closes it. Closing Minecraft saves the uniquely named world and
+preserves owner screenshots; it does not grant merge approval.
+
+For the owner's hands-on laptop review, this stages the same temporary harness with
+`-Dvoidcraft.kit.reviewWorld=true` and
+`-Dvoidcraft.kit.reviewWorldName=machinery-kit-review-<unique-token>` in a
+separate client run. The launcher supplies a fresh, safe world name and retains
+that world after the owner closes Minecraft. The harness builds a normal sandbox
+Endeavour, places and verifies the 51 registered machinery blocks on her
+ship-mounted gallery plus the powered sample rail, then moves the player to the
+clear aisle on the gallery deck, returns the player to Creative mode, and shows
+the normal HUD. It logs
+`MACHINERYKIT REVIEW_READY world=<name> ship=<key> engineShip=<id> registered=51`
+only after that handoff. The owner can walk, fly, place blocks, and use the
+existing ship consoles and commands. The harness then idles without camera
+movement, screenshots, `DONE`, a timeout, or an automatic quit. The review
+flag leaves the 154-shot automated capture and the Cosco count profile unchanged.
+For a direct manual run without a supplied name, the review world defaults to
+`machinery-kit-review`; an existing world with that name is refused so review
+never silently reuses or replaces the owner's prior world.
 
 The harness reads the scenario's arena coordinates and component count from its
 chat beats, takes the player to the bridge, and resolves the assembled ship through
@@ -66,16 +96,20 @@ Commands never set the `condition` property. Ship/model coordinates are converte
 to world camera points through the client VS adapter's render transform; the
 authoritative damage command receives a tick-transform world point.
 
-After the 153 static matrix photographs, the harness records any already
-visible +Z plumes and uses normal `/voidcraftdev helm <ship> throttle 100` and
+After the 153 static matrix photographs, the harness records the authoritative
+server tick and uses normal `/voidcraftdev helm <ship> throttle 100` and
 `... forward` commands. The latter demands +Z force. Production intentionally
-publishes only a ship's 12 brightest plumes, so the shot selects a newly
-received, unfaded +Z sample from that real bounded client set instead of
+publishes only a ship's 12 brightest plumes, so the shot selects an unfaded +Z
+sample from that real bounded client set instead of
 requiring the auxiliary rack thruster to displace a brighter Endeavour engine.
 The selected sample must reconstruct to the centre of a real placed block using
 the packet's stable anchor. The harness checks its active client block ID and
 facing, then cross-checks the server's `PHYSICAL` component, health, type, raw
-cell, exact block sample and force axis. The chosen source may be one of the
+cell, exact block sample and force axis. It also requires a later committed
+propulsion solution with positive forward demand and an actual positive +Z
+force command for that same component key. An already-burning trim nozzle may
+qualify if the forward Helm solution continues to allocate it; prior presence
+alone cannot falsely exclude it. The chosen source may be one of the
 original Endeavour's placed main engines or thrusters. It checks class,
 intensity, full-detail range, and the shipped renderer geometry's core root
 0.55 m opposite the actual force from that exact cell centre, then waits for a

@@ -3,9 +3,13 @@ from __future__ import annotations
 import importlib.util
 import hashlib
 import json
+import contextlib
+import io
 import sys
 import tempfile
 import textwrap
+import threading
+import time
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -22,6 +26,7 @@ SPEC.loader.exec_module(client_evidence)
 
 IMPORT_ANCHOR = "import net.fabricmc.api.ClientModInitializer;\n"
 REGISTER_ANCHOR = "        ThrusterLoopClient.registerAll();\n"
+FAKE_HOST_ENV = {"DISPLAY": ":voidcraft-test"}
 SCREENSHOT_NAMES = (
     "gallery-overview",
     "section-close",
@@ -67,6 +72,20 @@ def make_child(
             raise SystemExit(41)
         if __import__('os').environ.get('BLOCKAUDIT_DISPLAY') != 'host':
             raise SystemExit(42)
+        if mode == 'interactive-review':
+            shot_dir = root / 'run' / 'screenshots'
+            shot_dir.mkdir(parents=True, exist_ok=True)
+            (shot_dir / 'owner-review.png').write_bytes(b'owner screenshot')
+            world_path = root / 'run' / 'saves' / world_name
+            world_path.mkdir(parents=True, exist_ok=True)
+            print(marker_tag + " host renderer='" + renderer + "' vendor='NVIDIA Corporation' gl='4.6'")
+            print(
+                marker_tag + ' REVIEW_READY world=' + world_name
+                + ' ship=test-ship engineShip=42 registered=51', flush=True,
+            )
+            while not (root / 'close-client').exists():
+                time.sleep(0.05)
+            raise SystemExit(0)
         if mode == 'timeout':
             (root / 'child-started').write_text('yes')
             time.sleep(30)
@@ -132,6 +151,7 @@ class ClientEvidenceTests(unittest.TestCase):
                 world_name=world_name,
                 expected_shots=shots,
                 display="host",
+                environ=FAKE_HOST_ENV,
                 expected_renderer="NVIDIA",
                 command_builder=lambda _root: make_child(
                     "success", marker_tag="MACHINERYKIT", shot_names=shots,
@@ -160,6 +180,7 @@ class ClientEvidenceTests(unittest.TestCase):
                     package_name="../outside",
                     class_name="Harness",
                     display="host",
+                    environ=FAKE_HOST_ENV,
                     command_builder=lambda _root: self.fail("client must not start for an unsafe package"),
                     check_java=False,
                 )
@@ -179,6 +200,7 @@ class ClientEvidenceTests(unittest.TestCase):
                     marker_tag="MACHINERYKIT",
                     world_name="../../outside",
                     display="host",
+                    environ=FAKE_HOST_ENV,
                     command_builder=lambda _root: self.fail("client must not start for an unsafe world name"),
                     check_java=False,
                 )
@@ -277,6 +299,7 @@ class ClientEvidenceTests(unittest.TestCase):
                     package_name="dev.voidcraft.adapter.fabric.client.audit",
                     class_name="Harness",
                     display="host",
+                    environ=FAKE_HOST_ENV,
                     command_builder=lambda _root: make_child(
                         "success", marker_tag="MACHINERYKIT", shot_names=("reactor-active",),
                         reported_shots=unsafe_shots,
@@ -332,6 +355,7 @@ class ClientEvidenceTests(unittest.TestCase):
                     package_name="dev.voidcraft.adapter.fabric.client.audit",
                     class_name="Harness", marker_tag="MACHINERYKIT",
                     world_name="machinery-kit-capture", display="host",
+                    environ=FAKE_HOST_ENV,
                     command_builder=lambda _root: make_child("failure"),
                     check_java=False,
                 )
@@ -407,6 +431,7 @@ class ClientEvidenceTests(unittest.TestCase):
             marker_tag=marker_tag,
             timeout=timeout,
             display="host",
+            environ=FAKE_HOST_ENV,
             expected_renderer=expected_renderer,
             command_builder=lambda _root: make_child(
                 mode, marker_tag=marker_tag, shot_names=shot_names,
@@ -597,6 +622,99 @@ class ClientEvidenceTests(unittest.TestCase):
             )
 
             self.assertIn("BLOCKAUDIT DONE", (evidence / "client.log").read_text())
+            self.assert_restored(root, bootstrap, output)
+
+    def test_interactive_review_waits_for_close_and_retains_world_and_screenshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root, harness, output, bootstrap = self.make_tree(Path(temp))
+            world_name = "machinery-kit-review-test"
+            results: list[Path] = []
+            errors: list[BaseException] = []
+            stdout = io.StringIO()
+
+            def review() -> None:
+                try:
+                    results.append(client_evidence.run_capture(
+                        tree=root,
+                        harness=harness,
+                        output=output,
+                        package_name="dev.voidcraft.adapter.fabric.client.audit",
+                        class_name="Harness",
+                        import_anchor=IMPORT_ANCHOR,
+                        register_anchor=REGISTER_ANCHOR,
+                        display="host",
+                        environ=FAKE_HOST_ENV,
+                        marker_tag="MACHINERYKIT",
+                        world_name=world_name,
+                        interactive=True,
+                        interactive_ready_prefix=f"REVIEW_READY world={world_name} ",
+                        command_builder=lambda _root: make_child(
+                            "interactive-review", marker_tag="MACHINERYKIT",
+                            shot_names=(), world_name=world_name,
+                        ),
+                        check_java=False,
+                    ))
+                except BaseException as failure:
+                    errors.append(failure)
+
+            with contextlib.redirect_stdout(stdout):
+                thread = threading.Thread(target=review)
+                thread.start()
+                world = root / "run" / "saves" / world_name
+                deadline = time.monotonic() + 5
+                try:
+                    while time.monotonic() < deadline:
+                        if "MACHINERYKIT REVIEW_READY world=" in stdout.getvalue():
+                            break
+                        time.sleep(0.02)
+                    self.assertIn("MACHINERYKIT REVIEW_READY world=", stdout.getvalue())
+                    self.assertTrue(thread.is_alive(), "interactive client exited at the ready marker")
+                    (world / "owner-input.dat").write_bytes(b"owner changes")
+                finally:
+                    (root / "close-client").write_text("closed")
+                    thread.join(timeout=5)
+
+            self.assertFalse(thread.is_alive(), "interactive runner did not finish after the client closed")
+            self.assertFalse(errors, repr(errors))
+            self.assertEqual(len(results), 1)
+            capture = results[0]
+            self.assertIn("REVIEW_READY", (capture / "client.log").read_text(encoding="utf-8"))
+            self.assertEqual((capture / "owner-review.png").read_bytes(), b"owner screenshot")
+            self.assertEqual((world / "owner-input.dat").read_bytes(), b"owner changes")
+            self.assert_restored(root, bootstrap, output)
+
+    def test_interactive_review_refuses_existing_world_without_touching_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root, harness, output, bootstrap = self.make_tree(Path(temp))
+            world_name = "machinery-kit-review-existing"
+            world = root / "run" / "saves" / world_name
+            world.mkdir(parents=True)
+            saved = world / "owner-world.dat"
+            saved.write_bytes(b"existing owner world")
+
+            with self.assertRaisesRegex(client_evidence.EvidenceError, "already exists"):
+                client_evidence.run_capture(
+                    tree=root,
+                    harness=harness,
+                    output=output,
+                    package_name="dev.voidcraft.adapter.fabric.client.audit",
+                    class_name="Harness",
+                    import_anchor=IMPORT_ANCHOR,
+                    register_anchor=REGISTER_ANCHOR,
+                    display="host",
+                    environ=FAKE_HOST_ENV,
+                    marker_tag="MACHINERYKIT",
+                    world_name=world_name,
+                    interactive=True,
+                    interactive_ready_prefix=f"REVIEW_READY world={world_name} ",
+                    command_builder=lambda _root: make_child(
+                        "interactive-review", marker_tag="MACHINERYKIT",
+                        shot_names=(), world_name=world_name,
+                    ),
+                    check_java=False,
+                )
+
+            self.assertEqual(saved.read_bytes(), b"existing owner world")
             self.assert_restored(root, bootstrap, output)
 
     def test_failed_marker_stops_client_and_fails_validation(self) -> None:

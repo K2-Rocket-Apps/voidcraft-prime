@@ -398,6 +398,18 @@ jobs:
         shell: bash
         run: bash ./scripts/space-content-smoke.sh
 
+      - name: Exercise realized space content and restart preservation
+        shell: bash
+        run: bash ./scripts/space-realization-smoke.sh
+
+      - name: Exercise discovery disclosure with two real clients
+        shell: bash
+        run: bash ./scripts/space-discovery-smoke.sh
+
+      - name: Exercise production vessel spawning across restarts
+        shell: bash
+        run: bash ./scripts/vessel-spawn-smoke.sh
+
       - name: Exercise the live torpedo cascade across restarts
         shell: bash
         run: bash ./scripts/torpedo-cascade-smoke.sh

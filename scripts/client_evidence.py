@@ -305,6 +305,7 @@ def _run_process(
     command: Sequence[str], root: Path, log_path: Path, timeout: float,
     platform_name: str, environ: Mapping[str, str], display: str,
     marker_tag: str = "BLOCKAUDIT",
+    interactive_ready_prefix: str | None = None,
 ) -> None:
     child_env = dict(environ)
     child_env["BLOCKAUDIT_DISPLAY"] = display
@@ -315,6 +316,7 @@ def _run_process(
             **_hidden_process_kwargs(platform_name),
         )
         deadline = time.monotonic() + timeout
+        ready_seen = False
         try:
             while True:
                 code = process.poll()
@@ -324,6 +326,24 @@ def _run_process(
                     log_text = log_path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     log_text = ""
+                if interactive_ready_prefix is not None and not ready_seen:
+                    for line in log_text.splitlines():
+                        position = line.find(marker_tag)
+                        if position >= 0 and line[position:].strip().startswith(
+                            f"{marker_tag} {interactive_ready_prefix}"
+                        ):
+                            print(line[position:].strip(), flush=True)
+                            ready_seen = True
+                            break
+                if interactive_ready_prefix is not None and ready_seen:
+                    if _failed_marker_seen(log_text, marker_tag):
+                        _stop_child(process, platform_name)
+                        return
+                    try:
+                        process.wait(timeout=0.1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    continue
                 terminal_marker = _terminal_marker_seen(log_text, marker_tag)
                 if terminal_marker:
                     _stop_child(process, platform_name)
@@ -339,6 +359,8 @@ def _run_process(
             _stop_child(process, platform_name)
     if code:
         raise EvidenceError(f"client process exited with code {code}; see {log_path}")
+    if interactive_ready_prefix is not None and not ready_seen:
+        raise EvidenceError(f"client exited before interactive ready marker; see {log_path}")
 
 
 def _terminal_marker_seen(log_text: str, marker_tag: str) -> bool:
@@ -350,6 +372,13 @@ def _terminal_marker_seen(log_text: str, marker_tag: str) -> bool:
         if record == f"{marker_tag} DONE" or record.startswith(f"{marker_tag} FAILED"):
             return True
     return False
+
+
+def _failed_marker_seen(log_text: str, marker_tag: str) -> bool:
+    return any(
+        line[line.find(marker_tag):].strip().startswith(f"{marker_tag} FAILED")
+        for line in log_text.splitlines() if marker_tag in line
+    )
 
 
 def _git_head(root: Path, platform_name: str) -> str | None:
@@ -372,6 +401,7 @@ def _git_head(root: Path, platform_name: str) -> str | None:
 
 def _preserve_attempt_evidence(
     capture: Path, run_root: Path, log_path: Path, marker_tag: str,
+    preserve_all_screenshots: bool = False,
 ) -> None:
     if not log_path.is_file():
         return
@@ -400,6 +430,20 @@ def _preserve_attempt_evidence(
             fields = line[len(marker_tag) + len(" SHOT "):].split(maxsplit=1)
             if fields and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", fields[0]):
                 screenshot_names.add(fields[0])
+
+    if preserve_all_screenshots:
+        screenshots = run_root / "screenshots"
+        if screenshots.is_dir() and not screenshots.is_symlink():
+            for source in screenshots.iterdir():
+                if (source.is_file() and not source.is_symlink()
+                        and source.suffix.casefold() == ".png"
+                        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.png", source.name)
+                        and source.stat().st_size > 0):
+                    try:
+                        _assert_owned(source, run_root)
+                        shutil.copy2(source, capture / source.name)
+                    except (EvidenceError, OSError):
+                        continue
 
     for name in sorted(screenshot_names):
         source = run_root / "screenshots" / f"{name}.png"
@@ -452,6 +496,7 @@ def run_capture(
     platform_name: str | None = None, environ: Mapping[str, str] | None = None, check_java: bool = True,
     marker_tag: str = "BLOCKAUDIT", world_name: str = "block-render-audit",
     expected_shots: Sequence[str] = (),
+    interactive: bool = False, interactive_ready_prefix: str | None = None,
 ) -> Path:
     """Run one capture and return a unique evidence directory beneath ``output``."""
     root = Path(tree).resolve(strict=True)
@@ -460,6 +505,9 @@ def run_capture(
         raise EvidenceError("Invalid harness marker tag")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", world_name):
         raise EvidenceError("Invalid managed capture world name")
+    if interactive and (not interactive_ready_prefix or not re.fullmatch(
+            r"REVIEW_READY world=[A-Za-z0-9][A-Za-z0-9_-]* ", interactive_ready_prefix)):
+        raise EvidenceError("Interactive review requires a valid REVIEW_READY world prefix")
     harness_path = Path(harness).resolve(strict=True)
     if not harness_path.is_file():
         raise EvidenceError(f"harness is not a file: {harness_path}")
@@ -534,9 +582,17 @@ def run_capture(
         stash(run_root / "options.txt", "options.txt")
         stash(run_root / "screenshots", "screenshots")
         saves_root.mkdir(parents=True, exist_ok=True)
-        stash(saves_root / world_name, world_name)
-        managed_touched.update((run_root / "options.txt", run_root / "screenshots", saves_root / world_name))
-        (run_root / "options.txt").write_text(DEFAULT_OPTIONS, encoding="utf-8", newline="\n")
+        review_world = saves_root / world_name
+        if interactive:
+            _assert_owned(review_world, saves_root)
+            if review_world.exists() or review_world.is_symlink():
+                raise EvidenceError(f"interactive review world already exists: {review_world}")
+        else:
+            stash(review_world, world_name)
+            managed_touched.add(review_world)
+        managed_touched.update((run_root / "options.txt", run_root / "screenshots"))
+        options = DEFAULT_OPTIONS + ("fullscreen:true\n" if interactive else "")
+        (run_root / "options.txt").write_text(options, encoding="utf-8", newline="\n")
         metadata = {
             "tree": str(root), "harness": str(harness_path), "platform": platform_name,
             "python": sys.version.split()[0], "java": java_version, "display": display,
@@ -554,11 +610,29 @@ def run_capture(
         _run_process(
             command, root, capture / "client.log", timeout, platform_name,
             process_env, display, marker_tag,
+            interactive_ready_prefix if interactive else None,
         )
         log_text = (capture / "client.log").read_text(encoding="utf-8", errors="replace")
-        markers, shot_names = _validate_markers(
-            log_text, expected_renderer, marker_tag=marker_tag, expected_shots=expected_shots,
-        )
+        if interactive:
+            if not any(
+                marker_tag in line and line[line.find(marker_tag):].strip().startswith(
+                    f"{marker_tag} {interactive_ready_prefix}"
+                ) for line in log_text.splitlines()
+            ):
+                raise EvidenceError("interactive review ready marker is missing")
+            if _failed_marker_seen(log_text, marker_tag):
+                raise EvidenceError("Harness reported failure; see client log")
+            review_markers = _parse_markers(log_text, marker_tag)
+            if expected_renderer and expected_renderer.casefold() not in "\n".join(
+                    review_markers.renderers).casefold():
+                raise EvidenceError(f"expected renderer {expected_renderer!r} was not reported")
+            if "Missing textures in model voidcraft:" in log_text:
+                raise EvidenceError("Minecraft logged a missing texture for a voidcraft model")
+            markers, shot_names = AuditMarkers((), (), (), False, (), ()), ()
+        else:
+            markers, shot_names = _validate_markers(
+                log_text, expected_renderer, marker_tag=marker_tag, expected_shots=expected_shots,
+            )
         marker_lines = [line[line.find(marker_tag):].strip() for line in log_text.splitlines() if marker_tag in line]
         frame_lines = [line for line in marker_lines if line.startswith(f"{marker_tag} FRAMES ")]
         (capture / "shots.txt").write_text("\n".join(marker_lines) + "\n", encoding="utf-8")
@@ -576,6 +650,7 @@ def run_capture(
                 try:
                     _preserve_attempt_evidence(
                         capture, run_root, capture / "client.log", marker_tag,
+                        preserve_all_screenshots=interactive,
                     )
                 except OSError:
                     pass

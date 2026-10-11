@@ -48,7 +48,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.HashSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -152,6 +151,9 @@ public final class MachineryKitCapture {
     private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
     private static final AtomicInteger PENDING = new AtomicInteger();
     private static final boolean COSCO_COUNT_ONLY = Boolean.getBoolean("voidcraft.kit.coscoCountOnly");
+    private static final boolean REVIEW_WORLD = Boolean.getBoolean("voidcraft.kit.reviewWorld");
+    private static final String REVIEW_WORLD_NAME = System.getProperty(
+            "voidcraft.kit.reviewWorldName", "machinery-kit-review");
     private static final List<Long> COUNT_SHIPS = new ArrayList<>();
     private static volatile boolean scenarioReady;
     private static volatile int arenaX;
@@ -175,10 +177,11 @@ public final class MachineryKitCapture {
     private static boolean rackAwaitingShot;
     private static int burnStage;
     private static int burnAttempts;
+    private static int reviewAttempts;
     private static boolean burnObserved;
     private static boolean burnHelmStarted;
     private static BurnTarget burnTarget;
-    private static Set<ModelPoint> burnBeforeHelm = Set.of();
+    private static long burnBeforeServerTick;
     private static long completedMainBurnFrames;
     private static long burnObservationFrame;
     private static long burnRenderedFrame;
@@ -263,14 +266,19 @@ public final class MachineryKitCapture {
                     }
                 }
                 if (line.contains("components") || line.contains("reactor") || line.contains("damage")
-                        || line.contains("refused") || line.startsWith("you are on")) {
+                        || line.contains("refused") || line.startsWith("you are on")
+                        || line.startsWith("1 helm:") || line.startsWith("1a nav:")
+                        || line.startsWith("2 demand:") || line.startsWith("3 allocation:")
+                        || line.startsWith("4 ") || line.startsWith("5 ")) {
                     LOGGER.info("{} reply {}", TAG, line);
                 }
             }
         });
     }
 
-    private enum Phase { TITLE, JOIN, SCENARIO, LOCATE, PLACE, VERIFY, SCRIPT, FACING, BURN, FLUSH, COUNT, DONE }
+    private enum Phase {
+        TITLE, JOIN, SCENARIO, LOCATE, PLACE, VERIFY, REVIEW, SCRIPT, FACING, BURN, FLUSH, COUNT, DONE
+    }
 
     private record Step(String label, int waitTicks, Runnable action) {
     }
@@ -303,6 +311,7 @@ public final class MachineryKitCapture {
                 case LOCATE -> locate(client);
                 case PLACE -> placeGallery(client);
                 case VERIFY -> verifyGallery(client);
+                case REVIEW -> reviewReady(client);
                 case SCRIPT -> nextStep();
                 case FACING -> facingStep(client);
                 case BURN -> burnStep(client);
@@ -334,8 +343,16 @@ public final class MachineryKitCapture {
             return;
         }
         client.options.pauseOnLostFocus = false;
-        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
-        String world = COSCO_COUNT_ONLY ? "machinery-kit-capture-cosco" : "machinery-kit-capture";
+        if (!REVIEW_WORLD) {
+            GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        }
+        if (REVIEW_WORLD && (!REVIEW_WORLD_NAME.matches("machinery-kit-review(?:-[A-Za-z0-9_-]{1,64})?")
+                || Files.exists(client.gameDirectory.toPath().resolve("saves").resolve(REVIEW_WORLD_NAME)))) {
+            fail("review world name must be safe, fresh, and unique: " + REVIEW_WORLD_NAME);
+            return;
+        }
+        String world = REVIEW_WORLD ? REVIEW_WORLD_NAME
+                : COSCO_COUNT_ONLY ? "machinery-kit-capture-cosco" : "machinery-kit-capture";
         client.createWorldOpenFlows().createFreshLevel(world,
                 new LevelSettings(world, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                         new GameRules(), WorldDataConfiguration.DEFAULT),
@@ -365,10 +382,10 @@ public final class MachineryKitCapture {
     }
 
     private static void startScenario(Minecraft client) {
-        String ship = COSCO_COUNT_ONLY ? "cosco" : "endeavour";
+        String ship = COSCO_COUNT_ONLY && !REVIEW_WORLD ? "cosco" : "endeavour";
         command(client, "voidcraftdev scenario sandbox ship " + ship);
         LOGGER.info("{} scenario sandbox ship {} requested", TAG, ship);
-        phase = COSCO_COUNT_ONLY ? Phase.COUNT : Phase.LOCATE;
+        phase = COSCO_COUNT_ONLY && !REVIEW_WORLD ? Phase.COUNT : Phase.LOCATE;
         delay = 100;
     }
 
@@ -624,9 +641,35 @@ public final class MachineryKitCapture {
         }
         endeavourFixtureComponents = -1;
         command(client, "voidcraftdev inspect component " + shipKey);
+        if (REVIEW_WORLD) {
+            // Leave the ordinary powered ship and physical gallery to the human. This aisle is
+            // open above the gallery deck, between machinery columns and between gallery rows.
+            cameraModel(client, x(-6) + 0.5, y(GRID_Y) + 0.5, z(-3) + 0.5,
+                    x(-3) + 0.5, y(GRID_Y) + EYE_HEIGHT, z(-2) + 0.5);
+            command(client, "gamemode creative");
+            client.options.hideGui = false;
+            phase = Phase.REVIEW;
+            delay = 30;
+            return;
+        }
         buildScript(client);
         phase = Phase.SCRIPT;
         delay = 30;
+    }
+
+    /** The one-way handoff to the user's normal Creative controls. */
+    private static void reviewReady(Minecraft client) {
+        if (client.player == null || !client.player.getAbilities().instabuild) {
+            if (++reviewAttempts > 40) {
+                fail("review world did not switch the player to Creative");
+            } else {
+                delay = 5;
+            }
+            return;
+        }
+        LOGGER.info("{} REVIEW_READY world={} ship={} engineShip={} registered=51",
+                TAG, REVIEW_WORLD_NAME, shipKey, engineShipId);
+        phase = Phase.DONE;
     }
 
     private static void buildScript(Minecraft client) {
@@ -830,14 +873,14 @@ public final class MachineryKitCapture {
                     throw new IllegalStateException("live burn must follow 153 matrix photos, got " + shots);
                 }
                 // The production projector publishes only the twelve brightest actuators.
-                // Record already-burning +Z points, then select a newly published, physical
-                // +Z actuator from its real client set; no rack actuator is forced into the cap.
-                burnBeforeHelm = forwardPlumeCentres();
+                // Record the authoritative tick before Helm changes its demand. A nozzle may
+                // already be trimming +Z, so its prior presence is not a reason to reject it.
+                burnBeforeServerTick = currentBurnServerTick(client);
                 command(client, "voidcraftdev helm " + shipKey + " throttle 100");
                 command(client, "voidcraftdev helm " + shipKey + " forward");
                 burnHelmStarted = true;
-                LOGGER.info("{} BURN Helm=forward demandedShipAxis=+Z baselineForwardPlumes={}"
-                                + " stimulus=normal-dev-command", TAG, burnBeforeHelm);
+                LOGGER.info("{} BURN Helm=forward demandedShipAxis=+Z beforeServerTick={}"
+                                + " stimulus=normal-dev-command", TAG, burnBeforeServerTick);
                 burnStage = 1;
                 delay = 12;
             }
@@ -846,7 +889,7 @@ public final class MachineryKitCapture {
                 if (burnTarget == null) {
                     if (++burnAttempts > 100) {
                         command(client, "voidcraftdev inspect flight " + shipKey);
-                        throw new IllegalStateException("no newly published +Z physical actuator among"
+                        throw new IllegalStateException("no current allocated +Z physical actuator among"
                                 + " the bounded client plume set after Helm forward; "
                                 + burnStoreDiagnostic());
                     }
@@ -976,20 +1019,25 @@ public final class MachineryKitCapture {
                 sample.position().z()));
     }
 
-    /** What was already visible before the normal Helm forward command was sent. */
-    private static Set<ModelPoint> forwardPlumeCentres() {
-        Set<ModelPoint> centres = new HashSet<>();
-        for (var ship : ThrusterPlumeClientState.effects().exhaust(
-                ThrusterPlumeClientState.tick(), 0.0)) {
-            if (ship.shipId() == engineShipId) {
-                for (var plume : ship.plumes()) {
-                    if (forward(plume.sample().thrustDirection())) {
-                        centres.add(rawCentre(ship.modelAnchor(), plume.sample()));
-                    }
-                }
+    /** Capture a server tick before sending the normal Helm command. */
+    private static long currentBurnServerTick(Minecraft client) {
+        CompletableFuture<Long> answer = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                answer.complete(ctx.tick().tick());
+            } catch (Throwable failure) {
+                answer.completeExceptionally(failure);
             }
+        });
+        try {
+            return answer.get(5, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException("read authoritative tick before Helm burn", failure);
         }
-        return Set.copyOf(centres);
     }
 
     /** Candidates are drawn only from the actual bounded client render store. */
@@ -1007,9 +1055,6 @@ public final class MachineryKitCapture {
                     continue;
                 }
                 ModelPoint raw = rawCentre(ship.modelAnchor(), sample);
-                if (burnBeforeHelm.contains(raw)) {
-                    continue;
-                }
                 var cell = raw.containingCell();
                 BlockPos at = new BlockPos(cell.x(), cell.y(), cell.z());
                 if (raw.x() != at.getX() + 0.5 || raw.y() != at.getY() + 0.5
@@ -1065,6 +1110,12 @@ public final class MachineryKitCapture {
                 ShipHandle ship = ctx.shipDirectory().activeShips().stream()
                         .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
                 var records = ctx.registry().recordsOf(ship.ship());
+                var solution = ctx.propulsion().solutionOf(ship.ship()).orElse(null);
+                if (solution == null || solution.tick().tick() <= burnBeforeServerTick
+                        || solution.request().linearMetresPerSecondSquared().z() <= 0.0) {
+                    answer.complete(null);
+                    return;
+                }
                 BurnTarget accepted = null;
                 for (BurnCandidate candidate : candidates) {
                     var record = records.stream()
@@ -1088,12 +1139,23 @@ public final class MachineryKitCapture {
                             || !record.typeId().equals(typeForBlock(candidate.blockId()))) {
                         continue;
                     }
+                    var applied = solution.allocation().commands().stream()
+                            .filter(command -> command.key().equals(record.key())
+                                    && command.forceNewtons().z() > 0.0)
+                            .findFirst().orElse(null);
+                    if (applied == null) {
+                        continue;
+                    }
                     accepted = new BurnTarget(candidate, record.key().value());
                     LOGGER.info("{} BURN authoritative physicalComponent={} type={} health={}"
-                                    + " operating={} block={} facing={} rawCell={} rawCentre={}",
+                                    + " operating={} block={} facing={} rawCell={} rawCentre={}"
+                                    + " solutionTick={} linearDemandZ={} appliedForceZ={}",
                             TAG, record.key(), record.typeId(), record.health(),
                             record.operatingState(), block.type(), block.facing().orElseThrow(),
-                            record.placement().cell(), record.placement().modelCentre());
+                            record.placement().cell(), record.placement().modelCentre(),
+                            solution.tick().tick(),
+                            solution.request().linearMetresPerSecondSquared().z(),
+                            applied.forceNewtons().z());
                     break;
                 }
                 answer.complete(accepted);

@@ -4,6 +4,8 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.ship.ShipKey;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.CopyOption;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,14 +27,25 @@ public final class FileShieldStore implements ShieldStore {
 
     private final Path directory;
     private final ShieldCodec codec;
+    private final AtomicMover mover;
 
     /**
      * @param directory created on first save if missing
      * @param codec the codec used for every file
      */
     public FileShieldStore(Path directory, ShieldCodec codec) {
+        this(directory, codec, Files::move);
+    }
+
+    FileShieldStore(Path directory, ShieldCodec codec, AtomicMover mover) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.codec = Objects.requireNonNull(codec, "codec");
+        this.mover = Objects.requireNonNull(mover, "mover");
+    }
+
+    @FunctionalInterface
+    interface AtomicMover {
+        void move(Path source, Path target, CopyOption... options) throws IOException;
     }
 
     @Override
@@ -96,7 +109,13 @@ public final class FileShieldStore implements ShieldStore {
             Files.createDirectories(directory);
             Path temp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(temp, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                mover.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AccessDeniedException transientDenial) {
+                // Windows can briefly deny replacement while another process holds the target.
+                // Retry once using the same written temp; never delete the valid target or sleep.
+                mover.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("failed to write " + file, e);
         }
