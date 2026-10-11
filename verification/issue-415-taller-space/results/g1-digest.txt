@@ -1,0 +1,13 @@
+# G1 placement digest, from the classes in build/subprojects at a99b2040
+seed=42 radii=6..40 cells=3600 objects=5471 minY=-52.5 maxY=310.5 digest=c69bfc30ffa26016
+seed=42 radii=20..80 cells=3600 objects=5471 minY=-37.5 maxY=295.5 digest=cbdc5e5b15e3a2d8
+seed=42 radii=100..128 cells=3600 objects=5471 minY=41.5 maxY=216.5 digest=71e49f82e489cfeb
+seed=7 radii=6..40 cells=3600 objects=5387 minY=-52.5 maxY=310.5 digest=bd26eea787771873
+seed=7 radii=20..80 cells=3600 objects=5387 minY=-38.5 maxY=296.5 digest=9b686de542173217
+seed=7 radii=100..128 cells=3600 objects=5387 minY=40.5 maxY=216.5 digest=56424fb0ae02b91
+seed=-9000000000 radii=6..40 cells=3600 objects=5427 minY=-53.5 maxY=309.5 digest=e4f6f506e9ddb100
+seed=-9000000000 radii=20..80 cells=3600 objects=5427 minY=-39.5 maxY=293.5 digest=ea3759cc97ec4f8c
+seed=-9000000000 radii=100..128 cells=3600 objects=5427 minY=40.5 maxY=215.5 digest=769863e88e62dc9b
+seed=24301 radii=6..40 cells=3600 objects=5358 minY=-52.5 maxY=310.5 digest=3764b3cf5838da4
+seed=24301 radii=20..80 cells=3600 objects=5358 minY=-37.5 maxY=295.5 digest=63ca28c6ffda405e
+seed=24301 radii=100..128 cells=3600 objects=5358 minY=41.5 maxY=215.5 digest=34e722c818efb3dc

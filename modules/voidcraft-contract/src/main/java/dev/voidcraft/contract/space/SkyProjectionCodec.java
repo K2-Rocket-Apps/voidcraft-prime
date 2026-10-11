@@ -44,11 +44,16 @@ import java.util.Objects;
 public final class SkyProjectionCodec {
 
     /**
-     * The format version this build writes, and the only one it reads. Version 2 appends one
+     * The format version this build writes, and the only one it reads. Version 2 appended one
      * appearance byte to each body (ADR-0109 D5); a version 1 sky is refused rather than misread,
-     * since the extra byte would shift every field after it.
+     * since the extra byte would shift every field after it. Version 3 has the same layout and new
+     * ordinals (the {@code SIMULATED} level of detail, the derelict kind and two appearances, slice 2): a
+     * version 2 reader would refuse a whole sky on an unknown ordinal, with a misleading message and only
+     * when something is realized nearby, so the version says it up front instead. A version 2 sky is refused
+     * for its version. Version 4 is the same layout again with the ordinals of slice 3 (the anomaly and vessel kinds
+     * and the ion current and hull looks), for the same reason: a version 3 sky is refused for its version.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 4;
 
     /** The longest namespace or path, in characters: {@link CelestialKey}'s replicable cap. */
     public static final int MAX_KEY_PART_CHARS = CelestialKey.MAX_REPLICABLE_PART_CHARS;

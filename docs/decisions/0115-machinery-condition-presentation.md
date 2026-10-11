@@ -1,4 +1,4 @@
-# ADR-0113: Persistent machinery appearance from committed availability
+# ADR-0115: Persistent machinery appearance from committed availability
 
 Status: Implemented for [Issue #426](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/426);
 pull request link is added when the implementing PR exists.

@@ -1,0 +1,77 @@
+== run verification/issue-38-space-content/pr4/r710
+summary: host before: load average: 1.65, 1.70, 1.77
+summary: held at the default cap: 32 (cap 32)
+summary: held at the ceiling: 50 (cap 64)
+summary: vessels8: 8 of 8 standing after about 60 s
+summary: vessels32: 32 of 32 standing after about 75 s
+summary: vessel saves: 32 world saves, 21585 ms in all, the longest 1349 ms
+summary: vessels0: 434808 sky bytes in 4673 ticks = 1860.9 B/s (limit 8192), largest single sky 2863 bytes (limit 16384)
+summary: vessels0: space cost: samples=1200 p50Us=37.6 p95Us=86.2 maxUs=497.5 server: last100Ticks msptP50=2.45 msptP95=2.95 msptMax=3.18 heapUsedMiB=3051 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms
+summary: vessels8-steady: 6480 sky bytes in 1230 ticks = 105.4 B/s (limit 8192), largest single sky 216 bytes (limit 16384)
+summary: vessels8-steady: space cost: samples=1200 p50Us=73.3 p95Us=347.1 maxUs=1782.8 server: last100Ticks msptP50=30.18 msptP95=35.41 msptMax=37.36 heapUsedMiB=7907 heapMaxMiB=12288 server whole tick: sample
+summary: vessels32-steady: 3456 sky bytes in 654 ticks = 105.7 B/s (limit 8192), largest single sky 216 bytes (limit 16384)
+summary: vessels32-steady: space cost: samples=654 p50Us=80.6 p95Us=344.3 maxUs=1998.6 server: last100Ticks msptP50=92.08 msptP95=128.71 msptMax=138.68 heapUsedMiB=8663 heapMaxMiB=12288 server whole tick: samp
+summary: host after: load average: 4.79, 4.25, 3.22
+summary: failures: 0
+gc: 224 pauses, 214 young; >=50 ms: 160 of all, >=100 ms: 44; young median 69.1 p95 229.3 max 775.9 ms; all max 775.9
+gc, before the vessel stages: 141 young, median 64.2 p95 114.4 max 157.4 ms
+-- stages (space step p50/p95/max us; whole tick p50/p95/max ms, ticks over 50 ms; network B/s, largest sky; chunks)
+  b1024-wait         step 103.3/171.2/392.2 | whole 3.36/4.05/7.38 over50 0 of 67 | 796.4 B/s, largest 1334 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  b2048-wait         step 108.6/173.1/337.5 | whole 3.56/3.95/20.16 over50 0 of 57 | 468.1 B/s, largest 1334 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  b4096-wait         step 103.6/157.6/403.5 | whole 3.07/3.91/6.45 over50 0 of 61 | 437.4 B/s, largest 1334 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  b512-wait          step 912.4/1726.8/2523.2 | whole 4.42/10.31/85.80 over50 1 of 622 | 968.8 B/s, largest 1310 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  build32-wait       step 188.2/474.0/1277.0 | whole 3.80/4.48/7.98 over50 0 of 363 | 1333.4 B/s, largest 2689 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  build64-wait       step 209.6/346.9/921.2 | whole 3.51/4.18/6.21 over50 0 of 366 | 1322.5 B/s, largest 2689 | chunks 2545 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  fly-30s            step 57.2/492.6/16365.4 | whole 8.97/49.94/280.19 over50 40 of 832 | 3264.5 B/s, largest 2863 | chunks 2661 | cache 288/8192 hit 0.985 lastVisited 288 capHits 0
+  fly-60s            step 48.8/485.9/16367.8 | whole 4.79/49.70/151.28 over50 49 of 1200 | 3252.0 B/s, largest 2863 | chunks 2401 | cache 288/8192 hit 0.993 lastVisited 252 capHits 0
+  fly-90s            step 39.6/341.0/1472.4 | whole 4.26/49.41/129.21 over50 42 of 1200 | 2633.7 B/s, largest 2863 | chunks 2401 | cache 288/8192 hit 0.994 lastVisited 120 capHits 0
+  fly                step 40.9/316.4/1531.8 | whole 4.33/49.52/101.36 over50 49 of 1200 | 2048.9 B/s, largest 2863 | chunks 2401 | cache 288/8192 hit 0.995 lastVisited 12 capHits 0
+  idle               step 121.8/290.0/1672.9 | whole 4.15/5.03/80.35 over50 1 of 620 | 1385.8 B/s, largest 2685 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  leave              step 38.1/261.3/1531.8 | whole 3.06/29.13/180.28 over50 19 of 1200 | 1885.8 B/s, largest 2863 | chunks 2401 | cache 288/8192 hit 0.995 lastVisited 0 capHits 0
+  steady32           step 196.8/652.4/2532.7 | whole 3.87/4.72/13.68 over50 0 of 1200 | 1358.7 B/s, largest 2689 | chunks 2401 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  steady64           step 196.1/595.9/7186.8 | whole 3.56/4.33/10.13 over50 0 of 1200 | 1356.5 B/s, largest 2689 | chunks 2545 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  vessels0           step 37.6/86.2/497.5 | whole 2.88/7.71/180.28 over50 9 of 1200 | 1860.9 B/s, largest 2863 | chunks 2401 | cache 288/8192 hit 0.995 lastVisited 0 capHits 0
+  vessels32-steady   step 80.6/344.3/1998.6 | whole 88.73/108.74/144.74 over50 654 of 654 | 105.7 B/s, largest 216 | chunks 91556 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  vessels8-steady    step 73.3/347.1/1782.8 | whole 32.36/38.07/96.29 over50 13 of 1200 | 105.4 B/s, largest 216 | chunks 24956 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+-- fine steps: the seconds the placer worked (placed rose over the second before)
+  build32   19 of 60 seconds working, 779336 blocks: step p50 5.3 p95 8.1 (medians of seconds), worst step 40.3 ms; whole p50 11.9 p95 27.1, worst second's p95 290.4, worst max 355.4; over 50 ms: 45 of 421 ticks (10.7%)
+            the `server:` line's p50 (vanilla's ring) 4.3 ms against the whole tick's p50 11.9 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.61, from 1.85 to 3.19 over 19 seconds
+            quiet seconds 41: whole p50 3.9 p95 4.5 max 82.9; over 50 ms 3 of 836
+            first seconds: step max [143.8, 40.3, 20.3] ms, whole max [653.2, 355.4, 52.5] ms
+            build32: seconds with a tick over 50 ms: {'pause': 4, 'unload': 0, 'start': 2, 'other': 7} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+  build64    8 of 60 seconds working, 316803 blocks: step p50 5.2 p95 7.7 (medians of seconds), worst step 10.3 ms; whole p50 10.4 p95 27.0, worst second's p95 47.2, worst max 57.3; over 50 ms: 2 of 165 ticks (1.2%)
+            the `server:` line's p50 (vanilla's ring) 4.3 ms against the whole tick's p50 10.4 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.70, from 2.39 to 2.94 over 8 seconds
+            quiet seconds 52: whole p50 3.9 p95 4.6 max 559.6; over 50 ms 2 of 1061
+            build64: seconds with a tick over 50 ms: {'pause': 0, 'unload': 0, 'start': 1, 'other': 2} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+  b512      39 of 40 seconds working, 376332 blocks: step p50 1.4 p95 1.8 (medians of seconds), worst step 4.8 ms; whole p50 5.0 p95 9.8, worst second's p95 53.6, worst max 69.8; over 50 ms: 24 of 798 ticks (3.0%)
+            the `server:` line's p50 (vanilla's ring) 3.4 ms against the whole tick's p50 5.0 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.88, from 2.05 to 5.75 over 39 seconds
+            b512: seconds with a tick over 50 ms: {'pause': 2, 'unload': 2, 'start': 2, 'other': 2} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+  b1024     30 of 40 seconds working, 591940 blocks: step p50 2.5 p95 3.2 (medians of seconds), worst step 5.2 ms; whole p50 6.4 p95 10.4, worst second's p95 54.2, worst max 141.6; over 50 ms: 12 of 613 ticks (2.0%)
+            the `server:` line's p50 (vanilla's ring) 3.5 ms against the whole tick's p50 6.4 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.51, from 0.49 to 2.78 over 30 seconds
+            quiet seconds 10: whole p50 3.5 p95 7.4 max 22.9; over 50 ms 0 of 204
+            b1024: seconds with a tick over 50 ms: {'pause': 1, 'unload': 1, 'start': 2, 'other': 1} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+  b2048     15 of 40 seconds working, 590071 blocks: step p50 5.1 p95 6.4 (medians of seconds), worst step 10.2 ms; whole p50 9.7 p95 12.9, worst second's p95 57.5, worst max 60.6; over 50 ms: 14 of 304 ticks (4.6%)
+            the `server:` line's p50 (vanilla's ring) 4.3 ms against the whole tick's p50 9.7 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.46, from 1.88 to 3.19 over 14 seconds
+            quiet seconds 25: whole p50 3.3 p95 3.9 max 26.0; over 50 ms 0 of 512
+            b2048: seconds with a tick over 50 ms: {'pause': 0, 'unload': 1, 'start': 2, 'other': 2} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+  b4096      8 of 40 seconds working, 604233 blocks: step p50 9.6 p95 12.3 (medians of seconds), worst step 13.4 ms; whole p50 14.9 p95 17.2, worst second's p95 51.9, worst max 57.5; over 50 ms: 6 of 162 ticks (3.7%)
+            the `server:` line's p50 (vanilla's ring) 4.7 ms against the whole tick's p50 14.9 ms (medians over the working seconds)
+            µs a block (a working second's p50 step over the blocks a tick of it placed): median 2.28, from 0.37 to 2.50 over 8 seconds
+            quiet seconds 32: whole p50 3.4 p95 3.9 max 131.1; over 50 ms 10 of 654
+            b4096: seconds with a tick over 50 ms: {'pause': 3, 'unload': 0, 'start': 2, 'other': 1} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+            vessels8: seconds with a tick over 50 ms: {'pause': 2, 'unload': 0, 'start': 2, 'other': 17} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+            vessels32: seconds with a tick over 50 ms: {'pause': 31, 'unload': 0, 'start': 3, 'other': 26} (a pause of 30 ms or more that fits inside the second's longest tick and is given to one second only, else chunks falling by 100 or more, else the first three seconds, else unexplained)
+-- young collections per stage window (the 60 s before each stats mark): count, pause median, heap after (MiB), allocation MiB/s
+  idle        9 collections, pause median 75 ms, heap after median 408 (min 282, max 413), allocation 992 MiB/s
+  steady32    8 collections, pause median 7 ms, heap after median 417 (min 416, max 418), allocation 961 MiB/s
+  steady64    8 collections, pause median 8 ms, heap after median 432 (min 431, max 432), allocation 960 MiB/s
+  fly        67 collections, pause median 72 ms, heap after median 590 (min 432, max 692), allocation 1183 MiB/s
+  leave       9 collections, pause median 51 ms, heap after median 552 (min 549, max 599), allocation 1100 MiB/s
+-- the flight alone: 33 collections, pause median 74 ms, heap after median 595 MiB (max 692), allocation 1365 MiB/s
+-- vessel saves: 32, first eight 291..432 ms, the rest 680..1349 ms, total 21585 ms, longest 1349 ms
+-- flight: 3480 ticks = 174 s of server time between the stats marks; 120 jumps of 100 m, so 69 m/s on average

@@ -1,0 +1,26 @@
+---- Minecraft Crash Report ----
+// Quite honestly, I wouldn't worry myself about that.
+
+Time: 2026-10-10 23:47:04
+Description: Watching Server
+
+java.lang.Error: Watchdog
+	at java.base@17.0.20.1/java.util.HashMap.putVal(HashMap.java:629)
+	at java.base@17.0.20.1/java.util.HashMap.put(HashMap.java:610)
+	at knot//net.minecraft.class_2487.method_10566(class_2487.java:201)
+	at knot//net.minecraft.class_2852.method_12410(class_2852.java:305)
+	at knot//net.minecraft.class_3898.method_17228(class_3898.java:855)
+	at knot//net.minecraft.class_3898.method_18843(class_3898.java:552)
+	at knot//net.minecraft.class_3898$$Lambda$6495/0x00007e7e34f84250.accept(Unknown Source)
+	at java.base@17.0.20.1/java.util.concurrent.CompletableFuture$UniAccept.tryFire(CompletableFuture.java:718)
+	at java.base@17.0.20.1/java.util.concurrent.CompletableFuture$Completion.run(CompletableFuture.java:482)
+	at knot//net.minecraft.class_3898.method_20605(class_3898.java:524)
+	at knot//net.minecraft.class_3898.method_17233(class_3898.java:486)
+	at knot//net.minecraft.class_3215.method_12127(class_3215.java:329)
+	at knot//net.minecraft.class_3218.method_18765(class_3218.java:333)
+	at knot//net.minecraft.server.MinecraftServer.method_3813(MinecraftServer.java:897)
+	at knot//net.minecraft.class_3176.method_3813(class_3176.java:283)
+	at knot//net.minecraft.server.MinecraftServer.method_3748(MinecraftServer.java:824)
+	at knot//net.minecraft.server.MinecraftServer.method_29741(MinecraftServer.java:671)
+	at knot//net.minecraft.server.MinecraftServer.method_29739(MinecraftServer.java:265)
+	at knot//net.minecraft.server.MinecraftServer$$Lambda$5284/0x00007e7e34c6a510.run(Unknown Source)

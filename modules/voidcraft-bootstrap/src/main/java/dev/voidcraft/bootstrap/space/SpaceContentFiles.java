@@ -15,6 +15,10 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.CuratedObject;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
+import dev.voidcraft.model.content.VesselDeclaration;
+import dev.voidcraft.model.content.VesselSpawn;
+import dev.voidcraft.model.content.VesselTemplate;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.SectorIndex;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,7 +64,7 @@ public final class SpaceContentFiles {
     private static final String DEFAULT_PACK = "/data/voidcraft/space/default-pack.json";
 
     private static final Set<String> ROOT_KEYS = Set.of("schema", "systems", "bodies", "types", "regions",
-            "distributions", "curated", "tuning", "limits");
+            "distributions", "curated", "tuning", "limits", "vessels");
 
     private SpaceContentFiles() {
     }
@@ -186,7 +190,9 @@ public final class SpaceContentFiles {
                 replaceByKey(base.distributions(), overlay.distributions(), Distribution::key),
                 replaceByKey(base.curated(), overlay.curated(), CuratedObject::key),
                 overlay.tuning().equals(ContentTuning.none()) ? base.tuning() : overlay.tuning(),
-                overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits());
+                overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits(),
+                replaceByKey(base.vessels(), overlay.vessels(), VesselDeclaration::key),
+                replaceByKey(base.templates(), overlay.templates(), VesselTemplate::key));
     }
 
     private static <T> List<T> replaceByKey(List<T> base, List<T> overlay, Function<T, CelestialKey> key) {
@@ -255,6 +261,7 @@ public final class SpaceContentFiles {
             List<DiscRegion> regions = elements(root, "regions", this::region, DiscRegion::key);
             List<Distribution> distributions = elements(root, "distributions", this::distribution, Distribution::key);
             List<CuratedObject> curated = elements(root, "curated", this::curated, CuratedObject::key);
+            List<VesselDeclaration> vessels = elements(root, "vessels", this::vessel, VesselDeclaration::key);
             ContentTuning tuning = section(root, "tuning", this::tuning).orElse(ContentTuning.none());
             ContentLimits limits = section(root, "limits", this::limits).orElse(ContentLimits.standard());
             List<String> errors = new ArrayList<>(fatal);
@@ -269,7 +276,7 @@ public final class SpaceContentFiles {
                 entry.look().ifPresent(look -> appearances.putIfAbsent(entry.body().key(), look));
             }
             return new ParseResult(Optional.of(new ContentContents(systems, bodies, appearances, types, regions,
-                    distributions, curated, tuning, limits)), errors, warnings, droppedElements);
+                    distributions, curated, tuning, limits, vessels)), errors, warnings, droppedElements);
         }
 
         /**
@@ -406,17 +413,20 @@ public final class SpaceContentFiles {
         }
 
         private ContentType type(Fields f) {
-            f.known(Set.of("id", "class", "min_radius_m", "max_radius_m", "appearance", "individual_range_m"));
+            f.known(Set.of("id", "class", "min_radius_m", "max_radius_m", "appearance", "individual_range_m",
+                    "activation_range_m"));
             String id = f.string("id");
             String classText = f.string("class");
             Optional<String> lookText = f.optString("appearance");
             long minRadius = f.integer("min_radius_m");
             long maxRadius = f.integer("max_radius_m");
             long range = f.integer("individual_range_m");
+            OptionalLong activationRange = f.optInteger("activation_range_m");
             CelestialKey key = key(id);
             ContentClass contentClass = contentClass(classText);
-            SkyAppearance look = lookText.map(this::appearance).orElse(SkyAppearance.ROCK_DARK);
-            return new ContentType(key, contentClass, minRadius, maxRadius, look, range);
+            SkyAppearance look = lookText.map(this::appearance)
+                    .orElse(SkyAppearance.defaultFor(contentClass.celestialKind()));
+            return new ContentType(key, contentClass, minRadius, maxRadius, look, range, activationRange);
         }
 
         private DiscRegion region(Fields f) {
@@ -449,6 +459,38 @@ public final class SpaceContentFiles {
             return new CuratedObject(key(id), key(typeText), at[0], at[1], at[2], radius);
         }
 
+        private VesselDeclaration vessel(Fields f) {
+            f.known(Set.of("id", "appearance", "spawn"));
+            String id = f.string("id");
+            Optional<String> lookText = f.optString("appearance");
+            CelestialKey key = key(id);
+            SkyAppearance look = lookText.map(this::appearance)
+                    .orElse(SkyAppearance.defaultFor(ContentClass.VESSEL.celestialKind()));
+            Optional<VesselSpawn> spawn = f.optObject("spawn").map(this::spawn);
+            return new VesselDeclaration(key, look, spawn);
+        }
+
+        private VesselSpawn spawn(Fields s) {
+            s.known(Set.of("template", "at", "facing", "revision"));
+            CelestialKey template = key(s.string("template"));
+            long[] at = s.ints("at", 3);
+            String facing = s.optString("facing").orElse("south");
+            BlockFacing bow = switch (facing.toLowerCase(Locale.ROOT)) {
+                case "north" -> BlockFacing.NORTH;
+                case "south" -> BlockFacing.SOUTH;
+                case "east" -> BlockFacing.EAST;
+                case "west" -> BlockFacing.WEST;
+                default -> throw new ElementError("spawn.facing \"" + facing
+                        + "\" is not one of north, south, east, west: a vessel is turned about the vertical only");
+            };
+            long revision = s.optInteger("revision").orElse(VesselSpawn.MIN_REVISION);
+            if (revision < VesselSpawn.MIN_REVISION || revision > VesselSpawn.MAX_REVISION) {
+                throw new ElementError("spawn.revision " + revision + " is outside " + VesselSpawn.MIN_REVISION
+                        + " to " + VesselSpawn.MAX_REVISION);
+            }
+            return new VesselSpawn(template, (int) revision, at[0], at[1], at[2], bow);
+        }
+
         private ContentTuning tuning(Fields f) {
             f.known(Set.of("density_multiplier_permille", "disabled_types"));
             int multiplier = 1_000;
@@ -476,7 +518,10 @@ public final class SpaceContentFiles {
 
         private ContentLimits limits(Fields f) {
             f.known(Set.of("max_types", "max_regions", "max_distributions", "max_curated", "max_addressable_objects",
-                    "projected_per_observer", "planned_cell_cache", "cells_per_query"));
+                    "projected_per_observer", "planned_cell_cache", "cells_per_query", "max_active_objects",
+                    "realization_blocks_per_tick", "activation_range_m", "ticketed_chunks",
+                    "durable_state_records", "max_vessels", "naked_eye_range_m", "max_spawned_vessels",
+                    "max_vessel_blocks", "vessel_blocks_per_tick"));
             ContentLimits standard = ContentLimits.standard();
             return new ContentLimits(
                     (int) limit(f, "max_types", standard.maxTypes(), ContentLimits.CEILING_TYPES),
@@ -490,7 +535,26 @@ public final class SpaceContentFiles {
                             ContentLimits.CEILING_PROJECTED_PER_OBSERVER),
                     (int) limit(f, "planned_cell_cache", standard.plannedCellCache(),
                             ContentLimits.CEILING_PLANNED_CELL_CACHE),
-                    (int) limit(f, "cells_per_query", standard.cellsPerQuery(), ContentLimits.CEILING_CELLS_PER_QUERY));
+                    (int) limit(f, "cells_per_query", standard.cellsPerQuery(), ContentLimits.CEILING_CELLS_PER_QUERY),
+                    (int) limit(f, "max_active_objects", standard.maxActiveObjects(),
+                            ContentLimits.CEILING_ACTIVE_OBJECTS),
+                    (int) limit(f, "realization_blocks_per_tick", standard.realizationBlocksPerTick(),
+                            ContentLimits.CEILING_BLOCKS_PER_TICK),
+                    (int) limit(f, "activation_range_m", standard.activationRangeMetres(),
+                            ContentLimits.CEILING_ACTIVATION_RANGE_METRES),
+                    (int) limit(f, "ticketed_chunks", standard.ticketedChunks(),
+                            ContentLimits.CEILING_TICKETED_CHUNKS),
+                    (int) limit(f, "durable_state_records", standard.durableStateRecords(),
+                            ContentLimits.CEILING_DURABLE_STATE_RECORDS),
+                    (int) limit(f, "max_vessels", standard.maxVessels(), ContentLimits.CEILING_VESSELS),
+                    (int) limit(f, "naked_eye_range_m", standard.nakedEyeRangeMetres(),
+                            ContentLimits.CEILING_NAKED_EYE_RANGE_METRES),
+                    (int) limit(f, "max_spawned_vessels", standard.maxSpawnedVessels(),
+                            ContentLimits.CEILING_SPAWNED_VESSELS),
+                    (int) limit(f, "max_vessel_blocks", standard.maxVesselBlocks(),
+                            ContentLimits.CEILING_VESSEL_BLOCKS),
+                    (int) limit(f, "vessel_blocks_per_tick", standard.vesselBlocksPerTick(),
+                            ContentLimits.CEILING_VESSEL_BLOCKS_PER_TICK));
         }
 
         private long limit(Fields f, String name, long standard, long ceiling) {
@@ -532,10 +596,15 @@ public final class SpaceContentFiles {
         }
 
         private ContentClass contentClass(String text) {
-            if (text.equalsIgnoreCase("asteroid")) {
-                return ContentClass.ASTEROID;
-            }
-            throw new ElementError("unknown class \"" + text + "\"");
+            return switch (text.toLowerCase(Locale.ROOT)) {
+                case "asteroid" -> ContentClass.ASTEROID;
+                case "station" -> ContentClass.STATION;
+                case "derelict" -> ContentClass.DERELICT;
+                case "anomaly" -> ContentClass.ANOMALY;
+                case "vessel" -> throw new ElementError(
+                        "class \"vessel\" is not a type: a vessel is declared under \"vessels\"");
+                default -> throw new ElementError("unknown class \"" + text + "\"");
+            };
         }
 
         private SkyAppearance appearance(String id) {

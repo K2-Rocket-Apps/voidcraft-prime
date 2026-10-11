@@ -9,6 +9,7 @@ import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.ObjectPlanner;
 import dev.voidcraft.domain.content.PlannedCells;
+import dev.voidcraft.domain.content.TestLimits;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
@@ -18,6 +19,7 @@ import dev.voidcraft.model.content.ContentType;
 import dev.voidcraft.model.content.DiscRegion;
 import dev.voidcraft.model.content.Distribution;
 import dev.voidcraft.model.content.ObjectGeneration;
+import dev.voidcraft.model.content.SlabBand;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Locale;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -272,13 +275,14 @@ class SpaceInterestManagerTest {
         private final CelestialKey cradle = new CelestialKey("voidcraft", "cradle");
 
         private SpaceInterestManager managerWith(int densityMilli, int slots, ContentLimits limits) {
-            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                    OptionalLong.empty());
             ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
                     List.of(new DiscRegion(cradle, 150_000, 0, 3_000)),
                     List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
                             densityMilli, slots, 11L)),
                     List.of(), ContentTuning.none(), limits);
-            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, LodPolicy.standard());
             content.install(catalog, Optional.of(new PlannedCells(
                     ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));
@@ -313,7 +317,7 @@ class SpaceInterestManagerTest {
         @Test
         @DisplayName("the catalog's projectedPerObserver caps the list and the rest is counted as truncated")
         void truncatedAtTheCatalogLimit() {
-            ContentLimits five = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
+            ContentLimits five = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
             InterestSet capped = managerWith(2_000, 2, five)
                     .project(new WorldPoint(150_000, 128, 0), 2, 0L).orElseThrow();
             InterestSet roomy = managerWith(2_000, 2, ContentLimits.standard())
@@ -330,13 +334,14 @@ class SpaceInterestManagerTest {
             // The catalog's projectedPerObserver can no longer exceed the standard policy's 64 (a review
             // found a larger setting did nothing), so the lower-policy direction is the one to prove.
             LodPolicy tight = new LodPolicy(2.0e-5, 1.0e-3, 2.0e-2, 10);
-            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000);
+            ContentType type = new ContentType(rockType, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                    OptionalLong.empty());
             ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type),
                     List.of(new DiscRegion(cradle, 150_000, 0, 3_000)),
                     List.of(new Distribution(new CelestialKey("voidcraft", "cradle_rocks"), cradle, rockType,
                             2_000, 2, 11L)),
                     List.of(), ContentTuning.none(), ContentLimits.standard());
-            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT).catalog();
+            ContentCatalog catalog = ContentCatalog.admit(contents, LAYOUT, SlabBand.G1).catalog();
             ContentInterest content = new ContentInterest(LAYOUT, tight);
             content.install(catalog, Optional.of(new PlannedCells(
                     ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow(), 4_096)));

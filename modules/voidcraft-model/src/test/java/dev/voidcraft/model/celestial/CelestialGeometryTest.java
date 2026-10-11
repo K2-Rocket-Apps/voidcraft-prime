@@ -420,12 +420,19 @@ class CelestialGeometryTest {
         }
 
         @Test
-        @DisplayName("the ladder has exactly three levels and none of them means loaded blocks")
+        @DisplayName("the ladder is pinned by name: size alone gives three levels, and only realization gives the "
+                + "fourth")
         void noLevelMeansLoaded() {
-            // A review deleted a fourth constant, SIMULATED, that nothing could produce. Pinning
-            // the set by name is what would catch its return without a producer.
-            assertEquals(List.of("IMPOSTOR", "SHELL", "NEAR_FIELD"),
+            // A review deleted SIMULATED when nothing could produce it. It returned in Issue #38 slice 2 with
+            // ContentInterest, which assigns it to an object that stands as blocks. Pinning the set by name is
+            // what would catch another constant arriving without a producer.
+            assertEquals(List.of("IMPOSTOR", "SHELL", "NEAR_FIELD", "SIMULATED"),
                     java.util.Arrays.stream(SpaceLod.values()).map(Enum::name).toList());
+            for (double angle = 1.0e-6; angle < 3.0; angle *= 1.1) {
+                Optional<SpaceLod> level = policy.lodFor(angle);
+                assertTrue(level.isEmpty() || level.get() != SpaceLod.SIMULATED,
+                        "an angular size alone must never mean the object is blocks: " + angle);
+            }
         }
 
         @Test

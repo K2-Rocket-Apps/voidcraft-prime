@@ -29,6 +29,10 @@ public final class SkyPalette {
         set(SkyAppearance.ICE_PALE, 0xCFE8F2, 0x56B4E9);
         set(SkyAppearance.ROCK_DARK, 0x6B625A, 0x7A7064);
         set(SkyAppearance.DUST_GREY, 0x8A8A86, 0x9C9C98);
+        set(SkyAppearance.STATION_STEEL, 0x9FB4C8, 0xA6C2DB);
+        set(SkyAppearance.DERELICT_RUST, 0x8A5A44, 0x9A7B5C);
+        set(SkyAppearance.ION_CURRENT, 0x7C6CFF, 0xCC79A7);
+        set(SkyAppearance.VESSEL_HULL, 0xC9D3DE, 0xD7E3EE);
     }
 
     private SkyPalette() {

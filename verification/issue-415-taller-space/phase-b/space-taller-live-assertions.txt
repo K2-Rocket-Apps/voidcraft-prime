@@ -1,0 +1,36 @@
+PASS A: the server exited cleanly -- 0
+PASS A: the saved world is generation 1 and runs on the old 384 m dimension, and its band fits
+PASS A: the station was built and verified in full in the old dimension -- ('9016', '9016', '0', '0', 'true', 'false')
+PASS A: the rock was built and verified in full in the old dimension -- ('23520', '23520', '0', '0', 'true', 'false')
+PASS A: the wreck was built and verified in full in the old dimension -- ('2871', '2871', '0', '0', 'true', 'false')
+PASS A: no error was logged
+PASS B: the server exited cleanly -- 0
+PASS B: the world stays generation 1, its band fits the new 1,024 m dimension
+PASS B: it was not re-pinned
+PASS B: the station holds exactly the blocks it did, none missing -- ('9016', '9016', '0', '0', 'true', 'false') then ('9016', '9016', '0', '0', 'true', 'false')
+PASS B: the station was verified from the save, not built again (RESTORED_FROM_SAVE)
+PASS B: the rock holds exactly the blocks it did, none missing -- ('23520', '23520', '0', '0', 'true', 'false') then ('23520', '23520', '0', '0', 'true', 'false')
+PASS B: the rock was verified from the save, not built again (RESTORED_FROM_SAVE)
+PASS B: the wreck holds exactly the blocks it did, none missing -- ('2871', '2871', '0', '0', 'true', 'false') then ('2871', '2871', '0', '0', 'true', 'false')
+PASS B: the wreck was verified from the save, not built again (RESTORED_FROM_SAVE)
+PASS B: the restart wrote no block at all -- space activity: tick=2961 held=4/32 deferred=0 chunks=63/512 records=5/65536 realized=5 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=600644 rene
+PASS B: space-objects.dat is byte for byte what stage A left -- feb639f6883f5bc1 | feb639f6883f5bc1
+PASS B: no error was logged
+PASS C: the server exited cleanly -- 0
+PASS C: a fresh world is generation 2 and its band fits
+PASS C: both operator objects were admitted -- object test:high_rock: asteroid of type voidcraft:rock, curated, centre (150300.5, 500.5, -599.5), radius 20 m, seed 9133327891124098567, sector sector(0,0,0)
+  from you: 150302.7 m away, 0.000133 rad
+PASS C: the rock at y 500, outside generation 1's band, was built and verified in full -- ('13252', '13252', '0', '0', 'true', 'false')
+PASS C: its centre block at y 500 is not air -- Test passed
+PASS C: the rock at y -300, outside generation 1's band, was built and verified in full -- ('17330', '17330', '0', '0', 'true', 'false')
+PASS C: its centre block at y -300 is not air -- Test passed
+PASS C: no error was logged
+PASS D: the server exited cleanly -- 0
+PASS D: a generation 2 world on the 384 m dimension says its band does not fit, as an error
+PASS D: the station is deferred with BAND_NOT_IN_DIMENSION
+PASS D: the deferral is warned about
+PASS D: nothing of the station was built -- space verify voidcraft:cradle_station: realization has not begun, so there is nothing to compare
+PASS D: its centre cell is still air -- Test passed
+PASS D: the cause is counted
+PASS: 33 of 33 assertions

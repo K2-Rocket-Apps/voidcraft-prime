@@ -1,0 +1,729 @@
+[18:59:07] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS harness installed
+[18:59:11] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS JOINED name=SpaceWitnessA dimension=minecraft:overworld
+[18:59:37] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 1 hidegui on -> hidegui on
+[18:59:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s1 tick=1229 received=3
+[18:59:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 2 mark s1 -> marked
+[18:59:54] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s1 tick=1429 dimension=voidcraft:space available=true received=8 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[18:59:54] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 3 sky s1 -> sky
+[18:59:56] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s1 pos=(150000.500,128.500,800.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[18:59:56] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 4 report s1 -> reported
+[18:59:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d1
+[18:59:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d1
+[18:59:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-near1
+[18:59:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-near1
+[19:00:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 5 shot a_s1_before -> shot a_s1_before.png
+[19:00:00] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s1_before.png Saved screenshot as a_s1_before.png
+[19:00:02] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS PIXELS s1 width=1280 height=720 lit=921600 violet=0 meanLuma=27.172 grid=2c4d8847ac1c6548
+[19:00:02] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 6 pixels s1 -> pixels
+[19:00:04] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s2 tick=1630 received=13
+[19:00:04] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 7 mark s2 -> marked
+[19:00:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-enter
+[19:00:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-enter
+[19:00:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s2 tick=1810 dimension=voidcraft:space available=true received=19 missed=0 total=64 simulated=1 drawn=63 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:SIMULATED heldSinceMark=voidcraft:cradle_current@1670
+[19:00:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 8 sky s2 -> sky
+[19:00:15] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s2 pos=(150000.500,128.500,420.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:00:15] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 9 report s2 -> reported
+[19:00:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2
+[19:00:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2
+[19:00:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2a
+[19:00:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2a
+[19:00:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2b
+[19:00:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2b
+[19:00:20] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 10 shot a_s2_inside -> shot a_s2_inside.png
+[19:00:20] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s2_inside.png Saved screenshot as a_s2_inside.png
+[19:00:29] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s3 tick=2131 received=29
+[19:00:29] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 11 mark s3 -> marked
+[19:00:37] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s3 tick=2292 dimension=voidcraft:space available=true received=33 missed=0 total=64 simulated=1 drawn=63 skiesSinceMark=4 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@2161
+[19:00:37] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 12 sky s3 -> sky
+[19:00:39] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 13 shot a_s3_glow -> shot a_s3_glow.png
+[19:00:39] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s3_glow.png Saved screenshot as a_s3_glow.png
+[19:00:41] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS PIXELS s3 width=1280 height=720 lit=921600 violet=70953 meanLuma=28.778 grid=718b40b6cc82cfde
+[19:00:41] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 14 pixels s3 -> pixels
+[19:00:43] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 15 hidegui off -> hidegui off
+[19:00:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 16 shot a_s3_glow_hud -> shot a_s3_glow_hud.png
+[19:00:44] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s3_glow_hud.png Saved screenshot as a_s3_glow_hud.png
+[19:00:45] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 17 hidegui on -> hidegui on
+[19:00:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-air_centre
+[19:00:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-air_centre
+[19:00:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-near_centre
+[19:00:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-near_centre
+[19:00:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-water_box
+[19:00:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-water_box
+[19:00:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s4 tick=2733 received=46
+[19:00:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 18 mark s4 -> marked
+[19:01:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-push_start
+[19:01:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-push_start
+[19:01:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-push
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-push
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_a
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_a
+[19:01:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_b
+[19:01:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_b
+[19:01:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d4
+[19:01:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d4
+[19:01:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s4 tick=3354 dimension=voidcraft:space available=true received=62 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=16 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@2761
+[19:01:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 19 sky s4 -> sky
+[19:01:32] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s4 pos=(150129.618,128.500,429.214) dimension=voidcraft:space mode=SURVIVAL health=20.0
+[19:01:32] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 20 report s4 -> reported
+[19:01:34] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 21 shot a_s4_field -> shot a_s4_field.png
+[19:01:34] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s4_field.png Saved screenshot as a_s4_field.png
+[19:01:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-control
+[19:02:00] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-control
+[19:02:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_a2
+[19:02:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_a2
+[19:02:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-LOADED
+[19:02:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-shiplist
+[19:02:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-shiplist
+[19:02:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind
+[19:02:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind
+[19:02:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind_again
+[19:02:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind_again
+[19:02:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind_bad
+[19:02:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind_bad
+[19:02:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v1
+[19:02:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v1
+[19:02:46] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6a tick=4857 received=102
+[19:02:46] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 22 mark s6a -> marked
+[19:02:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6a tick=5098 dimension=voidcraft:space available=true received=109 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:cradle_current@4881,voidcraft:harness_vessel@4898
+[19:02:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 23 sky s6a -> sky
+[19:03:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6b tick=5138 received=110
+[19:03:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 24 mark s6b -> marked
+[19:03:12] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6b tick=5378 dimension=voidcraft:space available=true received=117 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=voidcraft:harness_vessel@5162
+[19:03:12] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 25 sky s6b -> sky
+[19:03:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6c tick=5419 received=118
+[19:03:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 26 mark s6c -> marked
+[19:03:26] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6c tick=5659 dimension=voidcraft:space available=true received=125 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:03:26] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 27 sky s6c -> sky
+[19:03:28] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s6c pos=(1000000.500,128.500,1000000.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:03:28] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 28 report s6c -> reported
+[19:03:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 29 shot a_s6_aboard -> shot a_s6_aboard.png
+[19:03:30] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s6_aboard.png Saved screenshot as a_s6_aboard.png
+[19:03:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6d tick=5760 received=127
+[19:03:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 30 mark s6d -> marked
+[19:03:33] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-unbind
+[19:03:33] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-unbind
+[19:03:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v2
+[19:03:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v2
+[19:03:43] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6d tick=6000 dimension=voidcraft:space available=true received=134 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:03:43] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 31 sky s6d -> sky
+[19:03:45] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6e tick=6040 received=135
+[19:03:45] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 32 mark s6e -> marked
+[19:03:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-rebind
+[19:03:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-rebind
+[19:03:56] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6e tick=6261 dimension=voidcraft:space available=true received=141 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:03:56] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 33 sky s6e -> sky
+[19:03:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v3
+[19:03:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v3
+[19:04:07] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 34 shot a_s6_vessel_far -> shot a_s6_vessel_far.png
+[19:04:07] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s6_vessel_far.png Saved screenshot as a_s6_vessel_far.png
+[19:04:08] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK f0 tick=6502 received=147
+[19:04:08] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 35 mark f0 -> marked
+[19:04:20] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY f0 tick=6742 dimension=voidcraft:space available=true received=154 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@6503
+[19:04:20] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 36 sky f0 -> sky
+[19:04:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa0
+[19:04:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa0
+[19:04:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-finstall
+[19:04:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-finstall
+[19:04:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fgoto
+[19:04:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fgoto
+[19:04:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa1
+[19:04:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa1
+[19:04:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv1
+[19:04:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv1
+[19:04:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa2
+[19:04:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa2
+[19:04:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv2
+[19:04:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv2
+[19:04:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa3
+[19:04:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa3
+[19:04:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv3
+[19:04:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv3
+[19:04:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa4
+[19:04:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa4
+[19:04:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv4
+[19:04:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv4
+[19:04:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa5
+[19:04:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa5
+[19:04:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv5
+[19:04:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv5
+[19:04:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa6
+[19:04:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa6
+[19:04:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv6
+[19:04:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv6
+[19:04:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa_near
+[19:04:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa_near
+[19:04:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK f1 tick=7506 received=174
+[19:04:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 37 mark f1 -> marked
+[19:05:16] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY f1 tick=7867 dimension=voidcraft:space available=true received=184 missed=0 total=5 simulated=0 drawn=5 skiesSinceMark=10 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:05:16] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 38 sky f1 -> sky
+[19:05:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa_end
+[19:05:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa_end
+[19:05:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv_end
+[19:05:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv_end
+[19:05:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fstop
+[19:05:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fstop
+[19:05:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv_stopped
+[19:05:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv_stopped
+[19:05:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s7_before tick=8147 dimension=voidcraft:space available=true received=192 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=18 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@8054
+[19:05:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 39 sky s7_before -> sky
+[19:05:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d7_before
+[19:05:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d7_before
+[19:06:03] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS harness installed
+[19:06:08] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS JOINED name=SpaceWitnessA dimension=voidcraft:space
+[19:06:20] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s7_after tick=9149 dimension=voidcraft:space available=true received=8 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=8 firstAvailableTick=8901 firstAvailableReceived=2 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@8901
+[19:06:20] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 1 sky s7_after -> sky
+[19:06:21] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s7_after pos=(150000.500,128.500,700.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:06:21] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 2 report s7_after -> reported
+[19:06:23] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 3 hidegui on -> hidegui on
+[19:06:24] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 4 shot a_s7_reconnected -> shot a_s7_reconnected.png
+[19:06:24] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_s7_reconnected.png Saved screenshot as a_s7_reconnected.png
+[19:06:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d7_after
+[19:06:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d7_after
+[19:06:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d_end
+[19:06:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d_end
+[19:06:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v_end
+[19:06:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v_end
+[19:07:12] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS harness installed
+[19:07:16] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS JOINED name=SpaceWitnessA dimension=voidcraft:space
+[19:07:43] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 1 hidegui on -> hidegui on
+[19:07:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY sb1 tick=10634 dimension=voidcraft:space available=true received=21 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=21 firstAvailableTick=9830 firstAvailableReceived=1 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@9830
+[19:07:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 2 sky sb1 -> sky
+[19:07:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT sb1 pos=(150000.500,128.500,700.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:07:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 3 report sb1 -> reported
+[19:08:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 4 shot a_sb1_restart -> shot a_sb1_restart.png
+[19:08:01] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT a_sb1_restart.png Saved screenshot as a_sb1_restart.png
+[19:08:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db1
+[19:08:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db1
+[19:08:04] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK sb2 tick=10774 received=25
+[19:08:04] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 5 mark sb2 -> marked
+[19:08:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-enter_c
+[19:08:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-enter_c
+[19:08:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY sb2 tick=10955 dimension=voidcraft:space available=true received=29 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=4 firstAvailableTick=9830 firstAvailableReceived=1 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@10801
+[19:08:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 6 sky sb2 -> sky
+[19:08:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db2
+[19:08:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db2
+[19:08:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db2c
+[19:08:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db2c
+[19:08:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-vb1
+[19:08:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-vb1
+[19:08:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK sb3 tick=11296 received=39
+[19:08:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 7 mark sb3 -> marked
+[19:08:42] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY sb3 tick=11536 dimension=voidcraft:space available=true received=46 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=7 firstAvailableTick=9830 firstAvailableReceived=1 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@11321
+[19:08:42] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 8 sky sb3 -> sky
+[19:08:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-vb2
+[19:08:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-vb2
+[18:59:29] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS harness installed
+[18:59:34] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS JOINED name=SpaceWitnessB dimension=minecraft:overworld
+[18:59:38] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 1 hidegui on -> hidegui on
+[18:59:45] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s1 tick=1249 received=4
+[18:59:45] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 2 mark s1 -> marked
+[18:59:55] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s1 tick=1449 dimension=voidcraft:space available=true received=9 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[18:59:55] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 3 sky s1 -> sky
+[18:59:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s1 pos=(150030.500,128.500,800.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[18:59:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 4 report s1 -> reported
+[18:59:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d1
+[18:59:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d1
+[18:59:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-near1
+[18:59:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-near1
+[19:00:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 5 shot b_s1_before -> shot b_s1_before.png
+[19:00:01] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT b_s1_before.png Saved screenshot as b_s1_before.png
+[19:00:03] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS PIXELS s1 width=1280 height=720 lit=921600 violet=0 meanLuma=27.246 grid=d933eb43c6e1b2f6
+[19:00:03] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 6 pixels s1 -> pixels
+[19:00:05] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s2 tick=1650 received=14
+[19:00:05] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 7 mark s2 -> marked
+[19:00:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-enter
+[19:00:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-enter
+[19:00:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s2 tick=1830 dimension=voidcraft:space available=true received=19 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:00:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 8 sky s2 -> sky
+[19:00:16] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s2 pos=(150030.500,128.500,800.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:00:16] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 9 report s2 -> reported
+[19:00:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2
+[19:00:17] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2
+[19:00:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2a
+[19:00:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2a
+[19:00:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d2b
+[19:00:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d2b
+[19:00:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s3 tick=2151 received=29
+[19:00:30] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 10 mark s3 -> marked
+[19:00:38] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s3 tick=2312 dimension=voidcraft:space available=true received=33 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=4 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:00:38] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 11 sky s3 -> sky
+[19:00:40] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 12 shot b_s3_noglow -> shot b_s3_noglow.png
+[19:00:40] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT b_s3_noglow.png Saved screenshot as b_s3_noglow.png
+[19:00:42] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS PIXELS s3 width=1280 height=720 lit=921600 violet=0 meanLuma=27.043 grid=2e864dc5f51ced04
+[19:00:42] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 13 pixels s3 -> pixels
+[19:00:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-air_centre
+[19:00:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-air_centre
+[19:00:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-near_centre
+[19:00:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-near_centre
+[19:00:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-water_box
+[19:00:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-water_box
+[19:01:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s4 tick=2753 received=46
+[19:01:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 14 mark s4 -> marked
+[19:01:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s4_before tick=2773 dimension=voidcraft:space available=true received=46 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=0 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:01:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 15 sky s4_before -> sky
+[19:01:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-push_start
+[19:01:02] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-push_start
+[19:01:11] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-push
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-push
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_a
+[19:01:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_a
+[19:01:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_b
+[19:01:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_b
+[19:01:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d4
+[19:01:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d4
+[19:01:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s4 tick=3374 dimension=voidcraft:space available=true received=63 missed=0 total=64 simulated=1 drawn=63 skiesSinceMark=17 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:SIMULATED heldSinceMark=voidcraft:cradle_current@2794
+[19:01:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 16 sky s4 -> sky
+[19:01:33] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s4 pos=(150040.500,127.000,420.500) dimension=voidcraft:space mode=SURVIVAL health=20.0
+[19:01:33] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 17 report s4 -> reported
+[19:01:35] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 18 shot b_s4_box -> shot b_s4_box.png
+[19:01:35] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT b_s4_box.png Saved screenshot as b_s4_box.png
+[19:01:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-control
+[19:02:00] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-control
+[19:02:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-health_a2
+[19:02:01] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-health_a2
+[19:02:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-LOADED
+[19:02:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-shiplist
+[19:02:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-shiplist
+[19:02:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind
+[19:02:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind
+[19:02:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind_again
+[19:02:39] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind_again
+[19:02:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-bind_bad
+[19:02:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-bind_bad
+[19:02:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v1
+[19:02:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v1
+[19:02:47] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6a tick=4877 received=101
+[19:02:47] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 19 mark s6a -> marked
+[19:02:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6a tick=5118 dimension=voidcraft:space available=true received=108 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:cradle_current@4894,voidcraft:harness_vessel@4907
+[19:02:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 20 sky s6a -> sky
+[19:03:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6b tick=5158 received=109
+[19:03:01] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 21 mark s6b -> marked
+[19:03:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6b tick=5399 dimension=voidcraft:space available=true received=115 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@5174
+[19:03:13] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 22 sky s6b -> sky
+[19:03:15] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6c tick=5439 received=116
+[19:03:15] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 23 mark s6c -> marked
+[19:03:27] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6c tick=5679 dimension=voidcraft:space available=true received=122 missed=0 total=7 simulated=0 drawn=7 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@5454
+[19:03:27] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 24 sky s6c -> sky
+[19:03:29] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT s6c pos=(1019980.500,128.500,1000030.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:03:29] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 25 report s6c -> reported
+[19:03:32] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6d tick=5780 received=125
+[19:03:32] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 26 mark s6d -> marked
+[19:03:33] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-unbind
+[19:03:33] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-unbind
+[19:03:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v2
+[19:03:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v2
+[19:03:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6d tick=6020 dimension=voidcraft:space available=true received=132 missed=0 total=5 simulated=0 drawn=5 skiesSinceMark=7 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:03:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 27 sky s6d -> sky
+[19:03:46] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK s6e tick=6060 received=133
+[19:03:46] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 28 mark s6e -> marked
+[19:03:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-rebind
+[19:03:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-rebind
+[19:03:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s6e tick=6281 dimension=voidcraft:space available=true received=139 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@6081
+[19:03:57] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 29 sky s6e -> sky
+[19:03:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v3
+[19:03:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v3
+[19:04:09] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK f0 tick=6522 received=146
+[19:04:09] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 30 mark f0 -> marked
+[19:04:21] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY f0 tick=6762 dimension=voidcraft:space available=true received=152 missed=0 total=5 simulated=0 drawn=5 skiesSinceMark=6 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:04:21] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 31 sky f0 -> sky
+[19:04:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa0
+[19:04:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa0
+[19:04:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-finstall
+[19:04:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-finstall
+[19:04:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fgoto
+[19:04:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fgoto
+[19:04:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa1
+[19:04:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa1
+[19:04:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv1
+[19:04:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv1
+[19:04:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa2
+[19:04:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa2
+[19:04:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv2
+[19:04:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv2
+[19:04:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa3
+[19:04:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa3
+[19:04:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv3
+[19:04:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv3
+[19:04:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa4
+[19:04:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa4
+[19:04:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv4
+[19:04:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv4
+[19:04:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa5
+[19:04:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa5
+[19:04:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv5
+[19:04:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv5
+[19:04:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa6
+[19:04:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa6
+[19:04:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv6
+[19:04:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv6
+[19:04:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa_near
+[19:04:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa_near
+[19:04:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK f1 tick=7526 received=173
+[19:04:59] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 32 mark f1 -> marked
+[19:05:17] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY f1 tick=7887 dimension=voidcraft:space available=true received=182 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=9 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@7535
+[19:05:17] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 33 sky f1 -> sky
+[19:05:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fa_end
+[19:05:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fa_end
+[19:05:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv_end
+[19:05:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv_end
+[19:05:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fstop
+[19:05:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fstop
+[19:05:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-fv_stopped
+[19:05:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-fv_stopped
+[19:05:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s7_before tick=8167 dimension=voidcraft:space available=true received=189 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=16 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@7535
+[19:05:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 34 sky s7_before -> sky
+[19:05:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d7_before
+[19:05:32] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d7_before
+[19:06:22] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY s7_b_after tick=9190 dimension=voidcraft:space available=true received=215 missed=0 total=6 simulated=0 drawn=6 skiesSinceMark=42 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@7535
+[19:06:22] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 35 sky s7_b_after -> sky
+[19:06:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d7_after
+[19:06:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d7_after
+[19:06:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-d_end
+[19:06:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-d_end
+[19:06:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-v_end
+[19:06:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-v_end
+[19:07:36] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS harness installed
+[19:07:40] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS JOINED name=SpaceWitnessC dimension=minecraft:overworld
+[19:07:44] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 1 hidegui on -> hidegui on
+[19:07:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY sb1 tick=10654 dimension=voidcraft:space available=true received=7 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=7 firstAvailableTick=10394 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+[19:07:58] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 2 sky sb1 -> sky
+[19:08:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS REPORT sb1 pos=(150030.500,128.500,700.500) dimension=voidcraft:space mode=SPECTATOR health=20.0
+[19:08:00] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 3 report sb1 -> reported
+[19:08:02] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 4 shot b_sb1_undiscovered -> shot b_sb1_undiscovered.png
+[19:08:02] [IO-Worker-16/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SHOT b_sb1_undiscovered.png Saved screenshot as b_sb1_undiscovered.png
+[19:08:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db1
+[19:08:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db1
+[19:08:05] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK sb2 tick=10795 received=11
+[19:08:05] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 5 mark sb2 -> marked
+[19:08:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-enter_c
+[19:08:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-enter_c
+[19:08:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS SKY sb2 tick=10975 dimension=voidcraft:space available=true received=16 missed=0 total=64 simulated=1 drawn=63 skiesSinceMark=5 firstAvailableTick=10394 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:SIMULATED heldSinceMark=voidcraft:cradle_current@10815
+[19:08:14] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 6 sky sb2 -> sky
+[19:08:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db2
+[19:08:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db2
+[19:08:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-db2c
+[19:08:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-db2c
+[19:08:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-vb1
+[19:08:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-vb1
+[19:08:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS MARK sb3 tick=11316 received=25
+[19:08:31] [Render thread/INFO] (voidcraft/space-discovery-witness) DISCOVERY-WITNESS 7 mark sb3 -> marked
+[19:08:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-BEGIN-vb2
+[19:08:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-DISCOVERY-END-vb2
+[18:58:43] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[18:58:43] [Server thread/INFO] (voidcraft/space) Voidcraft space pinned this world to placement generation 2
+[18:58:43] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=5 addressable=21023 generation=2 fingerprint=475cf927b5f41468 refused=0
+[18:58:43] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[18:58:43] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[18:58:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-status
+[18:58:44] [Server thread/INFO] (Minecraft) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[18:58:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-status
+[18:58:45] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d0
+[18:58:45] [Server thread/INFO] (Minecraft) space discoveries: records=0 players=0 noLongerDeclared=0 refusedAtCap=0 durable=0/65536
+[18:58:45] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d0
+[18:58:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v0
+[18:58:46] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=0 tracked=0 outsideEnvelope=0 nakedEyeRange=20000
+[18:58:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v0
+[18:58:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-inspect_current
+[18:58:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-inspect_current
+[18:59:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d1
+[18:59:58] [Server thread/INFO] (Minecraft) space discoveries: records=0 players=0 noLongerDeclared=0 refusedAtCap=0 durable=0/65536
+[18:59:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d1
+[18:59:59] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-near1
+[18:59:59] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-near1
+[19:00:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-enter
+[19:00:06] [Server thread/INFO] (Minecraft) The time is 1669
+[19:00:06] [Server thread/INFO] (Minecraft) The time is 1669
+[19:00:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-enter
+[19:00:06] [Server thread/INFO] (voidcraft/space) Voidcraft space: SpaceWitnessA discovered voidcraft:cradle_current at tick 1669
+[19:00:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d2
+[19:00:17] [Server thread/INFO] (Minecraft) space discoveries: records=1 players=1 noLongerDeclared=0 refusedAtCap=0 durable=1/65536
+[19:00:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d2
+[19:00:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d2a
+[19:00:18] [Server thread/INFO] (Minecraft) space discoveries: records=1 players=1 noLongerDeclared=0 refusedAtCap=0 durable=1/65536
+[19:00:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d2a
+[19:00:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d2b
+[19:00:19] [Server thread/INFO] (Minecraft) space discoveries: records=1 players=1 noLongerDeclared=0 refusedAtCap=0 durable=1/65536
+[19:00:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d2b
+[19:00:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-air_centre
+[19:00:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-air_centre
+[19:00:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-near_centre
+[19:00:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-near_centre
+[19:00:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-water_box
+[19:00:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-water_box
+[19:01:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-push_start
+[19:01:02] [Server thread/INFO] (Minecraft) The time is 2793
+[19:01:02] [Server thread/INFO] (Minecraft) The time is 2793
+[19:01:02] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-push_start
+[19:01:02] [Server thread/INFO] (voidcraft/space) Voidcraft space: SpaceWitnessB discovered voidcraft:cradle_current at tick 2793
+[19:01:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-push
+[19:01:11] [Server thread/INFO] (Minecraft) The time is 2973
+[19:01:11] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150012.27425d, 128.5d, 403.0897499999999d]
+[19:01:11] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:12] [Server thread/INFO] (Minecraft) The time is 2993
+[19:01:12] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150015.0475d, 128.5d, 403.7067499999999d]
+[19:01:12] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:13] [Server thread/INFO] (Minecraft) The time is 3013
+[19:01:13] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150018.11337500002d, 128.5d, 404.3888749999999d]
+[19:01:13] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:14] [Server thread/INFO] (Minecraft) The time is 3033
+[19:01:14] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150021.472125d, 128.5d, 405.1362499999999d]
+[19:01:14] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:15] [Server thread/INFO] (Minecraft) The time is 3053
+[19:01:15] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150025.12375d, 128.5d, 405.9489999999999d]
+[19:01:15] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:16] [Server thread/INFO] (Minecraft) The time is 3073
+[19:01:16] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150029.06825d, 128.5d, 406.82699999999994d]
+[19:01:16] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:17] [Server thread/INFO] (Minecraft) The time is 3093
+[19:01:17] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150033.305625d, 128.5d, 407.7701249999999d]
+[19:01:17] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:18] [Server thread/INFO] (Minecraft) The time is 3113
+[19:01:18] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150037.83575000003d, 128.5d, 408.7784999999999d]
+[19:01:18] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:19] [Server thread/INFO] (Minecraft) The time is 3133
+[19:01:19] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150042.65875000003d, 128.5d, 409.85224999999986d]
+[19:01:19] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:20] [Server thread/INFO] (Minecraft) The time is 3153
+[19:01:20] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150047.77462500002d, 128.5d, 410.9911249999999d]
+[19:01:20] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:21] [Server thread/INFO] (Minecraft) The time is 3173
+[19:01:21] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150053.18337500005d, 128.5d, 412.19524999999993d]
+[19:01:21] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:22] [Server thread/INFO] (Minecraft) The time is 3193
+[19:01:22] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150058.88462500006d, 128.5d, 413.4646249999999d]
+[19:01:22] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:23] [Server thread/INFO] (Minecraft) The time is 3213
+[19:01:23] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150064.8787500001d, 128.5d, 414.79924999999986d]
+[19:01:23] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:24] [Server thread/INFO] (Minecraft) The time is 3233
+[19:01:24] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150071.16575000007d, 128.5d, 416.19912499999987d]
+[19:01:24] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:25] [Server thread/INFO] (Minecraft) The time is 3253
+[19:01:25] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150077.7456250001d, 128.5d, 417.66424999999987d]
+[19:01:25] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:26] [Server thread/INFO] (Minecraft) The time is 3273
+[19:01:26] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150084.6182500001d, 128.5d, 419.19462499999986d]
+[19:01:26] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: [150040.5d, 127.0d, 420.5d]
+[19:01:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-push
+[19:01:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-health_a
+[19:01:27] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: 20.0f
+[19:01:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-health_a
+[19:01:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-health_b
+[19:01:28] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: 20.0f
+[19:01:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-health_b
+[19:01:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d4
+[19:01:29] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=3/65536
+[19:01:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d4
+[19:01:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-control
+[19:01:44] [Server thread/INFO] (Minecraft) The time is 3634
+[19:01:44] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:45] [Server thread/INFO] (Minecraft) The time is 3654
+[19:01:45] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:46] [Server thread/INFO] (Minecraft) The time is 3674
+[19:01:46] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:47] [Server thread/INFO] (Minecraft) The time is 3694
+[19:01:47] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:48] [Server thread/INFO] (Minecraft) The time is 3714
+[19:01:48] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:49] [Server thread/INFO] (Minecraft) The time is 3734
+[19:01:49] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:50] [Server thread/INFO] (Minecraft) The time is 3754
+[19:01:50] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:51] [Server thread/INFO] (Minecraft) The time is 3774
+[19:01:51] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:52] [Server thread/INFO] (Minecraft) The time is 3795
+[19:01:52] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:53] [Server thread/INFO] (Minecraft) The time is 3815
+[19:01:53] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:54] [Server thread/INFO] (Minecraft) The time is 3835
+[19:01:54] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:55] [Server thread/INFO] (Minecraft) The time is 3855
+[19:01:55] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:56] [Server thread/INFO] (Minecraft) The time is 3875
+[19:01:56] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:57] [Server thread/INFO] (Minecraft) The time is 3895
+[19:01:57] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:58] [Server thread/INFO] (Minecraft) The time is 3915
+[19:01:58] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:01:59] [Server thread/INFO] (Minecraft) The time is 3935
+[19:01:59] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: [150000.5d, 128.5d, 800.5d]
+[19:02:00] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-control
+[19:02:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-health_a2
+[19:02:01] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: 20.0f
+[19:02:01] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-health_a2
+[19:02:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-LOADED
+[19:02:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-shiplist
+[19:02:37] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-shiplist
+[19:02:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-bind
+[19:02:38] [Server thread/INFO] (voidcraft/space) Voidcraft space: vessel voidcraft:harness_vessel bound to ship#1
+[19:02:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-bind
+[19:02:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-bind_again
+[19:02:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-bind_again
+[19:02:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-bind_bad
+[19:02:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-bind_bad
+[19:02:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v1
+[19:02:44] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:02:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v1
+[19:03:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-unbind
+[19:03:33] [Server thread/INFO] (voidcraft/space) Voidcraft space: vessel voidcraft:harness_vessel unbound
+[19:03:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-unbind
+[19:03:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v2
+[19:03:34] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=0 tracked=0 outsideEnvelope=0 nakedEyeRange=20000
+[19:03:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v2
+[19:03:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-rebind
+[19:03:47] [Server thread/INFO] (voidcraft/space) Voidcraft space: vessel voidcraft:harness_vessel bound to ship#1
+[19:03:47] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-rebind
+[19:03:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v3
+[19:03:58] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:03:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v3
+[19:04:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa0
+[19:04:22] [Server thread/INFO] (Minecraft) space activity: tick=6780 held=0/32 deferred=0 chunks=0/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
+[19:04:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa0
+[19:04:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-finstall
+[19:04:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-finstall
+[19:04:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fgoto
+[19:04:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fgoto
+[19:04:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa1
+[19:04:30] [Server thread/INFO] (Minecraft) space activity: tick=6941 held=0/32 deferred=0 chunks=0/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0
+[19:04:30] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa1
+[19:04:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv1
+[19:04:31] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv1
+[19:04:35] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa2
+[19:04:35] [Server thread/INFO] (Minecraft) space activity: tick=7041 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:35] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa2
+[19:04:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv2
+[19:04:36] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:36] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv2
+[19:04:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa3
+[19:04:40] [Server thread/INFO] (Minecraft) space activity: tick=7142 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa3
+[19:04:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv3
+[19:04:41] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:41] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv3
+[19:04:45] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa4
+[19:04:45] [Server thread/INFO] (Minecraft) space activity: tick=7242 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:45] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa4
+[19:04:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv4
+[19:04:46] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv4
+[19:04:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa5
+[19:04:50] [Server thread/INFO] (Minecraft) space activity: tick=7343 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa5
+[19:04:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv5
+[19:04:51] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv5
+[19:04:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa6
+[19:04:55] [Server thread/INFO] (Minecraft) space activity: tick=7444 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa6
+[19:04:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv6
+[19:04:56] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:04:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv6
+[19:04:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa_near
+[19:04:57] [Server thread/INFO] (Minecraft) space activity: tick=7484 held=1/32 deferred=0 chunks=9/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:04:57] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa_near
+[19:05:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fa_end
+[19:05:18] [Server thread/INFO] (Minecraft) space activity: tick=7905 held=0/32 deferred=0 chunks=0/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0
+[19:05:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fa_end
+[19:05:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv_end
+[19:05:19] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:05:19] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv_end
+[19:05:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fstop
+[19:05:20] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fstop
+[19:05:24] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-fv_stopped
+[19:05:24] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:05:24] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-fv_stopped
+[19:05:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d7_before
+[19:05:32] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536
+[19:05:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d7_before
+[19:06:25] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d7_after
+[19:06:25] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536
+[19:06:25] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d7_after
+[19:06:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d_end
+[19:06:26] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536
+[19:06:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d_end
+[19:06:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v_end
+[19:06:27] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:06:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v_end
+[19:06:54] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 5 bodies, 0 quarantined, seeded=false, transitions rolled back=0 settled=0
+[19:06:54] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=5 addressable=21023 generation=2 fingerprint=475cf927b5f41468 refused=0
+[19:06:54] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[19:06:54] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 2 records, 0 for a generation this build lacks; 2 discoveries, 1 vessel bindings
+[19:06:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-status
+[19:06:54] [Server thread/INFO] (Minecraft) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[19:06:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-status
+[19:06:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d0
+[19:06:55] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536
+[19:06:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d0
+[19:06:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-v0
+[19:06:56] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:06:56] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-v0
+[19:08:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-db1
+[19:08:03] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536
+[19:08:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-db1
+[19:08:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-enter_c
+[19:08:06] [Server thread/INFO] (Minecraft) The time is 10814
+[19:08:06] [Server thread/INFO] (Minecraft) The time is 10814
+[19:08:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-enter_c
+[19:08:06] [Server thread/INFO] (voidcraft/space) Voidcraft space: SpaceWitnessC discovered voidcraft:cradle_current at tick 10814
+[19:08:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-db2
+[19:08:15] [Server thread/INFO] (Minecraft) space discoveries: records=3 players=3 noLongerDeclared=0 refusedAtCap=0 durable=6/65536
+[19:08:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-db2
+[19:08:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-db2c
+[19:08:16] [Server thread/INFO] (Minecraft) space discoveries: records=3 players=3 noLongerDeclared=0 refusedAtCap=0 durable=6/65536
+[19:08:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-db2c
+[19:08:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-vb1
+[19:08:29] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:08:29] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-vb1
+[19:08:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-vb2
+[19:08:43] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000
+[19:08:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-vb2
+[19:09:09] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[19:09:09] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (CorruptSpaceDataException: space data checksum mismatch) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
+[19:09:09] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1 and 2
+[19:09:09] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=0 fingerprint=ec0edee47170d418 refused=1
+[19:09:09] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:09] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[19:09:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-status
+[19:09:10] [Server thread/INFO] (Minecraft) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-status
+[19:09:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-near
+[19:09:11] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-near
+[19:09:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-activity
+[19:09:12] [Server thread/INFO] (Minecraft) space activity: tick=63 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[19:09:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-activity
+[19:09:13] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d0
+[19:09:13] [Server thread/INFO] (Minecraft) space discoveries: records=0 players=0 noLongerDeclared=0 refusedAtCap=0 durable=0/65536
+[19:09:13] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d0
+[19:09:30] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[19:09:30] [Server thread/ERROR] (voidcraft/space) Voidcraft space-objects.dat could not be used (UnsupportedSpaceSchemaException: unsupported space objects schema 4, this build reads 1 to 3) and was left in place; procedural objects are off for this run, curated ones continue, and what they build is remembered only until the server stops
+[19:09:30] [Server thread/WARN] (voidcraft/space) Voidcraft space content refused generation voidcraft:g0: GENERATION_UNSUPPORTED: procedural placement is off: generation 0, this build implements 1 and 2
+[19:09:30] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=0 fingerprint=ec0edee47170d418 refused=1
+[19:09:30] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:30] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[19:09:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-status
+[19:09:31] [Server thread/INFO] (Minecraft) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-status
+[19:09:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-near
+[19:09:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-near
+[19:09:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-activity
+[19:09:33] [Server thread/INFO] (Minecraft) space activity: tick=66 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+[19:09:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-activity
+[19:09:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d0
+[19:09:34] [Server thread/INFO] (Minecraft) space discoveries: records=0 players=0 noLongerDeclared=0 refusedAtCap=0 durable=0/65536
+[19:09:34] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d0
+[19:09:50] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[19:09:50] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=1 fingerprint=ec0edee47170d418 refused=0
+[19:09:50] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:50] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 1 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[19:09:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-status
+[19:09:51] [Server thread/INFO] (Minecraft) Voidcraft space band: generation=1 y=-64..319 (384 m) dimension y=-384..639 fits=true
+[19:09:51] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-status
+[19:09:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-near
+[19:09:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-near
+[19:09:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-activity
+[19:09:53] [Server thread/INFO] (Minecraft) space activity: tick=65 held=0/32 deferred=0 chunks=0/512 records=1/65536 realized=0 modified=0 unappliedGenerations=0
+[19:09:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-activity
+[19:09:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-BEGIN-d0
+[19:09:54] [Server thread/INFO] (Minecraft) space discoveries: records=0 players=0 noLongerDeclared=0 refusedAtCap=0 durable=1/65536
+[19:09:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-DISCOVERY-END-d0

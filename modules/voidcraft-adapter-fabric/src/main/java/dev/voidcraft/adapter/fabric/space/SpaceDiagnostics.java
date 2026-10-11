@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.space;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What {@code /voidcraftdev space ...} asks of the space runtime, as plain display lines.
@@ -29,10 +31,12 @@ public interface SpaceDiagnostics {
      * @param z the asking position's z
      * @param radiusMetres how far to look
      * @param limit the most objects to list
+     * @param asPlayer the online player who asked, whose own discoveries and aboard ship decide what is told; empty
+     *     for a console, which has discovered nothing and is aboard nothing
      * @return the content objects around the position, nearest first, with LOD and why each is or is
      *     not told to an observer there
      */
-    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit);
+    List<String> objectsNear(double x, double y, double z, int radiusMetres, int limit, Optional<UUID> asPlayer);
 
     /**
      * @param key {@code namespace:path} of a region, type, curated object or procedural object
@@ -42,4 +46,55 @@ public interface SpaceDiagnostics {
      * @return what the server knows about the key, or why it names nothing
      */
     List<String> inspect(String key, double x, double y, double z);
+
+    /**
+     * @return what activation is doing: the objects held and why, the caps against what is used, the placer, the
+     *     count of each cause and the last events
+     */
+    List<String> activity();
+
+    /**
+     * @param key {@code namespace:path} of an object
+     * @return one line saying how much of the object's blueprint the world holds, read only
+     */
+    List<String> verify(String key);
+
+    /**
+     * @param player the name of an online player, or empty for everyone
+     * @return who has discovered what, and what the durable cap has refused (Issue #38 slice 3)
+     */
+    List<String> discoveries(String player);
+
+    /** @return each declared vessel: its binding, whether the ship resolves and where, and who can see it */
+    List<String> vessels();
+
+    /**
+     * Bind a declared vessel to a ship that exists now.
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param ship the number {@code ship list} prints
+     * @return what happened, or why it was refused
+     */
+    List<String> bindVessel(String key, long ship);
+
+    /**
+     * @param key {@code namespace:path} of the vessel
+     * @return whether a binding was removed
+     */
+    List<String> unbindVessel(String key);
+
+    /**
+     * @return each vessel content builds from a template: its revision, state, cause and ship, and the counters
+     *     (Issue #414)
+     */
+    List<String> vesselSpawns();
+
+    /**
+     * Delete the ship a built vessel's label finds, write the vessel REMOVED, and unbind it (Issue #414).
+     *
+     * @param key {@code namespace:path} of the vessel
+     * @param revision the revision to remove (an old one whose declaration was replaced), or 0 for the declared one
+     * @return what was done, or why it was refused
+     */
+    List<String> despawnVessel(String key, int revision);
 }

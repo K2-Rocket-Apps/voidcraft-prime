@@ -18,8 +18,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Placement generation G1: the pure function from a world's pinned seed, a distribution and a cell to
- * the objects in that cell (ADR-0109 D2, D4).
+ * Placement generations G1 and G2: the pure function from a world's pinned seed, a distribution and a cell to
+ * the objects in that cell (ADR-0109 D2, D4, ADR-0113). The two differ only in the band the objects' heights are
+ * drawn over.
  *
  * <p>Nothing here is stored and nothing accumulates, so a restarted server, a second server and a
  * reconnecting client agree on every object exactly. Existence is a threshold on one hash stream and
@@ -56,7 +57,13 @@ public final class ObjectPlanner {
         Objects.requireNonNull(catalog, "catalog");
         if (!ObjectGeneration.isSupported(generation)) {
             return SpaceResult.unavailable(SpaceFaultCode.GENERATION_UNSUPPORTED,
-                    "generation " + generation + ", this build implements " + ObjectGeneration.G1);
+                    "generation " + generation + ", this build implements " + ObjectGeneration.G1 + " and "
+                            + ObjectGeneration.G2);
+        }
+        SlabBand expected = SlabBand.forGeneration(generation).orElseThrow();
+        if (!catalog.band().equals(expected)) {
+            throw new IllegalArgumentException("the catalog was admitted under " + catalog.band().describe()
+                    + ", but generation " + generation + " places in " + expected.describe());
         }
         return SpaceResult.of(new ObjectPlanner(spaceSeed, generation, catalog));
     }
@@ -85,6 +92,7 @@ public final class ObjectPlanner {
         }
         double perSlot = Math.min(1.0,
                 distribution.densityMilli() * (double) multiplier / 1_000_000.0 / distribution.slots());
+        SlabBand band = catalog.band();
         long minRadius = type.get().minRadiusMetres();
         long maxRadius = type.get().maxRadiusMetres();
         List<SpaceObject> objects = new ArrayList<>(distribution.slots());
@@ -109,8 +117,8 @@ public final class ObjectPlanner {
             double spread = StrictMath.pow((double) maxRadius / (double) minRadius,
                     ContentRandom.unit(draw(distribution, cx, cz, slot, ContentRandom.RADIUS)));
             long radius = Math.max(minRadius, Math.min(maxRadius, Math.round(minRadius * spread)));
-            long lowestY = (long) SlabBand.MIN_Y + radius + SlabBand.EDGE_MARGIN_METRES;
-            long highestY = (long) SlabBand.MAX_Y_EXCLUSIVE - radius - SlabBand.EDGE_MARGIN_METRES;
+            long lowestY = band.lowestCentreY(radius);
+            long highestY = band.highestCentreY(radius);
             long y = lowestY + (long) Math.floor(ContentRandom.unit(draw(distribution, cx, cz, slot, ContentRandom.Y))
                     * (highestY - lowestY + 1));
             objects.add(new SpaceObject(
@@ -123,6 +131,41 @@ public final class ObjectPlanner {
                     generation));
         }
         return List.copyOf(objects);
+    }
+
+    /**
+     * The first object this planner places, of a class that is built from blocks, whose sphere reaches a volume
+     * (ADR-0111 D9): what stops a vessel being built where a procedural rock would be shoved aside by it, or it by the
+     * rock.
+     *
+     * <p>Only the cells that can hold such an object are planned: an object's centre lies in its cell and its radius is
+     * at most its type's ceiling. Objects are visited in the catalog's distribution order, then cell by cell, so the
+     * answer is the same on every run for the same seed, generation and catalog.
+     *
+     * @param site the volume that must stay clear
+     * @return the object found, or empty when the volume is clear of them
+     */
+    public Optional<SpaceObject> blockBuiltReaching(ContentCatalog.SiteBox site) {
+        Objects.requireNonNull(site, "site");
+        for (Distribution distribution : catalog.distributions()) {
+            Optional<ContentType> type = catalog.type(distribution.type());
+            if (type.isEmpty() || !type.get().contentClass().blockBuilt()) {
+                continue;
+            }
+            long reach = type.get().maxRadiusMetres();
+            for (int cx = cellIndex(site.minX() - reach); cx <= cellIndex(site.maxX() + reach); cx++) {
+                for (int cz = cellIndex(site.minZ() - reach); cz <= cellIndex(site.maxZ() + reach); cz++) {
+                    for (SpaceObject object : planCell(distribution, cx, cz)) {
+                        if (site.reachedBy((long) Math.floor(object.position().x()),
+                                (long) Math.floor(object.position().y()), (long) Math.floor(object.position().z()),
+                                object.radiusMetres())) {
+                            return Optional.of(object);
+                        }
+                    }
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**

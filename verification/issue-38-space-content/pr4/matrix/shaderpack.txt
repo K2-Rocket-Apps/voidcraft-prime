@@ -1,0 +1,9 @@
+shader pack: ComplementaryReimagined_r5.9.3.zip
+sha512: 45304b1d7862afdb2177b7e6226fc9c6737911d17a4ad46cc9c519ca4deb935f05072cd337cd8b19a15bb8062b57b54eceec7bdee4cd572d94858e2946d37d85
+Iris's settings after the run (run/matrix-sodium-iris-pack/config/iris.properties):
+colorSpace=SRGB
+disableUpdateMessage=false
+enableDebugOptions=false
+maxShadowRenderDistance=32
+shaderPack=ComplementaryReimagined_r5.9.3.zip
+enableShaders=true

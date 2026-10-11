@@ -2,6 +2,7 @@ package dev.voidcraft.domain.space;
 
 import dev.voidcraft.domain.content.AppearanceTable;
 import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialProjection;
@@ -91,7 +92,23 @@ public final class SpaceInterestManager {
      */
     public SpaceResult<InterestSet> project(
             WorldPoint observer, int radiusSectors, long tick) {
+        return project(observer, radiusSectors, tick, Visibility.NONE);
+    }
+
+    /**
+     * The sky for one observer, given what the server has decided they may see (ADR-0109 D9): an anomaly they have
+     * not discovered is never built for them, and the ship they are aboard is never projected to them.
+     *
+     * @param observer the observer's authoritative world position
+     * @param radiusSectors how many sectors out to consider
+     * @param tick the server tick
+     * @param visibility this observer's discoveries and the ship they are aboard
+     * @return the interest set, or the reason there is none
+     */
+    public SpaceResult<InterestSet> project(
+            WorldPoint observer, int radiusSectors, long tick, Visibility visibility) {
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(visibility, "visibility");
         SpaceResult<SectorIndex> located = layout.sectorOf(observer);
         if (!located.isAvailable()) {
             return SpaceResult.unavailable(located.fault().orElseThrow());
@@ -109,7 +126,7 @@ public final class SpaceInterestManager {
                 }
             }
         }
-        projections.addAll(content.project(observer, radiusSectors).entries());
+        projections.addAll(content.project(observer, radiusSectors, visibility).entries());
         projections.sort(Comparator
                 .comparingDouble(CelestialProjection::angularRadiusRadians).reversed()
                 .thenComparing(projection -> projection.key().toString()));

@@ -78,6 +78,30 @@
       "max_radius_m": 40,
       "appearance": "rock_dark",
       "individual_range_m": 4000
+    },
+    {
+      "id": "voidcraft:waystation",
+      "class": "station",
+      "min_radius_m": 28,
+      "max_radius_m": 44,
+      "appearance": "station_steel",
+      "individual_range_m": 8000
+    },
+    {
+      "id": "voidcraft:wreck",
+      "class": "derelict",
+      "min_radius_m": 16,
+      "max_radius_m": 26,
+      "appearance": "derelict_rust",
+      "individual_range_m": 6000
+    },
+    {
+      "id": "voidcraft:ion_current",
+      "class": "anomaly",
+      "min_radius_m": 96,
+      "max_radius_m": 96,
+      "appearance": "ion_current",
+      "individual_range_m": 8000
     }
   ],
   "regions": [
@@ -135,6 +159,14 @@
       "density_milli": 500,
       "slots": 2,
       "salt": 11
+    },
+    {
+      "id": "voidcraft:cradle_wrecks",
+      "region": "voidcraft:cradle",
+      "type": "voidcraft:wreck",
+      "density_milli": 20,
+      "slots": 2,
+      "salt": 31
     },
     {
       "id": "voidcraft:belt_a_rocks",
@@ -207,6 +239,24 @@
       "type": "voidcraft:rock",
       "at": [150300, 128, -200],
       "radius_m": 24
+    },
+    {
+      "id": "voidcraft:cradle_station",
+      "type": "voidcraft:waystation",
+      "at": [150700, 140, 150],
+      "radius_m": 40
+    },
+    {
+      "id": "voidcraft:cradle_wreck",
+      "type": "voidcraft:wreck",
+      "at": [149600, 150, 250],
+      "radius_m": 22
+    },
+    {
+      "id": "voidcraft:cradle_current",
+      "type": "voidcraft:ion_current",
+      "at": [150000, 128, 400],
+      "radius_m": 96
     }
   ]
 }

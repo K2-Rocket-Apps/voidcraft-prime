@@ -196,6 +196,9 @@ def scannedPaths = [
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
+    // Issue #415's guide and the Phase B live summaries: written by this issue, so held to the same whitespace rule.
+    "verification/issue-415-taller-space/README.md",
+    "verification/issue-415-taller-space/phase-b",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

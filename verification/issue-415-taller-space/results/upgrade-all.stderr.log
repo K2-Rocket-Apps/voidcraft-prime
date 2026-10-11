@@ -1,0 +1,9 @@
+pristine built: Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
+scenario up-1024 done
+scenario sym-1024 done
+scenario up-2096 done
+scenario chain done
+scenario shift-448 done
+rollback rollback-up done
+rollback rollback-sym done
+finished-0

@@ -33,7 +33,7 @@ World models read `condition=active|offline|damaged`. Active means committed ava
 power, thermal and control state; it does not mean that a weapon is firing or an engine is thrusting.
 Offline includes unknown readiness. Damaged means committed integrity below maximum and takes
 precedence. Items show offline machinery. Reactor heat, conduit load and breaker open state retain
-their existing meaning and combine with condition. [ADR-0113](decisions/0113-machinery-condition-presentation.md)
+their existing meaning and combine with condition. [ADR-0115](decisions/0115-machinery-condition-presentation.md)
 records authority, bounded reconciliation, lifecycle handling and old-world defaults.
 
 The existing full-cell selection, collision, mass and sealing behavior remains authoritative.

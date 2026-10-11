@@ -1564,5 +1564,6 @@
   "voidcraft.gravity.released_weightless": "Gravity field lost: you are weightless",
   "voidcraft.space.cannot_sleep": "You can't sleep in space",
   "voidcraft.space.suit_unsealed": "No air! Your suit is not sealed",
-  "voidcraft.space.tank_empty": "No air! Your suit's tank is empty"
+  "voidcraft.space.tank_empty": "No air! Your suit's tank is empty",
+  "voidcraft.space.ion_current": "An ion current pulls at you"
 }

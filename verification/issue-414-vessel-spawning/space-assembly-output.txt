@@ -1,0 +1,22 @@
+==> assemble a plate in the middle of the void of voidcraft:space
+==> wait 20 s with nobody near, and look again
+
+==== what the server said ====
+(Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+(Minecraft) The server will make no attempt to authenticate usernames. Beware.
+(Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+(Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+(VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 4 from a 7x7 minecraft:stone plate at 150000 128 400 in voidcraft:space
+(Minecraft) assembled Valkyrien Skies ship 4 from a 7x7 stone plate (49 blocks) at 150000 128 400 in voidcraft:space; it is discovered on a following tick, so run 'ship list' or stand on it and run 'ship here' in a moment to get its Voidcraft id
+(Minecraft) active ships: ship#1@3
+(Minecraft) ship#1@3
+(Minecraft) frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=150000.50000002608, y=128.5000000000002, z=400.4999999869615], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]
+(Minecraft) kinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=150000.50000002608, y=128.5000000000002, z=400.4999999869615], rotation=Rotation[x=0
+(Minecraft) space cost: samples=388 p50Us=26.8 p95Us=59.8 maxUs=2024.8
+(Minecraft) space sky: windowTicks=389 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+(Minecraft) ship#1@3
+(Minecraft) frame: ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=150000.50000002608, y=128.5000000000002, z=400.4999999869615], rotation=Rotation[x=0.0, y=0.0, z=0.0, w=1.0], scale=1.0]
+(Minecraft) kinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=150000.50000002608, y=128.5000000000002, z=400.4999999869615], rotation=Rotation[x=0
+(Minecraft) space cost: samples=908 p50Us=20.5 p95Us=56.2 maxUs=2024.8
+(Minecraft) space sky: windowTicks=909 sent=0 bytes=0 bytesPerTick=0.00 maxSkyBytes=0 aggregateMaxTickBytes=0
+exit=0

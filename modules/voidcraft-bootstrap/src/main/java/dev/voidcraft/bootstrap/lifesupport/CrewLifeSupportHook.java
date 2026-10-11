@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.fabric.space.SpaceWeightless;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.lifesupport.CrewAir;
 import dev.voidcraft.application.lifesupport.WeightlessDriftCheck;
+import dev.voidcraft.application.lifesupport.WeightlessPush;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.lifesupport.SuitTankLedger;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,6 +55,11 @@ import org.slf4j.LoggerFactory;
  * <p><b>Zero-g.</b> A player in space whom no artificial gravity holds is weightless: recorded in
  * {@link SpaceWeightless} for the mixins (no vanilla gravity on the server's copy, no flight kick, no
  * fall damage), and policed by {@link WeightlessDriftCheck} whenever they touch nothing.
+ *
+ * <p><b>The ion current's push</b> (Issue #38 slice 3, ADR-0109 D10) is applied here, in {@code police}, <i>after</i>
+ * the drift check each tick and to exactly the players this hook has just decided are weightless, so there is one
+ * rule for who is weightless and the push can never act on anyone the hook excludes (a spectator, a creative player,
+ * a dead player, a rider, a swimmer). {@link WeightlessPush} does the step.
  *
  * <p>One player's failure is logged once and skips that player; it never stops the server.
  */
@@ -91,6 +98,7 @@ public final class CrewLifeSupportHook {
     private final CrewAir air;
     private final Predicate<ServerPlayer> heldByGravity;
     private final Respirator respirator;
+    private final Function<WorldPoint, WorldVector> acceleration;
     private final Map<UUID, Breath> breaths = new HashMap<>();
     private final Set<UUID> failedOnce = new HashSet<>();
     /** Person-ticks of oxygen owed by each compartment since it was last charged. */
@@ -105,7 +113,9 @@ public final class CrewLifeSupportHook {
         int unknownRun;
         int shownAir = -1;
         final WeightlessDriftCheck drift = new WeightlessDriftCheck();
+        final WeightlessPush push = new WeightlessPush();
         WorldPoint lastPosition;
+        boolean lastWeightless;
         long lastContactTick = Long.MIN_VALUE / 2;
     }
 
@@ -114,9 +124,12 @@ public final class CrewLifeSupportHook {
      * @param air which air a player breathes
      * @param heldByGravity whether a ship's artificial gravity holds a player to a deck
      * @param respirator charges compartments for oxygen breathed
+     * @param acceleration what the ion currents push a weightless player at a position, in metres per tick per tick:
+     *     zero outside every field
      */
     public CrewLifeSupportHook(VsShipAdapter ships, CrewAir air, Predicate<ServerPlayer> heldByGravity,
-            Respirator respirator) {
+            Respirator respirator, Function<WorldPoint, WorldVector> acceleration) {
+        this.acceleration = Objects.requireNonNull(acceleration, "acceleration");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.air = Objects.requireNonNull(air, "air");
         this.heldByGravity = Objects.requireNonNull(heldByGravity, "heldByGravity");
@@ -267,28 +280,60 @@ public final class CrewLifeSupportHook {
         }
     }
 
+    /**
+     * The most a player can plausibly move in one tick, in metres: far past a ship under full thrust. A larger step
+     * is a teleport, and what it moved is not a velocity.
+     */
+    static final double TELEPORT_STEP_METRES = 32.0;
+
+    /**
+     * What a weightless player's velocity is, from where they were last tick and where they are now.
+     *
+     * @param wasWeightless whether they were weightless last tick: a player who arrives from the overworld, or from
+     *     a deck's artificial gravity, has no weightless step to read (their last position is somewhere else)
+     * @param previous where they were last tick, if they were tracked
+     * @param now where they are
+     * @return the step in metres a tick, or empty when there is none to read: no weightless tick before it, or a step
+     *     so large that it was a teleport (a {@code /tp}, {@code space go} or a turbolift), which must not be handed to
+     *     the server as the player's velocity and sent to the client with the next knockback
+     */
+    static Optional<WorldVector> observedVelocity(boolean wasWeightless, WorldPoint previous, WorldPoint now) {
+        if (!wasWeightless || previous == null) {
+            return Optional.empty();
+        }
+        WorldVector step = now.minus(previous);
+        double length = Math.sqrt(step.x() * step.x() + step.y() * step.y() + step.z() * step.z());
+        return length > TELEPORT_STEP_METRES ? Optional.empty() : Optional.of(step);
+    }
+
     /** ADR-0107 D6: a weightless player who touches nothing must be drifting. */
     private void police(ServerPlayer player, Breath breath, boolean weightless, long tick) {
         WorldPoint at = new WorldPoint(player.getX(), player.getY(), player.getZ());
         WorldPoint previous = breath.lastPosition;
+        boolean wasWeightless = breath.lastWeightless;
         breath.lastPosition = at;
+        breath.lastWeightless = weightless;
         if (!weightless) {
-            // Held, or out of space: whatever line they had is over.
+            // Held, or out of space: whatever line they had is over, and so is any push still expected back.
+            breath.push.ownEcho(Optional.empty());
             breath.drift.observe(at, false, tick);
             return;
         }
-        Optional<net.minecraft.world.phys.Vec3> impulse = SpaceWeightless.takeImpulse(player);
-        if (impulse.isPresent()) {
-            net.minecraft.world.phys.Vec3 v = impulse.get();
-            breath.drift.impulse(at, new WorldVector(v.x, v.y, v.z), tick);
+        Optional<WorldVector> noted = SpaceWeightless.takeImpulse(player)
+                .map(v -> new WorldVector(v.x, v.y, v.z));
+        // The velocity the ion current's push sent last tick comes back here; it is already in the line, and giving
+        // it to the check would restart the check's window every tick.
+        boolean ownEcho = breath.push.ownEcho(noted);
+        if (noted.isPresent() && !ownEcho) {
+            breath.drift.impulse(at, noted.get(), tick);
         }
-        if (previous != null && !player.hurtMarked) {
+        Optional<WorldVector> moved = observedVelocity(wasWeightless, previous, at);
+        if (moved.isPresent() && !player.hurtMarked) {
             // The server's copy of a weightless player's velocity is what they are actually doing:
             // vanilla's travel no longer runs for them, and a review found the stale value it left
             // being sent with the next knockback. Not while a hurt is about to be sent, which would
             // erase the knockback itself.
-            WorldVector moved = at.minus(previous);
-            player.setDeltaMovement(moved.x(), moved.y(), moved.z());
+            player.setDeltaMovement(moved.get().x(), moved.get().y(), moved.get().z());
         }
         if (SpaceWeightless.touchesWorldBlock(player, DRIFT_CONTACT_MARGIN)
                 || ships.touchesShip(player, DRIFT_CONTACT_MARGIN) || ships.shipCarrying(player).isPresent()) {
@@ -303,6 +348,28 @@ public final class CrewLifeSupportHook {
                 LOGGER.warn("Voidcraft rewound {}: weightless with nothing to push off, but not drifting",
                         player.getGameProfile().getName());
             }
+            return;
+        }
+        push(player, breath, at, tick);
+    }
+
+    /**
+     * ADR-0109 D10: the ion current's push, once, after the drift check. A velocity the server sets and marks hurt is
+     * how vanilla sends one to a client, and the check was told about this one when {@link WeightlessPush} advanced
+     * its line, so it is not read as a client deviation.
+     */
+    private void push(ServerPlayer player, Breath breath, WorldPoint at, long tick) {
+        WorldVector field = acceleration.apply(at);
+        if (field.x() == 0.0 && field.y() == 0.0 && field.z() == 0.0) {
+            return;
+        }
+        net.minecraft.world.phys.Vec3 current = player.getDeltaMovement();
+        Optional<WorldVector> told = breath.push.apply(breath.drift, field,
+                new WorldVector(current.x, current.y, current.z), player.hurtMarked, tick);
+        if (told.isPresent()) {
+            WorldVector velocity = told.get();
+            player.setDeltaMovement(velocity.x(), velocity.y(), velocity.z());
+            player.hurtMarked = true;
         }
     }
 

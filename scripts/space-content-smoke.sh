@@ -18,7 +18,8 @@
 #   4. asks the server, at the inside position, which rocks it says it tells an observer there, and
 #      requires the client to hold exactly those;
 #   5. stops the server, starts it again on the same world with no client, and requires the same rocks, the
-#      same fingerprint, the same generation and a byte-identical space-objects.dat.
+#      same fingerprint, the same generation and a byte-identical space-objects.dat (the file the first run left,
+#      which since slice 2 holds a record for every object the client's visit made real).
 #
 # What it does NOT show, and says so: the clients run under Xvfb with Mesa's software rasteriser, so frame
 # times from this run mean nothing for a player's hardware and are not recorded; and whether the sky is
@@ -239,7 +240,6 @@ drive_first_boot() {
     # What the server says is around the Cradle's centre, before any client has connected.
     ask baseline "execute positioned ${inside_x} ${stand_y} ${stand_z} run voidcraftdev space objects near 4000 500"
     ask status "voidcraftdev space content status"
-    sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" > "${report_dir}/space-objects.before.sha" 2>/dev/null || true
 
     start_client || { echo "stop"; return 0; }
     wait_for_client_line 'CONTENT-WITNESS JOINED' 480 || { echo "stop"; return 0; }
@@ -293,6 +293,9 @@ drive_first_boot | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.d
     | tee -a "${log_file}"
 first_status="${PIPESTATUS[1]}"
 set -e
+# The file as the first run left it: since slice 2 it holds a record for every object the client's visit made real,
+# and the restart must leave exactly that file alone.
+sha256sum "${run_dir}/${level_name}/voidcraft/space-objects.dat" > "${report_dir}/space-objects.before.sha" 2>/dev/null || true
 
 pkill -TERM -g "$(grep -E '^CLIENT_GROUP=' "${summary_file}" | tail -1 | cut -d= -f2-)" 2>/dev/null || true
 sleep 3
@@ -357,7 +360,9 @@ def objects(lines):
 
 
 def told(found):
-    return {key for key, value in found.items() if value[3].endswith("told to this observer")}
+    # The client's witness counts asteroids; the pack now also holds a station and wrecks (slice 2).
+    return {key for key, value in found.items()
+            if value[3].endswith("told to this observer") and value[0] == "asteroid"}
 
 
 def sky(tag):
@@ -395,7 +400,7 @@ check("both server boots exited cleanly", first_exit == "0" and second_exit == "
 # 1. The server boots the default pack on a real dedicated server.
 boot = CONTENT_LINE.search(first)
 check("the server booted the default pack with nothing refused",
-      bool(boot) and boot.groups()[:4] == ("1", "9", "9", "1") and boot.group(8) == "0",
+      bool(boot) and boot.groups()[:4] == ("4", "9", "10", "4") and boot.group(8) == "0",
       boot.group(0) if boot else "no content line")
 baseline = objects(capture(first, "baseline"))
 check("with no client, the server finds the Cradle Field's rocks and the landmark",
@@ -465,7 +470,7 @@ check("after a restart space-objects.dat is byte for byte what it was",
       read(before_sha).strip()[:20] + " | " + read(after_sha).strip()[:20])
 status_after = "\n".join(capture(second, "status"))
 check("after a restart the content reports procedural placement on",
-      "procedural=on" in status_after and "generation=1" in status_after, status_after[:120])
+      re.search(r"space content: .*generation=2 procedural=on", status_after) is not None, status_after[:120])
 
 failed = [r for r in results if not r[0]]
 with open(summary, "a", encoding="utf-8") as out:

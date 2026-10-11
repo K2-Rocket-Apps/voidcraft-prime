@@ -350,4 +350,173 @@ class SkySceneTest {
             assertThrows(IllegalArgumentException.class, () -> new SkySettings(true, false, 0.0, false, false, false));
         }
     }
+
+    @Nested
+    @DisplayName("an object that is real blocks")
+    class Simulated {
+
+        @Test
+        @DisplayName("a SIMULATED entry draws nothing and is not counted, while a neighbour of the same size still "
+                + "draws")
+        void noGlyphForRealBlocks() {
+            CelestialProjection real = entry("real_rock", CelestialKind.ASTEROID, unit(1, 0, 0), 0.2,
+                    SpaceLod.SIMULATED, SkyAppearance.ROCK_DARK);
+            CelestialProjection glyph = entry("far_rock", CelestialKind.ASTEROID, unit(0, 0, 1), 0.2,
+                    SpaceLod.NEAR_FIELD, SkyAppearance.ROCK_DARK);
+            SkyScene.Frame without = SkyScene.build(sky(glyph), FANCY);
+            SkyScene.Frame with = SkyScene.build(sky(real, glyph), FANCY);
+            assertEquals(without.bodyCount(), with.bodyCount());
+            assertEquals(without.draws(), with.draws());
+            assertEquals(1, bodiesOnly(with).size());
+            SkyScene.Frame onlyReal = SkyScene.build(sky(real), FANCY);
+            assertEquals(0, onlyReal.bodyCount());
+            assertEquals(0, bodiesOnly(onlyReal).size());
+        }
+
+        @Test
+        @DisplayName("a SIMULATED entry does not become the light the other bodies are shaded by")
+        void notALightSource() {
+            CelestialProjection sun = entry("sun", CelestialKind.STAR, unit(0, 1, 0), 0.01, SpaceLod.NEAR_FIELD,
+                    SkyAppearance.STAR_YELLOW);
+            CelestialProjection rock = entry("rock", CelestialKind.ASTEROID, unit(1, 0, 0), 0.05,
+                    SpaceLod.NEAR_FIELD, SkyAppearance.ROCK_DARK);
+            CelestialProjection real = entry("station", CelestialKind.STATION, unit(0, 0, 1), 0.2,
+                    SpaceLod.SIMULATED, SkyAppearance.STATION_STEEL);
+            assertEquals(SkyScene.build(sky(sun, rock), FANCY).draws(),
+                    SkyScene.build(sky(sun, rock, real), FANCY).draws());
+        }
+    }
+
+    @Nested
+    @DisplayName("an anomaly and a vessel (Issue #38 slice 3)")
+    class AnomaliesAndVessels {
+
+        private SkyDraw.Disc theDisc(SkySettings settings, SpaceLod lod, CelestialProjection... others) {
+            CelestialProjection[] bodies = new CelestialProjection[others.length + 1];
+            bodies[0] = entry("ion", CelestialKind.ANOMALY, unit(1, 0, 0), 0.16, lod, SkyAppearance.ION_CURRENT);
+            System.arraycopy(others, 0, bodies, 1, others.length);
+            List<SkyDraw> drawn = bodiesOnly(SkyScene.build(sky(bodies), settings));
+            return (SkyDraw.Disc) drawn.stream().filter(draw -> draw instanceof SkyDraw.Disc disc
+                    && disc.direction().equals(unit(1, 0, 0))).findFirst().orElseThrow();
+        }
+
+        @Test
+        @DisplayName("an anomaly in the near field is one translucent glowing disc with no lit side, and it pulses")
+        void anomalyDisc() {
+            CelestialProjection sun = entry("sun", CelestialKind.STAR, unit(0, 0, -1), 0.07, SpaceLod.NEAR_FIELD,
+                    SkyAppearance.STAR_YELLOW);
+            SkyScene.Frame frame = SkyScene.build(sky(
+                    entry("ion", CelestialKind.ANOMALY, unit(1, 0, 0), 0.16, SpaceLod.NEAR_FIELD,
+                            SkyAppearance.ION_CURRENT), sun), FANCY);
+            assertEquals(2, frame.bodyCount());
+            SkyDraw.Disc ion = (SkyDraw.Disc) bodiesOnly(frame).get(0);
+            assertTrue(ion.glow());
+            assertEquals(0.30f, ion.alpha());
+            assertTrue(ion.pulses());
+            assertEquals(Optional.empty(), ion.lightDirection(), "it is not a lit sphere, so a star does not light it");
+            assertEquals(0.16, ion.radiusRadians());
+            assertEquals(SkyPalette.rgbOf(SkyAppearance.ION_CURRENT, false), ion.rgb());
+        }
+
+        @Test
+        @DisplayName("less motion or less flashing stops the pulse and changes nothing else")
+        void reducedMotionDoesNotPulse() {
+            SkyDraw.Disc normal = theDisc(FANCY, SpaceLod.SHELL);
+            SkyDraw.Disc stillMotion = theDisc(new SkySettings(true, false, PIXEL, true, false, false), SpaceLod.SHELL);
+            SkyDraw.Disc stillFlash = theDisc(new SkySettings(true, false, PIXEL, false, true, false), SpaceLod.SHELL);
+            assertTrue(normal.pulses());
+            assertFalse(stillMotion.pulses());
+            assertFalse(stillFlash.pulses());
+            assertEquals(normal, new SkyDraw.Disc(stillMotion.direction(), stillMotion.radiusRadians(),
+                    stillMotion.rgb(), stillMotion.alpha(), stillMotion.glow(), stillMotion.lightDirection(), true));
+            assertEquals(normal, new SkyDraw.Disc(stillFlash.direction(), stillFlash.radiusRadians(),
+                    stillFlash.rgb(), stillFlash.alpha(), stillFlash.glow(), stillFlash.lightDirection(), true));
+        }
+
+        @Test
+        @DisplayName("a pulsing disc swings between half and full opacity in a period of a few seconds, a still one "
+                + "never changes, and the star's corona is not a pulse")
+        void pulseFactor() {
+            SkyDraw.Disc pulsing = theDisc(FANCY, SpaceLod.NEAR_FIELD);
+            double low = Double.MAX_VALUE;
+            double high = -Double.MAX_VALUE;
+            for (int i = 0; i < 2_000; i++) {
+                double factor = pulsing.opacityFactor(i * 0.01);
+                low = Math.min(low, factor);
+                high = Math.max(high, factor);
+            }
+            assertEquals(0.5, low, 1.0e-3);
+            assertEquals(1.0, high, 1.0e-3);
+            assertEquals(0.75, pulsing.opacityFactor(0.0), 1.0e-12);
+            SkyDraw.Disc still = theDisc(new SkySettings(true, false, PIXEL, true, false, false), SpaceLod.NEAR_FIELD);
+            for (int i = 0; i < 100; i++) {
+                assertEquals(1.0, still.opacityFactor(i * 0.37), 0.0);
+            }
+            SkyDraw.Disc star = (SkyDraw.Disc) bodiesOnly(SkyScene.build(sky(
+                    entry("sun", CelestialKind.STAR, unit(0, 1, 0), 0.07, SpaceLod.NEAR_FIELD,
+                            SkyAppearance.STAR_YELLOW)), FANCY)).get(0);
+            assertFalse(star.pulses());
+            assertEquals(1.0, star.opacityFactor(3.3), 0.0);
+        }
+
+        @Test
+        @DisplayName("an impostor anomaly is a point that does not twinkle, with or without reduced motion")
+        void impostorAnomaly() {
+            for (SkySettings settings : List.of(FANCY, new SkySettings(true, false, PIXEL, true, true, false))) {
+                SkyScene.Frame frame = SkyScene.build(sky(entry("far_ion", CelestialKind.ANOMALY, unit(0, 1, 0),
+                        4.0e-5, SpaceLod.IMPOSTOR, SkyAppearance.ION_CURRENT)), settings);
+                SkyDraw.Point point = (SkyDraw.Point) bodiesOnly(frame).get(0);
+                assertFalse(point.twinkle());
+                assertEquals(SkyPalette.rgbOf(SkyAppearance.ION_CURRENT, settings.colorSafePalette()), point.rgb());
+            }
+        }
+
+        @Test
+        @DisplayName("a SIMULATED anomaly and a SIMULATED vessel draw nothing, count for nothing, and are not a light")
+        void simulatedDrawsNothing() {
+            CelestialProjection ion = entry("ion", CelestialKind.ANOMALY, unit(1, 0, 0), 0.4, SpaceLod.SIMULATED,
+                    SkyAppearance.ION_CURRENT);
+            CelestialProjection hull = entry("hull", CelestialKind.VESSEL, unit(0, 0, 1), 0.2, SpaceLod.SIMULATED,
+                    SkyAppearance.VESSEL_HULL);
+            SkyScene.Frame frame = SkyScene.build(sky(ion, hull), FANCY);
+            assertEquals(0, frame.bodyCount());
+            assertEquals(0, bodiesOnly(frame).size());
+            assertEquals(SkyScene.build(SkyProjection.omitted(), FANCY).draws(), frame.draws());
+        }
+
+        @Test
+        @DisplayName("a vessel is an ordinary lit disc up close, a point far away, and the sun lights it")
+        void vessel() {
+            WorldVector sun = unit(0, 0, -1);
+            SkyScene.Frame frame = SkyScene.build(sky(
+                    entry("sun", CelestialKind.STAR, sun, 0.07, SpaceLod.NEAR_FIELD, SkyAppearance.STAR_YELLOW),
+                    entry("near_hull", CelestialKind.VESSEL, unit(1, 0, 0), 2.0e-3, SpaceLod.SHELL,
+                            SkyAppearance.VESSEL_HULL),
+                    entry("far_hull", CelestialKind.VESSEL, unit(0, 1, 0), 3.0e-5, SpaceLod.IMPOSTOR,
+                            SkyAppearance.VESSEL_HULL)), FANCY);
+            List<SkyDraw> bodies = bodiesOnly(frame);
+            SkyDraw.Disc near = (SkyDraw.Disc) bodies.get(1);
+            assertFalse(near.glow());
+            assertFalse(near.pulses());
+            assertEquals(1.0f, near.alpha());
+            assertEquals(Optional.of(sun), near.lightDirection());
+            assertEquals(SkyPalette.rgbOf(SkyAppearance.VESSEL_HULL, false), near.rgb());
+            assertTrue(bodies.get(2) instanceof SkyDraw.Point);
+            assertFalse(((SkyDraw.Point) bodies.get(2)).twinkle());
+        }
+
+        @Test
+        @DisplayName("the colour-safe palette changes both new looks, and not into black")
+        void colourSafe() {
+            SkySettings safe = new SkySettings(true, false, PIXEL, false, false, true);
+            for (SkyAppearance look : List.of(SkyAppearance.ION_CURRENT, SkyAppearance.VESSEL_HULL)) {
+                CelestialKind kind = look == SkyAppearance.ION_CURRENT ? CelestialKind.ANOMALY : CelestialKind.VESSEL;
+                CelestialProjection body = entry("thing", kind, unit(1, 0, 0), 0.05, SpaceLod.NEAR_FIELD, look);
+                SkyDraw.Disc natural = (SkyDraw.Disc) bodiesOnly(SkyScene.build(sky(body), FANCY)).get(0);
+                SkyDraw.Disc adjusted = (SkyDraw.Disc) bodiesOnly(SkyScene.build(sky(body), safe)).get(0);
+                assertNotEquals(natural.rgb(), adjusted.rgb(), look.name());
+                assertNotEquals(0, adjusted.rgb(), look.name());
+            }
+        }
+    }
 }

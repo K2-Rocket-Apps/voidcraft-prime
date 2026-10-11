@@ -175,7 +175,7 @@ class SpaceSkyServiceTest {
         @Test
         @DisplayName("nothing is served before boot")
         void notBeforeBoot() {
-            assertThrows(IllegalStateException.class, () -> service.observe(PILOT, NEAR_SOL, at(0)));
+            assertThrows(IllegalStateException.class, () -> service.observe(PILOT, NEAR_SOL, at(0), Optional.empty()));
         }
     }
 
@@ -191,19 +191,19 @@ class SpaceSkyServiceTest {
         @Test
         @DisplayName("an observer near Sol is sent the Sun and Earth once, then nothing until the refresh")
         void skyIsSentAndCoalesced() {
-            SkyProjection sky = service.observe(PILOT, NEAR_SOL, at(0)).orElseThrow();
+            SkyProjection sky = service.observe(PILOT, NEAR_SOL, at(0), Optional.empty()).orElseThrow();
             assertTrue(sky.available());
             assertEquals(Set.of(SolSeed.SUN.key(), SolSeed.EARTH.key()),
                     Set.copyOf(sky.bodies().stream().map(body -> body.key()).toList()));
-            assertEquals(Optional.empty(), service.observe(PILOT, NEAR_SOL, at(1)));
-            assertTrue(service.observe(PILOT, NEAR_SOL, at(SpaceSkyService.REFRESH_INTERVAL_TICKS))
+            assertEquals(Optional.empty(), service.observe(PILOT, NEAR_SOL, at(1), Optional.empty()));
+            assertTrue(service.observe(PILOT, NEAR_SOL, at(SpaceSkyService.REFRESH_INTERVAL_TICKS), Optional.empty())
                     .isPresent());
         }
 
         @Test
         @DisplayName("an observer six sectors out is placed and told its sky is empty, not omitted")
         void farObserverSeesNothing() {
-            SkyProjection sky = service.observe(WATCHER, FAR, at(0)).orElseThrow();
+            SkyProjection sky = service.observe(WATCHER, FAR, at(0), Optional.empty()).orElseThrow();
             assertTrue(sky.available());
             assertEquals(List.of(), sky.bodies());
             assertEquals(new SectorIndex(6, 0, 6), service.sectorOfObserver(WATCHER).orElseThrow());
@@ -212,25 +212,26 @@ class SpaceSkyServiceTest {
         @Test
         @DisplayName("leaving the envelope sends one omission, not one a tick, and returning restores the sky")
         void outsideTheEnvelope() {
-            service.observe(PILOT, NEAR_SOL, at(0));
-            SkyProjection omitted = service.observe(PILOT, OUTSIDE, at(1)).orElseThrow();
+            service.observe(PILOT, NEAR_SOL, at(0), Optional.empty());
+            SkyProjection omitted = service.observe(PILOT, OUTSIDE, at(1), Optional.empty()).orElseThrow();
             assertFalse(omitted.available());
             assertEquals(Optional.empty(), service.sectorOfObserver(PILOT),
                     "an observer outside the envelope holds no sector");
-            assertEquals(Optional.empty(), service.observe(PILOT, OUTSIDE, at(2)));
+            assertEquals(Optional.empty(), service.observe(PILOT, OUTSIDE, at(2), Optional.empty()));
             assertEquals(Optional.empty(),
-                    service.observe(PILOT, OUTSIDE, at(SpaceSkyService.REFRESH_INTERVAL_TICKS * 3)));
-            assertTrue(service.observe(PILOT, NEAR_SOL, at(SpaceSkyService.REFRESH_INTERVAL_TICKS * 3 + 1))
+                    service.observe(PILOT, OUTSIDE, at(SpaceSkyService.REFRESH_INTERVAL_TICKS * 3), Optional.empty()));
+            assertTrue(service.observe(PILOT, NEAR_SOL, at(SpaceSkyService.REFRESH_INTERVAL_TICKS * 3 + 1),
+                    Optional.empty())
                     .orElseThrow().available());
         }
 
         @Test
         @DisplayName("an observer who leaves is forgotten, so a reconnect is sent a full sky at once")
         void reconnect() {
-            service.observe(PILOT, NEAR_SOL, at(0));
+            service.observe(PILOT, NEAR_SOL, at(0), Optional.empty());
             service.leave(PILOT, at(1));
             assertEquals(0, service.observers());
-            assertTrue(service.observe(PILOT, NEAR_SOL, at(2)).orElseThrow().available());
+            assertTrue(service.observe(PILOT, NEAR_SOL, at(2), Optional.empty()).orElseThrow().available());
         }
 
         @Test
@@ -238,22 +239,22 @@ class SpaceSkyServiceTest {
         void departureSendsAnOmission() {
             // A review found a player who left voidcraft:space kept the space sky on the client: the
             // server stopped sending and said nothing, and the client resets only on disconnect.
-            service.observe(PILOT, NEAR_SOL, at(0));
+            service.observe(PILOT, NEAR_SOL, at(0), Optional.empty());
             SkyProjection omitted = service.depart(PILOT, at(1)).orElseThrow();
             assertFalse(omitted.available());
             assertEquals(0, service.observers());
             assertEquals(Optional.empty(), service.depart(PILOT, at(2)),
                     "an observer who is not there is not told twice");
-            assertTrue(service.observe(PILOT, NEAR_SOL, at(3)).orElseThrow().available(),
+            assertTrue(service.observe(PILOT, NEAR_SOL, at(3), Optional.empty()).orElseThrow().available(),
                     "coming back is a full sky");
         }
 
         @Test
         @DisplayName("crossing a sector boundary is sent within the resend gap, not at the next refresh")
         void sectorCrossing() {
-            service.observe(PILOT, new WorldPoint(499_999, 64, 0), at(0));
+            service.observe(PILOT, new WorldPoint(499_999, 64, 0), at(0), Optional.empty());
             assertTrue(service.observe(PILOT, new WorldPoint(500_001, 64, 0),
-                    at(SkyProjector.MIN_RESEND_GAP_TICKS)).isPresent());
+                    at(SkyProjector.MIN_RESEND_GAP_TICKS), Optional.empty()).isPresent());
             assertEquals(new SectorIndex(1, 0, 0), service.sectorOfObserver(PILOT).orElseThrow());
         }
     }
@@ -313,11 +314,12 @@ class SpaceSkyServiceTest {
             for (int i = 0; i < 100; i++) {
                 crowd.add(new ActorKey(100 + i));
             }
-            crowd.forEach(observer -> service.observe(observer, FAR, at(0)));
+            crowd.forEach(observer -> service.observe(observer, FAR, at(0), Optional.empty()));
             assertEquals(100, service.observers());
             // Refreshes are staggered across the interval, so the next tick re-sends only the few
             // whose bucket turns on it, not the crowd.
-            long resent = crowd.stream().filter(observer -> service.observe(observer, FAR, at(1)).isPresent()).count();
+            long resent = crowd.stream().filter(observer -> service.observe(observer, FAR, at(1),
+                    Optional.empty()).isPresent()).count();
             assertTrue(resent <= 10, resent + " of 100 settled observers re-sent on the next tick");
         }
     }

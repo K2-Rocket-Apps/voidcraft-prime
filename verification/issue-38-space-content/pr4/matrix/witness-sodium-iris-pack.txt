@@ -1,0 +1,108 @@
+MATRIX-WITNESS JOINED name=MatrixWitness dimension=minecraft:overworld
+MATRIX-WITNESS 1 hidegui on -> hidegui on
+MATRIX-WITNESS MODS sodium-iris-pack sodium=0.5.13+mc1.20.1 minecraft=1.20.1 fabric-api=0.92.6+1.20.1 voidcraft=0.1.0 valkyrienskies=2.4.11 iris=1.7.6+mc1.20.1
+MATRIX-WITNESS 2 mods sodium-iris-pack -> mods
+MATRIX-WITNESS GL sodium-iris-pack renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 615.78.08 fps_limit=260 vsync=false
+MATRIX-WITNESS 3 gl sodium-iris-pack -> gl
+MATRIX-WITNESS SKY far-sky dimension=voidcraft:space available=true received=9 total=51 {ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=36, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 4 sky far-sky -> sky
+MATRIX-WITNESS 5 shot sodium-iris-pack-1-far-sky -> shot sodium-iris-pack-1-far-sky.png
+MATRIX-WITNESS SHOT sodium-iris-pack-1-far-sky.png Saved screenshot as sodium-iris-pack-1-far-sky.png
+MATRIX-WITNESS PIXELS sodium-iris-pack-far-sky width=1280 height=720 bright=28212 meanLuma=28.532 grid=ccd26c798f13c1d3
+MATRIX-WITNESS 6 pixels sodium-iris-pack-far-sky -> pixels
+MATRIX-WITNESS 7 frames sodium-iris-pack-far-sky 10 -> recording 10 s
+MATRIX-WITNESS FRAMES sodium-iris-pack-far-sky count=6239 mean_ms=1.603 median_ms=1.499 p95_ms=2.325 p99_ms=2.812 max_ms=6.453 fps=624.0
+MATRIX-WITNESS SKY rock-glyph dimension=voidcraft:space available=true received=22 total=64 {ASTEROID:NEAR_FIELD=4, ASTEROID:SHELL=54, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 8 sky rock-glyph -> sky
+MATRIX-WITNESS 9 shot sodium-iris-pack-2-rock-glyph -> shot sodium-iris-pack-2-rock-glyph.png
+MATRIX-WITNESS SHOT sodium-iris-pack-2-rock-glyph.png Saved screenshot as sodium-iris-pack-2-rock-glyph.png
+MATRIX-WITNESS SKY rock-near dimension=voidcraft:space available=true received=37 total=64 {ASTEROID:NEAR_FIELD=6, ASTEROID:SHELL=51, ASTEROID:SIMULATED=1, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 10 sky rock-near -> sky
+MATRIX-WITNESS 11 shot sodium-iris-pack-3-rock-near -> shot sodium-iris-pack-3-rock-near.png
+MATRIX-WITNESS SHOT sodium-iris-pack-3-rock-near.png Saved screenshot as sodium-iris-pack-3-rock-near.png
+MATRIX-WITNESS PIXELS sodium-iris-pack-rock-near width=1280 height=720 bright=14372 meanLuma=23.768 grid=385b976f5f5de119
+MATRIX-WITNESS 12 pixels sodium-iris-pack-rock-near -> pixels
+MATRIX-WITNESS 13 frames sodium-iris-pack-rock-near 10 -> recording 10 s
+MATRIX-WITNESS FRAMES sodium-iris-pack-rock-near count=6006 mean_ms=1.665 median_ms=1.572 p95_ms=2.305 p99_ms=2.800 max_ms=9.221 fps=600.6
+MATRIX-WITNESS 14 shot sodium-iris-pack-4-station-near -> shot sodium-iris-pack-4-station-near.png
+MATRIX-WITNESS SHOT sodium-iris-pack-4-station-near.png Saved screenshot as sodium-iris-pack-4-station-near.png
+MATRIX-WITNESS SKY ion-glyph dimension=voidcraft:space available=true received=75 total=64 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=7, ASTEROID:SHELL=50, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 15 sky ion-glyph -> sky
+MATRIX-WITNESS 16 shot sodium-iris-pack-5-anomaly-glyph -> shot sodium-iris-pack-5-anomaly-glyph.png
+MATRIX-WITNESS SHOT sodium-iris-pack-5-anomaly-glyph.png Saved screenshot as sodium-iris-pack-5-anomaly-glyph.png
+MATRIX-WITNESS PIXELS sodium-iris-pack-before-options width=1280 height=720 bright=31982 meanLuma=28.565 grid=5cd6b1e7d496b5a2
+MATRIX-WITNESS 17 pixels sodium-iris-pack-before-options -> pixels
+MATRIX-WITNESS OPTION graphics-fast graphics=fast
+MATRIX-WITNESS 18 option graphics-fast graphics fast -> option graphics=fast
+MATRIX-WITNESS PIXELS sodium-iris-pack-fast width=1280 height=720 bright=30659 meanLuma=28.516 grid=8dd4c54bead7bbe5
+MATRIX-WITNESS 19 pixels sodium-iris-pack-fast -> pixels
+MATRIX-WITNESS 20 shot sodium-iris-pack-6-graphics-fast -> shot sodium-iris-pack-6-graphics-fast.png
+MATRIX-WITNESS SHOT sodium-iris-pack-6-graphics-fast.png Saved screenshot as sodium-iris-pack-6-graphics-fast.png
+MATRIX-WITNESS 21 frames sodium-iris-pack-fast 6 -> recording 6 s
+MATRIX-WITNESS FRAMES sodium-iris-pack-fast count=4167 mean_ms=1.440 median_ms=1.346 p95_ms=2.028 p99_ms=2.465 max_ms=5.702 fps=694.5
+MATRIX-WITNESS OPTION graphics-fancy graphics=fancy
+MATRIX-WITNESS 22 option graphics-fancy graphics fancy -> option graphics=fancy
+MATRIX-WITNESS PIXELS sodium-iris-pack-fancy width=1280 height=720 bright=31957 meanLuma=28.565 grid=acaed7444370173f
+MATRIX-WITNESS 23 pixels sodium-iris-pack-fancy -> pixels
+MATRIX-WITNESS OPTION rd-2 renderDistance=2
+MATRIX-WITNESS 24 option rd-2 renderDistance 2 -> option renderDistance=2
+MATRIX-WITNESS PIXELS sodium-iris-pack-rd2 width=1280 height=720 bright=3206 meanLuma=21.543 grid=37c1de6048006af7
+MATRIX-WITNESS 25 pixels sodium-iris-pack-rd2 -> pixels
+MATRIX-WITNESS 26 shot sodium-iris-pack-7-render-distance-2 -> shot sodium-iris-pack-7-render-distance-2.png
+MATRIX-WITNESS SHOT sodium-iris-pack-7-render-distance-2.png Saved screenshot as sodium-iris-pack-7-render-distance-2.png
+MATRIX-WITNESS SKY rd2 dimension=voidcraft:space available=true received=100 total=52 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=36, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 27 sky rd2 -> sky
+MATRIX-WITNESS OPTION rd-32 renderDistance=32
+MATRIX-WITNESS 28 option rd-32 renderDistance 32 -> option renderDistance=32
+MATRIX-WITNESS PIXELS sodium-iris-pack-rd32 width=1280 height=720 bright=10582 meanLuma=28.287 grid=ed4fd98c4628086b
+MATRIX-WITNESS 29 pixels sodium-iris-pack-rd32 -> pixels
+MATRIX-WITNESS 30 shot sodium-iris-pack-8-render-distance-32 -> shot sodium-iris-pack-8-render-distance-32.png
+MATRIX-WITNESS SHOT sodium-iris-pack-8-render-distance-32.png Saved screenshot as sodium-iris-pack-8-render-distance-32.png
+MATRIX-WITNESS 31 frames sodium-iris-pack-rd32 8 -> recording 8 s
+MATRIX-WITNESS FRAMES sodium-iris-pack-rd32 count=1673 mean_ms=4.782 median_ms=4.710 p95_ms=5.855 p99_ms=6.548 max_ms=7.472 fps=209.1
+MATRIX-WITNESS OPTION rd-12 renderDistance=12
+MATRIX-WITNESS 32 option rd-12 renderDistance 12 -> option renderDistance=12
+MATRIX-WITNESS PIXELS sodium-iris-pack-before-reload width=1280 height=720 bright=31910 meanLuma=28.566 grid=acaed7444370173f
+MATRIX-WITNESS 33 pixels sodium-iris-pack-before-reload -> pixels
+MATRIX-WITNESS 34 reload sodium-iris-pack -> reloading
+MATRIX-WITNESS RELOADED sodium-iris-pack in 1066 ms
+MATRIX-WITNESS SKY after-reload dimension=voidcraft:space available=true received=130 total=52 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=5, ASTEROID:SHELL=36, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=3, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 35 sky after-reload -> sky
+MATRIX-WITNESS PIXELS sodium-iris-pack-after-reload width=1280 height=720 bright=31966 meanLuma=28.565 grid=5cd6b1e7d496b5a2
+MATRIX-WITNESS 36 pixels sodium-iris-pack-after-reload -> pixels
+MATRIX-WITNESS 37 shot sodium-iris-pack-9-after-reload -> shot sodium-iris-pack-9-after-reload.png
+MATRIX-WITNESS SHOT sodium-iris-pack-9-after-reload.png Saved screenshot as sodium-iris-pack-9-after-reload.png
+MATRIX-WITNESS RESIZE small 960x540
+MATRIX-WITNESS 38 resize small 960 540 -> resize 960x540
+MATRIX-WITNESS PIXELS sodium-iris-pack-960x540 width=960 height=540 bright=18148 meanLuma=28.585 grid=b667bb1b36fca358
+MATRIX-WITNESS 39 pixels sodium-iris-pack-960x540 -> pixels
+MATRIX-WITNESS 40 shot sodium-iris-pack-10-resize-960x540 -> shot sodium-iris-pack-10-resize-960x540.png
+MATRIX-WITNESS SHOT sodium-iris-pack-10-resize-960x540.png Saved screenshot as sodium-iris-pack-10-resize-960x540.png
+MATRIX-WITNESS RESIZE large 1600x900
+MATRIX-WITNESS 41 resize large 1600 900 -> resize 1600x900
+MATRIX-WITNESS PIXELS sodium-iris-pack-1600x900 width=1600 height=900 bright=48416 meanLuma=28.519 grid=066021fc72d0eade
+MATRIX-WITNESS 42 pixels sodium-iris-pack-1600x900 -> pixels
+MATRIX-WITNESS 43 shot sodium-iris-pack-11-resize-1600x900 -> shot sodium-iris-pack-11-resize-1600x900.png
+MATRIX-WITNESS SHOT sodium-iris-pack-11-resize-1600x900.png Saved screenshot as sodium-iris-pack-11-resize-1600x900.png
+MATRIX-WITNESS RESIZE back 1280x720
+MATRIX-WITNESS 44 resize back 1280 720 -> resize 1280x720
+MATRIX-WITNESS SKY big-x-glyph dimension=voidcraft:space available=true received=148 total=6 {ASTEROID:NEAR_FIELD=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 45 sky big-x-glyph -> sky
+MATRIX-WITNESS 46 shot sodium-iris-pack-12-x2000000-glyph -> shot sodium-iris-pack-12-x2000000-glyph.png
+MATRIX-WITNESS SHOT sodium-iris-pack-12-x2000000-glyph.png Saved screenshot as sodium-iris-pack-12-x2000000-glyph.png
+MATRIX-WITNESS SKY big-x-near dimension=voidcraft:space available=true received=164 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 47 sky big-x-near -> sky
+MATRIX-WITNESS 48 shot sodium-iris-pack-13-x2000000-near -> shot sodium-iris-pack-13-x2000000-near.png
+MATRIX-WITNESS SHOT sodium-iris-pack-13-x2000000-near.png Saved screenshot as sodium-iris-pack-13-x2000000-near.png
+MATRIX-WITNESS PIXELS sodium-iris-pack-x2000000-near width=1280 height=720 bright=10327 meanLuma=22.881 grid=8fd6853909332e56
+MATRIX-WITNESS 49 pixels sodium-iris-pack-x2000000-near -> pixels
+MATRIX-WITNESS SKY big-z-near dimension=voidcraft:space available=true received=180 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 50 sky big-z-near -> sky
+MATRIX-WITNESS 51 shot sodium-iris-pack-14-z2000000-near -> shot sodium-iris-pack-14-z2000000-near.png
+MATRIX-WITNESS SHOT sodium-iris-pack-14-z2000000-near.png Saved screenshot as sodium-iris-pack-14-z2000000-near.png
+MATRIX-WITNESS SKY envelope-omitted dimension=voidcraft:space available=false received=182 total=0 {}
+MATRIX-WITNESS 52 sky envelope-omitted -> sky
+MATRIX-WITNESS 53 shot sodium-iris-pack-15-x29999000 -> shot sodium-iris-pack-15-x29999000.png
+MATRIX-WITNESS SHOT sodium-iris-pack-15-x29999000.png Saved screenshot as sodium-iris-pack-15-x29999000.png
+MATRIX-WITNESS REPORT sodium-iris-pack-end pos=(29999000.500,128.500,29999000.500) dimension=voidcraft:space mode=SPECTATOR
+MATRIX-WITNESS 54 report sodium-iris-pack-end -> reported

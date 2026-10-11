@@ -1,0 +1,27 @@
+package dev.voidcraft.bench;
+
+/** {@code run-bench.sh [state|activation|interest|churn|all]}. */
+public final class Main {
+
+    private Main() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        String section = args.length == 0 ? "all" : args[0];
+        Bench.environment();
+        if (section.equals("state") || section.equals("all")) {
+            StateBench.run();
+        }
+        if (section.equals("activation") || section.equals("all")) {
+            ActivationBench.run();
+        }
+        if (section.equals("interest") || section.equals("all")) {
+            InterestBench.run();
+        }
+        if (section.equals("churn") || section.equals("all")) {
+            ChurnBench.run();
+        }
+        Bench.line("");
+        Bench.line("(sink " + Bench.sink + ")");
+    }
+}

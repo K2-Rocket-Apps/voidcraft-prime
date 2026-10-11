@@ -16,6 +16,7 @@ import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
+import java.util.OptionalDouble;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.GraphicsStatus;
@@ -56,11 +57,18 @@ public final class SpaceSkyRenderer {
     private static final int DISC_SEGMENTS = 24;
     private static final double INNER_RING = 0.55;
     private static final double CORONA_RADII = 2.4;
+    /** How opaque a glowing disc's corona is where it leaves the disc, before a pulse scales it. */
+    private static final float CORONA_ALPHA = 0.55f;
     private static final double AMBIENT = 0.2;
 
     private static final SkySceneCache SCENES = new SkySceneCache();
 
     private static boolean failedOnce;
+
+    /** Frames in a row with no usable projection, and how many of them are worth a warning. */
+    private static final int UNUSABLE_FRAMES_BEFORE_WARNING = 120;
+
+    private static int unusableFrames;
 
     private SpaceSkyRenderer() {
     }
@@ -87,9 +95,20 @@ public final class SpaceSkyRenderer {
     private static void draw(WorldRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         boolean fancy = client.options.graphicsMode().get() != GraphicsStatus.FAST;
-        double verticalFov = 2.0 * Math.atan(1.0 / context.projectionMatrix().m11());
-        SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(), verticalFov,
-                Math.max(1, RenderPass.viewportHeightPixels()));
+        OptionalDouble usableFov = SkySettings.verticalFovOf(context.projectionMatrix().m11());
+        if (usableFov.isEmpty()) {
+            // The first frame after logging in straight into this dimension has a NaN projection. There is nothing to
+            // draw against, the next frame has a real one, and that is not worth a stack trace; but a projection that
+            // stayed unusable would leave the player with no sky, so that is said once.
+            if (++unusableFrames == UNUSABLE_FRAMES_BEFORE_WARNING) {
+                LOGGER.warn("The space sky has had no usable projection for {} frames running and is not drawn",
+                        UNUSABLE_FRAMES_BEFORE_WARNING);
+            }
+            return;
+        }
+        unusableFrames = 0;
+        SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(),
+                usableFov.getAsDouble(), Math.max(1, RenderPass.viewportHeightPixels()));
         SkyScene.Frame frame = SCENES.frame(SkyProjectionClientState.current(), settings);
         double seconds = (context.world().getGameTime() + (double) context.tickDelta()) / 20.0;
 
@@ -132,7 +151,7 @@ public final class SpaceSkyRenderer {
                         if (draw instanceof SkyDraw.Point point) {
                             triangles(buffer, pose, point, basis);
                         } else if (draw instanceof SkyDraw.Disc disc) {
-                            disc(buffer, pose, disc, basis);
+                            disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
                         }
                     }
                 } finally {
@@ -223,7 +242,8 @@ public final class SpaceSkyRenderer {
      * A disc: a lit sphere seen face on, as a centre, an inner ring and an outer ring, with each vertex
      * shaded by the normal it would have on a sphere. A star has no lit side and gets a corona instead.
      */
-    private static void disc(BufferBuilder buffer, Matrix4f pose, SkyDraw.Disc disc, Basis basis) {
+    private static void disc(BufferBuilder buffer, Matrix4f pose, SkyDraw.Disc disc, Basis basis,
+            double opacityFactor) {
         WorldVector direction = disc.direction();
         basis.of(direction);
         double radius = SKY_RADIUS * Math.tan(Math.min(disc.radiusRadians(), 1.2));
@@ -238,7 +258,8 @@ public final class SpaceSkyRenderer {
             lightToward = -(light.x() * direction.x() + light.y() * direction.y() + light.z() * direction.z());
         }
         int rgb = disc.rgb();
-        float alpha = disc.alpha();
+        float alpha = (float) (disc.alpha() * opacityFactor);
+        float coronaAlpha = (float) (CORONA_ALPHA * opacityFactor);
 
         if (disc.glow()) {
             for (int k = 0; k < DISC_SEGMENTS; k++) {
@@ -252,12 +273,12 @@ public final class SpaceSkyRenderer {
                 double out0v = in0v * CORONA_RADII;
                 double out1u = in1u * CORONA_RADII;
                 double out1v = in1v * CORONA_RADII;
-                corner(buffer, pose, direction, basis, in0u, in0v, rgb, 0.55f);
+                corner(buffer, pose, direction, basis, in0u, in0v, rgb, coronaAlpha);
                 corner(buffer, pose, direction, basis, out0u, out0v, rgb, 0.0f);
                 corner(buffer, pose, direction, basis, out1u, out1v, rgb, 0.0f);
-                corner(buffer, pose, direction, basis, in0u, in0v, rgb, 0.55f);
+                corner(buffer, pose, direction, basis, in0u, in0v, rgb, coronaAlpha);
                 corner(buffer, pose, direction, basis, out1u, out1v, rgb, 0.0f);
-                corner(buffer, pose, direction, basis, in1u, in1v, rgb, 0.55f);
+                corner(buffer, pose, direction, basis, in1u, in1v, rgb, coronaAlpha);
             }
         }
 

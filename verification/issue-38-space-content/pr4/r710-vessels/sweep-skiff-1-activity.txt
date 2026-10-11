@@ -1,0 +1,6 @@
+[Not Secure] [Server] S4-BEGIN-sweep-skiff-1-activity
+space activity: tick=2144 held=0/32 deferred=0 chunks=0/512 records=0/65536 realized=0 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=2048 maxPerTick=0 placed=0 examined=0 renewalSets=0
+space causes: PLAYER_RANGE=0 HULL_RANGE=0 GRACE=0 HYSTERESIS=0 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=0 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+space events: 0 recent
+[Not Secure] [Server] S4-END-sweep-skiff-1-activity

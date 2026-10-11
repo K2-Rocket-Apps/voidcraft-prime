@@ -1,0 +1,76 @@
+# Space content benchmark
+java: Amazon.com Inc. 17.0.18 (OpenJDK 64-Bit Server VM)
+os: Linux 7.1.4-200.fc44.x86_64 amd64
+cpus: 16, max heap: 1963.00 MiB
+jvm flags: [-Xms2g, -Xmx2g, -XX:+UseParallelGC]
+method: a timed quantity is a warm-up then timed calls, each timed alone (the counts are on each line); best / median / p95, which over 11 runs is the maximum; the activation, interest and churn scenarios time every tick of one scenario after one smaller throwaway run
+
+## Activation: the server tick at 1, 8, 32 and 64 active objects (ADR-0109 D6, D7)
+scenario: a player at the origin; N curated asteroids of radius 8 m within 160 m of them, so all N activate
+at once; the pass runs every 5 ticks; the fake world writes into a hash map (framework cost only)
+
+### 1 active, 2048 blocks a tick budget
+realization: 1 objects finished in 1 ticks (0.1 s), 880 blocks written, most in one tick 880 (budget 2048), held 1, deferred 0, chunks ticketed 4 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 1890.7 us, median 1890.7 us, p95 1890.7 us, max 1890.7 us over 1 ticks
+tick cost held and built (pass + ticket renewals): mean 9.0 us, median 4.0 us, p95 29.2 us, max 245.7 us over 1200 ticks
+most keepResident calls in one tick: 4 (4 chunks held; renewals are spread over the ticket lifespan)
+heap with 1 held and built, against a fresh service (includes the 880 fake-world cells, 0.04 MiB at about 48 bytes a cell): 4.24 MiB
+leaving: all released 204 ticks (10.2 s) after the player left (grace 200 ticks); the last ticket call was 189 ticks after; held 0, chunks ticketed 0, realized records kept 1
+
+### 8 active, 2048 blocks a tick budget
+realization: 8 objects finished in 4 ticks (0.2 s), 7462 blocks written, most in one tick 2048 (budget 2048), held 8, deferred 0, chunks ticketed 32 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 941.6 us, median 993.0 us, p95 1235.9 us, max 1235.9 us over 4 ticks
+tick cost held and built (pass + ticket renewals): mean 7.8 us, median 5.2 us, p95 16.0 us, max 50.3 us over 1200 ticks
+most keepResident calls in one tick: 32 (32 chunks held; renewals are spread over the ticket lifespan)
+heap with 8 held and built, against a fresh service (includes the 7462 fake-world cells, 0.34 MiB at about 48 bytes a cell): 4.59 MiB
+leaving: all released 201 ticks (10.1 s) after the player left (grace 200 ticks); the last ticket call was 199 ticks after; held 0, chunks ticketed 0, realized records kept 8
+
+### 32 active, 2048 blocks a tick budget
+realization: 32 objects finished in 14 ticks (0.7 s), 28656 blocks written, most in one tick 2048 (budget 2048), held 32, deferred 0, chunks ticketed 128 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 470.2 us, median 404.0 us, p95 1380.8 us, max 1380.8 us over 14 ticks
+tick cost held and built (pass + ticket renewals): mean 22.4 us, median 20.3 us, p95 46.5 us, max 144.9 us over 1200 ticks
+most keepResident calls in one tick: 128 (128 chunks held; renewals are spread over the ticket lifespan)
+heap with 32 held and built, against a fresh service (includes the 28656 fake-world cells, 1.31 MiB at about 48 bytes a cell): 5.74 MiB
+leaving: all released 201 ticks (10.1 s) after the player left (grace 200 ticks); the last ticket call was 200 ticks after; held 0, chunks ticketed 0, realized records kept 32
+
+### 64 active, 2048 blocks a tick budget
+realization: 64 objects finished in 29 ticks (1.5 s), 57912 blocks written, most in one tick 2048 (budget 2048), held 64, deferred 0, chunks ticketed 256 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 726.8 us, median 577.9 us, p95 1489.3 us, max 1837.4 us over 29 ticks
+tick cost held and built (pass + ticket renewals): mean 48.1 us, median 43.6 us, p95 90.1 us, max 122.2 us over 1200 ticks
+most keepResident calls in one tick: 256 (256 chunks held; renewals are spread over the ticket lifespan)
+heap with 64 held and built, against a fresh service (includes the 57912 fake-world cells, 2.65 MiB at about 48 bytes a cell): 7.33 MiB
+leaving: all released 201 ticks (10.1 s) after the player left (grace 200 ticks); the last ticket call was 200 ticks after; held 0, chunks ticketed 0, realized records kept 64
+
+### 1 active, 4096 blocks a tick budget
+realization: 1 objects finished in 1 ticks (0.1 s), 880 blocks written, most in one tick 880 (budget 4096), held 1, deferred 0, chunks ticketed 4 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 362.8 us, median 362.8 us, p95 362.8 us, max 362.8 us over 1 ticks
+tick cost held and built (pass + ticket renewals): mean 0.6 us, median 0.3 us, p95 1.8 us, max 8.1 us over 1200 ticks
+most keepResident calls in one tick: 4 (4 chunks held; renewals are spread over the ticket lifespan)
+heap with 1 held and built, against a fresh service (includes the 880 fake-world cells, 0.04 MiB at about 48 bytes a cell): 4.23 MiB
+leaving: all released 204 ticks (10.2 s) after the player left (grace 200 ticks); the last ticket call was 189 ticks after; held 0, chunks ticketed 0, realized records kept 1
+
+### 8 active, 4096 blocks a tick budget
+realization: 8 objects finished in 2 ticks (0.1 s), 7462 blocks written, most in one tick 4096 (budget 4096), held 8, deferred 0, chunks ticketed 32 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 914.5 us, median 1118.4 us, p95 1118.4 us, max 1118.4 us over 2 ticks
+tick cost held and built (pass + ticket renewals): mean 2.7 us, median 2.0 us, p95 5.8 us, max 38.3 us over 1200 ticks
+most keepResident calls in one tick: 32 (32 chunks held; renewals are spread over the ticket lifespan)
+heap with 8 held and built, against a fresh service (includes the 7462 fake-world cells, 0.34 MiB at about 48 bytes a cell): 4.59 MiB
+leaving: all released 203 ticks (10.2 s) after the player left (grace 200 ticks); the last ticket call was 201 ticks after; held 0, chunks ticketed 0, realized records kept 8
+
+### 32 active, 4096 blocks a tick budget
+realization: 32 objects finished in 7 ticks (0.4 s), 28656 blocks written, most in one tick 4096 (budget 4096), held 32, deferred 0, chunks ticketed 128 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 761.2 us, median 666.3 us, p95 1381.2 us, max 1381.2 us over 7 ticks
+tick cost held and built (pass + ticket renewals): mean 9.4 us, median 7.5 us, p95 16.1 us, max 29.5 us over 1200 ticks
+most keepResident calls in one tick: 128 (128 chunks held; renewals are spread over the ticket lifespan)
+heap with 32 held and built, against a fresh service (includes the 28656 fake-world cells, 1.31 MiB at about 48 bytes a cell): 5.74 MiB
+leaving: all released 203 ticks (10.2 s) after the player left (grace 200 ticks); the last ticket call was 202 ticks after; held 0, chunks ticketed 0, realized records kept 32
+
+### 64 active, 4096 blocks a tick budget
+realization: 64 objects finished in 15 ticks (0.8 s), 57912 blocks written, most in one tick 4096 (budget 4096), held 64, deferred 0, chunks ticketed 256 (cap 2048)
+tick cost while building (pass + tickets + placer): mean 684.4 us, median 669.9 us, p95 1482.3 us, max 1482.3 us over 15 ticks
+tick cost held and built (pass + ticket renewals): mean 22.7 us, median 18.3 us, p95 38.0 us, max 59.5 us over 1200 ticks
+most keepResident calls in one tick: 256 (256 chunks held; renewals are spread over the ticket lifespan)
+heap with 64 held and built, against a fresh service (includes the 57912 fake-world cells, 2.65 MiB at about 48 bytes a cell): 7.33 MiB
+leaving: all released 200 ticks (10.0 s) after the player left (grace 200 ticks); the last ticket call was 199 ticks after; held 0, chunks ticketed 0, realized records kept 64
+
+(sink 0)

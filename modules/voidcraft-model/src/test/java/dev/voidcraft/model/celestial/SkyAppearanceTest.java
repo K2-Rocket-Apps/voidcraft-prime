@@ -18,7 +18,8 @@ class SkyAppearanceTest {
     void orderIsPinned() {
         assertEquals(
                 List.of("default", "star_yellow", "rocky_grey", "rocky_red", "cloudy_pale", "ocean_blue",
-                        "gas_tan", "ice_pale", "rock_dark", "dust_grey"),
+                        "gas_tan", "ice_pale", "rock_dark", "dust_grey", "station_steel", "derelict_rust",
+                        "ion_current", "vessel_hull"),
                 Arrays.stream(SkyAppearance.values()).map(SkyAppearance::id).toList());
     }
 
@@ -49,7 +50,10 @@ class SkyAppearanceTest {
         assertEquals(SkyAppearance.ROCKY_GREY, SkyAppearance.defaultFor(CelestialKind.MOON));
         assertEquals(SkyAppearance.DUST_GREY, SkyAppearance.defaultFor(CelestialKind.FIELD));
         assertEquals(SkyAppearance.ROCK_DARK, SkyAppearance.defaultFor(CelestialKind.ASTEROID));
-        assertEquals(SkyAppearance.DEFAULT, SkyAppearance.defaultFor(CelestialKind.STATION));
+        assertEquals(SkyAppearance.STATION_STEEL, SkyAppearance.defaultFor(CelestialKind.STATION));
+        assertEquals(SkyAppearance.DERELICT_RUST, SkyAppearance.defaultFor(CelestialKind.DERELICT));
+        assertEquals(SkyAppearance.ION_CURRENT, SkyAppearance.defaultFor(CelestialKind.ANOMALY));
+        assertEquals(SkyAppearance.VESSEL_HULL, SkyAppearance.defaultFor(CelestialKind.VESSEL));
         assertEquals(SkyAppearance.DEFAULT, SkyAppearance.defaultFor(CelestialKind.WAYPOINT));
         for (CelestialKind kind : CelestialKind.values()) {
             assertTrue(SkyAppearance.defaultFor(kind) != null, kind + " has no default look");

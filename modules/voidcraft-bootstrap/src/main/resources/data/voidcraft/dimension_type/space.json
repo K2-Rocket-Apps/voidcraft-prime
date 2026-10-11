@@ -12,9 +12,9 @@
   "bed_works": true,
   "respawn_anchor_works": false,
   "has_raids": false,
-  "min_y": -64,
-  "height": 384,
-  "logical_height": 384,
+  "min_y": -384,
+  "height": 1024,
+  "logical_height": 1024,
   "infiniburn": "#minecraft:infiniburn_end",
   "effects": "minecraft:the_end"
 }

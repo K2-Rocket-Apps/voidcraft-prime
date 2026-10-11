@@ -1,0 +1,884 @@
+{
+ "host": {
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "cores": 16,
+  "memTotal": "63562412 kB",
+  "java": "openjdk version \"17.0.18\" 2026-01-20 LTS",
+  "kernel": "7.1.4-200.fc44.x86_64",
+  "loadAverageAtStart": [
+   "15.29",
+   "15.97",
+   "12.89"
+  ]
+ },
+ "records": [
+  {
+   "variant": "shipped-384",
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "320",
+    "height": "384",
+    "logicalHeight": "384",
+    "sections": "24",
+    "minSection": "-4",
+    "maxSection": "20",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "37"
+   },
+   "loads": [
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "3302",
+     "processCpuMs": "11820",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "248735264",
+     "heapAfterBytes": "533329504",
+     "heapDeltaBytes": "284594240"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "2030",
+     "processCpuMs": "7880",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "254945192",
+     "heapAfterBytes": "537774168",
+     "heapDeltaBytes": "282828976"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "1949",
+     "processCpuMs": "6900",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "253474712",
+     "heapAfterBytes": "538262952",
+     "heapDeltaBytes": "284788240"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "1928",
+     "processCpuMs": "6890",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "254464848",
+     "heapAfterBytes": "538792856",
+     "heapDeltaBytes": "284328008"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "2063",
+     "processCpuMs": "7450",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "254498384",
+     "heapAfterBytes": "541295936",
+     "heapDeltaBytes": "286797552"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "24",
+     "totalMs": "2429",
+     "processCpuMs": "7150",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "261106312",
+     "heapAfterBytes": "542003120",
+     "heapDeltaBytes": "280896808"
+    }
+   ],
+   "save0": {
+    "ok": "true",
+    "ms": "9094",
+    "processCpuMs": "9820",
+    "serverThreadCpuMs": "1043"
+   },
+   "save1": {
+    "ok": "true",
+    "ms": "8532",
+    "processCpuMs": "5850",
+    "serverThreadCpuMs": "517"
+   },
+   "save2": {
+    "ok": "true",
+    "ms": "9180",
+    "processCpuMs": "6240",
+    "serverThreadCpuMs": "540"
+   },
+   "save3": {
+    "ok": "true",
+    "ms": "8608",
+    "processCpuMs": "5500",
+    "serverThreadCpuMs": "488"
+   },
+   "save4": {
+    "ok": "true",
+    "ms": "10383",
+    "processCpuMs": "6220",
+    "serverThreadCpuMs": "515"
+   },
+   "save5": {
+    "ok": "true",
+    "ms": "14395",
+    "processCpuMs": "7320",
+    "serverThreadCpuMs": "499"
+   },
+   "windowSeconds": 155.1,
+   "samples": 2820,
+   "byThread": [
+    [
+     "Server thread",
+     1335
+    ],
+    [
+     "Worker-Main",
+     900
+    ],
+    [
+     "Physics thread",
+     244
+    ],
+    [
+     "main",
+     167
+    ],
+    [
+     "IO-Worker",
+     167
+    ],
+    [
+     "Yggdrasil Key Fetcher",
+     3
+    ],
+    [
+     "ForkJoinPool-1-worker",
+     2
+    ],
+    [
+     "Thread",
+     1
+    ],
+    [
+     "JFR Periodic Tasks",
+     1
+    ]
+   ],
+   "selfTop": [
+    [
+     "VarHandleReferences$FieldInstanceReadWrite.compareAndSet",
+     260
+    ],
+    [
+     "PalettedContainer.swapPalette",
+     232
+    ],
+    [
+     "ThreadsKt$thread$thread$1.run",
+     212
+    ],
+    [
+     "CompletableFuture$BiApply.tryFire",
+     79
+    ],
+    [
+     "ForkJoinTask.compareAndSetForkJoinTaskTag",
+     78
+    ],
+    [
+     "PalettedContainer.method_44345",
+     67
+    ],
+    [
+     "ChunkHolder.getOrScheduleFuture",
+     65
+    ],
+    [
+     "IntArraySet.findKey",
+     61
+    ],
+    [
+     "CompletableFuture.getNow",
+     49
+    ],
+    [
+     "CompletableFuture.reportJoin",
+     47
+    ],
+    [
+     "ArrayList.add",
+     44
+    ],
+    [
+     "CompletableFuture.andTree",
+     42
+    ],
+    [
+     "Integer.getChars",
+     42
+    ],
+    [
+     "VarHandleReferences$FieldInstanceReadWrite.set",
+     39
+    ],
+    [
+     "CompletableFuture$CoCompletion.tryFire",
+     38
+    ],
+    [
+     "LoggerChunkProgressListener.method_17670",
+     37
+    ],
+    [
+     "HashMap$KeySet.iterator",
+     37
+    ],
+    [
+     "HashMap$HashIterator.nextNode",
+     36
+    ],
+    [
+     "Long2ObjectLinkedOpenHashMap.get",
+     32
+    ],
+    [
+     "ChunkMap.getUpdatingChunkIfPresent",
+     30
+    ],
+    [
+     "CompoundTag.method_10713",
+     29
+    ],
+    [
+     "HashMap.getNode",
+     28
+    ],
+    [
+     "HashMap.values",
+     28
+    ],
+    [
+     "CompletableFuture$BiRelay.tryFire",
+     27
+    ],
+    [
+     "CompletableFuture.bipush",
+     27
+    ]
+   ],
+   "inclusiveWatch": [
+    [
+     "PalettedContainer.method_44345",
+     334
+    ],
+    [
+     "PalettedContainer.method_38302",
+     332
+    ],
+    [
+     "PalettedContainer.swapPalette",
+     233
+    ],
+    [
+     "ThreadsKt$thread$thread$1.run",
+     212
+    ],
+    [
+     "CompoundTag.writeNamedTag",
+     128
+    ],
+    [
+     "PalettedContainer.method_39793",
+     94
+    ],
+    [
+     "ServerChunkCache.tickChunks",
+     73
+    ],
+    [
+     "ChunkStatus.doWork",
+     62
+    ],
+    [
+     "ChunkSerializer.write",
+     58
+    ],
+    [
+     "LevelChunkSection.fillBiomesFromNoise",
+     44
+    ],
+    [
+     "Heightmap.primeHeightmaps",
+     42
+    ],
+    [
+     "NbtIo.writeUnnamedTag",
+     42
+    ],
+    [
+     "ChunkStatus.method_51375",
+     41
+    ],
+    [
+     "ChunkStatus.method_16565",
+     39
+    ],
+    [
+     "DataOutputStream.writeUTF",
+     33
+    ],
+    [
+     "NbtIo.write",
+     32
+    ],
+    [
+     "ChunkStatus.generate",
+     27
+    ],
+    [
+     "ProtoChunk.method_8320",
+     24
+    ],
+    [
+     "PalettedContainer.getAndSet",
+     22
+    ],
+    [
+     "ThreadingDetector.checkAndLock",
+     20
+    ],
+    [
+     "PalettedContainer.acquire",
+     19
+    ],
+    [
+     "PalettedContainer.getAndSetUnchecked",
+     18
+    ],
+    [
+     "ChunkAccess.fillBiomesFromNoise",
+     18
+    ],
+    [
+     "PalettedContainer.onResize",
+     15
+    ],
+    [
+     "DataOutputStream.write",
+     15
+    ],
+    [
+     "DynamicGraphMinFixedPoint.runUpdates",
+     13
+    ],
+    [
+     "ClassReader.readMethod",
+     12
+    ],
+    [
+     "ThreadedLevelLightEngine.runUpdate",
+     12
+    ],
+    [
+     "ThreadedLevelLightEngine.method_19505",
+     12
+    ],
+    [
+     "PalettedContainer.method_38305",
+     11
+    ],
+    [
+     "PalettedContainer.createOrReuseData",
+     11
+    ],
+    [
+     "BufferedOutputStream.write",
+     10
+    ],
+    [
+     "ClassReader.readCode",
+     8
+    ],
+    [
+     "ForkJoinWorkerThread.run",
+     7
+    ],
+    [
+     "TypeAdapters$28.read",
+     7
+    ],
+    [
+     "PalettedContainer.method_39794",
+     7
+    ],
+    [
+     "ChunkStatus.getStatusAroundFullChunk",
+     6
+    ],
+    [
+     "DataOutputStream.writeByte",
+     5
+    ],
+    [
+     "PalettedContainer.method_38308",
+     4
+    ],
+    [
+     "ThreadingDetector.checkAndUnlock",
+     4
+    ]
+   ]
+  },
+  {
+   "variant": "up-2096",
+   "info": {
+    "minBuildHeight": "-64",
+    "maxBuildHeight": "2032",
+    "height": "2096",
+    "logicalHeight": "2096",
+    "sections": "131",
+    "minSection": "-4",
+    "maxSection": "127",
+    "hasSkyLight": "false",
+    "heightmapRawLongs": "52"
+   },
+   "loads": [
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "2655",
+     "processCpuMs": "13160",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "249969176",
+     "heapAfterBytes": "1343229624",
+     "heapDeltaBytes": "1093260448"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "2523",
+     "processCpuMs": "10740",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "254049304",
+     "heapAfterBytes": "1346567352",
+     "heapDeltaBytes": "1092518048"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "2569",
+     "processCpuMs": "10530",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "254561816",
+     "heapAfterBytes": "1347600296",
+     "heapDeltaBytes": "1093038480"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "3954",
+     "processCpuMs": "11800",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "329015432",
+     "heapAfterBytes": "1351589256",
+     "heapDeltaBytes": "1022573824"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "2619",
+     "processCpuMs": "10460",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "255607272",
+     "heapAfterBytes": "1349590720",
+     "heapDeltaBytes": "1093983448"
+    },
+    {
+     "force": "true",
+     "columns": "4096",
+     "sections": "131",
+     "totalMs": "3956",
+     "processCpuMs": "12920",
+     "loadedBefore": "0",
+     "loadedAfter": "8463",
+     "loadedDelta": "8463",
+     "heapBeforeBytes": "259828832",
+     "heapAfterBytes": "1351177936",
+     "heapDeltaBytes": "1091349104"
+    }
+   ],
+   "save0": {
+    "ok": "true",
+    "ms": "8680",
+    "processCpuMs": "20330",
+    "serverThreadCpuMs": "3045"
+   },
+   "save1": {
+    "ok": "true",
+    "ms": "8216",
+    "processCpuMs": "18660",
+    "serverThreadCpuMs": "2692"
+   },
+   "save2": {
+    "ok": "true",
+    "ms": "11997",
+    "processCpuMs": "19510",
+    "serverThreadCpuMs": "2672"
+   },
+   "save3": {
+    "ok": "true",
+    "ms": "11706",
+    "processCpuMs": "19400",
+    "serverThreadCpuMs": "2598"
+   },
+   "save4": {
+    "ok": "true",
+    "ms": "12517",
+    "processCpuMs": "22000",
+    "serverThreadCpuMs": "3205"
+   },
+   "save5": {
+    "ok": "true",
+    "ms": "16454",
+    "processCpuMs": "17710",
+    "serverThreadCpuMs": "3646"
+   },
+   "windowSeconds": 171.1,
+   "samples": 8342,
+   "byThread": [
+    [
+     "Server thread",
+     3476
+    ],
+    [
+     "Physics thread",
+     2760
+    ],
+    [
+     "Worker-Main",
+     1331
+    ],
+    [
+     "IO-Worker",
+     637
+    ],
+    [
+     "main",
+     130
+    ],
+    [
+     "Yggdrasil Key Fetcher",
+     4
+    ],
+    [
+     "ForkJoinPool-1-worker",
+     2
+    ],
+    [
+     "ServerMain",
+     1
+    ],
+    [
+     "?",
+     1
+    ]
+   ],
+   "selfTop": [
+    [
+     "BlockPos2ObjectOpenHashMap.find",
+     2505
+    ],
+    [
+     "PalettedContainer.swapPalette",
+     1234
+    ],
+    [
+     "PalettedContainer.method_44345",
+     441
+    ],
+    [
+     "VarHandleReferences$FieldInstanceReadWrite.compareAndSet",
+     281
+    ],
+    [
+     "IntArraySet.findKey",
+     175
+    ],
+    [
+     "ThreadsKt$thread$thread$1.run",
+     156
+    ],
+    [
+     "HashMap$HashIterator.nextNode",
+     122
+    ],
+    [
+     "ListTag.method_10713",
+     117
+    ],
+    [
+     "HashMap$KeySet.iterator",
+     103
+    ],
+    [
+     "Arrays.fill",
+     89
+    ],
+    [
+     "CompletableFuture$BiApply.tryFire",
+     86
+    ],
+    [
+     "MinecraftServer.tickServer",
+     84
+    ],
+    [
+     "SimpleBitStorage.method_21739",
+     79
+    ],
+    [
+     "LinearPalette.create",
+     79
+    ],
+    [
+     "SimpleBitStorage.method_15214",
+     73
+    ],
+    [
+     "CompoundTag.method_10713",
+     71
+    ],
+    [
+     "Codec$2.encode",
+     65
+    ],
+    [
+     "HashMap.getNode",
+     59
+    ],
+    [
+     "ArrayList.add",
+     57
+    ],
+    [
+     "ThreadingDetector.checkAndLock",
+     57
+    ],
+    [
+     "BufferedOutputStream.write",
+     56
+    ],
+    [
+     "ForkJoinTask.compareAndSetForkJoinTaskTag",
+     52
+    ],
+    [
+     "ChunkHolder.getOrScheduleFuture",
+     49
+    ],
+    [
+     "Long2ObjectLinkedOpenHashMap.get",
+     46
+    ],
+    [
+     "VarHandleReferences$FieldInstanceReadWrite.set",
+     46
+    ]
+   ],
+   "inclusiveWatch": [
+    [
+     "PalettedContainer.method_44345",
+     1885
+    ],
+    [
+     "PalettedContainer.method_38302",
+     1869
+    ],
+    [
+     "PalettedContainer.swapPalette",
+     1252
+    ],
+    [
+     "CompoundTag.writeNamedTag",
+     542
+    ],
+    [
+     "LevelChunkSection.fillBiomesFromNoise",
+     332
+    ],
+    [
+     "PalettedContainer.method_39793",
+     274
+    ],
+    [
+     "ChunkSerializer.write",
+     270
+    ],
+    [
+     "NbtIo.writeUnnamedTag",
+     224
+    ],
+    [
+     "NbtIo.write",
+     168
+    ],
+    [
+     "ThreadsKt$thread$thread$1.run",
+     156
+    ],
+    [
+     "PalettedContainer.getAndSetUnchecked",
+     154
+    ],
+    [
+     "PalettedContainer.getAndSet",
+     153
+    ],
+    [
+     "ChunkAccess.fillBiomesFromNoise",
+     136
+    ],
+    [
+     "ThreadingDetector.checkAndLock",
+     106
+    ],
+    [
+     "DataOutputStream.writeUTF",
+     104
+    ],
+    [
+     "PalettedContainer.onResize",
+     97
+    ],
+    [
+     "PalettedContainer.acquire",
+     94
+    ],
+    [
+     "PalettedContainer.createOrReuseData",
+     92
+    ],
+    [
+     "PalettedContainer.method_38305",
+     91
+    ],
+    [
+     "ServerChunkCache.tickChunks",
+     72
+    ],
+    [
+     "BufferedOutputStream.write",
+     72
+    ],
+    [
+     "ChunkStatus.doWork",
+     64
+    ],
+    [
+     "DataOutputStream.writeByte",
+     60
+    ],
+    [
+     "DataOutputStream.write",
+     49
+    ],
+    [
+     "ChunkStatus.method_51375",
+     46
+    ],
+    [
+     "Heightmap.primeHeightmaps",
+     43
+    ],
+    [
+     "ChunkStatus.method_16565",
+     34
+    ],
+    [
+     "ChunkStatus.generate",
+     27
+    ],
+    [
+     "DynamicGraphMinFixedPoint.runUpdates",
+     25
+    ],
+    [
+     "PalettedContainer.method_44340",
+     22
+    ],
+    [
+     "ThreadingDetector.checkAndUnlock",
+     20
+    ],
+    [
+     "PalettedContainer.method_39794",
+     20
+    ],
+    [
+     "ClassReader.readMethod",
+     19
+    ],
+    [
+     "ByteArrayOutputStream.write",
+     19
+    ],
+    [
+     "ProtoChunk.method_8320",
+     18
+    ],
+    [
+     "ClassReader.readCode",
+     16
+    ],
+    [
+     "PalettedContainer.release",
+     12
+    ],
+    [
+     "DataOutputStream.writeInt",
+     11
+    ],
+    [
+     "ThreadedLevelLightEngine.runUpdate",
+     8
+    ],
+    [
+     "ThreadedLevelLightEngine.method_19505",
+     8
+    ]
+   ]
+  }
+ ]
+}

@@ -11,6 +11,7 @@ import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
@@ -30,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +53,8 @@ class ContentInterestTest {
     private static final long BELT_RADIUS = 25_000;
 
     private static ContentType rock(long range) {
-        return new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, range);
+        return new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, range,
+                OptionalLong.empty());
     }
 
     private static ContentContents contents(List<DiscRegion> regions, List<Distribution> distributions,
@@ -61,19 +64,27 @@ class ContentInterestTest {
     }
 
     private static ContentCatalog catalog(ContentContents contents) {
-        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT);
+        return catalog(contents, SlabBand.G1);
+    }
+
+    private static ContentCatalog catalog(ContentContents contents, SlabBand band) {
+        ContentCatalog.Admission admission = ContentCatalog.admit(contents, LAYOUT, band);
         assertEquals(List.of(), admission.refusals());
         return admission.catalog();
     }
 
     private static ContentCatalog beltCatalog(int density, long range, ContentLimits limits) {
+        return beltCatalog(density, range, limits, SlabBand.G1);
+    }
+
+    private static ContentCatalog beltCatalog(int density, long range, ContentLimits limits, SlabBand band) {
         return catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)),
                 List.of(new Distribution(DIST, BELT, ROCK, density, 4, 11L)), List.of(), ContentTuning.none(),
-                limits, range));
+                limits, range), band);
     }
 
     private static ContentInterest interestOver(ContentCatalog catalog) {
-        ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+        ObjectPlanner planner = ObjectPlanner.create(42L, catalog.band().generation(), catalog).orElseThrow();
         ContentInterest interest = new ContentInterest(LAYOUT, LOD);
         interest.install(catalog, Optional.of(new PlannedCells(planner, 8_192)));
         return interest;
@@ -92,7 +103,7 @@ class ContentInterestTest {
         void fromOutside() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));
             List<CelestialProjection> fields = kind(
-                    interest.project(new WorldPoint(BELT_X - 100_000, SlabBand.CENTRE_Y, 0), 2).entries(),
+                    interest.project(new WorldPoint(BELT_X - 100_000, SlabBand.G1.centreY(), 0), 2).entries(),
                     CelestialKind.FIELD);
             assertEquals(1, fields.size());
             CelestialProjection field = fields.get(0);
@@ -110,18 +121,18 @@ class ContentInterestTest {
         void insideTheDisc() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));
             assertEquals(List.of(), kind(interest.project(
-                    new WorldPoint(BELT_X + 100, SlabBand.CENTRE_Y, 50), 2).entries(), CelestialKind.FIELD));
+                    new WorldPoint(BELT_X + 100, SlabBand.G1.centreY(), 50), 2).entries(), CelestialKind.FIELD));
         }
 
         @Test
         @DisplayName("the inside test is exact at half the slab's height: 192 m is inside and 193 m is not")
         void verticalBoundary() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));
-            double half = SlabBand.HEIGHT / 2.0;
+            double half = SlabBand.G1.height() / 2.0;
             assertEquals(0, kind(interest.project(
-                    new WorldPoint(BELT_X, SlabBand.CENTRE_Y + half, 0), 2).entries(), CelestialKind.FIELD).size());
+                    new WorldPoint(BELT_X, SlabBand.G1.centreY() + half, 0), 2).entries(), CelestialKind.FIELD).size());
             assertEquals(1, kind(interest.project(
-                    new WorldPoint(BELT_X, SlabBand.CENTRE_Y + half + 1, 0), 2).entries(),
+                    new WorldPoint(BELT_X, SlabBand.G1.centreY() + half + 1, 0), 2).entries(),
                     CelestialKind.FIELD).size());
         }
 
@@ -130,7 +141,7 @@ class ContentInterestTest {
         void fromAbove() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));
             List<CelestialProjection> fields = kind(interest.project(
-                    new WorldPoint(BELT_X, SlabBand.CENTRE_Y + 1_000, 0), 2).entries(), CelestialKind.FIELD);
+                    new WorldPoint(BELT_X, SlabBand.G1.centreY() + 1_000, 0), 2).entries(), CelestialKind.FIELD);
             assertEquals(1, fields.size());
             assertEquals(-1.0, fields.get(0).direction().y(), 1.0e-12);
             assertEquals(Math.atan2(BELT_RADIUS, 1_000.0), fields.get(0).angularRadiusRadians(), 1.0e-12);
@@ -147,7 +158,7 @@ class ContentInterestTest {
                     new ContentTuning(0, Set.of()), ContentLimits.standard(), 4_000));
             ContentCatalog bare = catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)), List.of(),
                     List.of(), ContentTuning.none(), ContentLimits.standard(), 4_000));
-            WorldPoint observer = new WorldPoint(BELT_X - 100_000, SlabBand.CENTRE_Y, 0);
+            WorldPoint observer = new WorldPoint(BELT_X - 100_000, SlabBand.G1.centreY(), 0);
             assertEquals(List.of(), interestOver(disabled).project(observer, 2).entries());
             assertEquals(List.of(), interestOver(zero).project(observer, 2).entries());
             assertEquals(List.of(), interestOver(bare).project(observer, 2).entries());
@@ -161,14 +172,14 @@ class ContentInterestTest {
                     ContentLimits.standard(), 4_000));
             // 10 m at 1,000 km is 1e-5 rad, under LodPolicy.standard()'s 2e-5 floor.
             assertEquals(List.of(), interestOver(tiny).project(
-                    new WorldPoint(BELT_X - 1_000_000, SlabBand.CENTRE_Y, 0), 2).entries());
+                    new WorldPoint(BELT_X - 1_000_000, SlabBand.G1.centreY(), 0), 2).entries());
         }
 
         @Test
         @DisplayName("DustGeometry: directions built from (u, a) land on the slab plane at r times the radius")
         void dustGeometry() {
             ContentInterest interest = interestOver(beltCatalog(350, 4_000, ContentLimits.standard()));
-            WorldPoint observer = new WorldPoint(BELT_X - 60_000, SlabBand.CENTRE_Y + 7_000, 9_000);
+            WorldPoint observer = new WorldPoint(BELT_X - 60_000, SlabBand.G1.centreY() + 7_000, 9_000);
             CelestialProjection field = kind(interest.project(observer, 2).entries(), CelestialKind.FIELD).get(0);
             double t = Math.tan(field.angularRadiusRadians());
             for (double r : new double[] {0.0, 0.25, 0.5, 1.0}) {
@@ -181,7 +192,7 @@ class ContentInterestTest {
                     dx /= length;
                     dy /= length;
                     dz /= length;
-                    double lambda = (SlabBand.CENTRE_Y - observer.y()) / dy;
+                    double lambda = (SlabBand.G1.centreY() - observer.y()) / dy;
                     double hitX = observer.x() + lambda * dx;
                     double hitZ = observer.z() + lambda * dz;
                     assertEquals(BELT_X + BELT_RADIUS * r * Math.cos(theta), hitX, 1.0e-4,
@@ -287,7 +298,7 @@ class ContentInterestTest {
         @Test
         @DisplayName("a query visits at most cellsPerQuery cells, counts the cap, and still answers")
         void cellCap() {
-            ContentLimits limits = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 50);
+            ContentLimits limits = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 50);
             ContentInterest interest = interestOver(beltCatalog(4_000, 4_000, limits));
             ContentInterest.Result result = interest.project(new WorldPoint(BELT_X, 150, 0), 2);
             assertTrue(interest.lastCellsVisited() <= 50, "visited " + interest.lastCellsVisited());
@@ -445,10 +456,218 @@ class ContentInterestTest {
                     List.of(new Distribution(new CelestialKey("voidcraft", "far_rocks"), far, ROCK, 350, 4, 3L)),
                     List.of(), ContentTuning.none(), ContentLimits.standard(), 4_000));
             ContentInterest interest = interestOver(catalog);
-            WorldPoint origin = new WorldPoint(0, SlabBand.CENTRE_Y, 0);
+            WorldPoint origin = new WorldPoint(0, SlabBand.G1.centreY(), 0);
             assertEquals(List.of(), interest.project(origin, 1).entries());
             assertEquals(0, interest.lastCellsVisited());
             assertEquals(1, kind(interest.project(origin, 2).entries(), CelestialKind.FIELD).size());
+        }
+    }
+
+    @Nested
+    @DisplayName("what is near a point: activation's question")
+    class Near {
+
+        private ContentInterest interest;
+        private PlannedCells cells;
+
+        private ContentCatalog install(ContentCatalog catalog) {
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            cells = new PlannedCells(planner, 8_192);
+            interest = new ContentInterest(LAYOUT, LOD);
+            interest.install(catalog, Optional.of(cells));
+            return catalog;
+        }
+
+        @Test
+        @DisplayName("every object whose edge is within the radius is found and no other: the same set as a brute "
+                + "force walk of the cells")
+        void matchesBruteForce() {
+            ContentCatalog catalog = install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            WorldPoint at = new WorldPoint(BELT_X + 50.5, SlabBand.G1.centreY(), -30.5);
+            long radius = 700;
+            Set<String> found = interest.near(at, radius).stream().map(o -> o.key().toString())
+                    .collect(Collectors.toSet());
+            ObjectPlanner planner = ObjectPlanner.create(42L, ObjectGeneration.G1, catalog).orElseThrow();
+            Set<String> expected = new HashSet<>();
+            Distribution distribution = catalog.distributions().get(0);
+            for (int cx = ObjectPlanner.cellIndex(at.x() - 900); cx <= ObjectPlanner.cellIndex(at.x() + 900); cx++) {
+                for (int cz = ObjectPlanner.cellIndex(at.z() - 900); cz <= ObjectPlanner.cellIndex(at.z() + 900);
+                        cz++) {
+                    for (SpaceObject object : planner.planCell(distribution, cx, cz)) {
+                        if (object.position().distanceTo(at) <= radius + object.radiusMetres()) {
+                            expected.add(object.key().toString());
+                        }
+                    }
+                }
+            }
+            assertTrue(expected.size() > 5, "the brute force found only " + expected.size());
+            assertEquals(expected, found);
+            assertEquals(found.size(), interest.near(at, radius).size(), "each at most once");
+        }
+
+        @Test
+        @DisplayName("a curated object is found by its edge, not its centre: 480 m reaches a radius-24 rock at 500 m")
+        void curatedByItsEdge() {
+            ContentCatalog catalog = install(catalog(contents(List.of(), List.of(),
+                    List.of(new CuratedObject(new CelestialKey("voidcraft", "landmark"), ROCK, 500, 128, 0, 24)),
+                    ContentTuning.none(), ContentLimits.standard(), 4_000)));
+            WorldPoint origin = new WorldPoint(0.5, 128.5, 0.5);
+            assertEquals(List.of(), interest.near(origin, 400));
+            assertEquals(1, interest.near(origin, 480).size());
+            assertEquals(new CelestialKey("voidcraft", "landmark"), interest.near(origin, 480).get(0).key());
+            assertEquals(1, catalog.curated().size());
+        }
+
+        @Test
+        @DisplayName("a disabled type is never found")
+        void disabledTypes() {
+            ContentCatalog catalog = install(catalog(contents(List.of(new DiscRegion(BELT, BELT_X, 0, BELT_RADIUS)),
+                    List.of(new Distribution(DIST, BELT, ROCK, 1_000, 4, 11L)),
+                    List.of(new CuratedObject(new CelestialKey("voidcraft", "landmark"), ROCK, BELT_X, 128, 0, 24)),
+                    new ContentTuning(1_000, Set.of(ROCK)), ContentLimits.standard(), 4_000)));
+            assertEquals(1, catalog.curated().size());
+            assertEquals(List.of(), interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700));
+        }
+
+        @Test
+        @DisplayName("asking is real work: it fills the cache, but it does not touch the interest query's own "
+                + "last-cells counter")
+        void countedButNotTheSkyStats() {
+            install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            assertEquals(0, cells.size());
+            interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700);
+            assertTrue(cells.size() > 0, "the cells were cached");
+            assertTrue(cells.hits() + cells.misses() > 0);
+            assertEquals(0, interest.lastCellsVisited());
+        }
+
+        @Test
+        @DisplayName("a query that runs out of cells says so in the cell-cap counter and still answers with what it "
+                + "reached")
+        void cellCap() {
+            ContentLimits one = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 64, 8_192, 1);
+            install(beltCatalog(1_000, 4_000, one));
+            assertEquals(0, interest.cellCapHits());
+            interest.near(new WorldPoint(BELT_X + 0.5, 128.5, 0.5), 700);
+            assertEquals(1, interest.cellCapHits());
+        }
+
+        @Test
+        @DisplayName("a point outside the envelope, and a world with no planner, find nothing and do not throw")
+        void degenerate() {
+            install(beltCatalog(1_000, 4_000, ContentLimits.standard()));
+            assertEquals(List.of(), interest.near(new WorldPoint(1.0e12, 0, 0), 700));
+            ContentInterest bare = new ContentInterest(LAYOUT, LOD);
+            assertEquals(List.of(), bare.near(new WorldPoint(0, 0, 0), 700));
+        }
+    }
+
+    @Nested
+    @DisplayName("SIMULATED: told only for an object that stands, to an observer near it")
+    class Simulated {
+
+        private final CelestialKey landmark = new CelestialKey("voidcraft", "landmark");
+        private final java.util.Set<CelestialKey> standing = new HashSet<>();
+        private final java.util.Map<CelestialKey, SpaceObject> geometry = new java.util.HashMap<>();
+        private long viewVersion;
+
+        private final RealizationView view = new RealizationView() {
+            @Override
+            public SpaceObject effective(SpaceObject planned) {
+                return geometry.getOrDefault(planned.key(), planned);
+            }
+
+            @Override
+            public boolean simulated(CelestialKey key) {
+                return standing.contains(key);
+            }
+
+            @Override
+            public long version() {
+                return viewVersion;
+            }
+        };
+
+        private ContentInterest interest(Optional<Long> rangeOverride) {
+            ContentType type = rangeOverride
+                    .map(range -> new ContentType(ROCK, ContentClass.ASTEROID, 6, 40, SkyAppearance.ROCK_DARK, 4_000,
+                            java.util.OptionalLong.of(range)))
+                    .orElse(rock(4_000));
+            ContentContents contents = new ContentContents(List.of(), List.of(), Map.of(), List.of(type), List.of(),
+                    List.of(), List.of(new CuratedObject(landmark, ROCK, 500, 128, 0, 24)), ContentTuning.none(),
+                    ContentLimits.standard());
+            ContentInterest interest = interestOver(catalog(contents));
+            interest.attach(view);
+            return interest;
+        }
+
+        private Optional<CelestialProjection> told(ContentInterest interest, double observerX) {
+            return interest.project(new WorldPoint(observerX, 128.5, 0.5), 2).entries().stream()
+                    .filter(entry -> entry.key().equals(landmark)).findFirst();
+        }
+
+        @Test
+        @DisplayName("an object that stands is SIMULATED to an observer within its activation range of its edge, and "
+                + "has its ordinary level beyond it: the glyph returns as you leave")
+        void perObserver() {
+            ContentInterest interest = interest(Optional.empty());
+            standing.add(landmark);
+            // Edge distance = centre distance - 24. The centre is at x = 500.5.
+            assertEquals(SpaceLod.SIMULATED, told(interest, 500.5 - 24 - 100).orElseThrow().lod(), "100 m");
+            assertEquals(SpaceLod.SIMULATED, told(interest, 500.5 - 24 - 192).orElseThrow().lod(), "192 m");
+            assertEquals(SpaceLod.NEAR_FIELD, told(interest, 500.5 - 24 - 193).orElseThrow().lod(), "193 m");
+            assertEquals(SpaceLod.SHELL, told(interest, 500.5 - 24 - 2_000).orElseThrow().lod(), "2 km");
+        }
+
+        @Test
+        @DisplayName("an object that does not stand is never SIMULATED, however near the observer is")
+        void notStanding() {
+            ContentInterest interest = interest(Optional.empty());
+            for (double x : new double[] {500.5 - 24 - 10, 500.5 - 24 - 100, 500.5 - 24 - 192}) {
+                assertTrue(told(interest, x).orElseThrow().lod() != SpaceLod.SIMULATED, "x = " + x);
+            }
+        }
+
+        @Test
+        @DisplayName("a type's own activation range is the range: 50 m here")
+        void typeRange() {
+            ContentInterest interest = interest(Optional.of(50L));
+            standing.add(landmark);
+            assertEquals(SpaceLod.SIMULATED, told(interest, 500.5 - 24 - 50).orElseThrow().lod());
+            assertTrue(told(interest, 500.5 - 24 - 51).orElseThrow().lod() != SpaceLod.SIMULATED);
+        }
+
+        @Test
+        @DisplayName("the glyph is drawn where the blocks are: direction and size follow the recorded geometry")
+        void recordedGeometry() {
+            ContentInterest interest = interest(Optional.empty());
+            SpaceObject planned = ObjectPlanner.curated(catalog(contentsWithLandmark())).get(0);
+            geometry.put(landmark, new SpaceObject(landmark, ROCK, ContentClass.ASTEROID,
+                    new WorldPoint(500.5, 128.5, 300.5), 6, planned.seed(), 0));
+            CelestialProjection entry = told(interest, 0.5).orElseThrow();
+            double expectedDistance = Math.sqrt(500.0 * 500.0 + 300.0 * 300.0);
+            assertEquals(Math.atan2(6, expectedDistance), entry.angularRadiusRadians(), 1.0e-9);
+            assertTrue(entry.direction().z() > 0.4, "it points towards z = 300, not z = 0");
+        }
+
+        @Test
+        @DisplayName("the coalescing revision moves when content is installed and when the view's version moves")
+        void coalescingRevision() {
+            ContentInterest interest = interest(Optional.empty());
+            long before = interest.coalescingRevision();
+            long installs = interest.revision();
+            viewVersion++;
+            assertEquals(before + 1, interest.coalescingRevision());
+            assertEquals(installs, interest.revision(), "the view's version is not an install");
+            interest.install(catalog(contentsWithLandmark()), Optional.empty());
+            assertEquals(before + 2, interest.coalescingRevision());
+            assertEquals(installs + 1, interest.revision());
+        }
+
+        private ContentContents contentsWithLandmark() {
+            return new ContentContents(List.of(), List.of(), Map.of(), List.of(rock(4_000)), List.of(), List.of(),
+                    List.of(new CuratedObject(landmark, ROCK, 500, 128, 0, 24)), ContentTuning.none(),
+                    ContentLimits.standard());
         }
     }
 
@@ -467,8 +686,8 @@ class ContentInterestTest {
             ContentInterest interest = interestOver(catalog);
             List<WorldPoint> observers = List.of(
                     new WorldPoint(150_000.5, 128.5, 0.5),
-                    new WorldPoint(BELT_X + BELT_RADIUS, SlabBand.CENTRE_Y, 0),
-                    new WorldPoint(BELT_X, SlabBand.CENTRE_Y, 0),
+                    new WorldPoint(BELT_X + BELT_RADIUS, SlabBand.G1.centreY(), 0),
+                    new WorldPoint(BELT_X, SlabBand.G1.centreY(), 0),
                     new WorldPoint(7_500_000, 128, 0),
                     new WorldPoint(-6_500_000, 128, -6_500_000),
                     new WorldPoint(499_999.5, 128, 499_999.5));
@@ -482,8 +701,13 @@ class ContentInterestTest {
                 }
             }
             assertEquals(List.of(), interest.project(new WorldPoint(7_500_000, 128, 0), 2).entries());
-            assertFalse(interest.project(observers.get(0), 2).entries().stream()
-                    .anyMatch(entry -> entry.key().equals(here.key())), "an observer on an object is told of it");
+            // Slice 3 changed this: an observer exactly on an object was told nothing of it, which is a gap in the
+            // object's identity between the entry it had a metre away and the one it has a metre away on the other
+            // side. It is told, with a direction that has no meaning and so points up.
+            List<CelestialProjection> onIt = interest.project(observers.get(0), 2).entries().stream()
+                    .filter(entry -> entry.key().equals(here.key())).toList();
+            assertEquals(1, onIt.size(), "an observer on an object is told of it, once");
+            assertEquals(new dev.voidcraft.model.space.WorldVector(0.0, 1.0, 0.0), onIt.get(0).direction());
         }
     }
 
@@ -501,7 +725,7 @@ class ContentInterestTest {
             interest.install(ContentCatalog.empty(), Optional.empty());
             assertTrue(afterOne > before);
             assertTrue(interest.revision() > afterOne);
-            assertEquals(List.of(), interest.project(new WorldPoint(BELT_X - 100_000, SlabBand.CENTRE_Y, 0), 2)
+            assertEquals(List.of(), interest.project(new WorldPoint(BELT_X - 100_000, SlabBand.G1.centreY(), 0), 2)
                     .entries());
         }
 
@@ -513,7 +737,7 @@ class ContentInterestTest {
             List<CelestialProjection> inside = interest.project(new WorldPoint(BELT_X, 150, 0), 2).entries();
             assertEquals(List.of(), inside);
             assertEquals(1, kind(interest.project(
-                    new WorldPoint(BELT_X - 100_000, SlabBand.CENTRE_Y, 0), 2).entries(),
+                    new WorldPoint(BELT_X - 100_000, SlabBand.G1.centreY(), 0), 2).entries(),
                     CelestialKind.FIELD).size());
         }
 
@@ -522,7 +746,7 @@ class ContentInterestTest {
         void projectedCap() {
             ContentInterest interest = new ContentInterest(LAYOUT, LOD);
             assertEquals(ContentLimits.standard().projectedPerObserver(), interest.projectedPerObserver());
-            ContentLimits five = new ContentLimits(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
+            ContentLimits five = TestLimits.of(256, 1_024, 2_048, 4_096, 100_000L, 5, 8_192, 4_096);
             interest.install(beltCatalog(350, 4_000, five), Optional.empty());
             assertEquals(5, interest.projectedPerObserver());
         }
@@ -538,6 +762,52 @@ class ContentInterestTest {
             List<CelestialKey> keys = new ArrayList<>(a.stream().map(CelestialProjection::key).toList());
             assertEquals(keys.size(), new HashSet<>(keys).size());
             assertNotEquals(0, keys.size());
+        }
+    }
+
+    @Nested
+    @DisplayName("bands")
+    class Bands {
+
+        private ContentInterest over(SlabBand band) {
+            return interestOver(beltCatalog(350, 4_000, ContentLimits.standard(), band));
+        }
+
+        @Test
+        @DisplayName("near the old limits a G1 world answers as slice 1 did: 320 is inside, 321 is not")
+        void g1AtTheOldLimits() {
+            ContentInterest interest = over(SlabBand.G1);
+            for (double y : new double[] {SlabBand.G1.centreY() + 192.0, SlabBand.G1.centreY() - 192.0}) {
+                assertEquals(0, kind(interest.project(new WorldPoint(BELT_X, y, 0), 2).entries(),
+                        CelestialKind.FIELD).size(), "y " + y);
+            }
+            for (double y : new double[] {321.0, -65.0}) {
+                assertEquals(1, kind(interest.project(new WorldPoint(BELT_X, y, 0), 2).entries(),
+                        CelestialKind.FIELD).size(), "y " + y);
+            }
+        }
+
+        @Test
+        @DisplayName("the same observers in a G2 world are inside its taller band: 321 and -65 see no dust sheet")
+        void g2AtTheOldLimits() {
+            ContentInterest interest = over(SlabBand.G2);
+            for (double y : new double[] {319.0, 320.0, 321.0, 400.0, -64.0, -65.0, -200.0}) {
+                assertEquals(0, kind(interest.project(new WorldPoint(BELT_X, y, 0), 2).entries(),
+                        CelestialKind.FIELD).size(), "y " + y);
+            }
+            assertEquals(1, kind(interest.project(new WorldPoint(BELT_X, 128 + 513.0, 0), 2).entries(),
+                    CelestialKind.FIELD).size());
+        }
+
+        @Test
+        @DisplayName("a region's dust is drawn in the band's plane: y 128 in both, so G1 and G2 look alike from afar")
+        void theSheetIsInTheSamePlane() {
+            for (SlabBand band : new SlabBand[] {SlabBand.G1, SlabBand.G2}) {
+                List<CelestialProjection> fields = kind(over(band).project(
+                        new WorldPoint(BELT_X - 100_000, band.centreY(), 0), 2).entries(), CelestialKind.FIELD);
+                assertEquals(1, fields.size());
+                assertEquals(0.0, fields.get(0).direction().y(), 1.0e-12, band.describe());
+            }
         }
     }
 }

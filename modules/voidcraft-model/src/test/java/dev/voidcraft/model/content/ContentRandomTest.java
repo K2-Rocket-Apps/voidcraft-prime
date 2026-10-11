@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.celestial.CelestialKey;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +20,20 @@ class ContentRandomTest {
 
     private static final long GOLDEN_MIX_OF_ZERO = -2152535657050944081L;
     private static final long GOLDEN_HASH = 3759394088365120137L;
+
+    @Test
+    @DisplayName("the generation a key was placed under is read from its path, and a curated key has none")
+    void generationOfAKey() {
+        CelestialKey generated =
+                new CelestialKey("voidcraft", "belt_rocks/g1/-312.88.2");
+        assertEquals(OptionalInt.of(1), ObjectGeneration.generationOf(generated));
+        assertEquals(OptionalInt.of(99), ObjectGeneration.generationOf(
+                new CelestialKey("voidcraft", "a/g99/1.2.3")));
+        assertEquals(OptionalInt.empty(), ObjectGeneration.generationOf(
+                new CelestialKey("voidcraft", "first_rock")));
+        assertEquals(OptionalInt.empty(), ObjectGeneration.generationOf(
+                new CelestialKey("voidcraft", "a/g1/x.2.3")));
+    }
 
     @Test
     @DisplayName("unit() is in [0, 1) for extreme hashes")
@@ -77,15 +93,5 @@ class ContentRandomTest {
         assertEquals(0xaf63dc4c8601ec8cL, ContentRandom.fnv1a("a"));
         assertEquals(0x85944171f73967e8L, ContentRandom.fnv1a("foobar"));
         assertNotEquals(ContentRandom.fnv1a("voidcraft:rock"), ContentRandom.fnv1a("voidcraft:rocl"));
-    }
-
-    @Test
-    @DisplayName("only generation 1 is supported, and it is the latest")
-    void generations() {
-        assertTrue(ObjectGeneration.isSupported(ObjectGeneration.G1));
-        assertEquals(ObjectGeneration.G1, ObjectGeneration.LATEST);
-        assertTrue(!ObjectGeneration.isSupported(0));
-        assertTrue(!ObjectGeneration.isSupported(2));
-        assertTrue(!ObjectGeneration.isSupported(-1));
     }
 }
