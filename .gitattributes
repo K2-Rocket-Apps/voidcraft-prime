@@ -26,4 +26,5 @@ gradle/wrapper/gradle-wrapper.jar binary
 # Captured evidence retains its original bytes and line endings.
 verification/issue-426-machinery-kit/evidence/** -text
 verification/issue-426-machinery-kit/evidence/**/*.log -diff
+verification/issue-426-machinery-kit/evidence/**/*.xml whitespace=cr-at-eol
 
