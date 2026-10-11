@@ -1,0 +1,26 @@
+host before: load average: 1.65, 1.70, 1.77
+Voidcraft space content: types=4 regions=9 distributions=10 curated=68 addressable=21023 generation=2 fingerprint=48781e5cba9dcd14 refused=0
+joined Pilot
+held at the default cap: 32 (cap 32)
+held at the ceiling: 50 (cap 64)
+vessels8: 8 of 8 standing after about 60 s
+vessels32: 32 of 32 standing after about 75 s
+vessel saves: 32 world saves, 21585 ms in all, the longest 1349 ms
+idle: 42960 sky bytes in 620 ticks = 1385.8 B/s (limit 8192), largest single sky 2685 bytes (limit 16384)
+idle: space cost: samples=620 p50Us=121.8 p95Us=290.0 maxUs=1672.9 server: last100Ticks msptP50=3.33 msptP95=4.03 msptMax=21.42 heapUsedMiB=1604 heapMaxMiB=12288 server whole tick: samples=620 p50Ms=4.15 p95Ms=5.03 maxMs=80.35 over50Ms=1 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+steady32: 83359 sky bytes in 1227 ticks = 1358.7 B/s (limit 8192), largest single sky 2689 bytes (limit 16384)
+steady32: space cost: samples=1200 p50Us=196.8 p95Us=652.4 maxUs=2532.7 server: last100Ticks msptP50=3.08 msptP95=3.67 msptMax=4.34 heapUsedMiB=1613 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=3.87 p95Ms=4.72 maxMs=13.68 over50Ms=0 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+steady64: 83359 sky bytes in 1229 ticks = 1356.5 B/s (limit 8192), largest single sky 2689 bytes (limit 16384)
+steady64: space cost: samples=1200 p50Us=196.1 p95Us=595.9 maxUs=7186.8 server: last100Ticks msptP50=3.06 msptP95=3.61 msptMax=5.20 heapUsedMiB=5756 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=3.56 p95Ms=4.33 maxMs=10.13 over50Ms=0 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+fly: 356511 sky bytes in 3480 ticks = 2048.9 B/s (limit 8192), largest single sky 2863 bytes (limit 16384)
+fly: space cost: samples=1200 p50Us=40.9 p95Us=316.4 maxUs=1531.8 server: last100Ticks msptP50=5.96 msptP95=48.29 msptMax=53.77 heapUsedMiB=7739 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=4.33 p95Ms=49.52 maxMs=101.36 over50Ms=49 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+leave: 421383 sky bytes in 4469 ticks = 1885.8 B/s (limit 8192), largest single sky 2863 bytes (limit 16384)
+leave: space cost: samples=1200 p50Us=38.1 p95Us=261.3 maxUs=1531.8 server: last100Ticks msptP50=2.52 msptP95=2.99 msptMax=3.23 heapUsedMiB=7783 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=3.06 p95Ms=29.13 maxMs=180.28 over50Ms=19 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+vessels0: 434808 sky bytes in 4673 ticks = 1860.9 B/s (limit 8192), largest single sky 2863 bytes (limit 16384)
+vessels0: space cost: samples=1200 p50Us=37.6 p95Us=86.2 maxUs=497.5 server: last100Ticks msptP50=2.45 msptP95=2.95 msptMax=3.18 heapUsedMiB=3051 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=2.88 p95Ms=7.71 maxMs=180.28 over50Ms=9 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+vessels8-steady: 6480 sky bytes in 1230 ticks = 105.4 B/s (limit 8192), largest single sky 216 bytes (limit 16384)
+vessels8-steady: space cost: samples=1200 p50Us=73.3 p95Us=347.1 maxUs=1782.8 server: last100Ticks msptP50=30.18 msptP95=35.41 msptMax=37.36 heapUsedMiB=7907 heapMaxMiB=12288 server whole tick: samples=1200 p50Ms=32.36 p95Ms=38.07 maxMs=96.29 over50Ms=13 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+vessels32-steady: 3456 sky bytes in 654 ticks = 105.7 B/s (limit 8192), largest single sky 216 bytes (limit 16384)
+vessels32-steady: space cost: samples=654 p50Us=80.6 p95Us=344.3 maxUs=1998.6 server: last100Ticks msptP50=92.08 msptP95=128.71 msptMax=138.68 heapUsedMiB=8663 heapMaxMiB=12288 server whole tick: samples=654 p50Ms=88.73 p95Ms=108.74 maxMs=144.74 over50Ms=654 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+host after: load average: 4.79, 4.25, 3.22
+failures: 0

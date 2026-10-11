@@ -1,32 +1,32 @@
-CLIENT_GROUP=3137012
-XVFB_PID=3136979
+CLIENT_GROUP=1333011
+XVFB_PID=1332990
 FIRST_BOOT_EXIT=0
 SECOND_BOOT_EXIT=0
 
 # assertions
 PASS both server boots exited cleanly -- first=0 second=0
-PASS the server booted the default pack with nothing refused -- Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-PASS with no client, the server finds the Cradle Field's rocks and the landmark -- 52 objects
+PASS the server booted the default pack with nothing refused -- Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+PASS with no client, the server finds the Cradle Field's rocks and the landmark -- 60 objects
 PASS the client joined the server
 PASS far: the client is in voidcraft:space and holds the Sun, a planet and the Cradle as dust -- {'dimension': 'voidcraft:space', 'star': 1, 'planet': 3, 'field': 1, 'asteroid': 0, 'angular': 0.29147}
 PASS far: the Cradle's angular radius is atan(3000 / 10000) = 0.2915 rad -- 0.29147
 PASS far: no individual rock is told about from 7 km beyond the region's edge -- 0
-PASS rim: the region is still dust (about 0.70 rad) and rocks are told individually too -- (0.69481, 27)
-PASS inside: the region's dust is gone and its rocks stand in its place -- (None, 52)
+PASS rim: the region is still dust (about 0.70 rad) and rocks are told individually too -- (0.69481, 28)
+PASS inside: the region's dust is gone and its rocks stand in its place -- (None, 54)
 PASS the sky was refreshed as the client moved: three skies, each with a higher count received -- [2, 11, 15]
-PASS each framebuffer has bright pixels: stars were drawn, not a flat violet skybox -- [1761, 9066, 3887, 21843]
-PASS the four framebuffers differ from each other -- ['6654dcb346adc6bc', '1419ffb360f34a55', '9a71a8c4fa05bc3a', '5f22ec38984a9d36']
+PASS each framebuffer has bright pixels: stars were drawn, not a flat violet skybox -- [1761, 9066, 4248, 9265]
+PASS the four framebuffers differ from each other -- ['6654dcb346adc6bc', '1419ffb360f34a55', 'b8a837b65255126b', 'd5d12de72486225f']
 PASS looking at the Sun adds thousands of bright pixels: its disc and corona were drawn -- [1761, 9066]
-PASS the far screenshot was saved -- run/space-content-witness/screenshots/far.png 41986
-PASS the sun screenshot was saved -- run/space-content-witness/screenshots/sun.png 54974
-PASS the rim screenshot was saved -- run/space-content-witness/screenshots/rim.png 50725
-PASS the inside screenshot was saved -- run/space-content-witness/screenshots/inside.png 71639
-PASS the server's told set equals the asteroids the client holds, exactly -- server=52 client=52 onlyServer=[] onlyClient=[]
+PASS the far screenshot was saved -- run/space-content-witness/screenshots/far.png 41978
+PASS the sun screenshot was saved -- run/space-content-witness/screenshots/sun.png 55013
+PASS the rim screenshot was saved -- run/space-content-witness/screenshots/rim.png 52389
+PASS the inside screenshot was saved -- run/space-content-witness/screenshots/inside.png 60375
+PASS the server's told set equals the asteroids the client holds, exactly -- server=54 client=54 onlyServer=[] onlyClient=[]
 PASS no render-thread exception on the client
 PASS the sky renderer never logged a failure
 PASS no Voidcraft class failed to load on the client
-PASS after a restart the same content boots: same counts, generation and fingerprint -- Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0 | Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-PASS after a restart every rock has the same key, distance and level of detail -- 52 before, 52 after
-PASS after a restart space-objects.dat is byte for byte what it was -- 66a059f481532927c4cb | 66a059f481532927c4cb
-PASS after a restart the content reports procedural placement on -- [18:27:28] [Server thread/INFO] (Minecraft) space content: types=1 regions=9 distributions=9 curated=1 addressable=21021
+PASS after a restart the same content boots: same counts, generation and fingerprint -- Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0 | Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+PASS after a restart every rock has the same key, distance and level of detail -- 60 before, 60 after
+PASS after a restart space-objects.dat is byte for byte what it was -- d987fe4a7989292133da | d987fe4a7989292133da
+PASS after a restart the content reports procedural placement on -- [18:53:05] [Server thread/INFO] (Minecraft) space content: types=4 regions=9 distributions=10 curated=4 addressable=2102
 PASS: 25 of 25 assertions

@@ -1,0 +1,4 @@
+[Not Secure] [Server] S4-BEGIN-sweep-skiff-1-status
+vessels: 1 declared with a spawn, 1 built this run, building none, ledger usable
+  voidcraft:skiff_0 r1 STANDING ship#1 at (300000.5, 130.6, 5000.6), 348 blocks now, template 299 blocks
+[Not Secure] [Server] S4-END-sweep-skiff-1-status

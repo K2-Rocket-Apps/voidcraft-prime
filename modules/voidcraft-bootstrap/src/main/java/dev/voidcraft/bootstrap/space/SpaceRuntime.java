@@ -176,9 +176,9 @@ public final class SpaceRuntime {
     private java.util.function.BiConsumer<dev.voidcraft.domain.content.ContentCatalog,
             Optional<dev.voidcraft.domain.content.ObjectPlanner>> catalogListener;
 
-    private final long[] costNanos = new long[COST_SAMPLES];
-    private int costCount;
-    private int costNext;
+    /** What the space step of each tick cost, and what each whole tick cost (see {@link #recordWholeTick}). */
+    private final TickTimeWindow cost = new TickTimeWindow(COST_SAMPLES);
+    private final TickTimeWindow wholeTick = new TickTimeWindow(COST_SAMPLES);
     private long windowStartTick;
     private long skiesSent;
     private long skyBytes;
@@ -700,9 +700,20 @@ public final class SpaceRuntime {
             sectorsFailing = true;
         }
         aggregateMaxTickBytes = Math.max(aggregateMaxTickBytes, tickBytes);
-        costNanos[costNext] = System.nanoTime() - started;
-        costNext = (costNext + 1) % COST_SAMPLES;
-        costCount = Math.min(costCount + 1, COST_SAMPLES);
+        cost.record(System.nanoTime() - started);
+    }
+
+    /**
+     * Records how long one whole server tick took, from Voidcraft's start-of-tick listener to the end of its
+     * end-of-tick listener. Vanilla's own tick times (the {@code server:} line of the stats) are tallied before
+     * Fabric's end-of-tick event, so they leave out the space step and every other end-of-tick system; this includes
+     * them (ADR-0109 D12: 50 ms is the limit for 20 TPS). It still leaves out the work between ticks and other mods'
+     * listeners that run outside Voidcraft's two, so the ticks a second the server really keeps is the cross-check.
+     *
+     * @param nanos the duration
+     */
+    public void recordWholeTick(long nanos) {
+        wholeTick.record(nanos);
     }
 
     /**
@@ -1030,7 +1041,9 @@ public final class SpaceRuntime {
     /**
      * The stats lines {@code /voidcraftdev space stats} prints. The sky counters cover the window
      * since the last reset; the cost percentiles cover at most the last {@value #COST_SAMPLES}
-     * ticks of it; the server's tick times are vanilla's own last 100 ticks, labelled as such.
+     * ticks of it; the {@code server:} tick times are vanilla's own last 100 ticks, which are tallied before the
+     * end-of-tick work Voidcraft does, and the {@code server whole tick} line is the wall time of the whole tick,
+     * the end-of-tick work included (see {@link #recordWholeTick}).
      * {@code maxSkyBytes} is the per-observer, per-tick figure ADR-0003's ceiling applies to (one
      * sky per observer per tick at most); {@code aggregateMaxTickBytes} is every observer's sky in
      * the busiest tick together.
@@ -1039,8 +1052,8 @@ public final class SpaceRuntime {
      */
     public List<String> stats() {
         long ticks = Math.max(1L, server.getTickCount() - windowStartTick);
-        long[] costs = Arrays.copyOf(costNanos, costCount);
-        Arrays.sort(costs);
+        long[] costs = cost.sorted();
+        long[] whole = wholeTick.sorted();
         long[] mspt = server.tickTimes.clone();
         Arrays.sort(mspt);
         long windowSamples = Math.min(ticks, COST_SAMPLES);
@@ -1059,16 +1072,19 @@ public final class SpaceRuntime {
         });
         lines.add(String.format(Locale.ROOT,
                 "space cost: samples=%d p50Us=%.1f p95Us=%.1f maxUs=%.1f",
-                Math.min(costs.length, windowSamples), percentile(costs, 0.50) / 1000.0,
-                percentile(costs, 0.95) / 1000.0, percentile(costs, 1.0) / 1000.0));
+                Math.min(costs.length, windowSamples), TickTimeWindow.percentile(costs, 0.50) / 1000.0,
+                TickTimeWindow.percentile(costs, 0.95) / 1000.0, TickTimeWindow.percentile(costs, 1.0) / 1000.0));
         lines.add(String.format(Locale.ROOT,
                 "space sky: windowTicks=%d sent=%d bytes=%d bytesPerTick=%.2f maxSkyBytes=%d "
                         + "aggregateMaxTickBytes=%d",
                 ticks, skiesSent, skyBytes, skyBytes / (double) ticks, maxSkyBytes, aggregateMaxTickBytes));
         lines.add(String.format(Locale.ROOT,
                 "server: last100Ticks msptP50=%.2f msptP95=%.2f msptMax=%.2f heapUsedMiB=%d heapMaxMiB=%d",
-                percentile(mspt, 0.50) / 1.0e6, percentile(mspt, 0.95) / 1.0e6, percentile(mspt, 1.0) / 1.0e6,
+                TickTimeWindow.percentile(mspt, 0.50) / 1.0e6, TickTimeWindow.percentile(mspt, 0.95) / 1.0e6,
+                TickTimeWindow.percentile(mspt, 1.0) / 1.0e6,
                 (heap.totalMemory() - heap.freeMemory()) >> 20, heap.maxMemory() >> 20));
+        lines.add(TickTimeWindow.wholeTickLine(whole));
+        lines.add(loadedChunksLine());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());
             Vec3 at = player.position();
@@ -1079,25 +1095,25 @@ public final class SpaceRuntime {
         return lines;
     }
 
+    /** What the world is holding in memory, by dimension: the cost of every ticket, the ships' included. */
+    private String loadedChunksLine() {
+        StringBuilder line = new StringBuilder("server chunks loaded:");
+        for (ServerLevel level : server.getAllLevels()) {
+            line.append(' ').append(level.dimension().location()).append('=')
+                    .append(level.getChunkSource().getLoadedChunksCount());
+        }
+        return line.toString();
+    }
+
     /** @return one line confirming the stats window was reset */
     public List<String> resetStats() {
-        Arrays.fill(costNanos, 0L);
-        costCount = 0;
-        costNext = 0;
+        cost.reset();
+        wholeTick.reset();
         windowStartTick = server.getTickCount();
         skiesSent = 0;
         skyBytes = 0;
         aggregateMaxTickBytes = 0;
         maxSkyBytes = 0;
         return List.of("space stats window reset at tick " + windowStartTick);
-    }
-
-    /** Nearest-rank percentile of a sorted array, the one method every line above uses. */
-    private static long percentile(long[] sorted, double percentile) {
-        if (sorted.length == 0) {
-            return 0L;
-        }
-        int index = (int) Math.ceil(percentile * sorted.length) - 1;
-        return sorted[Math.max(0, Math.min(sorted.length - 1, index))];
     }
 }

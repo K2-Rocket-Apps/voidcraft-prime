@@ -1,6 +1,6 @@
 # Issue #38: space content evidence
 
-Evidence for slices 1 to 3 of [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38) and
+Evidence for all four slices of [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38) and
 [ADR-0109](../../docs/decisions/0109-space-content-framework.md): the data-driven space content, projected to a
 real client (slice 1, `pr1/`), made real as blocks (slice 2, `pr2/`) and, in slice 3, discovered player by player and
 pushing weightless players, with vessels tracked in the sky, proved with **two real clients** (`pr3/`, at the end of this
@@ -52,10 +52,10 @@ is listed in `docs/space-content.md`.
 ## What it does not show
 
 - **Frame times.** The client runs under Xvfb with Mesa's software rasteriser, so a frame time from it means
-  nothing for a player's hardware and none is recorded. Slice 4 measures on the reference server and a real GPU.
+  nothing for a player's hardware and none is recorded. Slice 4 measured on the reference server and a real GPU (`pr4/`).
 - **That it is convincing.** That is a judgement, and the four screenshots are what to judge it by.
 - **Sodium, Iris or shader packs.** Only vanilla Fast and Fancy are covered here; the Sodium and Iris matrix is
-  slice 4's (ADR-0109 D14).
+  in `pr4/matrix/` (slice 4, ADR-0109 D14).
 - **Anything built or simulated, in slice 1's run.** An asteroid is a direction and a size there. Slice 2's run
   (below) builds them; the ion current and vessels are slice 3.
 - **The default pack's coordinates are not reachable on foot.** The Cradle Field is 150 km out for the reasons in
@@ -139,7 +139,7 @@ lit only by its own light blocks and the lightmap's own floor):
 ## What it does not show
 
 - **Frame times.** The client runs under Xvfb with Mesa's software rasteriser, so a frame time from it means nothing for
-  a player's hardware and none is recorded. Slice 4 measures.
+  a player's hardware and none is recorded. Slice 4's measurements are in `pr4/`.
 - **A hull trigger.** A hull cannot be spawned in production; `HULL_RANGE` is proved by in-process tests only.
 - **Two clients.** One client; the two-player behaviour is an in-process test.
 - **That it is convincing.** That is a judgement; the screenshots are what to judge it by. They are dark, and a station
@@ -155,7 +155,7 @@ lit only by its own light blocks and the lightmap's own floor):
 
 `scripts/space-discovery-smoke.sh` (with `SPACE_DISCOVERY_EVIDENCE=1`) is the run, `SpaceDiscoveryWitness.java.txt` its
 temporary client harness (the same `.java.txt` arrangement as slices 1 and 2) and `scripts/space-discovery-judge.py` the
-judge: **80 of 80 assertions** in three stages on one machine, a dedicated server and **two real clients under two Xvfb
+judge: **88 of 88 assertions** (80 from slice 3 and 8 for the slice 4 `fly` phase: a hull under its own engines crosses the naked-eye range both ways and holds a rock by itself) in three stages on one machine, a dedicated server and **two real clients under two Xvfb
 displays** (`:97` and `:95`), on a fresh flat world with a fixed level seed. The harness reports what each client
 *actually received and holds*: it polls the receive counter every client tick and counts a sky it could not have seen
 (`missed`), so "client B never held the key" is a statement about every sky B was sent.
@@ -235,9 +235,17 @@ Looked at by the author, not asserted:
   player's hardware and none is recorded.
 - **That it is convincing.** That is a judgement; the screenshots are what to judge it by.
 - **The pulse.** A still image cannot show a slow opacity swing; the factor is tested in `SkySceneTest`.
-- **A hull pushed, or a vessel spawned.** Neither is built (ADR-0109 gaps); the fixture ship is a plate made by a dev command and bound by
-  hand.
+- **A hull pushed.** It is not built (ADR-0109 gaps). Vessels the server builds came with Issue #414 (`scripts/vessel-spawn-smoke.sh`); this run's
+  fixture ship is a plate made by a dev command and bound by hand.
 - **A real deck.** A one-block plate has no deck to stand above: the Ship API's own "aboard" rule asks whether a player is inside a
   ship's volume, so A is put inside the plate's.
-- **The renderer matrix.** Only the vanilla renderer; Sodium, Iris and shader packs are slice 4's.
+- **The renderer matrix.** Only the vanilla renderer: Sodium, Iris and a shader pack are in `pr4/matrix/` (slice 4).
 - **Two clients on the same server at once beyond two.** The byte bound for a crowd is an in-process test.
+
+---
+
+# Slice 4: measurements (`pr4/`)
+
+The benchmark, the reference-server runs and the renderer matrix are described in `pr4/README.md`: what each measured, on which machine,
+by which command, and what it does not show. The earlier three live proofs were re-run on slice 4's final code (25 of 25, 73 of 73
+and 88 of 88 here), and their evidence above was refreshed by those runs; `scripts/vessel-spawn-smoke.sh` was re-run too (44 of 44, its log not committed: Issue #414's evidence stands).

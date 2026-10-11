@@ -1,0 +1,11 @@
+host: Voidcraft
+CPU(s):                                  8
+Model name:                              Intel(R) Xeon(R) CPU           X5690  @ 3.47GHz
+Mem:           33259       12157       20624           1         876       21101
+openjdk version "17.0.20.1" 2026-08-18
+os: Ubuntu 24.04.5 LTS
+ 23:09:31 up 18:55,  1 user,  load average: 1.65, 1.70, 1.77
+%CPU   RSS COMMAND
+ 148 11813096 java -Xms12G -Xmx12G -Djava.awt.headless=true -Dvoidcraft.devCommands=true -jar fabric-server-launch.jar nogui
+ 5.4 10444 sshd: kihi2024 [priv]
+ 4.2 11448 /usr/lib/systemd/systemd --user

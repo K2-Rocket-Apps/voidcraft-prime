@@ -1,0 +1,71 @@
+[Not Secure] [Server] S4-BEGIN-fly-30s-activity
+space activity: tick=14031 held=1/32 deferred=0 chunks=4/512 records=147/65536 realized=147 modified=0 unappliedGenerations=0
+space placer: backlog=0 budget=2048 maxPerTick=4096 placed=3659204 examined=12463057 renewalSets=20337
+space causes: PLAYER_RANGE=147 HULL_RANGE=0 GRACE=147 HYSTERESIS=1 CAP_DEFERRED=18 CAP_EVICTED=90 BUDGET_BACKLOG=33872 CHUNKS_NOT_RESIDENT=2489 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+  voidcraft:cradle_rocks/g2/292.-1.1 asteroid RELEASING GRACE since=13916 chunks=4 resident=4 realized=true modified=false job=- : nothing within the release range
+space events: 64 recent
+  12308 voidcraft:s4b4096_rock_22 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12315 voidcraft:s4b4096_rock_12 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12322 voidcraft:s4b4096_rock_14 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12331 voidcraft:s4b4096_rock_21 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12336 voidcraft:s4b4096_rock_20 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  12356 voidcraft:s4b2048_rock_23 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_3 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_4 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_5 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_6 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_7 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_8 RELEASING->DISTANT GRACE the grace ended
+  12356 voidcraft:s4b2048_rock_9 RELEASING->DISTANT GRACE the grace ended
+  13166 voidcraft:s4b4096_rock_0 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_1 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_10 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_11 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_12 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_13 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_14 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_15 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_16 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_17 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_18 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_19 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_2 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_20 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_21 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_22 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_23 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_3 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_4 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_5 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_6 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_7 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_8 ACTIVE->RELEASING GRACE nothing within the release range
+  13166 voidcraft:s4b4096_rock_9 ACTIVE->RELEASING GRACE nothing within the release range
+  13366 voidcraft:s4b4096_rock_0 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_1 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_10 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_11 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_12 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_13 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_14 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_15 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_16 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_17 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_18 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_19 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_2 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_20 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_21 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_22 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_23 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_3 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_4 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_5 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_6 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_7 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_8 RELEASING->DISTANT GRACE the grace ended
+  13366 voidcraft:s4b4096_rock_9 RELEASING->DISTANT GRACE the grace ended
+  13831 voidcraft:cradle_rocks/g2/292.-1.1 DISTANT->ACTIVATING PLAYER_RANGE realizing
+  13831 voidcraft:cradle_rocks/g2/292.-1.1 ACTIVATING->ACTIVE PLAYER_RANGE its blocks are in the world
+  13916 voidcraft:cradle_rocks/g2/292.-1.1 ACTIVE->RELEASING GRACE nothing within the release range
+[Not Secure] [Server] S4-END-fly-30s-activity

@@ -13,6 +13,7 @@ import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.content.ActivationCause;
+import dev.voidcraft.model.content.ActivationPolicy;
 import dev.voidcraft.model.content.ActivationState;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
@@ -47,6 +48,10 @@ class SpaceSkyServiceActivationTest {
     private static final ActorKey FAR = new ActorKey(12);
     private static final SpaceSkyService.ObjectsPin PIN =
             new SpaceSkyService.ObjectsPin(42L, ObjectGeneration.G1, true);
+
+    /** The ticks that take an observer past the release grace and the lifespan of the last ticket. */
+    private static final int AFTER_THE_GRACE =
+            ActivationPolicy.GRACE_TICKS + ActivationPolicy.TICKET_LIFESPAN_TICKS + 20;
 
     private SpaceSkyService service;
     private RecordingRealizationWorld world;
@@ -301,6 +306,45 @@ class SpaceSkyServiceActivationTest {
             assertTrue(entry(SECOND).isEmpty(), "unprotected, so it was evicted");
             assertTrue(service.drainActivationEvents().stream().anyMatch(event -> event.isEviction()
                     && event.key().equals(SECOND)));
+        }
+    }
+
+    @Nested
+    @DisplayName("unload and reload, repeated (Issue #38 slice 4)")
+    class Churn {
+
+        private long renewalCalls() {
+            return world.renewals.values().stream().mapToLong(Integer::longValue).sum();
+        }
+
+        @Test
+        @DisplayName("fifty approaches and departures leave nothing held or ticketed after each, the one record "
+                + "the first approach made, and not one block written after the first build")
+        void approachAndLeaveFiftyTimes() {
+            service.applyContent(pack(ContentLimits.standard(), first(), second()), PIN, List.of(), List.of(),
+                    List.of(), new TickStamp(0));
+            WorldPoint near = beside(first(), 20);
+            WorldPoint away = new WorldPoint(0.5, 128.5, 0.5);
+            int writesAfterFirstBuild = -1;
+            for (int cycle = 1; cycle <= 50; cycle++) {
+                run(40, Map.of(NEAR, near), Map.of(NEAR, new Feed()));
+                assertEquals(1, service.activity().orElseThrow().held(), "cycle " + cycle + ": held while near");
+                // Past the grace, in the far place: everything is released and the tickets stop being asked for.
+                run(AFTER_THE_GRACE, Map.of(NEAR, away), Map.of(NEAR, new Feed()));
+                long before = renewalCalls();
+                run(10, Map.of(NEAR, away), Map.of(NEAR, new Feed()));
+                ActivationSnapshot snapshot = service.activity().orElseThrow();
+                assertEquals(0, snapshot.held(), "cycle " + cycle + ": nothing is held after leaving");
+                assertEquals(0, snapshot.ticketedChunks(), "cycle " + cycle + ": no chunk is still kept");
+                assertEquals(before, renewalCalls(), "cycle " + cycle + ": no ticket is asked for any more");
+                assertEquals(1, service.stateSnapshot().size(), "cycle " + cycle + ": the one record");
+                assertTrue(service.stateSnapshot().get(0).realized(), "cycle " + cycle + ": and it is realized");
+                if (writesAfterFirstBuild < 0) {
+                    writesAfterFirstBuild = world.writes;
+                    assertTrue(writesAfterFirstBuild > 0, "the first approach built the rock");
+                }
+                assertEquals(writesAfterFirstBuild, world.writes, "cycle " + cycle + ": nothing is built again");
+            }
         }
     }
 

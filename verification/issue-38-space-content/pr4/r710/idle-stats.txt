@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-idle-stats
+space: observers=1 ships=0 activeSectors=1 registryRevision=10 bodies=5
+space content: types=4 regions=9 distributions=10 curated=68 addressable=21023 generation=2 procedural=on fingerprint=48781e5cba9dcd14 revision=1
+space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
+space cost: samples=620 p50Us=121.8 p95Us=290.0 maxUs=1672.9
+space sky: windowTicks=620 sent=16 bytes=42960 bytesPerTick=69.29 maxSkyBytes=2685 aggregateMaxTickBytes=2685
+server: last100Ticks msptP50=3.33 msptP95=4.03 msptMax=21.42 heapUsedMiB=1604 heapMaxMiB=12288
+server whole tick: samples=620 p50Ms=4.15 p95Ms=5.03 maxMs=80.35 over50Ms=1 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+server chunks loaded: minecraft:overworld=2209 minecraft:the_nether=0 minecraft:the_end=0 voidcraft:space=2401
+observer Pilot dimension=voidcraft:space x=2000.500 y=128.500 z=2000.500 sector=sector(0,0,0)
+[Not Secure] [Server] S4-END-idle-stats

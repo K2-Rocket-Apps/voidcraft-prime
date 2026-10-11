@@ -1,0 +1,7 @@
+minecraft=1.20.1
+fabric-loader=0.17.2
+fabric-installer=1.1.2
+0ece50476da3692111ab04b75945c5458e70d98cd069eefc044ab3e57977deeb  mods/fabric-api-0.92.6+1.20.1.jar
+5854dc163849f010e57a2b01e94c4c67127df07668bfb647735e07bc7e4c45d4  mods/valkyrienskies-120-fabric-2.4.11.jar
+12420eadfde1bfbb7468979913552c3175b931cacff867e6264367db0820dc6d  mods/voidcraft-prime-0.1.0.jar
+b98ca33a4b6ced602c141ac01e8c0e05ba9eacaad4b2a75b2f90bf943c67a3f1  fabric-server-launch.jar

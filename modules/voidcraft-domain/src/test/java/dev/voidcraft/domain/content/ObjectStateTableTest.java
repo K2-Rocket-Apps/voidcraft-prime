@@ -201,4 +201,31 @@ class ObjectStateTableTest {
         alone.begin(object("b/g1/0.0.0", 0.5, 0.5, 0.5, 5, 1L));
         assertFalse(alone.canCreate());
     }
+
+    @Test
+    @DisplayName("at the default cap of 65,536 records a snapshot, which runs on the server thread, stays a linear "
+            + "copy: under a tenth of a second where slice 4 measured about two milliseconds")
+    void snapshotAtTheCapStaysLinear() {
+        int cap = 65_536;
+        ObjectStateTable table = new ObjectStateTable(new RecordCap(cap));
+        List<ObjectState> records = new ArrayList<>(cap);
+        for (int i = 0; i < cap; i++) {
+            records.add(new ObjectState(key("rocks/g1/" + (i / 4_096) + "." + (i % 4_096) + ".0"), true, false, 8,
+                    i, i, 100, i));
+        }
+        table.restore(records);
+        long best = Long.MAX_VALUE;
+        for (int run = 0; run < 8; run++) {
+            long start = System.nanoTime();
+            int copied = table.snapshot().size();
+            long took = System.nanoTime() - start;
+            assertEquals(cap, copied);
+            if (run >= 3) {
+                best = Math.min(best, took);
+            }
+        }
+        // A bound that catches the regression it names, not a micro-timing: the linear copy takes 0.5 to 2 ms for
+        // 65,536 records and a sort by key text took 54 ms, so 25 ms (the best of five runs) sits between them.
+        assertTrue(best < 25_000_000L, "the best snapshot of " + cap + " records took " + best / 1_000_000 + " ms");
+    }
 }

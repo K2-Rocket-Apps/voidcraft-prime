@@ -1,0 +1,101 @@
+package dev.voidcraft.bench;
+
+import dev.voidcraft.domain.content.ObjectStateTable;
+import dev.voidcraft.domain.content.RecordCap;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.content.ObjectState;
+import dev.voidcraft.model.space.SectorLayout;
+import dev.voidcraft.persistence.space.FileSpaceObjectsStore;
+import dev.voidcraft.persistence.space.SpaceObjectsCodec;
+import dev.voidcraft.persistence.space.SpaceObjectsSnapshot;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The durable object-state table at the record counts the issue names (0, 1k, 10k, the 65,536 default cap and the
+ * 262,144
+ * ceiling): what a snapshot, an encode, a write, a load and a decode cost, how big the file is, and what the heap
+ * holds.
+ */
+final class StateBench {
+
+    private static final int[] COUNTS = {0, 1_000, 10_000, 65_536, 262_144};
+
+    private StateBench() {
+    }
+
+    static ObjectState state(int i) {
+        CelestialKey key = new CelestialKey("voidcraft", "belt_rocks/g1/" + (i / 4_096) + "." + (i % 4_096) + ".0");
+        return new ObjectState(key, (i & 3) != 0, (i & 7) == 0, 6 + (i % 30), 0x9E3779B97F4A7C15L * (i + 1),
+                (i % 200_000) - 100_000, 100 + (i % 200), i / 200_000);
+    }
+
+    static void run() throws IOException {
+        Bench.header("State: the durable object-state table (ADR-0109 D8)");
+        SectorLayout layout = SectorLayout.standard();
+        SpaceObjectsCodec codec = new SpaceObjectsCodec();
+        for (int count : COUNTS) {
+            // The heap a table holds with its records, measured with nothing else alive: the records are made as the
+            // table takes them and no list of them is kept, so what is counted is what the server retains.
+            long before = Bench.usedHeap();
+            ObjectStateTable table = new ObjectStateTable(new RecordCap(Math.max(count, 1)));
+            List<ObjectState> generated = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                generated.add(state(i));
+            }
+            table.restore(generated);
+            generated = null;
+            long retained = Bench.usedHeap() - before;
+            List<ObjectState> records = table.snapshot();
+            Bench.line("");
+            Bench.line("### " + count + " records");
+            Bench.line("heap a table holds with its " + count + " records (record, key and map entry):"
+                    + " " + Bench.mib(retained)
+                    + (count == 0 ? "" : String.format(" (%.0f bytes a record)", retained / (double) count)));
+            Bench.line("restore (build the sorted map from a list): " + Bench.time(5, 11, () -> {
+                ObjectStateTable fresh = new ObjectStateTable(new RecordCap(Math.max(count, 1)));
+                fresh.restore(records);
+                return fresh.size();
+            }).ms());
+            Bench.line("snapshot (the linear copy a write takes on the server thread): "
+                    + Bench.time(() -> table.snapshot().size()).ms());
+            CelestialKey probe = count == 0 ? new CelestialKey("voidcraft", "none") : state(count / 2).key();
+            Bench.line("one lookup, get(key): " + Bench.time(() -> {
+                long acc = 0;
+                for (int i = 0; i < 1_000; i++) {
+                    acc += table.get(probe).isPresent() ? 1 : 0;
+                }
+                return acc;
+            }).us() + " per 1,000 lookups");
+            SpaceObjectsSnapshot snapshot = new SpaceObjectsSnapshot(layout.spanMetres(), layout.maxIndexMagnitude(),
+                    42L, 2, table.snapshot(), List.of(), List.of());
+            Bench.line("snapshot object (validates the order in one pass): " + Bench.time(
+                    () -> new SpaceObjectsSnapshot(layout.spanMetres(), layout.maxIndexMagnitude(), 42L, 2,
+                            table.snapshot(), List.of(), List.of()).states().size()).ms());
+            byte[] bytes = codec.encode(snapshot);
+            Bench.line("file: " + bytes.length + " bytes (" + Bench.mib(bytes.length) + ")"
+                    + (count == 0 ? "" : String.format(", %.1f bytes a record", bytes.length / (double) count)));
+            Bench.line("encode (writer thread, not the tick): " + Bench.time(5, 21,
+                    () -> codec.encode(snapshot).length).ms());
+            Bench.line("decode (at boot): " + Bench.time(5, 21, () -> codec.decode(bytes).states().size()).ms());
+            Path directory = Files.createTempDirectory("space-bench");
+            try {
+                FileSpaceObjectsStore store = new FileSpaceObjectsStore(directory, codec);
+                Bench.line("write to disk, with fsync, as the store does (writer thread): "
+                        + Bench.time(3, 11, () -> {
+                            store.save(snapshot);
+                            return 1;
+                        }).ms());
+                Bench.line("load from disk and decode (boot): " + Bench.time(3, 11,
+                        () -> store.load().orElseThrow().states().size()).ms());
+            } finally {
+                try (var files = Files.walk(directory)) {
+                    files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+                }
+            }
+        }
+    }
+}

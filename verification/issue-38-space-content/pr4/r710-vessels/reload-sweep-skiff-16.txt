@@ -1,0 +1,6 @@
+[Not Secure] [Server] S4-BEGIN-reload-sweep-skiff-16
+content reloaded
+space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 procedural=on fingerprint=93eca852842f8168 revision=7
+vessel voidcraft:skiff_12 r1 SPAWNING
+Voidcraft developer test ship assembled: Valkyrien Skies ship 16 from a 7x7 minecraft:stone plate at 304800 128 5000 in voidcraft:space
+[Not Secure] [Server] S4-END-reload-sweep-skiff-16

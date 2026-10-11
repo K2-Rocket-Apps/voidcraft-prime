@@ -206,8 +206,9 @@ def sha_of(name):
 if "A" in stages:
     print("== stage A")
     check("stage A: the server exited cleanly", status_a == "0", "status " + status_a)
-    check("stage A: the default pack booted with nothing refused and the new anomaly type and curated object",
-          re.search(r"Voidcraft space content: types=4 .*curated=4 .*refused=0", server_a) is not None)
+    check("stage A: the default pack and the operator's one curated rock (the fly phase's) booted with nothing refused: "
+          "4 types, 5 curated",
+          re.search(r"Voidcraft space content: types=4 .*curated=5 .*refused=0", server_a) is not None)
     d0 = discoveries(capture(server_a, "d0"))
     check("stage A: a fresh world has no discoveries and an empty shared cap",
           d0 == {"records": 0, "players": 0, "noLongerDeclared": 0, "refusedAtCap": 0, "used": 0, "capacity": 65536},
@@ -424,6 +425,58 @@ if "A" in stages:
               and shot_exists(client_a_dir, "a_s6_vessel_far"))
     else:
         skipped("vessel phase")
+
+    # --- fly ---------------------------------------------------------------------------------------------
+    if "fly" in phases and "vessel" in phases:
+        print("-- fly")
+        FLY_ROCK = "voidcraft:fly_rock"
+        sky_a0 = witness(first_a, "SKY", "f0")
+        sky_b0 = witness(first_b, "SKY", "f0")
+        check("stage A fly f0: before it moves, A (19,500 m west) holds the vessel and B (20,500 m east) does not",
+              VESSEL in objects_of(sky_a0) and VESSEL not in objects_of(sky_b0) and sky_a0.get("missed") == "0",
+              "A %s, B %s" % (objects_of(sky_a0).get(VESSEL), objects_of(sky_b0).get(VESSEL)))
+        fa0 = " ".join(capture(server_a, "fa0"))
+        check("stage A fly: nothing holds the rock before the ship comes, with both players 19 km away",
+              FLY_ROCK not in fa0 or not re.search(re.escape(FLY_ROCK) + r" \w+ (ACTIVE|ACTIVATING)", fa0), fa0[:200])
+        check("stage A fly: the fixture was given engines and the autopilot took the goto",
+              "installed fixture on " in server_a and any(
+                  re.search(r"autopilot GOTO on ship#\d+ to \(", line) for line in capture(server_a, "fgoto")),
+              " | ".join(capture(server_a, "fgoto"))[:200])
+        poll_logs = [(i, " ".join(capture(server_a, "fa%d" % i))) for i in range(1, 101)]
+        poll_logs = [(i, text) for i, text in poll_logs if text]
+        held_by_hull = [i for i, text in poll_logs if re.search(
+            re.escape(FLY_ROCK) + r" \w+ ACTIVE HULL_RANGE \S+ \S+ \S+ realized=true", text)]
+        check("stage A fly: while the hull passed 150 m off its line the server held the rock ACTIVE with the cause "
+              "HULL_RANGE, and built it (realized), with no player near",
+              bool(held_by_hull), "polls %d, held in %s" % (len(poll_logs), held_by_hull[:6]))
+        poses = []
+        for i in range(1, 101):
+            text = " ".join(capture(server_a, "fv%d" % i))
+            match = re.search(r"resolves at \((-?[0-9.]+), ", text)
+            if match:
+                poses.append(float(match.group(1)))
+        start = float(pose.group(1)) if pose else (poses[0] if poses else 0.0)
+        check("stage A fly: the ship really moved: the vessel's pose advanced by 1,000 m or more from where the vessel "
+              "phase read it, never backwards",
+              len(poses) >= 3 and poses[-1] - start >= 1000.0 and all(b >= a - 1.0 for a, b in zip(poses, poses[1:])),
+              "from %s to %s over %d polls" % (start, poses[-1:], len(poses)))
+        sky_a1 = witness(first_a, "SKY", "f1")
+        sky_b1 = witness(first_b, "SKY", "f1")
+        check("stage A fly f1: once it has moved on, A has lost the vessel and B holds it: the naked-eye range crossed by a "
+              "moving hull, in both directions, and neither client skipped a sky",
+              VESSEL not in objects_of(sky_a1) and VESSEL in objects_of(sky_b1)
+              and sky_a1.get("missed") == "0" and sky_b1.get("missed") == "0"
+              and int(number(sky_a1.get("skiesSinceMark"))) >= 1,
+              "A %s, B %s" % (objects_of(sky_a1).get(VESSEL), objects_of(sky_b1).get(VESSEL)))
+        fa_end = " ".join(capture(server_a, "fa_end"))
+        check("stage A fly: once the hull is 650 m from the rock and the grace has passed, the rock is no longer held",
+              not re.search(re.escape(FLY_ROCK) + r" \w+ (ACTIVE|ACTIVATING|RELEASING)", fa_end), fa_end[:200])
+        check("stage A fly: the vessel stayed tracked all the way (`space vessels` tracked=1 at the end)",
+              (vessels(capture(server_a, "fv_end")) or {}).get("tracked") == 1, " | ".join(capture(server_a, "fv_end"))[:200])
+    elif "fly" in phases:
+        check("stage A fly: the fly phase needs the vessel phase before it", False)
+    else:
+        skipped("fly phase")
 
     # --- reconnect ---------------------------------------------------------------------------------------
     if "reconnect" in phases:
