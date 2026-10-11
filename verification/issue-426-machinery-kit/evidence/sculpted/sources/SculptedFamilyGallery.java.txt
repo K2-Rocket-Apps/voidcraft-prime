@@ -1,0 +1,440 @@
+package dev.voidcraft.adapter.fabric.client.sculptedgallery;
+
+import dev.voidcraft.adapter.fabric.content.MachineryConditionProperty;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.impl.client.itemgroup.CreativeGuiExtensions;
+import net.fabricmc.fabric.impl.itemgroup.FabricItemGroup;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-client #426 preview. All states are visual fixtures, not powered-system claims. */
+public final class SculptedFamilyGallery {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/sculpted-preview");
+    private static final String TAG = "SCULPTEDKIT";
+    private static final String[] BLOCKS = {"beam_mount", "beam_mount_capital", "beam_mount_light", "decoy_launcher", "decoy_launcher_capital", "decoy_launcher_light", "jammer_array", "jammer_array_capital", "jammer_array_light", "launcher_magazine", "launcher_magazine_capital", "launcher_magazine_light", "launcher_mount", "launcher_mount_capital", "launcher_mount_light", "lift_engine", "lift_engine_capital", "lift_engine_light", "main_engine", "main_engine_capital", "main_engine_light", "phaser_array", "phaser_array_capital", "phaser_array_light", "pointdefense_mount", "pointdefense_mount_capital", "pointdefense_mount_light", "power_breaker", "power_conduit", "power_consumer", "power_generator", "power_storage", "power_storage_capital", "power_storage_light", "reactor_core", "reactor_core_capital", "reactor_core_light", "search_array", "search_array_capital", "search_array_light", "shield_emitter", "shield_emitter_capital", "shield_emitter_light", "spinal_mount", "spinal_mount_capital", "survey_array", "survey_array_capital", "survey_array_light", "thruster", "thruster_capital", "thruster_light"};
+    private static final java.util.Map<String, Integer> EXPECTED_QUADS = java.util.Map.ofEntries(java.util.Map.entry("beam_mount", 80), java.util.Map.entry("beam_mount_capital", 80), java.util.Map.entry("beam_mount_light", 80), java.util.Map.entry("decoy_launcher", 64), java.util.Map.entry("decoy_launcher_capital", 64), java.util.Map.entry("decoy_launcher_light", 64), java.util.Map.entry("jammer_array", 64), java.util.Map.entry("jammer_array_capital", 64), java.util.Map.entry("jammer_array_light", 64), java.util.Map.entry("launcher_magazine", 48), java.util.Map.entry("launcher_magazine_capital", 48), java.util.Map.entry("launcher_magazine_light", 48), java.util.Map.entry("launcher_mount", 78), java.util.Map.entry("launcher_mount_capital", 78), java.util.Map.entry("launcher_mount_light", 78), java.util.Map.entry("lift_engine", 96), java.util.Map.entry("lift_engine_capital", 96), java.util.Map.entry("lift_engine_light", 96), java.util.Map.entry("main_engine", 96), java.util.Map.entry("main_engine_capital", 96), java.util.Map.entry("main_engine_light", 96), java.util.Map.entry("phaser_array", 64), java.util.Map.entry("phaser_array_capital", 64), java.util.Map.entry("phaser_array_light", 64), java.util.Map.entry("pointdefense_mount", 64), java.util.Map.entry("pointdefense_mount_capital", 64), java.util.Map.entry("pointdefense_mount_light", 64), java.util.Map.entry("power_breaker", 64), java.util.Map.entry("power_conduit", 80), java.util.Map.entry("power_consumer", 56), java.util.Map.entry("power_generator", 64), java.util.Map.entry("power_storage", 64), java.util.Map.entry("power_storage_capital", 64), java.util.Map.entry("power_storage_light", 64), java.util.Map.entry("reactor_core", 96), java.util.Map.entry("reactor_core_capital", 96), java.util.Map.entry("reactor_core_light", 96), java.util.Map.entry("search_array", 80), java.util.Map.entry("search_array_capital", 80), java.util.Map.entry("search_array_light", 80), java.util.Map.entry("shield_emitter", 64), java.util.Map.entry("shield_emitter_capital", 64), java.util.Map.entry("shield_emitter_light", 64), java.util.Map.entry("spinal_mount", 80), java.util.Map.entry("spinal_mount_capital", 80), java.util.Map.entry("survey_array", 80), java.util.Map.entry("survey_array_capital", 80), java.util.Map.entry("survey_array_light", 80), java.util.Map.entry("thruster", 80), java.util.Map.entry("thruster_capital", 80), java.util.Map.entry("thruster_light", 80));
+    private static final Direction[] FACINGS = {
+        Direction.NORTH, Direction.EAST, Direction.SOUTH,
+        Direction.WEST, Direction.UP, Direction.DOWN
+    };
+    private static final String[] CONDITIONS = {"offline", "active", "damaged"};
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static final List<Capture> CAPTURES = new ArrayList<>();
+    private static int phase;
+    private static int waitTicks;
+    private static int captureIndex;
+    private static volatile boolean reloadFinished;
+    private static volatile boolean flightReady;
+    private static volatile String flightError;
+
+    private record Fixture(String block, String condition, Direction facing, BlockPos pos) { }
+    private record Capture(String name, double x, double y, double z, float yaw, float pitch,
+            String heldItem, boolean creativeTab) { }
+
+    private SculptedFamilyGallery() { }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SculptedFamilyGallery::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == 90) return;
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        try {
+            switch (phase) {
+                case 0 -> createWorld(client);
+                case 1 -> setupWorld(client);
+                case 10 -> {
+                    if (flightError != null) throw new IllegalStateException(flightError);
+                    if (!flightReady) {
+                        waitTicks = 5;
+                        return;
+                    }
+                    client.player.getAbilities().mayfly = true;
+                    client.player.getAbilities().flying = true;
+                    client.player.onUpdateAbilities();
+                    List<Fixture> fixtures = placeFixtures(client);
+                    waitTicks = 50;
+                    phase = 8;
+                    FIXTURE_CACHE = fixtures;
+                }
+                case 8 -> {
+                    verifyAll(client, false);
+                    buildCaptureList();
+                    LOGGER.info("{} fixture_matrix_verified count={}", TAG, FIXTURE_CACHE.size());
+                    phase = 2;
+                    waitTicks = 20;
+                }
+                case 9 -> {
+                    Capture capture = CAPTURES.get(captureIndex);
+                    if (capture.heldItem() != null) {
+                        String held = String.valueOf(BuiltInRegistries.ITEM.getKey(
+                                client.player.getMainHandItem().getItem()));
+                        if (!("voidcraft:" + capture.heldItem()).equals(held)) {
+                            throw new IllegalStateException("held item mismatch for " + capture.name()
+                                    + ": " + held);
+                        }
+                    }
+                    grab(client, capture.name());
+                    captureIndex++;
+                    phase = 2;
+                    waitTicks = 10;
+                }
+                case 2 -> {
+                    if (PENDING.get() != 0) return;
+                    if (captureIndex < CAPTURES.size()) captureNext(client);
+                    else {
+                        client.options.hideGui = false;
+                        openCreativeTab(client);
+                        phase = 3;
+                        waitTicks = 35;
+                    }
+                }
+                case 3 -> {
+                    if (!(client.screen instanceof CreativeModeInventoryScreen)) {
+                        throw new IllegalStateException("Voidcraft creative tab did not stay open");
+                    }
+                    grab(client, "creative_tab");
+                    phase = 4;
+                    waitTicks = 10;
+                }
+                case 4 -> {
+                    if (PENDING.get() != 0) return;
+                    client.setScreen(null);
+                    client.options.hideGui = true;
+                    phase = 41;
+                    waitTicks = 20;
+                }
+                case 41 -> {
+                    grab(client, "resource_reload_before");
+                    phase = 5;
+                }
+                case 5 -> {
+                    if (PENDING.get() != 0) return;
+                    client.reloadResourcePacks().thenRun(() -> reloadFinished = true);
+                    LOGGER.info("{} resource reload requested", TAG);
+                    phase = 6;
+                    waitTicks = 10;
+                }
+                case 6 -> {
+                    if (!reloadFinished) {
+                        waitTicks = 5;
+                        return;
+                    }
+                    phase = 61;
+                    waitTicks = 20;
+                }
+                case 61 -> {
+                    if (client.getOverlay() != null) {
+                        waitTicks = 10;
+                        return;
+                    }
+                    verifyAll(client, true);
+                    phase = 62;
+                    waitTicks = 30;
+                }
+                case 62 -> {
+                    if (client.getOverlay() != null) {
+                        phase = 61;
+                        return;
+                    }
+                    grab(client, "resource_reload_after");
+                    phase = 7;
+                }
+                case 7 -> {
+                    if (PENDING.get() != 0) return;
+                    LOGGER.info("{} DONE", TAG);
+                    phase = 90;
+                }
+                default -> throw new IllegalStateException("invalid phase " + phase);
+            }
+        } catch (Exception exception) {
+            LOGGER.error("{} FAILED phase={}", TAG, phase, exception);
+            phase = 90;
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) return;
+        client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
+        client.options.fov().set(35);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LevelSettings settings = new LevelSettings("sculpted-kit-gallery", GameType.CREATIVE, false,
+                Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel("sculpted-kit-gallery", settings,
+                new WorldOptions(426L, false, false), registries -> registries
+                        .registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = 1;
+        waitTicks = 50;
+    }
+
+    private static void setupWorld(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            waitTicks = 10;
+            return;
+        }
+        String renderer = String.valueOf(GL11.glGetString(GL11.GL_RENDERER));
+        LOGGER.info("{} host renderer={}", TAG, renderer);
+        client.options.hideGui = true;
+        command(client, "gamemode creative");
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        enableAuthoritativeCreativeFlight(client);
+        phase = 10;
+        waitTicks = 10;
+    }
+
+    private static void enableAuthoritativeCreativeFlight(Minecraft client) {
+        MinecraftServer server = client.getSingleplayerServer();
+        if (server == null || client.player == null) {
+            throw new IllegalStateException("sculpted preview requires its own integrated server");
+        }
+        java.util.UUID playerId = client.player.getUUID();
+        server.execute(() -> {
+            try {
+                ServerPlayer serverPlayer = server.getPlayerList().getPlayer(playerId);
+                if (serverPlayer == null) {
+                    flightError = "integrated-server player was unavailable for flight setup";
+                    return;
+                }
+                serverPlayer.getAbilities().mayfly = true;
+                serverPlayer.getAbilities().flying = true;
+                serverPlayer.onUpdateAbilities();
+                flightReady = true;
+            } catch (RuntimeException failure) {
+                flightError = "integrated-server flight setup failed: " + failure.getClass().getSimpleName();
+            }
+        });
+    }
+
+    private static List<Fixture> FIXTURE_CACHE = List.of();
+
+    private static List<Fixture> placeFixtures(Minecraft client) {
+        List<Fixture> fixtures = new ArrayList<>();
+        for (int index = 0; index < BLOCKS.length; index++) {
+            String block = BLOCKS[index];
+            BlockState state = BuiltInRegistries.BLOCK.get(new ResourceLocation("voidcraft", block)).defaultBlockState();
+            BlockPos pos = new BlockPos((index % 8) * 9, -52, 8 + (index / 8) * 9);
+            String facing = state.hasProperty(BlockStateProperties.FACING) ? ",facing=north" : "";
+            command(client, "setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ()
+                    + " voidcraft:" + block + "[condition=active" + facing + "]");
+            fixtures.add(new Fixture(block, "active", Direction.NORTH, pos));
+        }
+        command(client, "tp @s 31 -48 31 180 8");
+        LOGGER.info("{} condition states are explicit visual fixtures; no powered behavior is inferred", TAG);
+        return fixtures;
+    }
+
+    private static void verifyAll(Minecraft client, boolean afterReload) {
+        for (Fixture fixture : FIXTURE_CACHE) {
+            BlockPos pos = fixture.pos();
+            BlockState state = client.level.getBlockState(pos);
+            ResourceLocation actual = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            String expectedId = "voidcraft:" + fixture.block();
+            if (!expectedId.equals(String.valueOf(actual))) {
+                throw new IllegalStateException("fixture missing at " + pos + ": expected "
+                        + expectedId + " got " + actual);
+            }
+            if ((state.hasProperty(BlockStateProperties.FACING)
+                    && state.getValue(BlockStateProperties.FACING) != fixture.facing())
+                    || !state.getValue(MachineryConditionProperty.CONDITION).getSerializedName()
+                            .equals(fixture.condition())) {
+                throw new IllegalStateException("fixture state mismatch at " + pos + ": " + state);
+            }
+            BakedModel model = client.getBlockRenderer().getBlockModel(state);
+            if (model == client.getModelManager().getMissingModel()
+                    || model.getParticleIcon().contents().name().toString().endsWith("missingno")) {
+                throw new IllegalStateException("missing baked mesh for " + expectedId + " " + state);
+            }
+            List<BakedQuad> freeFaces = model.getQuads(state, null, RandomSource.create(426L));
+            int unculled = freeFaces.size();
+            EnumMap<Direction, Integer> normals = new EnumMap<>(Direction.class);
+            for (BakedQuad quad : freeFaces) {
+                normals.merge(quad.getDirection(), 1, Integer::sum);
+            }
+            List<String> normalSummary = new ArrayList<>();
+            for (Direction direction : Direction.values()) {
+                normalSummary.add(direction.getName() + ":" + normals.getOrDefault(direction, 0));
+            }
+            List<String> directional = new ArrayList<>();
+            int total = unculled;
+            for (Direction direction : Direction.values()) {
+                int count = model.getQuads(state, direction, RandomSource.create(426L)).size();
+                total += count;
+                directional.add(direction.getName() + ":" + count);
+            }
+            int expectedQuads = EXPECTED_QUADS.get(fixture.block());
+            if (total != expectedQuads) {
+                throw new IllegalStateException("baked mesh count differs from original source: " + expectedId);
+            }
+            LOGGER.info("{} MODEL block={} condition={} facing={} unculled={} normals={} culled={} total={} reload={}",
+                    TAG, expectedId, fixture.condition(), fixture.facing().getName(), unculled,
+                    String.join(",", normalSummary), String.join(",", directional), total, afterReload);
+        }
+    }
+
+    private static void captureNext(Minecraft client) throws ReflectiveOperationException {
+        Capture capture = CAPTURES.get(captureIndex);
+        if (capture.creativeTab()) {
+            openCreativeTab(client);
+        } else {
+            client.setScreen(null);
+            client.options.hideGui = capture.heldItem() == null;
+            if (capture.heldItem() != null) {
+                command(client, "item replace entity @s weapon.mainhand with voidcraft:" + capture.heldItem());
+            }
+            command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                    capture.x(), capture.y(), capture.z(), capture.yaw(), capture.pitch()));
+        }
+        waitTicks = 18;
+        if (capture.creativeTab()) {
+            phase = 3;
+            return;
+        }
+        phase = 9;
+    }
+
+    private static void buildCaptureList() {
+        CAPTURES.clear();
+        for (Fixture fixture : FIXTURE_CACHE) {
+            for (String view : List.of("front", "quarter")) {
+                double[] camera = camera(fixture.pos(), fixture.facing(), view.equals("quarter"));
+                CAPTURES.add(new Capture(view + "_" + fixture.block() + "_" + fixture.condition()
+                        + "_" + fixture.facing().getName(), camera[0], camera[1], camera[2],
+                        (float) camera[3], (float) camera[4], null, false));
+            }
+        }
+        for (String item : BLOCKS) {
+            CAPTURES.add(new Capture(item + "_held", 7.5, -49.0, 15.5, 0f, 12f, item, false));
+        }
+    }
+
+    private static double[] camera(BlockPos pos, Direction facing, boolean quarter) {
+        double fx = facing.getStepX();
+        double fy = facing.getStepY();
+        double fz = facing.getStepZ();
+        double lx = facing.getAxis().isVertical() ? 1.0 : -fz;
+        double lz = facing.getAxis().isVertical() ? 0.0 : fx;
+        double distance = facing.getAxis().isVertical() ? 3.5 : (quarter ? 5.5 : 5.0);
+        double lateral = quarter ? 2.6 : 0.0;
+        double targetX = pos.getX() + 0.5;
+        double targetY = pos.getY() + 0.5;
+        double targetZ = pos.getZ() + 0.5;
+        double x = targetX + fx * distance + lx * lateral;
+        double eyeY = targetY + fy * distance + (quarter ? 1.2 : 0.6);
+        double z = targetZ + fz * distance + lz * lateral;
+        double dx = targetX - x;
+        double dy = targetY - eyeY;
+        double dz = targetZ - z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        // Teleport coordinates name the player's feet; pitch is aimed from the eye position.
+        double feetY = eyeY - 1.62;
+        return new double[] {x, feetY, z, yaw, pitch};
+    }
+
+    private static void openCreativeTab(Minecraft client) throws ReflectiveOperationException {
+        Registry<CreativeModeTab> tabs = client.level.registryAccess()
+                .registryOrThrow(Registries.CREATIVE_MODE_TAB);
+        ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB,
+                new ResourceLocation("voidcraft", "main"));
+        CreativeModeTab tab = tabs.getOrThrow(key);
+        CreativeModeInventoryScreen screen = new CreativeModeInventoryScreen(
+                client.player, client.level.enabledFeatures(), true);
+        client.setScreen(screen);
+        CreativeGuiExtensions pages = (CreativeGuiExtensions) screen;
+        int targetPage = ((FabricItemGroup) tab).getPage();
+        while (pages.fabric_currentPage() != targetPage) {
+            int before = pages.fabric_currentPage();
+            if (before < targetPage) pages.fabric_nextPage(); else pages.fabric_previousPage();
+            if (pages.fabric_currentPage() == before) {
+                throw new IllegalStateException("creative page is unreachable");
+            }
+        }
+        Method selectTab = CreativeModeInventoryScreen.class.getDeclaredMethod(
+                "selectTab", CreativeModeTab.class);
+        selectTab.setAccessible(true);
+        selectTab.invoke(screen, tab);
+        LOGGER.info("{} creative tab opened page={} item_count={}", TAG, targetPage,
+                tab.getDisplayItems().size());
+    }
+
+    private static void grab(Minecraft client, String name) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            Path screenshot = client.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
+            long bytes = -1;
+            try { bytes = Files.size(screenshot); } catch (Exception ignored) { }
+            if (bytes <= 0) {
+                LOGGER.error("{} FAILED screenshot {} was not written: {}", TAG, name,
+                        message.getString());
+            } else {
+                LOGGER.info("{} SHOT {} bytes={} path={} result={}", TAG, name, bytes,
+                        screenshot.getFileName(), message.getString());
+            }
+            PENDING.decrementAndGet();
+        });
+    }
+
+    private static void command(Minecraft client, String value) {
+        if (client.player == null || client.player.connection == null) {
+            throw new IllegalStateException("no integrated-server command connection");
+        }
+        client.player.connection.sendCommand(value);
+    }
+
+    private static void fail(String reason) {
+        LOGGER.error("{} FAILED {}", TAG, reason);
+        phase = 90;
+    }
+}

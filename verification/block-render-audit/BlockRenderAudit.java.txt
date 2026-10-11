@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.audit;
 
 import com.mojang.blaze3d.platform.GlUtil;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -39,6 +40,8 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -117,6 +120,18 @@ public final class BlockRenderAudit {
 
     private static int frameCount;
 
+    private static long firstFrame;
+
+    private static int acceptedMainFrames;
+    private static int lastFrameIndex = -1;
+    private static int rejectedDuplicateFrames;
+
+    private static int rejectedSecondaryFrames;
+
+    private static int rejectedWorldFrames;
+
+    private static int rejectedTargetFrames;
+
     private BlockRenderAudit() {
     }
 
@@ -124,7 +139,7 @@ public final class BlockRenderAudit {
     public static void register() {
         LOGGER.info("{} harness installed", TAG);
         ClientTickEvents.END_CLIENT_TICK.register(BlockRenderAudit::tick);
-        WorldRenderEvents.END.register(context -> frame());
+        WorldRenderEvents.END.register(context -> frame(Minecraft.getInstance(), context.world()));
     }
 
     private enum Phase { TITLE, JOIN, PLACE, RUN, SETTLE, MEASURE, FLUSH, DONE }
@@ -470,6 +485,13 @@ public final class BlockRenderAudit {
         synchronized (FRAME_MS) {
             frameCount = 0;
             lastFrame = 0;
+            firstFrame = 0;
+            acceptedMainFrames = 0;
+            lastFrameIndex = -1;
+            rejectedDuplicateFrames = 0;
+            rejectedSecondaryFrames = 0;
+            rejectedWorldFrames = 0;
+            rejectedTargetFrames = 0;
             measuring = name;
             measureStart = System.nanoTime();
             phase = Phase.MEASURE;
@@ -477,25 +499,63 @@ public final class BlockRenderAudit {
         LOGGER.info("{} measuring {}", TAG, name);
     }
 
-    private static void frame() {
+    /** END callbacks also run for viewscreen cameras; count only the finished player world pass. */
+    private static void frame(Minecraft client, Object renderedWorld) {
         if (phase != Phase.MEASURE) {
+            return;
+        }
+        if (renderedWorld != client.level) {
+            rejectedWorldFrames++;
+            return;
+        }
+        if (RenderPass.secondary()) {
+            rejectedSecondaryFrames++;
+            return;
+        }
+        if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
+                != client.getMainRenderTarget().frameBufferId) {
+            rejectedTargetFrames++;
             return;
         }
         long now = System.nanoTime();
         synchronized (FRAME_MS) {
+            // Vanilla advances this ring once at the end of Minecraft.runTick. Nested world
+            // callbacks cannot advance it; the same slot identifies the same actual game frame.
+            int frameIndex = client.getFrameTimer().getLogEnd();
+            if (frameIndex == lastFrameIndex) {
+                rejectedDuplicateFrames++;
+                return;
+            }
+            if (lastFrameIndex >= 0 && Math.floorMod(frameIndex - lastFrameIndex, 240) != 1) {
+                fail(measuring + " skipped a vanilla frame boundary: previous=" + lastFrameIndex
+                        + " current=" + frameIndex);
+                return;
+            }
+            lastFrameIndex = frameIndex;
+            acceptedMainFrames++;
+            if (firstFrame == 0) {
+                firstFrame = now;
+            }
             if (lastFrame != 0 && frameCount < FRAME_MS.length) {
                 FRAME_MS[frameCount++] = (now - lastFrame) / 1e6f;
             }
             lastFrame = now;
             if (now - measureStart >= MEASURE_NANOS) {
-                report(Minecraft.getInstance());
-                phase = Phase.RUN;
-                waitTicks = 5;
+                report(client);
+                if (!failed) {
+                    phase = Phase.RUN;
+                    waitTicks = 5;
+                }
             }
         }
     }
 
     private static void report(Minecraft client) {
+        if (frameCount == 0 || acceptedMainFrames != frameCount + 1) {
+            fail(measuring + " has no complete bounded main-frame interval stream: accepted="
+                    + acceptedMainFrames + " intervals=" + frameCount);
+            return;
+        }
         float[] samples = Arrays.copyOf(FRAME_MS, frameCount);
         Arrays.sort(samples);
         double sum = 0;
@@ -508,11 +568,17 @@ public final class BlockRenderAudit {
         }
         int n = samples.length;
         double mean = n == 0 ? 0 : sum / n;
+        double intervalMillis = (lastFrame - firstFrame) / 1e6;
         LOGGER.info("{} FRAMES scene={} n={} meanMs={} p50Ms={} p95Ms={} p99Ms={} maxMs={} fps={} over50={}"
-                        + " settled={} load='{}' chunks='{}'",
+                        + " settled={} load='{}' chunks='{}' acceptedMain={} rejectedSecondary={}"
+                        + " rejectedWorld={} rejectedTarget={} intervalMillis={} observedFps={}"
+                        + " rejectedDuplicate={} vanillaFps={} frameIdentity=vanilla-FrameTimer.logEnd",
                 TAG, measuring, n, fmt(mean), fmt(pct(samples, 0.50)), fmt(pct(samples, 0.95)),
                 fmt(pct(samples, 0.99)), fmt(n == 0 ? 0 : samples[n - 1]), fmt(mean == 0 ? 0 : 1000.0 / mean),
-                over50, lastSettled, loadAverage(), client.levelRenderer.getChunkStatistics());
+                over50, lastSettled, loadAverage(), client.levelRenderer.getChunkStatistics(),
+                acceptedMainFrames, rejectedSecondaryFrames, rejectedWorldFrames, rejectedTargetFrames,
+                fmt(intervalMillis), fmt(intervalMillis == 0 ? 0 : n * 1000.0 / intervalMillis),
+                rejectedDuplicateFrames, client.getFps());
     }
 
     /** Other processes compete with software rendering for the same cores, so every result names the load. */

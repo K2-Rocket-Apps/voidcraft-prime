@@ -1,0 +1,712 @@
+package dev.voidcraft.adapter.fabric.client.audit;
+
+import com.mojang.blaze3d.platform.GlUtil;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Block render audit. It is never part of the mod: it lives in {@code verification/block-render-audit/}
+ * as a {@code .java.txt}, {@code capture.sh} copies it in, calls {@link #register()} from the client
+ * bootstrap, and removes both edits on exit.
+ *
+ * <p>Once per launch, from the client tick, it creates a superflat creative world and:
+ * <ol>
+ *   <li>places every registered {@code voidcraft:} block in a gallery, fails the run if its baked model
+ *       is the missing model, has no quads, or draws any quad with the missing sprite, logs its quad
+ *       count, and photographs it;</li>
+ *   <li>builds one sample section of hull, machinery and structure and photographs it close, medium,
+ *       and far by day, and once at night;</li>
+ *   <li>builds a dense interior, a dense exterior hull, and a solid mass of open models, waits for every
+ *       chunk section to compile, and times frames in each.</li>
+ * </ol>
+ * It judges nothing about appearance. Run it against two trees to compare a model change with what it
+ * replaces: the quad counts, the atlas, and the frame times then have a baseline beside them.
+ */
+public final class BlockRenderAudit {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/block-render-audit");
+
+    private static final String TAG = "BLOCKAUDIT";
+
+    private static final int GROUND_Y = -60;
+
+    private static final int GALLERY_COLUMNS = 8;
+
+    private static final int GALLERY_SPACING = 4;
+
+    private static final int GALLERY_ORIGIN = 4;
+
+    private static final long MEASURE_NANOS = 15_000_000_000L;
+
+    private static final int SETTLE_TICKS = 40;
+
+    /** {@code /tp} places the feet; the camera is this far above them. */
+    private static final double EYE_HEIGHT = 1.62;
+
+    private static final int SETTLE_TIMEOUT_TICKS = 1800;
+
+    private static final Pattern STATS = Pattern.compile("pC: *(\\d+), pU: *(\\d+)");
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static final AtomicInteger PENDING_SHOTS = new AtomicInteger();
+
+    private static final List<String> BLOCKS = new ArrayList<>();
+
+    private static final float[] FRAME_MS = new float[100_000];
+
+    private static Phase phase = Phase.TITLE;
+
+    private static int waitTicks;
+
+    private static int stepIndex;
+
+    private static int placeAttempts;
+
+    private static boolean failed;
+
+    private static int settledFor;
+
+    private static int settleWaited;
+
+    private static boolean lastSettled;
+
+    private static String measuring = "";
+
+    private static long measureStart;
+
+    private static long lastFrame;
+
+    private static int frameCount;
+
+    private static long firstFrame;
+
+    private static int acceptedMainFrames;
+    private static int lastFrameIndex = -1;
+    private static int rejectedDuplicateFrames;
+
+    private static int rejectedSecondaryFrames;
+
+    private static int rejectedWorldFrames;
+
+    private static int rejectedTargetFrames;
+
+    private BlockRenderAudit() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(BlockRenderAudit::tick);
+        WorldRenderEvents.END.register(context -> frame(Minecraft.getInstance(), context.world()));
+    }
+
+    private enum Phase { TITLE, JOIN, PLACE, RUN, SETTLE, MEASURE, FLUSH, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case PLACE -> verifyGallery(client);
+            case RUN -> runNextStep(client);
+            case SETTLE -> settle(client);
+            case MEASURE -> { }
+            case FLUSH -> finishWhenShotsLand();
+            case DONE -> { }
+        }
+    }
+
+    // ------------------------------------------------------------------ world
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "block-render-audit", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "block-render-audit",
+                settings,
+                new WorldOptions(1L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        client.options.hideGui = true;
+        logHost(client);
+        logAtlas(client);
+        for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet()) {
+            if ("voidcraft".equals(id.getNamespace())) {
+                BLOCKS.add(id.getPath());
+            }
+        }
+        BLOCKS.sort(String::compareTo);
+        LOGGER.info("{} blocks {} {}", TAG, BLOCKS.size(), String.join(",", BLOCKS));
+        command(client, "gamemode spectator");
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "gamerule sendCommandFeedback false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 18 -45 26 0 60");
+        placeGallery(client);
+        phase = Phase.PLACE;
+        waitTicks = 60;
+    }
+
+    private static void placeGallery(Minecraft client) {
+        int rows = (BLOCKS.size() + GALLERY_COLUMNS - 1) / GALLERY_COLUMNS;
+        int far = GALLERY_ORIGIN + Math.max(GALLERY_COLUMNS, rows) * GALLERY_SPACING + 2;
+        command(client, "fill -2 " + (GROUND_Y - 1) + " -2 " + far + " " + (GROUND_Y - 1) + " " + far
+                + " minecraft:gray_concrete");
+        for (int i = 0; i < BLOCKS.size(); i++) {
+            BlockPos pos = galleryPos(i);
+            command(client, "setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " "
+                    + stateString(BLOCKS.get(i)));
+        }
+    }
+
+    private static BlockPos galleryPos(int index) {
+        int column = index % GALLERY_COLUMNS;
+        int row = index / GALLERY_COLUMNS;
+        return new BlockPos(GALLERY_ORIGIN + column * GALLERY_SPACING, GROUND_Y,
+                GALLERY_ORIGIN + row * GALLERY_SPACING);
+    }
+
+    /** The block's default state, turned so a facing block shows its front to a camera to the north. */
+    private static String stateString(String id) {
+        return facing(id, "north");
+    }
+
+    private static void verifyGallery(Minecraft client) {
+        for (int i = 0; i < BLOCKS.size(); i++) {
+            BlockState state = client.level.getBlockState(galleryPos(i));
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            if (!"voidcraft".equals(id.getNamespace()) || !BLOCKS.get(i).equals(id.getPath())) {
+                placeAttempts++;
+                if (placeAttempts > 20) {
+                    fail("setblock did not land voidcraft:" + BLOCKS.get(i) + " (found " + state + ")");
+                    return;
+                }
+                LOGGER.info("{} gallery not visible yet, retry {}", TAG, placeAttempts);
+                placeGallery(client);
+                waitTicks = 40;
+                return;
+            }
+        }
+        LOGGER.info("{} gallery placed", TAG);
+        buildScript(client);
+        phase = Phase.RUN;
+        waitTicks = 20;
+    }
+
+    // ------------------------------------------------------------------ script
+
+    private static void buildScript(Minecraft client) {
+        STEPS.add(new Step("settle-gallery", 1, () -> beginSettle("gallery")));
+        for (int i = 0; i < BLOCKS.size(); i++) {
+            String id = BLOCKS.get(i);
+            BlockPos pos = galleryPos(i);
+            STEPS.add(new Step("pose-" + id, 10, () -> {
+                double x = pos.getX() + 0.5;
+                double y = pos.getY() + 0.5;
+                double z = pos.getZ() + 0.5;
+                pose(client, x, y, z, x + 1.5, y + 1.2, z - 1.9);
+            }));
+            STEPS.add(new Step("block-" + id, 2, () -> {
+                assertResolved(client, id, pos);
+                grab(client, "block-" + id, "voidcraft:" + id + " at " + pos.toShortString());
+            }));
+        }
+        STEPS.add(new Step("pose-gallery", 30, () -> {
+            int rows = (BLOCKS.size() + GALLERY_COLUMNS - 1) / GALLERY_COLUMNS;
+            double midX = GALLERY_ORIGIN + (GALLERY_COLUMNS - 1) * GALLERY_SPACING / 2.0 + 0.5;
+            double midZ = GALLERY_ORIGIN + (rows - 1) * GALLERY_SPACING / 2.0 + 0.5;
+            pose(client, midX, GROUND_Y, midZ, midX, GROUND_Y + 26, midZ - 30);
+        }));
+        STEPS.add(new Step("gallery-overview", 20, () -> grab(client, "gallery-overview",
+                "every voidcraft block in one frame")));
+
+        STEPS.add(new Step("build-section", 20, () -> buildSection(client)));
+        STEPS.add(new Step("settle-section", 1, () -> beginSettle("section")));
+        STEPS.add(new Step("pose-close", 30, () -> pose(client, 7.5, -55.5, 80, 9.5, -54.5, 75.5)));
+        STEPS.add(new Step("section-close", 20, () -> grab(client, "section-close", "hull section at about 5 m")));
+        STEPS.add(new Step("pose-medium", 30, () -> pose(client, 7.5, -55.5, 80, 7.5, -53, 66)));
+        STEPS.add(new Step("section-medium", 20, () -> grab(client, "section-medium", "hull section at about 14 m")));
+        STEPS.add(new Step("pose-far", 30, () -> pose(client, 7.5, -55.5, 80, 7.5, -46, 40)));
+        STEPS.add(new Step("section-far", 20, () -> grab(client, "section-far", "hull section at about 41 m")));
+        STEPS.add(new Step("night", 10, () -> command(client, "time set midnight")));
+        STEPS.add(new Step("pose-night", 40, () -> pose(client, 7.5, -55.5, 80, 7.5, -53, 66)));
+        STEPS.add(new Step("section-night", 20, () -> grab(client, "section-night",
+                "hull section at about 14 m at midnight")));
+        STEPS.add(new Step("day", 10, () -> command(client, "time set noon")));
+
+        addScene(client, "interior", () -> buildInterior(client),
+                new double[] {316.5, -58, 31, 316.5, -57.4, 1.5});
+        addScene(client, "exterior", () -> buildExterior(client),
+                new double[] {631, -48, 23, 575, -28, -38});
+        addScene(client, "worst", () -> buildWorst(client),
+                new double[] {912, -55, 12, 897.5, -47.5, -3.5});
+
+        STEPS.add(new Step("flush", 1, () -> phase = Phase.FLUSH));
+    }
+
+    private static void addScene(Minecraft client, String name, Runnable build, double[] view) {
+        STEPS.add(new Step("goto-" + name, 40,
+                () -> pose(client, view[0], view[1], view[2], view[3], view[4], view[5])));
+        STEPS.add(new Step("load-" + name, 1, () -> beginSettle("load-" + name)));
+        STEPS.add(new Step("build-" + name, 40, build));
+        STEPS.add(new Step("settle-" + name, 1, () -> beginSettle(name)));
+        STEPS.add(new Step("scene-" + name, 20, () -> grab(client, "scene-" + name, name + " as measured")));
+        STEPS.add(new Step("measure-" + name, 1, () -> beginMeasure(name)));
+    }
+
+    private static void runNextStep(Minecraft client) {
+        if (failed) {
+            return;
+        }
+        if (stepIndex >= STEPS.size()) {
+            phase = Phase.FLUSH;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        stepIndex++;
+        LOGGER.info("{} step {}", TAG, step.label);
+        try {
+            step.action.run();
+        } catch (RuntimeException e) {
+            fail(step.label + ": " + e);
+            return;
+        }
+        if (phase == Phase.RUN) {
+            waitTicks = step.delayTicks;
+        }
+    }
+
+    // ------------------------------------------------------------------ scenes
+
+    /** {@code voidcraft:<id>[facing=<dir>]}, or the plain block when it has no facing property. */
+    private static String facing(String id, String direction) {
+        Block block = BuiltInRegistries.BLOCK.get(new ResourceLocation("voidcraft", id));
+        for (Property<?> property : block.defaultBlockState().getProperties()) {
+            if ("facing".equals(property.getName())) {
+                return "voidcraft:" + id + "[facing=" + direction + "]";
+            }
+        }
+        return "voidcraft:" + id;
+    }
+
+    private static void buildSection(Minecraft client) {
+        command(client, "fill 0 -60 80 14 -51 80 voidcraft:hull_plating");
+        command(client, "fill 0 -51 80 14 -51 80 voidcraft:capital_hull_plate");
+        command(client, "fill 0 -60 80 14 -60 80 voidcraft:capital_armor");
+        command(client, "fill 0 -52 80 14 -52 80 voidcraft:hull_marking");
+        command(client, "fill 6 -52 80 8 -52 80 voidcraft:hull_marking_light");
+        command(client, "fill 2 -55 80 12 -54 80 voidcraft:viewport_panel");
+        command(client, "setblock 3 -59 80 " + facing("thruster", "north"));
+        command(client, "setblock 7 -59 80 " + facing("main_engine", "north"));
+        command(client, "setblock 11 -59 80 " + facing("lift_engine", "north"));
+        command(client, "setblock 4 -57 80 voidcraft:reactor_core");
+        command(client, "setblock 6 -57 80 " + facing("shield_emitter", "north"));
+        command(client, "setblock 8 -57 80 " + facing("phaser_array", "north"));
+        command(client, "setblock 10 -57 80 " + facing("beam_mount", "north"));
+        command(client, "fill 0 -60 79 0 -51 79 voidcraft:structural_rib");
+        command(client, "fill 14 -60 79 14 -51 79 voidcraft:structural_rib");
+        command(client, "fill 1 -60 79 1 -52 79 voidcraft:power_conduit");
+        command(client, "fill 13 -60 79 13 -52 79 voidcraft:coolant_conduit");
+        command(client, "fill 2 -56 79 12 -56 79 voidcraft:catwalk");
+        command(client, "fill 2 -60 77 12 -60 78 voidcraft:grate");
+        command(client, "setblock 5 -59 77 " + facing("helm_console", "north"));
+        command(client, "setblock 7 -59 77 " + facing("tactical_console", "north"));
+        command(client, "setblock 9 -59 77 " + facing("engineering_console", "north"));
+    }
+
+    private static void buildInterior(Minecraft client) {
+        command(client, "fill 300 -60 0 332 -52 32 voidcraft:hull_plating hollow");
+        command(client, "fill 301 -60 1 331 -60 31 voidcraft:grate");
+        command(client, "fill 300 -57 0 332 -57 0 voidcraft:viewport_panel");
+        command(client, "fill 301 -53 1 331 -53 31 voidcraft:wall_panel");
+        for (int z = 2; z <= 30; z += 4) {
+            String conduit = (z / 4) % 2 == 0 ? "power_conduit" : "coolant_conduit";
+            command(client, "fill 301 -54 " + z + " 331 -54 " + z + " voidcraft:" + conduit);
+            command(client, "fill 301 -53 " + z + " 331 -53 " + z + " voidcraft:light_strip");
+        }
+        for (int x = 306; x <= 326; x += 6) {
+            for (int z = 6; z <= 26; z += 10) {
+                command(client, "fill " + x + " -59 " + z + " " + x + " -55 " + z + " voidcraft:structural_rib");
+            }
+        }
+        command(client, "fill 304 -59 8 328 -59 8 " + facing("helm_console", "south"));
+        command(client, "fill 304 -59 12 328 -59 12 " + facing("tactical_console", "south"));
+        command(client, "fill 304 -59 16 328 -59 16 voidcraft:reactor_core");
+        command(client, "fill 304 -59 20 328 -59 20 voidcraft:power_storage");
+        command(client, "fill 304 -59 24 328 -59 24 " + facing("shield_emitter", "south"));
+        command(client, "fill 304 -59 28 328 -59 28 voidcraft:life_support_unit");
+        command(client, "fill 301 -56 1 305 -56 31 voidcraft:catwalk");
+        command(client, "fill 327 -56 1 331 -56 31 voidcraft:catwalk");
+    }
+
+    private static void buildExterior(Minecraft client) {
+        command(client, "fill 600 -60 0 663 -60 47 voidcraft:capital_armor");
+        command(client, "fill 600 -37 0 663 -37 47 voidcraft:capital_hull_plate");
+        command(client, "fill 600 -60 0 663 -37 0 voidcraft:hull_plating");
+        command(client, "fill 600 -60 47 663 -37 47 voidcraft:hull_plating");
+        command(client, "fill 600 -60 0 600 -37 47 voidcraft:hull_plating");
+        command(client, "fill 663 -60 0 663 -37 47 voidcraft:hull_plating");
+        command(client, "fill 600 -40 0 663 -39 0 voidcraft:capital_armor");
+        command(client, "fill 600 -40 0 600 -39 47 voidcraft:capital_armor");
+        command(client, "fill 600 -45 0 663 -45 0 voidcraft:viewport_panel");
+        command(client, "fill 600 -45 0 600 -45 47 voidcraft:viewport_panel");
+        command(client, "fill 600 -52 0 663 -52 0 voidcraft:hull_marking");
+        command(client, "fill 600 -52 0 600 -52 47 voidcraft:hull_marking");
+        for (int x = 602; x <= 662; x += 4) {
+            command(client, "setblock " + x + " -58 0 " + facing("thruster", "north"));
+        }
+        for (int x = 604; x <= 660; x += 8) {
+            command(client, "setblock " + x + " -42 0 " + facing("phaser_array", "north"));
+            command(client, "setblock " + x + " -48 0 " + facing("shield_emitter", "north"));
+        }
+        for (int z = 4; z <= 44; z += 8) {
+            command(client, "setblock 600 -58 " + z + " " + facing("main_engine", "west"));
+            command(client, "setblock 600 -48 " + z + " " + facing("beam_mount", "west"));
+        }
+    }
+
+    private static void buildWorst(Minecraft client) {
+        String[] layers = {
+            "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
+            "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
+            "grate", "catwalk",
+        };
+        for (int i = 0; i < layers.length; i++) {
+            int y = GROUND_Y + i;
+            command(client, "fill 900 " + y + " 0 923 " + y + " 23 voidcraft:" + layers[i]);
+        }
+    }
+
+    // ------------------------------------------------------------------ settle and measure
+
+    private static void beginSettle(String label) {
+        measuring = label;
+        settledFor = 0;
+        settleWaited = 0;
+        phase = Phase.SETTLE;
+    }
+
+    private static void settle(Minecraft client) {
+        settleWaited++;
+        String stats = client.levelRenderer.getChunkStatistics();
+        Matcher match = STATS.matcher(stats);
+        boolean idle = match.find() && Integer.parseInt(match.group(1)) == 0 && Integer.parseInt(match.group(2)) == 0;
+        settledFor = idle ? settledFor + 1 : 0;
+        if (settledFor >= SETTLE_TICKS || settleWaited >= SETTLE_TIMEOUT_TICKS) {
+            lastSettled = settledFor >= SETTLE_TICKS;
+            LOGGER.info("{} settled {} ok={} waitedTicks={} stats='{}'",
+                    TAG, measuring, lastSettled, settleWaited, stats);
+            phase = Phase.RUN;
+            waitTicks = 5;
+        }
+    }
+
+    private static void beginMeasure(String name) {
+        if (!lastSettled) {
+            fail(name + " never settled: the chunk builder still had work after " + SETTLE_TIMEOUT_TICKS + " ticks");
+            return;
+        }
+        synchronized (FRAME_MS) {
+            frameCount = 0;
+            lastFrame = 0;
+            firstFrame = 0;
+            acceptedMainFrames = 0;
+            lastFrameIndex = -1;
+            rejectedDuplicateFrames = 0;
+            rejectedSecondaryFrames = 0;
+            rejectedWorldFrames = 0;
+            rejectedTargetFrames = 0;
+            measuring = name;
+            measureStart = System.nanoTime();
+            phase = Phase.MEASURE;
+        }
+        LOGGER.info("{} measuring {}", TAG, name);
+    }
+
+    /** END callbacks also run for viewscreen cameras; count only the finished player world pass. */
+    private static void frame(Minecraft client, Object renderedWorld) {
+        if (phase != Phase.MEASURE) {
+            return;
+        }
+        if (renderedWorld != client.level) {
+            rejectedWorldFrames++;
+            return;
+        }
+        if (RenderPass.secondary()) {
+            rejectedSecondaryFrames++;
+            return;
+        }
+        if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
+                != client.getMainRenderTarget().frameBufferId) {
+            rejectedTargetFrames++;
+            return;
+        }
+        long now = System.nanoTime();
+        synchronized (FRAME_MS) {
+            // Vanilla advances this ring once at the end of Minecraft.runTick. Nested world
+            // callbacks cannot advance it; the same slot identifies the same actual game frame.
+            int frameIndex = client.getFrameTimer().getLogEnd();
+            if (frameIndex == lastFrameIndex) {
+                rejectedDuplicateFrames++;
+                return;
+            }
+            if (lastFrameIndex >= 0 && Math.floorMod(frameIndex - lastFrameIndex, 240) != 1) {
+                fail(measuring + " skipped a vanilla frame boundary: previous=" + lastFrameIndex
+                        + " current=" + frameIndex);
+                return;
+            }
+            lastFrameIndex = frameIndex;
+            acceptedMainFrames++;
+            if (firstFrame == 0) {
+                firstFrame = now;
+            }
+            if (lastFrame != 0 && frameCount < FRAME_MS.length) {
+                FRAME_MS[frameCount++] = (now - lastFrame) / 1e6f;
+            }
+            lastFrame = now;
+            if (now - measureStart >= MEASURE_NANOS) {
+                report(client);
+                if (!failed) {
+                    phase = Phase.RUN;
+                    waitTicks = 5;
+                }
+            }
+        }
+    }
+
+    private static void report(Minecraft client) {
+        if (frameCount == 0 || acceptedMainFrames != frameCount + 1) {
+            fail(measuring + " has no complete bounded main-frame interval stream: accepted="
+                    + acceptedMainFrames + " intervals=" + frameCount);
+            return;
+        }
+        float[] samples = Arrays.copyOf(FRAME_MS, frameCount);
+        Arrays.sort(samples);
+        double sum = 0;
+        int over50 = 0;
+        for (float sample : samples) {
+            sum += sample;
+            if (sample > 50f) {
+                over50++;
+            }
+        }
+        int n = samples.length;
+        double mean = n == 0 ? 0 : sum / n;
+        double intervalMillis = (lastFrame - firstFrame) / 1e6;
+        LOGGER.info("{} FRAMES scene={} n={} meanMs={} p50Ms={} p95Ms={} p99Ms={} maxMs={} fps={} over50={}"
+                        + " settled={} load='{}' chunks='{}' acceptedMain={} rejectedSecondary={}"
+                        + " rejectedWorld={} rejectedTarget={} intervalMillis={} observedFps={}"
+                        + " rejectedDuplicate={} vanillaFps={} frameIdentity=vanilla-FrameTimer.logEnd",
+                TAG, measuring, n, fmt(mean), fmt(pct(samples, 0.50)), fmt(pct(samples, 0.95)),
+                fmt(pct(samples, 0.99)), fmt(n == 0 ? 0 : samples[n - 1]), fmt(mean == 0 ? 0 : 1000.0 / mean),
+                over50, lastSettled, loadAverage(), client.levelRenderer.getChunkStatistics(),
+                acceptedMainFrames, rejectedSecondaryFrames, rejectedWorldFrames, rejectedTargetFrames,
+                fmt(intervalMillis), fmt(intervalMillis == 0 ? 0 : n * 1000.0 / intervalMillis),
+                rejectedDuplicateFrames, client.getFps());
+    }
+
+    /** Other processes compete with software rendering for the same cores, so every result names the load. */
+    private static String loadAverage() {
+        try {
+            return Files.readString(Path.of("/proc/loadavg")).trim();
+        } catch (IOException e) {
+            return "unknown";
+        }
+    }
+
+    private static double pct(float[] sorted, double q) {
+        if (sorted.length == 0) {
+            return 0;
+        }
+        int index = (int) Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1);
+        return sorted[Math.max(0, index)];
+    }
+
+    private static String fmt(double value) {
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    // ------------------------------------------------------------------ evidence
+
+    private static void logHost(Minecraft client) {
+        LOGGER.info("{} host renderer='{}' vendor='{}' gl='{}' cpu='{}' window={}x{} renderDistance={}"
+                        + " graphics={} maxFps={} vsync={} java={}",
+                TAG, GlUtil.getRenderer(), GlUtil.getVendor(), GlUtil.getOpenGLVersion(), GlUtil.getCpuInfo(),
+                client.getWindow().getWidth(), client.getWindow().getHeight(),
+                client.options.renderDistance().get(), client.options.graphicsMode().get(),
+                client.options.framerateLimit().get(), client.options.enableVsync().get(),
+                System.getProperty("java.version"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void logAtlas(Minecraft client) {
+        try {
+            TextureAtlas atlas = client.getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS);
+            int width = intField(atlas, "width");
+            int height = intField(atlas, "height");
+            int mip = intField(atlas, "mipLevel");
+            Field byName = TextureAtlas.class.getDeclaredField("texturesByName");
+            byName.setAccessible(true);
+            Map<ResourceLocation, ?> sprites = (Map<ResourceLocation, ?>) byName.get(atlas);
+            long voidcraft = sprites.keySet().stream().filter(id -> "voidcraft".equals(id.getNamespace())).count();
+            long bytes = 0;
+            for (int level = 0; level <= mip; level++) {
+                bytes += (long) Math.max(1, width >> level) * Math.max(1, height >> level) * 4L;
+            }
+            LOGGER.info("{} atlas blocks={}x{} mipLevels={} sprites={} voidcraftSprites={} bytesWithMips={}",
+                    TAG, width, height, mip, sprites.size(), voidcraft, bytes);
+        } catch (ReflectiveOperationException e) {
+            fail("could not read the block atlas: " + e);
+        }
+    }
+
+    private static int intField(Object target, String name) throws ReflectiveOperationException {
+        Field field = TextureAtlas.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.getInt(target);
+    }
+
+    private static void assertResolved(Minecraft client, String id, BlockPos pos) {
+        BlockState state = client.level.getBlockState(pos);
+        BakedModel model = client.getBlockRenderer().getBlockModel(state);
+        boolean missingModel = model == client.getModelManager().getMissingModel();
+        String particle = model.getParticleIcon().contents().name().toString();
+        String missingFace = particle.endsWith("missingno") ? "particle" : null;
+        int quads = 0;
+        RandomSource random = RandomSource.create(42L);
+        List<Direction> sides = new ArrayList<>(Arrays.asList(Direction.values()));
+        sides.add(null);
+        for (Direction side : sides) {
+            for (BakedQuad quad : model.getQuads(state, side, random)) {
+                quads++;
+                if (missingFace == null && quad.getSprite().contents().name().getPath().endsWith("missingno")) {
+                    missingFace = String.valueOf(side);
+                }
+            }
+        }
+        LOGGER.info("{} resolved {} state={} missingModel={} particle={} quads={} missingFace={}",
+                TAG, id, state, missingModel, particle, quads, missingFace);
+        if (missingModel || missingFace != null || quads == 0) {
+            fail("voidcraft:" + id + " does not resolve (missingModel=" + missingModel + " missingFace="
+                    + missingFace + " quads=" + quads + ")");
+        }
+    }
+
+    private static void pose(Minecraft client, double targetX, double targetY, double targetZ,
+            double camX, double camY, double camZ) {
+        double dx = targetX - camX;
+        double dy = targetY - camY;
+        double dz = targetZ - camZ;
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, horizontal));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                camX, camY - EYE_HEIGHT, camZ, yaw, pitch));
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        PENDING_SHOTS.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {} - {} ({})", TAG, name, note, message.getString());
+            PENDING_SHOTS.decrementAndGet();
+        });
+    }
+
+    private static void finishWhenShotsLand() {
+        if (!failed && PENDING_SHOTS.get() == 0) {
+            LOGGER.info("{} DONE", TAG);
+            phase = Phase.DONE;
+        }
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void fail(String reason) {
+        if (failed) {
+            return;
+        }
+        failed = true;
+        phase = Phase.DONE;
+        LOGGER.error("{} FAILED {}", TAG, reason);
+    }
+}

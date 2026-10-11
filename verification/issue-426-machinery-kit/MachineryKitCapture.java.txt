@@ -574,10 +574,11 @@ public final class MachineryKitCapture {
                 + x(0) + " " + y(8) + " " + z(RACK_Z) + " voidcraft:power_conduit");
         // A second, physically connected rail powers one representative of every machinery base.
         // The original gallery remains separate so OFFLINE is an actual unserved placement.
+        int railEnd = 18 + 3 * (FAMILIES.length - 1);
         command(client, "fill " + x(-11) + " " + y(8) + " " + z(18) + " "
-                + x(-9) + " " + y(8) + " " + z(39) + " voidcraft:hull_plate");
+                + x(-9) + " " + y(8) + " " + z(railEnd + 1) + " voidcraft:hull_plate");
         command(client, "fill " + x(-10) + " " + y(8) + " " + z(17) + " "
-                + x(-10) + " " + y(8) + " " + z(38) + " voidcraft:power_conduit");
+                + x(-10) + " " + y(8) + " " + z(railEnd) + " voidcraft:power_conduit");
         for (int xx : new int[] {-10, -8}) {
             command(client, "setblock " + x(xx) + " " + y(8) + " " + z(15)
                     + " voidcraft:power_conduit");
@@ -633,8 +634,8 @@ public final class MachineryKitCapture {
         LOGGER.info("{} registered={} shipOwned={} conditionVariants=active,offline,damaged itemModels=51",
                 TAG, IDS.size(), seen);
         LOGGER.info("{} fixture rail=ship-owned-conduit at model (0,6,6)..(0,8,16)..(-10,8,16)"
-                + "..(-10,8,38) deck=469 cells; 21 active samples each adjacent to a 64 W"
-                + " placed generator (16 W link rating)", TAG);
+                + "..(-10,8,{}) samplePitch=3; {} active samples each adjacent to a 64 W"
+                + " placed generator (16 W link rating)", TAG, 18 + 3 * (FAMILIES.length - 1), FAMILIES.length);
         if (seen != 51) {
             fail("expected 51 registered machinery ids; found " + seen);
             return;
@@ -1735,6 +1736,17 @@ public final class MachineryKitCapture {
     }
 
     private static BlockPos findActive(Minecraft client, String[] family) {
+        // Prefer the deliberately spaced, normally powered sample over an obscured hull component.
+        int sampleIndex = Arrays.asList(FAMILIES).indexOf(family);
+        if (sampleIndex >= 0) {
+            BlockPos sample = active(sampleIndex);
+            BlockState state = client.level.getBlockState(sample);
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            if (id != null && id.equals(new ResourceLocation("voidcraft", family[1]))
+                    && "active".equals(value(state, "condition"))) {
+                return sample;
+            }
+        }
         BlockRegion extent = VsClientShipTransforms.blockExtent(client.level, engineShipId)
                 .orElseThrow(() -> new IllegalStateException("no live ship extent for family scan"));
         for (int xx = extent.min().x(); xx <= extent.max().x(); xx++) {
@@ -2043,8 +2055,9 @@ public final class MachineryKitCapture {
     }
 
     private static void cameraNear(Minecraft client, BlockPos at) {
+        // View the outside of the sample rail, away from its adjacent +X generators.
         cameraModel(client, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5,
-                at.getX() + 3.4, at.getY() + 2.4, at.getZ() - 4.5);
+                at.getX() - 2.0, at.getY() + 1.15, at.getZ() - 1.7);
     }
 
     private static Vector3d modelWorld(Minecraft client, double x, double y, double z) {
@@ -2108,11 +2121,11 @@ public final class MachineryKitCapture {
     }
 
     private static BlockPos active(int index) {
-        return new BlockPos(x(-10), y(GRID_Y), z(18 + index));
+        return new BlockPos(x(-10), y(GRID_Y), z(18 + 3 * index));
     }
 
     private static BlockPos activeSource(int index) {
-        return new BlockPos(x(-9), y(GRID_Y), z(18 + index));
+        return new BlockPos(x(-9), y(GRID_Y), z(18 + 3 * index));
     }
 
     private static int x(int local) { return originX + local; }

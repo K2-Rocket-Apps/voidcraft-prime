@@ -169,6 +169,7 @@ def scannedPaths = [
     "verification/issue-426-machinery-kit/README.md",
     "verification/issue-426-machinery-kit/HANDOFF.md",
     "verification/issue-426-machinery-kit/performance.md",
+    "verification/issue-426-machinery-kit/performance-historical.md",
     "verification/issue-426-machinery-kit/acceptance.md",
     "verification/issue-426-machinery-kit/review.md",
     "verification/issue-426-machinery-kit/security-review.md",
@@ -177,6 +178,11 @@ def scannedPaths = [
     "verification/issue-426-machinery-kit/review.py",
     "verification/issue-426-machinery-kit/test_machinery_kit.py",
     "verification/issue-426-machinery-kit/test_client_evidence.py",
+    "verification/issue-426-machinery-kit/windows_server_qualification.py",
+    "verification/issue-426-machinery-kit/windows-server-lock-compat.init.gradle",
+    "verification/issue-426-machinery-kit/test_windows_server_qualification.py",
+    "verification/issue-426-machinery-kit/evidence/sculpted/README.md",
+    "art/machinery-kit",
     "art/machinery-kit/author_sources.py",
     // The block render audit, on the same footing: prose, a capture script, a layout script, and a
     // harness this repository authors. Its output is attached to pull requests, not committed.

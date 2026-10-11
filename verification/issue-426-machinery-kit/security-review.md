@@ -84,3 +84,62 @@ symlinks. The Semgrep config is the official `https://semgrep.dev/c/auto` rules
 downloaded for the scan; its 25 partial-parser errors and four files over 1 MB
 remain disclosed coverage limits. The Dependency-Check command's advisory exit
 is triaged above, rather than represented as a clean scanner exit.
+
+
+## Sculpted current-tree scan triage — 2026-10-11
+
+Separate GPT-6.1 Sol review inspected the actual JSON reports, logs and finding
+source, and executed read-only Python checks. The snapshot manifest contains
+5,709 UTF-8 files / 74,965,179 bytes; every listed snapshot file decoded as UTF-8
+and matched its recorded byte count. Gitleaks itself reports approximately
+73,349,359 scanned bytes, not the full snapshot byte total. Its four matches are
+KnowledgeFixtures.java lines 36, 37, 38 and 40: synthetic hidden-state sentinels
+used to detect disclosure in tests, not credentials. No full Git-history scan
+was performed and no history-clean claim is made.
+
+The fresh Semgrep report has the same two finding identities as semgrep-final.json:
+PointDefenseEngagementMath.java:113 uses a fresh seeded Random for reproducible
+server gameplay hit/miss results, not passwords or tokens; jfr-summary.py:53-54
+flags errors= on Popen as requiring Python 3.6+, a compatibility rule rather than
+command injection (argument vector, no shell). Neither establishes a security
+vulnerability in the inspected use. No new security finding was reported by
+these scans. This is not proof that no vulnerability exists.
+
+Actual Semgrep coverage was 461 executed rules / 4,643 targets, despite the
+initial configuration listing 1,074 rules. The JSON contains 28 errors (two
+syntax errors, 26 partial-parsing errors); the log reports 26 files over 1 MB
+skipped and 1,089 ignore-pattern matches. It was limited to tracked files. The
+first Windows cp1252 startup attempt failed before scanning; the UTF-8 retry
+below produced the actual report. These are disclosed coverage limitations.
+
+Qualitative change-boundary inspection confirms that StaticMeshModels reads at
+most 262,145 bytes per resource and rejects resources above 262,144 bytes, limits
+the index to 4,096 entries, allows only fixed owned block/item model paths, closes
+streams and publishes immutable prepared maps. StaticMeshData limits vertices
+448, faces112, texture mappings64 and alias depth8; validates numeric bounds,
+grid coordinates, indices, UVs and face geometry before baking. Resource packs
+remain client presentation inputs, not gameplay authority. This is a bounded
+parser audit, not exhaustive adversarial resource-pack or JVM-heap qualification.
+The versioned existing plume channel remains server-to-client, bounded in count,
+encoded size and finite quarter-grid origin; condition projection reads committed
+server state and mutates only the replicated appearance through the suppressed
+server mutation boundary with revision/backing checks and a 128-record budget.
+No new player-authoritative gameplay entry point was identified in these paths.
+
+Controller commands (this reviewer inspected outputs; did not rerun scanners):
+
+```text
+python build/sculpted_security_snapshot.py
+build/security-tools/gitleaks/gitleaks.exe dir build/security-tools/sculpted-source-snapshot --redact --report-format json --report-path build/security-tools/sculpted-current-leaks.json
+PYTHONUTF8=1 build/security-tools/python/Scripts/semgrep.exe scan --config build/security-tools/semgrep-auto.yaml --metrics off --disable-version-check --jobs 2 --timeout 10 . --json --output build/security-tools/sculpted-semgrep.json
+```
+
+The environment assignment above denotes PYTHONUTF8=1 for the Windows process.
+Gitleaks exited1 with the four triaged fixtures; the actual Semgrep run exited0
+with two findings. Python checks executed via `python -` independently checked
+manifest counts/bytes/UTF-8 decoding, four finding locations, Semgrep result
+identity against the earlier report, scanned target count and error categories.
+No Gradle/client/heavy tests were launched. Dependency pins remain unchanged;
+the dependency review above uses the October8 report and NVD timestamp, with no
+fresh dependency scan or fresh-NVD claim. This scoped review does not satisfy an
+absent security.yml workflow or replace remaining CI and owner approval gates.

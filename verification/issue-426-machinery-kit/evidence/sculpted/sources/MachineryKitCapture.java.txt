@@ -1,0 +1,2210 @@
+package dev.voidcraft.adapter.fabric.client.machinerykit;
+
+import com.mojang.blaze3d.platform.GlUtil;
+import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
+import dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
+import dev.voidcraft.model.component.ComponentOrigin;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.PenetrationMath;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.ewar.EwarMode;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.propulsion.ActuatorClass;
+import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
+import dev.voidcraft.model.propulsion.ThrusterPlumeOrigin;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.presentation.MachineryPowerReadiness;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKinds;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.lang.reflect.Field;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4dc;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-client Issue #426 harness. Installed and removed by client_evidence.py. */
+public final class MachineryKitCapture {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/machinery-kit");
+    private static final String TAG = "MACHINERYKIT";
+    private static final String[] GRADED = {
+        "beam_mount", "phaser_array", "launcher_mount", "launcher_magazine", "pointdefense_mount",
+        "thruster", "main_engine", "lift_engine", "power_storage", "reactor_core", "shield_emitter",
+        "search_array", "survey_array", "jammer_array", "decoy_launcher"
+    };
+    private static final String[] PLAIN = {
+        "spinal_mount", "spinal_mount_capital", "power_generator", "power_consumer",
+        "power_breaker", "power_conduit"
+    };
+    private static final String[][] FAMILIES = {
+        {"beam-mount", "beam_mount"},
+        {"phaser-array", "phaser_array"},
+        {"spinal-mount", "spinal_mount"},
+        {"spinal-mount-capital", "spinal_mount_capital"},
+        {"launcher-mount", "launcher_mount"},
+        {"launcher-magazine", "launcher_magazine"},
+        {"point-defense", "pointdefense_mount"},
+        {"maneuvering-thruster", "thruster"},
+        {"main-engine", "main_engine"},
+        {"lift-engine", "lift_engine"},
+        {"power-generator", "power_generator"},
+        {"power-consumer", "power_consumer"},
+        {"power-breaker", "power_breaker"},
+        {"power-conduit", "power_conduit"},
+        {"power-storage", "power_storage"},
+        {"reactor-core", "reactor_core"},
+        {"shield-emitter", "shield_emitter"},
+        {"search-array", "search_array"},
+        {"survey-array", "survey_array"},
+        {"jammer-array", "jammer_array"},
+        {"decoy-launcher", "decoy_launcher"}
+    };
+    private static final Direction[] DIRECTIONS = {
+        Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN
+    };
+    private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
+    private static final Pattern SHIP_KEY = Pattern.compile("ship#(\\d+)");
+    private static final Pattern COMPONENT = Pattern.compile("component#(\\d+)");
+    private static final Pattern CORE_AT = Pattern.compile("at=\\((-?\\d+),(-?\\d+),(-?\\d+)\\)");
+    private static final Pattern COUNT = Pattern.compile("Endeavour built: .*?, (\\d+) components discovered");
+    private static final Pattern LIVE = Pattern.compile("components: live=(\\d+)");
+    private static final int GRID_Y = 9;
+    private static final int GRID_COLUMNS = 6;
+    private static final int RACK_Z = 16;
+    private static final double EYE_HEIGHT = 1.62;
+    private static final List<String> IDS = ids();
+    private static final Set<String> ID_SET = Set.copyOf(IDS);
+    private static final List<String> DIRECTIONAL = new ArrayList<>();
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final List<RestoreBlock> TEMPORARY_LAUNCHERS = new ArrayList<>();
+    private static final Map<String, DamageExpectation> DAMAGE_EXPECTATIONS = new LinkedHashMap<>();
+    private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static final boolean COSCO_COUNT_ONLY = Boolean.getBoolean("voidcraft.kit.coscoCountOnly");
+    private static final boolean REVIEW_WORLD = Boolean.getBoolean("voidcraft.kit.reviewWorld");
+    private static final String REVIEW_WORLD_NAME = System.getProperty(
+            "voidcraft.kit.reviewWorldName", "machinery-kit-review");
+    private static final List<Long> COUNT_SHIPS = new ArrayList<>();
+    private static volatile boolean scenarioReady;
+    private static volatile int arenaX;
+    private static volatile int arenaY;
+    private static volatile int arenaZ;
+    private static volatile int endeavourComponents = -1;
+    private static volatile int endeavourFixtureComponents = -1;
+    private static volatile long shipKey = -1;
+    private static volatile long coreToScram = -1;
+    private static int[] scramCoreCell;
+    private static Phase phase = Phase.TITLE;
+    private static int delay;
+    private static int attempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long engineShipId = -1;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static int facingIndex;
+    private static boolean rackAwaitingShot;
+    private static int burnStage;
+    private static int burnAttempts;
+    private static int reviewAttempts;
+    private static boolean burnObserved;
+    private static boolean burnHelmStarted;
+    private static BurnTarget burnTarget;
+    private static long burnBeforeServerTick;
+    private static long completedMainBurnFrames;
+    private static long burnObservationFrame;
+    private static long burnRenderedFrame;
+    private static volatile String burnRenderFailure;
+    private static int countStage;
+    private static int countShipIndex;
+    private static int pendingLive = -1;
+    private static int maximumLive;
+    private static long coscoKey = -1;
+    private static long coscoEngineShipId = -1;
+    private static final int MAX_PHYSICAL_SNAPSHOT = 100_000;
+    private static volatile boolean ewarSubmitted;
+    private static volatile String ewarFailure;
+    private static volatile String screenshotFailure;
+    private static volatile SessionKey ewarSession;
+    private static volatile StationGateway ewarGateway;
+    private static volatile DevCommandContext ewarContext;
+
+    private MachineryKitCapture() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(MachineryKitCapture::tick);
+        WorldRenderEvents.END.register(context -> completedMainBurnFrame(Minecraft.getInstance(),
+                context.world()));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\\n")) {
+                Matcher arena = ARENA.matcher(line);
+                if (arena.find()) {
+                    arenaX = Integer.parseInt(arena.group(1));
+                    arenaY = Integer.parseInt(arena.group(2));
+                    arenaZ = Integer.parseInt(arena.group(3));
+                    LOGGER.info("{} arena world plate=({},{},{})", TAG, arenaX, arenaY, arenaZ);
+                }
+                Matcher count = COUNT.matcher(line);
+                if (count.find()) {
+                    endeavourComponents = Integer.parseInt(count.group(1));
+                    LOGGER.info("{} components Endeavour={} (scenario discovery)", TAG, endeavourComponents);
+                }
+                if (line.contains("Endeavour is yours")) {
+                    scenarioReady = true;
+                }
+                if (COSCO_COUNT_ONLY && line.contains("USS Cosco is yours")) {
+                    scenarioReady = true;
+                }
+                if (COSCO_COUNT_ONLY && line.startsWith("active ships:")) {
+                    Matcher keys = SHIP_KEY.matcher(line);
+                    while (keys.find()) {
+                        long key = Long.parseLong(keys.group(1));
+                        if (!COUNT_SHIPS.contains(key)) {
+                            COUNT_SHIPS.add(key);
+                        }
+                    }
+                }
+                Matcher live = LIVE.matcher(line);
+                if (live.find()) {
+                    if (COSCO_COUNT_ONLY) {
+                        pendingLive = Integer.parseInt(live.group(1));
+                    } else {
+                        endeavourFixtureComponents = Integer.parseInt(live.group(1));
+                    }
+                }
+                if (line.startsWith("you are on")) {
+                    Matcher key = SHIP_KEY.matcher(line);
+                    if (key.find()) {
+                        shipKey = Long.parseLong(key.group(1));
+                    }
+                }
+                if (line.contains("voidcraft:power/generator") && line.contains(" at=")) {
+                    Matcher key = COMPONENT.matcher(line);
+                    Matcher cell = CORE_AT.matcher(line);
+                    if (key.find() && cell.find() && coreToScram < 0) {
+                        coreToScram = Long.parseLong(key.group(1));
+                        scramCoreCell = new int[] {
+                            Integer.parseInt(cell.group(1)), Integer.parseInt(cell.group(2)),
+                            Integer.parseInt(cell.group(3))
+                        };
+                    }
+                }
+                if (line.contains("components") || line.contains("reactor") || line.contains("damage")
+                        || line.contains("refused") || line.startsWith("you are on")
+                        || line.startsWith("1 helm:") || line.startsWith("1a nav:")
+                        || line.startsWith("2 demand:") || line.startsWith("3 allocation:")
+                        || line.startsWith("4 ") || line.startsWith("5 ")) {
+                    LOGGER.info("{} reply {}", TAG, line);
+                }
+            }
+        });
+    }
+
+    private enum Phase {
+        TITLE, JOIN, SCENARIO, LOCATE, PLACE, VERIFY, REVIEW, SCRIPT, FACING, BURN, FLUSH, COUNT, DONE
+    }
+
+    private record Step(String label, int waitTicks, Runnable action) {
+    }
+
+    private record RestoreBlock(BlockPos cell, String idAndProperties, String facing) {
+    }
+
+    private record DamageExpectation(long key, int before, int maximum) {
+    }
+
+    private record BurnCandidate(ModelPoint rawCentre, ModelPoint anchor, BlockPos cell,
+            String blockId, Direction facing, ActuatorClass kind, ModelVector thrust) {
+    }
+
+    private record BurnTarget(BurnCandidate candidate, long componentKey) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        if (delay-- > 0) {
+            return;
+        }
+        try {
+            switch (phase) {
+                case TITLE -> createWorld(client);
+                case JOIN -> join(client);
+                case SCENARIO -> startScenario(client);
+                case LOCATE -> locate(client);
+                case PLACE -> placeGallery(client);
+                case VERIFY -> verifyGallery(client);
+                case REVIEW -> reviewReady(client);
+                case SCRIPT -> nextStep();
+                case FACING -> facingStep(client);
+                case BURN -> burnStep(client);
+                case FLUSH -> finish();
+                case COUNT -> countCosco(client);
+                case DONE -> { }
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} TRACE phase={}", TAG, phase, failure);
+            fail("phase=" + phase + " " + deepestCause(failure));
+        }
+    }
+
+    private static String deepestCause(Throwable failure) {
+        Throwable root = failure;
+        for (int depth = 0; depth < 8 && root.getCause() != null; depth++) {
+            root = root.getCause();
+        }
+        return root.toString();
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        if (!REVIEW_WORLD) {
+            GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        }
+        if (REVIEW_WORLD && (!REVIEW_WORLD_NAME.matches("machinery-kit-review(?:-[A-Za-z0-9_-]{1,64})?")
+                || Files.exists(client.gameDirectory.toPath().resolve("saves").resolve(REVIEW_WORLD_NAME)))) {
+            fail("review world name must be safe, fresh, and unique: " + REVIEW_WORLD_NAME);
+            return;
+        }
+        String world = REVIEW_WORLD ? REVIEW_WORLD_NAME
+                : COSCO_COUNT_ONLY ? "machinery-kit-capture-cosco" : "machinery-kit-capture";
+        client.createWorldOpenFlows().createFreshLevel(world,
+                new LevelSettings(world, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(426L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        delay = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        client.options.hideGui = true;
+        LOGGER.info("{} host renderer='{}' vendor='{}' gl='{}' java={}", TAG,
+                GlUtil.getRenderer(), GlUtil.getVendor(), GlUtil.getOpenGLVersion(),
+                System.getProperty("java.version"));
+        phase = Phase.SCENARIO;
+        delay = 40;
+    }
+
+    private static void startScenario(Minecraft client) {
+        String ship = COSCO_COUNT_ONLY && !REVIEW_WORLD ? "cosco" : "endeavour";
+        command(client, "voidcraftdev scenario sandbox ship " + ship);
+        LOGGER.info("{} scenario sandbox ship {} requested", TAG, ship);
+        phase = COSCO_COUNT_ONLY && !REVIEW_WORLD ? Phase.COUNT : Phase.LOCATE;
+        delay = 100;
+    }
+
+    private static void countCosco(Minecraft client) {
+        if (!scenarioReady) {
+            if (++attempts > 1_200) {
+                fail("USS Cosco scenario did not reach its RUNNING beat");
+            }
+            delay = 10;
+            return;
+        }
+        if (countStage == 0) {
+            command(client, "voidcraftdev ship list");
+            countStage = 1;
+            delay = 30;
+            return;
+        }
+        if (countStage == 1) {
+            if (COUNT_SHIPS.isEmpty()) {
+                fail("ship list gave no actual Voidcraft ship keys for the Cosco scenario");
+                return;
+            }
+            countStage = 2;
+        }
+        if (countStage == 2) {
+            if (countShipIndex >= COUNT_SHIPS.size()) {
+                if (maximumLive < 1_000) {
+                    fail("no capital-scale live component count was reported; max=" + maximumLive);
+                    return;
+                }
+                LOGGER.info("{} COUNT Cosco live={} candidates={} source=authoritative-inspect-component",
+                        TAG, maximumLive, COUNT_SHIPS.size());
+                client.options.hideGui = false;
+                teleport(client, new Vector3d(arenaX + 95, arenaY + 65, arenaZ + 95),
+                        new Vector3d(arenaX, arenaY + 20, arenaZ));
+                countStage = 4;
+                delay = 50;
+                return;
+            }
+            pendingLive = -1;
+            command(client, "voidcraftdev inspect component " + COUNT_SHIPS.get(countShipIndex));
+            countStage = 3;
+            delay = 30;
+            return;
+        }
+        if (countStage == 4) {
+            ViewCount view = viewCount(client, "cosco-count-overview", coscoKey);
+            coscoEngineShipId = view.engineId();
+            screenshot(client, "08-cosco-count-overview");
+            countStage = 5;
+            delay = 10;
+            return;
+        }
+        if (countStage == 5) {
+            if (PENDING.get() > 0) {
+                delay = 5;
+                return;
+            }
+            if (screenshotFailure != null) {
+                fail(screenshotFailure);
+                return;
+            }
+            closeMachineryCamera(client, coscoEngineShipId);
+            countStage = 6;
+            delay = 50;
+            return;
+        }
+        if (countStage == 6) {
+            viewCount(client, "cosco-close-machinery", coscoKey);
+            screenshot(client, "09-cosco-close-machinery");
+            countStage = 7;
+            delay = 10;
+            return;
+        }
+        if (countStage == 7) {
+            if (PENDING.get() > 0) {
+                delay = 5;
+                return;
+            }
+            if (screenshotFailure != null) {
+                fail(screenshotFailure);
+                return;
+            }
+            wholeShipCamera(client, coscoEngineShipId);
+            countStage = 8;
+            delay = 50;
+            return;
+        }
+        if (countStage == 8) {
+            viewCount(client, "cosco-whole-ship", coscoKey, false);
+            screenshot(client, "10-cosco-whole-ship");
+            countStage = 9;
+            delay = 10;
+            return;
+        }
+        if (countStage == 9) {
+            if (PENDING.get() > 0) {
+                delay = 5;
+                return;
+            }
+            if (screenshotFailure != null) {
+                fail(screenshotFailure);
+                return;
+            }
+            LOGGER.info("{} result mode=cosco-count CoscoComponents={}", TAG, maximumLive);
+            LOGGER.info("{} DONE", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        if (pendingLive < 0) {
+            fail("inspect component did not report live count for ship#" + COUNT_SHIPS.get(countShipIndex));
+            return;
+        }
+        LOGGER.info("{} COUNT candidateShip={} live={}", TAG, COUNT_SHIPS.get(countShipIndex), pendingLive);
+        if (pendingLive > maximumLive) {
+            maximumLive = pendingLive;
+            coscoKey = COUNT_SHIPS.get(countShipIndex);
+        }
+        countShipIndex++;
+        countStage = 2;
+        delay = 5;
+    }
+
+    private static void locate(Minecraft client) {
+        if (!scenarioReady || endeavourComponents < 1) {
+            if (++attempts > 120) {
+                fail("Endeavour did not report a built, powered sandbox within 1200 ticks");
+                return;
+            }
+            delay = 10;
+            return;
+        }
+        if (engineShipId < 0) {
+            command(client, String.format(Locale.ROOT, "tp @s %.1f %.1f %.1f 0 0",
+                    arenaX + 0.5, arenaY + 2.0, arenaZ + 14.5));
+            Optional<Long> carrying = VsClientShipTransforms.shipCarrying(client.player);
+            if (carrying.isEmpty()) {
+                if (++attempts > 160) {
+                    fail("client adapter could not identify the live Endeavour at her bridge");
+                    return;
+                }
+                delay = 10;
+                return;
+            }
+            engineShipId = carrying.orElseThrow();
+        }
+        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(client.level, engineShipId);
+        if (extent.isEmpty()) {
+            delay = 10;
+            return;
+        }
+        // The committed Endeavour blueprint reaches -13 in X and -21 in Z from its plate centre.
+        // BlockRegion is ship/model space; camera conversion below is the adapter's render boundary.
+        originX = extent.orElseThrow().min().x() + 13;
+        originY = extent.orElseThrow().min().y();
+        originZ = extent.orElseThrow().min().z() + 21;
+        LOGGER.info("{} live ship engineId={} model origin=({},{},{}) extent={}",
+                TAG, engineShipId, originX, originY, originZ, extent.orElseThrow());
+        command(client, "voidcraftdev ship here");
+        command(client, "voidcraftdev inspect component here voidcraft:power/generator");
+        command(client, "gamemode spectator");
+        phase = Phase.PLACE;
+        delay = 50;
+    }
+
+    private static void placeGallery(Minecraft client) {
+        if (shipKey < 0 || coreToScram < 0) {
+            if (++attempts > 180) {
+                fail("no authoritative ship/component id from developer inspector");
+                return;
+            }
+            delay = 10;
+            return;
+        }
+        // A 13 x 30 display deck is attached to the actual dorsal spine. These are shipyard cells
+        // managed by the assembled ship, not a separate world gallery. No condition is set here.
+        command(client, "setblock " + x(0) + " " + y(7) + " " + z(0) + " voidcraft:hull_plate");
+        command(client, "fill " + x(-11) + " " + y(8) + " " + z(-13) + " "
+                + x(1) + " " + y(8) + " " + z(17) + " voidcraft:hull_plate");
+        // Dedicated connected sample rail. The dorsal conduit already runs through (0,6,6).
+        // This extends it with ordinary placed conduit cells; no blockstate condition is commanded.
+        command(client, "setblock " + x(0) + " " + y(7) + " " + z(6) + " voidcraft:power_conduit");
+        command(client, "fill " + x(0) + " " + y(8) + " " + z(6) + " "
+                + x(0) + " " + y(8) + " " + z(RACK_Z) + " voidcraft:power_conduit");
+        command(client, "fill " + x(-10) + " " + y(8) + " " + z(RACK_Z) + " "
+                + x(0) + " " + y(8) + " " + z(RACK_Z) + " voidcraft:power_conduit");
+        // A second, physically connected rail powers one representative of every machinery base.
+        // The original gallery remains separate so OFFLINE is an actual unserved placement.
+        int railEnd = 18 + 3 * (FAMILIES.length - 1);
+        command(client, "fill " + x(-11) + " " + y(8) + " " + z(18) + " "
+                + x(-9) + " " + y(8) + " " + z(railEnd + 1) + " voidcraft:hull_plate");
+        command(client, "fill " + x(-10) + " " + y(8) + " " + z(17) + " "
+                + x(-10) + " " + y(8) + " " + z(railEnd) + " voidcraft:power_conduit");
+        for (int xx : new int[] {-10, -8}) {
+            command(client, "setblock " + x(xx) + " " + y(8) + " " + z(15)
+                    + " voidcraft:power_conduit");
+            command(client, "setblock " + x(xx) + " " + y(9) + " " + z(15)
+                    + " voidcraft:reactor_core_capital");
+        }
+        command(client, "setblock " + cell(rack(0)) + " voidcraft:jammer_array");
+        command(client, "setblock " + cell(rack(1)) + " voidcraft:decoy_launcher");
+        for (int i = 0; i < IDS.size(); i++) {
+            String id = IDS.get(i);
+            BlockPos at = gallery(i);
+            Block block = block(id);
+            String facing = has(block.defaultBlockState(), "facing") ? "[facing=north]" : "";
+            command(client, "setblock " + cell(at) + " voidcraft:" + id + facing);
+        }
+        for (int i = 0; i < FAMILIES.length; i++) {
+            String id = FAMILIES[i][1];
+            Block block = block(id);
+            String facing = has(block.defaultBlockState(), "facing") ? "[facing=north]" : "";
+            command(client, "setblock " + cell(active(i)) + " voidcraft:" + id + facing);
+            // Each sample has an adjacent ordinary 64 W placed source. The power graph's
+            // 16 W link rating means a single long bus could starve distant samples even
+            // though aggregate reactor capacity looks ample; this remains real allocation.
+            command(client, "setblock " + cell(activeSource(i)) + " voidcraft:power_generator");
+        }
+        phase = Phase.VERIFY;
+        delay = 100;
+    }
+
+    private static void verifyGallery(Minecraft client) {
+        int seen = 0;
+        for (int i = 0; i < IDS.size(); i++) {
+            String id = IDS.get(i);
+            BlockPos at = gallery(i);
+            BlockState state = client.level.getBlockState(at);
+            if (!new ResourceLocation("voidcraft", id).equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()))) {
+                if (++attempts > 30) {
+                    fail("ship gallery cell " + at + " never replicated as " + id);
+                } else {
+                    delay = 20;
+                }
+                return;
+            }
+            if (!VsClientShipTransforms.shipOwningPlacedBlock(client.level, at)
+                    .filter(owner -> owner == engineShipId).isPresent()) {
+                fail("gallery block is not owned by the actual Endeavour: " + id + " at " + at);
+                return;
+            }
+            assertFullCell(client, state, at, id);
+            assertModels(client, id, state);
+            seen++;
+        }
+        LOGGER.info("{} registered={} shipOwned={} conditionVariants=active,offline,damaged itemModels=51",
+                TAG, IDS.size(), seen);
+        LOGGER.info("{} fixture rail=ship-owned-conduit at model (0,6,6)..(0,8,16)..(-10,8,16)"
+                + "..(-10,8,{}) samplePitch=3; {} active samples each adjacent to a 64 W"
+                + " placed generator (16 W link rating)", TAG, 18 + 3 * (FAMILIES.length - 1), FAMILIES.length);
+        if (seen != 51) {
+            fail("expected 51 registered machinery ids; found " + seen);
+            return;
+        }
+        endeavourFixtureComponents = -1;
+        command(client, "voidcraftdev inspect component " + shipKey);
+        if (REVIEW_WORLD) {
+            // Leave the ordinary powered ship and physical gallery to the human. This aisle is
+            // open above the gallery deck, between machinery columns and between gallery rows.
+            cameraModel(client, x(-6) + 0.5, y(GRID_Y) + 0.5, z(-3) + 0.5,
+                    x(-3) + 0.5, y(GRID_Y) + EYE_HEIGHT, z(-2) + 0.5);
+            command(client, "gamemode creative");
+            client.options.hideGui = false;
+            phase = Phase.REVIEW;
+            delay = 30;
+            return;
+        }
+        buildScript(client);
+        phase = Phase.SCRIPT;
+        delay = 30;
+    }
+
+    /** The one-way handoff to the user's normal Creative controls. */
+    private static void reviewReady(Minecraft client) {
+        if (client.player == null || !client.player.getAbilities().instabuild) {
+            if (++reviewAttempts > 40) {
+                fail("review world did not switch the player to Creative");
+            } else {
+                delay = 5;
+            }
+            return;
+        }
+        LOGGER.info("{} REVIEW_READY world={} ship={} engineShip={} registered=51",
+                TAG, REVIEW_WORLD_NAME, shipKey, engineShipId);
+        phase = Phase.DONE;
+    }
+
+    private static void buildScript(Minecraft client) {
+        STEPS.add(new Step("count-real-Endeavour-fixture", 1, () -> {
+            if (endeavourFixtureComponents <= endeavourComponents) {
+                throw new IllegalStateException("no increased authoritative Endeavour component count: base="
+                        + endeavourComponents + " fixture=" + endeavourFixtureComponents);
+            }
+            LOGGER.info("{} COUNT Endeavour base={} fixtureLive={} source=authoritative-inspect-component",
+                    TAG, endeavourComponents, endeavourFixtureComponents);
+        }));
+        STEPS.add(new Step("scram-offline-gallery-sources", 60, () -> scramOfflineSources(client)));
+        STEPS.add(new Step("production-ewar-mode", 60, () -> submitEwar(client)));
+        STEPS.add(new Step("production-ewar-result", 1, () -> {
+            if (!ewarSubmitted || ewarFailure != null) {
+                throw new IllegalStateException("production EWAR station command failed: " + ewarFailure);
+            }
+        }));
+        STEPS.add(new Step("preflight-21-machinery-families", 1, () -> preflightFamilies(client)));
+        STEPS.add(new Step("pose-powered-Endeavour", 40,
+                () -> camera(client, new double[] {-26, 15, 35}, new double[] {0, 5, 6})));
+        STEPS.add(new Step("powered-Endeavour", 2,
+                () -> {
+                    viewCount(client, "powered-endeavour", shipKey);
+                    screenshot(client, "01-powered-endeavour");
+                }));
+        for (int row = 0; row < 9; row++) {
+            final int r = row;
+            STEPS.add(new Step("gallery-row-" + row, 25, () -> {
+                camera(client, new double[] {-3, 15, -12 + r * 3 - 7},
+                        new double[] {-5, GRID_Y, -12 + r * 3});
+            }));
+            STEPS.add(new Step("gallery-row-shot-" + row, 2,
+                    () -> screenshot(client, String.format(Locale.ROOT, "02-gallery-row-%02d", r))));
+        }
+        for (String[] family : FAMILIES) {
+            String name = family[0];
+            STEPS.add(new Step("state-active-" + name, 30, () -> {
+                BlockPos at = findActive(client, family);
+                if (at == null) {
+                    throw new IllegalStateException("no committed active " + name
+                            + " component on Endeavour: " + diagnoseActive(client, family));
+                }
+                cameraNear(client, at);
+                LOGGER.info("{} STATE family={} condition=active modelCell={}", TAG, name, at);
+            }));
+            STEPS.add(new Step("state-active-shot-" + name, 2,
+                    () -> screenshot(client, "05-" + name + "-active")));
+            if (name.equals("launcher-magazine")) {
+                STEPS.add(new Step("remove-compatible-launchers-for-magazine-offline", 70,
+                        () -> removeCompatibleLaunchers(client)));
+            }
+            STEPS.add(new Step("state-offline-" + name, 25, () -> {
+                BlockPos at = gallery(IDS.indexOf(family[1]));
+                assertCondition(client, at, family[1], "offline");
+                cameraNear(client, at);
+                LOGGER.info("{} STATE family={} condition=offline modelCell={}", TAG, name, at);
+            }));
+            STEPS.add(new Step("state-offline-shot-" + name, 2,
+                    () -> screenshot(client, "06-" + name + "-offline")));
+            if (name.equals("launcher-magazine")) {
+                STEPS.add(new Step("restore-compatible-launchers", 70,
+                        () -> restoreCompatibleLaunchers(client)));
+                STEPS.add(new Step("verify-compatible-launchers-restored", 1,
+                        () -> verifyLaunchersRestored(client)));
+            }
+        }
+        STEPS.add(new Step("authorise-real-damage", 25, () -> authoriseDamage(client)));
+        for (String[] family : FAMILIES) {
+            String name = family[0];
+            STEPS.add(new Step("damage-" + name, 100, () -> {
+                BlockPos at = gallery(IDS.indexOf(family[1]));
+                var profile = DAMAGE_MATERIALS.profileOf(new BlockTypeId("voidcraft", family[1]));
+                int energy = Math.addExact(profile.armorClass(), profile.toughness());
+                var predicted = PenetrationMath.strike(energy, profile);
+                if (predicted.integrityRemoved() != 1 || predicted.destroyed()) {
+                    throw new IllegalStateException("no nonfatal one-integrity material strike for "
+                            + family[1] + ": " + profile + " at energy=" + energy);
+                }
+                DAMAGE_EXPECTATIONS.put(name, healthAt(client, at, family[1]));
+                Vector3d world = modelWorld(client, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5);
+                command(client, String.format(Locale.ROOT, "voidcraftdev damage inject %d %.3f %.3f %.3f %d",
+                        shipKey, world.x, world.y, world.z, energy));
+                LOGGER.info("{} DAMAGE family={} modelCell={} worldPoint=({}, {}, {})"
+                        + " material={} blockIntegrity={} armor={} toughness={} energy={}"
+                        + " predictedIntegrityLoss=1 componentBefore={}", TAG, name, at,
+                        world.x, world.y, world.z, profile.id(), profile.integrity(),
+                        profile.armorClass(), profile.toughness(), energy, DAMAGE_EXPECTATIONS.get(name));
+            }));
+            STEPS.add(new Step("state-damaged-" + name, 30, () -> {
+                BlockPos at = gallery(IDS.indexOf(family[1]));
+                assertCommittedDamage(client, at, family[1], DAMAGE_EXPECTATIONS.get(name));
+                assertCondition(client, at, family[1], "damaged");
+                cameraNear(client, at);
+                LOGGER.info("{} STATE family={} condition=damaged modelCell={}", TAG, name, at);
+            }));
+            STEPS.add(new Step("state-damaged-shot-" + name, 2,
+                    () -> screenshot(client, "07-" + name + "-damaged")));
+        }
+        STEPS.add(new Step("creative-items", 30, () -> command(client, "gamemode creative")));
+        // A server-given item in the player's real hotbar beside its placed counterpart.
+        for (int i = 0; i < IDS.size(); i++) {
+            final int index = i;
+            STEPS.add(new Step("item-" + IDS.get(i), 15, () -> {
+                String id = IDS.get(index);
+                BlockPos at = gallery(index);
+                command(client, "item replace entity @s hotbar.0 with voidcraft:" + id);
+                client.player.getInventory().selected = 0;
+                client.options.hideGui = false;
+                cameraModel(client, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5,
+                        at.getX() + 2.8, at.getY() + 2.2, at.getZ() - 3.5);
+            }));
+            STEPS.add(new Step("item-shot-" + IDS.get(i), 2,
+                    () -> screenshot(client, "03-item-world-" + IDS.get(index))));
+        }
+        STEPS.add(new Step("spectate-after-items", 25, () -> {
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+        }));
+        STEPS.add(new Step("six-facing-rack", 1, () -> {
+            client.options.hideGui = true;
+            facingIndex = 0;
+            phase = Phase.FACING;
+        }));
+    }
+
+    private static void nextStep() {
+        if (stepIndex >= STEPS.size()) {
+            phase = Phase.FLUSH;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        delay = step.waitTicks();
+    }
+
+    private static void facingStep(Minecraft client) {
+        if (rackAwaitingShot) {
+            screenshot(client, "04-six-facings-" + DIRECTIONAL.get(facingIndex));
+            facingIndex++;
+            rackAwaitingShot = false;
+            delay = 12;
+            return;
+        }
+        if (facingIndex >= DIRECTIONAL.size()) {
+            LOGGER.info("{} allSixFacings ids={} checks={}", TAG, DIRECTIONAL.size(), 6 * DIRECTIONAL.size());
+            burnStage = 0;
+            phase = Phase.BURN;
+            return;
+        }
+        String id = DIRECTIONAL.get(facingIndex);
+        for (int i = 0; i < DIRECTIONS.length; i++) {
+            BlockPos at = rack(i);
+            command(client, "setblock " + cell(at) + " voidcraft:" + id
+                    + "[facing=" + DIRECTIONS[i].getName() + "]");
+        }
+        delay = 35;
+        phase = Phase.FLUSH;
+        // FLUSH waits for replication before photographing the rack.
+        STEPS.clear();
+        STEPS.add(new Step("rack-verify", 1, () -> verifyFacingRack(client, id)));
+        stepIndex = 0;
+    }
+
+    private static void verifyFacingRack(Minecraft client, String id) {
+        for (int i = 0; i < DIRECTIONS.length; i++) {
+            BlockPos at = rack(i);
+            BlockState state = client.level.getBlockState(at);
+            if (!id.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath())
+                    || !DIRECTIONS[i].getName().equals(value(state, "facing"))) {
+                fail("six-facing rack did not replicate " + id + "/" + DIRECTIONS[i] + " at " + at);
+                return;
+            }
+            if (!VsClientShipTransforms.shipOwningPlacedBlock(client.level, at)
+                    .filter(owner -> owner == engineShipId).isPresent()) {
+                fail("facing rack block is not owned by Endeavour: " + at);
+                return;
+            }
+            assertFullCell(client, state, at, id);
+        }
+        assertAuthoritativeAxes(client, id);
+        camera(client, new double[] {-4, 15, 25}, new double[] {-5, GRID_Y, RACK_Z});
+        rackAwaitingShot = true;
+        phase = Phase.FACING;
+        delay = 20;
+    }
+
+    /** A production Helm burn after all static photos, never a fabricated plume packet. */
+    private static void burnStep(Minecraft client) {
+        switch (burnStage) {
+            case 0 -> {
+                if (PENDING.get() > 0) {
+                    delay = 5;
+                    return;
+                }
+                if (screenshotFailure != null) {
+                    throw new IllegalStateException(screenshotFailure);
+                }
+                if (shots != 153) {
+                    throw new IllegalStateException("live burn must follow 153 matrix photos, got " + shots);
+                }
+                // The production projector publishes only the twelve brightest actuators.
+                // Record the authoritative tick before Helm changes its demand. A nozzle may
+                // already be trimming +Z, so its prior presence is not a reason to reject it.
+                burnBeforeServerTick = currentBurnServerTick(client);
+                command(client, "voidcraftdev helm " + shipKey + " throttle 100");
+                command(client, "voidcraftdev helm " + shipKey + " forward");
+                burnHelmStarted = true;
+                LOGGER.info("{} BURN Helm=forward demandedShipAxis=+Z beforeServerTick={}"
+                                + " stimulus=normal-dev-command", TAG, burnBeforeServerTick);
+                burnStage = 1;
+                delay = 12;
+            }
+            case 1 -> {
+                burnTarget = selectPublishedPhysicalBurn(client);
+                if (burnTarget == null) {
+                    if (++burnAttempts > 100) {
+                        command(client, "voidcraftdev inspect flight " + shipKey);
+                        throw new IllegalStateException("no current allocated +Z physical actuator among"
+                                + " the bounded client plume set after Helm forward; "
+                                + burnStoreDiagnostic());
+                    }
+                    delay = 2;
+                    return;
+                }
+                BurnCandidate chosen = burnTarget.candidate();
+                ModelPoint raw = chosen.rawCentre();
+                ModelVector force = chosen.thrust();
+                cameraModel(client, raw.x() - force.x() * 0.55,
+                        raw.y() - force.y() * 0.55, raw.z() - force.z() * 0.55,
+                        raw.x() - force.x() * 6.5 - 3.5,
+                        raw.y() - force.y() * 6.5 + 3.5,
+                        raw.z() - force.z() * 6.5);
+                LOGGER.info("{} BURN selected physicalComponent#{} id={} cell={} facing={}"
+                                + " centre={} thrust={} cap=12 source=received-production-set",
+                        TAG, burnTarget.componentKey(), chosen.blockId(), chosen.cell(),
+                        chosen.facing(), raw, force);
+                burnStage = 2;
+                delay = 10;
+            }
+            case 2 -> {
+                if (assertLivePlacedPlume(client, burnTarget)) {
+                    burnObservationFrame = completedMainBurnFrames;
+                    burnAttempts = 0;
+                    LOGGER.info("{} BURN placed emission received at mainFrame={} awaiting rendered frame",
+                            TAG, burnObservationFrame);
+                    burnStage = 3;
+                    delay = 1;
+                } else if (++burnAttempts > 100) {
+                    command(client, "voidcraftdev inspect flight " + shipKey);
+                    throw new IllegalStateException("selected physical actuator left published +Z set "
+                            + burnTarget + "; " + burnStoreDiagnostic());
+                } else {
+                    delay = 2;
+                }
+            }
+            case 3 -> {
+                if (burnRenderFailure != null) {
+                    throw new IllegalStateException("main-world render failed: " + burnRenderFailure);
+                }
+                if (burnRenderedFrame <= burnObservationFrame) {
+                    if (++burnAttempts > 100) {
+                        throw new IllegalStateException("no completed main-world render carrying the placed"
+                                + " plume after client receipt; observedFrame=" + burnObservationFrame
+                                + " latestMainFrame=" + completedMainBurnFrames);
+                    }
+                    delay = 2;
+                    return;
+                }
+                if (!assertLivePlacedPlume(client, burnTarget)) {
+                    LOGGER.info("{} BURN placed emission expired after renderedFrame={}; await next stream",
+                            TAG, burnRenderedFrame);
+                    burnStage = 2;
+                    delay = 2;
+                    return;
+                }
+                LOGGER.info("{} BURN framebuffer-ready observedFrame={} completedMainFrame={}"
+                                + " glDrawTarget=main; placed emission revalidated", TAG,
+                        burnObservationFrame, burnRenderedFrame);
+                screenshot(client, "154-live-placed-nozzle-burn");
+                burnObserved = true;
+                burnStage = 4;
+                delay = 5;
+            }
+            case 4 -> {
+                if (PENDING.get() > 0) {
+                    delay = 5;
+                    return;
+                }
+                if (screenshotFailure != null) {
+                    throw new IllegalStateException(screenshotFailure);
+                }
+                command(client, "voidcraftdev helm " + shipKey + " estop");
+                burnHelmStarted = false;
+                LOGGER.info("{} BURN Helm=estop command sent after real framebuffer capture"
+                        + " (server application not acknowledged here)", TAG);
+                burnStage = 5;
+                delay = 20;
+            }
+            case 5 -> {
+                if (!burnObserved) {
+                    throw new IllegalStateException("live placed-actuator burn was not observed");
+                }
+                STEPS.clear();
+                stepIndex = 0;
+                phase = Phase.FLUSH;
+            }
+            default -> throw new IllegalStateException("unknown burn stage " + burnStage);
+        }
+    }
+
+    /** Count only a finished player-camera world pass onto Minecraft's actual main target. */
+    private static void completedMainBurnFrame(Minecraft client, Object renderedWorld) {
+        if (phase != Phase.BURN || burnStage != 3 || client.level == null
+                || renderedWorld != client.level || RenderPass.secondary()) {
+            return;
+        }
+        int drawTarget = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        if (drawTarget != client.getMainRenderTarget().frameBufferId) {
+            return;
+        }
+        long frame = ++completedMainBurnFrames;
+        if (frame <= burnObservationFrame) {
+            return;
+        }
+        try {
+            // AFTER_TRANSLUCENT, where the shipped plume renderer draws, has already completed.
+            // The client's networking callback cannot mutate this client-thread store mid-pass.
+            if (assertLivePlacedPlume(client, burnTarget)) {
+                burnRenderedFrame = frame;
+                LOGGER.info("{} BURN completedMainWorldFrame={} drawFramebuffer={}"
+                                + " exactPlacedPlumePresent=true", TAG, frame, drawTarget);
+            }
+        } catch (RuntimeException failure) {
+            burnRenderFailure = failure.toString();
+        }
+    }
+
+    private static boolean forward(ModelVector direction) {
+        return Math.abs(direction.x()) < 0.01 && Math.abs(direction.y()) < 0.01
+                && direction.z() > 0.99;
+    }
+
+    private static ModelPoint rawCentre(ModelPoint anchor, ActuatorPlumeSample sample) {
+        return anchor.plus(new ModelVector(sample.position().x(), sample.position().y(),
+                sample.position().z()));
+    }
+
+    /** Capture a server tick before sending the normal Helm command. */
+    private static long currentBurnServerTick(Minecraft client) {
+        CompletableFuture<Long> answer = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                answer.complete(ctx.tick().tick());
+            } catch (Throwable failure) {
+                answer.completeExceptionally(failure);
+            }
+        });
+        try {
+            return answer.get(5, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException("read authoritative tick before Helm burn", failure);
+        }
+    }
+
+    /** Candidates are drawn only from the actual bounded client render store. */
+    private static List<BurnCandidate> publishedBurnCandidates(Minecraft client) {
+        List<BurnCandidate> candidates = new ArrayList<>();
+        for (var ship : ThrusterPlumeClientState.effects().exhaust(
+                ThrusterPlumeClientState.tick(), 0.0)) {
+            if (ship.shipId() != engineShipId) {
+                continue;
+            }
+            for (var plume : ship.plumes()) {
+                ActuatorPlumeSample sample = plume.sample();
+                if (!forward(sample.thrustDirection())
+                        || plume.intensity() + 1.0e-9 < sample.magnitude()) {
+                    continue;
+                }
+                ModelPoint raw = rawCentre(ship.modelAnchor(), sample);
+                var cell = raw.containingCell();
+                BlockPos at = new BlockPos(cell.x(), cell.y(), cell.z());
+                if (raw.x() != at.getX() + 0.5 || raw.y() != at.getY() + 0.5
+                        || raw.z() != at.getZ() + 0.5) {
+                    continue;
+                }
+                BlockState state = client.level.getBlockState(at);
+                String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+                ActuatorClass kind = kindForBlock(id);
+                if (kind != sample.actuatorClass() || !"active".equals(value(state, "condition"))
+                        || !VsClientShipTransforms.shipOwningPlacedBlock(client.level, at)
+                                .filter(owner -> owner == engineShipId).isPresent()) {
+                    continue;
+                }
+                Direction facing = Arrays.stream(DIRECTIONS)
+                        .filter(direction -> direction.getName().equals(value(state, "facing")))
+                        .findFirst().orElse(null);
+                if (facing == null || facing.getStepX() != -Math.round(sample.thrustDirection().x())
+                        || facing.getStepY() != -Math.round(sample.thrustDirection().y())
+                        || facing.getStepZ() != -Math.round(sample.thrustDirection().z())) {
+                    continue;
+                }
+                candidates.add(new BurnCandidate(raw, ship.modelAnchor(), at, id, facing,
+                        kind, sample.thrustDirection()));
+            }
+        }
+        return List.copyOf(candidates);
+    }
+
+    private static ActuatorClass kindForBlock(String id) {
+        if (id.equals("thruster") || id.startsWith("thruster_")) {
+            return ActuatorClass.MANEUVERING_THRUSTER;
+        }
+        if (id.equals("main_engine") || id.startsWith("main_engine_")
+                || id.equals("lift_engine") || id.startsWith("lift_engine_")) {
+            return ActuatorClass.MAIN_ENGINE;
+        }
+        return null;
+    }
+
+    private static BurnTarget selectPublishedPhysicalBurn(Minecraft client) {
+        List<BurnCandidate> candidates = publishedBurnCandidates(client);
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        CompletableFuture<BurnTarget> answer = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                var records = ctx.registry().recordsOf(ship.ship());
+                var solution = ctx.propulsion().solutionOf(ship.ship()).orElse(null);
+                if (solution == null || solution.tick().tick() <= burnBeforeServerTick
+                        || solution.request().linearMetresPerSecondSquared().z() <= 0.0) {
+                    answer.complete(null);
+                    return;
+                }
+                BurnTarget accepted = null;
+                for (BurnCandidate candidate : candidates) {
+                    var record = records.stream()
+                            .filter(found -> found.placement().cell().x() == candidate.cell().getX()
+                                    && found.placement().cell().y() == candidate.cell().getY()
+                                    && found.placement().cell().z() == candidate.cell().getZ())
+                            .findFirst().orElse(null);
+                    if (record == null || record.origin() != ComponentOrigin.PHYSICAL
+                            || !record.health().isIntact()
+                            || !record.placement().modelCentre().equals(candidate.rawCentre())
+                            || !forward(record.placement().forward())
+                            || !record.placement().forward().equals(candidate.thrust())) {
+                        continue;
+                    }
+                    var block = ctx.shipBlocks().sample(ship, record.placement().cell())
+                            .value().orElse(null);
+                    if (block == null || !block.type().equals(
+                            new BlockTypeId("voidcraft", candidate.blockId()))
+                            || block.facing().isEmpty()
+                            || !block.facing().orElseThrow().name().equals(candidate.facing().name())
+                            || !record.typeId().equals(typeForBlock(candidate.blockId()))) {
+                        continue;
+                    }
+                    var applied = solution.allocation().commands().stream()
+                            .filter(command -> command.key().equals(record.key())
+                                    && command.forceNewtons().z() > 0.0)
+                            .findFirst().orElse(null);
+                    if (applied == null) {
+                        continue;
+                    }
+                    accepted = new BurnTarget(candidate, record.key().value());
+                    LOGGER.info("{} BURN authoritative physicalComponent={} type={} health={}"
+                                    + " operating={} block={} facing={} rawCell={} rawCentre={}"
+                                    + " solutionTick={} linearDemandZ={} appliedForceZ={}",
+                            TAG, record.key(), record.typeId(), record.health(),
+                            record.operatingState(), block.type(), block.facing().orElseThrow(),
+                            record.placement().cell(), record.placement().modelCentre(),
+                            solution.tick().tick(),
+                            solution.request().linearMetresPerSecondSquared().z(),
+                            applied.forceNewtons().z());
+                    break;
+                }
+                answer.complete(accepted);
+            } catch (Throwable failure) {
+                answer.completeExceptionally(failure);
+            }
+        });
+        try {
+            return answer.get(5, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException("validate published physical propulsion actuator", failure);
+        }
+    }
+
+    private static dev.voidcraft.model.component.ComponentTypeId typeForBlock(String id) {
+        if (id.equals("thruster") || id.startsWith("thruster_")) {
+            return ThrusterTypes.MANEUVERING_THRUSTER;
+        }
+        if (id.equals("main_engine") || id.startsWith("main_engine_")) {
+            return ThrusterTypes.MAIN_ENGINE;
+        }
+        return ThrusterTypes.LIFT_ENGINE;
+    }
+
+    private static String burnStoreDiagnostic() {
+        StringBuilder report = new StringBuilder("receivedExhaust=");
+        for (var ship : ThrusterPlumeClientState.effects().exhaust(
+                ThrusterPlumeClientState.tick(), 0.0)) {
+            if (ship.shipId() == engineShipId) {
+                report.append(ship.plumes().size()).append('/').append(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
+                for (var plume : ship.plumes()) {
+                    var sample = plume.sample();
+                    report.append(" [raw=").append(rawCentre(ship.modelAnchor(), sample))
+                            .append(" class=").append(sample.actuatorClass())
+                            .append(" thrust=").append(sample.thrustDirection())
+                            .append(" magnitude=").append(sample.magnitude())
+                            .append(" intensity=").append(plume.intensity()).append(']');
+                }
+            }
+        }
+        return report.toString();
+    }
+
+    /** Require the actual selected physical actuator in the renderer's received set. */
+    private static boolean assertLivePlacedPlume(Minecraft client, BurnTarget target) {
+        BurnCandidate chosen = target.candidate();
+        for (var ship : ThrusterPlumeClientState.effects().exhaust(
+                ThrusterPlumeClientState.tick(), 0.0)) {
+            if (ship.shipId() != engineShipId || !ship.modelAnchor().equals(chosen.anchor())) {
+                continue;
+            }
+            for (var plume : ship.plumes()) {
+                ActuatorPlumeSample sample = plume.sample();
+                ModelPoint raw = rawCentre(ship.modelAnchor(), sample);
+                if (!raw.equals(chosen.rawCentre()) || sample.actuatorClass() != chosen.kind()
+                        || !forward(sample.thrustDirection())
+                        || plume.intensity() + 1.0e-9 < sample.magnitude()) {
+                    continue;
+                }
+                BlockState current = client.level.getBlockState(chosen.cell());
+                if (!chosen.blockId().equals(BuiltInRegistries.BLOCK.getKey(current.getBlock()).getPath())
+                        || !"active".equals(value(current, "condition"))
+                        || !chosen.facing().getName().equals(value(current, "facing"))) {
+                    throw new IllegalStateException("selected physical burn block changed: " + chosen);
+                }
+                Matrix4dc rawToWorld = VsClientShipTransforms.renderShipToWorld(
+                        client.level, engineShipId).orElseThrow();
+                Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(
+                        rawToWorld, ship.modelAnchor());
+                var eye = client.gameRenderer.getMainCamera().getPosition();
+                Vector3d viewpoint = new Vector3d(eye.x, eye.y, eye.z);
+                var emission = new ThrusterPlumeGeometry.Emission(sample, plume.intensity());
+                double range = ThrusterPlumeGeometry.nearestRangeMetres(
+                        anchored, List.of(emission), viewpoint);
+                var detail = ThrusterPlumeDetail.select(range,
+                        ThrusterPlumeStyle.forClass(sample.actuatorClass()).lodAggregateMetres(),
+                        ThrusterPlumeStyle.MAX_DRAW_METRES);
+                if (detail != ThrusterPlumeDetail.FULL) {
+                    throw new IllegalStateException("selected physical plume is not in FULL render range: "
+                            + range + "m detail=" + detail);
+                }
+                var core = ThrusterPlumeGeometry.buildShip(anchored, List.of(emission), detail,
+                                viewpoint).stream()
+                        .filter(quad -> quad.layer() == ThrusterPlumeGeometry.Layer.CORE)
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "received physical plume produced no visible renderer core"));
+                Vector3d root = new Vector3d(core.a()).add(core.d()).mul(0.5);
+                Vector3d expected = rawToWorld.transformPosition(new Vector3d(raw.x(), raw.y(), raw.z())
+                        .sub(new Vector3d(sample.thrustDirection().x(), sample.thrustDirection().y(),
+                                sample.thrustDirection().z()).mul(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES)))
+                        .sub(viewpoint);
+                if (root.distance(expected) > 1.0e-7) {
+                    throw new IllegalStateException("received physical plume root " + root
+                            + " differs from actual nozzle " + expected);
+                }
+                LOGGER.info("{} BURN received ship={} component#{} block={} anchor={} sampleRelative={}"
+                                + " rawPhysicalCentre={} thrust={} magnitude={} intensity={}"
+                                + " rangeMetres={} rendererRoot={} mouthOffsetMetres=0.55",
+                        TAG, ship.shipId(), target.componentKey(), chosen.blockId(), ship.modelAnchor(),
+                        sample.position(), raw, sample.thrustDirection(), sample.magnitude(),
+                        plume.intensity(), range, root);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Compare the six visible mouths with the discovered ship-local gameplay vectors. */
+    private static void assertAuthoritativeAxes(Minecraft client, String id) {
+        // Snapshot the client adapter's raw shipyard-model-to-world transform before crossing
+        // onto the authoritative server thread. Both the geometry and expected mouth use it.
+        Matrix4d rawModelToWorld = new Matrix4d(VsClientShipTransforms.tickShipToWorld(
+                client.level, engineShipId).orElseThrow());
+        CompletableFuture<String> result = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                ModelPoint modelAnchor = ctx.shipState().frameOf(ship).orElseThrow().modelAnchor();
+                var records = ctx.registry().recordsOf(ship.ship());
+                StringBuilder evidence = new StringBuilder();
+                for (int i = 0; i < DIRECTIONS.length; i++) {
+                    BlockPos at = rack(i);
+                    var record = records.stream()
+                            .filter(candidate -> candidate.placement().cell().x() == at.getX()
+                                    && candidate.placement().cell().y() == at.getY()
+                                    && candidate.placement().cell().z() == at.getZ())
+                            .findFirst().orElseThrow(() -> new IllegalStateException(
+                                    "no discovered component for " + id + " at " + at));
+                    Direction facing = DIRECTIONS[i];
+                    var axis = record.placement().forward();
+                    int sign = id.equals("thruster") || id.startsWith("thruster_")
+                            || id.equals("main_engine") || id.startsWith("main_engine_")
+                            || id.equals("lift_engine") || id.startsWith("lift_engine_") ? -1 : 1;
+                    if (axis.x() != sign * facing.getStepX()
+                            || axis.y() != sign * facing.getStepY()
+                            || axis.z() != sign * facing.getStepZ()) {
+                        throw new IllegalStateException(id + " " + facing + " mouth disagrees with "
+                                + record.typeId() + " gameplay axis " + axis);
+                    }
+                    var centre = record.placement().modelCentre();
+                    if (centre.x() != at.getX() + 0.5 || centre.y() != at.getY() + 0.5
+                            || centre.z() != at.getZ() + 0.5) {
+                        throw new IllegalStateException(id + " " + facing
+                                + " gameplay origin left its cell centre: " + centre);
+                    }
+                    if (sign == -1) {
+                        assertNozzleOrigin(id, facing, centre, axis, modelAnchor, rawModelToWorld);
+                    }
+                    evidence.append(facing.getName()).append('=').append(axis).append('@').append(centre)
+                            .append(' ');
+                }
+                result.complete(evidence.toString());
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            LOGGER.info("{} AXES id={} shipLocal={} centreline=cell-centre; propulsion axis opposes exhaust",
+                    TAG, id, result.get(5, TimeUnit.SECONDS));
+        } catch (Exception failure) {
+            throw new IllegalStateException("authoritative six-facing axes/origins for " + id, failure);
+        }
+    }
+
+    /** Exercise the shipped geometry builder with the actual discovered thrust axis. */
+    private static void assertNozzleOrigin(String id, Direction facing,
+            ModelPoint centre, dev.voidcraft.model.space.ModelVector thrust,
+            ModelPoint modelAnchor, Matrix4dc rawModelToWorld) {
+        if (ThrusterPlumeStyle.NOZZLE_OFFSET_METRES != 0.55) {
+            throw new IllegalStateException("production nozzle offset changed from 0.55 m");
+        }
+        ActuatorClass kind = id.startsWith("thruster")
+                ? ActuatorClass.MANEUVERING_THRUSTER : ActuatorClass.MAIN_ENGINE;
+        // VS's raw shipyard model coordinates are far beyond the plume wire's signed-short
+        // range. Apply the production quarter-grid snap before forming the relative sample.
+        // An unsnapped mass anchor would quantize half-cell centres away from their real mouths.
+        ModelPoint publicationAnchor = ThrusterPlumeOrigin.snapAnchor(modelAnchor);
+        ModelPoint relativeCentre = ThrusterPlumeOrigin.relative(centre, publicationAnchor);
+        ActuatorPlumeSample sample = ActuatorPlumeSample.of(relativeCentre, thrust, kind, 1.0, false);
+        Matrix4dc relativeToWorld = ThrusterPlumeGeometry.anchoredTransform(
+                rawModelToWorld, publicationAnchor);
+        Vector3d viewpoint = rawModelToWorld.transformPosition(
+                new Vector3d(publicationAnchor.x(), publicationAnchor.y(), publicationAnchor.z()));
+        var quads = ThrusterPlumeGeometry.buildShip(relativeToWorld,
+                List.of(new ThrusterPlumeGeometry.Emission(sample, 1.0)),
+                ThrusterPlumeDetail.FULL, viewpoint);
+        var core = quads.stream().filter(quad -> quad.layer() == ThrusterPlumeGeometry.Layer.CORE)
+                .findFirst().orElseThrow(() -> new IllegalStateException("no real plume core for " + id));
+        Vector3d root = new Vector3d(core.a()).add(core.d()).mul(0.5);
+        Vector3d mouth = new Vector3d(centre.x(), centre.y(), centre.z())
+                .add(facing.getStepX() * 0.5, facing.getStepY() * 0.5, facing.getStepZ() * 0.5);
+        Vector3d expected = rawModelToWorld.transformPosition(new Vector3d(centre.x(), centre.y(), centre.z())
+                .add(facing.getStepX() * 0.55, facing.getStepY() * 0.55, facing.getStepZ() * 0.55))
+                .sub(viewpoint);
+        if (root.distance(expected) > 1.0e-7) {
+            throw new IllegalStateException(id + " " + facing + " plume root=" + root
+                    + " differs from mouth+0.05=" + expected);
+        }
+        LOGGER.info("{} NOZZLE id={} facing={} rawCentre={} massAnchor={} publicationAnchor={} relativeCentre={} "
+                        + "rawMouth={} rendererRootFromAnchor={} offsetMetres=0.55",
+                TAG, id, facing, centre, modelAnchor, publicationAnchor, relativeCentre, mouth, root);
+    }
+
+    private record ViewCount(int physicalCells, int loadedMachineryCells, int frustumCandidates,
+            long engineId) {
+    }
+
+    /** One immutable server-thread roster; client loading and camera frustum are counted separately. */
+    private static ViewCount viewCount(Minecraft client, String view, long key) {
+        return viewCount(client, view, key, true);
+    }
+
+    private static ViewCount viewCount(Minecraft client, String view, long key, boolean requireCandidates) {
+        if (key < 1 || client.getSingleplayerServer() == null) {
+            throw new IllegalStateException("no live server ship for visible count " + view);
+        }
+        CompletableFuture<List<BlockPos>> snapshot = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == key).findFirst().orElseThrow();
+                java.util.LinkedHashSet<BlockPos> cells = new java.util.LinkedHashSet<>();
+                for (var record : ctx.registry().recordsOf(ship.ship())) {
+                    if (record.origin() == ComponentOrigin.PHYSICAL) {
+                        var cell = record.placement().cell();
+                        cells.add(new BlockPos(cell.x(), cell.y(), cell.z()));
+                        if (cells.size() > MAX_PHYSICAL_SNAPSHOT) {
+                            throw new IllegalStateException("physical component snapshot exceeds "
+                                    + MAX_PHYSICAL_SNAPSHOT + " cells");
+                        }
+                    }
+                }
+                snapshot.complete(List.copyOf(cells));
+            } catch (Throwable failure) {
+                snapshot.completeExceptionally(failure);
+            }
+        });
+        try {
+            List<BlockPos> cells = snapshot.get(10, TimeUnit.SECONDS);
+            List<BlockPos> loaded = new ArrayList<>();
+            long engine = -1;
+            for (BlockPos at : cells) {
+                if (!client.level.hasChunkAt(at)) {
+                    continue;
+                }
+                String id = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(at).getBlock()).getPath();
+                if (!ID_SET.contains(id)) {
+                    continue;
+                }
+                loaded.add(at);
+                if (engine < 0) {
+                    engine = VsClientShipTransforms.shipOwningPlacedBlock(client.level, at).orElse(-1L);
+                }
+            }
+            if (loaded.isEmpty() && !requireCandidates) {
+                LOGGER.info("{} VIEW_COUNT view={} physicalCells={} clientLoadedMachinery=0"
+                        + " frustumCandidates=0 occlusion=unmeasured gpuDraws=unmeasured"
+                        + " ship#{} engineId={} qualification=outside-client-load-range",
+                        TAG, view, cells.size(), key, coscoEngineShipId);
+                return new ViewCount(cells.size(), 0, 0, coscoEngineShipId);
+            }
+            if (engine < 0) {
+                throw new IllegalStateException(view + " has no client-loaded machinery cell on the actual ship");
+            }
+            Matrix4dc shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engine)
+                    .orElseThrow(() -> new IllegalStateException(view + " has no live render transform"));
+            Frustum frustum = ((LevelRendererAccessor) client.levelRenderer).voidcraft$cullingFrustum();
+            if (frustum == null) {
+                throw new IllegalStateException(view + " renderer has not prepared a camera frustum");
+            }
+            int inFrustum = 0;
+            for (BlockPos at : loaded) {
+                double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY;
+                double minZ = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
+                double maxY = Double.NEGATIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+                for (int xx = 0; xx <= 1; xx++) {
+                    for (int yy = 0; yy <= 1; yy++) {
+                        for (int zz = 0; zz <= 1; zz++) {
+                            Vector3d corner = shipToWorld.transformPosition(new Vector3d(
+                                    at.getX() + xx, at.getY() + yy, at.getZ() + zz));
+                            minX = Math.min(minX, corner.x); maxX = Math.max(maxX, corner.x);
+                            minY = Math.min(minY, corner.y); maxY = Math.max(maxY, corner.y);
+                            minZ = Math.min(minZ, corner.z); maxZ = Math.max(maxZ, corner.z);
+                        }
+                    }
+                }
+                if (frustum.isVisible(new AABB(minX, minY, minZ, maxX, maxY, maxZ))) {
+                    inFrustum++;
+                }
+            }
+            LOGGER.info("{} VIEW_COUNT view={} physicalCells={} clientLoadedMachinery={}"
+                    + " frustumCandidates={} occlusion=unmeasured gpuDraws=unmeasured ship#{} engineId={}",
+                    TAG, view, cells.size(), loaded.size(), inFrustum, key, engine);
+            if (inFrustum == 0 && requireCandidates) {
+                throw new IllegalStateException(view + " contains no loaded machinery inside the actual frustum");
+            }
+            return new ViewCount(cells.size(), loaded.size(), inFrustum, engine);
+        } catch (Exception failure) {
+            throw new IllegalStateException("camera-view component count " + view, failure);
+        }
+    }
+
+    /** The whole Cosco hull, rather than a cropped bridge view, from her current render frame. */
+    private static void wholeShipCamera(Minecraft client, long engine) {
+        BlockRegion bounds = VsClientShipTransforms.blockExtent(client.level, engine).orElseThrow();
+        double cx = (bounds.min().x() + bounds.max().x()) * 0.5;
+        double cy = (bounds.min().y() + bounds.max().y()) * 0.5;
+        double cz = (bounds.min().z() + bounds.max().z()) * 0.5;
+        double span = Math.max(bounds.max().x() - bounds.min().x(),
+                Math.max(bounds.max().y() - bounds.min().y(), bounds.max().z() - bounds.min().z()));
+        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, engine).orElseThrow();
+        Vector3d target = transform.transformPosition(new Vector3d(cx, cy, cz));
+        Vector3d eye = transform.transformPosition(new Vector3d(
+                cx + span * 0.75, cy + span * 0.45, cz + span * 0.75));
+        teleport(client, eye, target);
+        LOGGER.info("{} Cosco whole-ship camera bounds={} span={} eye={} target={}",
+                TAG, bounds, span, eye, target);
+    }
+
+    /** Outside the starboard upper hull but inside the client's 12-chunk viewing range. */
+    private static void closeMachineryCamera(Minecraft client, long engine) {
+        BlockRegion bounds = VsClientShipTransforms.blockExtent(client.level, engine).orElseThrow();
+        double cx = (bounds.min().x() + bounds.max().x()) * 0.5;
+        double cy = (bounds.min().y() + bounds.max().y()) * 0.5;
+        double cz = (bounds.min().z() + bounds.max().z()) * 0.5;
+        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, engine).orElseThrow();
+        Vector3d eye = transform.transformPosition(new Vector3d(
+                bounds.max().x() + 18.0, bounds.max().y() + 8.0, cz + 24.0));
+        Vector3d target = transform.transformPosition(new Vector3d(cx, cy, cz));
+        teleport(client, eye, target);
+        LOGGER.info("{} Cosco close machinery camera bounds={} eye={} target={}",
+                TAG, bounds, eye, target);
+    }
+
+    /** Source blocks can power themselves even off the rail; make their offline state a real shutdown. */
+    private static void scramOfflineSources(Minecraft client) {
+        CompletableFuture<List<Long>> result = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                List<Long> ids = new ArrayList<>();
+                for (String source : List.of("power_generator", "reactor_core")) {
+                    BlockPos at = gallery(IDS.indexOf(source));
+                    var record = ctx.registry().recordsOf(ship.ship()).stream()
+                            .filter(candidate -> candidate.placement().cell().x() == at.getX()
+                                    && candidate.placement().cell().y() == at.getY()
+                                    && candidate.placement().cell().z() == at.getZ())
+                            .findFirst().orElseThrow(() -> new IllegalStateException(
+                                    "offline source not discovered: " + source + " at " + at));
+                    ids.add(record.key().value());
+                }
+                result.complete(ids);
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            for (long id : result.get(5, TimeUnit.SECONDS)) {
+                command(client, "voidcraftdev reactor scram " + shipKey + " " + id);
+                LOGGER.info("{} OFFLINE reactor-command=SCRAM component#{} ship#{}", TAG, id, shipKey);
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException("cannot scram gallery-only generators", failure);
+        }
+    }
+
+    /** No compatible launcher means the full standard magazine is genuinely unavailable. */
+    private static void removeCompatibleLaunchers(Minecraft client) {
+        if (!TEMPORARY_LAUNCHERS.isEmpty()) {
+            throw new IllegalStateException("standard launcher isolation was already requested");
+        }
+        CompletableFuture<List<BlockPos>> result = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                List<BlockPos> cells = new ArrayList<>();
+                for (var record : ctx.registry().recordsOf(ship.ship())) {
+                    if (!record.typeId().toString().equals("voidcraft:launcher/mount")
+                            || record.grade() != ComponentGrade.STANDARD) {
+                        continue;
+                    }
+                    if (record.origin() != ComponentOrigin.PHYSICAL) {
+                        throw new IllegalStateException("nonphysical standard launcher cannot be isolated: "
+                                + record.key());
+                    }
+                    var cell = record.placement().cell();
+                    cells.add(new BlockPos(cell.x(), cell.y(), cell.z()));
+                    if (cells.size() > 16) {
+                        throw new IllegalStateException("more than 16 standard launchers in small fixture");
+                    }
+                }
+                result.complete(List.copyOf(cells));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            List<BlockPos> cells = result.get(5, TimeUnit.SECONDS);
+            if (cells.isEmpty() || !cells.contains(active(4))
+                    || !cells.contains(gallery(IDS.indexOf("launcher_mount")))) {
+                throw new IllegalStateException("standard rail/gallery launcher roster incomplete: " + cells);
+            }
+            for (BlockPos at : cells) {
+                if (!VsClientShipTransforms.shipOwningPlacedBlock(client.level, at)
+                        .filter(owner -> owner == engineShipId).isPresent()) {
+                    throw new IllegalStateException("launcher does not belong to Endeavour: " + at);
+                }
+                BlockState state = client.level.getBlockState(at);
+                if (!"voidcraft:launcher_mount".equals(
+                        BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString())) {
+                    throw new IllegalStateException("standard launcher cell changed before isolation: " + at);
+                }
+                TEMPORARY_LAUNCHERS.add(new RestoreBlock(at, restoreState(state), value(state, "facing")));
+            }
+            for (RestoreBlock launcher : TEMPORARY_LAUNCHERS) {
+                command(client, "setblock " + cell(launcher.cell()) + " minecraft:air");
+            }
+            LOGGER.info("{} MAGAZINE_OFFLINE source=production-association"
+                    + " temporarilyRemovedStandardLaunchers={} cells={} actor=devcommand"
+                    + " restoration=after-offline-photo", TAG, TEMPORARY_LAUNCHERS.size(), cells);
+        } catch (Exception failure) {
+            throw new IllegalStateException("cannot isolate standard magazines through placed blocks", failure);
+        }
+    }
+
+    /** Preserve every functional blockstate property; presentation is reconciled by the server. */
+    private static String restoreState(BlockState state) {
+        StringBuilder text = new StringBuilder(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        List<String> properties = new ArrayList<>();
+        for (Property<?> property : state.getProperties()) {
+            if (!property.getName().equals("condition")) {
+                properties.add(property.getName() + "=" + serializedValue(state, property));
+            }
+        }
+        if (!properties.isEmpty()) {
+            text.append('[').append(String.join(",", properties)).append(']');
+        }
+        return text.toString();
+    }
+
+    private static void restoreCompatibleLaunchers(Minecraft client) {
+        if (TEMPORARY_LAUNCHERS.isEmpty()) {
+            throw new IllegalStateException("no launcher removal to restore");
+        }
+        for (RestoreBlock launcher : TEMPORARY_LAUNCHERS) {
+            command(client, "setblock " + cell(launcher.cell()) + " " + launcher.idAndProperties());
+        }
+        LOGGER.info("{} MAGAZINE_RESTORE standardLaunchers={} cells={}",
+                TAG, TEMPORARY_LAUNCHERS.size(), TEMPORARY_LAUNCHERS);
+    }
+
+    private static void verifyLaunchersRestored(Minecraft client) {
+        for (RestoreBlock launcher : TEMPORARY_LAUNCHERS) {
+            BlockState state = client.level.getBlockState(launcher.cell());
+            if (!"voidcraft:launcher_mount".equals(
+                    BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString())
+                    || !java.util.Objects.equals(launcher.facing(), value(state, "facing"))) {
+                throw new IllegalStateException("restored launcher identity/facing differs at " + launcher.cell()
+                        + ": expected " + launcher.idAndProperties() + " got " + restoreState(state));
+            }
+        }
+        LOGGER.info("{} MAGAZINE_RESTORE verified={} authoritative-discovery-wait=70ticks",
+                TAG, TEMPORARY_LAUNCHERS.size());
+        TEMPORARY_LAUNCHERS.clear();
+    }
+
+    private static void finish() {
+        if (!STEPS.isEmpty() && stepIndex < STEPS.size()) {
+            Step step = STEPS.get(stepIndex++);
+            step.action().run();
+            return;
+        }
+        if (PENDING.get() > 0) {
+            delay = 5;
+            return;
+        }
+        if (screenshotFailure != null) {
+            fail(screenshotFailure);
+            return;
+        }
+        if (ewarSession != null && ewarGateway != null && ewarContext != null) {
+            Minecraft client = Minecraft.getInstance();
+            client.getSingleplayerServer().execute(() ->
+                    ewarGateway.closeSession(ewarSession, ewarContext.tick()));
+        }
+        LOGGER.info("{} result mode=endeavour shots={} registered=51 EndeavourComponents={}"
+                + " fixtureComponents={}", TAG, shots, endeavourComponents, endeavourFixtureComponents);
+        LOGGER.info("{} DONE", TAG);
+        phase = Phase.DONE;
+    }
+
+    private static void assertModels(Minecraft client, String id, BlockState placed) {
+        Block block = block(id);
+        ItemStack item = new ItemStack(BuiltInRegistries.ITEM.get(new ResourceLocation("voidcraft", id)));
+        if (item.isEmpty()) {
+            throw new IllegalStateException("missing registered item for " + id);
+        }
+        BakedModel itemModel = client.getItemRenderer().getModel(item, client.level, client.player, 0);
+        checkModel(client, itemModel, id + " item");
+        boolean[] conditions = new boolean[3];
+        boolean[] facings = new boolean[6];
+        for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+            String condition = value(state, "condition");
+            int conditionIndex = Arrays.asList("active", "offline", "damaged").indexOf(condition);
+            if (conditionIndex < 0) {
+                throw new IllegalStateException(id + " has no valid condition on " + state);
+            }
+            conditions[conditionIndex] = true;
+            String facing = value(state, "facing");
+            if (facing != null) {
+                for (int i = 0; i < DIRECTIONS.length; i++) {
+                    facings[i] |= DIRECTIONS[i].getName().equals(facing);
+                }
+            }
+            checkModel(client, client.getBlockRenderer().getBlockModel(state), id + " " + state);
+        }
+        if (!conditions[0] || !conditions[1] || !conditions[2]) {
+            throw new IllegalStateException("missing operational condition model for " + id);
+        }
+        if (has(placed, "facing")) {
+            for (boolean found : facings) {
+                if (!found) {
+                    throw new IllegalStateException("missing directional model for " + id);
+                }
+            }
+            DIRECTIONAL.add(id);
+        }
+    }
+
+    private static void checkModel(Minecraft client, BakedModel model, String label) {
+        if (model == client.getModelManager().getMissingModel()
+                || model.getParticleIcon().contents().name().getPath().endsWith("missingno")) {
+            throw new IllegalStateException("missing model/particle: " + label);
+        }
+        int quads = 0;
+        List<Direction> sides = new ArrayList<>(Arrays.asList(Direction.values()));
+        sides.add(null);
+        for (Direction side : sides) {
+            for (BakedQuad quad : model.getQuads(null, side, RandomSource.create(426L))) {
+                quads++;
+                if (quad.getSprite().contents().name().getPath().endsWith("missingno")) {
+                    throw new IllegalStateException("missing texture: " + label + "/" + side);
+                }
+            }
+        }
+        if (quads == 0) {
+            throw new IllegalStateException("empty baked model: " + label);
+        }
+    }
+
+    private static void assertFullCell(Minecraft client, BlockState state, BlockPos at, String id) {
+        VoxelShape selection = state.getShape(client.level, at);
+        VoxelShape collision = state.getCollisionShape(client.level, at);
+        if (!full(selection) || !full(collision)) {
+            throw new IllegalStateException(id + " changed full-cell selection/collision at " + at
+                    + " selection=" + selection.bounds() + " collision=" + collision.bounds());
+        }
+    }
+
+    private static BlockPos findActive(Minecraft client, String[] family) {
+        // Prefer the deliberately spaced, normally powered sample over an obscured hull component.
+        int sampleIndex = Arrays.asList(FAMILIES).indexOf(family);
+        if (sampleIndex >= 0) {
+            BlockPos sample = active(sampleIndex);
+            BlockState state = client.level.getBlockState(sample);
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            if (id != null && id.equals(new ResourceLocation("voidcraft", family[1]))
+                    && "active".equals(value(state, "condition"))) {
+                return sample;
+            }
+        }
+        BlockRegion extent = VsClientShipTransforms.blockExtent(client.level, engineShipId)
+                .orElseThrow(() -> new IllegalStateException("no live ship extent for family scan"));
+        for (int xx = extent.min().x(); xx <= extent.max().x(); xx++) {
+            for (int yy = extent.min().y(); yy <= extent.max().y(); yy++) {
+                for (int zz = extent.min().z(); zz <= extent.max().z(); zz++) {
+                    BlockPos at = new BlockPos(xx, yy, zz);
+                    BlockState state = client.level.getBlockState(at);
+                    String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+                    for (int i = 1; i < family.length; i++) {
+                        if ((id.equals(family[i]) || id.startsWith(family[i] + "_"))
+                                && "active".equals(value(state, "condition"))) {
+                            return at;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A bounded committed-state explanation at the exact powered sample, only on refusal. */
+    private static String diagnoseActive(Minecraft client, String[] family) {
+        int index = Arrays.asList(FAMILIES).indexOf(family);
+        BlockPos sample = active(index);
+        BlockPos source = activeSource(index);
+        String replicated = value(client.level.getBlockState(sample), "condition");
+        CompletableFuture<String> answer = new CompletableFuture<>();
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                var records = ctx.registry().recordsOf(ship.ship());
+                var record = records.stream().filter(candidate ->
+                        candidate.placement().cell().x() == sample.getX()
+                                && candidate.placement().cell().y() == sample.getY()
+                                && candidate.placement().cell().z() == sample.getZ())
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "no discovered active-rail record at " + sample));
+                var generator = records.stream().filter(candidate ->
+                        candidate.placement().cell().x() == source.getX()
+                                && candidate.placement().cell().y() == source.getY()
+                                && candidate.placement().cell().z() == source.getZ())
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "no discovered local generator at " + source));
+                var published = ctx.powerTopology().published(ship.ship()).orElse(null);
+                Field allocationField = ctx.powerInspector().getClass().getDeclaredField("allocation");
+                allocationField.setAccessible(true);
+                var allocationSystem = (PowerAllocationSystem) ((Optional<?>) allocationField
+                        .get(ctx.powerInspector())).orElseThrow();
+                var allocated = allocationSystem.last(ship.ship()).orElse(null);
+                PowerNodeId sourceNode = PowerNodeId.ofComponent(generator.key());
+                String summary = "sample=" + sample + " clientCondition=" + replicated
+                        + " record=" + record.key() + "/" + record.typeId()
+                        + " health=" + record.health() + " operating=" + record.operatingState()
+                        + " extension=" + record.extension().orElse(null)
+                        + " source=" + generator.key() + "/" + generator.typeId()
+                        + " published=" + (published == null ? "none" : "version="
+                                + published.topologyVersion() + " dirty=" + published.dirty()
+                                + " owner=" + published.ownershipValid()
+                                + " sourceNetwork=" + published.networkOf().get(sourceNode))
+                        + " allocated=" + (allocated == null ? "none" : "version="
+                                + allocated.topologyVersion() + " degrade=" + allocated.degrade()
+                                + " attached=" + allocated.attached().get(record.key())
+                                + " flow=" + allocated.flows().get(published == null ? null
+                                        : published.networkOf().get(sourceNode)))
+                        + " powerReady=" + MachineryPowerReadiness.available(
+                                ship.ship(), record.key(), published, allocated);
+                answer.complete(summary);
+            } catch (Throwable failure) {
+                answer.complete("diagnostic-failed=" + failure);
+            }
+        });
+        try {
+            String summary = answer.get(5, TimeUnit.SECONDS);
+            LOGGER.info("{} READINESS family={} {}", TAG, family[0], summary);
+            return summary;
+        } catch (Exception failure) {
+            return "diagnostic-timeout=" + failure;
+        }
+    }
+
+    /** One bounded preflight exposes every family before the long photo sequence begins. */
+    private static void preflightFamilies(Minecraft client) {
+        CompletableFuture<List<String>> result = new CompletableFuture<>();
+        var server = client.getSingleplayerServer();
+        server.execute(() -> {
+            try {
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field contextField = bridge.getClass().getDeclaredField("ctx");
+                contextField.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) contextField.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                var records = ctx.registry().recordsOf(ship.ship());
+                var published = ctx.powerTopology().published(ship.ship()).orElse(null);
+                Field allocationField = ctx.powerInspector().getClass().getDeclaredField("allocation");
+                allocationField.setAccessible(true);
+                var allocationSystem = (PowerAllocationSystem) ((Optional<?>) allocationField
+                        .get(ctx.powerInspector())).orElseThrow();
+                var allocated = allocationSystem.last(ship.ship()).orElse(null);
+                List<String> rows = new ArrayList<>(FAMILIES.length);
+                for (int i = 0; i < FAMILIES.length; i++) {
+                    BlockPos candidate = active(i);
+                    BlockPos galleryCell = gallery(IDS.indexOf(FAMILIES[i][1]));
+                    var record = records.stream().filter(entry ->
+                            entry.placement().cell().x() == candidate.getX()
+                                    && entry.placement().cell().y() == candidate.getY()
+                                    && entry.placement().cell().z() == candidate.getZ())
+                            .findFirst().orElse(null);
+                    String candidateState = value(server.overworld().getBlockState(candidate), "condition");
+                    String galleryState = value(server.overworld().getBlockState(galleryCell), "condition");
+                    rows.add("family=" + FAMILIES[i][0] + " record="
+                            + (record == null ? "MISSING" : record.key() + "/" + record.typeId()
+                                    + " health=" + record.health() + " operating=" + record.operatingState()
+                                    + " powerReady=" + MachineryPowerReadiness.available(
+                                            ship.ship(), record.key(), published, allocated)
+                                    + " attached=" + (allocated == null ? "none"
+                                            : allocated.attached().get(record.key()))
+                                    + " extension=" + record.extension().orElse(null))
+                            + " serverActiveSample=" + candidateState
+                            + " serverGallery=" + galleryState);
+                }
+                result.complete(List.copyOf(rows));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            List<String> rows = result.get(10, TimeUnit.SECONDS);
+            LOGGER.info("{} PREFLIGHT families={} source=server-registry-power-allocation"
+                    + " client=replicated-blockstates", TAG, rows.size());
+            for (int i = 0; i < rows.size(); i++) {
+                BlockPos candidate = active(i);
+                BlockPos galleryCell = gallery(IDS.indexOf(FAMILIES[i][1]));
+                LOGGER.info("{} PREFLIGHT {} clientActiveSample={} clientGallery={}", TAG, rows.get(i),
+                        value(client.level.getBlockState(candidate), "condition"),
+                        value(client.level.getBlockState(galleryCell), "condition"));
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException("21-family committed-state preflight", failure);
+        }
+    }
+
+    private static void assertCondition(Minecraft client, BlockPos at, String id, String expected) {
+        BlockState state = client.level.getBlockState(at);
+        if (!new ResourceLocation("voidcraft", id).equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()))
+                || !expected.equals(value(state, "condition"))) {
+            throw new IllegalStateException(id + " at " + at + " expected " + expected
+                    + " from committed projection, found " + state);
+        }
+    }
+
+    /** Read the actual component and backing block on the authoritative server thread. */
+    private static DamageExpectation healthAt(Minecraft client, BlockPos at, String id) {
+        CompletableFuture<DamageExpectation> result = new CompletableFuture<>();
+        var server = client.getSingleplayerServer();
+        server.execute(() -> {
+            try {
+                String block = BuiltInRegistries.BLOCK.getKey(
+                        server.overworld().getBlockState(at).getBlock()).toString();
+                if (!block.equals("voidcraft:" + id)) {
+                    throw new IllegalStateException("physical machinery block missing at " + at
+                            + ": expected voidcraft:" + id + " found " + block);
+                }
+                Object bridge = DevCommandBridge.gateway().orElseThrow();
+                Field field = bridge.getClass().getDeclaredField("ctx");
+                field.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) field.get(bridge);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey).findFirst().orElseThrow();
+                var record = ctx.registry().recordsOf(ship.ship()).stream()
+                        .filter(candidate -> candidate.placement().cell().x() == at.getX()
+                                && candidate.placement().cell().y() == at.getY()
+                                && candidate.placement().cell().z() == at.getZ())
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "physical block has no discovered component at " + at));
+                if (record.origin() != ComponentOrigin.PHYSICAL) {
+                    throw new IllegalStateException("damage sample is not physically discovered at " + at);
+                }
+                result.complete(new DamageExpectation(record.key().value(),
+                        record.health().current(), record.health().maximum()));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            return result.get(5, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException("committed component health at " + at, failure);
+        }
+    }
+
+    private static void assertCommittedDamage(Minecraft client, BlockPos at, String id,
+            DamageExpectation before) {
+        if (before == null || before.before() < 2) {
+            throw new IllegalStateException("no healthy pre-hit component at " + at + ": " + before);
+        }
+        DamageExpectation after = healthAt(client, at, id);
+        if (after.key() != before.key() || after.maximum() != before.maximum()
+                || after.before() != before.before() - 1) {
+            throw new IllegalStateException(id + " one-integrity strike did not commit as"
+                    + " nonfatal component damage: before=" + before + " after=" + after);
+        }
+        LOGGER.info("{} COMMITTED_DAMAGE id={} modelCell={} component#{}"
+                + " health={}/{} -> {}/{} physicalBlock=present", TAG, id, at, before.key(),
+                before.before(), before.maximum(), after.before(), after.maximum());
+    }
+
+    private static void authoriseDamage(Minecraft client) {
+        if (shipKey < 1 || client.getSingleplayerServer() == null) {
+            throw new IllegalStateException("cannot authorise actor:1 against the live Endeavour");
+        }
+        try {
+            Path claims = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT)
+                    .resolve("voidcraft").resolve("damage-claims.txt");
+            Files.createDirectories(claims.getParent());
+            Files.writeString(claims, "ship." + shipKey + "=actor:1\n");
+            command(client, "voidcraft protection reload");
+            LOGGER.info("{} damage actor:1 authorised through temporary world's claims for ship#{}",
+                    TAG, shipKey);
+        } catch (IOException failure) {
+            throw new IllegalStateException("temporary world claims could not be written", failure);
+        }
+    }
+
+    private static void submitEwar(Minecraft client) {
+        if (client.getSingleplayerServer() == null) {
+            throw new IllegalStateException("no integrated server for station submission");
+        }
+        java.util.UUID playerId = client.player.getUUID();
+        int[] cell = {rack(0).getX(), rack(0).getY(), rack(0).getZ()};
+        int[] decoyCell = {rack(1).getX(), rack(1).getY(), rack(1).getZ()};
+        client.getSingleplayerServer().execute(() -> {
+            try {
+                Object devGateway = DevCommandBridge.gateway()
+                        .orElseThrow(() -> new IllegalStateException("developer gateway unavailable"));
+                Field contextField = devGateway.getClass().getDeclaredField("ctx");
+                contextField.setAccessible(true);
+                DevCommandContext ctx = (DevCommandContext) contextField.get(devGateway);
+                ShipHandle ship = ctx.shipDirectory().activeShips().stream()
+                        .filter(handle -> handle.ship().value() == shipKey)
+                        .findFirst().orElseThrow(() -> new IllegalStateException("ship key not active"));
+                ComponentRegistry registry = ctx.registry();
+                var emitter = registry.recordsOf(ship.ship()).stream()
+                        .filter(record -> record.typeId().toString().equals("voidcraft:ewar/jammer_array"))
+                        .filter(record -> record.placement().cell().x() == cell[0]
+                                && record.placement().cell().y() == cell[1]
+                                && record.placement().cell().z() == cell[2])
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "placed jammer not discovered from connected rail"));
+                var decoy = registry.recordsOf(ship.ship()).stream()
+                        .filter(record -> record.typeId().toString().equals("voidcraft:ewar/decoy_launcher"))
+                        .filter(record -> record.placement().cell().x() == decoyCell[0]
+                                && record.placement().cell().y() == decoyCell[1]
+                                && record.placement().cell().z() == decoyCell[2])
+                        .findFirst().orElseThrow(() -> new IllegalStateException(
+                                "placed decoy launcher not discovered from connected rail"));
+                var kind = StationCommandKinds.EWAR_SET_MODE;
+                var station = ctx.stations().stationsOf(ship.ship()).stream()
+                        .filter(candidate -> ctx.stationProtocol().permissions()
+                                .allows(candidate.role(), kind.domain()))
+                        .findFirst().orElseThrow(() -> new IllegalStateException("Science station not bound"));
+                var gateway = ctx.stationGateway();
+                var now = ctx.tick();
+                var session = new SessionKey(Long.MAX_VALUE - 426, now.tick() + 1);
+                var opened = gateway.openSession(session, ActorKeys.fromUuid(playerId), ship,
+                        station.id(), StationAccessMode.SERVER, now);
+                if (!opened.isAvailable()) {
+                    throw new IllegalStateException("open EWAR seat: " + opened.fault());
+                }
+                var lease = gateway.acquire(session, now);
+                if (!lease.isAvailable()) {
+                    gateway.closeSession(session, now);
+                    throw new IllegalStateException("acquire EWAR lease: " + lease.fault());
+                }
+                var reply = gateway.submit(new CommandEnvelope(session, 1, kind, ship, station.id(),
+                        new CommandTarget.OnComponent(emitter.key()),
+                        new CommandPayload.EwarModePayload(EwarMode.BARRAGE)), now);
+                if (reply.status() != dev.voidcraft.model.station.CommandStatus.ACCEPTED) {
+                    gateway.closeSession(session, now);
+                    throw new IllegalStateException("EWAR admission: " + reply.status() + " " + reply.reason());
+                }
+                var decoyReply = gateway.submit(new CommandEnvelope(session, 2, kind, ship, station.id(),
+                        new CommandTarget.OnComponent(decoy.key()),
+                        new CommandPayload.EwarModePayload(EwarMode.BARRAGE)), now);
+                if (decoyReply.status() != dev.voidcraft.model.station.CommandStatus.ACCEPTED) {
+                    gateway.closeSession(session, now);
+                    throw new IllegalStateException("decoy EWAR admission: " + decoyReply.status()
+                            + " " + decoyReply.reason());
+                }
+                ewarSession = session;
+                ewarGateway = gateway;
+                ewarContext = ctx;
+                ewarSubmitted = true;
+                LOGGER.info("{} EWAR submitted normal StationGateway command={} components={},{} station={}",
+                        TAG, kind.id(), emitter.key(), decoy.key(), station.id());
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                ewarFailure = failure.toString();
+                LOGGER.error("{} EWAR normal command failed", TAG, failure);
+            }
+        });
+    }
+
+    private static void cameraNear(Minecraft client, BlockPos at) {
+        // View the outside of the sample rail, away from its adjacent +X generators.
+        cameraModel(client, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5,
+                at.getX() - 2.0, at.getY() + 1.15, at.getZ() - 1.7);
+    }
+
+    private static Vector3d modelWorld(Minecraft client, double x, double y, double z) {
+        Matrix4dc matrix = VsClientShipTransforms.tickShipToWorld(client.level, engineShipId)
+                .orElseThrow(() -> new IllegalStateException("Endeavour tick transform unavailable"));
+        return matrix.transformPosition(new Vector3d(x, y, z));
+    }
+
+    private static boolean full(VoxelShape shape) {
+        if (shape.isEmpty()) {
+            return false;
+        }
+        AABB box = shape.bounds();
+        return box.minX == 0 && box.minY == 0 && box.minZ == 0
+                && box.maxX == 1 && box.maxY == 1 && box.maxZ == 1;
+    }
+
+    private static List<String> ids() {
+        List<String> found = new ArrayList<>(Arrays.asList(PLAIN));
+        for (String base : GRADED) {
+            found.add(base);
+            found.add(base + "_light");
+            found.add(base + "_capital");
+        }
+        found.sort(String::compareTo);
+        return List.copyOf(found);
+    }
+
+    private static Block block(String id) {
+        ResourceLocation key = new ResourceLocation("voidcraft", id);
+        if (!BuiltInRegistries.BLOCK.containsKey(key)) {
+            throw new IllegalStateException("not registered: " + key);
+        }
+        return BuiltInRegistries.BLOCK.get(key);
+    }
+
+    private static boolean has(BlockState state, String name) {
+        return state.getProperties().stream().anyMatch(property -> name.equals(property.getName()));
+    }
+
+    private static String value(BlockState state, String name) {
+        for (Property<?> property : state.getProperties()) {
+            if (name.equals(property.getName())) {
+                return serializedValue(state, property);
+            }
+        }
+        return null;
+    }
+
+    private static <T extends Comparable<T>> String serializedValue(BlockState state, Property<T> property) {
+        return property.getName(state.getValue(property));
+    }
+
+    private static BlockPos gallery(int index) {
+        return new BlockPos(x(-10 + 2 * (index % GRID_COLUMNS)), y(GRID_Y),
+                z(-12 + 3 * (index / GRID_COLUMNS)));
+    }
+
+    private static BlockPos rack(int index) {
+        return new BlockPos(x(-10 + 2 * index), y(GRID_Y), z(RACK_Z));
+    }
+
+    private static BlockPos active(int index) {
+        return new BlockPos(x(-10), y(GRID_Y), z(18 + 3 * index));
+    }
+
+    private static BlockPos activeSource(int index) {
+        return new BlockPos(x(-9), y(GRID_Y), z(18 + 3 * index));
+    }
+
+    private static int x(int local) { return originX + local; }
+    private static int y(int local) { return originY + local; }
+    private static int z(int local) { return originZ + local; }
+
+    private static String cell(BlockPos at) {
+        return at.getX() + " " + at.getY() + " " + at.getZ();
+    }
+
+    private static void camera(Minecraft client, double[] eye, double[] target) {
+        Matrix4dc shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engineShipId)
+                .orElseThrow(() -> new IllegalStateException("Endeavour render transform unavailable"));
+        Vector3d from = shipToWorld.transformPosition(new Vector3d(x(0) + eye[0], y(0) + eye[1], z(0) + eye[2]));
+        Vector3d to = shipToWorld.transformPosition(new Vector3d(x(0) + target[0], y(0) + target[1],
+                z(0) + target[2]));
+        teleport(client, from, to);
+    }
+
+    private static void cameraModel(Minecraft client, double tx, double ty, double tz,
+            double cx, double cy, double cz) {
+        Matrix4dc shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engineShipId)
+                .orElseThrow(() -> new IllegalStateException("Endeavour render transform unavailable"));
+        teleport(client, shipToWorld.transformPosition(new Vector3d(cx, cy, cz)),
+                shipToWorld.transformPosition(new Vector3d(tx, ty, tz)));
+    }
+
+    private static void teleport(Minecraft client, Vector3d from, Vector3d to) {
+        double dx = to.x - from.x;
+        double dy = to.y - from.y;
+        double dz = to.z - from.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                from.x, from.y - EYE_HEIGHT, from.z, yaw, pitch));
+    }
+
+    private static void screenshot(Minecraft client, String name) {
+        long requestedAt = System.currentTimeMillis();
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            try {
+                Path file = client.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
+                if (!Files.isRegularFile(file) || Files.size(file) == 0L
+                        || Files.getLastModifiedTime(file).toMillis() < requestedAt - 1_000L) {
+                    screenshotFailure = "no real framebuffer file for " + name + ": " + message.getString();
+                    LOGGER.error("{} FAILED {}", TAG, screenshotFailure);
+                } else {
+                    LOGGER.info("{} SHOT {} bytes={} path={}", TAG, name, Files.size(file), file);
+                }
+            } catch (IOException failure) {
+                screenshotFailure = "cannot inspect screenshot " + name + ": " + failure;
+                LOGGER.error("{} FAILED {}", TAG, screenshotFailure);
+            } finally {
+                PENDING.decrementAndGet();
+            }
+        });
+        shots++;
+    }
+
+    private static void command(Minecraft client, String line) {
+        if (client.player == null || client.player.connection == null) {
+            throw new IllegalStateException("command before player joined: " + line);
+        }
+        client.player.connection.sendCommand(line);
+    }
+
+    private static void fail(String reason) {
+        if (burnHelmStarted) {
+            try {
+                command(Minecraft.getInstance(), "voidcraftdev helm " + shipKey + " estop");
+                LOGGER.warn("{} attempted Helm estop command during failed burn cleanup;"
+                        + " server application not acknowledged here", TAG);
+            } catch (RuntimeException ignored) {
+                LOGGER.warn("{} could not send Helm estop command during failed burn cleanup", TAG);
+            }
+            burnHelmStarted = false;
+        }
+        LOGGER.error("{} FAILED {}", TAG, reason);
+        phase = Phase.DONE;
+    }
+}

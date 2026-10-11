@@ -5,6 +5,74 @@ against starting main `9fb8d153a2c11156cd3d958fcf2aae317eedb671` and the issue d
 This was same-family independent review, not cross-model review. The reviewer made
 no production edits. This record does not replace the live acceptance evidence.
 
+## Sculpted revision review, 2026-10-11
+
+Separate GPT-6.1 Sol contexts reviewed the strict mesh proof, runtime parser/baker,
+and mesh exporter changes. The later continuation also reviewed the complete replacement
+art, occlusion/light changes, generalized family authoring and final branch delta. Performance,
+build/CI qualification and explicit owner approval remain required.
+
+- Runtime review reproduced a small valid grid face whose normal became NaN through
+  float cancellation, off-grid JSON numbers accepted after floating-point rounding,
+  and a missing asset index silently disabling every custom model. The fixes use
+  exact dyadic double cross products, exact `BigDecimal` bounds/grid checks, and a
+  named missing-index failure. The reviewer checked the executed red/green evidence
+  and identical root/preview source hashes: 19 parser, one normal and one index
+  tests passed under `:test --tests 'dev.voidcraft.adapter.fabric.client.model.StaticMesh*Test'`.
+- Independent exporter review found source numeric precision and editor seam-field
+  gaps. Exact bounded numeric parsing and typed seam preservation were added.
+  A different reviewer then found duplicate JSON fields could erase source data
+  before validation. The root added a mesh-only recursive duplicate-key rejection
+  and reproduced its failure before fixing it. The reviewer independently executed
+  53 exporter tests in 1.409 seconds and four extra raw-source duplicate probes
+  (element type, face texture, vertex and model name), all rejected before writes.
+- Review found the family recipe tests did not reject reversing one face's winding.
+  The root added the actual production manifold/intersection validator for every
+  family and a reversed-face regression. All 11 family tests passed in 7.057 seconds.
+- The prototype gallery completed 78 actual Minecraft screenshots, including a
+  clear world scene after resource reload. The first attempted reload photograph
+  had captured the loading overlay; it was rejected and the harness was corrected
+  to wait for the overlay to finish before the fresh successful run.
+
+Review continuation initially hit the account usage limit, then resumed in the same separate
+Sol 6.1 context. Full client/server/ship qualification remained outstanding at that checkpoint.
+
+Scoped review subsequently resumed in the separate GPT-6.1 Sol context. It independently
+executed 16 family/prototype tests (79.883 seconds), including strict export/verify of all
+53 proposed source directories, and 13 mesh exporter tests (0.592 seconds). No actionable
+defect was found in the three occlusion/light overrides or the generalized author. The
+reviewer opened the actual before/after adjacency PNGs and checked the live all-51/627-state
+receipt. Current Java files matched the isolated preview, as did author SHA-256
+`3f0e9bf6f470e47370775a1c4ed8ad7199d57ef2de8e744f9e1e49ce555ed8d4`.
+The adjacency receipt records harness and asset-index hashes; matching later production
+sources is correspondence, not an immutable at-run production-source receipt. Refreshed
+performance and server qualification remained outstanding at that checkpoint.
+
+Final branch review independently executed 53 exporter tests (1.877 seconds), 48 machinery
+tests (136.720 seconds), and export verification of 895 files / 9,243,134 bytes (25.599 seconds).
+The 15 mesh-proof tests were also executed, but independent source review of that proof remains
+the other reviewer context's work. No new production defect was found. The reviewer validated
+all 154 final Endeavour PNGs, immutable asset hash and framebuffer/burn/estop-send/DONE order.
+
+The full build then exposed Windows CRLF output from the author. A new native regression failed
+for the manifest and three models before both writers were changed to explicit LF. The Sol reviewer
+re-executed the test (0.057 seconds), checked all 251 authored text files, semantic recipe identity
+and identical PNGs; export verification still passed. No rendered resource changed.
+
+The Sol reviewer identified a measurement coverage gap in `BlockRenderAudit`: unfiltered END
+callbacks can also count nested viewscreen renders. The root added primary-world/pass/framebuffer
+guards, accepted/rejected counters and elapsed-time reconciliation, and marked historical frame
+results unqualified. The reviewer checked guard/counter ordering and the closer state-camera
+change. The corrected audit and closer photographs require fresh execution before qualification.
+
+The later native audit showed high cadence with zero rejected passes. Pinned Minecraft bytecode
+confirms option 260 is unlimited, so high counts alone establish no nested-pass error; the older
+hardware review below already records that fact and the absence of active secondary views in its
+static fixtures. The root added actual vanilla `FrameTimer.getLogEnd()` identity, duplicate rejection
+and fail-closed consecutive ring advancement rather than inferring frames from an assumed cap.
+Separate Sol review found that the FPS accessor is an instance method; the first staged compile
+failed, the accessor was corrected, and fresh execution remains required for this added check.
+
 ## Findings fixed and verified
 
 - Export validation accepted null legacy facings and faceless cubes, and treated
@@ -339,3 +407,135 @@ still raises the live-display error. Logs: `build/issue-426-linux-portability-in
 and `build/issue-426-linux-portability-independent-absence.log`. This is a missing-API
 simulation on Windows, not a native Linux result; the Linux CI rerun remains required.
 No Gradle, Minecraft, commit or push occurred.
+
+Independent separate-context final receipt review (2026-10-11, machinery_contracts):
+Reviewed the corrected Windows server helper and init script, then executed
+`python -m unittest discover -s verification/issue-426-machinery-kit -p test_windows_server_qualification.py -v`:
+3 tests, 0.233 s, OK. This includes an actual optimized-Python child refused before
+properties mutation, restored settings/released capture lock on launch-preflight
+failure, and detection of all three Voidcraft client module prefixes. Unique report
+folders remove stale-success ambiguity; strict dependency locking is retained.
+
+Independently read preview native server receipt
+build/reports/runtime/windows-server-compat/capture-20261011T153815Z-fdd31200:
+its launch.log records common initialization, the pinned VS version, readiness,
+stopping, world saves and BUILD SUCCESSFUL in 58 s. The recorded classloading log
+contains none of dev.voidcraft.client., dev.voidcraft.adapter.vs.client. or
+dev.voidcraft.adapter.fabric.client.; current lock, verification-metadata and
+properties hashes match the receipt. Root and preview helper/init bytes match.
+This is genuine Loom runServer execution with the documented Windows epoll
+exclusion-bookkeeping workaround, not a pass of the original unmodified Linux
+smoke invocation. Linux CI dedicated-server qualification remains required.
+
+Independent Python receipt checks for preview Endeavour capture
+capture-issue426-20261011T152936Z-6b9c2e42 verified the exact 154 required names
+from capture.required_shots('endeavour'), 154 distinct logged shots, each actual
+file size against its logged bytes, and each PNG header at 1280x720. The asset
+index SHA256 is 127fbe9a55d310c0b17b8af28df0bb1bb7ef40468aa8b48dcef7012ec3d58a4d,
+matching root, preview and host.json. Its staged harness SHA256 is
+d17dd018b1ae7cb21ff72b5a500939174498d14545d62563d6e9e6e1304361da:
+reversing only the later rail-log wording correction in memory reproduces that
+hash exactly. The captured stale rail-end 38/deck469 line is not actual geometry
+proof; source arithmetic and cell records show three-cell pitch through local z78.
+
+All 21 active photo cells were checked against origin (-28669952,128,12290047):
+19 families use local (-10,9,18+3*i). Jammer and decoy intentionally use the
+normally powered dedicated rack at (-10,9,16) and (-8,9,16), activated through
+StationGateway's EWAR_SET_MODE/BARRAGE command, not by fabricated condition writes.
+The result records 288 base components and 470 physical fixture components.
+
+Burn evidence names actual healthy physical main_engine component#89, live backing
+block/facing NORTH at (-28669955,130,12290031), post-command solution tick8194,
+linear demand +20 and applied force +2500000 N. Received samples reconstruct the
+raw cell centre from the transmitted anchor; mouth offset remains 0.55 m.
+All 34 completed main-world frames record drawFramebuffer=1 and the exact placed
+plume present. Forward command precedes authoritative selection, framebuffer
+readiness, photo154, then estop submission and DONE. Estop application itself is
+not acknowledged by this harness and is not claimed here.
+
+No remaining blocker found in these fixes/receipt contracts. This review checks
+source and evidence integrity; it does not replace visual owner approval, the
+remaining named-GPU render matrix/performance requirements or whole-issue closure.
+No Gradle, Minecraft, Git, commit or push was run by this reviewer. Only this
+review note was appended to tracked sources.
+
+## Final sculpted qualification receipt review — 2026-10-11
+
+Independent GPT-6.1 Sol review executed read-only Python receipt probes against the
+preserved evidence, not a new Gradle or Minecraft run. Checked 329 original artifact
+byte/hash records; exact 154 Endeavour and three Cosco shot names and logged sizes;
+726 PNG headers/chunk CRCs (725 runtime frames at 1280x720, one derived contact sheet
+at 1050x1905); all three capture source/index hashes; all 894 generated resource
+hashes plus the index itself; 192 manifest-owned texture dimensions across 51 IDs.
+
+All four hardware receipts were compared byte-for-byte with their original capture
+folders, decompressing logs losslessly. Independently reconstructed all 95 baked
+quad counts and atlas tuples per run from the raw logs; checked all 51 kit caps in
+each run and exact candidate counts. All twelve actual-frame streams satisfy
+acceptedMain=n+1, settled=true, consecutive FrameTimer identity, zero duplicate/
+secondary/world/target rejections, roughly 15-second intervals, calculated FPS
+agreement, mean<=16.67ms and p95<=25ms. Viewed candidate interior/worst photographs.
+Current audit matches the staged source hash and uses the corrected instance
+client.getFps() API. Pinned Minecraft's 260 option is unlimited; high counts alone
+were not a duplicate-pass defect. FrameTimer modulo identity and wall intervals
+are not GPU queries, and the one-second vanilla FPS is only corroboration.
+
+The full-build compressed log matches its recorded SHA and BUILD SUCCESSFUL in
+14m1s; summary records 8190 tests, zero failures/errors/skips. This probe did not
+reaggregate XML. Dedicated receipt protected hashes match current pins and all
+three client package prefixes remain absent from its class-loading log.
+
+Coverage interpretation remains explicit: 154 photographs cover 29 directional
+IDs in six facings separately from 21 base families in three committed conditions;
+they do not photograph every facing×condition or every light/capital condition.
+Issue #426's required-test wording asks each family, but its acceptance phrase
+'all orientations and active/offline/damaged variants photographed' can be read
+more broadly. Do not claim literal Cartesian photographic coverage without the
+owner accepting this interpretation or adding that evidence. Fresh Linux CI,
+owner visual approval and merge approval remain separate requirements.
+No production code, generated assets, Gradle, client or Git mutation was performed;
+only this review record was appended.
+
+
+## Frozen index pre-push review — 2026-10-11
+
+Independent GPT-6.1 Sol read-only Python/git-show probes checked the frozen index:
+788 staged evidence blobs match original on-disk bytes, 329 original artifact
+manifest entries match decompressed SHA/byte counts, and all 894 generated exports
+plus the index match both the preserved qualified index and the full-build preview.
+Cosco and Endeavour staged source hashes match their host receipts. The staged
+executable capture harness equals the preserved qualified snapshot; current
+supplemental work is not included. The evidence-scoped -text/cr-at-eol attributes
+preserve original receipt bytes rather than normalizing them. The staged docs
+clearly keep literal Cartesian coverage, fresh Linux CI and owner visual/merge
+approval pending; this is a PR update review, not issue-completion/merge approval.
+
+A packaging blocker was reported: test_mesh_export.py, test_sculpted_families.py
+and test_sculpted_prototypes.py were untracked/absent from the index during review.
+These previously executed regressions underpin the claimed mesh/exporter and
+sculpted verification; discovery-based CI would silently omit them. Include those
+reviewed tests before pushing. The unfinished literal_coverage.py and its test
+may remain excluded. No Gradle/client execution or Git mutation was performed by
+this reviewer; only this LF review note was appended.
+
+
+### Packaging fix executed and reverified
+
+The three omitted regression files are now in the Git index. Independent
+`git ls-files --stage` / `git show :<path>` checks confirm each staged blob equals
+its current source and qualified preview byte-for-byte. Independently executed:
+
+```text
+python -m unittest discover -s verification/issue-424-asset-pipeline -p 'test_*.py' -v
+53 tests PASS in 1.061s
+python -m unittest discover -s verification/issue-426-machinery-kit -p 'test_sculpted*.py' -v
+17 tests PASS in 65.970s
+```
+
+The packaging blocker is cleared. The concrete current PR update is approved
+within this reviewed scope: production/art previously reviewed and qualified,
+frozen evidence intact, and its executable regressions preserved. This does not
+approve merge or issue closure: literal supplemental photographs, fresh Linux
+CI and owner visual/merge approval remain explicit pending requirements. No
+Gradle/client launch, commit, push or other Git mutation was performed by this
+reviewer. Only this LF review addendum was appended.

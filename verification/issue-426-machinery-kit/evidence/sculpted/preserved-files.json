@@ -1,0 +1,1667 @@
+{
+  "endeavour": {
+    "source_capture": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\build\\reports\\issue-426-machinery-kit\\endeavour\\capture-issue426-20261011T152936Z-6b9c2e42",
+    "files": {
+      "01-powered-endeavour.png": {
+        "bytes": 930333,
+        "sha256": "d91dac079c3f444192ed5133f61c09ab975c171a1f1d2f566b2d24d4b7b55c39",
+        "preserved_as": "01-powered-endeavour.png"
+      },
+      "02-gallery-row-00.png": {
+        "bytes": 1086505,
+        "sha256": "e492698a731d34833edc43d7f25b705d80027245ad72657dac1685c0e782cdd3",
+        "preserved_as": "02-gallery-row-00.png"
+      },
+      "02-gallery-row-01.png": {
+        "bytes": 1067270,
+        "sha256": "a79feac6c5ff1a6914f66e7548e8465672a8cb6d7f3ed5073fdcaab5ffccd3fb",
+        "preserved_as": "02-gallery-row-01.png"
+      },
+      "02-gallery-row-02.png": {
+        "bytes": 1045261,
+        "sha256": "cf1b95dfa48552c61d05b2561bd51b128ef68a7a5890d626a9fe838e9f12fd28",
+        "preserved_as": "02-gallery-row-02.png"
+      },
+      "02-gallery-row-03.png": {
+        "bytes": 1047338,
+        "sha256": "3ce0ad8fddc3ab36616529e756c792557ae5db5def15e6859eaca541cf116abc",
+        "preserved_as": "02-gallery-row-03.png"
+      },
+      "02-gallery-row-04.png": {
+        "bytes": 1032461,
+        "sha256": "9859147db437e0981dd7ec113f72f6f2b94de19e1a52c5fdd9e0a79261cd24cb",
+        "preserved_as": "02-gallery-row-04.png"
+      },
+      "02-gallery-row-05.png": {
+        "bytes": 1011424,
+        "sha256": "b1ee6cb8ac9971000957de3e3e2dd73ac8225834e054b1b4664c60815fbbd732",
+        "preserved_as": "02-gallery-row-05.png"
+      },
+      "02-gallery-row-06.png": {
+        "bytes": 999150,
+        "sha256": "39861b05136e0984cc707789b0548b7bc14ca1dc42a046f534c5428f2aecd44e",
+        "preserved_as": "02-gallery-row-06.png"
+      },
+      "02-gallery-row-07.png": {
+        "bytes": 979194,
+        "sha256": "6f4724312641b2a7ce3c972336ae837db49bd11ed77caf28fde29acf1c7a6703",
+        "preserved_as": "02-gallery-row-07.png"
+      },
+      "02-gallery-row-08.png": {
+        "bytes": 956442,
+        "sha256": "e6102bb16e8f5de91cb65f351abec737aa089f4d7309e933fec6eee65181f8cd",
+        "preserved_as": "02-gallery-row-08.png"
+      },
+      "03-item-world-beam_mount.png": {
+        "bytes": 675265,
+        "sha256": "ab93164bc1fe095c9a5d92452203f6990c5e9e9a4d25ad80428cedd89153c6ed",
+        "preserved_as": "03-item-world-beam_mount.png"
+      },
+      "03-item-world-beam_mount_capital.png": {
+        "bytes": 638363,
+        "sha256": "3422ce26ea4bf76070f9d27184fd54116d8f7d3bfd96970b9ca59e5b444b16ac",
+        "preserved_as": "03-item-world-beam_mount_capital.png"
+      },
+      "03-item-world-beam_mount_light.png": {
+        "bytes": 622357,
+        "sha256": "61f1aea119498ab13a6da5be1a67a62dc7339f46420f9a08cb231016a2410889",
+        "preserved_as": "03-item-world-beam_mount_light.png"
+      },
+      "03-item-world-decoy_launcher.png": {
+        "bytes": 626784,
+        "sha256": "1162ae40db58e265686af4656778e4128549c0961cc32e1c52fc123efe1b3463",
+        "preserved_as": "03-item-world-decoy_launcher.png"
+      },
+      "03-item-world-decoy_launcher_capital.png": {
+        "bytes": 685172,
+        "sha256": "9c0eb2b4b23206a5d0605fe5b82ad6522b3a553f4c32782b6dd298efdab4ec2c",
+        "preserved_as": "03-item-world-decoy_launcher_capital.png"
+      },
+      "03-item-world-decoy_launcher_light.png": {
+        "bytes": 761903,
+        "sha256": "91b10db27328cbeec4c42d5a2360f618c175cfee1cc0b101b1e544e51a0ad5bf",
+        "preserved_as": "03-item-world-decoy_launcher_light.png"
+      },
+      "03-item-world-jammer_array.png": {
+        "bytes": 623402,
+        "sha256": "ec750e6d9c543e595d6ab6cd54f0f86fd74c01eca39b1fbb5380f0b680613ec4",
+        "preserved_as": "03-item-world-jammer_array.png"
+      },
+      "03-item-world-jammer_array_capital.png": {
+        "bytes": 580009,
+        "sha256": "d4e0741c1385b1e22c72828a0f2d6e7712d657236120e825e9b7e9287969e724",
+        "preserved_as": "03-item-world-jammer_array_capital.png"
+      },
+      "03-item-world-jammer_array_light.png": {
+        "bytes": 574935,
+        "sha256": "9c228b05d988b48b4ccf9096e1c41a73ac0b6c09ee1d65c31f7ac69fd23edb15",
+        "preserved_as": "03-item-world-jammer_array_light.png"
+      },
+      "03-item-world-launcher_magazine.png": {
+        "bytes": 579769,
+        "sha256": "f8f2e11f5ccf28a82060cc126626171d29a224ee49c998090b1b1c6b5dfd6f66",
+        "preserved_as": "03-item-world-launcher_magazine.png"
+      },
+      "03-item-world-launcher_magazine_capital.png": {
+        "bytes": 600267,
+        "sha256": "1db00a69ca6e2a4c9410b570eca1a0f3eccf8da1eadee9708783bc1e3df120f4",
+        "preserved_as": "03-item-world-launcher_magazine_capital.png"
+      },
+      "03-item-world-launcher_magazine_light.png": {
+        "bytes": 672543,
+        "sha256": "3086e6f4dc404d390d8ecde56f66802febeb3b973b9bcb97589d4a276623090b",
+        "preserved_as": "03-item-world-launcher_magazine_light.png"
+      },
+      "03-item-world-launcher_mount.png": {
+        "bytes": 630111,
+        "sha256": "755764abdcfc5ab714c35586d1fb22c708925381dc54f7d867d36a8a2ffb1dfb",
+        "preserved_as": "03-item-world-launcher_mount.png"
+      },
+      "03-item-world-launcher_mount_capital.png": {
+        "bytes": 591446,
+        "sha256": "398a430e050dd45e3120bec4de950af174fad3f637fbd1773d756b7a51add085",
+        "preserved_as": "03-item-world-launcher_mount_capital.png"
+      },
+      "03-item-world-launcher_mount_light.png": {
+        "bytes": 592691,
+        "sha256": "911dae4c4bb2b6c9fdb43dc4e648d26fadf26a1c344ee6ca8165bb2ac4a0376a",
+        "preserved_as": "03-item-world-launcher_mount_light.png"
+      },
+      "03-item-world-lift_engine.png": {
+        "bytes": 605905,
+        "sha256": "98bbaad3f32bae56e728772339ccacd7e8fddb4bd907f85381ded768e0fe871c",
+        "preserved_as": "03-item-world-lift_engine.png"
+      },
+      "03-item-world-lift_engine_capital.png": {
+        "bytes": 630426,
+        "sha256": "7ff8da53dba60e4a6d0382c00447cf831b9d1537b864bd3035877d3a6902cc19",
+        "preserved_as": "03-item-world-lift_engine_capital.png"
+      },
+      "03-item-world-lift_engine_light.png": {
+        "bytes": 689886,
+        "sha256": "8e513ae4ecf4b92e9e1d2c51cd0c502e0ce40f784955a3b6f6665d1a3b77eca5",
+        "preserved_as": "03-item-world-lift_engine_light.png"
+      },
+      "03-item-world-main_engine.png": {
+        "bytes": 633119,
+        "sha256": "f40fa76f5bad42082866e55c7a5175be40fe13d70a2d8b6f1bf29c70174fb5c9",
+        "preserved_as": "03-item-world-main_engine.png"
+      },
+      "03-item-world-main_engine_capital.png": {
+        "bytes": 595658,
+        "sha256": "75a9d363bf6ade2d9ef58a50a51f6aaed3abf821cbd4c5fa615fa692ee26680f",
+        "preserved_as": "03-item-world-main_engine_capital.png"
+      },
+      "03-item-world-main_engine_light.png": {
+        "bytes": 601024,
+        "sha256": "0b75997f0578c2ea62e633e5453cc5fa43bcf85cdfbf35288b3ffa135a115155",
+        "preserved_as": "03-item-world-main_engine_light.png"
+      },
+      "03-item-world-phaser_array.png": {
+        "bytes": 601315,
+        "sha256": "41679bf0bd228b6909b97a96f80f85dba5eb4a94da6c8f2be8b820a8270b9e85",
+        "preserved_as": "03-item-world-phaser_array.png"
+      },
+      "03-item-world-phaser_array_capital.png": {
+        "bytes": 631817,
+        "sha256": "e27c4f32d3353407befe709c1e4fce76fa8c626d26da095c26bfabe3f8a43115",
+        "preserved_as": "03-item-world-phaser_array_capital.png"
+      },
+      "03-item-world-phaser_array_light.png": {
+        "bytes": 673417,
+        "sha256": "f6e2a5bd447b858c5848a4d6fadadce3ac253993904331de20aba56ac675849e",
+        "preserved_as": "03-item-world-phaser_array_light.png"
+      },
+      "03-item-world-pointdefense_mount.png": {
+        "bytes": 633084,
+        "sha256": "5905cd770f738a3a9fa178b9ce82fbcc76a486d45a47d6061c106faecc7b88c8",
+        "preserved_as": "03-item-world-pointdefense_mount.png"
+      },
+      "03-item-world-pointdefense_mount_capital.png": {
+        "bytes": 594147,
+        "sha256": "50cc72ae81b1ff69435db4252ad88889b3f34b16bde7ebc2146c5d9cab6cde0b",
+        "preserved_as": "03-item-world-pointdefense_mount_capital.png"
+      },
+      "03-item-world-pointdefense_mount_light.png": {
+        "bytes": 615535,
+        "sha256": "4b82117be796a0d0a196bbcb147e3abd31ef1dea4eff70ed5ae204a6040a7436",
+        "preserved_as": "03-item-world-pointdefense_mount_light.png"
+      },
+      "03-item-world-power_breaker.png": {
+        "bytes": 579938,
+        "sha256": "c091d4667693f252b58bd833365e12061014db43513680a4e2ac31189c0aea99",
+        "preserved_as": "03-item-world-power_breaker.png"
+      },
+      "03-item-world-power_conduit.png": {
+        "bytes": 611160,
+        "sha256": "94650f2b3d64ed237396175979f97421a9134b6de724cf60a81c4f5fd3ad4364",
+        "preserved_as": "03-item-world-power_conduit.png"
+      },
+      "03-item-world-power_consumer.png": {
+        "bytes": 641612,
+        "sha256": "a01b99e2f36ab93f0455999e649c288c8fea3a64466443a74070a90f3025ccdb",
+        "preserved_as": "03-item-world-power_consumer.png"
+      },
+      "03-item-world-power_generator.png": {
+        "bytes": 606810,
+        "sha256": "8873e46ba43ac757fcfc50129454c429a722aed51421aef2a5d55ab27fbe8a90",
+        "preserved_as": "03-item-world-power_generator.png"
+      },
+      "03-item-world-power_storage.png": {
+        "bytes": 553173,
+        "sha256": "dcded7c1e68a1eb040c027008dc121e488b0f0219799eefe4fe668408d2a92d3",
+        "preserved_as": "03-item-world-power_storage.png"
+      },
+      "03-item-world-power_storage_capital.png": {
+        "bytes": 561001,
+        "sha256": "fc3fcda81106c33341c771efe39af21ff6740f90b3aaa53257ae2786695f74ac",
+        "preserved_as": "03-item-world-power_storage_capital.png"
+      },
+      "03-item-world-power_storage_light.png": {
+        "bytes": 573258,
+        "sha256": "d3de7f5ef576ea31b04011e09f843e31c1a617f214ce0189aaaf01d476b9ad01",
+        "preserved_as": "03-item-world-power_storage_light.png"
+      },
+      "03-item-world-reactor_core.png": {
+        "bytes": 601740,
+        "sha256": "6cbbf4d5e9907b96fd06b268325df9d62f3dd08e8726493ec362f56f78aca0c5",
+        "preserved_as": "03-item-world-reactor_core.png"
+      },
+      "03-item-world-reactor_core_capital.png": {
+        "bytes": 638048,
+        "sha256": "a868c8c154a26de18bae23cb63274fbe2e35d45647252bce049718d3210eae20",
+        "preserved_as": "03-item-world-reactor_core_capital.png"
+      },
+      "03-item-world-reactor_core_light.png": {
+        "bytes": 588286,
+        "sha256": "108d3036f328fde71c5b34a2294c208cf5c0d99e4f8703f4a9ee02178434aa05",
+        "preserved_as": "03-item-world-reactor_core_light.png"
+      },
+      "03-item-world-search_array.png": {
+        "bytes": 545042,
+        "sha256": "5d989cbc1df23d90f9e184c66aced6532eab1f50dd735972edb141005edbe093",
+        "preserved_as": "03-item-world-search_array.png"
+      },
+      "03-item-world-search_array_capital.png": {
+        "bytes": 552333,
+        "sha256": "780107f4dc8f92c3353c57a65e8513623a3bac4dc176a0d2d78e312668db53c4",
+        "preserved_as": "03-item-world-search_array_capital.png"
+      },
+      "03-item-world-search_array_light.png": {
+        "bytes": 575710,
+        "sha256": "3b727a7ef43d46728f748d4085416e311f48ff214d51ee44b814485698bc8768",
+        "preserved_as": "03-item-world-search_array_light.png"
+      },
+      "03-item-world-shield_emitter.png": {
+        "bytes": 594637,
+        "sha256": "24d283f28cbf9f5b50a85aff14f9911bf35f43289e5919d36fcab3aa96f6830d",
+        "preserved_as": "03-item-world-shield_emitter.png"
+      },
+      "03-item-world-shield_emitter_capital.png": {
+        "bytes": 623356,
+        "sha256": "14ede2a846e1d3dcabdf3ba06956afd6196e990b1d222de89c685448e226f4bf",
+        "preserved_as": "03-item-world-shield_emitter_capital.png"
+      },
+      "03-item-world-shield_emitter_light.png": {
+        "bytes": 588657,
+        "sha256": "a2b3912a5b1065b80fecfe25740af5bdcfcc7aa36c277c67e20ef396c95c81e5",
+        "preserved_as": "03-item-world-shield_emitter_light.png"
+      },
+      "03-item-world-spinal_mount.png": {
+        "bytes": 556920,
+        "sha256": "b619b47ce224f2a0de89aecab9acaf5a34331fc57f3f250c03bd1037ad9ef2ef",
+        "preserved_as": "03-item-world-spinal_mount.png"
+      },
+      "03-item-world-spinal_mount_capital.png": {
+        "bytes": 560182,
+        "sha256": "37614c09838a6a8e546a87d4ab01c6b7df59f959a9ff8610bac0cbc01ba225c2",
+        "preserved_as": "03-item-world-spinal_mount_capital.png"
+      },
+      "03-item-world-survey_array.png": {
+        "bytes": 549482,
+        "sha256": "2d85e661d2906b7bb9a33b18278ea4a68cc72cb26223fa8bc1fa1f6c34592d5a",
+        "preserved_as": "03-item-world-survey_array.png"
+      },
+      "03-item-world-survey_array_capital.png": {
+        "bytes": 553981,
+        "sha256": "778a041292deb3f6a2aa647374c194bf2e8e6c4994e9718ac7f848d2f45955e0",
+        "preserved_as": "03-item-world-survey_array_capital.png"
+      },
+      "03-item-world-survey_array_light.png": {
+        "bytes": 598191,
+        "sha256": "3650743632f60217029b77099494fb0749ec2da7bada648bacb7ee04af1aa9a1",
+        "preserved_as": "03-item-world-survey_array_light.png"
+      },
+      "03-item-world-thruster.png": {
+        "bytes": 583760,
+        "sha256": "18022a7079a9bd2605184e118d8c63b9f6aa81992f9653dd3bec6fe42333fabb",
+        "preserved_as": "03-item-world-thruster.png"
+      },
+      "03-item-world-thruster_capital.png": {
+        "bytes": 531559,
+        "sha256": "6ce004c75f6350047ca6ffb4b235760c41f5fbff688de93a5e61d3b2469bdfbd",
+        "preserved_as": "03-item-world-thruster_capital.png"
+      },
+      "03-item-world-thruster_light.png": {
+        "bytes": 534957,
+        "sha256": "072e553bc4f07e80de7b3eaef27532fc502876898619196e4af4806ddadd6dd9",
+        "preserved_as": "03-item-world-thruster_light.png"
+      },
+      "04-six-facings-beam_mount.png": {
+        "bytes": 830472,
+        "sha256": "df3c476b945dcb728462393e9b7e93ac70555d97344c9af3e858cbe59cfc965f",
+        "preserved_as": "04-six-facings-beam_mount.png"
+      },
+      "04-six-facings-beam_mount_capital.png": {
+        "bytes": 829915,
+        "sha256": "ab77649a2f1b25af9d0ae6b293c2a4d7c78bef0532d3d7399cc5e962a44f8ccb",
+        "preserved_as": "04-six-facings-beam_mount_capital.png"
+      },
+      "04-six-facings-beam_mount_light.png": {
+        "bytes": 830809,
+        "sha256": "9a62ebfd64553d35e6f56c7401b475bb2998ff00fd4884c9312a3bd4b40e496c",
+        "preserved_as": "04-six-facings-beam_mount_light.png"
+      },
+      "04-six-facings-launcher_mount.png": {
+        "bytes": 828464,
+        "sha256": "350afdb11c9d797652da26b417dc69b0049f3d5624e648938cdccc759e0034e2",
+        "preserved_as": "04-six-facings-launcher_mount.png"
+      },
+      "04-six-facings-launcher_mount_capital.png": {
+        "bytes": 820654,
+        "sha256": "278c782fc74c051f30bf9177563081846c97abddbce268c858ab7691bb1b18bf",
+        "preserved_as": "04-six-facings-launcher_mount_capital.png"
+      },
+      "04-six-facings-launcher_mount_light.png": {
+        "bytes": 826038,
+        "sha256": "e2cc9c2b56e964e49215459c15c1372083646a311b3e7004a59e110e4cb850f3",
+        "preserved_as": "04-six-facings-launcher_mount_light.png"
+      },
+      "04-six-facings-lift_engine.png": {
+        "bytes": 830720,
+        "sha256": "25ba975ed7d3bf46ad24a7dc521da11dfa50d53d9c2a01fff29443c934ffd2cb",
+        "preserved_as": "04-six-facings-lift_engine.png"
+      },
+      "04-six-facings-lift_engine_capital.png": {
+        "bytes": 831914,
+        "sha256": "e11a3962ecb326cfdb38f45055d8b120548b4362c1fc8ab28a5dcd367a983cab",
+        "preserved_as": "04-six-facings-lift_engine_capital.png"
+      },
+      "04-six-facings-lift_engine_light.png": {
+        "bytes": 831966,
+        "sha256": "9d4a74947d15d5b561770091bddf6798cbb23a4ac59248b6db6fd8a6eaee187b",
+        "preserved_as": "04-six-facings-lift_engine_light.png"
+      },
+      "04-six-facings-main_engine.png": {
+        "bytes": 831288,
+        "sha256": "74a16e7e8914832fffaa0581b48cdb528686c041583843749ee644f84a9cb4e4",
+        "preserved_as": "04-six-facings-main_engine.png"
+      },
+      "04-six-facings-main_engine_capital.png": {
+        "bytes": 831009,
+        "sha256": "4e7ea752ead5e5d0f0ec33e67f833a404b4121402a2f06a9e66c8d6389644730",
+        "preserved_as": "04-six-facings-main_engine_capital.png"
+      },
+      "04-six-facings-main_engine_light.png": {
+        "bytes": 831503,
+        "sha256": "0d9833670b4a617e1246d5bd66c84760e23a39ed9ed9296b728265dbee503521",
+        "preserved_as": "04-six-facings-main_engine_light.png"
+      },
+      "04-six-facings-phaser_array.png": {
+        "bytes": 827094,
+        "sha256": "0c1c38a95a152b6b2471b4ad7f9f4d976a7edea3778b1dc268eac155cfe661f3",
+        "preserved_as": "04-six-facings-phaser_array.png"
+      },
+      "04-six-facings-phaser_array_capital.png": {
+        "bytes": 826451,
+        "sha256": "3125ec5aeb4c457a88abdbcac684636e589e8fee7b90e968f2bcda470ceb77ee",
+        "preserved_as": "04-six-facings-phaser_array_capital.png"
+      },
+      "04-six-facings-phaser_array_light.png": {
+        "bytes": 828009,
+        "sha256": "082658e0f713c32d8e7604c2d49a3da1d24e950cc4ee3a8650c9c58ee99a5fdb",
+        "preserved_as": "04-six-facings-phaser_array_light.png"
+      },
+      "04-six-facings-pointdefense_mount.png": {
+        "bytes": 828199,
+        "sha256": "aa56ac9a6813149bd0f890dd27e91283eeebecf74c1bfeaa91a8338717f0b7f4",
+        "preserved_as": "04-six-facings-pointdefense_mount.png"
+      },
+      "04-six-facings-pointdefense_mount_capital.png": {
+        "bytes": 829091,
+        "sha256": "5570c05b61a5bfcabf99660ebbcd4b783c29c576a3e9fac79384150d854b34be",
+        "preserved_as": "04-six-facings-pointdefense_mount_capital.png"
+      },
+      "04-six-facings-pointdefense_mount_light.png": {
+        "bytes": 828414,
+        "sha256": "e6ecd96fc64ec9b4935a43f3ffc53cfc7b1beea508c8a9ca45fad9ff2ebeba8c",
+        "preserved_as": "04-six-facings-pointdefense_mount_light.png"
+      },
+      "04-six-facings-search_array.png": {
+        "bytes": 831372,
+        "sha256": "da33f1feb85e154e83822ddfdaa7cbb97cf07b5481049104a2ac31080bec9199",
+        "preserved_as": "04-six-facings-search_array.png"
+      },
+      "04-six-facings-search_array_capital.png": {
+        "bytes": 831311,
+        "sha256": "55cff6036bbef4b598e8d282cc21954777bb49cfee01e172d6cf87b9e1929685",
+        "preserved_as": "04-six-facings-search_array_capital.png"
+      },
+      "04-six-facings-search_array_light.png": {
+        "bytes": 834236,
+        "sha256": "39f6b78a250b9b7970af2c4dae16c90afe81ff4a22b4b255685634989fdfe9a5",
+        "preserved_as": "04-six-facings-search_array_light.png"
+      },
+      "04-six-facings-spinal_mount.png": {
+        "bytes": 830413,
+        "sha256": "8dda91f8a0b88b76950a79f2d282c096230ca245e0f248524ec9d41fb8833645",
+        "preserved_as": "04-six-facings-spinal_mount.png"
+      },
+      "04-six-facings-spinal_mount_capital.png": {
+        "bytes": 829457,
+        "sha256": "ee5ce794aa2b39a3ba39fe53f062d04de2b4e3dd25d7fff4ef84f41e25def38f",
+        "preserved_as": "04-six-facings-spinal_mount_capital.png"
+      },
+      "04-six-facings-survey_array.png": {
+        "bytes": 831894,
+        "sha256": "f319531d5a3be1b74118ec5f825dd07efce5f894fc3aaac8f2b465079bd9331d",
+        "preserved_as": "04-six-facings-survey_array.png"
+      },
+      "04-six-facings-survey_array_capital.png": {
+        "bytes": 829715,
+        "sha256": "e85b68eb67b7380fa1d23dca2ce0f86e06ca28e95cb0b481a19fa0c29b590918",
+        "preserved_as": "04-six-facings-survey_array_capital.png"
+      },
+      "04-six-facings-survey_array_light.png": {
+        "bytes": 831392,
+        "sha256": "cd62335d85e850b1db1243a261893b901197117588a82333cf4bb428e95201f6",
+        "preserved_as": "04-six-facings-survey_array_light.png"
+      },
+      "04-six-facings-thruster.png": {
+        "bytes": 832567,
+        "sha256": "dc870323c8d0fd36984d9d106b71ebca4369098711d29225275baca81186193e",
+        "preserved_as": "04-six-facings-thruster.png"
+      },
+      "04-six-facings-thruster_capital.png": {
+        "bytes": 832658,
+        "sha256": "ff3921ef90007d9d98ecd539b3ee65eff7aa4291a38e6e45513debc5c9f6c59f",
+        "preserved_as": "04-six-facings-thruster_capital.png"
+      },
+      "04-six-facings-thruster_light.png": {
+        "bytes": 832001,
+        "sha256": "f81c20ce25a5c8c2a32f08a55e85c775e132e09de5372e9a84041ebf5d3d4412",
+        "preserved_as": "04-six-facings-thruster_light.png"
+      },
+      "05-beam-mount-active.png": {
+        "bytes": 567600,
+        "sha256": "255ffd0f3e561f97aa0611157b71957eeceb1850dcc9b9bad610820c07b8af39",
+        "preserved_as": "05-beam-mount-active.png"
+      },
+      "05-decoy-launcher-active.png": {
+        "bytes": 473909,
+        "sha256": "8650ac3531538aac9759ea362186164a7e6cc731d9703e6cb4108ff1e36b3f1c",
+        "preserved_as": "05-decoy-launcher-active.png"
+      },
+      "05-jammer-array-active.png": {
+        "bytes": 558621,
+        "sha256": "f8907aec6a3748975f2391c604ef80f721bdd9d4a0eac34650455ac9ab96e786",
+        "preserved_as": "05-jammer-array-active.png"
+      },
+      "05-launcher-magazine-active.png": {
+        "bytes": 551793,
+        "sha256": "ca8dea9232be6fa324f783eae246c3e16b5cff93c209b951e9f62fba00669843",
+        "preserved_as": "05-launcher-magazine-active.png"
+      },
+      "05-launcher-mount-active.png": {
+        "bytes": 555954,
+        "sha256": "2289c23df266d2a6827b216baffa1763f03c1282336504e21db83cde3a9fe67a",
+        "preserved_as": "05-launcher-mount-active.png"
+      },
+      "05-lift-engine-active.png": {
+        "bytes": 565372,
+        "sha256": "fd255bb999e9954152246b7c37a9eb4454c6bed950c24d049bab77c37301f3ac",
+        "preserved_as": "05-lift-engine-active.png"
+      },
+      "05-main-engine-active.png": {
+        "bytes": 555973,
+        "sha256": "8ba52d5a02e08f790559502ed83c2af75aadbb9ea59837a11c3c230ee4fc803f",
+        "preserved_as": "05-main-engine-active.png"
+      },
+      "05-maneuvering-thruster-active.png": {
+        "bytes": 557729,
+        "sha256": "9ecc4b61f1de113702c718cbfa2d7e710c6aed7e318b7d85d85fdc17f2d0c92e",
+        "preserved_as": "05-maneuvering-thruster-active.png"
+      },
+      "05-phaser-array-active.png": {
+        "bytes": 546805,
+        "sha256": "14d09d6941b45887fdb1ce4d889dd276e3864d99a82374d00b1854b2a6c1449a",
+        "preserved_as": "05-phaser-array-active.png"
+      },
+      "05-point-defense-active.png": {
+        "bytes": 555090,
+        "sha256": "6baa4b43aa80dd51138cfa4b593174e36605f0078d874edc0de6c6521935e31c",
+        "preserved_as": "05-point-defense-active.png"
+      },
+      "05-power-breaker-active.png": {
+        "bytes": 550263,
+        "sha256": "ddd4b017f40ddbf36bbcb7a2acd6abf881e38a9e701ea5687a91c35c6f22a8ab",
+        "preserved_as": "05-power-breaker-active.png"
+      },
+      "05-power-conduit-active.png": {
+        "bytes": 556481,
+        "sha256": "afcbaada26b7aef1d2600728aceace270623d6574d74a38fdd79b8f5dd2afbf6",
+        "preserved_as": "05-power-conduit-active.png"
+      },
+      "05-power-consumer-active.png": {
+        "bytes": 559459,
+        "sha256": "aea89146e8cc015f0080f1758bcbced157572e6ca17476b068e318d9e3dd48a5",
+        "preserved_as": "05-power-consumer-active.png"
+      },
+      "05-power-generator-active.png": {
+        "bytes": 549574,
+        "sha256": "76bf183909775588eaacedfeaa16a82ac7f727698040d9e9ee08f0acfaf83396",
+        "preserved_as": "05-power-generator-active.png"
+      },
+      "05-power-storage-active.png": {
+        "bytes": 552716,
+        "sha256": "0d218664e7df70a85806cf1a4f2fc696be717dae05d46f9519f191ab2031d6f5",
+        "preserved_as": "05-power-storage-active.png"
+      },
+      "05-reactor-core-active.png": {
+        "bytes": 565455,
+        "sha256": "9b512524bca446a84a3bfd2570d01da2f2864c35abb4c619561a63389a19788f",
+        "preserved_as": "05-reactor-core-active.png"
+      },
+      "05-search-array-active.png": {
+        "bytes": 555234,
+        "sha256": "3393c77b0cc91d8f402ef156f641001310304008cd1dc8be0f89d89fe5d92d3c",
+        "preserved_as": "05-search-array-active.png"
+      },
+      "05-shield-emitter-active.png": {
+        "bytes": 565989,
+        "sha256": "0eaf718b5c42ff9e9b24846f3ef6415eb7bda687437579471b653c509f85defe",
+        "preserved_as": "05-shield-emitter-active.png"
+      },
+      "05-spinal-mount-active.png": {
+        "bytes": 553466,
+        "sha256": "d7e5c829b87a24da5d03b88aa1cc3af935ec660f45805b451117812678286b5c",
+        "preserved_as": "05-spinal-mount-active.png"
+      },
+      "05-spinal-mount-capital-active.png": {
+        "bytes": 548979,
+        "sha256": "339dd67a8695fa12ebf5ee361c653964b6e6ac5832532515a5378dfd95743c08",
+        "preserved_as": "05-spinal-mount-capital-active.png"
+      },
+      "05-survey-array-active.png": {
+        "bytes": 546954,
+        "sha256": "5ec009e85da6706d32095a88ee605c9cac9764a040bd220673b28a604aa684a9",
+        "preserved_as": "05-survey-array-active.png"
+      },
+      "06-beam-mount-offline.png": {
+        "bytes": 654188,
+        "sha256": "869defbfc0542ff795cb7cd50492c0a120b67f2e943340c48db2bfbce63107f5",
+        "preserved_as": "06-beam-mount-offline.png"
+      },
+      "06-decoy-launcher-offline.png": {
+        "bytes": 516287,
+        "sha256": "cfa93e1f1be7f5f3ee0d03645a84babf7f89b778f867a8e5acba6158b3e39b3d",
+        "preserved_as": "06-decoy-launcher-offline.png"
+      },
+      "06-jammer-array-offline.png": {
+        "bytes": 552477,
+        "sha256": "9e6f588f7fd0ce012f5c80c13cb1f08fa9ce234de3ff6edd15bda7afafea2596",
+        "preserved_as": "06-jammer-array-offline.png"
+      },
+      "06-launcher-magazine-offline.png": {
+        "bytes": 397273,
+        "sha256": "2a3b64dc98c5d30346091b631572b4f73cd1f75448072d03324d6ab5858366b1",
+        "preserved_as": "06-launcher-magazine-offline.png"
+      },
+      "06-launcher-mount-offline.png": {
+        "bytes": 574357,
+        "sha256": "e697726b0b428a02ddfa01fecfefcae4d9d67119584d4cd373835954b9fccd51",
+        "preserved_as": "06-launcher-mount-offline.png"
+      },
+      "06-lift-engine-offline.png": {
+        "bytes": 445077,
+        "sha256": "15f1eb58449e47c7b2a31a0fd2dde6c746699d94543eefef0a2b4be440400587",
+        "preserved_as": "06-lift-engine-offline.png"
+      },
+      "06-main-engine-offline.png": {
+        "bytes": 594083,
+        "sha256": "ec0e28bbd4da8f0d3109d74dbaeedca29a36463ae164f95525c1ab6b4686453b",
+        "preserved_as": "06-main-engine-offline.png"
+      },
+      "06-maneuvering-thruster-offline.png": {
+        "bytes": 551644,
+        "sha256": "6efe66f1f2e420dcdee869b7a405e9c0757681b58df3b077240a6a5f9612d151",
+        "preserved_as": "06-maneuvering-thruster-offline.png"
+      },
+      "06-phaser-array-offline.png": {
+        "bytes": 427131,
+        "sha256": "33477889135155bd07ba57d10a1e802f43a2daac86a6c87936a8a81fe7c3088d",
+        "preserved_as": "06-phaser-array-offline.png"
+      },
+      "06-point-defense-offline.png": {
+        "bytes": 559196,
+        "sha256": "ca9eaca18fd60be4b66b9cb8ca78624e8120d97eb1a29654a1b004d9c6277e3e",
+        "preserved_as": "06-point-defense-offline.png"
+      },
+      "06-power-breaker-offline.png": {
+        "bytes": 423100,
+        "sha256": "dbf8bab09c6cdb24b847e3627ffaec7a0483aabb5bcc105065c4d382be439f39",
+        "preserved_as": "06-power-breaker-offline.png"
+      },
+      "06-power-conduit-offline.png": {
+        "bytes": 373297,
+        "sha256": "57c065ab533a7a6ef4d1374cdea4a63ec3bc627267c1f9d6f829b68248c169aa",
+        "preserved_as": "06-power-conduit-offline.png"
+      },
+      "06-power-consumer-offline.png": {
+        "bytes": 383040,
+        "sha256": "9aeccc026586bff4a3644073254f540e3900c8be12b866b5d8706e77e17345cb",
+        "preserved_as": "06-power-consumer-offline.png"
+      },
+      "06-power-generator-offline.png": {
+        "bytes": 547875,
+        "sha256": "2c760c328352d02b03255bd063e1c38c4685532054a18af7bb1de57a13dbb06e",
+        "preserved_as": "06-power-generator-offline.png"
+      },
+      "06-power-storage-offline.png": {
+        "bytes": 434299,
+        "sha256": "76bf1496e913a82e44fe243be3c90a3902e42b6a832cb46d2c8dd3dcd4514ea0",
+        "preserved_as": "06-power-storage-offline.png"
+      },
+      "06-reactor-core-offline.png": {
+        "bytes": 394095,
+        "sha256": "881509440684ab5d337853e2a49bc5011bfb83f69534f6d1849bc2b7a5742789",
+        "preserved_as": "06-reactor-core-offline.png"
+      },
+      "06-search-array-offline.png": {
+        "bytes": 459198,
+        "sha256": "f88c29c2a3646c016aa55f0d2d6ae0968dace16e5ec46bbb5ba25ae5ccf680db",
+        "preserved_as": "06-search-array-offline.png"
+      },
+      "06-shield-emitter-offline.png": {
+        "bytes": 410076,
+        "sha256": "11cde4386b043a45b729ab3be5c777807bcbc5801ad3b2fc797d3694b89f82d4",
+        "preserved_as": "06-shield-emitter-offline.png"
+      },
+      "06-spinal-mount-capital-offline.png": {
+        "bytes": 422370,
+        "sha256": "c12c1b71a4523ff8e07c5e052a99f818ebebd3b4f4d71e5e858f78e4bea7f0de",
+        "preserved_as": "06-spinal-mount-capital-offline.png"
+      },
+      "06-spinal-mount-offline.png": {
+        "bytes": 431188,
+        "sha256": "44ea84cd739ee2b11c140bd784b5355e0a778dcd34eab9ca5f2ae557ad8375a0",
+        "preserved_as": "06-spinal-mount-offline.png"
+      },
+      "06-survey-array-offline.png": {
+        "bytes": 409850,
+        "sha256": "6e198bfd63b87e71faf52250db01278fb96075295249ca4f77104e10fb1155ae",
+        "preserved_as": "06-survey-array-offline.png"
+      },
+      "07-beam-mount-damaged.png": {
+        "bytes": 656091,
+        "sha256": "382b975011434581e8e98af3dc83bd6d7ae844eae726cee1bd5bc68412f0f899",
+        "preserved_as": "07-beam-mount-damaged.png"
+      },
+      "07-decoy-launcher-damaged.png": {
+        "bytes": 521512,
+        "sha256": "a6d848e7d01be4cacae82ca3e3db59444f05cf2e129a23afcc0d95e415cad400",
+        "preserved_as": "07-decoy-launcher-damaged.png"
+      },
+      "07-jammer-array-damaged.png": {
+        "bytes": 566403,
+        "sha256": "2bfced77a39938413e0b5b72476e3c3d975d1a3a9362ec6df0f27008db647c22",
+        "preserved_as": "07-jammer-array-damaged.png"
+      },
+      "07-launcher-magazine-damaged.png": {
+        "bytes": 399977,
+        "sha256": "91233eba3c9add34b4d51850212f22b26c05b04c73af59e5d8e605bddd84b331",
+        "preserved_as": "07-launcher-magazine-damaged.png"
+      },
+      "07-launcher-mount-damaged.png": {
+        "bytes": 576813,
+        "sha256": "6ca5b5a79261c7df8a55dfa5d69e8da108eb83447adcb733d1306c67e085ca89",
+        "preserved_as": "07-launcher-mount-damaged.png"
+      },
+      "07-lift-engine-damaged.png": {
+        "bytes": 448789,
+        "sha256": "d95b029229a3e4f24b9e2bdb1eb0148f1e961363a19c8c364e016643c0ef198a",
+        "preserved_as": "07-lift-engine-damaged.png"
+      },
+      "07-main-engine-damaged.png": {
+        "bytes": 603471,
+        "sha256": "aafe77dd800bcac71ef2c91b907e15a7fbdef45f45dd92a9d9292e96b879d1d3",
+        "preserved_as": "07-main-engine-damaged.png"
+      },
+      "07-maneuvering-thruster-damaged.png": {
+        "bytes": 555710,
+        "sha256": "aed350b550e6e407207e8d100cc152f2bacb204eeee0761836df949f807b9b03",
+        "preserved_as": "07-maneuvering-thruster-damaged.png"
+      },
+      "07-phaser-array-damaged.png": {
+        "bytes": 429977,
+        "sha256": "7bf7f115718123b9030ec2fc033b3182fae90c6cbeaa665c86a92a39525e16ad",
+        "preserved_as": "07-phaser-array-damaged.png"
+      },
+      "07-point-defense-damaged.png": {
+        "bytes": 561839,
+        "sha256": "23edc188dc2124add938fb21fbbb68e59efb1e5617de10ed62d3f06adfed8c26",
+        "preserved_as": "07-point-defense-damaged.png"
+      },
+      "07-power-breaker-damaged.png": {
+        "bytes": 425379,
+        "sha256": "35830b7a17cd68cb96990ad65fd015dce7be1aae374341f9db5ca99fad9f1f37",
+        "preserved_as": "07-power-breaker-damaged.png"
+      },
+      "07-power-conduit-damaged.png": {
+        "bytes": 377937,
+        "sha256": "a2aff405b3ed0e426cf5a8ff5db00ec92bb6960b8cc4d0ec63120fcdc4efff6c",
+        "preserved_as": "07-power-conduit-damaged.png"
+      },
+      "07-power-consumer-damaged.png": {
+        "bytes": 384779,
+        "sha256": "c42c6e07cb3a5814e8f4c1772c5004077ad2eb7cb56ab319fb7535e271ea3639",
+        "preserved_as": "07-power-consumer-damaged.png"
+      },
+      "07-power-generator-damaged.png": {
+        "bytes": 556913,
+        "sha256": "4ddec59e07e6ea6cc6fb1b02a9b6df4bfa20ac48216044d5fc8b176ee5ff2839",
+        "preserved_as": "07-power-generator-damaged.png"
+      },
+      "07-power-storage-damaged.png": {
+        "bytes": 439721,
+        "sha256": "0390fe1132b44b1d0d85e1b948fc7d90c8cc03e1f91584c5120ff3cbbff26348",
+        "preserved_as": "07-power-storage-damaged.png"
+      },
+      "07-reactor-core-damaged.png": {
+        "bytes": 399040,
+        "sha256": "f55410bacf0a242031192a3559d9c3dcc8141006a9883649512fe207c26b8091",
+        "preserved_as": "07-reactor-core-damaged.png"
+      },
+      "07-search-array-damaged.png": {
+        "bytes": 467539,
+        "sha256": "be688f0c744574c8815943d1f7c36701f81547be1d4450ee9c24237087503644",
+        "preserved_as": "07-search-array-damaged.png"
+      },
+      "07-shield-emitter-damaged.png": {
+        "bytes": 410216,
+        "sha256": "757b596a25f7b7929ecd853cedf62461a89a86a55199cff383eee44a2c6bcf1f",
+        "preserved_as": "07-shield-emitter-damaged.png"
+      },
+      "07-spinal-mount-capital-damaged.png": {
+        "bytes": 424719,
+        "sha256": "bbc0abc3b7e378712b7b73f9f1dbc21d88386f91383995191b45ddacb164f080",
+        "preserved_as": "07-spinal-mount-capital-damaged.png"
+      },
+      "07-spinal-mount-damaged.png": {
+        "bytes": 431682,
+        "sha256": "27d235d7d43d611b48cc6ba30f10636872a1eb3135e3ac68d248514959770b95",
+        "preserved_as": "07-spinal-mount-damaged.png"
+      },
+      "07-survey-array-damaged.png": {
+        "bytes": 413071,
+        "sha256": "2905d6993e4eccca6cdfb57147fc035f795a5c7165bc162576893547f63bb3c9",
+        "preserved_as": "07-survey-array-damaged.png"
+      },
+      "154-live-placed-nozzle-burn.png": {
+        "bytes": 721299,
+        "sha256": "9832e5b33559f17a5180e94e23f6ec009c551fcac61b8918d18aee451537c6f4",
+        "preserved_as": "154-live-placed-nozzle-burn.png"
+      },
+      "client.log": {
+        "bytes": 460656,
+        "sha256": "d0d70b78c40ab6ca7bb76bd92273317cc72ba6faad367b48c0628d2ed383a96d",
+        "preserved_as": "client.log.gz"
+      },
+      "frames.txt": {
+        "bytes": 2,
+        "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+        "preserved_as": "frames.txt"
+      },
+      "host.json": {
+        "bytes": 1237,
+        "sha256": "a87f18743f4e315da10797fc3007597ba7d72388494b218d5ef02c17187f53a6",
+        "preserved_as": "host.json"
+      },
+      "shots.txt": {
+        "bytes": 138856,
+        "sha256": "c1747aaceff61d8aa865a49d6f02020203e238e76c3b6cc7dbccd9ef53d0a5b4",
+        "preserved_as": "shots.txt"
+      }
+    }
+  },
+  "cosco": {
+    "source_capture": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\build\\reports\\issue-426-machinery-kit\\cosco\\capture-issue426-20261011T190631Z-3161a499",
+    "files": {
+      "08-cosco-count-overview.png": {
+        "bytes": 485280,
+        "sha256": "e9ac1d6dc51453042f981e27349fe7cf2e05e3a6166db7dda94ae8cff7d0facd",
+        "preserved_as": "08-cosco-count-overview.png"
+      },
+      "09-cosco-close-machinery.png": {
+        "bytes": 789093,
+        "sha256": "41aad41d6c03244edb46bdfd9c99d93d8516a95ae7b1ddc5f3ffbe20ef419571",
+        "preserved_as": "09-cosco-close-machinery.png"
+      },
+      "10-cosco-whole-ship.png": {
+        "bytes": 64037,
+        "sha256": "b8c7fcf87be356562c41c4b72adec9dd8723907931a2725aca0068796e8d74e1",
+        "preserved_as": "10-cosco-whole-ship.png"
+      },
+      "client.log": {
+        "bytes": 121022,
+        "sha256": "8e7ac8cbdfae3f6a9d6d9fc6a2c549c33ae8cca5e9b73da124eb9ec2eb9fac0e",
+        "preserved_as": "client.log.gz"
+      },
+      "frames.txt": {
+        "bytes": 2,
+        "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+        "preserved_as": "frames.txt"
+      },
+      "host.json": {
+        "bytes": 1243,
+        "sha256": "8fdfa97f44dd17dfcf2acd1e3bbfae24b143443b941b8cc41be9bee6d70419d5",
+        "preserved_as": "host.json"
+      },
+      "shots.txt": {
+        "bytes": 2644,
+        "sha256": "f76c9b9c318556dbce6efb092899d04b08d0ef9662b06e8c545ef7adfbd5afe3",
+        "preserved_as": "shots.txt"
+      }
+    }
+  },
+  "family-gallery": {
+    "source_capture": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\build\\sculpted-preview-tools\\captures\\capture-issue426-20261011T150301Z-68515584",
+    "files": {
+      "beam_mount_capital_held.png": {
+        "bytes": 518597,
+        "sha256": "3846a2457b012bf0e92ae0dd8eacbf2605bedd6bd89d70ab9922ecd6db2b5124",
+        "preserved_as": "beam_mount_capital_held.png"
+      },
+      "beam_mount_held.png": {
+        "bytes": 515850,
+        "sha256": "f62e15f524d1b4aee96c3fd825563cfb314c4439991b4bebeed32bbded179b78",
+        "preserved_as": "beam_mount_held.png"
+      },
+      "beam_mount_light_held.png": {
+        "bytes": 523383,
+        "sha256": "584d33dc40e2f4955ecc5cd79e8275d3e04d2337f518b3c24158e08f1860910c",
+        "preserved_as": "beam_mount_light_held.png"
+      },
+      "client.log": {
+        "bytes": 181531,
+        "sha256": "0e0cd60affbc1efec3889f1c4a1c6f51f8f2856270a06b42fef5180f0220f984",
+        "preserved_as": "client.log.gz"
+      },
+      "creative_tab.png": {
+        "bytes": 384639,
+        "sha256": "1e86546165a146f7d715eaf10678ab5b0de62c3668ffa62b57aa5cffd62268ff",
+        "preserved_as": "creative_tab.png"
+      },
+      "decoy_launcher_capital_held.png": {
+        "bytes": 521394,
+        "sha256": "0303d1f7724ae63d3915101dc797184b18ef1a55c8a785a6d16854ece94a3254",
+        "preserved_as": "decoy_launcher_capital_held.png"
+      },
+      "decoy_launcher_held.png": {
+        "bytes": 522087,
+        "sha256": "8ff8e2e52f8151b41737198d4286c512e287198d14582765fa2a040624f233bb",
+        "preserved_as": "decoy_launcher_held.png"
+      },
+      "decoy_launcher_light_held.png": {
+        "bytes": 525353,
+        "sha256": "2d9142ba7abee7d49047e0f798e0d03ef8a3ef2167047dd566ee92083cbf09c2",
+        "preserved_as": "decoy_launcher_light_held.png"
+      },
+      "frames.txt": {
+        "bytes": 2,
+        "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+        "preserved_as": "frames.txt"
+      },
+      "front_beam_mount_active_north.png": {
+        "bytes": 372782,
+        "sha256": "4e40d684902fa2ac629c9f413ef5105d983f1a61f06eb44d0a7ff2642d63af70",
+        "preserved_as": "front_beam_mount_active_north.png"
+      },
+      "front_beam_mount_capital_active_north.png": {
+        "bytes": 376416,
+        "sha256": "cc69e8397b3ffcab15a51801d280d06f4ec4837d12f0e200cbfdc34ebf2b54c7",
+        "preserved_as": "front_beam_mount_capital_active_north.png"
+      },
+      "front_beam_mount_light_active_north.png": {
+        "bytes": 375775,
+        "sha256": "7844d07221ed739a99b374aac1727c2bd6802df465ac9c49208061e24f7c3af0",
+        "preserved_as": "front_beam_mount_light_active_north.png"
+      },
+      "front_decoy_launcher_active_north.png": {
+        "bytes": 374553,
+        "sha256": "2cbeff20760d8b96048f554a2c692f86b4b51dd2fe1e3f7d08b761da443aae24",
+        "preserved_as": "front_decoy_launcher_active_north.png"
+      },
+      "front_decoy_launcher_capital_active_north.png": {
+        "bytes": 379320,
+        "sha256": "1bdc9c94ba6cc5e3c7bc2edb3b1723672ed74458b12357c73247d2408e9fec8a",
+        "preserved_as": "front_decoy_launcher_capital_active_north.png"
+      },
+      "front_decoy_launcher_light_active_north.png": {
+        "bytes": 377513,
+        "sha256": "bb2f3e6492ee471ae4ef11f411de4fe3e222f31993b18baa219b163b661da8d5",
+        "preserved_as": "front_decoy_launcher_light_active_north.png"
+      },
+      "front_jammer_array_active_north.png": {
+        "bytes": 365949,
+        "sha256": "db16ff12342c54daf50b559badff2f51137264f6daa64cadcbcc51d4fdaa2c22",
+        "preserved_as": "front_jammer_array_active_north.png"
+      },
+      "front_jammer_array_capital_active_north.png": {
+        "bytes": 358301,
+        "sha256": "a22c42162a43e4af13cd89306f0b9789a91ed1801810a0cd19b4a12a3ebe0a05",
+        "preserved_as": "front_jammer_array_capital_active_north.png"
+      },
+      "front_jammer_array_light_active_north.png": {
+        "bytes": 358758,
+        "sha256": "d7d3e1a9828f1407965a71ce43107c882856cf978cfd356da1ec3ce4689027f3",
+        "preserved_as": "front_jammer_array_light_active_north.png"
+      },
+      "front_launcher_magazine_active_north.png": {
+        "bytes": 370526,
+        "sha256": "608ff50e3c74b14ad3ca46129de018cf231c41edcf66b335107f6d1f59c8965b",
+        "preserved_as": "front_launcher_magazine_active_north.png"
+      },
+      "front_launcher_magazine_capital_active_north.png": {
+        "bytes": 371752,
+        "sha256": "b664d68215010216c0c25e8f4a5fca9db217041642d431cf65b49c843d9b1df7",
+        "preserved_as": "front_launcher_magazine_capital_active_north.png"
+      },
+      "front_launcher_magazine_light_active_north.png": {
+        "bytes": 373130,
+        "sha256": "9afc81591668770a22eda8c3fcc976d02628f84c67ae27c6fec2d4d4a01b5aee",
+        "preserved_as": "front_launcher_magazine_light_active_north.png"
+      },
+      "front_launcher_mount_active_north.png": {
+        "bytes": 388858,
+        "sha256": "9c0c59b409b0018b3cc423022a5cc4455ba18967ab255a00b55f599e8ab1fe48",
+        "preserved_as": "front_launcher_mount_active_north.png"
+      },
+      "front_launcher_mount_capital_active_north.png": {
+        "bytes": 381975,
+        "sha256": "7528488ca3f0c7ec2e18e9dc7df1cc07e8dcd9199f89300d0fd31e25a7ea0577",
+        "preserved_as": "front_launcher_mount_capital_active_north.png"
+      },
+      "front_launcher_mount_light_active_north.png": {
+        "bytes": 379032,
+        "sha256": "0c6f5ad5099722036002511635a0e1a49ef5b015c397bfaafb67e318ebd4cce3",
+        "preserved_as": "front_launcher_mount_light_active_north.png"
+      },
+      "front_lift_engine_active_north.png": {
+        "bytes": 370591,
+        "sha256": "b930432884e4341d6e7374f1f8efc3588e68788f08bf7154ef4c4f91badae782",
+        "preserved_as": "front_lift_engine_active_north.png"
+      },
+      "front_lift_engine_capital_active_north.png": {
+        "bytes": 371448,
+        "sha256": "e29f79403845a592028de688a17f7aedd5d49b193811ac3b21f68c19f838918d",
+        "preserved_as": "front_lift_engine_capital_active_north.png"
+      },
+      "front_lift_engine_light_active_north.png": {
+        "bytes": 373623,
+        "sha256": "0ce85341eba5520c2b36a97546c7fa29914db3f6f0dadde6e73030ed262c07e8",
+        "preserved_as": "front_lift_engine_light_active_north.png"
+      },
+      "front_main_engine_active_north.png": {
+        "bytes": 388919,
+        "sha256": "48e3ef4cf92a58781cde10b5e7eedc2cb4bcec91ca5da25200a6d04d12c4fed4",
+        "preserved_as": "front_main_engine_active_north.png"
+      },
+      "front_main_engine_capital_active_north.png": {
+        "bytes": 379511,
+        "sha256": "1fca1921d140bc2088a878be67da10e7b2851eb7f6fb39ee22d050f68f104533",
+        "preserved_as": "front_main_engine_capital_active_north.png"
+      },
+      "front_main_engine_light_active_north.png": {
+        "bytes": 374630,
+        "sha256": "a2e6fc86af8b6dee08c92df1cc6c70d24fff440a512f06db05c4b9f1262087cb",
+        "preserved_as": "front_main_engine_light_active_north.png"
+      },
+      "front_phaser_array_active_north.png": {
+        "bytes": 360741,
+        "sha256": "28780af0f472df59c119d8ca23405a8d539099c4ae4d91321a5d339a809b3ddf",
+        "preserved_as": "front_phaser_array_active_north.png"
+      },
+      "front_phaser_array_capital_active_north.png": {
+        "bytes": 356624,
+        "sha256": "99c15843393c3098d48eea6bdcb84ba74ec4166e9d382a06fe6be75250a99c13",
+        "preserved_as": "front_phaser_array_capital_active_north.png"
+      },
+      "front_phaser_array_light_active_north.png": {
+        "bytes": 348365,
+        "sha256": "3567863069bf8c1f8f7c0110da33b22c07ebafa3879b8724019e2c259e1cadd1",
+        "preserved_as": "front_phaser_array_light_active_north.png"
+      },
+      "front_pointdefense_mount_active_north.png": {
+        "bytes": 361568,
+        "sha256": "91c01ab2a9f15038b32003dbc79eac22729661459d6bbbe75629b82623fed36f",
+        "preserved_as": "front_pointdefense_mount_active_north.png"
+      },
+      "front_pointdefense_mount_capital_active_north.png": {
+        "bytes": 365439,
+        "sha256": "b0189c3134808659cf38824ccb4ab4b873040b92bf73fb296bb2f667af075a59",
+        "preserved_as": "front_pointdefense_mount_capital_active_north.png"
+      },
+      "front_pointdefense_mount_light_active_north.png": {
+        "bytes": 365173,
+        "sha256": "3f23e80f9ccf369d565b706424a300e4ad0e1715f019c7a15b7c2d2065b45ad3",
+        "preserved_as": "front_pointdefense_mount_light_active_north.png"
+      },
+      "front_power_breaker_active_north.png": {
+        "bytes": 359501,
+        "sha256": "0a3053f36f2f9bffd9aae9f7e91dc0e59b41d2b1b1187ac8f481d2029c54c968",
+        "preserved_as": "front_power_breaker_active_north.png"
+      },
+      "front_power_conduit_active_north.png": {
+        "bytes": 359425,
+        "sha256": "da7f0c118b3d2cb8e7eab37b4c735494fd093c3de43b173921d3de9fb7ba4582",
+        "preserved_as": "front_power_conduit_active_north.png"
+      },
+      "front_power_consumer_active_north.png": {
+        "bytes": 350982,
+        "sha256": "8bed682e58e97ffc74365b925cef7079038994218860f8632975fdced4757b0d",
+        "preserved_as": "front_power_consumer_active_north.png"
+      },
+      "front_power_generator_active_north.png": {
+        "bytes": 360485,
+        "sha256": "f2ba21a5dde21009fa56c72c849e4ad2d1b64f2056baa61fc15d8b55f1c9f8cb",
+        "preserved_as": "front_power_generator_active_north.png"
+      },
+      "front_power_storage_active_north.png": {
+        "bytes": 353168,
+        "sha256": "ebf7df0e00bcb7f9b7be1a1da0250449e5a8ff08f90df7aa6e5a18f18ad36dbc",
+        "preserved_as": "front_power_storage_active_north.png"
+      },
+      "front_power_storage_capital_active_north.png": {
+        "bytes": 355938,
+        "sha256": "ec18d3868ad24781ffc81473768c923f367c9a5eb849373a1703aeb6d4a93955",
+        "preserved_as": "front_power_storage_capital_active_north.png"
+      },
+      "front_power_storage_light_active_north.png": {
+        "bytes": 359737,
+        "sha256": "f08a061df048290af93aa2c1f7b0bff24560c3da2ccb327cda65647b19bca2f7",
+        "preserved_as": "front_power_storage_light_active_north.png"
+      },
+      "front_reactor_core_active_north.png": {
+        "bytes": 364348,
+        "sha256": "ffecb156e9ed4acc57073d0051835973ed0b03bc098001f623d84965d9427ce1",
+        "preserved_as": "front_reactor_core_active_north.png"
+      },
+      "front_reactor_core_capital_active_north.png": {
+        "bytes": 363134,
+        "sha256": "a2a7332aab30545e2b203eb9a2450b108cab8dda8e6a6412c82ed518b17ac991",
+        "preserved_as": "front_reactor_core_capital_active_north.png"
+      },
+      "front_reactor_core_light_active_north.png": {
+        "bytes": 360352,
+        "sha256": "29096172de38563c9d82888e1d5bd14170e9e44c6afd74d67ca655c0ee86847f",
+        "preserved_as": "front_reactor_core_light_active_north.png"
+      },
+      "front_search_array_active_north.png": {
+        "bytes": 358233,
+        "sha256": "1801026250f1bb17ed4d7166a6dbe0793d1cbf7aeee4f7120916134d165cd253",
+        "preserved_as": "front_search_array_active_north.png"
+      },
+      "front_search_array_capital_active_north.png": {
+        "bytes": 355351,
+        "sha256": "587cbb04e379a5b81fa318f6c8b710ea5aeff1742c27d1d78556267b2958cb55",
+        "preserved_as": "front_search_array_capital_active_north.png"
+      },
+      "front_search_array_light_active_north.png": {
+        "bytes": 352950,
+        "sha256": "15cea059ef588d080961f95692acf0b195473ada834d2fe378ed0a79e575dafe",
+        "preserved_as": "front_search_array_light_active_north.png"
+      },
+      "front_shield_emitter_active_north.png": {
+        "bytes": 339261,
+        "sha256": "2bc9d3300652de7f1c4e37e9d005c0a8d8e456f17d1f6c1f2907e43edc1afe79",
+        "preserved_as": "front_shield_emitter_active_north.png"
+      },
+      "front_shield_emitter_capital_active_north.png": {
+        "bytes": 338373,
+        "sha256": "0653cea818644b69f2e1b78da62edebe5612d0896cf9ef223b15d9c2d18e247c",
+        "preserved_as": "front_shield_emitter_capital_active_north.png"
+      },
+      "front_shield_emitter_light_active_north.png": {
+        "bytes": 337666,
+        "sha256": "91c026d2104c73396c813bad1705a9e413fbfad61ade18e01bdc2832fdf48fb5",
+        "preserved_as": "front_shield_emitter_light_active_north.png"
+      },
+      "front_spinal_mount_active_north.png": {
+        "bytes": 345902,
+        "sha256": "9b9e417f6e6168ef400a23c804c0ed3b8fe478335b3988caf849559b21dd8fb6",
+        "preserved_as": "front_spinal_mount_active_north.png"
+      },
+      "front_spinal_mount_capital_active_north.png": {
+        "bytes": 347221,
+        "sha256": "11a6f503256c46acb6ba50f62c6275f6280e8680de2dbe43f4319a48686102c5",
+        "preserved_as": "front_spinal_mount_capital_active_north.png"
+      },
+      "front_survey_array_active_north.png": {
+        "bytes": 356158,
+        "sha256": "e52f44336e2626cc121cf44d5d64e338a46675b595434735cb18b518cb10f625",
+        "preserved_as": "front_survey_array_active_north.png"
+      },
+      "front_survey_array_capital_active_north.png": {
+        "bytes": 356206,
+        "sha256": "104c98a16d494d4b07944dc6a3e752778d5cf5d2c60536590623834a6c0e530f",
+        "preserved_as": "front_survey_array_capital_active_north.png"
+      },
+      "front_survey_array_light_active_north.png": {
+        "bytes": 352447,
+        "sha256": "44398c5effdbf5da17dd47f1b218edf3b5faec8b43cc77ea72d931249dc2e22a",
+        "preserved_as": "front_survey_array_light_active_north.png"
+      },
+      "front_thruster_active_north.png": {
+        "bytes": 353090,
+        "sha256": "b065e0fbff54fba101e172122714717d9f4b5c1c0f7d5c70bfc637566cd2183a",
+        "preserved_as": "front_thruster_active_north.png"
+      },
+      "front_thruster_capital_active_north.png": {
+        "bytes": 355871,
+        "sha256": "dc6f3881ec7a0cc06e43ae2e5a8049f05af52a1856f836e20a2e4c9d82343d14",
+        "preserved_as": "front_thruster_capital_active_north.png"
+      },
+      "front_thruster_light_active_north.png": {
+        "bytes": 347924,
+        "sha256": "a5ded670600ed60d7fa9a3a301a2bc37ce3edb8d6631cbbb50aa62af5a2be7ee",
+        "preserved_as": "front_thruster_light_active_north.png"
+      },
+      "host.json": {
+        "bytes": 1229,
+        "sha256": "79e9249763ed73775c25830ca58cb532c3184e0efa300dc0f2fb9b8c9208895f",
+        "preserved_as": "host.json"
+      },
+      "jammer_array_capital_held.png": {
+        "bytes": 524290,
+        "sha256": "f5239a26b6017ffd40685eaeb7305e41e1690e86e2c0f95661d00cb2e867662d",
+        "preserved_as": "jammer_array_capital_held.png"
+      },
+      "jammer_array_held.png": {
+        "bytes": 523699,
+        "sha256": "b52b895273752d6af80db688d3fb4f82a74e2a506ad8f1696e9758f3ff77766b",
+        "preserved_as": "jammer_array_held.png"
+      },
+      "jammer_array_light_held.png": {
+        "bytes": 526246,
+        "sha256": "f2f8924fe0cdf63b7880844225c5ebd889b7a7cdf3e3a5ce37516e0cb60e5e62",
+        "preserved_as": "jammer_array_light_held.png"
+      },
+      "launcher_magazine_capital_held.png": {
+        "bytes": 514575,
+        "sha256": "7ff1e3d775c5f3b54fb33e58bf7acc1cd8c35396f0ed638a97e39db9066ca521",
+        "preserved_as": "launcher_magazine_capital_held.png"
+      },
+      "launcher_magazine_held.png": {
+        "bytes": 516242,
+        "sha256": "222b392af265358eaecd29cd5cfde2d6ccd0d96a4ea09769a7174ba5b3ba9f8d",
+        "preserved_as": "launcher_magazine_held.png"
+      },
+      "launcher_magazine_light_held.png": {
+        "bytes": 521777,
+        "sha256": "a0f92fbe3949bb940f2e500bcb3987bac1805f6aac3679eefcc6bb4e52ce3861",
+        "preserved_as": "launcher_magazine_light_held.png"
+      },
+      "launcher_mount_capital_held.png": {
+        "bytes": 512426,
+        "sha256": "a6a5e284ea000281c3a7513ad88573317a65fa832ff327fa86fbaaa7cbb7fe74",
+        "preserved_as": "launcher_mount_capital_held.png"
+      },
+      "launcher_mount_held.png": {
+        "bytes": 514277,
+        "sha256": "8cfd461f95eb1ad8bb4b9390e79a4bfe36a301a19ed34b4a097732c20f842a88",
+        "preserved_as": "launcher_mount_held.png"
+      },
+      "launcher_mount_light_held.png": {
+        "bytes": 521418,
+        "sha256": "5026d63b31501149238d9fbf919017d58f8c08de9f1c75943be30060682cc510",
+        "preserved_as": "launcher_mount_light_held.png"
+      },
+      "lift_engine_capital_held.png": {
+        "bytes": 522054,
+        "sha256": "fbe838a773278890c31f7ebd0967d1cd344869691d6d619e6f44717120284522",
+        "preserved_as": "lift_engine_capital_held.png"
+      },
+      "lift_engine_held.png": {
+        "bytes": 523324,
+        "sha256": "5e50f9d9377d6ff33bd099e4e5c9cd140bbe7873421d706391cd726f24cdf897",
+        "preserved_as": "lift_engine_held.png"
+      },
+      "lift_engine_light_held.png": {
+        "bytes": 527985,
+        "sha256": "871fc64f4ab7660cebbedc68e55e9ba5db21236ea05255ef28d26a0236d5230c",
+        "preserved_as": "lift_engine_light_held.png"
+      },
+      "main_engine_capital_held.png": {
+        "bytes": 525012,
+        "sha256": "1c6b38a9221149c6747a2328771df88332ced61eeccc25edc5d20a86df6e480b",
+        "preserved_as": "main_engine_capital_held.png"
+      },
+      "main_engine_held.png": {
+        "bytes": 527234,
+        "sha256": "b0d64f5fd83ee44be4abd664f653e0f08e3597f4d68a23d3290a766c1e3b3b42",
+        "preserved_as": "main_engine_held.png"
+      },
+      "main_engine_light_held.png": {
+        "bytes": 529533,
+        "sha256": "c2c38f183e3a525a3484d974e78c2db9ce3e97adf8362b16069b3f6132afb570",
+        "preserved_as": "main_engine_light_held.png"
+      },
+      "phaser_array_capital_held.png": {
+        "bytes": 527763,
+        "sha256": "1344cb8305990db01f8394d7a4e2305262318cfa71df04c3a60163b602184052",
+        "preserved_as": "phaser_array_capital_held.png"
+      },
+      "phaser_array_held.png": {
+        "bytes": 526852,
+        "sha256": "15d1a5efdf7a18933d48ad825ca54e9d625d73fe06abadcbca8248ee2159941e",
+        "preserved_as": "phaser_array_held.png"
+      },
+      "phaser_array_light_held.png": {
+        "bytes": 529849,
+        "sha256": "cab5000aa51e9ff1d28455066b60286326dad0015a82ce4c659c829439a3515e",
+        "preserved_as": "phaser_array_light_held.png"
+      },
+      "pointdefense_mount_capital_held.png": {
+        "bytes": 521939,
+        "sha256": "e2363ea047a3ad1c1c0772f51ef67a667bba4936d58730196fcb74769dd6fb06",
+        "preserved_as": "pointdefense_mount_capital_held.png"
+      },
+      "pointdefense_mount_held.png": {
+        "bytes": 524631,
+        "sha256": "685e76ffcfc61bfa56268b8e149f74884cc4286ff8f5166cd4bcc7d9a8c6f92e",
+        "preserved_as": "pointdefense_mount_held.png"
+      },
+      "pointdefense_mount_light_held.png": {
+        "bytes": 526944,
+        "sha256": "567ec2e3b9ebde1db4c33499cacb3ffa51dc9afaf7f7b561b5443a01c8027026",
+        "preserved_as": "pointdefense_mount_light_held.png"
+      },
+      "power_breaker_held.png": {
+        "bytes": 504002,
+        "sha256": "85bcd00891671a60fbbaafe735741930f0f73d3f3447409fa0885fe23456eb03",
+        "preserved_as": "power_breaker_held.png"
+      },
+      "power_conduit_held.png": {
+        "bytes": 524368,
+        "sha256": "c7f673b4dd44a575ba738e7d9246d93de3df803b9407d7a7f055ad3591196e4e",
+        "preserved_as": "power_conduit_held.png"
+      },
+      "power_consumer_held.png": {
+        "bytes": 525723,
+        "sha256": "379f43ebeb280f24aa38fe3e5262c2a6916c8f9a4aa7789b1ead6bacb730672a",
+        "preserved_as": "power_consumer_held.png"
+      },
+      "power_generator_held.png": {
+        "bytes": 513752,
+        "sha256": "9ba4df231c9e973fce741d44dd6b8194138662b069c86691d54f8e75721cd8de",
+        "preserved_as": "power_generator_held.png"
+      },
+      "power_storage_capital_held.png": {
+        "bytes": 495627,
+        "sha256": "80a6911ffea25485b914725dbed598fc77beb26c90fe7e05c51a5cc658b4fc23",
+        "preserved_as": "power_storage_capital_held.png"
+      },
+      "power_storage_held.png": {
+        "bytes": 497508,
+        "sha256": "0b6b946d7c1686077ebba607b9c8cf371e0e558a1e91e4bc6ba9c56180e05f57",
+        "preserved_as": "power_storage_held.png"
+      },
+      "power_storage_light_held.png": {
+        "bytes": 505473,
+        "sha256": "48d994317697f8a2eda8f1a7d532cde54ca4f3a377bd9f10ca4e7829ba6cdba8",
+        "preserved_as": "power_storage_light_held.png"
+      },
+      "quarter_beam_mount_active_north.png": {
+        "bytes": 604105,
+        "sha256": "932c7db71646642418d6628d047e3518c8e5547e3d6bb38e38da339ce8b21c31",
+        "preserved_as": "quarter_beam_mount_active_north.png"
+      },
+      "quarter_beam_mount_capital_active_north.png": {
+        "bytes": 615776,
+        "sha256": "84a09640b2f054bca59185a8642f8c3870ff55c01fe3d822eedfafd2d87a8c0c",
+        "preserved_as": "quarter_beam_mount_capital_active_north.png"
+      },
+      "quarter_beam_mount_light_active_north.png": {
+        "bytes": 616967,
+        "sha256": "1daf890c4275bc9cab5619d1f6f601e9ec12778a1c72963c2f9163e03119f02d",
+        "preserved_as": "quarter_beam_mount_light_active_north.png"
+      },
+      "quarter_decoy_launcher_active_north.png": {
+        "bytes": 614738,
+        "sha256": "883d627d13484a7dce26ab14a05b7d820d61a1a6ae95dcc7b001f3a18a3669f0",
+        "preserved_as": "quarter_decoy_launcher_active_north.png"
+      },
+      "quarter_decoy_launcher_capital_active_north.png": {
+        "bytes": 620926,
+        "sha256": "762c89ba95ebdcf554f89b84faa7c7e8b7543144bfdcf089510ecebf9b278f6d",
+        "preserved_as": "quarter_decoy_launcher_capital_active_north.png"
+      },
+      "quarter_decoy_launcher_light_active_north.png": {
+        "bytes": 622815,
+        "sha256": "92df8b37d4cbc69101b33b5d5e495834e4a051b61e105ab61f33ad5bb9567466",
+        "preserved_as": "quarter_decoy_launcher_light_active_north.png"
+      },
+      "quarter_jammer_array_active_north.png": {
+        "bytes": 629799,
+        "sha256": "815875e87b3fd7b2790b1169739550528ad9711083b7d710c62a30ec7202fe86",
+        "preserved_as": "quarter_jammer_array_active_north.png"
+      },
+      "quarter_jammer_array_capital_active_north.png": {
+        "bytes": 627018,
+        "sha256": "228d5cad84402feed90a209c587785a46c05cf2b9a3f9527c650104616d98f17",
+        "preserved_as": "quarter_jammer_array_capital_active_north.png"
+      },
+      "quarter_jammer_array_light_active_north.png": {
+        "bytes": 596970,
+        "sha256": "13b5167d160beaee48d132cdfd9218e8d029b17ae0283533e43a3a77f3e0569b",
+        "preserved_as": "quarter_jammer_array_light_active_north.png"
+      },
+      "quarter_launcher_magazine_active_north.png": {
+        "bytes": 614885,
+        "sha256": "ff4d6fe65d925f2cbbc7ef200c43c3012cd2b06c99c7d2325a3fa12b1c81b655",
+        "preserved_as": "quarter_launcher_magazine_active_north.png"
+      },
+      "quarter_launcher_magazine_capital_active_north.png": {
+        "bytes": 624350,
+        "sha256": "05c4f4849a13a5083779e990a6451908bd4419aeac9d843e47a908b01dbc7ddf",
+        "preserved_as": "quarter_launcher_magazine_capital_active_north.png"
+      },
+      "quarter_launcher_magazine_light_active_north.png": {
+        "bytes": 626124,
+        "sha256": "26e47bc0b1065c98816689d74945aefb3c8f9b06a8078045e3c0e29d5a484850",
+        "preserved_as": "quarter_launcher_magazine_light_active_north.png"
+      },
+      "quarter_launcher_mount_active_north.png": {
+        "bytes": 630163,
+        "sha256": "d7bea30d3c2dc6619b3ae9b4670c8ef5ea2c4f7bcdd5f20d362392d2e218ab58",
+        "preserved_as": "quarter_launcher_mount_active_north.png"
+      },
+      "quarter_launcher_mount_capital_active_north.png": {
+        "bytes": 629940,
+        "sha256": "958218655a2ec05fad87e7fc7199f97554f42ae82bbb7bc51b329d484af8d7b6",
+        "preserved_as": "quarter_launcher_mount_capital_active_north.png"
+      },
+      "quarter_launcher_mount_light_active_north.png": {
+        "bytes": 626423,
+        "sha256": "c431852e2ae89dc3425855c49f7ef721c997bca1cf3fd102463c6e2aaa93db98",
+        "preserved_as": "quarter_launcher_mount_light_active_north.png"
+      },
+      "quarter_lift_engine_active_north.png": {
+        "bytes": 630282,
+        "sha256": "7be5418a9ef66969a180e0f57ec95f52f4f8c5b3db55cbcd83c2f60c268297fe",
+        "preserved_as": "quarter_lift_engine_active_north.png"
+      },
+      "quarter_lift_engine_capital_active_north.png": {
+        "bytes": 610285,
+        "sha256": "597d436d51c5a0ad3a9e7656d483ac5abcc564508f387581973057d1520f7f18",
+        "preserved_as": "quarter_lift_engine_capital_active_north.png"
+      },
+      "quarter_lift_engine_light_active_north.png": {
+        "bytes": 615580,
+        "sha256": "3d5592b64fe5ee239aa32e3bc5b7f7447658fb27efdeb47bc1c09b05b838e1d8",
+        "preserved_as": "quarter_lift_engine_light_active_north.png"
+      },
+      "quarter_main_engine_active_north.png": {
+        "bytes": 617523,
+        "sha256": "31e0d2757189077ab91e617eabf0c19bafacc12747ae5890efaf49ddcbf5d611",
+        "preserved_as": "quarter_main_engine_active_north.png"
+      },
+      "quarter_main_engine_capital_active_north.png": {
+        "bytes": 623741,
+        "sha256": "b41fd248a7daea89bc8fdc0ced6885f3c19f74b852d1575fb10e4e4d5d8b7cfe",
+        "preserved_as": "quarter_main_engine_capital_active_north.png"
+      },
+      "quarter_main_engine_light_active_north.png": {
+        "bytes": 619584,
+        "sha256": "aee83185280034cd2c12a4a4f49f33dda5829012cca2b7923742c1d15c633528",
+        "preserved_as": "quarter_main_engine_light_active_north.png"
+      },
+      "quarter_phaser_array_active_north.png": {
+        "bytes": 618774,
+        "sha256": "21bf225bc506450b2afacbfa4924fc8c4c44dcc3814ee3abed164d65072e3019",
+        "preserved_as": "quarter_phaser_array_active_north.png"
+      },
+      "quarter_phaser_array_capital_active_north.png": {
+        "bytes": 611213,
+        "sha256": "3f3c0888369277211254c56614d935a1379bf7f11554935c8861a2f2f8fecb33",
+        "preserved_as": "quarter_phaser_array_capital_active_north.png"
+      },
+      "quarter_phaser_array_light_active_north.png": {
+        "bytes": 606658,
+        "sha256": "796d1ff798e54b95190a28de0eb3664b5dea236efbd9f99990ddfb8242222f08",
+        "preserved_as": "quarter_phaser_array_light_active_north.png"
+      },
+      "quarter_pointdefense_mount_active_north.png": {
+        "bytes": 598447,
+        "sha256": "5a79ccc767d25c233d29590de9a20244e3c8953d0171b2d1f4e927eb12ec05eb",
+        "preserved_as": "quarter_pointdefense_mount_active_north.png"
+      },
+      "quarter_pointdefense_mount_capital_active_north.png": {
+        "bytes": 607998,
+        "sha256": "c47b28f184edc33291fffa7238ecd339a93076921b36f092c01565e99f136ca6",
+        "preserved_as": "quarter_pointdefense_mount_capital_active_north.png"
+      },
+      "quarter_pointdefense_mount_light_active_north.png": {
+        "bytes": 612683,
+        "sha256": "a48bec98da7a42af29ee1c42aa6fa554c8e136fb067b160a6da40ef018649bb0",
+        "preserved_as": "quarter_pointdefense_mount_light_active_north.png"
+      },
+      "quarter_power_breaker_active_north.png": {
+        "bytes": 613132,
+        "sha256": "872ee1e9655fc15008de8e8eba020cf40b5811d133ef4438b42bc443b2c4e562",
+        "preserved_as": "quarter_power_breaker_active_north.png"
+      },
+      "quarter_power_conduit_active_north.png": {
+        "bytes": 612513,
+        "sha256": "bcf4ce06cbe5b18191bb7a64ef0c9e3bf69e612950e178cce4a037e9e3e77534",
+        "preserved_as": "quarter_power_conduit_active_north.png"
+      },
+      "quarter_power_consumer_active_north.png": {
+        "bytes": 611719,
+        "sha256": "7ab45e20121bc5d0d248686849695a13a188110f5af1d57a0a8a1574d4c911fb",
+        "preserved_as": "quarter_power_consumer_active_north.png"
+      },
+      "quarter_power_generator_active_north.png": {
+        "bytes": 610121,
+        "sha256": "aaae185fcbc005983cbe8bd6fa21d5925138af02ada962fdf250ff876d192a30",
+        "preserved_as": "quarter_power_generator_active_north.png"
+      },
+      "quarter_power_storage_active_north.png": {
+        "bytes": 614038,
+        "sha256": "1afe9d7a8aaddb90229d6f8ff67134d958bb8d31bdf239076da19cb7cd60a867",
+        "preserved_as": "quarter_power_storage_active_north.png"
+      },
+      "quarter_power_storage_capital_active_north.png": {
+        "bytes": 597428,
+        "sha256": "2fa9cb39e856dca7265a9cd7b48ea022cfdcc5a1d5e36c2f95f0fe91c7d510dd",
+        "preserved_as": "quarter_power_storage_capital_active_north.png"
+      },
+      "quarter_power_storage_light_active_north.png": {
+        "bytes": 610570,
+        "sha256": "8f7692b37ac79fe93f232c29455682821f9665b64ca50ba8e13f6ce9cd8f348d",
+        "preserved_as": "quarter_power_storage_light_active_north.png"
+      },
+      "quarter_reactor_core_active_north.png": {
+        "bytes": 615807,
+        "sha256": "479e5028023add37e4af270a21dec60927de3486010ab42c3b6a24e1ebb2d976",
+        "preserved_as": "quarter_reactor_core_active_north.png"
+      },
+      "quarter_reactor_core_capital_active_north.png": {
+        "bytes": 613538,
+        "sha256": "dfb1b412e8d9b76952f8b1f5b606a8d230ab5a62bbab7f8acc7acea9f7573d27",
+        "preserved_as": "quarter_reactor_core_capital_active_north.png"
+      },
+      "quarter_reactor_core_light_active_north.png": {
+        "bytes": 612610,
+        "sha256": "cfabbb80154690174cac5e2fa7f4ca1f4c777a84b1b56fa0bc803f7167521de7",
+        "preserved_as": "quarter_reactor_core_light_active_north.png"
+      },
+      "quarter_search_array_active_north.png": {
+        "bytes": 604796,
+        "sha256": "eb7425431d3fde9fda786c85ef801747fe7255a786b4d2e64de7320d732664f0",
+        "preserved_as": "quarter_search_array_active_north.png"
+      },
+      "quarter_search_array_capital_active_north.png": {
+        "bytes": 601813,
+        "sha256": "3d0032b0f10f0b2c81af07118df3290805cee2d559c5caa1cb4b77995f75e023",
+        "preserved_as": "quarter_search_array_capital_active_north.png"
+      },
+      "quarter_search_array_light_active_north.png": {
+        "bytes": 597957,
+        "sha256": "888a6a68cf4a0c74daf67cab25d36decea57a28437bf37534e093cbdea93dd0d",
+        "preserved_as": "quarter_search_array_light_active_north.png"
+      },
+      "quarter_shield_emitter_active_north.png": {
+        "bytes": 583045,
+        "sha256": "d98933443ec28594d17ae0cc9513bde5398471501ef5a0dbc0770c47d907f9af",
+        "preserved_as": "quarter_shield_emitter_active_north.png"
+      },
+      "quarter_shield_emitter_capital_active_north.png": {
+        "bytes": 592616,
+        "sha256": "7d2057a37d59d62c19babcff7c13cbbacaaf4b636aeab8b738d2e5fd48b4b276",
+        "preserved_as": "quarter_shield_emitter_capital_active_north.png"
+      },
+      "quarter_shield_emitter_light_active_north.png": {
+        "bytes": 598279,
+        "sha256": "6f7c374602d4f52c8c67ff8af23ebbcb40e72ee43b1f32181df54510b7466a59",
+        "preserved_as": "quarter_shield_emitter_light_active_north.png"
+      },
+      "quarter_spinal_mount_active_north.png": {
+        "bytes": 598238,
+        "sha256": "e6bbd769d536f9b84f74401330dc60b3d107dd28f5162d08a7327c817b4e17a4",
+        "preserved_as": "quarter_spinal_mount_active_north.png"
+      },
+      "quarter_spinal_mount_capital_active_north.png": {
+        "bytes": 592617,
+        "sha256": "2225cb9dcc2543906cb85b6c4ca457ced087dcf15c4f8cec54c8d9758c1c9572",
+        "preserved_as": "quarter_spinal_mount_capital_active_north.png"
+      },
+      "quarter_survey_array_active_north.png": {
+        "bytes": 592773,
+        "sha256": "cf23d824a425245f1b01c49eae075ba37a25930acfee9b638a9113886912d9a8",
+        "preserved_as": "quarter_survey_array_active_north.png"
+      },
+      "quarter_survey_array_capital_active_north.png": {
+        "bytes": 591751,
+        "sha256": "21e8fbfe00b7b49e90a7fbdc0289aa3c19a8e98067b88166304106a516ae8329",
+        "preserved_as": "quarter_survey_array_capital_active_north.png"
+      },
+      "quarter_survey_array_light_active_north.png": {
+        "bytes": 589414,
+        "sha256": "24cf2dfd84e47242d1443b6f5f78c7b94ed954032bcd8d199edb1c89f0082d3b",
+        "preserved_as": "quarter_survey_array_light_active_north.png"
+      },
+      "quarter_thruster_active_north.png": {
+        "bytes": 588760,
+        "sha256": "de029bd4130a7f034a65d79556c356dd079fb8d19d9a4ddc3cdb04b22fb5556f",
+        "preserved_as": "quarter_thruster_active_north.png"
+      },
+      "quarter_thruster_capital_active_north.png": {
+        "bytes": 589801,
+        "sha256": "4fa304bf6fd3678c6859df368dbb9cb6c2a6b17dae243635bfa1e0141b1be084",
+        "preserved_as": "quarter_thruster_capital_active_north.png"
+      },
+      "quarter_thruster_light_active_north.png": {
+        "bytes": 586716,
+        "sha256": "6dab1fb5649c6df7eb7387028c0e491c82391e26c62100426ba64e2793a0ba40",
+        "preserved_as": "quarter_thruster_light_active_north.png"
+      },
+      "reactor_core_capital_held.png": {
+        "bytes": 521765,
+        "sha256": "bc75a819c8f20fcda1bfd2e3ee0562e46009d310a50fc03a9d65793126ce558f",
+        "preserved_as": "reactor_core_capital_held.png"
+      },
+      "reactor_core_held.png": {
+        "bytes": 523183,
+        "sha256": "94cd9e77c0779d2e8edee4916ecb4bde8316fb8b4aa8d9b4b087e3739f4186aa",
+        "preserved_as": "reactor_core_held.png"
+      },
+      "reactor_core_light_held.png": {
+        "bytes": 527923,
+        "sha256": "acb500a60ec96981f47ebf4dd25b54653130e5e63c1577b11d319fb02c8de7e0",
+        "preserved_as": "reactor_core_light_held.png"
+      },
+      "resource_reload_after.png": {
+        "bytes": 457175,
+        "sha256": "8370ff1d1f8d65d670a9608c2cc38a9829c0d56e4b47f06daf6ab1268d2d91e7",
+        "preserved_as": "resource_reload_after.png"
+      },
+      "resource_reload_before.png": {
+        "bytes": 457175,
+        "sha256": "8370ff1d1f8d65d670a9608c2cc38a9829c0d56e4b47f06daf6ab1268d2d91e7",
+        "preserved_as": "resource_reload_before.png"
+      },
+      "sculpted-family-contact.png": {
+        "bytes": 1323979,
+        "sha256": "3c80175fafda51a30938a4169e61c431a8b6fb0ae317f28834bb5248fe4dbdee",
+        "preserved_as": "sculpted-family-contact.png"
+      },
+      "search_array_capital_held.png": {
+        "bytes": 519611,
+        "sha256": "53bb44bf4afd9541106c5421585148359c8dc5385ecc9daef24e7c508cab4eb3",
+        "preserved_as": "search_array_capital_held.png"
+      },
+      "search_array_held.png": {
+        "bytes": 520665,
+        "sha256": "ea83b1edffd8bb865fc76d4d6a34c5a86caa66966944f9b1d7bd91d60f940b27",
+        "preserved_as": "search_array_held.png"
+      },
+      "search_array_light_held.png": {
+        "bytes": 524385,
+        "sha256": "214a5f6438c0f48d87e5d686408ccf970d091aab848b218082a5df9223cebad9",
+        "preserved_as": "search_array_light_held.png"
+      },
+      "shield_emitter_capital_held.png": {
+        "bytes": 518315,
+        "sha256": "a9781dc326caee1ac82eb0d47549e1db81c78b1a6478214608c7facdb20419c0",
+        "preserved_as": "shield_emitter_capital_held.png"
+      },
+      "shield_emitter_held.png": {
+        "bytes": 519607,
+        "sha256": "2f4c945023aac091d77dfe34bd2ca395a11957303c326e35b82f575983c9e7aa",
+        "preserved_as": "shield_emitter_held.png"
+      },
+      "shield_emitter_light_held.png": {
+        "bytes": 523041,
+        "sha256": "51d59f985afe9fd2c851cbcddef433f9695cb4e07047cbc8c01907f48fbdbbca",
+        "preserved_as": "shield_emitter_light_held.png"
+      },
+      "shots.txt": {
+        "bytes": 49059,
+        "sha256": "4e7b5b91c5a0448bb21303f647fa4092406cb70a36aa20d8892f47b1bb71d098",
+        "preserved_as": "shots.txt"
+      },
+      "spinal_mount_capital_held.png": {
+        "bytes": 528728,
+        "sha256": "5c04448086d990196ccc9b04cec524e4147b6ed15e4c019f50495d0ab852ea1d",
+        "preserved_as": "spinal_mount_capital_held.png"
+      },
+      "spinal_mount_held.png": {
+        "bytes": 528101,
+        "sha256": "176f1fc8ddaeb8e1d110e329c7506ab88066a5b3f449438aba331c74d1aaf505",
+        "preserved_as": "spinal_mount_held.png"
+      },
+      "survey_array_capital_held.png": {
+        "bytes": 511676,
+        "sha256": "cee802e4ff32293ef66a65c4d6026ce08a1b63a9e08095d34afcab790ed7ec78",
+        "preserved_as": "survey_array_capital_held.png"
+      },
+      "survey_array_held.png": {
+        "bytes": 512745,
+        "sha256": "e222e3849d6ebe4a4f73f02dd0ff7ecb72d341c38a3d33b5a99121faba6fa343",
+        "preserved_as": "survey_array_held.png"
+      },
+      "survey_array_light_held.png": {
+        "bytes": 518802,
+        "sha256": "603d6d1cbc93f08ee3b2c3c9f27f047e041f248d09e4033f58e552bfdb23f686",
+        "preserved_as": "survey_array_light_held.png"
+      },
+      "thruster_capital_held.png": {
+        "bytes": 524582,
+        "sha256": "47c7eb0ebdb443c4aba2b1017ed4e137b6fec54f52c870fb9cad97f6d6e9d159",
+        "preserved_as": "thruster_capital_held.png"
+      },
+      "thruster_held.png": {
+        "bytes": 527578,
+        "sha256": "a46514b628a1c55d6c815a3eccab97647a871380342a8dd561da12fd5c44e0a9",
+        "preserved_as": "thruster_held.png"
+      },
+      "thruster_light_held.png": {
+        "bytes": 528505,
+        "sha256": "a466e74c0cd268d5cb67bc3ec001e92bb8e64d89ec85a7085b8d306f1734b357",
+        "preserved_as": "thruster_light_held.png"
+      }
+    }
+  },
+  "windows-server": {
+    "source_capture": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\build\\reports\\runtime\\windows-server-compat\\capture-20261011T153815Z-fdd31200",
+    "files": {
+      "classloading.log": {
+        "bytes": 5184495,
+        "sha256": "946b3b41f0ce5faf5ddff7aafc99086d35a4f431c19ab2cf688252097ab1afe2",
+        "preserved_as": "classloading.log.gz"
+      },
+      "launch.log": {
+        "bytes": 28791,
+        "sha256": "ab5a5357e90dadba478582e0877dfd6553cf10cb386aebb8670cc85200d65b65",
+        "preserved_as": "launch.log.gz"
+      },
+      "receipt.json": {
+        "bytes": 1096,
+        "sha256": "9fdfce078a86613409e2f7c7306ffda6a658ea7f1ee69a6dbee551ac984b7b6d",
+        "preserved_as": "receipt.json"
+      }
+    }
+  }
+}

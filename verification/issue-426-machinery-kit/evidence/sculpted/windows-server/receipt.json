@@ -1,0 +1,23 @@
+{
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runServer",
+    "--no-daemon",
+    "--console=plain",
+    "-I",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime\\verification\\issue-426-machinery-kit\\windows-server-lock-compat.init.gradle"
+  ],
+  "server_port": 49217,
+  "workaround": "Windows Loom 1.10.5 isolated client exclusion configuration; two already-pinned epoll classifiers",
+  "protected_sha256": {
+    "gradle.lockfile": "3917e4fcaacf71ee1cdfe8b7e1f1d4140ff51ea6084f4be80d2d3117c8525c3f",
+    "gradle\\verification-metadata.xml": "faa9cb3e8dcf484981467d9e914f09c1203a6b8bad0cd9782f6a4fa2e567e887",
+    "gradle.properties": "e1b7fa778eb6fdb1c454b0f3019fa4bbe1d3f941d51842e88c884fee348932ec"
+  },
+  "dependency_state_unchanged": true,
+  "voidcraft_client_classes_loaded": false,
+  "passed": true
+}

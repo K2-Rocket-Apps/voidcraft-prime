@@ -1,134 +1,145 @@
-# Issue #426 hardware performance record
+# Sculpted machinery hardware qualification
 
-This record covers four successful, alternating runs of the existing `BlockRenderAudit` harness. The exploratory `20261009T082528Z-0b8e1d30` run is excluded because its launcher hung. Receipts and the composed comparison images are preserved under [`evidence/hardware/`](evidence/hardware/); the original captures remain under `build/reports/issue-426-hardware/`.
+Four alternating actual-game-frame audits passed on the NVIDIA GeForce RTX 4070 Laptop GPU.
+The baseline is current main `4538b895c82c5fea2eda91a802eeab0d9ed8f00c`; the candidate contains
+the final sculpted assets with index SHA-256 `127fbe9a55d310c0b17b8af28df0bb1bb7ef40468aa8b48dcef7012ec3d58a4d`.
+The original receipts, all PNGs, lossless logs and comparison are under
+[`evidence/sculpted/hardware/`](evidence/sculpted/hardware/). The rejected cuboid history is
+kept separately in [the historical record](performance-historical.md).
 
-## Runs and reproduction
-
-| Order | Tree | Capture ID | Started UTC | Revision |
-|---:|---|---|---|---|
-| 1 | Candidate | [`20261009T131338Z-f536ba03`](evidence/hardware/candidate-1/shots.txt) | 2026-10-09 13:13:38 | working candidate tree |
-| 2 | Baseline | [`20261009T131813Z-3ed7a3ed`](evidence/hardware/baseline-1/shots.txt) | 2026-10-09 13:18:13 | `9fb8d153a2c11156cd3d958fcf2aae317eedb671` |
-| 3 | Candidate | [`20261009T132136Z-6dbf22df`](evidence/hardware/candidate-2/shots.txt) | 2026-10-09 13:21:36 | working candidate tree |
-| 4 | Baseline | [`20261009T132458Z-2c3d087c`](evidence/hardware/baseline-2/shots.txt) | 2026-10-09 13:24:58 | `9fb8d153a2c11156cd3d958fcf2aae317eedb671` |
-
-The baseline harness ran from `build/issue426-baseline/verification/block-render-audit/BlockRenderAudit.java.txt`; the candidate used `verification/block-render-audit/BlockRenderAudit.java.txt`. The Python launcher request used `scripts/client_evidence.py`, host display, and required renderer substring `NVIDIA GeForce RTX 4070 Laptop GPU`. The original launcher argument vector is preserved in each run's `host.json`; the Java command recorded there is:
+## Reproduction and machine
 
 ```text
-<java.exe> -classpath <tree>/gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain runClient --no-daemon --console=plain
+python scripts/client_evidence.py --tree <tree> --harness <absolute-final-harness> --output <run-output> --display host --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
 ```
 
-The launcher request was equivalent to:
+Each immutable `host.json` records the exact tree, source/index hashes, Java command vector and UTC start.
+Hardware: Ryzen 7 8845HS, RTX 4070 Laptop GPU, NVIDIA 617.14, Windows host, Java 17.0.20.1.
+Settings: 1280×720, render/simulation distances 12, fancy graphics, ambient occlusion, mipmaps 4,
+GUI scale 2, VSync off. Max-FPS option 260 means **unlimited** in pinned Minecraft 1.20.1.
+Both older Minecraft sessions were saved and closed with owner permission. Only one evidence
+client ran at a time; no other Gradle build/test ran during the measurement matrix. Windows
+load average is unavailable; unrelated host background activity and power/thermal telemetry
+were not measured. These limits rule out a controlled performance-improvement claim.
 
-```text
-python scripts/client_evidence.py --tree <tree> --harness <tree>/verification/block-render-audit/BlockRenderAudit.java.txt --output build/reports/issue-426-hardware/<candidate-or-baseline> --display host --expect-renderer "NVIDIA GeForce RTX 4070 Laptop GPU"
-```
+| Order | Tree | Capture | Started UTC |
+|---:|---|---|---|
+| 1 | candidate-1 | `capture-issue426-20261011T192609Z-55f4755c` | 2026-10-11T19:26:09.755151+00:00 |
+| 2 | baseline-1 | `capture-issue426-20261011T193014Z-f5ffb344` | 2026-10-11T19:30:14.501282+00:00 |
+| 3 | candidate-2 | `capture-issue426-20261011T193424Z-8da5be04` | 2026-10-11T19:34:24.454090+00:00 |
+| 4 | baseline-2 | `capture-issue426-20261011T193852Z-d8a8f00b` | 2026-10-11T19:38:52.750285+00:00 |
 
-The four preserved `host.json` files are the authoritative per-run records of tree, harness path, Java version, display mode, expected renderer, Java command vector, world name, and start time. Each `shots.txt` contains the full harness markers and per-block baked counts; each `frames.txt` contains the three frame summaries.
+## Frame budgets and actual loop qualification
 
-The original receipts predate launch-time source hashes. A separately dated
-[retrospective hash record](evidence/hardware/source-hashes.json) identifies the baseline and candidate
-audit harness and asset index. Harness text is identical after line-ending normalization. Later
-launcher runs record source hashes at launch; the historical receipts remain unchanged.
+After 40 settled chunk-builder ticks, each unchanged dense scene is sampled for 15 seconds.
+Samples are main-world END-to-END wall intervals, outside secondary passes and on the actual
+main draw framebuffer. Vanilla FrameTimer advances once per Minecraft frame loop; duplicate
+callbacks are rejected and any skipped ring position fails the run. All twelve streams have
+`acceptedMain = n + 1`, consecutive actual frame identities and matching elapsed-time/FPS
+summaries. `vanillaFps` is a separate approximately one-second aggregate, so equality with the
+15-second average is not required. These are **not GPU timestamp queries**.
 
-## Machine and atlas
+Declared mean ≤16.67 ms and p95 ≤25 ms; every candidate and baseline scene passed.
 
-All four runs report the same named renderer and settings: NVIDIA GeForce RTX 4070 Laptop GPU (`PCIe/SSE2`), NVIDIA Corporation, OpenGL `3.2.0 NVIDIA 617.14`, AMD Ryzen 7 8845HS (16 logical CPUs), 1280×720 window, render distance 12, simulation distance 12, GUI scale 2, fancy graphics (`graphicsMode=1`), ambient occlusion on, mipmaps 4, max FPS 260, VSync off, Java `17.0.20.1` (Temurin build `17.0.20+10`), Windows host display. The baseline and candidate host lines are in their respective receipts; all options were set by the shared capture launcher.
+| Run | Scene | Intervals | Mean ms | p50 ms | p95 ms | p99 ms | Max ms | Duplicate callbacks |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| candidate-1 | interior | 28479 | 0.53 | 0.45 | 0.86 | 1.58 | 8.56 | 0 |
+| candidate-1 | exterior | 31408 | 0.48 | 0.41 | 0.82 | 1.49 | 7.95 | 0 |
+| candidate-1 | worst | 30150 | 0.50 | 0.46 | 0.74 | 1.32 | 7.17 | 0 |
+| baseline-1 | interior | 28054 | 0.53 | 0.44 | 1.02 | 1.81 | 8.97 | 0 |
+| baseline-1 | exterior | 34792 | 0.43 | 0.39 | 0.57 | 1.22 | 7.67 | 0 |
+| baseline-1 | worst | 34845 | 0.43 | 0.39 | 0.61 | 1.21 | 7.48 | 0 |
+| candidate-2 | interior | 28187 | 0.53 | 0.47 | 0.82 | 1.42 | 7.47 | 0 |
+| candidate-2 | exterior | 32772 | 0.46 | 0.41 | 0.69 | 1.27 | 6.64 | 0 |
+| candidate-2 | worst | 29140 | 0.51 | 0.46 | 0.81 | 1.46 | 10.81 | 0 |
+| baseline-2 | interior | 27539 | 0.54 | 0.46 | 0.98 | 1.92 | 8.58 | 0 |
+| baseline-2 | exterior | 30467 | 0.49 | 0.41 | 0.91 | 1.56 | 8.25 | 0 |
+| baseline-2 | worst | 33218 | 0.45 | 0.40 | 0.69 | 1.30 | 7.72 | 0 |
 
-| Build | Block atlas | Mip levels | Sprites | Voidcraft sprites | Reported atlas bytes with mips |
-|---|---:|---:|---:|---:|---:|
-| Baseline, both runs | 1024×512 | 4 | 1,732 | 146 | 2,793,472 |
-| Candidate, both runs | 1024×1024 | 4 | 1,928 | 342 | 5,586,944 |
+## Atlas and baked models
 
-These are the harness's reported block-atlas dimensions and estimated mip-chain bytes, not GPU memory measurements.
+| Run | Atlas | Mips | Sprites | Voidcraft sprites | Estimated bytes with mips |
+|---|---|---:|---:|---:|---:|
+| candidate-1 | 1024×1024 | 4 | 1928 | 342 | 5,586,944 |
+| baseline-1 | 1024×512 | 4 | 1732 | 146 | 2,793,472 |
+| candidate-2 | 1024×1024 | 4 | 1928 | 342 | 5,586,944 |
+| baseline-2 | 1024×512 | 4 | 1732 | 146 | 2,793,472 |
 
-## Baked quad budget check
+Atlas bytes estimate texture mip storage, not measured device allocation. Actual Minecraft
+baked representative-state counts for all 51 registered kit IDs meet their declared caps in both
+candidate runs. This is one state per ID, not a timed Cartesian product of all facings/conditions.
 
-The two candidate receipts each list the same 95 registered block IDs and their baked representative-state counts. I compared the 51 non-`source_only` IDs in `art/machinery-kit/kit.json` with their candidate `BLOCKAUDIT resolved … quads=` records and each ID's `quad_budget`. All 51 IDs are present in both candidate receipts and all representative-state counts are within budget. The largest is `lift_engine_capital`, 100/112 quads; the tightest margins are `survey_array`, `survey_array_capital`, and `survey_array_light`, each 79/80. The table gives every registered kit ID as `observed/budget`; complete underlying log records are in the two candidate `shots.txt` receipts.
+| Registered ID | Baseline quads | Sculpted quads | Cap | Texture |
+|---|---:|---:|---:|---:|
+| `beam_mount` | 6 | 80 | 80 | 64×64 |
+| `beam_mount_capital` | 6 | 80 | 80 | 64×64 |
+| `beam_mount_light` | 6 | 80 | 80 | 64×64 |
+| `decoy_launcher` | 6 | 64 | 80 | 32×32 |
+| `decoy_launcher_capital` | 6 | 64 | 80 | 32×32 |
+| `decoy_launcher_light` | 6 | 64 | 80 | 32×32 |
+| `jammer_array` | 6 | 64 | 80 | 32×32 |
+| `jammer_array_capital` | 6 | 64 | 80 | 32×32 |
+| `jammer_array_light` | 6 | 64 | 80 | 32×32 |
+| `launcher_magazine` | 6 | 48 | 80 | 64×64 |
+| `launcher_magazine_capital` | 6 | 48 | 80 | 64×64 |
+| `launcher_magazine_light` | 6 | 48 | 80 | 64×64 |
+| `launcher_mount` | 6 | 78 | 80 | 64×64 |
+| `launcher_mount_capital` | 6 | 78 | 80 | 64×64 |
+| `launcher_mount_light` | 6 | 78 | 80 | 64×64 |
+| `lift_engine` | 12 | 96 | 112 | 64×64 |
+| `lift_engine_capital` | 12 | 96 | 112 | 64×64 |
+| `lift_engine_light` | 12 | 96 | 112 | 64×64 |
+| `main_engine` | 12 | 96 | 112 | 64×64 |
+| `main_engine_capital` | 12 | 96 | 112 | 64×64 |
+| `main_engine_light` | 12 | 96 | 112 | 64×64 |
+| `phaser_array` | 6 | 64 | 80 | 64×64 |
+| `phaser_array_capital` | 6 | 64 | 80 | 64×64 |
+| `phaser_array_light` | 6 | 64 | 80 | 64×64 |
+| `pointdefense_mount` | 6 | 64 | 80 | 64×64 |
+| `pointdefense_mount_capital` | 6 | 64 | 80 | 64×64 |
+| `pointdefense_mount_light` | 6 | 64 | 80 | 64×64 |
+| `power_breaker` | 6 | 64 | 80 | 32×32 |
+| `power_conduit` | 18 | 80 | 80 | 32×32 |
+| `power_consumer` | 6 | 56 | 80 | 32×32 |
+| `power_generator` | 6 | 64 | 80 | 32×32 |
+| `power_storage` | 6 | 64 | 80 | 32×32 |
+| `power_storage_capital` | 6 | 64 | 80 | 32×32 |
+| `power_storage_light` | 6 | 64 | 80 | 32×32 |
+| `reactor_core` | 6 | 96 | 96 | 64×64 |
+| `reactor_core_capital` | 6 | 96 | 96 | 64×64 |
+| `reactor_core_light` | 6 | 96 | 96 | 64×64 |
+| `search_array` | 6 | 80 | 80 | 32×32 |
+| `search_array_capital` | 6 | 80 | 80 | 32×32 |
+| `search_array_light` | 6 | 80 | 80 | 32×32 |
+| `shield_emitter` | 6 | 64 | 64 | 32×32 |
+| `shield_emitter_capital` | 6 | 64 | 64 | 32×32 |
+| `shield_emitter_light` | 6 | 64 | 64 | 32×32 |
+| `spinal_mount` | 6 | 80 | 80 | 64×64 |
+| `spinal_mount_capital` | 6 | 80 | 80 | 64×64 |
+| `survey_array` | 6 | 80 | 80 | 32×32 |
+| `survey_array_capital` | 6 | 80 | 80 | 32×32 |
+| `survey_array_light` | 6 | 80 | 80 | 32×32 |
+| `thruster` | 12 | 80 | 112 | 64×64 |
+| `thruster_capital` | 12 | 80 | 112 | 64×64 |
+| `thruster_light` | 12 | 80 | 112 | 64×64 |
 
-| Registered ID | Quads / budget | Registered ID | Quads / budget |
-|---|---:|---|---:|
-| `beam_mount` | 47 / 80 | `beam_mount_capital` | 47 / 80 |
-| `beam_mount_light` | 47 / 80 | `decoy_launcher` | 43 / 80 |
-| `decoy_launcher_capital` | 50 / 80 | `decoy_launcher_light` | 51 / 80 |
-| `jammer_array` | 60 / 80 | `jammer_array_capital` | 75 / 80 |
-| `jammer_array_light` | 72 / 80 | `launcher_magazine` | 62 / 80 |
-| `launcher_magazine_capital` | 69 / 80 | `launcher_magazine_light` | 62 / 80 |
-| `launcher_mount` | 52 / 80 | `launcher_mount_capital` | 62 / 80 |
-| `launcher_mount_light` | 52 / 80 | `lift_engine` | 96 / 112 |
-| `lift_engine_capital` | 100 / 112 | `lift_engine_light` | 96 / 112 |
-| `main_engine` | 78 / 112 | `main_engine_capital` | 85 / 112 |
-| `main_engine_light` | 87 / 112 | `phaser_array` | 65 / 80 |
-| `phaser_array_capital` | 72 / 80 | `phaser_array_light` | 73 / 80 |
-| `pointdefense_mount` | 46 / 80 | `pointdefense_mount_capital` | 57 / 80 |
-| `pointdefense_mount_light` | 46 / 80 | `power_breaker` | 43 / 80 |
-| `power_conduit` | 58 / 80 | `power_consumer` | 50 / 80 |
-| `power_generator` | 57 / 80 | `power_storage` | 66 / 80 |
-| `power_storage_capital` | 74 / 80 | `power_storage_light` | 73 / 80 |
-| `reactor_core` | 85 / 96 | `reactor_core_capital` | 90 / 96 |
-| `reactor_core_light` | 93 / 96 | `search_array` | 50 / 80 |
-| `search_array_capital` | 57 / 80 | `search_array_light` | 57 / 80 |
-| `shield_emitter` | 56 / 64 | `shield_emitter_capital` | 62 / 64 |
-| `shield_emitter_light` | 56 / 64 | `spinal_mount` | 40 / 80 |
-| `spinal_mount_capital` | 47 / 80 | `survey_array` | 72 / 80 |
-| `survey_array_capital` | 79 / 80 | `survey_array_light` | 79 / 80 |
-| `thruster` | 54 / 112 | `thruster_capital` | 61 / 112 |
-| `thruster_light` | 62 / 112 | | |
+The 51 representative baked models contain 3,778 quads / 483,584 bytes of
+vertex-array payload at the pinned 128-byte-per-quad format. This excludes object headers,
+other state/facing caches, item transformations and chunk buffers; retained heap was not profiled.
+Serialized model/texture storage and family caps are documented in
+[`docs/machinery-kit.md`](../../docs/machinery-kit.md). No frame-time improvement is claimed.
 
-This is one audit state per registered ID (the harness places facing blocks north); it is not a claim that every possible condition/facing combination was individually timed. The table compares the actual baked count emitted by Minecraft with the authored ID budget. It does not sum quads across blocks in a scene.
+## Actual ship component counts
 
-## Frame samples and limits
-
-`BlockRenderAudit` waits for the chunk builder to settle for 40 ticks, then samples for 15 seconds per scene. At `WorldRenderEvents.END`, it records milliseconds between successive callbacks using `System.nanoTime`; the summary reports sample count, arithmetic mean, p50, p95, p99, maximum, and count over 50 ms. These are callback-interval measurements from this harness, not GPU timestamp queries.
-
-The Issue #426 manifest limits are dense-scene mean ≤16.67 ms and p95 ≤25.00 ms. All twelve run/scene summaries are numerically below both limits; each scene reported `settled=true` and zero samples over 50 ms.
-
-| Run | Scene | Samples | Mean ms | p95 ms | Mean limit | p95 limit |
-|---|---|---:|---:|---:|---|---|
-| Candidate 1 | Interior | 27,031 | 0.55 | 0.92 | pass | pass |
-| Baseline 1 | Interior | 28,319 | 0.53 | 0.73 | pass | pass |
-| Candidate 2 | Interior | 29,451 | 0.51 | 0.71 | pass | pass |
-| Baseline 2 | Interior | 29,165 | 0.51 | 0.72 | pass | pass |
-| Candidate 1 | Exterior | 30,952 | 0.48 | 0.73 | pass | pass |
-| Baseline 1 | Exterior | 32,494 | 0.46 | 0.61 | pass | pass |
-| Candidate 2 | Exterior | 32,698 | 0.46 | 0.62 | pass | pass |
-| Baseline 2 | Exterior | 33,230 | 0.45 | 0.57 | pass | pass |
-| Candidate 1 | Worst | 29,816 | 0.50 | 0.79 | pass | pass |
-| Baseline 1 | Worst | 32,775 | 0.46 | 0.64 | pass | pass |
-| Candidate 2 | Worst | 31,253 | 0.48 | 0.68 | pass | pass |
-| Baseline 2 | Worst | 33,876 | 0.44 | 0.58 | pass | pass |
-
-The raw two-run candidate means are not lower than the two-run baseline means: interior 0.530 vs 0.520 ms, exterior 0.470 vs 0.455 ms, and worst 0.490 vs 0.450 ms. A separate Sol review independently executed the receipts and confirmed the settled static callback-cadence summaries are within the declared budgets. This confirms only settled static callback cadence; it supplies no GPU timestamp evidence and no moving-capital-ship performance proof.
-
-The harness measures frame callback intervals and baked quad counts. It does not measure GPU overdraw, actual draw-call visibility, occlusion, or GPU execution time. No GPU-performance improvement is claimed. The atlas bytes above are estimated texture mip storage, not measured device allocation. The harness reads load average from `/proc/loadavg`; on these Windows runs every scene reports `load='unknown'`.
-
-## Visual comparisons
-
-These are the existing composed outputs, copied from the four-run comparison directory; no raw per-block screenshots are duplicated here.
-
-- [Combined contact sheet](evidence/hardware/comparison/contact-sheet.jpg) and [baseline contact sheet](evidence/hardware/comparison/contact-sheet-baseline.jpg)
-- Scene comparisons: [interior](evidence/hardware/comparison/scene-interior.jpg), [exterior](evidence/hardware/comparison/scene-exterior.jpg), [worst](evidence/hardware/comparison/scene-worst.jpg)
-- Candidate section shots: [close](evidence/hardware/comparison/section-close.jpg), [medium](evidence/hardware/comparison/section-medium.jpg), [far](evidence/hardware/comparison/section-far.jpg), [night](evidence/hardware/comparison/section-night.jpg)
-- [Gallery overview](evidence/hardware/comparison/gallery-overview.jpg)
-
-## Ship component counts
-
-The successful Cosco run `20261009T140254Z-2633fe8c` built the real ship through
-the production sandbox. Its [receipt](evidence/cosco/shots.txt) records 41,250
-authoritative physical components. The exact camera counts are:
-
-| View | Physical component cells | Client-loaded machinery | Frustum candidates |
+| Ship / camera | Physical machinery | Client loaded | Frustum candidates |
 |---|---:|---:|---:|
-| Nearby underside | 41,250 | 13,579 | 1,749 |
-| Close upper starboard exterior | 41,250 | 13,411 | 5,565 |
-| Distant full-extent camera | 41,250 | 0 | 0 |
+| Endeavour, powered fitted overview | 470 (288 before fitting) | 455 | 387 |
+| Cosco, nearby overview | 41,250 | 13,579 | 1,749 |
+| Cosco, close exterior | 41,250 | 13,411 | 5,565 |
+| Cosco, distant extent | 41,250 | 0 | 0 |
 
-Frustum candidates include hidden cells; occlusion and GPU draw counts were
-not measured. The distant camera is outside the 12-chunk client load range and
-shows sky, so it supplies a measured loading-limit record, not a whole-hull
-photograph. The near and close views supply the positive camera-count evidence.
-The preserved PNGs and host/source-hash receipt are under
-[`evidence/cosco/`](evidence/cosco/). An independent Sol reviewer executed the
-required three-shot validation, PNG dimensions and byte counts and verified that
-the copied evidence matches the original run.
-
-The final Endeavour run and its post-fixture component counts are still pending.
+The distant Cosco camera is beyond client load range and shows sky; it proves no whole-hull
+visibility or 41,250-machine rendering cost. Frustum candidates include hidden cells. Actual
+occlusion, GPU draw calls, GPU duration and moving-capital-ship performance were not measured.
+Exact current ship receipts and photographs are preserved in `evidence/sculpted/endeavour/`
+and `evidence/sculpted/cosco/`.
