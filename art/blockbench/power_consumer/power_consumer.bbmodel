@@ -1,0 +1,1380 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "power_consumer",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "49f24a2b-b9ea-5433-828f-3ee4f2d0a806",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "f579eec4-d4ab-542a-98b7-34a9330a2439",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "3be395c4-d1e5-5e8e-b696-65dd718c2fbd",
+      "from": [
+        2,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2c3b5d11-d79e-58ba-b707-5cc37a064d07",
+      "from": [
+        14,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "6bbdff11-3f7b-55aa-b680-9c3cfb49fcb0",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "2ba9d245-3b57-5633-adc6-2ca157b11515",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "e1d6c732-4a8e-533a-9083-274bf9345f7f",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "089475de-682e-50dd-846a-7514aa6fdd9d",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "7ed45756-213e-5e4f-8aa9-7edf4ffde4b7",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "4f5eeee1-9f52-5163-bc1b-0cad71642c1e",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        3,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "a172b4a6-a13e-5721-abbb-82d64e91f98a",
+      "from": [
+        3,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        4,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "7eaf1506-7e38-5bad-af3e-a64ed40aef54",
+      "from": [
+        3,
+        9,
+        4
+      ],
+      "to": [
+        4,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "cadff8d4-e9bf-5e65-b892-4fc8f8096908",
+      "from": [
+        4,
+        9,
+        4
+      ],
+      "to": [
+        14,
+        11,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "26a6da63-1d05-599f-aec4-94f11d1c39a0",
+      "from": [
+        4,
+        13,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "5d1612a6-85bb-5c14-a4eb-e653e7c53aac",
+      "from": [
+        5,
+        4,
+        4
+      ],
+      "to": [
+        7,
+        9,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "cc96b3db-3ed1-5822-9d04-4622011c2609",
+      "from": [
+        9,
+        4,
+        4
+      ],
+      "to": [
+        11,
+        9,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "3f9e71f3-922b-5346-a59c-b9120dea2291",
+      "from": [
+        12,
+        11,
+        4
+      ],
+      "to": [
+        14,
+        13,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure north",
+      "type": "cube",
+      "uuid": "8bb2e424-a7c6-5079-98f1-9da78859ac64",
+      "from": [
+        13,
+        4,
+        4
+      ],
+      "to": [
+        14,
+        9,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure west",
+      "type": "cube",
+      "uuid": "4709a0e8-963f-51be-86f6-816da4da98d3",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure east",
+      "type": "cube",
+      "uuid": "a5f1683e-843a-589b-b42d-2c3fb287291f",
+      "from": [
+        13.9990234375,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure down",
+      "type": "cube",
+      "uuid": "19e86ede-8ddc-5f61-850d-d80eb6a4c2e9",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load terminal enclosure up",
+      "type": "cube",
+      "uuid": "40daa845-e171-5b8e-9ec2-3a9fff5a7f71",
+      "from": [
+        2,
+        13.9990234375,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal north",
+      "type": "cube",
+      "uuid": "eec26876-68e7-56b2-b581-2bbf92e16539",
+      "from": [
+        3,
+        4,
+        1
+      ],
+      "to": [
+        5,
+        9,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal west",
+      "type": "cube",
+      "uuid": "6a440805-fb50-537a-b5b8-fa4ff5e3eb4a",
+      "from": [
+        3,
+        4,
+        1
+      ],
+      "to": [
+        3.0009765625,
+        9,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal east",
+      "type": "cube",
+      "uuid": "081d3e63-9741-5bb3-b38d-5e243465705a",
+      "from": [
+        4.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        5,
+        9,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal down",
+      "type": "cube",
+      "uuid": "21785859-8d6a-5655-b8af-e2eb52d58175",
+      "from": [
+        3,
+        4,
+        1
+      ],
+      "to": [
+        5,
+        4.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal up",
+      "type": "cube",
+      "uuid": "7e4be298-632c-56ba-9180-65d0ec4bed3f",
+      "from": [
+        3,
+        8.9990234375,
+        1
+      ],
+      "to": [
+        5,
+        9,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal north",
+      "type": "cube",
+      "uuid": "db8d20c8-aac2-596b-a7ec-23b9c4e53266",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        9,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal west",
+      "type": "cube",
+      "uuid": "16272854-0882-5264-9442-dd371972215b",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        7.0009765625,
+        9,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal east",
+      "type": "cube",
+      "uuid": "8dfea59e-322c-55f0-94bc-c725963a56e9",
+      "from": [
+        8.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        9,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal down",
+      "type": "cube",
+      "uuid": "f1f93fb3-6a8e-5758-90a8-c4c11302ae6d",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        4.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal up",
+      "type": "cube",
+      "uuid": "c0488ac6-b5c0-5749-a716-c36a1a969afb",
+      "from": [
+        7,
+        8.9990234375,
+        1
+      ],
+      "to": [
+        9,
+        9,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal north",
+      "type": "cube",
+      "uuid": "30f6ebf4-95f2-5fd8-aa69-281b42c0ee42",
+      "from": [
+        11,
+        4,
+        1
+      ],
+      "to": [
+        13,
+        9,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal west",
+      "type": "cube",
+      "uuid": "c303fc12-4b07-5bf1-827c-de40b88bf3a8",
+      "from": [
+        11,
+        4,
+        1
+      ],
+      "to": [
+        11.0009765625,
+        9,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal east",
+      "type": "cube",
+      "uuid": "a2b0c67e-b3f4-5794-8319-39d749665eb1",
+      "from": [
+        12.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        13,
+        9,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal down",
+      "type": "cube",
+      "uuid": "90e1a97b-7c8f-5c08-805b-0dd41bd8f2d2",
+      "from": [
+        11,
+        4,
+        1
+      ],
+      "to": [
+        13,
+        4.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical bus terminal up",
+      "type": "cube",
+      "uuid": "e169748b-73de-537f-9c05-b2e018c37079",
+      "from": [
+        11,
+        8.9990234375,
+        1
+      ],
+      "to": [
+        13,
+        9,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing north",
+      "type": "cube",
+      "uuid": "99e02c34-0cdc-5768-99e0-9436cd5df653",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        5,
+        13,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing north",
+      "type": "cube",
+      "uuid": "53d002de-a5a0-572a-995c-b6e9443e1ea7",
+      "from": [
+        5,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        11.5,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing north",
+      "type": "cube",
+      "uuid": "e5d78230-fc4f-5562-9c0a-747045e23f90",
+      "from": [
+        5,
+        12.5,
+        2
+      ],
+      "to": [
+        12,
+        13,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing north",
+      "type": "cube",
+      "uuid": "20635090-3dc0-5b3a-940b-d7edbdb11c48",
+      "from": [
+        11,
+        11.5,
+        2
+      ],
+      "to": [
+        12,
+        12.5,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing west",
+      "type": "cube",
+      "uuid": "dec43fdd-9cf5-5f3c-97cd-53662af43c39",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        4.0009765625,
+        13,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing east",
+      "type": "cube",
+      "uuid": "43b113c2-690e-5565-9e2d-7f76e19d2b98",
+      "from": [
+        11.9990234375,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        13,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing down",
+      "type": "cube",
+      "uuid": "0ec2e7c7-c621-5879-a833-d092d7a95338",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        11.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "meter housing up",
+      "type": "cube",
+      "uuid": "ef46bad4-c3d5-5dd9-a56e-34498a4a0023",
+      "from": [
+        4,
+        12.9990234375,
+        2
+      ],
+      "to": [
+        12,
+        13,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load meter band north",
+      "type": "cube",
+      "uuid": "0f079065-c365-5f9c-9f13-7a4d219365c1",
+      "from": [
+        5,
+        11.5,
+        1.5
+      ],
+      "to": [
+        11,
+        12.5,
+        1.5009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load meter band west",
+      "type": "cube",
+      "uuid": "74c95181-b32d-5a61-85bc-503924490887",
+      "from": [
+        5,
+        11.5,
+        1.5
+      ],
+      "to": [
+        5.0009765625,
+        12.5,
+        2
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load meter band east",
+      "type": "cube",
+      "uuid": "327401ed-92aa-5df7-bada-c9dfe7254c5b",
+      "from": [
+        10.9990234375,
+        11.5,
+        1.5
+      ],
+      "to": [
+        11,
+        12.5,
+        2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load meter band down",
+      "type": "cube",
+      "uuid": "0942ad33-2465-5b9b-93a4-25a6eabb7e59",
+      "from": [
+        5,
+        11.5,
+        1.5
+      ],
+      "to": [
+        11,
+        11.5009765625,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "load meter band up",
+      "type": "cube",
+      "uuid": "1d28db63-3d43-5ee2-9d01-a41642810244",
+      "from": [
+        5,
+        12.4990234375,
+        1.5
+      ],
+      "to": [
+        11,
+        12.5,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "power_consumer_kit.png",
+      "id": "0",
+      "relative_path": "power_consumer_kit.png",
+      "uuid": "ab8c7984-fb47-52a2-8dc2-a53f73555eb3"
+    }
+  ],
+  "outliner": [
+    "49f24a2b-b9ea-5433-828f-3ee4f2d0a806",
+    "f579eec4-d4ab-542a-98b7-34a9330a2439",
+    "3be395c4-d1e5-5e8e-b696-65dd718c2fbd",
+    "2c3b5d11-d79e-58ba-b707-5cc37a064d07",
+    "6bbdff11-3f7b-55aa-b680-9c3cfb49fcb0",
+    "2ba9d245-3b57-5633-adc6-2ca157b11515",
+    "e1d6c732-4a8e-533a-9083-274bf9345f7f",
+    "089475de-682e-50dd-846a-7514aa6fdd9d",
+    "7ed45756-213e-5e4f-8aa9-7edf4ffde4b7",
+    "4f5eeee1-9f52-5163-bc1b-0cad71642c1e",
+    "a172b4a6-a13e-5721-abbb-82d64e91f98a",
+    "7eaf1506-7e38-5bad-af3e-a64ed40aef54",
+    "cadff8d4-e9bf-5e65-b892-4fc8f8096908",
+    "26a6da63-1d05-599f-aec4-94f11d1c39a0",
+    "5d1612a6-85bb-5c14-a4eb-e653e7c53aac",
+    "cc96b3db-3ed1-5822-9d04-4622011c2609",
+    "3f9e71f3-922b-5346-a59c-b9120dea2291",
+    "8bb2e424-a7c6-5079-98f1-9da78859ac64",
+    "4709a0e8-963f-51be-86f6-816da4da98d3",
+    "a5f1683e-843a-589b-b42d-2c3fb287291f",
+    "19e86ede-8ddc-5f61-850d-d80eb6a4c2e9",
+    "40daa845-e171-5b8e-9ec2-3a9fff5a7f71",
+    "eec26876-68e7-56b2-b581-2bbf92e16539",
+    "6a440805-fb50-537a-b5b8-fa4ff5e3eb4a",
+    "081d3e63-9741-5bb3-b38d-5e243465705a",
+    "21785859-8d6a-5655-b8af-e2eb52d58175",
+    "7e4be298-632c-56ba-9180-65d0ec4bed3f",
+    "db8d20c8-aac2-596b-a7ec-23b9c4e53266",
+    "16272854-0882-5264-9442-dd371972215b",
+    "8dfea59e-322c-55f0-94bc-c725963a56e9",
+    "f1f93fb3-6a8e-5758-90a8-c4c11302ae6d",
+    "c0488ac6-b5c0-5749-a716-c36a1a969afb",
+    "30f6ebf4-95f2-5fd8-aa69-281b42c0ee42",
+    "c303fc12-4b07-5bf1-827c-de40b88bf3a8",
+    "a2b0c67e-b3f4-5794-8319-39d749665eb1",
+    "90e1a97b-7c8f-5c08-805b-0dd41bd8f2d2",
+    "e169748b-73de-537f-9c05-b2e018c37079",
+    "99e02c34-0cdc-5768-99e0-9436cd5df653",
+    "53d002de-a5a0-572a-995c-b6e9443e1ea7",
+    "e5d78230-fc4f-5562-9c0a-747045e23f90",
+    "20635090-3dc0-5b3a-940b-d7edbdb11c48",
+    "dec43fdd-9cf5-5f3c-97cd-53662af43c39",
+    "43b113c2-690e-5565-9e2d-7f76e19d2b98",
+    "0ec2e7c7-c621-5879-a833-d092d7a95338",
+    "ef46bad4-c3d5-5dd9-a56e-34498a4a0023",
+    "0f079065-c365-5f9c-9f13-7a4d219365c1",
+    "74c95181-b32d-5a61-85bc-503924490887",
+    "327401ed-92aa-5df7-bada-c9dfe7254c5b",
+    "0942ad33-2465-5b9b-93a4-25a6eabb7e59",
+    "1d28db63-3d43-5ee2-9d01-a41642810244"
+  ]
+}

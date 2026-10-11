@@ -1,0 +1,1440 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "launcher_mount_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1fe884be-7a7b-54f7-a90c-538b5e04c972",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        4,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "dc306e3f-a743-5b50-9b8a-99bfe1a7c84d",
+      "from": [
+        4,
+        0,
+        13
+      ],
+      "to": [
+        5,
+        4,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "66e2b635-47ca-5346-9d1e-194478167503",
+      "from": [
+        4,
+        12,
+        13
+      ],
+      "to": [
+        5,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e7ded56a-7231-58ff-a8ec-9f2b19192203",
+      "from": [
+        5,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        4,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e02a961d-759b-5c27-bcfe-1d29dce94651",
+      "from": [
+        5,
+        12,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1ed65afe-b6fa-5a9d-8e99-8a3a4cc2e5a3",
+      "from": [
+        11,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "134d1deb-5401-5024-95ee-adc72e54c3e6",
+      "from": [
+        11,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "35a42c14-e1a6-5c1c-8c92-9a1d59178d01",
+      "from": [
+        12,
+        4,
+        13
+      ],
+      "to": [
+        16,
+        12,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "001e7bdc-fe75-570d-b16d-644949e038d5",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "9f9f58b4-a796-5702-8242-bc027d439394",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "dd89b8e1-d378-52ff-93ac-b7a6b39b26de",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "8c9d4173-d8b0-5192-b811-cdcc68f6f020",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "b3500922-a035-5232-b069-d7d655791cff",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port north",
+      "type": "cube",
+      "uuid": "1a1b2871-a60b-5c1a-b67d-2dd57bdc8102",
+      "from": [
+        2,
+        2,
+        0
+      ],
+      "to": [
+        4,
+        14,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port south",
+      "type": "cube",
+      "uuid": "bf88ebc3-1ecb-5a3f-811d-5322e5d613ee",
+      "from": [
+        2,
+        2,
+        11.9990234375
+      ],
+      "to": [
+        4,
+        14,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port west",
+      "type": "cube",
+      "uuid": "d88e1f39-30a5-5252-aae1-591142ead123",
+      "from": [
+        2,
+        2,
+        0
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port east",
+      "type": "cube",
+      "uuid": "acfc4612-609d-5855-8de0-3819ab5bf552",
+      "from": [
+        3.9990234375,
+        4,
+        0
+      ],
+      "to": [
+        4,
+        12,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port down",
+      "type": "cube",
+      "uuid": "1e8e0a6f-c906-5b3e-8579-b4e2bdfc5c53",
+      "from": [
+        2,
+        2,
+        0
+      ],
+      "to": [
+        4,
+        2.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth port up",
+      "type": "cube",
+      "uuid": "0e8c6b8f-b321-58ad-bdc8-7d9aef8fb650",
+      "from": [
+        2,
+        13.9990234375,
+        0
+      ],
+      "to": [
+        4,
+        14,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard north",
+      "type": "cube",
+      "uuid": "22cbe877-9421-5fc6-b39f-75ddfa473c6c",
+      "from": [
+        12,
+        2,
+        0
+      ],
+      "to": [
+        14,
+        14,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard south",
+      "type": "cube",
+      "uuid": "284b2522-049d-5cc7-b910-dd83b6bf3e64",
+      "from": [
+        12,
+        2,
+        11.9990234375
+      ],
+      "to": [
+        14,
+        14,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard west",
+      "type": "cube",
+      "uuid": "a80e7358-0c3a-5fe6-8545-2ba9fa117c60",
+      "from": [
+        12,
+        4,
+        0
+      ],
+      "to": [
+        12.0009765625,
+        12,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard east",
+      "type": "cube",
+      "uuid": "3ba507e1-df9b-5764-aeff-643ead302ad3",
+      "from": [
+        13.9990234375,
+        2,
+        0
+      ],
+      "to": [
+        14,
+        14,
+        12
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard down",
+      "type": "cube",
+      "uuid": "24e9cdcf-d84d-503c-9580-73e4519d80df",
+      "from": [
+        12,
+        2,
+        0
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth starboard up",
+      "type": "cube",
+      "uuid": "04523062-1d32-53db-b17d-97a252503402",
+      "from": [
+        12,
+        13.9990234375,
+        0
+      ],
+      "to": [
+        14,
+        14,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown north",
+      "type": "cube",
+      "uuid": "a3b8797f-851d-505b-aa0e-548d7e246e41",
+      "from": [
+        4,
+        12,
+        0
+      ],
+      "to": [
+        12,
+        14,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown south",
+      "type": "cube",
+      "uuid": "e1f75590-bd66-5cde-b354-93db9c7d7679",
+      "from": [
+        4,
+        12,
+        11.9990234375
+      ],
+      "to": [
+        12,
+        14,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown down",
+      "type": "cube",
+      "uuid": "e4ddf74e-91bb-5afe-bcb0-da184734aa9b",
+      "from": [
+        4,
+        12,
+        0
+      ],
+      "to": [
+        12,
+        12.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown up",
+      "type": "cube",
+      "uuid": "8fd42160-021d-5aef-849c-ed908ff0c5e7",
+      "from": [
+        4,
+        13.9990234375,
+        0
+      ],
+      "to": [
+        5,
+        14,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown up",
+      "type": "cube",
+      "uuid": "cc3ea31d-f39e-5faa-86ba-433e882fc2e7",
+      "from": [
+        5,
+        13.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        14,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth crown up",
+      "type": "cube",
+      "uuid": "d59a7aa7-ea35-57f2-a363-9cbc5839c5d4",
+      "from": [
+        11,
+        13.9990234375,
+        4
+      ],
+      "to": [
+        12,
+        14,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill north",
+      "type": "cube",
+      "uuid": "0198c161-c8db-5c10-b87d-f7b9eb10e8e1",
+      "from": [
+        4,
+        2,
+        0
+      ],
+      "to": [
+        12,
+        4,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill south",
+      "type": "cube",
+      "uuid": "aaed16ce-9036-5115-951e-c03820e5fd95",
+      "from": [
+        4,
+        2,
+        11.9990234375
+      ],
+      "to": [
+        12,
+        4,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill down",
+      "type": "cube",
+      "uuid": "20365ceb-d954-53f7-9cd4-f3f5ecd1741b",
+      "from": [
+        4,
+        2,
+        0
+      ],
+      "to": [
+        5,
+        2.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill down",
+      "type": "cube",
+      "uuid": "5edf1fc3-36c9-5973-8402-30ebeda81cbe",
+      "from": [
+        5,
+        2,
+        0
+      ],
+      "to": [
+        12,
+        2.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill down",
+      "type": "cube",
+      "uuid": "e15a68f8-ba6f-53a5-8c6c-cce2795046d3",
+      "from": [
+        11,
+        2,
+        4
+      ],
+      "to": [
+        12,
+        2.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube mouth sill up",
+      "type": "cube",
+      "uuid": "3057614f-162e-5f86-828a-d2addad226e0",
+      "from": [
+        4,
+        3.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        4,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube closed breech north",
+      "type": "cube",
+      "uuid": "29e8766a-cc92-5b81-8761-ae38ce20c4d0",
+      "from": [
+        4,
+        4,
+        11
+      ],
+      "to": [
+        12,
+        12,
+        11.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube closed breech west",
+      "type": "cube",
+      "uuid": "78e4b547-0d6c-551b-be7e-7cfeb17f4623",
+      "from": [
+        4,
+        4,
+        12
+      ],
+      "to": [
+        4.0009765625,
+        12,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube closed breech east",
+      "type": "cube",
+      "uuid": "ec95943e-2136-5cec-adfe-92c62b6e5e21",
+      "from": [
+        11.9990234375,
+        4,
+        12
+      ],
+      "to": [
+        12,
+        12,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube closed breech down",
+      "type": "cube",
+      "uuid": "df710410-69df-5d87-a894-b5996936f1b6",
+      "from": [
+        4,
+        4,
+        12
+      ],
+      "to": [
+        12,
+        4.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "launch tube closed breech up",
+      "type": "cube",
+      "uuid": "0170c1e5-34a4-5023-ad54-7a81c9f06503",
+      "from": [
+        4,
+        11.9990234375,
+        12
+      ],
+      "to": [
+        12,
+        12,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail north",
+      "type": "cube",
+      "uuid": "c6b37c6b-d375-52fd-951e-41d321e7f8e6",
+      "from": [
+        5,
+        0,
+        4
+      ],
+      "to": [
+        11,
+        2,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail west",
+      "type": "cube",
+      "uuid": "d4facd33-e878-5c0e-8040-9ef0dfd8a627",
+      "from": [
+        5,
+        0,
+        4
+      ],
+      "to": [
+        5.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail east",
+      "type": "cube",
+      "uuid": "3eb64a90-6f10-5183-bedd-e62df6098cee",
+      "from": [
+        10.9990234375,
+        0,
+        4
+      ],
+      "to": [
+        11,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail down",
+      "type": "cube",
+      "uuid": "fc461ade-a0a0-52ea-8003-31eddf4efdcb",
+      "from": [
+        5,
+        0,
+        4
+      ],
+      "to": [
+        11,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "tube latch rail up",
+      "type": "cube",
+      "uuid": "8d327862-8166-553f-9a63-386c0f82073d",
+      "from": [
+        5,
+        1.9990234375,
+        12
+      ],
+      "to": [
+        11,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail north",
+      "type": "cube",
+      "uuid": "d9589de1-ca9f-5e58-9eac-7e0916a01336",
+      "from": [
+        5,
+        14,
+        4
+      ],
+      "to": [
+        11,
+        16,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail west",
+      "type": "cube",
+      "uuid": "ca723520-ad0b-5375-a7b5-569f54166e7f",
+      "from": [
+        5,
+        14,
+        4
+      ],
+      "to": [
+        5.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail east",
+      "type": "cube",
+      "uuid": "79df6ee3-728f-5878-b81d-cff439ca86db",
+      "from": [
+        10.9990234375,
+        14,
+        4
+      ],
+      "to": [
+        11,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail down",
+      "type": "cube",
+      "uuid": "27302e4a-906b-561a-a25f-6ba4c8b40789",
+      "from": [
+        5,
+        14,
+        12
+      ],
+      "to": [
+        11,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tube latch rail up",
+      "type": "cube",
+      "uuid": "a78cd84c-c645-51cf-a383-ce03b1c1c9df",
+      "from": [
+        5,
+        15.9990234375,
+        4
+      ],
+      "to": [
+        11,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "launcher_mount_offline_kit.png",
+      "id": "0",
+      "relative_path": "launcher_mount_offline_kit.png",
+      "uuid": "dedcd5ff-29a8-5510-924e-d7d45be37054"
+    }
+  ],
+  "outliner": [
+    "1fe884be-7a7b-54f7-a90c-538b5e04c972",
+    "dc306e3f-a743-5b50-9b8a-99bfe1a7c84d",
+    "66e2b635-47ca-5346-9d1e-194478167503",
+    "e7ded56a-7231-58ff-a8ec-9f2b19192203",
+    "e02a961d-759b-5c27-bcfe-1d29dce94651",
+    "1ed65afe-b6fa-5a9d-8e99-8a3a4cc2e5a3",
+    "134d1deb-5401-5024-95ee-adc72e54c3e6",
+    "35a42c14-e1a6-5c1c-8c92-9a1d59178d01",
+    "001e7bdc-fe75-570d-b16d-644949e038d5",
+    "9f9f58b4-a796-5702-8242-bc027d439394",
+    "dd89b8e1-d378-52ff-93ac-b7a6b39b26de",
+    "8c9d4173-d8b0-5192-b811-cdcc68f6f020",
+    "b3500922-a035-5232-b069-d7d655791cff",
+    "1a1b2871-a60b-5c1a-b67d-2dd57bdc8102",
+    "bf88ebc3-1ecb-5a3f-811d-5322e5d613ee",
+    "d88e1f39-30a5-5252-aae1-591142ead123",
+    "acfc4612-609d-5855-8de0-3819ab5bf552",
+    "1e8e0a6f-c906-5b3e-8579-b4e2bdfc5c53",
+    "0e8c6b8f-b321-58ad-bdc8-7d9aef8fb650",
+    "22cbe877-9421-5fc6-b39f-75ddfa473c6c",
+    "284b2522-049d-5cc7-b910-dd83b6bf3e64",
+    "a80e7358-0c3a-5fe6-8545-2ba9fa117c60",
+    "3ba507e1-df9b-5764-aeff-643ead302ad3",
+    "24e9cdcf-d84d-503c-9580-73e4519d80df",
+    "04523062-1d32-53db-b17d-97a252503402",
+    "a3b8797f-851d-505b-aa0e-548d7e246e41",
+    "e1f75590-bd66-5cde-b354-93db9c7d7679",
+    "e4ddf74e-91bb-5afe-bcb0-da184734aa9b",
+    "8fd42160-021d-5aef-849c-ed908ff0c5e7",
+    "cc3ea31d-f39e-5faa-86ba-433e882fc2e7",
+    "d59a7aa7-ea35-57f2-a363-9cbc5839c5d4",
+    "0198c161-c8db-5c10-b87d-f7b9eb10e8e1",
+    "aaed16ce-9036-5115-951e-c03820e5fd95",
+    "20365ceb-d954-53f7-9cd4-f3f5ecd1741b",
+    "5edf1fc3-36c9-5973-8402-30ebeda81cbe",
+    "e15a68f8-ba6f-53a5-8c6c-cce2795046d3",
+    "3057614f-162e-5f86-828a-d2addad226e0",
+    "29e8766a-cc92-5b81-8761-ae38ce20c4d0",
+    "78e4b547-0d6c-551b-be7e-7cfeb17f4623",
+    "ec95943e-2136-5cec-adfe-92c62b6e5e21",
+    "df710410-69df-5d87-a894-b5996936f1b6",
+    "0170c1e5-34a4-5023-ad54-7a81c9f06503",
+    "c6b37c6b-d375-52fd-951e-41d321e7f8e6",
+    "d4facd33-e878-5c0e-8040-9ef0dfd8a627",
+    "3eb64a90-6f10-5183-bedd-e62df6098cee",
+    "fc461ade-a0a0-52ea-8003-31eddf4efdcb",
+    "8d327862-8166-553f-9a63-386c0f82073d",
+    "d9589de1-ca9f-5e58-9eac-7e0916a01336",
+    "ca723520-ad0b-5375-a7b5-569f54166e7f",
+    "79df6ee3-728f-5878-b81d-cff439ca86db",
+    "27302e4a-906b-561a-a25f-6ba4c8b40789",
+    "a78cd84c-c645-51cf-a383-ce03b1c1c9df"
+  ]
+}

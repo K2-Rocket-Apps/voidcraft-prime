@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.shield;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
@@ -29,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * to be reachable at all: the Minecraft id it registers under and the {@code BlockTypeId} the
  * discovery catalog looks for. {@code ClientAssetCompletenessTest} covers the client-asset half.
  * There is no facing/rotation half to cover here — unlike Issue #130's thruster blocks, the
- * emitter carries no {@code FACING} property and one blockstate variant, because which region it
+ * emitter carries no {@code FACING} property, because which region it
  * serves comes from its position, not from which way it is turned (see ADR-0047).
  */
 class ShieldBlockRegistrationTest {
@@ -101,18 +102,22 @@ class ShieldBlockRegistrationTest {
     }
 
     @Test
-    @DisplayName("the block has exactly one blockstate variant; it carries no facing")
+    @DisplayName("every emitter class has exactly three condition variants and carries no facing")
     void theBlockstateHasNoFacingVariants() {
-        String blockstate = collapse(blockstateSource(ShieldIds.SHIELD_EMITTER));
-        assertTrue(blockstate.contains(
-                        "\"variants\":{\"\":{\"model\":\"voidcraft:block/shield_emitter\"}}"),
-                "the emitter's region is derived from its position, not its orientation, so it "
-                        + "must not carry a facing-keyed blockstate the way a thruster does");
-    }
-
-    /** The blockstate with every run of whitespace removed, so the assertion is about content. */
-    private static String collapse(String json) {
-        return json.replaceAll("\\s+", "");
+        for (String id : new String[] {"shield_emitter", "shield_emitter_light",
+                "shield_emitter_capital"}) {
+            var variants = JsonParser.parseString(blockstateSource(
+                    new ResourceLocation("voidcraft", id))).getAsJsonObject()
+                    .getAsJsonObject("variants");
+            assertEquals(3, variants.size(), id + " must carry only scalar condition selectors");
+            for (String condition : new String[] {"active", "offline", "damaged"}) {
+                String suffix = condition.equals("active") ? "" : "_" + condition;
+                assertEquals(JsonParser.parseString("{\"model\":\"voidcraft:block/"
+                                + id + suffix + "\"}"),
+                        variants.get("condition=" + condition),
+                        id + " region comes from position and must not carry facing or rotation");
+            }
+        }
     }
 
     private static String blockstateSource(ResourceLocation id) {

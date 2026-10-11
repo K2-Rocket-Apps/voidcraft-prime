@@ -1,0 +1,2031 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "power_storage_capital_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e6e49a5b-b846-588e-8262-d2c54733872b",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "8d86eaaa-0cd6-59a8-b674-69b1c76a31ef",
+      "from": [
+        0,
+        15,
+        13
+      ],
+      "to": [
+        3,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "0137eb25-b165-5d7d-98e7-83c90440d3f5",
+      "from": [
+        2,
+        1,
+        13
+      ],
+      "to": [
+        14,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "a88da284-5cb8-5c94-8a26-a5570adaeb0a",
+      "from": [
+        2,
+        5,
+        13
+      ],
+      "to": [
+        14,
+        6,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "a733b60b-92b9-5562-82d9-94b1be6e5c6e",
+      "from": [
+        2,
+        9,
+        13
+      ],
+      "to": [
+        14,
+        10,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1ca176cd-4453-5471-aa21-da59549fbf03",
+      "from": [
+        2,
+        13,
+        13
+      ],
+      "to": [
+        3,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "0fb35511-3c78-53d0-9ef7-9ac19cfb91ef",
+      "from": [
+        3,
+        13,
+        13
+      ],
+      "to": [
+        14,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "71a59635-fd85-55cb-8fdb-4cb7239d8928",
+      "from": [
+        13,
+        14,
+        13
+      ],
+      "to": [
+        14,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "70920ad9-7b28-508a-ae11-9d06178b0d5e",
+      "from": [
+        14,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "22b76a6b-3331-56d2-a88f-c7b42189c55e",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "b0b2e949-156f-57dc-9778-bdba6b4c5730",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "fb0e6658-55c4-503b-b82d-d36faa53e25c",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "b3f38eb0-bee4-5aa9-9856-7dcee83e2c9a",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "51b09667-0f25-5c80-b39f-41476bb0a073",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "0389d1e4-bfcd-5215-8dfc-fd102f136822",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        4,
+        5,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "6dcfb4b5-2d3c-59b9-8d3f-0ac47a743fac",
+      "from": [
+        4,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        3,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "81764f74-6f09-5dfe-8334-8b17d1648d4c",
+      "from": [
+        4,
+        4,
+        3
+      ],
+      "to": [
+        14,
+        5,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "c446052c-be63-5506-a3b4-37ddaf64bea6",
+      "from": [
+        12,
+        3,
+        3
+      ],
+      "to": [
+        14,
+        4,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank west",
+      "type": "cube",
+      "uuid": "06c79a23-1086-584b-a234-3ee3f3ff9a1a",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        2.0009765625,
+        5,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank east",
+      "type": "cube",
+      "uuid": "1afac600-c93c-5d10-af05-d245e51a4d47",
+      "from": [
+        13.9990234375,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        5,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank down",
+      "type": "cube",
+      "uuid": "cd68d245-63e9-50e2-a552-d62b5c5146bd",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank up",
+      "type": "cube",
+      "uuid": "48035365-f3d6-59c4-a1ba-2e363d2edeca",
+      "from": [
+        2,
+        4.9990234375,
+        3
+      ],
+      "to": [
+        14,
+        5,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip north",
+      "type": "cube",
+      "uuid": "5beaabc1-ee2a-5095-b871-7f661e7e067a",
+      "from": [
+        4,
+        3,
+        2
+      ],
+      "to": [
+        12,
+        4,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip west",
+      "type": "cube",
+      "uuid": "d9d4b856-2392-576a-a563-31574df57119",
+      "from": [
+        4,
+        3,
+        2
+      ],
+      "to": [
+        4.0009765625,
+        4,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip east",
+      "type": "cube",
+      "uuid": "ef42e057-687f-562c-bbbc-91363e6c17e4",
+      "from": [
+        11.9990234375,
+        3,
+        2
+      ],
+      "to": [
+        12,
+        4,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip down",
+      "type": "cube",
+      "uuid": "f19da3e6-cd3d-5a3f-a4bf-22b9999350eb",
+      "from": [
+        4,
+        3,
+        2
+      ],
+      "to": [
+        12,
+        3.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip up",
+      "type": "cube",
+      "uuid": "f5675a4a-5690-50be-bc6a-6298b5952a30",
+      "from": [
+        4,
+        3.9990234375,
+        2
+      ],
+      "to": [
+        12,
+        4,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "bd5f6e78-faff-59af-b06c-f641eee3ff62",
+      "from": [
+        2,
+        6,
+        3
+      ],
+      "to": [
+        4,
+        9,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "3111d078-15f6-5fc6-a9b0-0bf9db29c22c",
+      "from": [
+        4,
+        6,
+        3
+      ],
+      "to": [
+        14,
+        7,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "702870e3-11e4-5424-9d54-7910969caf39",
+      "from": [
+        4,
+        8,
+        3
+      ],
+      "to": [
+        14,
+        9,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "db74b9ef-562e-56d0-b55a-5a70c0f4663a",
+      "from": [
+        12,
+        7,
+        3
+      ],
+      "to": [
+        14,
+        8,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank west",
+      "type": "cube",
+      "uuid": "d1348a53-dcdf-5b5a-b8d5-0a41b7875c29",
+      "from": [
+        2,
+        6,
+        3
+      ],
+      "to": [
+        2.0009765625,
+        9,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank east",
+      "type": "cube",
+      "uuid": "763c0b29-4df8-50df-a145-4d341a3c2424",
+      "from": [
+        13.9990234375,
+        6,
+        3
+      ],
+      "to": [
+        14,
+        9,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank down",
+      "type": "cube",
+      "uuid": "13255bae-e7c0-5124-977e-0e7d45e59e36",
+      "from": [
+        2,
+        6,
+        3
+      ],
+      "to": [
+        14,
+        6.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank up",
+      "type": "cube",
+      "uuid": "465c344b-f4b8-5ea2-9898-b8ddfb66d40e",
+      "from": [
+        2,
+        8.9990234375,
+        3
+      ],
+      "to": [
+        14,
+        9,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip north",
+      "type": "cube",
+      "uuid": "b81a6cb6-4583-5193-8597-f501cf7605e3",
+      "from": [
+        4,
+        7,
+        2
+      ],
+      "to": [
+        12,
+        8,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip west",
+      "type": "cube",
+      "uuid": "62601079-20b6-54f2-9046-4d4aee0c2acd",
+      "from": [
+        4,
+        7,
+        2
+      ],
+      "to": [
+        4.0009765625,
+        8,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip east",
+      "type": "cube",
+      "uuid": "4694c080-adc5-53a8-bb16-41bbbf4375bc",
+      "from": [
+        11.9990234375,
+        7,
+        2
+      ],
+      "to": [
+        12,
+        8,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip down",
+      "type": "cube",
+      "uuid": "3fbcd110-f5f7-5064-a48a-d6173ac0bae3",
+      "from": [
+        4,
+        7,
+        2
+      ],
+      "to": [
+        12,
+        7.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip up",
+      "type": "cube",
+      "uuid": "255a3048-7ea6-537b-baca-add90815e238",
+      "from": [
+        4,
+        7.9990234375,
+        2
+      ],
+      "to": [
+        12,
+        8,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "9c9779c5-3bd7-5abd-ae01-1a490cba67a7",
+      "from": [
+        2,
+        10,
+        3
+      ],
+      "to": [
+        4,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "ccc1022d-e6c3-573d-9da1-9871e73d8b9e",
+      "from": [
+        4,
+        10,
+        3
+      ],
+      "to": [
+        14,
+        11,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "ce3f3be4-d4f1-51eb-b88b-04af248413be",
+      "from": [
+        4,
+        12,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank north",
+      "type": "cube",
+      "uuid": "23637c78-63c2-569b-9ff3-de759fddbd41",
+      "from": [
+        12,
+        11,
+        3
+      ],
+      "to": [
+        14,
+        12,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank west",
+      "type": "cube",
+      "uuid": "ddb73ccc-fe76-57c8-9383-d0acc84cc3b0",
+      "from": [
+        2,
+        10,
+        3
+      ],
+      "to": [
+        2.0009765625,
+        13,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank east",
+      "type": "cube",
+      "uuid": "703ebdd4-d6a2-5fe8-8f60-d6d8762805de",
+      "from": [
+        13.9990234375,
+        10,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank down",
+      "type": "cube",
+      "uuid": "90243aba-bead-5ae1-8dd2-96926e0d58e7",
+      "from": [
+        2,
+        10,
+        3
+      ],
+      "to": [
+        14,
+        10.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "replaceable capacitor bank up",
+      "type": "cube",
+      "uuid": "ba8f3edf-af3a-503c-bcca-37f097f7e2bc",
+      "from": [
+        2,
+        12.9990234375,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip north",
+      "type": "cube",
+      "uuid": "4926bd17-6377-5e19-8ce4-b962cb085e13",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip west",
+      "type": "cube",
+      "uuid": "01d5c457-1748-5cb2-8fba-f7f6b0918982",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        4.0009765625,
+        12,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip east",
+      "type": "cube",
+      "uuid": "1d4bd332-a27c-5a25-a967-9eea23395c23",
+      "from": [
+        11.9990234375,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip down",
+      "type": "cube",
+      "uuid": "6618c5d0-16d6-5dcf-9a6e-2a14f3bfd5b7",
+      "from": [
+        4,
+        11,
+        2
+      ],
+      "to": [
+        12,
+        11.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capacitor charge strip up",
+      "type": "cube",
+      "uuid": "53834629-c9a8-55ab-b7b8-7949f148f3bf",
+      "from": [
+        4,
+        11.9990234375,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail north",
+      "type": "cube",
+      "uuid": "47a5e9c1-7752-5c89-b932-3d04f2affc27",
+      "from": [
+        0,
+        1,
+        8
+      ],
+      "to": [
+        2,
+        15,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail west",
+      "type": "cube",
+      "uuid": "3dbf59b4-2ea0-53f6-bf25-d4e0567a58a2",
+      "from": [
+        0,
+        1,
+        8
+      ],
+      "to": [
+        0.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail east",
+      "type": "cube",
+      "uuid": "217594eb-e201-531a-83e7-8dba7aaa5cab",
+      "from": [
+        1.9990234375,
+        1,
+        8
+      ],
+      "to": [
+        2,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail east",
+      "type": "cube",
+      "uuid": "7a2d46ba-3dee-502e-9b39-7e63969a6925",
+      "from": [
+        1.9990234375,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        6,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail east",
+      "type": "cube",
+      "uuid": "8bdb4e24-8eb6-59d4-9954-a795e51cd1a6",
+      "from": [
+        1.9990234375,
+        9,
+        8
+      ],
+      "to": [
+        2,
+        10,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail east",
+      "type": "cube",
+      "uuid": "3b653303-8f00-5d8b-be49-fe5ee4054940",
+      "from": [
+        1.9990234375,
+        13,
+        8
+      ],
+      "to": [
+        2,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail down",
+      "type": "cube",
+      "uuid": "29921ca7-bc09-5cd5-8e58-c22146d6c7e3",
+      "from": [
+        0,
+        1,
+        8
+      ],
+      "to": [
+        2,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail up",
+      "type": "cube",
+      "uuid": "13220261-5149-5198-9266-f7a36d69789c",
+      "from": [
+        0,
+        14.9990234375,
+        8
+      ],
+      "to": [
+        2,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail north",
+      "type": "cube",
+      "uuid": "8d046b4d-d673-50b3-8146-538ee28771cd",
+      "from": [
+        14,
+        1,
+        8
+      ],
+      "to": [
+        16,
+        15,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail west",
+      "type": "cube",
+      "uuid": "e5541ede-68bc-5755-a3bc-28fec3edee10",
+      "from": [
+        14,
+        1,
+        8
+      ],
+      "to": [
+        14.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail west",
+      "type": "cube",
+      "uuid": "445cb704-c1a0-5a5d-a583-2dabd1850a66",
+      "from": [
+        14,
+        5,
+        8
+      ],
+      "to": [
+        14.0009765625,
+        6,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail west",
+      "type": "cube",
+      "uuid": "17588320-e45b-5f21-8430-f4f7a374716f",
+      "from": [
+        14,
+        9,
+        8
+      ],
+      "to": [
+        14.0009765625,
+        10,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail west",
+      "type": "cube",
+      "uuid": "6e974fca-7394-52cd-b299-b69710c321ea",
+      "from": [
+        14,
+        13,
+        8
+      ],
+      "to": [
+        14.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail east",
+      "type": "cube",
+      "uuid": "5bb63a23-bd57-59d0-8f49-060911ea4bc6",
+      "from": [
+        15.9990234375,
+        1,
+        8
+      ],
+      "to": [
+        16,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail down",
+      "type": "cube",
+      "uuid": "3b1a8afc-fb41-57af-995f-6b3e47e01f26",
+      "from": [
+        14,
+        1,
+        8
+      ],
+      "to": [
+        16,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "battery isolation rail up",
+      "type": "cube",
+      "uuid": "93ef6668-ab93-5080-82f5-8dd1365d06af",
+      "from": [
+        14,
+        14.9990234375,
+        8
+      ],
+      "to": [
+        16,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "f57aec8e-8aba-535b-95b3-044ab9ccb08e",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest west",
+      "type": "cube",
+      "uuid": "a2272b43-56b3-5aa7-837a-d81d010b4cef",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        3.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest east",
+      "type": "cube",
+      "uuid": "209cee78-e760-5adb-ab18-6b0028829b2f",
+      "from": [
+        12.9990234375,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest down",
+      "type": "cube",
+      "uuid": "16e1fbd7-58c1-5578-885b-805e4dd43038",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "ddd525c8-0d7e-5b9e-acd9-fa17002333e4",
+      "from": [
+        3,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "power_storage_capital_offline_kit.png",
+      "id": "0",
+      "relative_path": "power_storage_capital_offline_kit.png",
+      "uuid": "41a10cfa-23f3-5262-acd0-3e062351273f"
+    }
+  ],
+  "outliner": [
+    "e6e49a5b-b846-588e-8262-d2c54733872b",
+    "8d86eaaa-0cd6-59a8-b674-69b1c76a31ef",
+    "0137eb25-b165-5d7d-98e7-83c90440d3f5",
+    "a88da284-5cb8-5c94-8a26-a5570adaeb0a",
+    "a733b60b-92b9-5562-82d9-94b1be6e5c6e",
+    "1ca176cd-4453-5471-aa21-da59549fbf03",
+    "0fb35511-3c78-53d0-9ef7-9ac19cfb91ef",
+    "71a59635-fd85-55cb-8fdb-4cb7239d8928",
+    "70920ad9-7b28-508a-ae11-9d06178b0d5e",
+    "22b76a6b-3331-56d2-a88f-c7b42189c55e",
+    "b0b2e949-156f-57dc-9778-bdba6b4c5730",
+    "fb0e6658-55c4-503b-b82d-d36faa53e25c",
+    "b3f38eb0-bee4-5aa9-9856-7dcee83e2c9a",
+    "51b09667-0f25-5c80-b39f-41476bb0a073",
+    "0389d1e4-bfcd-5215-8dfc-fd102f136822",
+    "6dcfb4b5-2d3c-59b9-8d3f-0ac47a743fac",
+    "81764f74-6f09-5dfe-8334-8b17d1648d4c",
+    "c446052c-be63-5506-a3b4-37ddaf64bea6",
+    "06c79a23-1086-584b-a234-3ee3f3ff9a1a",
+    "1afac600-c93c-5d10-af05-d245e51a4d47",
+    "cd68d245-63e9-50e2-a552-d62b5c5146bd",
+    "48035365-f3d6-59c4-a1ba-2e363d2edeca",
+    "5beaabc1-ee2a-5095-b871-7f661e7e067a",
+    "d9d4b856-2392-576a-a563-31574df57119",
+    "ef42e057-687f-562c-bbbc-91363e6c17e4",
+    "f19da3e6-cd3d-5a3f-a4bf-22b9999350eb",
+    "f5675a4a-5690-50be-bc6a-6298b5952a30",
+    "bd5f6e78-faff-59af-b06c-f641eee3ff62",
+    "3111d078-15f6-5fc6-a9b0-0bf9db29c22c",
+    "702870e3-11e4-5424-9d54-7910969caf39",
+    "db74b9ef-562e-56d0-b55a-5a70c0f4663a",
+    "d1348a53-dcdf-5b5a-b8d5-0a41b7875c29",
+    "763c0b29-4df8-50df-a145-4d341a3c2424",
+    "13255bae-e7c0-5124-977e-0e7d45e59e36",
+    "465c344b-f4b8-5ea2-9898-b8ddfb66d40e",
+    "b81a6cb6-4583-5193-8597-f501cf7605e3",
+    "62601079-20b6-54f2-9046-4d4aee0c2acd",
+    "4694c080-adc5-53a8-bb16-41bbbf4375bc",
+    "3fbcd110-f5f7-5064-a48a-d6173ac0bae3",
+    "255a3048-7ea6-537b-baca-add90815e238",
+    "9c9779c5-3bd7-5abd-ae01-1a490cba67a7",
+    "ccc1022d-e6c3-573d-9da1-9871e73d8b9e",
+    "ce3f3be4-d4f1-51eb-b88b-04af248413be",
+    "23637c78-63c2-569b-9ff3-de759fddbd41",
+    "ddb73ccc-fe76-57c8-9383-d0acc84cc3b0",
+    "703ebdd4-d6a2-5fe8-8f60-d6d8762805de",
+    "90243aba-bead-5ae1-8dd2-96926e0d58e7",
+    "ba8f3edf-af3a-503c-bcca-37f097f7e2bc",
+    "4926bd17-6377-5e19-8ce4-b962cb085e13",
+    "01d5c457-1748-5cb2-8fba-f7f6b0918982",
+    "1d4bd332-a27c-5a25-a967-9eea23395c23",
+    "6618c5d0-16d6-5dcf-9a6e-2a14f3bfd5b7",
+    "53834629-c9a8-55ab-b7b8-7949f148f3bf",
+    "47a5e9c1-7752-5c89-b932-3d04f2affc27",
+    "3dbf59b4-2ea0-53f6-bf25-d4e0567a58a2",
+    "217594eb-e201-531a-83e7-8dba7aaa5cab",
+    "7a2d46ba-3dee-502e-9b39-7e63969a6925",
+    "8bdb4e24-8eb6-59d4-9954-a795e51cd1a6",
+    "3b653303-8f00-5d8b-be49-fe5ee4054940",
+    "29921ca7-bc09-5cd5-8e58-c22146d6c7e3",
+    "13220261-5149-5198-9266-f7a36d69789c",
+    "8d046b4d-d673-50b3-8146-538ee28771cd",
+    "e5541ede-68bc-5755-a3bc-28fec3edee10",
+    "445cb704-c1a0-5a5d-a583-2dabd1850a66",
+    "17588320-e45b-5f21-8430-f4f7a374716f",
+    "6e974fca-7394-52cd-b299-b69710c321ea",
+    "5bb63a23-bd57-59d0-8f49-060911ea4bc6",
+    "3b1a8afc-fb41-57af-995f-6b3e47e01f26",
+    "93ef6668-ab93-5080-82f5-8dd1365d06af",
+    "f57aec8e-8aba-535b-95b3-044ab9ccb08e",
+    "a2272b43-56b3-5aa7-837a-d81d010b4cef",
+    "209cee78-e760-5adb-ab18-6b0028829b2f",
+    "16e1fbd7-58c1-5578-885b-805e4dd43038",
+    "ddd525c8-0d7e-5b9e-acd9-fa17002333e4"
+  ]
+}

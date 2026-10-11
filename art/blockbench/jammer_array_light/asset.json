@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "jammer_array_light",
+  "model": "jammer_array_light.bbmodel",
+  "textures": [
+    "jammer_array_light_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "jammer_array_light_offline.bbmodel",
+      "textures": [
+        "jammer_array_light_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "jammer_array_light_damaged.bbmodel",
+      "textures": [
+        "jammer_array_light_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  }
+}

@@ -1,0 +1,1305 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "beam_mount_light_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "3c4e834a-cd0f-588d-83b7-9b8f248553f9",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "f833cf9a-b3b1-5f56-99b6-950c68cddfa9",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "4ff860a4-aecf-5f38-9126-b3915c603160",
+      "from": [
+        1,
+        14,
+        13
+      ],
+      "to": [
+        3,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "4071bdef-b66f-5fe9-92f3-66bf6fd4ee93",
+      "from": [
+        13,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "3b04ff42-d97c-53f2-a76b-5204970372ca",
+      "from": [
+        14,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "9f5194f5-56c4-56cf-8427-e2efb128e53d",
+      "from": [
+        15,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "4e637bf6-7747-5187-b532-3963bc333b26",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "13aae6a9-56f3-5190-8c6a-3a5bf50b5f40",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "6ec493f8-4ced-52ad-8306-2575330529e6",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "823ebc4e-f383-542e-86cc-1ee5a7c97045",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "b7ecab0b-12e7-543f-bcdd-3d79b5962853",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar port north",
+      "type": "cube",
+      "uuid": "77634139-cf8a-548f-a538-39bc823ce722",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        5,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar port west",
+      "type": "cube",
+      "uuid": "4eb7a579-9d83-58e3-bc20-2f5603d2bb46",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        4.0009765625,
+        12,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar port east",
+      "type": "cube",
+      "uuid": "b9b1704c-6f26-56b4-ac4e-f85783832018",
+      "from": [
+        4.9990234375,
+        5,
+        0
+      ],
+      "to": [
+        5,
+        11,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar port down",
+      "type": "cube",
+      "uuid": "f4e86c36-5f1e-5289-b17e-b9a019f95908",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        5,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar port up",
+      "type": "cube",
+      "uuid": "cc62008a-7c3c-53c3-8728-3168a31b228b",
+      "from": [
+        4,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        5,
+        12,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar starboard north",
+      "type": "cube",
+      "uuid": "5bd18b88-be65-548b-8fa0-676650cf0b6f",
+      "from": [
+        11,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar starboard west",
+      "type": "cube",
+      "uuid": "8a63ecdb-1835-589f-a759-1e945e6918a9",
+      "from": [
+        11,
+        5,
+        0
+      ],
+      "to": [
+        11.0009765625,
+        11,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar starboard east",
+      "type": "cube",
+      "uuid": "638776c2-0359-5e78-9265-a3007cafe0d8",
+      "from": [
+        11.9990234375,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar starboard down",
+      "type": "cube",
+      "uuid": "831a75eb-83ac-5fc9-ad8f-ade327462b4f",
+      "from": [
+        11,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar starboard up",
+      "type": "cube",
+      "uuid": "a9cbacdc-dcbb-5bc3-9686-e4498df3a140",
+      "from": [
+        11,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar crown north",
+      "type": "cube",
+      "uuid": "4adb5a21-4347-5ec8-a45e-a6729c84eafe",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar crown down",
+      "type": "cube",
+      "uuid": "8f0f835d-1f71-5923-9718-7d2fbe46ed2b",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        11.0009765625,
+        8
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar crown up",
+      "type": "cube",
+      "uuid": "7035d6cb-bb7f-5b9c-bae3-a2e2be3951d9",
+      "from": [
+        5,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        12,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar sill north",
+      "type": "cube",
+      "uuid": "209da3cb-f54d-5999-b54e-7aa73121595d",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar sill down",
+      "type": "cube",
+      "uuid": "cb008a02-905a-5b7a-a461-676ea882808d",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "beam aperture collar sill up",
+      "type": "cube",
+      "uuid": "4724ef9c-70a8-5c7c-87cd-4159ef131aa2",
+      "from": [
+        5,
+        4.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        8
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "collimator lens north",
+      "type": "cube",
+      "uuid": "ab71c71e-aad5-5d92-850c-823665e7dc94",
+      "from": [
+        5,
+        5,
+        8
+      ],
+      "to": [
+        11,
+        11,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder north",
+      "type": "cube",
+      "uuid": "60debf6b-d86a-5da2-9b22-51513ef6d3a3",
+      "from": [
+        1,
+        2,
+        9
+      ],
+      "to": [
+        4,
+        14,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder north",
+      "type": "cube",
+      "uuid": "e9f8265b-2297-50c2-bb5f-2b16779e9e48",
+      "from": [
+        4,
+        2,
+        9
+      ],
+      "to": [
+        15,
+        4,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder north",
+      "type": "cube",
+      "uuid": "a19612d3-2a52-5836-8516-9634c17629d8",
+      "from": [
+        4,
+        12,
+        9
+      ],
+      "to": [
+        15,
+        14,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder north",
+      "type": "cube",
+      "uuid": "c68f0812-3fa1-545b-8a7f-054a261b2a12",
+      "from": [
+        12,
+        4,
+        9
+      ],
+      "to": [
+        15,
+        12,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder west",
+      "type": "cube",
+      "uuid": "2a9a5d8a-e7f6-5b9b-8e97-e7ab566b996e",
+      "from": [
+        1,
+        2,
+        9
+      ],
+      "to": [
+        1.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder east",
+      "type": "cube",
+      "uuid": "10f28476-a34e-5885-a0b2-e5deb5b42413",
+      "from": [
+        14.9990234375,
+        2,
+        9
+      ],
+      "to": [
+        15,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder down",
+      "type": "cube",
+      "uuid": "36ebcf0b-4239-5899-a815-61a12352df39",
+      "from": [
+        1,
+        2,
+        9
+      ],
+      "to": [
+        2,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder down",
+      "type": "cube",
+      "uuid": "57c28d36-577b-501b-b1ec-09a627ef1071",
+      "from": [
+        2,
+        2,
+        9
+      ],
+      "to": [
+        15,
+        2.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder down",
+      "type": "cube",
+      "uuid": "7be0df10-a12f-5e2a-9345-8cd3976a07db",
+      "from": [
+        14,
+        2,
+        11
+      ],
+      "to": [
+        15,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder up",
+      "type": "cube",
+      "uuid": "31ec01be-a7e3-5149-bfc1-c90356df6e9d",
+      "from": [
+        1,
+        13.9990234375,
+        9
+      ],
+      "to": [
+        3,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "armored turret shoulder up",
+      "type": "cube",
+      "uuid": "e3bf5705-a904-54ac-b68e-fc016235c01e",
+      "from": [
+        13,
+        13.9990234375,
+        9
+      ],
+      "to": [
+        15,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse sill north",
+      "type": "cube",
+      "uuid": "9e17a545-0394-5621-97bf-bd8114f3d84d",
+      "from": [
+        2,
+        0,
+        11
+      ],
+      "to": [
+        14,
+        2,
+        11.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse sill west",
+      "type": "cube",
+      "uuid": "fc37ff9e-f2d3-58bb-bd78-467280b38ba6",
+      "from": [
+        2,
+        0,
+        11
+      ],
+      "to": [
+        2.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse sill east",
+      "type": "cube",
+      "uuid": "823efa16-6ac8-5017-9033-16a37a5b1c1a",
+      "from": [
+        13.9990234375,
+        0,
+        11
+      ],
+      "to": [
+        14,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse sill down",
+      "type": "cube",
+      "uuid": "e6de427c-0b6b-5122-8b78-a43284f360c0",
+      "from": [
+        2,
+        0,
+        11
+      ],
+      "to": [
+        14,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "upper cooling manifold north",
+      "type": "cube",
+      "uuid": "16d45341-1447-562d-8373-3ee56e693696",
+      "from": [
+        3,
+        14,
+        9
+      ],
+      "to": [
+        13,
+        16,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "upper cooling manifold west",
+      "type": "cube",
+      "uuid": "e741eb3a-3bd0-571c-864b-d756756a57ba",
+      "from": [
+        3,
+        14,
+        9
+      ],
+      "to": [
+        3.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "upper cooling manifold east",
+      "type": "cube",
+      "uuid": "959417f6-54dd-5e47-ab5e-767a1d86ead5",
+      "from": [
+        12.9990234375,
+        14,
+        9
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "upper cooling manifold up",
+      "type": "cube",
+      "uuid": "494c7d2d-5a83-55e3-9cc8-eb20b5678f1c",
+      "from": [
+        3,
+        15.9990234375,
+        9
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "beam_mount_light_damaged_kit.png",
+      "id": "0",
+      "relative_path": "beam_mount_light_damaged_kit.png",
+      "uuid": "8da59275-e880-5c70-b590-a8af62c233ee"
+    }
+  ],
+  "outliner": [
+    "3c4e834a-cd0f-588d-83b7-9b8f248553f9",
+    "f833cf9a-b3b1-5f56-99b6-950c68cddfa9",
+    "4ff860a4-aecf-5f38-9126-b3915c603160",
+    "4071bdef-b66f-5fe9-92f3-66bf6fd4ee93",
+    "3b04ff42-d97c-53f2-a76b-5204970372ca",
+    "9f5194f5-56c4-56cf-8427-e2efb128e53d",
+    "4e637bf6-7747-5187-b532-3963bc333b26",
+    "13aae6a9-56f3-5190-8c6a-3a5bf50b5f40",
+    "6ec493f8-4ced-52ad-8306-2575330529e6",
+    "823ebc4e-f383-542e-86cc-1ee5a7c97045",
+    "b7ecab0b-12e7-543f-bcdd-3d79b5962853",
+    "77634139-cf8a-548f-a538-39bc823ce722",
+    "4eb7a579-9d83-58e3-bc20-2f5603d2bb46",
+    "b9b1704c-6f26-56b4-ac4e-f85783832018",
+    "f4e86c36-5f1e-5289-b17e-b9a019f95908",
+    "cc62008a-7c3c-53c3-8728-3168a31b228b",
+    "5bd18b88-be65-548b-8fa0-676650cf0b6f",
+    "8a63ecdb-1835-589f-a759-1e945e6918a9",
+    "638776c2-0359-5e78-9265-a3007cafe0d8",
+    "831a75eb-83ac-5fc9-ad8f-ade327462b4f",
+    "a9cbacdc-dcbb-5bc3-9686-e4498df3a140",
+    "4adb5a21-4347-5ec8-a45e-a6729c84eafe",
+    "8f0f835d-1f71-5923-9718-7d2fbe46ed2b",
+    "7035d6cb-bb7f-5b9c-bae3-a2e2be3951d9",
+    "209da3cb-f54d-5999-b54e-7aa73121595d",
+    "cb008a02-905a-5b7a-a461-676ea882808d",
+    "4724ef9c-70a8-5c7c-87cd-4159ef131aa2",
+    "ab71c71e-aad5-5d92-850c-823665e7dc94",
+    "60debf6b-d86a-5da2-9b22-51513ef6d3a3",
+    "e9f8265b-2297-50c2-bb5f-2b16779e9e48",
+    "a19612d3-2a52-5836-8516-9634c17629d8",
+    "c68f0812-3fa1-545b-8a7f-054a261b2a12",
+    "2a9a5d8a-e7f6-5b9b-8e97-e7ab566b996e",
+    "10f28476-a34e-5885-a0b2-e5deb5b42413",
+    "36ebcf0b-4239-5899-a815-61a12352df39",
+    "57c28d36-577b-501b-b1ec-09a627ef1071",
+    "7be0df10-a12f-5e2a-9345-8cd3976a07db",
+    "31ec01be-a7e3-5149-bfc1-c90356df6e9d",
+    "e3bf5705-a904-54ac-b68e-fc016235c01e",
+    "9e17a545-0394-5621-97bf-bd8114f3d84d",
+    "fc37ff9e-f2d3-58bb-bd78-467280b38ba6",
+    "823efa16-6ac8-5017-9033-16a37a5b1c1a",
+    "e6de427c-0b6b-5122-8b78-a43284f360c0",
+    "16d45341-1447-562d-8373-3ee56e693696",
+    "e741eb3a-3bd0-571c-864b-d756756a57ba",
+    "959417f6-54dd-5e47-ab5e-767a1d86ead5",
+    "494c7d2d-5a83-55e3-9cc8-eb20b5678f1c"
+  ]
+}

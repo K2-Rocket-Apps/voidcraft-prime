@@ -1,0 +1,11 @@
+{
+  "model": "power_conduit_damaged_band2",
+  "quad_budget": 80,
+  "quads": 58,
+  "resolution": 32,
+  "texture_png_bytes": 1012,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "power_conduit_damaged_band2_kit.png"
+  ]
+}

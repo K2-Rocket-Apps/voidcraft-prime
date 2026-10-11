@@ -1,0 +1,2004 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "phaser_array_light_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2ad0fbe9-2a93-579a-9ca5-2d8f5582487f",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "442b8816-6d80-5d65-a3d8-92cc182b096c",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "c0818cbb-1843-5e93-bb47-8d9dca266b52",
+      "from": [
+        1,
+        14,
+        13
+      ],
+      "to": [
+        6,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "5d808896-92d8-579c-b3df-1bb802b05733",
+      "from": [
+        6,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "866bebfa-f6c2-5167-ad33-0cd92b67b9e7",
+      "from": [
+        10,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1e95ce02-1baa-5109-9163-ec8958949695",
+      "from": [
+        15,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "f3d6d79b-03cd-5d49-8473-69bcb4edb8c6",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "4086b199-d33b-5e4e-94dc-0e2029f24daa",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "da4ac35e-acaf-5c5a-8270-e76101c8657e",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "405ce788-8a7c-58f2-9023-1ccd6914d896",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "bf181141-4412-510c-9f59-aca3f84da382",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "c5fa1c75-2b4d-5b91-98cb-81140a1a2f64",
+      "from": [
+        1,
+        2,
+        7
+      ],
+      "to": [
+        2.5,
+        14,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "45c99d0a-e655-577a-a1a5-b53d16954739",
+      "from": [
+        2.5,
+        2,
+        7
+      ],
+      "to": [
+        15,
+        5,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "0c0a24e7-81e0-5591-9b19-bc30cc708a01",
+      "from": [
+        2.5,
+        11,
+        7
+      ],
+      "to": [
+        3,
+        14,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "ad19a84e-0bb4-57f9-9a1e-56f104c6a814",
+      "from": [
+        3,
+        11,
+        7
+      ],
+      "to": [
+        15,
+        12,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "a0d6b16a-e80d-5546-98f1-ef9b7e030a92",
+      "from": [
+        5.5,
+        5,
+        7
+      ],
+      "to": [
+        6.5,
+        11,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "426e9b9d-006f-5732-8df3-40ee80202aa9",
+      "from": [
+        9.5,
+        5,
+        7
+      ],
+      "to": [
+        10.5,
+        11,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "f4f3416d-cd2d-58b5-a8d0-3fb738d7195f",
+      "from": [
+        13,
+        12,
+        7
+      ],
+      "to": [
+        15,
+        14,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed north",
+      "type": "cube",
+      "uuid": "4544db55-4613-5ef3-a82b-475ad94c1969",
+      "from": [
+        13.5,
+        5,
+        7
+      ],
+      "to": [
+        15,
+        11,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed west",
+      "type": "cube",
+      "uuid": "a6c728df-6488-53c2-add2-fc8b7e6df5d5",
+      "from": [
+        1,
+        2,
+        7
+      ],
+      "to": [
+        1.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed east",
+      "type": "cube",
+      "uuid": "1257a1ba-8153-5ab1-93b0-7c6be0f199ab",
+      "from": [
+        14.9990234375,
+        2,
+        7
+      ],
+      "to": [
+        15,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed down",
+      "type": "cube",
+      "uuid": "90ea45c9-e41a-5ae3-b01f-8411dd7720fa",
+      "from": [
+        1,
+        2,
+        7
+      ],
+      "to": [
+        15,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed up",
+      "type": "cube",
+      "uuid": "fcbc76fd-8bcc-5614-8002-1ff5c18d65b6",
+      "from": [
+        1,
+        13.9990234375,
+        7
+      ],
+      "to": [
+        6,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed up",
+      "type": "cube",
+      "uuid": "5f167f44-b18f-5a02-95da-07a5f5a4cf7f",
+      "from": [
+        6,
+        13.9990234375,
+        7
+      ],
+      "to": [
+        15,
+        14,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array bed up",
+      "type": "cube",
+      "uuid": "fb9a9c7a-94ef-56ea-a8a1-313bce737436",
+      "from": [
+        10,
+        13.9990234375,
+        10
+      ],
+      "to": [
+        15,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "c68131ab-a657-586f-811d-1cdf64f01d81",
+      "from": [
+        2.5,
+        5,
+        1
+      ],
+      "to": [
+        3.0,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "9c77825d-8275-57cf-8b7a-29e0220d44e8",
+      "from": [
+        3.0,
+        5,
+        1
+      ],
+      "to": [
+        5.5,
+        6,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "ed66d2b9-9126-550b-8b6e-26b98fc0addc",
+      "from": [
+        3.0,
+        10,
+        1
+      ],
+      "to": [
+        5.5,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "0d9ffee1-0965-5fbf-9bbf-02cf6dc86aea",
+      "from": [
+        5.0,
+        6,
+        1
+      ],
+      "to": [
+        5.5,
+        10,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator west",
+      "type": "cube",
+      "uuid": "958de333-bc7f-5baf-bbf1-61f2ccc2dee2",
+      "from": [
+        2.5,
+        5,
+        1
+      ],
+      "to": [
+        2.5009765625,
+        11,
+        7
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator east",
+      "type": "cube",
+      "uuid": "5990af1e-9c0b-5780-8ed4-b07da689106a",
+      "from": [
+        5.4990234375,
+        5,
+        1
+      ],
+      "to": [
+        5.5,
+        11,
+        7
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator down",
+      "type": "cube",
+      "uuid": "70bf32d1-56c6-50b5-87c7-e62b35f2f990",
+      "from": [
+        2.5,
+        5,
+        1
+      ],
+      "to": [
+        5.5,
+        5.0009765625,
+        7
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator up",
+      "type": "cube",
+      "uuid": "fd26b362-c023-54db-a140-69741eebb94a",
+      "from": [
+        2.5,
+        10.9990234375,
+        1
+      ],
+      "to": [
+        5.5,
+        11,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens north",
+      "type": "cube",
+      "uuid": "d01574ee-ef03-575b-9ed1-c2a05422ad26",
+      "from": [
+        3.0,
+        6,
+        0
+      ],
+      "to": [
+        5.0,
+        10,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "phase lens west",
+      "type": "cube",
+      "uuid": "8a869328-a31f-58af-bd63-2a89355a3d17",
+      "from": [
+        3.0,
+        6,
+        0
+      ],
+      "to": [
+        3.0009765625,
+        10,
+        1
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens east",
+      "type": "cube",
+      "uuid": "10f53030-fa72-5582-8162-fa8451a77979",
+      "from": [
+        4.9990234375,
+        6,
+        0
+      ],
+      "to": [
+        5.0,
+        10,
+        1
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens down",
+      "type": "cube",
+      "uuid": "ecf2d027-08ed-558d-8af4-398ac21be7fd",
+      "from": [
+        3.0,
+        6,
+        0
+      ],
+      "to": [
+        5.0,
+        6.0009765625,
+        1
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens up",
+      "type": "cube",
+      "uuid": "ef41c252-cfbf-5111-ab5e-a062d4637850",
+      "from": [
+        3.0,
+        9.9990234375,
+        0
+      ],
+      "to": [
+        5.0,
+        10,
+        1
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "0e9d9b46-c5c0-53b1-9872-fb5a113a66e6",
+      "from": [
+        6.5,
+        5,
+        1
+      ],
+      "to": [
+        7.0,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "a9a70791-6523-53aa-bcc7-817dee91d013",
+      "from": [
+        7.0,
+        5,
+        1
+      ],
+      "to": [
+        9.5,
+        6,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "c7dbb852-2d4b-5dc9-a06f-2f262cf445ea",
+      "from": [
+        7.0,
+        10,
+        1
+      ],
+      "to": [
+        9.5,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "d532fba6-9f4e-5572-85be-59e64d6c7640",
+      "from": [
+        9.0,
+        6,
+        1
+      ],
+      "to": [
+        9.5,
+        10,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator west",
+      "type": "cube",
+      "uuid": "c7c9c85b-cd7d-5ceb-9185-58e26548ef50",
+      "from": [
+        6.5,
+        5,
+        1
+      ],
+      "to": [
+        6.5009765625,
+        11,
+        7
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator east",
+      "type": "cube",
+      "uuid": "49e7c126-a596-5740-8616-14270d26c6a1",
+      "from": [
+        9.4990234375,
+        5,
+        1
+      ],
+      "to": [
+        9.5,
+        11,
+        7
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator down",
+      "type": "cube",
+      "uuid": "2d469674-247b-51cf-9c0e-bb377f18f726",
+      "from": [
+        6.5,
+        5,
+        1
+      ],
+      "to": [
+        9.5,
+        5.0009765625,
+        7
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator up",
+      "type": "cube",
+      "uuid": "94bc8f1b-bb22-5fe1-be61-bed5e7ef70b1",
+      "from": [
+        6.5,
+        10.9990234375,
+        1
+      ],
+      "to": [
+        9.5,
+        11,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens north",
+      "type": "cube",
+      "uuid": "08fdb180-d594-5b3b-9d26-9b3a2ff951b0",
+      "from": [
+        7.0,
+        6,
+        0
+      ],
+      "to": [
+        9.0,
+        10,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "phase lens west",
+      "type": "cube",
+      "uuid": "debf3a12-6bdb-5031-be8d-265065791f74",
+      "from": [
+        7.0,
+        6,
+        0
+      ],
+      "to": [
+        7.0009765625,
+        10,
+        1
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens east",
+      "type": "cube",
+      "uuid": "aad95ae1-504d-5507-9aca-ffed4696db80",
+      "from": [
+        8.9990234375,
+        6,
+        0
+      ],
+      "to": [
+        9.0,
+        10,
+        1
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens down",
+      "type": "cube",
+      "uuid": "40708c66-b0d2-5cf4-b370-4fc10670aee2",
+      "from": [
+        7.0,
+        6,
+        0
+      ],
+      "to": [
+        9.0,
+        6.0009765625,
+        1
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens up",
+      "type": "cube",
+      "uuid": "1b8affd2-3835-5f89-8af3-278ba19ea7e6",
+      "from": [
+        7.0,
+        9.9990234375,
+        0
+      ],
+      "to": [
+        9.0,
+        10,
+        1
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "4d655bda-72b7-52a1-9c4c-94ac0daecfb2",
+      "from": [
+        10.5,
+        5,
+        1
+      ],
+      "to": [
+        11.0,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "041f4978-e425-5763-9d1d-e36406e4f555",
+      "from": [
+        11.0,
+        5,
+        1
+      ],
+      "to": [
+        13.5,
+        6,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "ee366be5-fd67-55c8-9adc-929b94c25439",
+      "from": [
+        11.0,
+        10,
+        1
+      ],
+      "to": [
+        13.5,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator north",
+      "type": "cube",
+      "uuid": "8ae36662-d69c-51ed-abd9-3217d9a19faa",
+      "from": [
+        13.0,
+        6,
+        1
+      ],
+      "to": [
+        13.5,
+        10,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator west",
+      "type": "cube",
+      "uuid": "d4509ef3-1088-5865-ad69-69be15112ad9",
+      "from": [
+        10.5,
+        5,
+        1
+      ],
+      "to": [
+        10.5009765625,
+        11,
+        7
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator east",
+      "type": "cube",
+      "uuid": "72c3b628-ff69-5145-ad91-fef37b2818bf",
+      "from": [
+        13.4990234375,
+        5,
+        1
+      ],
+      "to": [
+        13.5,
+        11,
+        7
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator down",
+      "type": "cube",
+      "uuid": "22b36976-ee3b-58e2-afee-0d2b2e11ac79",
+      "from": [
+        10.5,
+        5,
+        1
+      ],
+      "to": [
+        13.5,
+        5.0009765625,
+        7
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase collimator up",
+      "type": "cube",
+      "uuid": "061a50d2-79fb-5e46-9c4b-443a5c894c33",
+      "from": [
+        10.5,
+        10.9990234375,
+        1
+      ],
+      "to": [
+        13.5,
+        11,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens north",
+      "type": "cube",
+      "uuid": "5ede692a-2740-56e4-84da-243c6774d1e6",
+      "from": [
+        11.0,
+        6,
+        0
+      ],
+      "to": [
+        13.0,
+        10,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "phase lens west",
+      "type": "cube",
+      "uuid": "8a932083-f8f2-5f1c-9957-464ef8bfb354",
+      "from": [
+        11.0,
+        6,
+        0
+      ],
+      "to": [
+        11.0009765625,
+        10,
+        1
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens east",
+      "type": "cube",
+      "uuid": "7d71a1a8-a2b5-5632-82f9-4308703c6aaf",
+      "from": [
+        12.9990234375,
+        6,
+        0
+      ],
+      "to": [
+        13.0,
+        10,
+        1
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens down",
+      "type": "cube",
+      "uuid": "71a6e660-a73a-5659-8684-744ef60f5d4d",
+      "from": [
+        11.0,
+        6,
+        0
+      ],
+      "to": [
+        13.0,
+        6.0009765625,
+        1
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "phase lens up",
+      "type": "cube",
+      "uuid": "0d269719-3054-579f-9cec-01c1cf5fb498",
+      "from": [
+        11.0,
+        9.9990234375,
+        0
+      ],
+      "to": [
+        13.0,
+        10,
+        1
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array synchronizer north",
+      "type": "cube",
+      "uuid": "34765843-43d4-55be-b1c4-8e473c4a5f88",
+      "from": [
+        3,
+        12,
+        4
+      ],
+      "to": [
+        13,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array synchronizer west",
+      "type": "cube",
+      "uuid": "5839f22c-9f47-5728-a086-f72058b914e4",
+      "from": [
+        3,
+        12,
+        4
+      ],
+      "to": [
+        3.0009765625,
+        14,
+        7
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array synchronizer east",
+      "type": "cube",
+      "uuid": "ca0dc60f-275e-591f-99d2-dd29570d3256",
+      "from": [
+        12.9990234375,
+        12,
+        4
+      ],
+      "to": [
+        13,
+        14,
+        7
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array synchronizer down",
+      "type": "cube",
+      "uuid": "111e204d-0b1d-5268-a47f-4e3fe4d99a0a",
+      "from": [
+        3,
+        12,
+        4
+      ],
+      "to": [
+        13,
+        12.0009765625,
+        7
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "array synchronizer up",
+      "type": "cube",
+      "uuid": "3d7db26c-e721-55d9-8040-66f3ffe0b9ba",
+      "from": [
+        3,
+        13.9990234375,
+        4
+      ],
+      "to": [
+        13,
+        14,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat north",
+      "type": "cube",
+      "uuid": "aa699b18-342a-57ae-a7a2-9de527385a72",
+      "from": [
+        6,
+        14,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat west",
+      "type": "cube",
+      "uuid": "37f34833-8ce4-5a34-a546-1051e4515a53",
+      "from": [
+        6,
+        14,
+        10
+      ],
+      "to": [
+        6.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat east",
+      "type": "cube",
+      "uuid": "7241db4a-d800-557e-9ce5-46d5b46eb3fc",
+      "from": [
+        9.9990234375,
+        14,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat up",
+      "type": "cube",
+      "uuid": "bb21f6da-c7a4-5677-ada6-6084d3fba826",
+      "from": [
+        6,
+        14.9990234375,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "phaser_array_light_offline_kit.png",
+      "id": "0",
+      "relative_path": "phaser_array_light_offline_kit.png",
+      "uuid": "5487c345-e244-5ca9-9943-05d30ce330c4"
+    }
+  ],
+  "outliner": [
+    "2ad0fbe9-2a93-579a-9ca5-2d8f5582487f",
+    "442b8816-6d80-5d65-a3d8-92cc182b096c",
+    "c0818cbb-1843-5e93-bb47-8d9dca266b52",
+    "5d808896-92d8-579c-b3df-1bb802b05733",
+    "866bebfa-f6c2-5167-ad33-0cd92b67b9e7",
+    "1e95ce02-1baa-5109-9163-ec8958949695",
+    "f3d6d79b-03cd-5d49-8473-69bcb4edb8c6",
+    "4086b199-d33b-5e4e-94dc-0e2029f24daa",
+    "da4ac35e-acaf-5c5a-8270-e76101c8657e",
+    "405ce788-8a7c-58f2-9023-1ccd6914d896",
+    "bf181141-4412-510c-9f59-aca3f84da382",
+    "c5fa1c75-2b4d-5b91-98cb-81140a1a2f64",
+    "45c99d0a-e655-577a-a1a5-b53d16954739",
+    "0c0a24e7-81e0-5591-9b19-bc30cc708a01",
+    "ad19a84e-0bb4-57f9-9a1e-56f104c6a814",
+    "a0d6b16a-e80d-5546-98f1-ef9b7e030a92",
+    "426e9b9d-006f-5732-8df3-40ee80202aa9",
+    "f4f3416d-cd2d-58b5-a8d0-3fb738d7195f",
+    "4544db55-4613-5ef3-a82b-475ad94c1969",
+    "a6c728df-6488-53c2-add2-fc8b7e6df5d5",
+    "1257a1ba-8153-5ab1-93b0-7c6be0f199ab",
+    "90ea45c9-e41a-5ae3-b01f-8411dd7720fa",
+    "fcbc76fd-8bcc-5614-8002-1ff5c18d65b6",
+    "5f167f44-b18f-5a02-95da-07a5f5a4cf7f",
+    "fb9a9c7a-94ef-56ea-a8a1-313bce737436",
+    "c68131ab-a657-586f-811d-1cdf64f01d81",
+    "9c77825d-8275-57cf-8b7a-29e0220d44e8",
+    "ed66d2b9-9126-550b-8b6e-26b98fc0addc",
+    "0d9ffee1-0965-5fbf-9bbf-02cf6dc86aea",
+    "958de333-bc7f-5baf-bbf1-61f2ccc2dee2",
+    "5990af1e-9c0b-5780-8ed4-b07da689106a",
+    "70bf32d1-56c6-50b5-87c7-e62b35f2f990",
+    "fd26b362-c023-54db-a140-69741eebb94a",
+    "d01574ee-ef03-575b-9ed1-c2a05422ad26",
+    "8a869328-a31f-58af-bd63-2a89355a3d17",
+    "10f53030-fa72-5582-8162-fa8451a77979",
+    "ecf2d027-08ed-558d-8af4-398ac21be7fd",
+    "ef41c252-cfbf-5111-ab5e-a062d4637850",
+    "0e9d9b46-c5c0-53b1-9872-fb5a113a66e6",
+    "a9a70791-6523-53aa-bcc7-817dee91d013",
+    "c7dbb852-2d4b-5dc9-a06f-2f262cf445ea",
+    "d532fba6-9f4e-5572-85be-59e64d6c7640",
+    "c7c9c85b-cd7d-5ceb-9185-58e26548ef50",
+    "49e7c126-a596-5740-8616-14270d26c6a1",
+    "2d469674-247b-51cf-9c0e-bb377f18f726",
+    "94bc8f1b-bb22-5fe1-be61-bed5e7ef70b1",
+    "08fdb180-d594-5b3b-9d26-9b3a2ff951b0",
+    "debf3a12-6bdb-5031-be8d-265065791f74",
+    "aad95ae1-504d-5507-9aca-ffed4696db80",
+    "40708c66-b0d2-5cf4-b370-4fc10670aee2",
+    "1b8affd2-3835-5f89-8af3-278ba19ea7e6",
+    "4d655bda-72b7-52a1-9c4c-94ac0daecfb2",
+    "041f4978-e425-5763-9d1d-e36406e4f555",
+    "ee366be5-fd67-55c8-9adc-929b94c25439",
+    "8ae36662-d69c-51ed-abd9-3217d9a19faa",
+    "d4509ef3-1088-5865-ad69-69be15112ad9",
+    "72c3b628-ff69-5145-ad91-fef37b2818bf",
+    "22b36976-ee3b-58e2-afee-0d2b2e11ac79",
+    "061a50d2-79fb-5e46-9c4b-443a5c894c33",
+    "5ede692a-2740-56e4-84da-243c6774d1e6",
+    "8a932083-f8f2-5f1c-9957-464ef8bfb354",
+    "7d71a1a8-a2b5-5632-82f9-4308703c6aaf",
+    "71a6e660-a73a-5659-8684-744ef60f5d4d",
+    "0d269719-3054-579f-9cec-01c1cf5fb498",
+    "34765843-43d4-55be-b1c4-8e473c4a5f88",
+    "5839f22c-9f47-5728-a086-f72058b914e4",
+    "ca0dc60f-275e-591f-99d2-dd29570d3256",
+    "111e204d-0b1d-5268-a47f-4e3fe4d99a0a",
+    "3d7db26c-e721-55d9-8040-66f3ffe0b9ba",
+    "aa699b18-342a-57ae-a7a2-9de527385a72",
+    "37f34833-8ce4-5a34-a546-1051e4515a53",
+    "7241db4a-d800-557e-9ce5-46d5b46eb3fc",
+    "bb21f6da-c7a4-5677-ada6-6084d3fba826"
+  ]
+}

@@ -1,0 +1,2470 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "reactor_core_capital_offline_band2",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "8adb2bfe-b3b3-551d-a12c-461f80e68fa7",
+      "from": [
+        0,
+        2,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "71261eae-af56-59a0-ab33-ca17cb5e2737",
+      "from": [
+        3,
+        2,
+        13
+      ],
+      "to": [
+        13,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "a55edfd7-eb05-559b-9f91-bd3626330c5c",
+      "from": [
+        15,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "569a7ff5-b22c-5339-9beb-65837b8afcde",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "3470c580-fc7c-5154-8a2f-9850252d6b05",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "cfb5da94-e32f-54b2-9336-d358c4ad8979",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "5f485daf-80e1-5b59-804a-52bcae7bf278",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "09c95611-d66b-5723-8867-5b722351829d",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "reactor containment column north",
+      "type": "cube",
+      "uuid": "5ebbb28c-0f86-50b6-94bd-dedcc5831599",
+      "from": [
+        1,
+        0,
+        3
+      ],
+      "to": [
+        3,
+        16,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "6ed107c9-37dd-5932-a8d7-dcf42c6ce1aa",
+      "from": [
+        1,
+        0,
+        3
+      ],
+      "to": [
+        1.0009765625,
+        16,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "60163b36-d870-5250-bf17-65701ab50180",
+      "from": [
+        1,
+        2,
+        11
+      ],
+      "to": [
+        1.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "b0f9998f-be6c-5e04-85a5-a14e31d91d01",
+      "from": [
+        2.9990234375,
+        0,
+        3
+      ],
+      "to": [
+        3,
+        1,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "c6c5559e-402a-5c00-98db-ee6a22825aad",
+      "from": [
+        2.9990234375,
+        2,
+        11
+      ],
+      "to": [
+        3,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "9651973e-8271-50c0-a4f2-b4e8f6da9e84",
+      "from": [
+        2.9990234375,
+        3,
+        3
+      ],
+      "to": [
+        3,
+        6,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "13eb2fc1-964d-5c97-a743-e7c1758f6fe5",
+      "from": [
+        2.9990234375,
+        8,
+        3
+      ],
+      "to": [
+        3,
+        11,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "1379aa57-00ac-596f-a97e-5a780aa9e057",
+      "from": [
+        2.9990234375,
+        13,
+        3
+      ],
+      "to": [
+        3,
+        14,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "755c925d-1755-5fc4-9eac-f34d7e935966",
+      "from": [
+        2.9990234375,
+        14,
+        3
+      ],
+      "to": [
+        3,
+        16,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column down",
+      "type": "cube",
+      "uuid": "07b09e31-c61b-502e-b6d6-ac6592e25e89",
+      "from": [
+        1,
+        0,
+        3
+      ],
+      "to": [
+        3,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "reactor containment column up",
+      "type": "cube",
+      "uuid": "559147c8-7c64-54c3-a0fd-8d96f6c9e256",
+      "from": [
+        1,
+        15.9990234375,
+        3
+      ],
+      "to": [
+        3,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "reactor containment column north",
+      "type": "cube",
+      "uuid": "8bebc39e-6f51-5ea9-9335-9f371a4ad221",
+      "from": [
+        13,
+        0,
+        3
+      ],
+      "to": [
+        15,
+        16,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "e7012891-38e6-52ab-ae30-f12a2a27798e",
+      "from": [
+        13,
+        0,
+        3
+      ],
+      "to": [
+        13.0009765625,
+        1,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "5e21c44e-51f5-5527-9f06-ba4491b0861d",
+      "from": [
+        13,
+        2,
+        11
+      ],
+      "to": [
+        13.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "dd3a9265-e4c3-5e35-a1b3-26786fa8bf42",
+      "from": [
+        13,
+        3,
+        3
+      ],
+      "to": [
+        13.0009765625,
+        6,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "2de16406-a206-57f4-9386-adb1ee22f8c3",
+      "from": [
+        13,
+        8,
+        3
+      ],
+      "to": [
+        13.0009765625,
+        11,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "85722fd8-d987-5553-9230-bfcec54ab48c",
+      "from": [
+        13,
+        13,
+        3
+      ],
+      "to": [
+        13.0009765625,
+        14,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column west",
+      "type": "cube",
+      "uuid": "32bfe16e-65db-5475-88d9-40cb1277f695",
+      "from": [
+        13,
+        14,
+        3
+      ],
+      "to": [
+        13.0009765625,
+        16,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "78f10af5-7ce4-5357-afa7-e0e13075ae53",
+      "from": [
+        14.9990234375,
+        0,
+        3
+      ],
+      "to": [
+        15,
+        16,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column east",
+      "type": "cube",
+      "uuid": "b94abdf7-7724-5ac6-ae2d-8846604c7f24",
+      "from": [
+        14.9990234375,
+        2,
+        11
+      ],
+      "to": [
+        15,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor containment column down",
+      "type": "cube",
+      "uuid": "80aa2f09-11e3-5d87-8826-0c908590ed40",
+      "from": [
+        13,
+        0,
+        3
+      ],
+      "to": [
+        15,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "reactor containment column up",
+      "type": "cube",
+      "uuid": "9465acc3-2355-51eb-aa5d-073cc8a1eaca",
+      "from": [
+        13,
+        15.9990234375,
+        3
+      ],
+      "to": [
+        15,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "reactor confined core north",
+      "type": "cube",
+      "uuid": "e8f047e1-8797-5217-a445-97369e853f02",
+      "from": [
+        5,
+        3,
+        4
+      ],
+      "to": [
+        11,
+        6,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core north",
+      "type": "cube",
+      "uuid": "e1328029-2148-5517-bbc8-dbdbf5382b9e",
+      "from": [
+        5,
+        8,
+        4
+      ],
+      "to": [
+        11,
+        11,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core north",
+      "type": "cube",
+      "uuid": "ed0e1100-bcd0-500d-aaf6-db685fa23e15",
+      "from": [
+        5,
+        13,
+        4
+      ],
+      "to": [
+        11,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core south",
+      "type": "cube",
+      "uuid": "9d8a9782-3c8b-5d98-aa12-a7d248b32486",
+      "from": [
+        5,
+        3,
+        9.9990234375
+      ],
+      "to": [
+        11,
+        6,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core south",
+      "type": "cube",
+      "uuid": "65068ad9-d8df-5f5f-b0dc-f1d40a04569d",
+      "from": [
+        5,
+        8,
+        9.9990234375
+      ],
+      "to": [
+        11,
+        11,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core south",
+      "type": "cube",
+      "uuid": "a0f027c1-1186-5d8c-8a27-291138d01cd7",
+      "from": [
+        5,
+        13,
+        9.9990234375
+      ],
+      "to": [
+        11,
+        14,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core west",
+      "type": "cube",
+      "uuid": "80ce784e-b781-5009-affa-df2f624bf500",
+      "from": [
+        5,
+        3,
+        4
+      ],
+      "to": [
+        5.0009765625,
+        6,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core west",
+      "type": "cube",
+      "uuid": "b6673c4a-9dbf-5a28-adc7-93bb1fd1b0e9",
+      "from": [
+        5,
+        8,
+        4
+      ],
+      "to": [
+        5.0009765625,
+        11,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core west",
+      "type": "cube",
+      "uuid": "63b40ac3-1b52-58ce-9df4-1a6b8bb4bc3c",
+      "from": [
+        5,
+        13,
+        4
+      ],
+      "to": [
+        5.0009765625,
+        14,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core east",
+      "type": "cube",
+      "uuid": "d10604b4-fb93-5b0b-a28f-1526f7bc6fff",
+      "from": [
+        10.9990234375,
+        3,
+        4
+      ],
+      "to": [
+        11,
+        6,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core east",
+      "type": "cube",
+      "uuid": "1fb3733c-f791-5979-8b64-50cf78a0375e",
+      "from": [
+        10.9990234375,
+        8,
+        4
+      ],
+      "to": [
+        11,
+        11,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core east",
+      "type": "cube",
+      "uuid": "a2602c2c-d774-5b4e-a5c9-dc4679c5d071",
+      "from": [
+        10.9990234375,
+        13,
+        4
+      ],
+      "to": [
+        11,
+        14,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reactor confined core up",
+      "type": "cube",
+      "uuid": "ee9686c8-6ae5-55e3-a659-0b9e1e153bef",
+      "from": [
+        5,
+        13.9990234375,
+        4
+      ],
+      "to": [
+        11,
+        14,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band north",
+      "type": "cube",
+      "uuid": "e3e96cc2-afaf-52ca-92dc-91f6b9909b5e",
+      "from": [
+        3,
+        1,
+        2
+      ],
+      "to": [
+        13,
+        3,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band south",
+      "type": "cube",
+      "uuid": "2933dde6-eb53-50fb-9fab-a13bcee60dcc",
+      "from": [
+        3,
+        2,
+        10.9990234375
+      ],
+      "to": [
+        13,
+        3,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band west",
+      "type": "cube",
+      "uuid": "50e3dbc3-7ba5-56cb-b983-2e2525f4d566",
+      "from": [
+        3,
+        1,
+        2
+      ],
+      "to": [
+        3.0009765625,
+        3,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band east",
+      "type": "cube",
+      "uuid": "3612bef6-11cb-50c1-b972-15328fe3843c",
+      "from": [
+        12.9990234375,
+        1,
+        2
+      ],
+      "to": [
+        13,
+        3,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "e7cb07bb-73ff-5ab9-bd93-93ab16cbda21",
+      "from": [
+        3,
+        1,
+        2
+      ],
+      "to": [
+        13,
+        1.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "8635c2f4-681b-5c08-835c-91dccf8b47dc",
+      "from": [
+        3,
+        2.9990234375,
+        2
+      ],
+      "to": [
+        5,
+        3,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "cb3dfcea-27c5-56fa-9d7c-70d3473eac00",
+      "from": [
+        5,
+        2.9990234375,
+        2
+      ],
+      "to": [
+        13,
+        3,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "110cf27d-924d-5420-a4b3-262a7f1ffb8f",
+      "from": [
+        5,
+        2.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        3,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "6eb62260-9b4b-511d-9141-03899feca13a",
+      "from": [
+        11,
+        2.9990234375,
+        4
+      ],
+      "to": [
+        13,
+        3,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band north",
+      "type": "cube",
+      "uuid": "8e448f4d-b485-50e0-a464-a1ad5061111f",
+      "from": [
+        3,
+        6,
+        2
+      ],
+      "to": [
+        13,
+        8,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band south",
+      "type": "cube",
+      "uuid": "3dd8f5d2-ae57-5b1e-8749-704e53e251df",
+      "from": [
+        3,
+        6,
+        10.9990234375
+      ],
+      "to": [
+        13,
+        8,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band west",
+      "type": "cube",
+      "uuid": "3eff43e2-30c2-5c06-bfe2-5b6d8e588345",
+      "from": [
+        3,
+        6,
+        2
+      ],
+      "to": [
+        3.0009765625,
+        8,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band east",
+      "type": "cube",
+      "uuid": "014d5847-b7c3-5766-acd5-878258c58d96",
+      "from": [
+        12.9990234375,
+        6,
+        2
+      ],
+      "to": [
+        13,
+        8,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "36924d30-5718-54da-9d6a-afedf5e174fb",
+      "from": [
+        3,
+        6,
+        2
+      ],
+      "to": [
+        5,
+        6.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "6f940b02-048a-5e60-af9a-f3412db97ec1",
+      "from": [
+        5,
+        6,
+        2
+      ],
+      "to": [
+        13,
+        6.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "fc116fae-1192-5896-8802-ce10f6671c6a",
+      "from": [
+        5,
+        6,
+        10
+      ],
+      "to": [
+        13,
+        6.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "b8c6363a-bd66-565a-b97f-043ff004218f",
+      "from": [
+        11,
+        6,
+        4
+      ],
+      "to": [
+        13,
+        6.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "92bcde23-cfdc-51ef-9883-c726721914ed",
+      "from": [
+        3,
+        7.9990234375,
+        2
+      ],
+      "to": [
+        5,
+        8,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "6f8103d6-e64d-5a5b-ab5c-62fb6def7854",
+      "from": [
+        5,
+        7.9990234375,
+        2
+      ],
+      "to": [
+        13,
+        8,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "8d20b10c-5858-5fec-b583-d9196925720a",
+      "from": [
+        5,
+        7.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        8,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "6c4720d7-0469-5e29-a949-54090143d848",
+      "from": [
+        11,
+        7.9990234375,
+        4
+      ],
+      "to": [
+        13,
+        8,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band north",
+      "type": "cube",
+      "uuid": "00df66a9-f371-591f-b20a-6811b37b9b77",
+      "from": [
+        3,
+        11,
+        2
+      ],
+      "to": [
+        13,
+        13,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band south",
+      "type": "cube",
+      "uuid": "b3a9dc0e-4ec8-54a5-bfd8-14f745587be8",
+      "from": [
+        3,
+        11,
+        10.9990234375
+      ],
+      "to": [
+        13,
+        13,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band west",
+      "type": "cube",
+      "uuid": "edaa9878-1380-5878-911f-0d786d42bfaa",
+      "from": [
+        3,
+        11,
+        2
+      ],
+      "to": [
+        3.0009765625,
+        13,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band east",
+      "type": "cube",
+      "uuid": "16a4c933-b856-5b47-834a-85df0f857440",
+      "from": [
+        12.9990234375,
+        11,
+        2
+      ],
+      "to": [
+        13,
+        13,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "e0b1580b-0140-51a7-878a-871f1df61b3a",
+      "from": [
+        3,
+        11,
+        2
+      ],
+      "to": [
+        5,
+        11.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "2c102474-aff6-549c-82d5-234cbb42d3db",
+      "from": [
+        5,
+        11,
+        2
+      ],
+      "to": [
+        13,
+        11.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "c0c26657-d8b0-57e2-bb6b-ffb2f52c2da2",
+      "from": [
+        5,
+        11,
+        10
+      ],
+      "to": [
+        13,
+        11.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band down",
+      "type": "cube",
+      "uuid": "83226865-b7ec-588f-8496-5ea1fb9d031a",
+      "from": [
+        11,
+        11,
+        4
+      ],
+      "to": [
+        13,
+        11.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "765fbbac-b967-5103-a3c7-1821f8326361",
+      "from": [
+        3,
+        12.9990234375,
+        2
+      ],
+      "to": [
+        5,
+        13,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "8bd72db2-370a-510c-b53d-74190dd845dd",
+      "from": [
+        5,
+        12.9990234375,
+        2
+      ],
+      "to": [
+        13,
+        13,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "cf747140-247d-5049-a4f7-ab4b5367abba",
+      "from": [
+        5,
+        12.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        13,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "containment induction band up",
+      "type": "cube",
+      "uuid": "68fb93f1-38c3-537f-a038-48a4003b8e0b",
+      "from": [
+        11,
+        12.9990234375,
+        4
+      ],
+      "to": [
+        13,
+        13,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold north",
+      "type": "cube",
+      "uuid": "e605f693-002d-565d-8317-d022ac13adc5",
+      "from": [
+        0,
+        0,
+        11
+      ],
+      "to": [
+        1,
+        2,
+        11.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold north",
+      "type": "cube",
+      "uuid": "5cf113cb-4f9d-5a76-b907-7acbbd257cea",
+      "from": [
+        3,
+        0,
+        11
+      ],
+      "to": [
+        13,
+        1,
+        11.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold north",
+      "type": "cube",
+      "uuid": "55508174-68be-5de8-821a-c73198cc0fee",
+      "from": [
+        15,
+        0,
+        11
+      ],
+      "to": [
+        16,
+        2,
+        11.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold west",
+      "type": "cube",
+      "uuid": "b9a03662-a1ac-5f98-89e3-5d7a614db627",
+      "from": [
+        0,
+        0,
+        11
+      ],
+      "to": [
+        0.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "coolant manifold east",
+      "type": "cube",
+      "uuid": "d2a5f658-7ce9-51e8-a54d-e58bb1d78e24",
+      "from": [
+        15.9990234375,
+        0,
+        11
+      ],
+      "to": [
+        16,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "coolant manifold down",
+      "type": "cube",
+      "uuid": "b0c6c180-1b3f-5ddb-8979-6d7175d9b916",
+      "from": [
+        0,
+        0,
+        11
+      ],
+      "to": [
+        1,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "coolant manifold down",
+      "type": "cube",
+      "uuid": "f8ed5125-5e91-5c3d-9e5f-299abd2fba50",
+      "from": [
+        3,
+        0,
+        11
+      ],
+      "to": [
+        13,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "coolant manifold down",
+      "type": "cube",
+      "uuid": "5a32c89d-53ee-5c16-bfb5-9d09c0343b95",
+      "from": [
+        15,
+        0,
+        11
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "coolant manifold up",
+      "type": "cube",
+      "uuid": "724527a8-8412-5a27-bf91-a57a6f5165ef",
+      "from": [
+        0,
+        1.9990234375,
+        11
+      ],
+      "to": [
+        1,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold up",
+      "type": "cube",
+      "uuid": "d95c4123-9f1d-5aa9-8071-caa9fb9a7acc",
+      "from": [
+        3,
+        1.9990234375,
+        11
+      ],
+      "to": [
+        13,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "coolant manifold up",
+      "type": "cube",
+      "uuid": "dfc993a8-d2a9-5cfd-a621-82e67c5853e9",
+      "from": [
+        15,
+        1.9990234375,
+        11
+      ],
+      "to": [
+        16,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "5e7ff846-b252-5de4-af2c-061c6551420e",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest down",
+      "type": "cube",
+      "uuid": "233d3fa0-7ce0-5b83-817d-11c3cedd3dfb",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "fe05bd4d-6789-5407-907a-35a89f1332b3",
+      "from": [
+        3,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "reactor_core_capital_offline_band2_kit.png",
+      "id": "0",
+      "relative_path": "reactor_core_capital_offline_band2_kit.png",
+      "uuid": "43f200fd-95cc-5744-a1ec-75f52c38c938"
+    }
+  ],
+  "outliner": [
+    "8adb2bfe-b3b3-551d-a12c-461f80e68fa7",
+    "71261eae-af56-59a0-ab33-ca17cb5e2737",
+    "a55edfd7-eb05-559b-9f91-bd3626330c5c",
+    "569a7ff5-b22c-5339-9beb-65837b8afcde",
+    "3470c580-fc7c-5154-8a2f-9850252d6b05",
+    "cfb5da94-e32f-54b2-9336-d358c4ad8979",
+    "5f485daf-80e1-5b59-804a-52bcae7bf278",
+    "09c95611-d66b-5723-8867-5b722351829d",
+    "5ebbb28c-0f86-50b6-94bd-dedcc5831599",
+    "6ed107c9-37dd-5932-a8d7-dcf42c6ce1aa",
+    "60163b36-d870-5250-bf17-65701ab50180",
+    "b0f9998f-be6c-5e04-85a5-a14e31d91d01",
+    "c6c5559e-402a-5c00-98db-ee6a22825aad",
+    "9651973e-8271-50c0-a4f2-b4e8f6da9e84",
+    "13eb2fc1-964d-5c97-a743-e7c1758f6fe5",
+    "1379aa57-00ac-596f-a97e-5a780aa9e057",
+    "755c925d-1755-5fc4-9eac-f34d7e935966",
+    "07b09e31-c61b-502e-b6d6-ac6592e25e89",
+    "559147c8-7c64-54c3-a0fd-8d96f6c9e256",
+    "8bebc39e-6f51-5ea9-9335-9f371a4ad221",
+    "e7012891-38e6-52ab-ae30-f12a2a27798e",
+    "5e21c44e-51f5-5527-9f06-ba4491b0861d",
+    "dd3a9265-e4c3-5e35-a1b3-26786fa8bf42",
+    "2de16406-a206-57f4-9386-adb1ee22f8c3",
+    "85722fd8-d987-5553-9230-bfcec54ab48c",
+    "32bfe16e-65db-5475-88d9-40cb1277f695",
+    "78f10af5-7ce4-5357-afa7-e0e13075ae53",
+    "b94abdf7-7724-5ac6-ae2d-8846604c7f24",
+    "80aa2f09-11e3-5d87-8826-0c908590ed40",
+    "9465acc3-2355-51eb-aa5d-073cc8a1eaca",
+    "e8f047e1-8797-5217-a445-97369e853f02",
+    "e1328029-2148-5517-bbc8-dbdbf5382b9e",
+    "ed0e1100-bcd0-500d-aaf6-db685fa23e15",
+    "9d8a9782-3c8b-5d98-aa12-a7d248b32486",
+    "65068ad9-d8df-5f5f-b0dc-f1d40a04569d",
+    "a0f027c1-1186-5d8c-8a27-291138d01cd7",
+    "80ce784e-b781-5009-affa-df2f624bf500",
+    "b6673c4a-9dbf-5a28-adc7-93bb1fd1b0e9",
+    "63b40ac3-1b52-58ce-9df4-1a6b8bb4bc3c",
+    "d10604b4-fb93-5b0b-a28f-1526f7bc6fff",
+    "1fb3733c-f791-5979-8b64-50cf78a0375e",
+    "a2602c2c-d774-5b4e-a5c9-dc4679c5d071",
+    "ee9686c8-6ae5-55e3-a659-0b9e1e153bef",
+    "e3e96cc2-afaf-52ca-92dc-91f6b9909b5e",
+    "2933dde6-eb53-50fb-9fab-a13bcee60dcc",
+    "50e3dbc3-7ba5-56cb-b983-2e2525f4d566",
+    "3612bef6-11cb-50c1-b972-15328fe3843c",
+    "e7cb07bb-73ff-5ab9-bd93-93ab16cbda21",
+    "8635c2f4-681b-5c08-835c-91dccf8b47dc",
+    "cb3dfcea-27c5-56fa-9d7c-70d3473eac00",
+    "110cf27d-924d-5420-a4b3-262a7f1ffb8f",
+    "6eb62260-9b4b-511d-9141-03899feca13a",
+    "8e448f4d-b485-50e0-a464-a1ad5061111f",
+    "3dd8f5d2-ae57-5b1e-8749-704e53e251df",
+    "3eff43e2-30c2-5c06-bfe2-5b6d8e588345",
+    "014d5847-b7c3-5766-acd5-878258c58d96",
+    "36924d30-5718-54da-9d6a-afedf5e174fb",
+    "6f940b02-048a-5e60-af9a-f3412db97ec1",
+    "fc116fae-1192-5896-8802-ce10f6671c6a",
+    "b8c6363a-bd66-565a-b97f-043ff004218f",
+    "92bcde23-cfdc-51ef-9883-c726721914ed",
+    "6f8103d6-e64d-5a5b-ab5c-62fb6def7854",
+    "8d20b10c-5858-5fec-b583-d9196925720a",
+    "6c4720d7-0469-5e29-a949-54090143d848",
+    "00df66a9-f371-591f-b20a-6811b37b9b77",
+    "b3a9dc0e-4ec8-54a5-bfd8-14f745587be8",
+    "edaa9878-1380-5878-911f-0d786d42bfaa",
+    "16a4c933-b856-5b47-834a-85df0f857440",
+    "e0b1580b-0140-51a7-878a-871f1df61b3a",
+    "2c102474-aff6-549c-82d5-234cbb42d3db",
+    "c0c26657-d8b0-57e2-bb6b-ffb2f52c2da2",
+    "83226865-b7ec-588f-8496-5ea1fb9d031a",
+    "765fbbac-b967-5103-a3c7-1821f8326361",
+    "8bd72db2-370a-510c-b53d-74190dd845dd",
+    "cf747140-247d-5049-a4f7-ab4b5367abba",
+    "68fb93f1-38c3-537f-a038-48a4003b8e0b",
+    "e605f693-002d-565d-8317-d022ac13adc5",
+    "5cf113cb-4f9d-5a76-b907-7acbbd257cea",
+    "55508174-68be-5de8-821a-c73198cc0fee",
+    "b9a03662-a1ac-5f98-89e3-5d7a614db627",
+    "d2a5f658-7ce9-51e8-a54d-e58bb1d78e24",
+    "b0c6c180-1b3f-5ddb-8979-6d7175d9b916",
+    "f8ed5125-5e91-5c3d-9e5f-299abd2fba50",
+    "5a32c89d-53ee-5c16-bfb5-9d09c0343b95",
+    "724527a8-8412-5a27-bf91-a57a6f5165ef",
+    "d95c4123-9f1d-5aa9-8071-caa9fb9a7acc",
+    "dfc993a8-d2a9-5cfd-a621-82e67c5853e9",
+    "5e7ff846-b252-5de4-af2c-061c6551420e",
+    "233d3fa0-7ce0-5b83-817d-11c3cedd3dfb",
+    "fe05bd4d-6789-5407-907a-35a89f1332b3"
+  ]
+}

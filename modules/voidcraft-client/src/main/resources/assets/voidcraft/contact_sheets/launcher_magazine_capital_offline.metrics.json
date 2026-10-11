@@ -1,0 +1,11 @@
+{
+  "model": "launcher_magazine_capital_offline",
+  "quad_budget": 80,
+  "quads": 69,
+  "resolution": 64,
+  "texture_png_bytes": 1682,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "launcher_magazine_capital_offline_kit.png"
+  ]
+}

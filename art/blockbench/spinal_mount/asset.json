@@ -1,0 +1,63 @@
+{
+  "namespace": "voidcraft",
+  "name": "spinal_mount",
+  "model": "spinal_mount.bbmodel",
+  "textures": [
+    "spinal_mount_kit.png"
+  ],
+  "resolution": 64,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "spinal_mount_offline.bbmodel",
+      "textures": [
+        "spinal_mount_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "spinal_mount_damaged.bbmodel",
+      "textures": [
+        "spinal_mount_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active,facing=north": "default",
+    "condition=active,facing=east": "default",
+    "condition=active,facing=south": "default",
+    "condition=active,facing=west": "default",
+    "condition=active,facing=up": "default",
+    "condition=active,facing=down": "default",
+    "condition=offline,facing=north": "offline",
+    "condition=offline,facing=east": "offline",
+    "condition=offline,facing=south": "offline",
+    "condition=offline,facing=west": "offline",
+    "condition=offline,facing=up": "offline",
+    "condition=offline,facing=down": "offline",
+    "condition=damaged,facing=north": "damaged",
+    "condition=damaged,facing=east": "damaged",
+    "condition=damaged,facing=south": "damaged",
+    "condition=damaged,facing=west": "damaged",
+    "condition=damaged,facing=up": "damaged",
+    "condition=damaged,facing=down": "damaged"
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    },
+    "up": {
+      "x": 270
+    },
+    "down": {
+      "x": 90
+    }
+  }
+}

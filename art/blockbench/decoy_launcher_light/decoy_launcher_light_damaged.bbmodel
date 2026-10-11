@@ -1,0 +1,1408 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "decoy_launcher_light_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "53de2cbc-0a84-5fd5-b792-3def81649711",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "fb92f6f3-9fec-57ed-99ac-d3081d4532f1",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        4,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1d2e5c48-0d82-50a4-9433-72299c265c06",
+      "from": [
+        2,
+        13,
+        13
+      ],
+      "to": [
+        6,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1f38b33c-2ce8-5530-9fa6-75bbff93c116",
+      "from": [
+        4,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "6bd8b43f-f98a-5782-8c3c-4e80fd1a5219",
+      "from": [
+        6,
+        13,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e30d1ee6-1808-589c-bbf1-0affcef83308",
+      "from": [
+        6,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "58b10222-d43c-5218-8b2e-2d6c8eab3e7d",
+      "from": [
+        7,
+        3,
+        13
+      ],
+      "to": [
+        9,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "aad12904-f767-50de-be15-1daa5f681642",
+      "from": [
+        10,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "42ac6abb-607b-50e1-ba77-8f242c4ba840",
+      "from": [
+        12,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "82b34ec3-e095-53ed-be1e-0c00a727b852",
+      "from": [
+        14,
+        3,
+        13
+      ],
+      "to": [
+        16,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "9c5c0d55-c115-549e-aad4-30264065baca",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "9a5931dc-ceac-5f36-bc17-915a6b109fe6",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "ea3da9aa-0038-56aa-9418-c7847b8f237c",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "de6e78fd-d2dc-5dea-a6e3-35aa8c85fca3",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "fd09ffe0-1cb2-53a9-bfca-64208842f804",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "b353e7dd-831c-512d-90e7-de2637e46636",
+      "from": [
+        2,
+        3,
+        3
+      ],
+      "to": [
+        3,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "b0a1805b-abb2-5c88-8e5d-011e2d7e5b27",
+      "from": [
+        3,
+        3,
+        3
+      ],
+      "to": [
+        7,
+        5,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "f7429306-2f40-595e-b0cd-68a4968259f4",
+      "from": [
+        3,
+        11,
+        3
+      ],
+      "to": [
+        7,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "29b09b99-c937-55ce-bcdc-312dad4c872b",
+      "from": [
+        6,
+        5,
+        3
+      ],
+      "to": [
+        7,
+        11,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket west",
+      "type": "cube",
+      "uuid": "a7fb7759-919d-5615-941d-bdf1bd221005",
+      "from": [
+        2,
+        3,
+        3
+      ],
+      "to": [
+        2.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket east",
+      "type": "cube",
+      "uuid": "fc16ae95-7bb2-5104-b76e-bea879d60ee1",
+      "from": [
+        6.9990234375,
+        3,
+        3
+      ],
+      "to": [
+        7,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket down",
+      "type": "cube",
+      "uuid": "0c83d5cd-1896-5f33-8a62-2e1e5850ab13",
+      "from": [
+        2,
+        3,
+        3
+      ],
+      "to": [
+        7,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket up",
+      "type": "cube",
+      "uuid": "06588e53-386c-5f98-8f24-c215055e01ab",
+      "from": [
+        2,
+        12.9990234375,
+        3
+      ],
+      "to": [
+        7,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch north",
+      "type": "cube",
+      "uuid": "b7d1fde1-d420-5b8b-995b-665306f8cff2",
+      "from": [
+        3,
+        5,
+        1
+      ],
+      "to": [
+        6,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch west",
+      "type": "cube",
+      "uuid": "d528bd49-e4af-5560-8a2d-f948e28f9b5c",
+      "from": [
+        3,
+        5,
+        1
+      ],
+      "to": [
+        3.0009765625,
+        11,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch east",
+      "type": "cube",
+      "uuid": "15676120-843a-59e1-a84e-f7fc5199d1c1",
+      "from": [
+        5.9990234375,
+        5,
+        1
+      ],
+      "to": [
+        6,
+        11,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch down",
+      "type": "cube",
+      "uuid": "e13825c6-a98b-5db2-a157-f6b4d7026ebd",
+      "from": [
+        3,
+        5,
+        1
+      ],
+      "to": [
+        6,
+        5.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch up",
+      "type": "cube",
+      "uuid": "baf7c2e9-1366-52fe-a375-5a9c7978a5bd",
+      "from": [
+        3,
+        10.9990234375,
+        1
+      ],
+      "to": [
+        6,
+        11,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "52e8a797-8e12-5958-9ec4-1b43f4a6fa7a",
+      "from": [
+        9,
+        3,
+        3
+      ],
+      "to": [
+        10,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "a9893b44-43f9-56c3-8eed-a04fe5b73b59",
+      "from": [
+        10,
+        3,
+        3
+      ],
+      "to": [
+        14,
+        5,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "092203f3-4873-5aea-875c-b2dd69b7c5e0",
+      "from": [
+        10,
+        11,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket north",
+      "type": "cube",
+      "uuid": "dd48c700-081b-5721-a706-6fdc69452409",
+      "from": [
+        13,
+        5,
+        3
+      ],
+      "to": [
+        14,
+        11,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket west",
+      "type": "cube",
+      "uuid": "25ac0b20-7f3b-5f07-a574-de9d25b59b80",
+      "from": [
+        9,
+        3,
+        3
+      ],
+      "to": [
+        9.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket east",
+      "type": "cube",
+      "uuid": "0493f07b-1620-5d86-9006-43134486a202",
+      "from": [
+        13.9990234375,
+        3,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket down",
+      "type": "cube",
+      "uuid": "1cfa950d-8c68-591c-b6d6-95a3949aecd7",
+      "from": [
+        9,
+        3,
+        3
+      ],
+      "to": [
+        14,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy canister socket up",
+      "type": "cube",
+      "uuid": "a4b1dd6c-b06b-5202-a925-ca75b85cf8b6",
+      "from": [
+        9,
+        12.9990234375,
+        3
+      ],
+      "to": [
+        14,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch north",
+      "type": "cube",
+      "uuid": "627c01c6-9173-5916-ad7b-b1d395063432",
+      "from": [
+        10,
+        5,
+        1
+      ],
+      "to": [
+        13,
+        11,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch west",
+      "type": "cube",
+      "uuid": "d4958211-56f2-5f39-8046-f8b640927f30",
+      "from": [
+        10,
+        5,
+        1
+      ],
+      "to": [
+        10.0009765625,
+        11,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch east",
+      "type": "cube",
+      "uuid": "f29c4c8c-6ab5-585d-bd04-f90af7daee3b",
+      "from": [
+        12.9990234375,
+        5,
+        1
+      ],
+      "to": [
+        13,
+        11,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch down",
+      "type": "cube",
+      "uuid": "4087e6bb-576b-526e-9298-e550f0223874",
+      "from": [
+        10,
+        5,
+        1
+      ],
+      "to": [
+        13,
+        5.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy exit latch up",
+      "type": "cube",
+      "uuid": "7ee6400f-dba2-5d63-a61d-08a44e37b69e",
+      "from": [
+        10,
+        10.9990234375,
+        1
+      ],
+      "to": [
+        13,
+        11,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy firing interconnect north",
+      "type": "cube",
+      "uuid": "77872bd2-ba71-5559-835c-b0b851c4ee4f",
+      "from": [
+        4,
+        0,
+        8
+      ],
+      "to": [
+        12,
+        2,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy firing interconnect west",
+      "type": "cube",
+      "uuid": "14e067bf-d420-572d-a5a4-402e1046b1a2",
+      "from": [
+        4,
+        0,
+        8
+      ],
+      "to": [
+        4.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy firing interconnect east",
+      "type": "cube",
+      "uuid": "2c6a9b47-91df-5945-bb49-f92b8904d164",
+      "from": [
+        11.9990234375,
+        0,
+        8
+      ],
+      "to": [
+        12,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "decoy firing interconnect down",
+      "type": "cube",
+      "uuid": "2262030b-ed3e-5be0-8ef8-4fa9406ba2c7",
+      "from": [
+        4,
+        0,
+        8
+      ],
+      "to": [
+        12,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "decoy firing interconnect up",
+      "type": "cube",
+      "uuid": "7231e821-a157-5ad9-ba05-74df749041e5",
+      "from": [
+        4,
+        1.9990234375,
+        8
+      ],
+      "to": [
+        12,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat north",
+      "type": "cube",
+      "uuid": "2d5414d8-038b-5280-8d8f-d746c1ca1a33",
+      "from": [
+        6,
+        14,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat west",
+      "type": "cube",
+      "uuid": "4d3a6572-754c-5a51-8f0a-98669ee513bb",
+      "from": [
+        6,
+        14,
+        10
+      ],
+      "to": [
+        6.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat east",
+      "type": "cube",
+      "uuid": "ed515f8a-0a6e-543b-bfd7-002d9edcbafb",
+      "from": [
+        9.9990234375,
+        14,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat down",
+      "type": "cube",
+      "uuid": "8e2068f4-5b23-5163-afe3-3ec4ad9023ba",
+      "from": [
+        6,
+        14,
+        10
+      ],
+      "to": [
+        10,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "light module lifting cleat up",
+      "type": "cube",
+      "uuid": "4b4e65f8-da16-5291-96d0-39f7b19625c6",
+      "from": [
+        6,
+        14.9990234375,
+        10
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "decoy_launcher_light_damaged_kit.png",
+      "id": "0",
+      "relative_path": "decoy_launcher_light_damaged_kit.png",
+      "uuid": "4060e20a-7733-5f38-a584-2d3539147514"
+    }
+  ],
+  "outliner": [
+    "53de2cbc-0a84-5fd5-b792-3def81649711",
+    "fb92f6f3-9fec-57ed-99ac-d3081d4532f1",
+    "1d2e5c48-0d82-50a4-9433-72299c265c06",
+    "1f38b33c-2ce8-5530-9fa6-75bbff93c116",
+    "6bd8b43f-f98a-5782-8c3c-4e80fd1a5219",
+    "e30d1ee6-1808-589c-bbf1-0affcef83308",
+    "58b10222-d43c-5218-8b2e-2d6c8eab3e7d",
+    "aad12904-f767-50de-be15-1daa5f681642",
+    "42ac6abb-607b-50e1-ba77-8f242c4ba840",
+    "82b34ec3-e095-53ed-be1e-0c00a727b852",
+    "9c5c0d55-c115-549e-aad4-30264065baca",
+    "9a5931dc-ceac-5f36-bc17-915a6b109fe6",
+    "ea3da9aa-0038-56aa-9418-c7847b8f237c",
+    "de6e78fd-d2dc-5dea-a6e3-35aa8c85fca3",
+    "fd09ffe0-1cb2-53a9-bfca-64208842f804",
+    "b353e7dd-831c-512d-90e7-de2637e46636",
+    "b0a1805b-abb2-5c88-8e5d-011e2d7e5b27",
+    "f7429306-2f40-595e-b0cd-68a4968259f4",
+    "29b09b99-c937-55ce-bcdc-312dad4c872b",
+    "a7fb7759-919d-5615-941d-bdf1bd221005",
+    "fc16ae95-7bb2-5104-b76e-bea879d60ee1",
+    "0c83d5cd-1896-5f33-8a62-2e1e5850ab13",
+    "06588e53-386c-5f98-8f24-c215055e01ab",
+    "b7d1fde1-d420-5b8b-995b-665306f8cff2",
+    "d528bd49-e4af-5560-8a2d-f948e28f9b5c",
+    "15676120-843a-59e1-a84e-f7fc5199d1c1",
+    "e13825c6-a98b-5db2-a157-f6b4d7026ebd",
+    "baf7c2e9-1366-52fe-a375-5a9c7978a5bd",
+    "52e8a797-8e12-5958-9ec4-1b43f4a6fa7a",
+    "a9893b44-43f9-56c3-8eed-a04fe5b73b59",
+    "092203f3-4873-5aea-875c-b2dd69b7c5e0",
+    "dd48c700-081b-5721-a706-6fdc69452409",
+    "25ac0b20-7f3b-5f07-a574-de9d25b59b80",
+    "0493f07b-1620-5d86-9006-43134486a202",
+    "1cfa950d-8c68-591c-b6d6-95a3949aecd7",
+    "a4b1dd6c-b06b-5202-a925-ca75b85cf8b6",
+    "627c01c6-9173-5916-ad7b-b1d395063432",
+    "d4958211-56f2-5f39-8046-f8b640927f30",
+    "f29c4c8c-6ab5-585d-bd04-f90af7daee3b",
+    "4087e6bb-576b-526e-9298-e550f0223874",
+    "7ee6400f-dba2-5d63-a61d-08a44e37b69e",
+    "77872bd2-ba71-5559-835c-b0b851c4ee4f",
+    "14e067bf-d420-572d-a5a4-402e1046b1a2",
+    "2c6a9b47-91df-5945-bb49-f92b8904d164",
+    "2262030b-ed3e-5be0-8ef8-4fa9406ba2c7",
+    "7231e821-a157-5ad9-ba05-74df749041e5",
+    "2d5414d8-038b-5280-8d8f-d746c1ca1a33",
+    "4d3a6572-754c-5a51-8f0a-98669ee513bb",
+    "ed515f8a-0a6e-543b-bfd7-002d9edcbafb",
+    "8e2068f4-5b23-5163-afe3-3ec4ad9023ba",
+    "4b4e65f8-da16-5291-96d0-39f7b19625c6"
+  ]
+}

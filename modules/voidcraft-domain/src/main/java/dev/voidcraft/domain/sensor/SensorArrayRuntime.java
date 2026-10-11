@@ -7,6 +7,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -31,6 +32,12 @@ import java.util.Set;
 public final class SensorArrayRuntime {
 
     private final Map<ShipKey, Map<ComponentKey, SensorArrayState>> states = new LinkedHashMap<>();
+
+    /** Read-only committed presentation; unlike stateOf this neither seeds nor remodes an array. */
+    public Optional<SensorArrayState> peek(ShipKey ship, ComponentKey array) {
+        Map<ComponentKey, SensorArrayState> hull = states.get(Objects.requireNonNull(ship, "ship"));
+        return hull == null ? Optional.empty() : Optional.ofNullable(hull.get(Objects.requireNonNull(array, "array")));
+    }
 
     /**
      * The live state of one array, seeded cool and ready in its commanded mode when first seen.

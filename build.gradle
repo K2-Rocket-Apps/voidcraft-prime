@@ -405,6 +405,14 @@ tasks.register("checkAssetPipeline", Exec) {
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 
-tasks.named("check") {
+tasks.register("checkMachineryKit", Exec) {
+    group = "verification"
+    description = "Checks Issue #426 machinery geometry, state coverage, and capture safety."
     dependsOn tasks.named("checkAssetPipeline")
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "verification/issue-426-machinery-kit", "-p", "test_*.py", "-v"
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkMachineryKit")
 }

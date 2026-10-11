@@ -1,0 +1,1601 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "power_conduit_damaged_band1",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed power sleeve north",
+      "type": "cube",
+      "uuid": "db075275-b898-5abe-a719-1e6475897ee1",
+      "from": [
+        5,
+        2,
+        5
+      ],
+      "to": [
+        6,
+        7,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve north",
+      "type": "cube",
+      "uuid": "2491c049-81d7-5fbd-9d43-05235c309616",
+      "from": [
+        5,
+        9,
+        5
+      ],
+      "to": [
+        6,
+        14,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve north",
+      "type": "cube",
+      "uuid": "5297ce79-78c6-587f-a529-49beb771cc3f",
+      "from": [
+        10,
+        2,
+        5
+      ],
+      "to": [
+        11,
+        7,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve north",
+      "type": "cube",
+      "uuid": "c6df6bff-d419-519b-82ad-bed13706cb21",
+      "from": [
+        10,
+        9,
+        5
+      ],
+      "to": [
+        11,
+        14,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve south",
+      "type": "cube",
+      "uuid": "2d79e10e-8cc7-5130-9e44-e238735f68cc",
+      "from": [
+        5,
+        2,
+        10.9990234375
+      ],
+      "to": [
+        11,
+        7,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve south",
+      "type": "cube",
+      "uuid": "2da007ad-4bcd-5043-aab9-55e42bf739cf",
+      "from": [
+        5,
+        9,
+        10.9990234375
+      ],
+      "to": [
+        11,
+        14,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve west",
+      "type": "cube",
+      "uuid": "9ad65baf-da6b-5a0a-84fc-c799d816b76d",
+      "from": [
+        5,
+        2,
+        5
+      ],
+      "to": [
+        5.0009765625,
+        7,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve west",
+      "type": "cube",
+      "uuid": "451081e6-fb66-554e-8000-c731b4854541",
+      "from": [
+        5,
+        9,
+        5
+      ],
+      "to": [
+        5.0009765625,
+        14,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve east",
+      "type": "cube",
+      "uuid": "61b4d648-9fa9-5047-a5dd-82be39471da0",
+      "from": [
+        10.9990234375,
+        2,
+        5
+      ],
+      "to": [
+        11,
+        7,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve east",
+      "type": "cube",
+      "uuid": "8ceffedc-07ae-51a7-8de8-3e77ea940f7b",
+      "from": [
+        10.9990234375,
+        9,
+        5
+      ],
+      "to": [
+        11,
+        14,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve down",
+      "type": "cube",
+      "uuid": "de9a9938-05be-5a58-809f-233e6ccf3ee6",
+      "from": [
+        5,
+        0,
+        5
+      ],
+      "to": [
+        11,
+        0.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed power sleeve up",
+      "type": "cube",
+      "uuid": "5315d411-55b9-57be-b4e5-26d6bb2197c7",
+      "from": [
+        5,
+        15.9990234375,
+        5
+      ],
+      "to": [
+        11,
+        16,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar north",
+      "type": "cube",
+      "uuid": "e22885cf-1a79-534c-883e-cbb4c24ef4c5",
+      "from": [
+        4,
+        0,
+        4
+      ],
+      "to": [
+        12,
+        2,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar south",
+      "type": "cube",
+      "uuid": "e0d460ce-0e7f-58ec-8eb8-32a86d1701bc",
+      "from": [
+        4,
+        0,
+        11.9990234375
+      ],
+      "to": [
+        12,
+        2,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar west",
+      "type": "cube",
+      "uuid": "bdf88c0e-adb2-5d50-99c2-41888066bab5",
+      "from": [
+        4,
+        0,
+        4
+      ],
+      "to": [
+        4.0009765625,
+        2,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar east",
+      "type": "cube",
+      "uuid": "f04fd75b-5a32-5418-b52b-ff23af0f93c1",
+      "from": [
+        11.9990234375,
+        0,
+        4
+      ],
+      "to": [
+        12,
+        2,
+        12
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "4ffca67f-6dc1-5738-9947-d4f840a68f94",
+      "from": [
+        4,
+        0,
+        4
+      ],
+      "to": [
+        5,
+        0.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "e98a7ea4-1e4d-5113-ada0-1521c25a9de6",
+      "from": [
+        5,
+        0,
+        4
+      ],
+      "to": [
+        12,
+        0.0009765625,
+        5
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "9b9cfff2-5acb-514d-af40-848e4a83b229",
+      "from": [
+        5,
+        0,
+        11
+      ],
+      "to": [
+        12,
+        0.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "9659d127-d3ca-5cb6-b42d-7bd687294cdd",
+      "from": [
+        11,
+        0,
+        5
+      ],
+      "to": [
+        12,
+        0.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "41a190d8-f59b-50b9-8152-99447ae0476a",
+      "from": [
+        4,
+        1.9990234375,
+        4
+      ],
+      "to": [
+        5,
+        2,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "e9e99fb6-555c-59fe-b580-4f8cb60edd84",
+      "from": [
+        5,
+        1.9990234375,
+        4
+      ],
+      "to": [
+        6,
+        2,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "6ae2fcdb-7982-5587-bbef-5c5259507aca",
+      "from": [
+        5,
+        1.9990234375,
+        11
+      ],
+      "to": [
+        12,
+        2,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "fa6cb427-16b6-51e9-a10a-8950fd39b4dd",
+      "from": [
+        10,
+        1.9990234375,
+        4
+      ],
+      "to": [
+        12,
+        2,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "5584212b-c62d-5047-ac78-9dabd5fb2759",
+      "from": [
+        11,
+        1.9990234375,
+        5
+      ],
+      "to": [
+        12,
+        2,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar north",
+      "type": "cube",
+      "uuid": "e52a4ff7-2336-512d-b6aa-b64f6188ecf4",
+      "from": [
+        4,
+        7,
+        4
+      ],
+      "to": [
+        12,
+        9,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar south",
+      "type": "cube",
+      "uuid": "f43c271a-6a37-5fdc-bfe1-1b5b87afc62f",
+      "from": [
+        4,
+        7,
+        11.9990234375
+      ],
+      "to": [
+        12,
+        9,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar west",
+      "type": "cube",
+      "uuid": "717c0676-9a5e-5f31-95d4-40b2871f449d",
+      "from": [
+        4,
+        7,
+        4
+      ],
+      "to": [
+        4.0009765625,
+        9,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar east",
+      "type": "cube",
+      "uuid": "e9dfdcbb-5198-5e01-b7bd-a69045f4c79b",
+      "from": [
+        11.9990234375,
+        7,
+        4
+      ],
+      "to": [
+        12,
+        9,
+        12
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "c0e1b47d-bbf5-5083-a5aa-e96400aa8cc2",
+      "from": [
+        4,
+        7,
+        4
+      ],
+      "to": [
+        5,
+        7.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "57fb18cc-b6aa-578f-a76a-2bbc61a5790c",
+      "from": [
+        5,
+        7,
+        4
+      ],
+      "to": [
+        6,
+        7.0009765625,
+        5
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "9b281c22-0e95-5485-9948-986acbab1940",
+      "from": [
+        5,
+        7,
+        11
+      ],
+      "to": [
+        12,
+        7.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "6e7f487c-f50d-5702-8d6c-38e2e1b97dbf",
+      "from": [
+        10,
+        7,
+        4
+      ],
+      "to": [
+        12,
+        7.0009765625,
+        5
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "19ca74ca-94fb-59ce-adc4-389d0b07aa11",
+      "from": [
+        11,
+        7,
+        5
+      ],
+      "to": [
+        12,
+        7.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "e7b35cba-2a73-5559-82a3-cec2de74bd4b",
+      "from": [
+        4,
+        8.9990234375,
+        4
+      ],
+      "to": [
+        5,
+        9,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "9ba75780-fcd3-58a0-aee0-784cb1540d13",
+      "from": [
+        5,
+        8.9990234375,
+        4
+      ],
+      "to": [
+        6,
+        9,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "aad2b0c9-fe85-59fb-b7e8-97d2024579e7",
+      "from": [
+        5,
+        8.9990234375,
+        11
+      ],
+      "to": [
+        12,
+        9,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "2fc4c3aa-3190-583a-b7b5-958f6b54acb3",
+      "from": [
+        10,
+        8.9990234375,
+        4
+      ],
+      "to": [
+        12,
+        9,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "990f6e24-57d1-51ca-8b4d-6bfb9380cc1c",
+      "from": [
+        11,
+        8.9990234375,
+        5
+      ],
+      "to": [
+        12,
+        9,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar north",
+      "type": "cube",
+      "uuid": "b3857cb9-8a0c-5ea2-8cca-62b89feffe7f",
+      "from": [
+        4,
+        14,
+        4
+      ],
+      "to": [
+        12,
+        16,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar south",
+      "type": "cube",
+      "uuid": "eedac939-3e83-5bbe-ba7b-98d124d7a368",
+      "from": [
+        4,
+        14,
+        11.9990234375
+      ],
+      "to": [
+        12,
+        16,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar west",
+      "type": "cube",
+      "uuid": "b3c996e0-3244-58b3-b472-1a1c783b86ef",
+      "from": [
+        4,
+        14,
+        4
+      ],
+      "to": [
+        4.0009765625,
+        16,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar east",
+      "type": "cube",
+      "uuid": "348b0440-b66f-50f0-9549-ac43486b7221",
+      "from": [
+        11.9990234375,
+        14,
+        4
+      ],
+      "to": [
+        12,
+        16,
+        12
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "80fe5239-e3a5-5611-aab2-5f9c7883e7b4",
+      "from": [
+        4,
+        14,
+        4
+      ],
+      "to": [
+        5,
+        14.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "fa6eaf94-3215-581a-ace4-576e41169ddd",
+      "from": [
+        5,
+        14,
+        4
+      ],
+      "to": [
+        6,
+        14.0009765625,
+        5
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "970da6d4-0b8d-5ee7-8c26-fc72a05109f1",
+      "from": [
+        5,
+        14,
+        11
+      ],
+      "to": [
+        12,
+        14.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "cd650e31-924f-5f28-8e92-30b782a15e88",
+      "from": [
+        10,
+        14,
+        4
+      ],
+      "to": [
+        12,
+        14.0009765625,
+        5
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar down",
+      "type": "cube",
+      "uuid": "f4d91dec-4b6b-55ee-a33b-c4ab66f3e2b7",
+      "from": [
+        11,
+        14,
+        5
+      ],
+      "to": [
+        12,
+        14.0009765625,
+        11
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "0d2ad636-444f-5a88-a00f-869d03153097",
+      "from": [
+        4,
+        15.9990234375,
+        4
+      ],
+      "to": [
+        5,
+        16,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "f00592f0-cae5-5908-a498-2d09a6e26699",
+      "from": [
+        5,
+        15.9990234375,
+        4
+      ],
+      "to": [
+        12,
+        16,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "c8ecbfb1-58bf-5684-b1cd-14a845035180",
+      "from": [
+        5,
+        15.9990234375,
+        11
+      ],
+      "to": [
+        12,
+        16,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "conduit compression collar up",
+      "type": "cube",
+      "uuid": "cd6e349e-b45a-5403-a269-e3480277874b",
+      "from": [
+        11,
+        15.9990234375,
+        5
+      ],
+      "to": [
+        12,
+        16,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "conduit load witness north",
+      "type": "cube",
+      "uuid": "ae231d93-88ee-5a9a-981b-9a7ec3f0cd4e",
+      "from": [
+        6,
+        2,
+        4
+      ],
+      "to": [
+        10,
+        7,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit load witness north",
+      "type": "cube",
+      "uuid": "401eec25-b0d3-5912-8881-36832fd55a38",
+      "from": [
+        6,
+        9,
+        4
+      ],
+      "to": [
+        10,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit load witness west",
+      "type": "cube",
+      "uuid": "ad4b2bc5-c2fd-5082-869b-14a3d03681e4",
+      "from": [
+        6,
+        2,
+        4
+      ],
+      "to": [
+        6.0009765625,
+        7,
+        5
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit load witness west",
+      "type": "cube",
+      "uuid": "e47b5f12-05d4-5f3e-b78c-9f8278c27e5b",
+      "from": [
+        6,
+        9,
+        4
+      ],
+      "to": [
+        6.0009765625,
+        14,
+        5
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit load witness east",
+      "type": "cube",
+      "uuid": "60c14c04-cec3-58a3-9124-ba9d98a62dbe",
+      "from": [
+        9.9990234375,
+        2,
+        4
+      ],
+      "to": [
+        10,
+        7,
+        5
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "conduit load witness east",
+      "type": "cube",
+      "uuid": "67fde5fe-1076-5104-a689-13aeef17db24",
+      "from": [
+        9.9990234375,
+        9,
+        4
+      ],
+      "to": [
+        10,
+        14,
+        5
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "power_conduit_damaged_band1_kit.png",
+      "id": "0",
+      "relative_path": "power_conduit_damaged_band1_kit.png",
+      "uuid": "6a7af210-fc4e-5d69-ab8b-68c1e9c60b63"
+    }
+  ],
+  "outliner": [
+    "db075275-b898-5abe-a719-1e6475897ee1",
+    "2491c049-81d7-5fbd-9d43-05235c309616",
+    "5297ce79-78c6-587f-a529-49beb771cc3f",
+    "c6df6bff-d419-519b-82ad-bed13706cb21",
+    "2d79e10e-8cc7-5130-9e44-e238735f68cc",
+    "2da007ad-4bcd-5043-aab9-55e42bf739cf",
+    "9ad65baf-da6b-5a0a-84fc-c799d816b76d",
+    "451081e6-fb66-554e-8000-c731b4854541",
+    "61b4d648-9fa9-5047-a5dd-82be39471da0",
+    "8ceffedc-07ae-51a7-8de8-3e77ea940f7b",
+    "de9a9938-05be-5a58-809f-233e6ccf3ee6",
+    "5315d411-55b9-57be-b4e5-26d6bb2197c7",
+    "e22885cf-1a79-534c-883e-cbb4c24ef4c5",
+    "e0d460ce-0e7f-58ec-8eb8-32a86d1701bc",
+    "bdf88c0e-adb2-5d50-99c2-41888066bab5",
+    "f04fd75b-5a32-5418-b52b-ff23af0f93c1",
+    "4ffca67f-6dc1-5738-9947-d4f840a68f94",
+    "e98a7ea4-1e4d-5113-ada0-1521c25a9de6",
+    "9b9cfff2-5acb-514d-af40-848e4a83b229",
+    "9659d127-d3ca-5cb6-b42d-7bd687294cdd",
+    "41a190d8-f59b-50b9-8152-99447ae0476a",
+    "e9e99fb6-555c-59fe-b580-4f8cb60edd84",
+    "6ae2fcdb-7982-5587-bbef-5c5259507aca",
+    "fa6cb427-16b6-51e9-a10a-8950fd39b4dd",
+    "5584212b-c62d-5047-ac78-9dabd5fb2759",
+    "e52a4ff7-2336-512d-b6aa-b64f6188ecf4",
+    "f43c271a-6a37-5fdc-bfe1-1b5b87afc62f",
+    "717c0676-9a5e-5f31-95d4-40b2871f449d",
+    "e9dfdcbb-5198-5e01-b7bd-a69045f4c79b",
+    "c0e1b47d-bbf5-5083-a5aa-e96400aa8cc2",
+    "57fb18cc-b6aa-578f-a76a-2bbc61a5790c",
+    "9b281c22-0e95-5485-9948-986acbab1940",
+    "6e7f487c-f50d-5702-8d6c-38e2e1b97dbf",
+    "19ca74ca-94fb-59ce-adc4-389d0b07aa11",
+    "e7b35cba-2a73-5559-82a3-cec2de74bd4b",
+    "9ba75780-fcd3-58a0-aee0-784cb1540d13",
+    "aad2b0c9-fe85-59fb-b7e8-97d2024579e7",
+    "2fc4c3aa-3190-583a-b7b5-958f6b54acb3",
+    "990f6e24-57d1-51ca-8b4d-6bfb9380cc1c",
+    "b3857cb9-8a0c-5ea2-8cca-62b89feffe7f",
+    "eedac939-3e83-5bbe-ba7b-98d124d7a368",
+    "b3c996e0-3244-58b3-b472-1a1c783b86ef",
+    "348b0440-b66f-50f0-9549-ac43486b7221",
+    "80fe5239-e3a5-5611-aab2-5f9c7883e7b4",
+    "fa6eaf94-3215-581a-ace4-576e41169ddd",
+    "970da6d4-0b8d-5ee7-8c26-fc72a05109f1",
+    "cd650e31-924f-5f28-8e92-30b782a15e88",
+    "f4d91dec-4b6b-55ee-a33b-c4ab66f3e2b7",
+    "0d2ad636-444f-5a88-a00f-869d03153097",
+    "f00592f0-cae5-5908-a498-2d09a6e26699",
+    "c8ecbfb1-58bf-5684-b1cd-14a845035180",
+    "cd6e349e-b45a-5403-a269-e3480277874b",
+    "ae231d93-88ee-5a9a-981b-9a7ec3f0cd4e",
+    "401eec25-b0d3-5912-8881-36832fd55a38",
+    "ad4b2bc5-c2fd-5082-869b-14a3d03681e4",
+    "e47b5f12-05d4-5f3e-b78c-9f8278c27e5b",
+    "60c14c04-cec3-58a3-9124-ba9d98a62dbe",
+    "67fde5fe-1076-5104-a689-13aeef17db24"
+  ]
+}

@@ -1,10 +1,73 @@
 {
   "variants": {
-    "facing=north": { "model": "voidcraft:block/beam_mount_capital" },
-    "facing=east": { "model": "voidcraft:block/beam_mount_capital", "y": 90 },
-    "facing=south": { "model": "voidcraft:block/beam_mount_capital", "y": 180 },
-    "facing=west": { "model": "voidcraft:block/beam_mount_capital", "y": 270 },
-    "facing=up": { "model": "voidcraft:block/beam_mount_capital", "x": 270 },
-    "facing=down": { "model": "voidcraft:block/beam_mount_capital", "x": 90 }
+    "condition=active,facing=down": {
+      "model": "voidcraft:block/beam_mount_capital",
+      "x": 90
+    },
+    "condition=active,facing=east": {
+      "model": "voidcraft:block/beam_mount_capital",
+      "y": 90
+    },
+    "condition=active,facing=north": {
+      "model": "voidcraft:block/beam_mount_capital"
+    },
+    "condition=active,facing=south": {
+      "model": "voidcraft:block/beam_mount_capital",
+      "y": 180
+    },
+    "condition=active,facing=up": {
+      "model": "voidcraft:block/beam_mount_capital",
+      "x": 270
+    },
+    "condition=active,facing=west": {
+      "model": "voidcraft:block/beam_mount_capital",
+      "y": 270
+    },
+    "condition=damaged,facing=down": {
+      "model": "voidcraft:block/beam_mount_capital_damaged",
+      "x": 90
+    },
+    "condition=damaged,facing=east": {
+      "model": "voidcraft:block/beam_mount_capital_damaged",
+      "y": 90
+    },
+    "condition=damaged,facing=north": {
+      "model": "voidcraft:block/beam_mount_capital_damaged"
+    },
+    "condition=damaged,facing=south": {
+      "model": "voidcraft:block/beam_mount_capital_damaged",
+      "y": 180
+    },
+    "condition=damaged,facing=up": {
+      "model": "voidcraft:block/beam_mount_capital_damaged",
+      "x": 270
+    },
+    "condition=damaged,facing=west": {
+      "model": "voidcraft:block/beam_mount_capital_damaged",
+      "y": 270
+    },
+    "condition=offline,facing=down": {
+      "model": "voidcraft:block/beam_mount_capital_offline",
+      "x": 90
+    },
+    "condition=offline,facing=east": {
+      "model": "voidcraft:block/beam_mount_capital_offline",
+      "y": 90
+    },
+    "condition=offline,facing=north": {
+      "model": "voidcraft:block/beam_mount_capital_offline"
+    },
+    "condition=offline,facing=south": {
+      "model": "voidcraft:block/beam_mount_capital_offline",
+      "y": 180
+    },
+    "condition=offline,facing=up": {
+      "model": "voidcraft:block/beam_mount_capital_offline",
+      "x": 270
+    },
+    "condition=offline,facing=west": {
+      "model": "voidcraft:block/beam_mount_capital_offline",
+      "y": 270
+    }
   }
 }

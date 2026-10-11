@@ -1,0 +1,11 @@
+{
+  "model": "main_engine_light",
+  "quad_budget": 112,
+  "quads": 87,
+  "resolution": 64,
+  "texture_png_bytes": 1707,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "main_engine_light_kit.png"
+  ]
+}

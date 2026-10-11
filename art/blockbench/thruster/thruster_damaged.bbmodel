@@ -1,0 +1,1495 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "thruster_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1fbc41ac-082c-5c48-99aa-b79eb79980f1",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        6,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "7860667a-a329-5ac4-9b6e-4905d734b722",
+      "from": [
+        0,
+        13,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "9caa7c25-5e4a-52ee-aeaf-1113fd2ea424",
+      "from": [
+        2,
+        3,
+        13
+      ],
+      "to": [
+        5,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "06b2bc0a-fced-503b-99f0-3b40ea251e50",
+      "from": [
+        5,
+        3,
+        13
+      ],
+      "to": [
+        14,
+        5,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "55cdeab4-fe25-5b17-9923-141d4973637b",
+      "from": [
+        5,
+        11,
+        13
+      ],
+      "to": [
+        14,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "87a556d0-6f46-5bb3-91f1-59ccd000e9b7",
+      "from": [
+        10,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "01b4cfc9-156a-57da-aad3-47b7fe61513b",
+      "from": [
+        11,
+        5,
+        13
+      ],
+      "to": [
+        14,
+        11,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "ea356edd-9b6e-5036-9e2c-51cc5cfb4a69",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "20481812-2982-5477-8bd7-1d3befcb79d0",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "f95853f0-fbd3-5733-a9e0-8ada6d6be4be",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "7e8e7d69-4c99-55f0-8e3a-c7505c613bee",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "d0b1c2fe-8630-52bd-a1a4-397218161770",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port north",
+      "type": "cube",
+      "uuid": "dc3d5384-50a8-5227-9375-4ecd682544ab",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        5,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port south",
+      "type": "cube",
+      "uuid": "e37631a9-8d13-5bef-ae6f-ed67dbc897cf",
+      "from": [
+        3,
+        3,
+        9.9990234375
+      ],
+      "to": [
+        5,
+        13,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port west",
+      "type": "cube",
+      "uuid": "c2d91419-4b66-571a-887e-3d301ecaeb50",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        3.0009765625,
+        13,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port east",
+      "type": "cube",
+      "uuid": "aadbcd05-02a7-5bea-b4aa-56915a97dde7",
+      "from": [
+        4.9990234375,
+        5,
+        0
+      ],
+      "to": [
+        5,
+        11,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port down",
+      "type": "cube",
+      "uuid": "c817ffbd-479b-5b93-a8b8-f254ecfe71a5",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        5,
+        3.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud port up",
+      "type": "cube",
+      "uuid": "3bf7f353-3a34-55a7-95c8-e6355bb87178",
+      "from": [
+        3,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        5,
+        13,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard north",
+      "type": "cube",
+      "uuid": "1571d26e-e061-5073-add9-27a812b78fc2",
+      "from": [
+        11,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard south",
+      "type": "cube",
+      "uuid": "507f59df-ec3f-5bd2-8eaa-ade8ff8d2072",
+      "from": [
+        11,
+        3,
+        9.9990234375
+      ],
+      "to": [
+        13,
+        13,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard west",
+      "type": "cube",
+      "uuid": "6e1c6caf-bdab-58c6-8e23-d859e4ca22a7",
+      "from": [
+        11,
+        5,
+        0
+      ],
+      "to": [
+        11.0009765625,
+        11,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard east",
+      "type": "cube",
+      "uuid": "cdeed32b-b988-5d5e-aac1-3842eabb42f0",
+      "from": [
+        12.9990234375,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard down",
+      "type": "cube",
+      "uuid": "2664200d-eb4e-5dfd-a533-cc8acc84dbb8",
+      "from": [
+        11,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        3.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud starboard up",
+      "type": "cube",
+      "uuid": "f723b8be-327b-5aee-9437-3f0e825856a3",
+      "from": [
+        11,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud crown north",
+      "type": "cube",
+      "uuid": "d8bd4f3e-5139-56a6-8fe1-29509b58e283",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud crown south",
+      "type": "cube",
+      "uuid": "ce6dd792-ef97-5a32-9108-767806034c5b",
+      "from": [
+        5,
+        11,
+        9.9990234375
+      ],
+      "to": [
+        11,
+        13,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud crown down",
+      "type": "cube",
+      "uuid": "1cd2fb15-05c3-55ed-8a36-6baed4dec97d",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        11.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud crown up",
+      "type": "cube",
+      "uuid": "76ebaea3-b5bf-5846-84e5-3204fb987d91",
+      "from": [
+        5,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        13,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill north",
+      "type": "cube",
+      "uuid": "3152a7d8-af47-5910-8b51-13f0994b8473",
+      "from": [
+        5,
+        3,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill south",
+      "type": "cube",
+      "uuid": "989ec519-ff29-5c70-b821-07d6e4255dd2",
+      "from": [
+        5,
+        3,
+        9.9990234375
+      ],
+      "to": [
+        11,
+        5,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill down",
+      "type": "cube",
+      "uuid": "0def839a-a649-527b-a89b-f2ae9c331fe2",
+      "from": [
+        5,
+        3,
+        0
+      ],
+      "to": [
+        6,
+        3.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill down",
+      "type": "cube",
+      "uuid": "19e2cdea-e0cf-5ad5-b7e5-556763bdb146",
+      "from": [
+        6,
+        3,
+        0
+      ],
+      "to": [
+        11,
+        3.0009765625,
+        8
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill down",
+      "type": "cube",
+      "uuid": "21e2f363-feda-5c8f-93f4-b85ac47705d7",
+      "from": [
+        10,
+        3,
+        8
+      ],
+      "to": [
+        11,
+        3.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "nozzle shroud sill up",
+      "type": "cube",
+      "uuid": "12a698ca-709f-538b-913f-1a9b620c710b",
+      "from": [
+        5,
+        4.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed exhaust throat north",
+      "type": "cube",
+      "uuid": "ce452c9b-8403-5f83-9624-d981c757f894",
+      "from": [
+        5,
+        5,
+        10
+      ],
+      "to": [
+        11,
+        11,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed exhaust throat west",
+      "type": "cube",
+      "uuid": "b73f9f56-352a-52e1-8c43-52ddc4ec1c38",
+      "from": [
+        5,
+        5,
+        10
+      ],
+      "to": [
+        5.0009765625,
+        11,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed exhaust throat east",
+      "type": "cube",
+      "uuid": "76f15542-5864-52cb-959e-e06e20c1eae7",
+      "from": [
+        10.9990234375,
+        5,
+        10
+      ],
+      "to": [
+        11,
+        11,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed exhaust throat down",
+      "type": "cube",
+      "uuid": "d5c56c82-2696-5b15-8322-65b331665861",
+      "from": [
+        5,
+        5,
+        10
+      ],
+      "to": [
+        11,
+        5.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed exhaust throat up",
+      "type": "cube",
+      "uuid": "9730c3f0-12e7-59ec-b5d1-ed065d230fa1",
+      "from": [
+        5,
+        10.9990234375,
+        10
+      ],
+      "to": [
+        11,
+        11,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek north",
+      "type": "cube",
+      "uuid": "6f73e29b-55f5-59f5-b2f4-bea85cc8961d",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        2,
+        13,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek west",
+      "type": "cube",
+      "uuid": "9fe2b7ea-9b01-57a9-8f65-646d8608044b",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        0.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek east",
+      "type": "cube",
+      "uuid": "2633b77c-5f32-572a-8e8f-00457b8a8bf4",
+      "from": [
+        1.9990234375,
+        3,
+        5
+      ],
+      "to": [
+        2,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek down",
+      "type": "cube",
+      "uuid": "7c986cb2-6525-5be6-be85-d48e8161d6a5",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        2,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek up",
+      "type": "cube",
+      "uuid": "d886fa51-8ae8-51a8-8d33-0de0d3729291",
+      "from": [
+        0,
+        12.9990234375,
+        5
+      ],
+      "to": [
+        2,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek north",
+      "type": "cube",
+      "uuid": "77136361-270b-574e-aaa9-1465c35ba96a",
+      "from": [
+        14,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek west",
+      "type": "cube",
+      "uuid": "bdcc6519-e116-5e68-9bf6-e3b48682bc1d",
+      "from": [
+        14,
+        3,
+        5
+      ],
+      "to": [
+        14.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek east",
+      "type": "cube",
+      "uuid": "ed36772c-6366-52b6-a2f0-fe90b81eb678",
+      "from": [
+        15.9990234375,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek down",
+      "type": "cube",
+      "uuid": "2ab3d183-80a1-53b2-8d03-4121174cefaa",
+      "from": [
+        14,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "lateral cooling cheek up",
+      "type": "cube",
+      "uuid": "0021a3b7-5d29-5814-92d8-db57ea7f6603",
+      "from": [
+        14,
+        12.9990234375,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reaction jet feed north",
+      "type": "cube",
+      "uuid": "529a2b83-19c2-581e-a30a-dd13ad64bca7",
+      "from": [
+        6,
+        0,
+        8
+      ],
+      "to": [
+        10,
+        3,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reaction jet feed west",
+      "type": "cube",
+      "uuid": "1ed889ab-62fb-568c-b7d6-d51e8a7dabb9",
+      "from": [
+        6,
+        0,
+        8
+      ],
+      "to": [
+        6.0009765625,
+        3,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reaction jet feed east",
+      "type": "cube",
+      "uuid": "e0412b01-8119-53d5-b789-4f67f0647152",
+      "from": [
+        9.9990234375,
+        0,
+        8
+      ],
+      "to": [
+        10,
+        3,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "reaction jet feed down",
+      "type": "cube",
+      "uuid": "b52de689-960a-5c7e-a589-a1925d84ed43",
+      "from": [
+        6,
+        0,
+        8
+      ],
+      "to": [
+        10,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "reaction jet feed up",
+      "type": "cube",
+      "uuid": "36f352f3-39b9-55aa-ad02-c4c0ae76f7b1",
+      "from": [
+        6,
+        2.9990234375,
+        10
+      ],
+      "to": [
+        10,
+        3,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "thruster_damaged_kit.png",
+      "id": "0",
+      "relative_path": "thruster_damaged_kit.png",
+      "uuid": "21805528-434f-5756-ac90-08fdaad3ba25"
+    }
+  ],
+  "outliner": [
+    "1fbc41ac-082c-5c48-99aa-b79eb79980f1",
+    "7860667a-a329-5ac4-9b6e-4905d734b722",
+    "9caa7c25-5e4a-52ee-aeaf-1113fd2ea424",
+    "06b2bc0a-fced-503b-99f0-3b40ea251e50",
+    "55cdeab4-fe25-5b17-9923-141d4973637b",
+    "87a556d0-6f46-5bb3-91f1-59ccd000e9b7",
+    "01b4cfc9-156a-57da-aad3-47b7fe61513b",
+    "ea356edd-9b6e-5036-9e2c-51cc5cfb4a69",
+    "20481812-2982-5477-8bd7-1d3befcb79d0",
+    "f95853f0-fbd3-5733-a9e0-8ada6d6be4be",
+    "7e8e7d69-4c99-55f0-8e3a-c7505c613bee",
+    "d0b1c2fe-8630-52bd-a1a4-397218161770",
+    "dc3d5384-50a8-5227-9375-4ecd682544ab",
+    "e37631a9-8d13-5bef-ae6f-ed67dbc897cf",
+    "c2d91419-4b66-571a-887e-3d301ecaeb50",
+    "aadbcd05-02a7-5bea-b4aa-56915a97dde7",
+    "c817ffbd-479b-5b93-a8b8-f254ecfe71a5",
+    "3bf7f353-3a34-55a7-95c8-e6355bb87178",
+    "1571d26e-e061-5073-add9-27a812b78fc2",
+    "507f59df-ec3f-5bd2-8eaa-ade8ff8d2072",
+    "6e1c6caf-bdab-58c6-8e23-d859e4ca22a7",
+    "cdeed32b-b988-5d5e-aac1-3842eabb42f0",
+    "2664200d-eb4e-5dfd-a533-cc8acc84dbb8",
+    "f723b8be-327b-5aee-9437-3f0e825856a3",
+    "d8bd4f3e-5139-56a6-8fe1-29509b58e283",
+    "ce6dd792-ef97-5a32-9108-767806034c5b",
+    "1cd2fb15-05c3-55ed-8a36-6baed4dec97d",
+    "76ebaea3-b5bf-5846-84e5-3204fb987d91",
+    "3152a7d8-af47-5910-8b51-13f0994b8473",
+    "989ec519-ff29-5c70-b821-07d6e4255dd2",
+    "0def839a-a649-527b-a89b-f2ae9c331fe2",
+    "19e2cdea-e0cf-5ad5-b7e5-556763bdb146",
+    "21e2f363-feda-5c8f-93f4-b85ac47705d7",
+    "12a698ca-709f-538b-913f-1a9b620c710b",
+    "ce452c9b-8403-5f83-9624-d981c757f894",
+    "b73f9f56-352a-52e1-8c43-52ddc4ec1c38",
+    "76f15542-5864-52cb-959e-e06e20c1eae7",
+    "d5c56c82-2696-5b15-8322-65b331665861",
+    "9730c3f0-12e7-59ec-b5d1-ed065d230fa1",
+    "6f73e29b-55f5-59f5-b2f4-bea85cc8961d",
+    "9fe2b7ea-9b01-57a9-8f65-646d8608044b",
+    "2633b77c-5f32-572a-8e8f-00457b8a8bf4",
+    "7c986cb2-6525-5be6-be85-d48e8161d6a5",
+    "d886fa51-8ae8-51a8-8d33-0de0d3729291",
+    "77136361-270b-574e-aaa9-1465c35ba96a",
+    "bdcc6519-e116-5e68-9bf6-e3b48682bc1d",
+    "ed36772c-6366-52b6-a2f0-fe90b81eb678",
+    "2ab3d183-80a1-53b2-8d03-4121174cefaa",
+    "0021a3b7-5d29-5814-92d8-db57ea7f6603",
+    "529a2b83-19c2-581e-a30a-dd13ad64bca7",
+    "1ed889ab-62fb-568c-b7d6-d51e8a7dabb9",
+    "e0412b01-8119-53d5-b789-4f67f0647152",
+    "b52de689-960a-5c7e-a589-a1925d84ed43",
+    "36f352f3-39b9-55aa-ad02-c4c0ae76f7b1"
+  ]
+}

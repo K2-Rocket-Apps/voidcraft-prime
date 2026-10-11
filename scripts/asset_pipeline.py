@@ -8,6 +8,7 @@ PNG textures. Reject unsupported editor features instead of silently dropping ar
 import argparse
 import base64
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import re
@@ -29,6 +30,7 @@ FACINGS = {
     "west": {"y": 270}, "up": {"x": 270}, "down": {"x": 90},
 }
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_OCCLUSION_WORK = 1_000_000
 
 
 class AssetError(ValueError):
@@ -118,22 +120,102 @@ def _default_fields(value, defaults, description):
 
 def _render(source):
     manifest = _json(source / "asset.json")
-    _only_fields(manifest, ("namespace", "name", "model", "textures", "facings"), "manifest")
+    _only_fields(manifest, ("namespace", "name", "model", "textures", "facings", "resolution",
+                            "quad_budget", "variants", "blockstates", "item_variant", "source_only"),
+                 "manifest")
+    strict = "resolution" in manifest or "quad_budget" in manifest
+    if not strict and "facings" not in manifest:
+        raise AssetError("legacy manifest requires all six facings")
+    resolution = manifest.get("resolution", 16)
+    if type(resolution) is not int or resolution not in (16, 32, 64, 128):
+        raise AssetError("invalid UV resolution; use 16, 32, 64 or 128")
+    budget = manifest.get("quad_budget")
+    if strict and (type(budget) is not int or not 1 <= budget <= 512):
+        raise AssetError("quad budget must be an integer in 1..512")
+    if type(manifest.get("source_only", False)) is not bool:
+        raise AssetError("source_only must be boolean")
+    variants = manifest.get("variants", {})
+    if not isinstance(variants, dict) or len(variants) > 32:
+        raise AssetError("invalid appearance variants")
+    files = _render_model(source, manifest, strict, resolution)
+    name = manifest["name"]
+    models = {"default": name}
+    for suffix, variant in sorted(variants.items()):
+        if not isinstance(suffix, str) or not re.fullmatch(r"[a-z0-9_]+", suffix) or suffix == "default":
+            raise AssetError("invalid appearance variant suffix")
+        _only_fields(variant, ("model", "textures"), "appearance variant")
+        variant_name = f"{name}_{suffix}"
+        child = {**manifest, **variant, "name": variant_name}
+        rendered = _render_model(source, child, strict, resolution)
+        for relative, data in rendered.items():
+            if relative in files and files[relative] != data:
+                raise AssetError(f"conflicting appearance output {relative}")
+            files[relative] = data
+        models[suffix] = variant_name
+    states = _states(manifest, models)
+    item = manifest.get("item_variant", "default")
+    if not isinstance(item, str) or item not in models:
+        raise AssetError("invalid item appearance variant")
+    if not manifest.get("source_only", False):
+        files[f"models/item/{name}.json"] = _encoded({"parent": f"voidcraft:block/{models[item]}"})
+        files[f"blockstates/{name}.json"] = _encoded({"variants": states})
+    return files
+
+
+def _states(manifest, models):
+    facings = manifest.get("facings")
+    if "facings" in manifest and facings != FACINGS:
+        for direction in DIRECTIONS:
+            if not isinstance(facings, dict) or facings.get(direction) != FACINGS[direction]:
+                raise AssetError(f"wrong facing {direction}: expected {FACINGS[direction]}")
+        raise AssetError("wrong facing set")
+    declared = manifest.get("blockstates")
+    if declared is None:
+        return ({f"facing={d}": {"model": f"voidcraft:block/{models['default']}", **FACINGS[d]}
+                 for d in DIRECTIONS} if facings else {"": {"model": f"voidcraft:block/{models['default']}"}})
+    if not isinstance(declared, dict) or not declared or len(declared) > 1024:
+        raise AssetError("invalid blockstate selectors")
+    allowed = {"facing": DIRECTIONS, "heat": ("0", "1", "2", "3"),
+               "load": ("0", "1", "2", "3"), "open": ("false", "true"),
+               "condition": ("active", "offline", "damaged")}
+    states, property_set, seen = {}, None, set()
+    for selector, variant in sorted(declared.items()):
+        if not isinstance(selector, str) or not isinstance(variant, str) or variant not in models:
+            raise AssetError("invalid blockstate model reference")
+        properties = {}
+        for part in selector.split(",") if selector else []:
+            key, separator, value = part.partition("=")
+            if not separator or key not in allowed or value not in allowed[key] or key in properties:
+                raise AssetError(f"invalid blockstate selector {selector}")
+            properties[key] = value
+        if property_set is None:
+            property_set = set(properties)
+        if set(properties) != property_set:
+            raise AssetError("inconsistent blockstate property set")
+        canonical = tuple(sorted(properties.items()))
+        if canonical in seen:
+            raise AssetError("duplicate blockstate selector")
+        seen.add(canonical)
+        rotation = FACINGS[properties["facing"]] if "facing" in properties else {}
+        states[selector] = {"model": f"voidcraft:block/{models[variant]}", **rotation}
+    expected = set(itertools.product(*(allowed[key] for key in sorted(property_set))))
+    observed = {tuple(dict(state)[key] for key in sorted(property_set)) for state in seen}
+    if expected != observed or (facings and "facing" not in property_set):
+        raise AssetError("incomplete blockstate lattice")
+    return states
+
+
+def _render_model(source, manifest, strict, resolution):
     namespace = manifest.get("namespace")
     name = manifest.get("name")
     if namespace != "voidcraft" or not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_]+", name):
         raise AssetError("invalid namespaced asset id")
     if manifest.get("model") != f"{name}.bbmodel":
         raise AssetError("model source must be the named .bbmodel file")
-    if manifest.get("facings") != FACINGS:
-        for direction in DIRECTIONS:
-            if manifest.get("facings", {}).get(direction) != FACINGS[direction]:
-                raise AssetError(f"wrong facing {direction}: expected {FACINGS[direction]}")
-        raise AssetError("wrong facing set")
     names = manifest.get("textures")
-    if not isinstance(names, list) or not names or len(set(names)) != len(names) or any(
+    if not isinstance(names, list) or not names or any(
             not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_]+\.png", item)
-            for item in names):
+            for item in names) or len(set(names)) != len(names):
         raise AssetError("invalid texture list")
     model = _json(source / manifest["model"])
     _only_fields(model, (
@@ -150,16 +232,17 @@ def _render(source):
     if model.get("parent", "block/block") != "block/block":
         raise AssetError("unsupported Blockbench parent")
     meta = model.get("meta", {})
-    if set(meta) != {"format_version", "model_format", "box_uv"}:
+    if not isinstance(meta, dict) or set(meta) != {"format_version", "model_format", "box_uv"}:
         raise AssetError("unsupported Blockbench metadata")
     if meta.get("model_format") != "java_block" or meta.get("format_version") != "5.0":
         raise AssetError("unsupported Blockbench format; expected Java Block .bbmodel 5.0")
     if meta.get("box_uv") is not False:
         raise AssetError("box_uv must be false for explicit per-face UVs")
-    if model.get("name") != name or model.get("resolution") != {"width": 16, "height": 16}:
+    if model.get("name") != name or model.get("resolution") != {"width": resolution, "height": resolution}:
         raise AssetError("model name or UV resolution does not match manifest")
     textures = model.get("textures")
-    if not isinstance(textures, list) or [t.get("relative_path") for t in textures] != names:
+    if not isinstance(textures, list) or any(not isinstance(t, dict) for t in textures) \
+            or [t.get("relative_path") for t in textures] != names:
         raise AssetError("model texture references do not match manifest")
     files = {}
     for index, texture in enumerate(textures):
@@ -171,8 +254,8 @@ def _render(source):
             "frame_interpolate", "visible", "internal", "saved", "group", "source"),
             "texture")
         _default_fields(texture, {
-            "folder": "block", "namespace": namespace, "width": 16, "height": 16,
-            "uv_width": 16, "uv_height": 16, "particle": index == 0,
+            "folder": "block", "namespace": namespace, "width": resolution, "height": resolution,
+            "uv_width": resolution, "uv_height": resolution, "particle": index == 0,
             "use_as_default": False, "layers_enabled": False, "sync_to_project": "",
             "render_mode": "default", "render_sides": "auto", "pbr_channel": "color",
             "frame_time": 1, "frame_order_type": "loop", "frame_order": "",
@@ -188,8 +271,8 @@ def _render(source):
         if not path.is_file():
             raise AssetError(f"missing texture {names[index]}")
         data = path.read_bytes()
-        if _png_size(data, names[index]) != (16, 16):
-            raise AssetError(f"texture {names[index]} must be 16x16 for UV resolution")
+        if _png_size(data, names[index]) != (resolution, resolution):
+            raise AssetError(f"texture {names[index]} must be {resolution}x{resolution} for UV resolution")
         if "source" in texture:
             embedded = texture["source"]
             if not isinstance(embedded, str) or not embedded.startswith("data:image/png;base64,"):
@@ -203,12 +286,17 @@ def _render(source):
         files[f"textures/block/{names[index]}"] = data
 
     elements = model.get("elements")
-    if not isinstance(elements, list) or not elements:
+    if not isinstance(elements, list) or not elements or len(elements) > 512 \
+            or any(not isinstance(element, dict) for element in elements):
         raise AssetError("source contains no cube elements")
     if model.get("outliner") != [element.get("uuid") for element in elements]:
         raise AssetError("outliner must list every exported element exactly once")
+    if strict and any(not any(_has_face(element, direction) for direction in DIRECTIONS)
+                      for element in elements):
+        raise AssetError("element has no emitted faces")
     emitted = []
-    for element in elements:
+    occlusion = {}
+    for element_index, element in enumerate(elements):
         _only_fields(element, (
             "name", "type", "uuid", "from", "to", "faces", "box_uv",
             "render_order", "rescale", "locked", "shade", "light_emission",
@@ -233,25 +321,43 @@ def _render(source):
         if any(a >= b for a, b in zip(origin, end)):
             raise AssetError("element bounds must have positive size")
         faces = element.get("faces")
-        if not isinstance(faces, dict) or set(faces) != set(DIRECTIONS):
+        if not isinstance(faces, dict) or (not strict and set(faces) != set(DIRECTIONS)) \
+                or not set(faces) <= set(DIRECTIONS):
             raise AssetError("each cube requires all six face materials")
         output_faces = {}
         for direction in DIRECTIONS:
+            if direction not in faces:
+                continue
             face = faces[direction]
-            if not isinstance(face, dict) or not set(face) <= {"uv", "texture", "rotation"}:
+            if not isinstance(face, dict) or not set(face) <= {"uv", "texture", "rotation", "cullface"}:
                 raise AssetError(f"unsupported face fields on {direction}")
             material = face.get("texture")
+            if strict and "texture" in face and material is None:
+                continue
             if isinstance(material, bool) or not isinstance(material, int) or not 0 <= material < len(names):
                 raise AssetError(f"missing material reference on {direction}")
-            uv = _vector(face.get("uv"), 4, "UV", 0, 16)
+            uv = _vector(face.get("uv"), 4, "UV", 0, resolution)
             if uv[0] == uv[2] or uv[1] == uv[3]:
                 raise AssetError(f"zero-area UV on {direction}")
             if face.get("rotation", 0) not in (0, 90, 180, 270):
                 raise AssetError(f"unsupported UV rotation on {direction}")
-            output_faces[direction] = {"uv": uv, "texture": f"#t{material}"}
+            output_faces[direction] = {"uv": [n * 16 / resolution for n in uv] if resolution != 16 else uv,
+                                       "texture": f"#t{material}"}
+            boundary = _boundary(origin, end, direction)
+            if "cullface" in face and (face["cullface"] != direction or not boundary):
+                raise AssetError(f"invalid cullface on {direction}")
+            if strict and boundary and face.get("cullface") != direction:
+                raise AssetError(f"missing cullface on boundary {direction}")
+            if strict and _hidden(elements, element_index, origin, end, direction, occlusion):
+                raise AssetError(f"emitted self-hidden face on {direction}")
+            if "cullface" in face:
+                output_faces[direction]["cullface"] = direction
             if face.get("rotation", 0):
                 output_faces[direction]["rotation"] = face["rotation"]
         emitted.append({"from": origin, "to": end, "faces": output_faces})
+    quads = sum(len(element["faces"]) for element in emitted)
+    if strict and quads > manifest["quad_budget"]:
+        raise AssetError(f"quad budget exceeded: {quads} > {manifest['quad_budget']}")
 
     prefix = f"{namespace}:block/"
     block = {
@@ -261,13 +367,99 @@ def _render(source):
     }
     if "parent" in model:
         block["parent"] = "block/block"
-    states = {f"facing={direction}": {"model": prefix + name, **FACINGS[direction]}
-              for direction in DIRECTIONS}
     files[f"models/block/{name}.json"] = _encoded(block)
-    files[f"models/item/{name}.json"] = _encoded({"parent": prefix + name})
-    files[f"blockstates/{name}.json"] = _encoded({"variants": states})
     files[f"contact_sheets/{name}.svg"] = _contact_sheet(name, names, files)
+    if strict:
+        files[f"contact_sheets/{name}.metrics.json"] = _encoded({
+            "model": name, "quads": quads, "quad_budget": manifest["quad_budget"],
+            "resolution": resolution, "textures": names,
+            "texture_rgba_bytes": len(names) * resolution * resolution * 4,
+            "texture_png_bytes": sum(len(files[f"textures/block/{texture}"]) for texture in names),
+        })
     return files
+
+
+def _boundary(origin, end, direction):
+    axis, positive = {"west": (0, False), "east": (0, True), "down": (1, False),
+                      "up": (1, True), "north": (2, False), "south": (2, True)}[direction]
+    return end[axis] == 16 if positive else origin[axis] == 0
+
+
+def _hidden(elements, index, origin, end, direction, cache=None):
+    """Require both geometric coverage and a closed rendered boundary.
+
+    An outward surface alone is not a solid occluder. Peel open cubes until every
+    remaining union boundary patch has a rendered face. Internal omitted faces are
+    permitted because adjacent volume covers them. Cache this bounded proof once
+    per model, and only run it when a face is geometrically fully covered.
+    """
+    if cache is None:
+        cache = {}
+    candidates = tuple(range(len(elements)))
+    if not _covered(elements, index, origin, end, direction, candidates, work=cache):
+        return False
+    if "closed" not in cache:
+        remaining = candidates
+        while remaining:
+            closed = tuple(i for i in remaining if all(
+                _has_face(elements[i], face) or _covered(
+                    elements, i, elements[i]["from"], elements[i]["to"], face, remaining, True, cache)
+                for face in DIRECTIONS))
+            if closed == remaining:
+                break
+            remaining = closed
+        cache["closed"] = remaining
+    return _covered(elements, index, origin, end, direction, cache["closed"], work=cache)
+
+
+def _covered(elements, index, origin, end, direction, candidates, rendered_boundary=False, work=None):
+    """Exact rectangle-union coverage; no sampling, tolerance or voxel raster."""
+    axis, positive = {"west": (0, False), "east": (0, True), "down": (1, False),
+                      "up": (1, True), "north": (2, False), "south": (2, True)}[direction]
+    plane = end[axis] if positive else origin[axis]
+    u, v = [coordinate for coordinate in range(3) if coordinate != axis]
+    rectangles = []
+    _spend_occlusion_work(work, len(candidates))
+    for other_index in candidates:
+        if other_index == index:
+            continue
+        other = elements[other_index]
+        low = _vector(other.get("from"), 3, "element bounds", 0, 16)
+        high = _vector(other.get("to"), 3, "element bounds", 0, 16)
+        outward_volume = low[axis] <= plane < high[axis] if positive else low[axis] < plane <= high[axis]
+        matching_surface = (rendered_boundary and _has_face(other, direction)
+                            and (high[axis] if positive else low[axis]) == plane)
+        if outward_volume or matching_surface:
+            rectangle = (max(origin[u], low[u]), min(end[u], high[u]),
+                         max(origin[v], low[v]), min(end[v], high[v]))
+            if rectangle[0] < rectangle[1] and rectangle[2] < rectangle[3]:
+                rectangles.append(rectangle)
+    cuts = sorted({origin[u], end[u], *(value for rectangle in rectangles for value in rectangle[:2])})
+    for left, right in zip(cuts, cuts[1:]):
+        _spend_occlusion_work(work, len(rectangles))
+        intervals = sorted((r[2], r[3]) for r in rectangles if r[0] <= left and r[1] >= right)
+        covered = origin[v]
+        for bottom, top in intervals:
+            if bottom > covered:
+                break
+            covered = max(covered, top)
+        if covered < end[v]:
+            return False
+    return True
+
+
+def _spend_occlusion_work(work, amount):
+    """Bound cube visits and rectangle-strip scans across the entire model proof."""
+    if work is not None:
+        work["used"] = work.get("used", 0) + amount
+        if work["used"] > MAX_OCCLUSION_WORK:
+            raise AssetError("occlusion proof work budget exceeded")
+
+
+def _has_face(element, direction):
+    faces = element.get("faces")
+    face = faces.get(direction) if isinstance(faces, dict) else None
+    return isinstance(face, dict) and face.get("texture") is not None
 
 
 def _encoded(value):
@@ -346,7 +538,9 @@ def _read_index(output):
     if not isinstance(index, dict) or set(index) != {"generated"} or not isinstance(index["generated"], dict):
         raise AssetError(f"invalid asset pipeline index: {path}")
     generated = index["generated"]
-    allowed = re.compile(r"(?:textures/block/[a-z0-9_]+\.png|models/(?:block|item)/[a-z0-9_]+\.json|blockstates/[a-z0-9_]+\.json|contact_sheets/[a-z0-9_]+\.svg)")
+    allowed = re.compile(
+        r"(?:textures/block/[a-z0-9_]+\.png|models/(?:block|item)/[a-z0-9_]+\.json|"
+        r"blockstates/[a-z0-9_]+\.json|contact_sheets/[a-z0-9_]+\.(?:svg|metrics\.json))")
     if any(not isinstance(relative, str) or not allowed.fullmatch(relative)
            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
            for relative, digest in generated.items()):

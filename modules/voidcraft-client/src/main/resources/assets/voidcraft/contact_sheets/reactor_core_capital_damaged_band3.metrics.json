@@ -1,0 +1,11 @@
+{
+  "model": "reactor_core_capital_damaged_band3",
+  "quad_budget": 96,
+  "quads": 90,
+  "resolution": 64,
+  "texture_png_bytes": 2555,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "reactor_core_capital_damaged_band3_kit.png"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "model": "launcher_mount",
+  "quad_budget": 80,
+  "quads": 52,
+  "resolution": 64,
+  "texture_png_bytes": 1699,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "launcher_mount_kit.png"
+  ]
+}

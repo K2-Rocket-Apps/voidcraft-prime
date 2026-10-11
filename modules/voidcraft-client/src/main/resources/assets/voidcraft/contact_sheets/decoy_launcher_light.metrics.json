@@ -1,0 +1,11 @@
+{
+  "model": "decoy_launcher_light",
+  "quad_budget": 80,
+  "quads": 51,
+  "resolution": 32,
+  "texture_png_bytes": 1067,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "decoy_launcher_light_kit.png"
+  ]
+}

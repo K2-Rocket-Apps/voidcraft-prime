@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "condition=active": {
       "model": "voidcraft:block/power_storage_capital"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/power_storage_capital_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/power_storage_capital_offline"
     }
   }
 }

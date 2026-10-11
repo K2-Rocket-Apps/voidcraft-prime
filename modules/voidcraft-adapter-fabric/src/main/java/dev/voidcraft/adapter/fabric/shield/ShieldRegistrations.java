@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.shield;
 
-import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.MachineryClassBlock;
 import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
 import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
@@ -74,7 +74,7 @@ public final class ShieldRegistrations {
     }
 
     private static Block emitter(MapColor color, float strength, float resistance, ComponentGrade grade) {
-        return new ComponentClassBlock(BlockBehaviour.Properties.of()
+        return new MachineryClassBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)

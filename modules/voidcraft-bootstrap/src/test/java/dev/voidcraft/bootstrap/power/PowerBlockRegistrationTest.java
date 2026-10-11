@@ -3,6 +3,8 @@ package dev.voidcraft.bootstrap.power;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.power.PowerIds;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
@@ -108,10 +110,18 @@ class PowerBlockRegistrationTest {
     void breakerHasBothSwitchVariants() {
         String blockstate = sourceOf("modules", "voidcraft-client", "src", "main", "resources",
                 "assets", "voidcraft", "blockstates", PowerIds.BREAKER.getPath() + ".json");
-        assertTrue(blockstate.contains("\"open=false\""),
-                "no blockstate variant for a closed breaker; every freshly placed one would render as missing");
-        assertTrue(blockstate.contains("\"open=true\""),
-                "no blockstate variant for an open breaker; opening one in play would render as missing");
+        JsonObject variants = JsonParser.parseString(blockstate).getAsJsonObject().getAsJsonObject("variants");
+        assertEquals(6, variants.size(), "three conditions must preserve both breaker switch states");
+        for (String condition : new String[] {"active", "offline", "damaged"}) {
+            for (boolean open : new boolean[] {false, true}) {
+                String selector = "condition=" + condition + ",open=" + open;
+                assertTrue(variants.has(selector), "missing breaker variant " + selector);
+                String suffix = condition.equals("active") ? "" : "_" + condition;
+                String model = "voidcraft:block/power_breaker" + suffix + (open ? "_open" : "");
+                assertEquals(model, variants.getAsJsonObject(selector).get("model").getAsString(),
+                        "the breaker must keep its switch appearance in every machinery condition");
+            }
+        }
     }
 
     private static void assertSamePath(ResourceLocation registered, BlockTypeId discovered) {

@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "condition=active": {
       "model": "voidcraft:block/launcher_magazine"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/launcher_magazine_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/launcher_magazine_offline"
     }
   }
 }

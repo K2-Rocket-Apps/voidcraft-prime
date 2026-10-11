@@ -16,6 +16,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      extended_runtime_checks:
+        description: Run the remaining AGENTS.md live and capital regression checks
+        required: false
+        type: boolean
+        default: false
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
 # more than read. Raising this requires the issue that needs it to say why.
@@ -344,6 +350,75 @@ jobs:
             build/reports/hull-preview/**
             build/reports/repair-assets/**
             build/reports/runtime/**
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"
+
+  extended-runtime-regression:
+    name: Extended live and capital regression
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      inputs.extended_runtime_checks && needs.shield-boundary-tnt-live.result == 'success'
+    needs: shield-boundary-tnt-live
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 240
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Exercise both capital hulls in process
+        shell: bash
+        run: ./gradlew capitalScenarioTest --no-daemon --console=plain
+
+      - name: Exercise weapons against ordinary world blocks
+        shell: bash
+        run: bash ./scripts/world-block-weapons-smoke.sh
+
+      - name: Exercise space content and persistence with a real client
+        shell: bash
+        run: bash ./scripts/space-content-smoke.sh
+
+      - name: Exercise the live torpedo cascade across restarts
+        shell: bash
+        run: bash ./scripts/torpedo-cascade-smoke.sh
+
+      - name: Prove the quality gates reject seeded defects
+        shell: bash
+        env:
+          VOIDCRAFT_LIVE_GATE_EXPERIMENTS: '1'
+        run: bash ./scripts/gate-failure-experiments.sh
+
+      - name: Retain extended regression evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: extended-runtime-regression
+          path: |
+            build/reports/runtime/**
+            build/reports/gates/**
+            build/reports/tests/capitalScenarioTest/**
+            build/test-results/capitalScenarioTest/**
           retention-days: 14
           if-no-files-found: warn
 

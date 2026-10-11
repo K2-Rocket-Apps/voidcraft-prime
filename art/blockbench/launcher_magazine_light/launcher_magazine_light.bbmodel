@@ -1,0 +1,1705 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "launcher_magazine_light",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "b6f3984e-9717-5796-af00-e0d923743ef8",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "deb4ec90-e1f6-530f-a7a1-8241f1ab72e0",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "6f7e8dde-03d4-5365-b938-8c8663e0bc1d",
+      "from": [
+        1,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "36eddd7e-6285-5716-b2b5-201ad3f320f1",
+      "from": [
+        15,
+        1,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "385a0256-27fa-549f-a696-899a3f699ac4",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "8f1bd554-3373-58bc-b267-21f747a4b562",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "d329111f-3900-55c2-a4ee-aeac062724f1",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "aee19a12-8797-5abd-abb4-3f7cd6f26564",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "512c5609-687c-577e-8b49-bc02876bd6eb",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "23a14699-19a2-52d2-8686-b9d06eeefcef",
+      "from": [
+        1,
+        1,
+        9
+      ],
+      "to": [
+        2,
+        15,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "55dc1d4f-45d4-54c2-8256-7efb5e3e0501",
+      "from": [
+        2,
+        1,
+        9
+      ],
+      "to": [
+        15,
+        2,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "8666f210-d5b2-53e6-bfaa-091b04bb8369",
+      "from": [
+        2,
+        14,
+        9
+      ],
+      "to": [
+        6,
+        15,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "458fa751-b9a2-54e3-af52-cdc08a6ed8b2",
+      "from": [
+        4,
+        2,
+        9
+      ],
+      "to": [
+        7,
+        14,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "8a69190b-5a77-5e39-bc96-ae20ded61018",
+      "from": [
+        9,
+        2,
+        9
+      ],
+      "to": [
+        12,
+        14,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "12f6adce-c87b-5e6a-b6b2-f596dd63fe95",
+      "from": [
+        10,
+        14,
+        9
+      ],
+      "to": [
+        15,
+        15,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter north",
+      "type": "cube",
+      "uuid": "86df1131-7dc3-545a-90b4-e7d57c72f398",
+      "from": [
+        14,
+        2,
+        9
+      ],
+      "to": [
+        15,
+        14,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter west",
+      "type": "cube",
+      "uuid": "81b464bc-5e3a-5ea2-9a49-b37cd0a327ea",
+      "from": [
+        1,
+        1,
+        9
+      ],
+      "to": [
+        1.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter east",
+      "type": "cube",
+      "uuid": "2a6c6098-4155-59f9-9277-ddecbecb73a2",
+      "from": [
+        14.9990234375,
+        1,
+        9
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter down",
+      "type": "cube",
+      "uuid": "49d390d2-b696-5f5b-b374-8ff50e0d57af",
+      "from": [
+        1,
+        1,
+        9
+      ],
+      "to": [
+        15,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance rack perimeter up",
+      "type": "cube",
+      "uuid": "c41101b1-f89b-52cd-81ef-973199a9fb22",
+      "from": [
+        1,
+        14.9990234375,
+        9
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "5c991b24-4c74-52fc-97f0-5cf6bdee4f05",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        4,
+        3,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "b913115d-2de1-569c-87a9-e2b3e64cc698",
+      "from": [
+        2,
+        5,
+        3
+      ],
+      "to": [
+        4,
+        10,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "9848eefa-84c4-56a0-bb55-f3347acac9cc",
+      "from": [
+        2,
+        12,
+        3
+      ],
+      "to": [
+        4,
+        14,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle west",
+      "type": "cube",
+      "uuid": "735ca2b9-f337-50fd-aa26-4331b41ad123",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle east",
+      "type": "cube",
+      "uuid": "bf624592-e533-5fde-a222-b2a8ea9cc4e7",
+      "from": [
+        3.9990234375,
+        2,
+        3
+      ],
+      "to": [
+        4,
+        14,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle down",
+      "type": "cube",
+      "uuid": "382dfe0b-cfa1-5487-9f2d-0acd738365f6",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        4,
+        2.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle up",
+      "type": "cube",
+      "uuid": "18554b28-841a-51f5-952f-b572dd2486de",
+      "from": [
+        2,
+        13.9990234375,
+        3
+      ],
+      "to": [
+        4,
+        14,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "ad03f825-f342-52da-b385-98a3929f97ac",
+      "from": [
+        7,
+        2,
+        3
+      ],
+      "to": [
+        9,
+        3,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "4bd234bd-669e-5e3b-a227-ab5b2c5b2207",
+      "from": [
+        7,
+        5,
+        3
+      ],
+      "to": [
+        9,
+        10,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "87c4ce78-b7e2-5068-b238-38df68e5fdf2",
+      "from": [
+        7,
+        12,
+        3
+      ],
+      "to": [
+        9,
+        14,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle west",
+      "type": "cube",
+      "uuid": "aebeede7-6ad8-5e47-956b-02d6b5fa21cc",
+      "from": [
+        7,
+        2,
+        3
+      ],
+      "to": [
+        7.0009765625,
+        14,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle east",
+      "type": "cube",
+      "uuid": "6779ac5e-7645-5f99-83ea-8b6f868d824a",
+      "from": [
+        8.9990234375,
+        2,
+        3
+      ],
+      "to": [
+        9,
+        14,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle down",
+      "type": "cube",
+      "uuid": "237673bc-8763-56e7-adb7-dbc077b63f47",
+      "from": [
+        7,
+        2,
+        3
+      ],
+      "to": [
+        9,
+        2.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle up",
+      "type": "cube",
+      "uuid": "c7e19ef3-f3e1-5e43-9d5d-a14104902c94",
+      "from": [
+        7,
+        13.9990234375,
+        3
+      ],
+      "to": [
+        9,
+        14,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "9338ffa7-8868-5fb2-999c-7f3a2758073b",
+      "from": [
+        12,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        3,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "6e8aecce-c38d-566b-88bd-c7efb87442d8",
+      "from": [
+        12,
+        5,
+        3
+      ],
+      "to": [
+        14,
+        10,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle north",
+      "type": "cube",
+      "uuid": "0e23bac4-8990-5cd3-9fc1-d59d12e45046",
+      "from": [
+        12,
+        12,
+        3
+      ],
+      "to": [
+        14,
+        14,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle west",
+      "type": "cube",
+      "uuid": "d7f2d860-6fd9-504e-ae1a-37b2b62664c0",
+      "from": [
+        12,
+        2,
+        3
+      ],
+      "to": [
+        12.0009765625,
+        14,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle east",
+      "type": "cube",
+      "uuid": "351a3650-b0ca-50c2-b91f-a1dad86ac807",
+      "from": [
+        13.9990234375,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        14,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle down",
+      "type": "cube",
+      "uuid": "b4891b87-c512-52e6-8ea4-97b566bec8cc",
+      "from": [
+        12,
+        2,
+        3
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "physical ordnance cradle up",
+      "type": "cube",
+      "uuid": "1ec26370-c730-5306-b45a-567a4d4e8a39",
+      "from": [
+        12,
+        13.9990234375,
+        3
+      ],
+      "to": [
+        14,
+        14,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp north",
+      "type": "cube",
+      "uuid": "24bdeda1-154e-5da5-a3c0-08ef1367c074",
+      "from": [
+        2,
+        3,
+        1
+      ],
+      "to": [
+        14,
+        5,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp south",
+      "type": "cube",
+      "uuid": "eae9374a-4733-547a-b80d-b4f1846f8323",
+      "from": [
+        4,
+        3,
+        2.9990234375
+      ],
+      "to": [
+        7,
+        5,
+        3
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp south",
+      "type": "cube",
+      "uuid": "ff5fcc10-3d25-5428-8b5e-bf05677ffa48",
+      "from": [
+        9,
+        3,
+        2.9990234375
+      ],
+      "to": [
+        12,
+        5,
+        3
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp west",
+      "type": "cube",
+      "uuid": "bcae4d88-c7ee-55f1-a4dc-31620d9b1d62",
+      "from": [
+        2,
+        3,
+        1
+      ],
+      "to": [
+        2.0009765625,
+        5,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp east",
+      "type": "cube",
+      "uuid": "8a961eff-60c4-5595-811d-7b32b4311aae",
+      "from": [
+        13.9990234375,
+        3,
+        1
+      ],
+      "to": [
+        14,
+        5,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp down",
+      "type": "cube",
+      "uuid": "935a55bc-ea01-54b9-92e6-f75938a00c1b",
+      "from": [
+        2,
+        3,
+        1
+      ],
+      "to": [
+        14,
+        3.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp up",
+      "type": "cube",
+      "uuid": "c8109f0c-ec66-5bfd-87a6-578f18374a61",
+      "from": [
+        2,
+        4.9990234375,
+        1
+      ],
+      "to": [
+        14,
+        5,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp north",
+      "type": "cube",
+      "uuid": "72b717ce-7a8d-529d-8559-f6a1917fa2ab",
+      "from": [
+        2,
+        10,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp south",
+      "type": "cube",
+      "uuid": "c72b1633-737a-5a45-9ccf-d8de62253296",
+      "from": [
+        4,
+        10,
+        2.9990234375
+      ],
+      "to": [
+        7,
+        12,
+        3
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp south",
+      "type": "cube",
+      "uuid": "03e55915-3719-557c-9ae1-a70ca3a05fac",
+      "from": [
+        9,
+        10,
+        2.9990234375
+      ],
+      "to": [
+        12,
+        12,
+        3
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp west",
+      "type": "cube",
+      "uuid": "5d29de91-7a78-51db-9234-31eda2989802",
+      "from": [
+        2,
+        10,
+        1
+      ],
+      "to": [
+        2.0009765625,
+        12,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp east",
+      "type": "cube",
+      "uuid": "90b2c395-9020-5ecf-806e-8039287f67e2",
+      "from": [
+        13.9990234375,
+        10,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp down",
+      "type": "cube",
+      "uuid": "bcd2c0d6-7a52-5354-980c-77334a8dec84",
+      "from": [
+        2,
+        10,
+        1
+      ],
+      "to": [
+        14,
+        10.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "ordnance safing clasp up",
+      "type": "cube",
+      "uuid": "6549dd2d-4043-5f6d-99dd-bdc7ad5a5360",
+      "from": [
+        2,
+        11.9990234375,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status north",
+      "type": "cube",
+      "uuid": "5616314f-23b9-5e98-a744-6015aa76307c",
+      "from": [
+        6,
+        14,
+        7
+      ],
+      "to": [
+        10,
+        16,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status south",
+      "type": "cube",
+      "uuid": "24200993-d7e4-5ba0-a0ac-27d23cf78d85",
+      "from": [
+        6,
+        15,
+        8.9990234375
+      ],
+      "to": [
+        10,
+        16,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status west",
+      "type": "cube",
+      "uuid": "9c2aa536-baac-545f-9476-7534add276d8",
+      "from": [
+        6,
+        14,
+        7
+      ],
+      "to": [
+        6.0009765625,
+        16,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status east",
+      "type": "cube",
+      "uuid": "afb6b52e-5a6b-5095-90d2-9e596beafa79",
+      "from": [
+        9.9990234375,
+        14,
+        7
+      ],
+      "to": [
+        10,
+        16,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status down",
+      "type": "cube",
+      "uuid": "980437f5-55b7-559c-b868-47234310e07e",
+      "from": [
+        6,
+        14,
+        7
+      ],
+      "to": [
+        7,
+        14.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status down",
+      "type": "cube",
+      "uuid": "8b3b9dab-1e90-5e73-8c25-1d49d1298793",
+      "from": [
+        9,
+        14,
+        7
+      ],
+      "to": [
+        10,
+        14.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "magazine status up",
+      "type": "cube",
+      "uuid": "ca1df952-ea1c-590a-9847-d584da1f3db3",
+      "from": [
+        6,
+        15.9990234375,
+        7
+      ],
+      "to": [
+        10,
+        16,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "launcher_magazine_light_kit.png",
+      "id": "0",
+      "relative_path": "launcher_magazine_light_kit.png",
+      "uuid": "a0240cb5-feb6-5bbd-9b0f-31e1b36ac891"
+    }
+  ],
+  "outliner": [
+    "b6f3984e-9717-5796-af00-e0d923743ef8",
+    "deb4ec90-e1f6-530f-a7a1-8241f1ab72e0",
+    "6f7e8dde-03d4-5365-b938-8c8663e0bc1d",
+    "36eddd7e-6285-5716-b2b5-201ad3f320f1",
+    "385a0256-27fa-549f-a696-899a3f699ac4",
+    "8f1bd554-3373-58bc-b267-21f747a4b562",
+    "d329111f-3900-55c2-a4ee-aeac062724f1",
+    "aee19a12-8797-5abd-abb4-3f7cd6f26564",
+    "512c5609-687c-577e-8b49-bc02876bd6eb",
+    "23a14699-19a2-52d2-8686-b9d06eeefcef",
+    "55dc1d4f-45d4-54c2-8256-7efb5e3e0501",
+    "8666f210-d5b2-53e6-bfaa-091b04bb8369",
+    "458fa751-b9a2-54e3-af52-cdc08a6ed8b2",
+    "8a69190b-5a77-5e39-bc96-ae20ded61018",
+    "12f6adce-c87b-5e6a-b6b2-f596dd63fe95",
+    "86df1131-7dc3-545a-90b4-e7d57c72f398",
+    "81b464bc-5e3a-5ea2-9a49-b37cd0a327ea",
+    "2a6c6098-4155-59f9-9277-ddecbecb73a2",
+    "49d390d2-b696-5f5b-b374-8ff50e0d57af",
+    "c41101b1-f89b-52cd-81ef-973199a9fb22",
+    "5c991b24-4c74-52fc-97f0-5cf6bdee4f05",
+    "b913115d-2de1-569c-87a9-e2b3e64cc698",
+    "9848eefa-84c4-56a0-bb55-f3347acac9cc",
+    "735ca2b9-f337-50fd-aa26-4331b41ad123",
+    "bf624592-e533-5fde-a222-b2a8ea9cc4e7",
+    "382dfe0b-cfa1-5487-9f2d-0acd738365f6",
+    "18554b28-841a-51f5-952f-b572dd2486de",
+    "ad03f825-f342-52da-b385-98a3929f97ac",
+    "4bd234bd-669e-5e3b-a227-ab5b2c5b2207",
+    "87c4ce78-b7e2-5068-b238-38df68e5fdf2",
+    "aebeede7-6ad8-5e47-956b-02d6b5fa21cc",
+    "6779ac5e-7645-5f99-83ea-8b6f868d824a",
+    "237673bc-8763-56e7-adb7-dbc077b63f47",
+    "c7e19ef3-f3e1-5e43-9d5d-a14104902c94",
+    "9338ffa7-8868-5fb2-999c-7f3a2758073b",
+    "6e8aecce-c38d-566b-88bd-c7efb87442d8",
+    "0e23bac4-8990-5cd3-9fc1-d59d12e45046",
+    "d7f2d860-6fd9-504e-ae1a-37b2b62664c0",
+    "351a3650-b0ca-50c2-b91f-a1dad86ac807",
+    "b4891b87-c512-52e6-8ea4-97b566bec8cc",
+    "1ec26370-c730-5306-b45a-567a4d4e8a39",
+    "24bdeda1-154e-5da5-a3c0-08ef1367c074",
+    "eae9374a-4733-547a-b80d-b4f1846f8323",
+    "ff5fcc10-3d25-5428-8b5e-bf05677ffa48",
+    "bcae4d88-c7ee-55f1-a4dc-31620d9b1d62",
+    "8a961eff-60c4-5595-811d-7b32b4311aae",
+    "935a55bc-ea01-54b9-92e6-f75938a00c1b",
+    "c8109f0c-ec66-5bfd-87a6-578f18374a61",
+    "72b717ce-7a8d-529d-8559-f6a1917fa2ab",
+    "c72b1633-737a-5a45-9ccf-d8de62253296",
+    "03e55915-3719-557c-9ae1-a70ca3a05fac",
+    "5d29de91-7a78-51db-9234-31eda2989802",
+    "90b2c395-9020-5ecf-806e-8039287f67e2",
+    "bcd2c0d6-7a52-5354-980c-77334a8dec84",
+    "6549dd2d-4043-5f6d-99dd-bdc7ad5a5360",
+    "5616314f-23b9-5e98-a744-6015aa76307c",
+    "24200993-d7e4-5ba0-a0ac-27d23cf78d85",
+    "9c2aa536-baac-545f-9476-7534add276d8",
+    "afb6b52e-5a6b-5095-90d2-9e596beafa79",
+    "980437f5-55b7-559c-b868-47234310e07e",
+    "8b3b9dab-1e90-5e73-8c25-1d49d1298793",
+    "ca1df952-ea1c-590a-9847-d584da1f3db3"
+  ]
+}

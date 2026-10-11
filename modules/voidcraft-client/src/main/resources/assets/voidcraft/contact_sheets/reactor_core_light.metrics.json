@@ -1,0 +1,11 @@
+{
+  "model": "reactor_core_light",
+  "quad_budget": 96,
+  "quads": 93,
+  "resolution": 64,
+  "texture_png_bytes": 1699,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "reactor_core_light_kit.png"
+  ]
+}

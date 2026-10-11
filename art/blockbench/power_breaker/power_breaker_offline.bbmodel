@@ -1,0 +1,1194 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "power_breaker_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "70f911fe-8ba2-5198-9e83-a8027157385b",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        5,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2e7eafd1-fffc-50ae-8d4c-485c4d44761b",
+      "from": [
+        0,
+        11,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "6bc62962-0424-5392-8c12-14a90e51f75e",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "30fa85ea-3c38-577e-bda7-ed6234042378",
+      "from": [
+        2,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "efbc0b63-09d7-5a50-964c-543fef7ad812",
+      "from": [
+        14,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        5,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "8698087d-bc8c-5ccb-bf34-db901323dcb6",
+      "from": [
+        14,
+        11,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "ad00c901-4485-5307-9341-d8ec2c7ec1c5",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "2769fe0f-66cf-5550-b48b-18f946ad37c2",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "59e50437-274c-5647-a5e5-836638d4674b",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "ffa4c2c6-774d-536d-aff5-a77dbd896fd4",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "8ef7feb6-c1d4-5615-afe7-d0b202f92f5b",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case north",
+      "type": "cube",
+      "uuid": "17b7207a-fdef-57de-9888-7d880558edce",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        4,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case north",
+      "type": "cube",
+      "uuid": "4c531ed1-5e4f-5c88-b49d-82c2be2ba03c",
+      "from": [
+        4,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        4,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case north",
+      "type": "cube",
+      "uuid": "6a9e7446-0945-5a23-a7a3-f30683d363aa",
+      "from": [
+        4,
+        12,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case north",
+      "type": "cube",
+      "uuid": "40d22b57-555e-59f5-b18a-8b48fd54235a",
+      "from": [
+        12,
+        4,
+        4
+      ],
+      "to": [
+        14,
+        12,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case west",
+      "type": "cube",
+      "uuid": "ddf4ff5d-a142-5f96-a29a-f334c454bc89",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        2.0009765625,
+        5,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case west",
+      "type": "cube",
+      "uuid": "01cde299-bf8b-5e56-8e58-5df0c896fad9",
+      "from": [
+        2,
+        5,
+        4
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case west",
+      "type": "cube",
+      "uuid": "01e35d71-7218-51b9-ba40-653b3bde725c",
+      "from": [
+        2,
+        11,
+        8
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case east",
+      "type": "cube",
+      "uuid": "3e9b82a1-6bd7-5517-a188-11d6a6dc3ee6",
+      "from": [
+        13.9990234375,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        5,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case east",
+      "type": "cube",
+      "uuid": "7093e2d6-5f33-58fe-b0bf-9394640f681e",
+      "from": [
+        13.9990234375,
+        5,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case east",
+      "type": "cube",
+      "uuid": "ee3abef9-54fa-517e-9161-02aca05d406d",
+      "from": [
+        13.9990234375,
+        11,
+        8
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case down",
+      "type": "cube",
+      "uuid": "8f437a1c-958b-5ce0-a938-7cfa097f9b6e",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker insulated case up",
+      "type": "cube",
+      "uuid": "0e07de28-b56c-5487-88cb-70bda14b18a2",
+      "from": [
+        2,
+        13.9990234375,
+        4
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot north",
+      "type": "cube",
+      "uuid": "c5ba5de6-747f-5092-b82d-d0786e17cc0e",
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        5,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot north",
+      "type": "cube",
+      "uuid": "1054bcc6-5e6b-5cce-b834-f5aee3a18d2c",
+      "from": [
+        5,
+        7,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot north",
+      "type": "cube",
+      "uuid": "71478d56-335e-5025-9e02-2227504c8a7e",
+      "from": [
+        11,
+        4,
+        2
+      ],
+      "to": [
+        12,
+        7,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot west",
+      "type": "cube",
+      "uuid": "862de752-76a5-57d8-8a44-22db36308aab",
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        4.0009765625,
+        12,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot east",
+      "type": "cube",
+      "uuid": "f917a286-169e-5e7b-a645-e0a88f36924a",
+      "from": [
+        11.9990234375,
+        4,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot down",
+      "type": "cube",
+      "uuid": "59903037-f759-5851-ac5a-5813e6e64813",
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        12,
+        4.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker slot up",
+      "type": "cube",
+      "uuid": "092bde3f-89b4-5ad3-92fe-972e47b09938",
+      "from": [
+        4,
+        11.9990234375,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "committed breaker handle north",
+      "type": "cube",
+      "uuid": "4c685f41-5517-5dfb-9360-c1a334eb1570",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        7,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "committed breaker handle west",
+      "type": "cube",
+      "uuid": "5b0bfded-24b3-51f6-afa7-41c2d2e35903",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        5.0009765625,
+        7,
+        2
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "committed breaker handle east",
+      "type": "cube",
+      "uuid": "8404a7bc-f2a9-5c07-8f25-d69fc9f7788a",
+      "from": [
+        10.9990234375,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        7,
+        2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "committed breaker handle down",
+      "type": "cube",
+      "uuid": "52a2b930-cc37-5a47-b38a-a79cc1bbe9c1",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        4.0009765625,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "committed breaker handle up",
+      "type": "cube",
+      "uuid": "03a92fd8-e62e-54c4-bff9-cee57285f16e",
+      "from": [
+        5,
+        6.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        7,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal north",
+      "type": "cube",
+      "uuid": "cbe242fa-2666-5f81-bb61-782ce0bb7007",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        11,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal west",
+      "type": "cube",
+      "uuid": "a3dcf39a-26d3-5d53-8ed4-4b99e28e3665",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        0.0009765625,
+        11,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal down",
+      "type": "cube",
+      "uuid": "84bac63e-bd54-52ae-96ef-f34e82f34175",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        5.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal up",
+      "type": "cube",
+      "uuid": "42690a49-709a-5018-bb64-37f57f29e002",
+      "from": [
+        0,
+        10.9990234375,
+        8
+      ],
+      "to": [
+        2,
+        11,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal north",
+      "type": "cube",
+      "uuid": "2cfb4f68-319f-57ff-9aac-a39a2beedafd",
+      "from": [
+        14,
+        5,
+        8
+      ],
+      "to": [
+        16,
+        11,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal east",
+      "type": "cube",
+      "uuid": "fb2b2674-7f59-57a1-b486-e819f1ca2789",
+      "from": [
+        15.9990234375,
+        5,
+        8
+      ],
+      "to": [
+        16,
+        11,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal down",
+      "type": "cube",
+      "uuid": "298d9320-ace3-54e4-bb00-dba1f718930c",
+      "from": [
+        14,
+        5,
+        8
+      ],
+      "to": [
+        16,
+        5.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "breaker bus terminal up",
+      "type": "cube",
+      "uuid": "4ece58e1-8269-5324-9f7c-4510f2d4aff0",
+      "from": [
+        14,
+        10.9990234375,
+        8
+      ],
+      "to": [
+        16,
+        11,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "power_breaker_offline_kit.png",
+      "id": "0",
+      "relative_path": "power_breaker_offline_kit.png",
+      "uuid": "fb55307b-022a-51f1-a6b8-9551cfd5d027"
+    }
+  ],
+  "outliner": [
+    "70f911fe-8ba2-5198-9e83-a8027157385b",
+    "2e7eafd1-fffc-50ae-8d4c-485c4d44761b",
+    "6bc62962-0424-5392-8c12-14a90e51f75e",
+    "30fa85ea-3c38-577e-bda7-ed6234042378",
+    "efbc0b63-09d7-5a50-964c-543fef7ad812",
+    "8698087d-bc8c-5ccb-bf34-db901323dcb6",
+    "ad00c901-4485-5307-9341-d8ec2c7ec1c5",
+    "2769fe0f-66cf-5550-b48b-18f946ad37c2",
+    "59e50437-274c-5647-a5e5-836638d4674b",
+    "ffa4c2c6-774d-536d-aff5-a77dbd896fd4",
+    "8ef7feb6-c1d4-5615-afe7-d0b202f92f5b",
+    "17b7207a-fdef-57de-9888-7d880558edce",
+    "4c531ed1-5e4f-5c88-b49d-82c2be2ba03c",
+    "6a9e7446-0945-5a23-a7a3-f30683d363aa",
+    "40d22b57-555e-59f5-b18a-8b48fd54235a",
+    "ddf4ff5d-a142-5f96-a29a-f334c454bc89",
+    "01cde299-bf8b-5e56-8e58-5df0c896fad9",
+    "01e35d71-7218-51b9-ba40-653b3bde725c",
+    "3e9b82a1-6bd7-5517-a188-11d6a6dc3ee6",
+    "7093e2d6-5f33-58fe-b0bf-9394640f681e",
+    "ee3abef9-54fa-517e-9161-02aca05d406d",
+    "8f437a1c-958b-5ce0-a938-7cfa097f9b6e",
+    "0e07de28-b56c-5487-88cb-70bda14b18a2",
+    "c5ba5de6-747f-5092-b82d-d0786e17cc0e",
+    "1054bcc6-5e6b-5cce-b834-f5aee3a18d2c",
+    "71478d56-335e-5025-9e02-2227504c8a7e",
+    "862de752-76a5-57d8-8a44-22db36308aab",
+    "f917a286-169e-5e7b-a645-e0a88f36924a",
+    "59903037-f759-5851-ac5a-5813e6e64813",
+    "092bde3f-89b4-5ad3-92fe-972e47b09938",
+    "4c685f41-5517-5dfb-9360-c1a334eb1570",
+    "5b0bfded-24b3-51f6-afa7-41c2d2e35903",
+    "8404a7bc-f2a9-5c07-8f25-d69fc9f7788a",
+    "52a2b930-cc37-5a47-b38a-a79cc1bbe9c1",
+    "03a92fd8-e62e-54c4-bff9-cee57285f16e",
+    "cbe242fa-2666-5f81-bb61-782ce0bb7007",
+    "a3dcf39a-26d3-5d53-8ed4-4b99e28e3665",
+    "84bac63e-bd54-52ae-96ef-f34e82f34175",
+    "42690a49-709a-5018-bb64-37f57f29e002",
+    "2cfb4f68-319f-57ff-9aac-a39a2beedafd",
+    "fb2b2674-7f59-57a1-b486-e819f1ca2789",
+    "298d9320-ace3-54e4-bb00-dba1f718930c",
+    "4ece58e1-8269-5324-9f7c-4510f2d4aff0"
+  ]
+}

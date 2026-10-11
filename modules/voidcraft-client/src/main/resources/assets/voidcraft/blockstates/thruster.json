@@ -1,10 +1,73 @@
 {
   "variants": {
-    "facing=north": { "model": "voidcraft:block/thruster" },
-    "facing=east": { "model": "voidcraft:block/thruster", "y": 90 },
-    "facing=south": { "model": "voidcraft:block/thruster", "y": 180 },
-    "facing=west": { "model": "voidcraft:block/thruster", "y": 270 },
-    "facing=up": { "model": "voidcraft:block/thruster", "x": 270 },
-    "facing=down": { "model": "voidcraft:block/thruster", "x": 90 }
+    "condition=active,facing=down": {
+      "model": "voidcraft:block/thruster",
+      "x": 90
+    },
+    "condition=active,facing=east": {
+      "model": "voidcraft:block/thruster",
+      "y": 90
+    },
+    "condition=active,facing=north": {
+      "model": "voidcraft:block/thruster"
+    },
+    "condition=active,facing=south": {
+      "model": "voidcraft:block/thruster",
+      "y": 180
+    },
+    "condition=active,facing=up": {
+      "model": "voidcraft:block/thruster",
+      "x": 270
+    },
+    "condition=active,facing=west": {
+      "model": "voidcraft:block/thruster",
+      "y": 270
+    },
+    "condition=damaged,facing=down": {
+      "model": "voidcraft:block/thruster_damaged",
+      "x": 90
+    },
+    "condition=damaged,facing=east": {
+      "model": "voidcraft:block/thruster_damaged",
+      "y": 90
+    },
+    "condition=damaged,facing=north": {
+      "model": "voidcraft:block/thruster_damaged"
+    },
+    "condition=damaged,facing=south": {
+      "model": "voidcraft:block/thruster_damaged",
+      "y": 180
+    },
+    "condition=damaged,facing=up": {
+      "model": "voidcraft:block/thruster_damaged",
+      "x": 270
+    },
+    "condition=damaged,facing=west": {
+      "model": "voidcraft:block/thruster_damaged",
+      "y": 270
+    },
+    "condition=offline,facing=down": {
+      "model": "voidcraft:block/thruster_offline",
+      "x": 90
+    },
+    "condition=offline,facing=east": {
+      "model": "voidcraft:block/thruster_offline",
+      "y": 90
+    },
+    "condition=offline,facing=north": {
+      "model": "voidcraft:block/thruster_offline"
+    },
+    "condition=offline,facing=south": {
+      "model": "voidcraft:block/thruster_offline",
+      "y": 180
+    },
+    "condition=offline,facing=up": {
+      "model": "voidcraft:block/thruster_offline",
+      "x": 270
+    },
+    "condition=offline,facing=west": {
+      "model": "voidcraft:block/thruster_offline",
+      "y": 270
+    }
   }
 }

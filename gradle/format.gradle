@@ -166,6 +166,16 @@ def scannedPaths = [
     "verification/issue-424-asset-pipeline/capture.sh",
     "verification/issue-424-asset-pipeline/BeamMountPreview.java.txt",
     "verification/issue-424-asset-pipeline/test_asset_pipeline.py",
+    "verification/issue-426-machinery-kit/README.md",
+    "verification/issue-426-machinery-kit/performance.md",
+    "verification/issue-426-machinery-kit/acceptance.md",
+    "verification/issue-426-machinery-kit/review.md",
+    "verification/issue-426-machinery-kit/security-review.md",
+    "verification/issue-426-machinery-kit/MachineryKitCapture.java.txt",
+    "verification/issue-426-machinery-kit/capture.py",
+    "verification/issue-426-machinery-kit/test_machinery_kit.py",
+    "verification/issue-426-machinery-kit/test_client_evidence.py",
+    "art/machinery-kit/author_sources.py",
     // The block render audit, on the same footing: prose, a capture script, a layout script, and a
     // harness this repository authors. Its output is attached to pull requests, not committed.
     "verification/block-render-audit/README.md",

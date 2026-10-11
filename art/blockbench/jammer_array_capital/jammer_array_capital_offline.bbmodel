@@ -1,0 +1,2056 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "jammer_array_capital_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "8dba01ff-3519-520f-b77c-939156e386b4",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "ac7fbdb5-0637-5141-9c3b-9618c8d7a518",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "ea357b67-510d-5abd-93d4-90b883d81ec8",
+      "from": [
+        2,
+        15,
+        13
+      ],
+      "to": [
+        3,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "4bdfadc0-caa9-5f0f-b202-17380c90c96a",
+      "from": [
+        4,
+        1,
+        13
+      ],
+      "to": [
+        7,
+        6,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "f7309ff1-1989-5270-aa2d-ff7fbfe9f1f6",
+      "from": [
+        4,
+        10,
+        13
+      ],
+      "to": [
+        7,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "386fb763-246d-5226-af50-01ebfa1a2305",
+      "from": [
+        9,
+        1,
+        13
+      ],
+      "to": [
+        12,
+        6,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "493b1f99-2ac5-5702-8261-46f1039e396d",
+      "from": [
+        9,
+        10,
+        13
+      ],
+      "to": [
+        12,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e086e192-2215-5f17-aaab-ef57ac2f71a2",
+      "from": [
+        13,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "5402269e-e09d-598b-bd19-61ef8e3cc32f",
+      "from": [
+        14,
+        1,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "72c00c3d-02bb-5478-a4eb-c2130f0dac04",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "9ff00119-ab7e-54a5-add3-496cbaa7318e",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "b0eb10f2-8ca6-5b95-8b2a-0efe0ec4ac9c",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "f0c0513b-a8e5-5746-9b39-229ba728909c",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "4e252cab-6354-5e46-a7bb-34a4fc25f638",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "f5485b22-a8ae-5aad-bfd3-03ce2e48888c",
+      "from": [
+        2,
+        1,
+        4
+      ],
+      "to": [
+        4,
+        6,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "5c59d7cf-2748-56d4-81cb-69633d0140d9",
+      "from": [
+        2,
+        10,
+        4
+      ],
+      "to": [
+        4,
+        15,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "3581afac-44e6-5303-bcb7-265c1d56f67e",
+      "from": [
+        2,
+        1,
+        4
+      ],
+      "to": [
+        2.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "38d5b05b-4d48-5ce8-b8b1-be6e779f1077",
+      "from": [
+        3.9990234375,
+        1,
+        4
+      ],
+      "to": [
+        4,
+        6,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "250c8b2f-418a-5a96-989c-6ca4bd7a7647",
+      "from": [
+        3.9990234375,
+        6,
+        4
+      ],
+      "to": [
+        4,
+        15,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "1ba464ec-eab5-5c82-a36b-00dad4382766",
+      "from": [
+        3.9990234375,
+        10,
+        8
+      ],
+      "to": [
+        4,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "1352f815-bcb5-5ef6-b7ad-aaccf2f8e004",
+      "from": [
+        3.9990234375,
+        14,
+        8
+      ],
+      "to": [
+        4,
+        15,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator down",
+      "type": "cube",
+      "uuid": "38c44dc8-0263-5b76-b7e0-86ab4a13510f",
+      "from": [
+        2,
+        1,
+        4
+      ],
+      "to": [
+        4,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator up",
+      "type": "cube",
+      "uuid": "87ad1009-ed34-5092-8c5c-5861ab97c9d2",
+      "from": [
+        2,
+        14.9990234375,
+        4
+      ],
+      "to": [
+        3,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator up",
+      "type": "cube",
+      "uuid": "a6eca252-fc48-500b-a0d8-86dd2990bc95",
+      "from": [
+        3,
+        14.9990234375,
+        4
+      ],
+      "to": [
+        4,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator north",
+      "type": "cube",
+      "uuid": "402826b8-7a11-5c24-8ff4-ce3a1147c5df",
+      "from": [
+        2,
+        6,
+        2
+      ],
+      "to": [
+        4,
+        10,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator west",
+      "type": "cube",
+      "uuid": "30fe67e7-80e9-5507-9fd2-e678198d6474",
+      "from": [
+        2,
+        6,
+        2
+      ],
+      "to": [
+        2.0009765625,
+        10,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator east",
+      "type": "cube",
+      "uuid": "19a9953d-0aa0-5f57-b677-4c06a1be4134",
+      "from": [
+        3.9990234375,
+        6,
+        2
+      ],
+      "to": [
+        4,
+        10,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator down",
+      "type": "cube",
+      "uuid": "6f74090d-c891-51c2-ae03-981c29a71e36",
+      "from": [
+        2,
+        6,
+        2
+      ],
+      "to": [
+        4,
+        6.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator up",
+      "type": "cube",
+      "uuid": "435b0e1e-7add-5975-ab83-b685c3f33a7a",
+      "from": [
+        2,
+        9.9990234375,
+        2
+      ],
+      "to": [
+        4,
+        10,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "a8b4e5f6-7e96-5a15-a08d-7c2f70b02675",
+      "from": [
+        7,
+        1,
+        4
+      ],
+      "to": [
+        9,
+        6,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "e51132c5-0a11-550a-8541-3139eb245913",
+      "from": [
+        7,
+        10,
+        4
+      ],
+      "to": [
+        9,
+        15,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "468928ab-95d5-5c4e-9fd8-7a5d0544e1e8",
+      "from": [
+        7,
+        1,
+        4
+      ],
+      "to": [
+        7.0009765625,
+        6,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "e027884d-6813-5c34-a809-2866da1592f7",
+      "from": [
+        7,
+        6,
+        4
+      ],
+      "to": [
+        7.0009765625,
+        15,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "f485c596-9aa5-54ce-9c63-f7dda5ecd8c9",
+      "from": [
+        7,
+        10,
+        8
+      ],
+      "to": [
+        7.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "856c2fad-38f2-5a5d-8a41-8c8a2f57a238",
+      "from": [
+        7,
+        14,
+        8
+      ],
+      "to": [
+        7.0009765625,
+        15,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "12509f86-f581-53c3-b0ee-09f7feb10913",
+      "from": [
+        8.9990234375,
+        1,
+        4
+      ],
+      "to": [
+        9,
+        6,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "2f2bb05e-a8b7-594f-92f5-00a980bd4367",
+      "from": [
+        8.9990234375,
+        6,
+        4
+      ],
+      "to": [
+        9,
+        15,
+        8
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "0556bb0e-0ac9-549d-93be-93d3a2c836b3",
+      "from": [
+        8.9990234375,
+        10,
+        8
+      ],
+      "to": [
+        9,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "24699407-e8ca-5f16-8abe-a02aeed9a20e",
+      "from": [
+        8.9990234375,
+        14,
+        8
+      ],
+      "to": [
+        9,
+        15,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator down",
+      "type": "cube",
+      "uuid": "e989c163-f8b1-555b-aee3-6a88f21e8f61",
+      "from": [
+        7,
+        1,
+        4
+      ],
+      "to": [
+        9,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator up",
+      "type": "cube",
+      "uuid": "fb9eefbf-8155-5f49-be1f-7c019ee47266",
+      "from": [
+        7,
+        14.9990234375,
+        4
+      ],
+      "to": [
+        9,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator north",
+      "type": "cube",
+      "uuid": "7ce89e24-34f8-5613-b155-6eb9397dcac6",
+      "from": [
+        7,
+        6,
+        2
+      ],
+      "to": [
+        9,
+        10,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator west",
+      "type": "cube",
+      "uuid": "cdf9d759-2a83-58c0-8d38-e6d656e5e3bd",
+      "from": [
+        7,
+        6,
+        2
+      ],
+      "to": [
+        7.0009765625,
+        10,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator east",
+      "type": "cube",
+      "uuid": "641881ba-9309-543b-8dbb-62eae606ced3",
+      "from": [
+        8.9990234375,
+        6,
+        2
+      ],
+      "to": [
+        9,
+        10,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator down",
+      "type": "cube",
+      "uuid": "eb0bf604-e5d5-5327-89d1-86c95f146d38",
+      "from": [
+        7,
+        6,
+        2
+      ],
+      "to": [
+        9,
+        6.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator up",
+      "type": "cube",
+      "uuid": "85aa6722-d7ea-56e8-9cf5-361fe6dd7e6d",
+      "from": [
+        7,
+        9.9990234375,
+        2
+      ],
+      "to": [
+        9,
+        10,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "311851b8-411d-56bb-93c2-db6caa7548db",
+      "from": [
+        12,
+        1,
+        4
+      ],
+      "to": [
+        14,
+        6,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator north",
+      "type": "cube",
+      "uuid": "2091513c-e67f-5290-a0ff-867afb080c31",
+      "from": [
+        12,
+        10,
+        4
+      ],
+      "to": [
+        14,
+        15,
+        4.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "429e6613-11d4-5716-895e-a71453acc89e",
+      "from": [
+        12,
+        1,
+        4
+      ],
+      "to": [
+        12.0009765625,
+        6,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "84eafc88-6a97-5a94-8f8f-f116fa50b360",
+      "from": [
+        12,
+        6,
+        4
+      ],
+      "to": [
+        12.0009765625,
+        15,
+        8
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "f1c23f36-b406-53c4-9bb8-53efddbac611",
+      "from": [
+        12,
+        10,
+        8
+      ],
+      "to": [
+        12.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator west",
+      "type": "cube",
+      "uuid": "b644b212-67d9-5efa-a889-24e919b442d4",
+      "from": [
+        12,
+        14,
+        8
+      ],
+      "to": [
+        12.0009765625,
+        15,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator east",
+      "type": "cube",
+      "uuid": "0dfa59c9-71bb-5c3b-b649-a50fdd488d3b",
+      "from": [
+        13.9990234375,
+        1,
+        4
+      ],
+      "to": [
+        14,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator down",
+      "type": "cube",
+      "uuid": "c9dd6825-fb38-5cbd-92ab-7ffc60e82cdb",
+      "from": [
+        12,
+        1,
+        4
+      ],
+      "to": [
+        14,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator up",
+      "type": "cube",
+      "uuid": "cfcdd484-a9ee-52e5-a68e-8ffe0ebf40c0",
+      "from": [
+        12,
+        14.9990234375,
+        4
+      ],
+      "to": [
+        14,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference radiator up",
+      "type": "cube",
+      "uuid": "4cd29125-8ea6-5f36-b845-bfaaff850000",
+      "from": [
+        13,
+        14.9990234375,
+        10
+      ],
+      "to": [
+        14,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator north",
+      "type": "cube",
+      "uuid": "c24c6278-791e-51ec-a7b9-0a1972a71fb0",
+      "from": [
+        12,
+        6,
+        2
+      ],
+      "to": [
+        14,
+        10,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator west",
+      "type": "cube",
+      "uuid": "2b457592-8b03-502a-b49e-7955884813c2",
+      "from": [
+        12,
+        6,
+        2
+      ],
+      "to": [
+        12.0009765625,
+        10,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator east",
+      "type": "cube",
+      "uuid": "25a2deb6-3e92-5acf-b56b-2f849d240c74",
+      "from": [
+        13.9990234375,
+        6,
+        2
+      ],
+      "to": [
+        14,
+        10,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator down",
+      "type": "cube",
+      "uuid": "ef673212-1fcc-5de4-bdf2-e33f7a52485e",
+      "from": [
+        12,
+        6,
+        2
+      ],
+      "to": [
+        14,
+        6.0009765625,
+        4
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interference insulator up",
+      "type": "cube",
+      "uuid": "ed97a428-7973-528d-a359-ab564ab541fa",
+      "from": [
+        12,
+        9.9990234375,
+        2
+      ],
+      "to": [
+        14,
+        10,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator north",
+      "type": "cube",
+      "uuid": "df756558-a09d-5db9-8bbd-3f5488fb0391",
+      "from": [
+        4,
+        6,
+        8
+      ],
+      "to": [
+        7,
+        10,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator north",
+      "type": "cube",
+      "uuid": "b9e25624-c76b-5c0d-a85b-0fb9048cf6d3",
+      "from": [
+        9,
+        6,
+        8
+      ],
+      "to": [
+        12,
+        10,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator down",
+      "type": "cube",
+      "uuid": "53c09cb1-80be-5457-8078-eb749c7a9092",
+      "from": [
+        4,
+        6,
+        8
+      ],
+      "to": [
+        7,
+        6.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator down",
+      "type": "cube",
+      "uuid": "862574f7-352c-5b00-89b2-acb719b35b43",
+      "from": [
+        9,
+        6,
+        8
+      ],
+      "to": [
+        12,
+        6.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator up",
+      "type": "cube",
+      "uuid": "d3880995-73c8-5f3b-ab8d-834a03e19499",
+      "from": [
+        4,
+        9.9990234375,
+        8
+      ],
+      "to": [
+        7,
+        10,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "jammer oscillator up",
+      "type": "cube",
+      "uuid": "cf324908-e2b6-58d2-8a81-6c40e7a52669",
+      "from": [
+        9,
+        9.9990234375,
+        8
+      ],
+      "to": [
+        12,
+        10,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "534315d8-1920-57ac-bf99-3c12aa4fda64",
+      "from": [
+        3,
+        15,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "a6f3f66a-faa5-5de0-bc69-5759428a089d",
+      "from": [
+        4,
+        14,
+        10
+      ],
+      "to": [
+        7,
+        15,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "7077428e-e7fd-56eb-b1bb-c40b0611e13c",
+      "from": [
+        9,
+        14,
+        10
+      ],
+      "to": [
+        12,
+        15,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest west",
+      "type": "cube",
+      "uuid": "0a844779-2906-5e43-8102-c2f8d1275ad7",
+      "from": [
+        3,
+        15,
+        10
+      ],
+      "to": [
+        3.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest east",
+      "type": "cube",
+      "uuid": "adafe746-db11-5b6f-a0cf-1f35cbd2cf24",
+      "from": [
+        12.9990234375,
+        15,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest down",
+      "type": "cube",
+      "uuid": "e6fda025-16a1-57ec-b025-2bf014df9216",
+      "from": [
+        4,
+        14,
+        10
+      ],
+      "to": [
+        7,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest down",
+      "type": "cube",
+      "uuid": "dea22cb9-0c79-5d80-85b9-20fd56a34612",
+      "from": [
+        9,
+        14,
+        10
+      ],
+      "to": [
+        12,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "428c5b95-a149-55a8-9c24-82bf7252d935",
+      "from": [
+        3,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "jammer_array_capital_offline_kit.png",
+      "id": "0",
+      "relative_path": "jammer_array_capital_offline_kit.png",
+      "uuid": "781c36ab-61ba-50df-a5d2-e53a8c373e79"
+    }
+  ],
+  "outliner": [
+    "8dba01ff-3519-520f-b77c-939156e386b4",
+    "ac7fbdb5-0637-5141-9c3b-9618c8d7a518",
+    "ea357b67-510d-5abd-93d4-90b883d81ec8",
+    "4bdfadc0-caa9-5f0f-b202-17380c90c96a",
+    "f7309ff1-1989-5270-aa2d-ff7fbfe9f1f6",
+    "386fb763-246d-5226-af50-01ebfa1a2305",
+    "493b1f99-2ac5-5702-8261-46f1039e396d",
+    "e086e192-2215-5f17-aaab-ef57ac2f71a2",
+    "5402269e-e09d-598b-bd19-61ef8e3cc32f",
+    "72c00c3d-02bb-5478-a4eb-c2130f0dac04",
+    "9ff00119-ab7e-54a5-add3-496cbaa7318e",
+    "b0eb10f2-8ca6-5b95-8b2a-0efe0ec4ac9c",
+    "f0c0513b-a8e5-5746-9b39-229ba728909c",
+    "4e252cab-6354-5e46-a7bb-34a4fc25f638",
+    "f5485b22-a8ae-5aad-bfd3-03ce2e48888c",
+    "5c59d7cf-2748-56d4-81cb-69633d0140d9",
+    "3581afac-44e6-5303-bcb7-265c1d56f67e",
+    "38d5b05b-4d48-5ce8-b8b1-be6e779f1077",
+    "250c8b2f-418a-5a96-989c-6ca4bd7a7647",
+    "1ba464ec-eab5-5c82-a36b-00dad4382766",
+    "1352f815-bcb5-5ef6-b7ad-aaccf2f8e004",
+    "38c44dc8-0263-5b76-b7e0-86ab4a13510f",
+    "87ad1009-ed34-5092-8c5c-5861ab97c9d2",
+    "a6eca252-fc48-500b-a0d8-86dd2990bc95",
+    "402826b8-7a11-5c24-8ff4-ce3a1147c5df",
+    "30fe67e7-80e9-5507-9fd2-e678198d6474",
+    "19a9953d-0aa0-5f57-b677-4c06a1be4134",
+    "6f74090d-c891-51c2-ae03-981c29a71e36",
+    "435b0e1e-7add-5975-ab83-b685c3f33a7a",
+    "a8b4e5f6-7e96-5a15-a08d-7c2f70b02675",
+    "e51132c5-0a11-550a-8541-3139eb245913",
+    "468928ab-95d5-5c4e-9fd8-7a5d0544e1e8",
+    "e027884d-6813-5c34-a809-2866da1592f7",
+    "f485c596-9aa5-54ce-9c63-f7dda5ecd8c9",
+    "856c2fad-38f2-5a5d-8a41-8c8a2f57a238",
+    "12509f86-f581-53c3-b0ee-09f7feb10913",
+    "2f2bb05e-a8b7-594f-92f5-00a980bd4367",
+    "0556bb0e-0ac9-549d-93be-93d3a2c836b3",
+    "24699407-e8ca-5f16-8abe-a02aeed9a20e",
+    "e989c163-f8b1-555b-aee3-6a88f21e8f61",
+    "fb9eefbf-8155-5f49-be1f-7c019ee47266",
+    "7ce89e24-34f8-5613-b155-6eb9397dcac6",
+    "cdf9d759-2a83-58c0-8d38-e6d656e5e3bd",
+    "641881ba-9309-543b-8dbb-62eae606ced3",
+    "eb0bf604-e5d5-5327-89d1-86c95f146d38",
+    "85aa6722-d7ea-56e8-9cf5-361fe6dd7e6d",
+    "311851b8-411d-56bb-93c2-db6caa7548db",
+    "2091513c-e67f-5290-a0ff-867afb080c31",
+    "429e6613-11d4-5716-895e-a71453acc89e",
+    "84eafc88-6a97-5a94-8f8f-f116fa50b360",
+    "f1c23f36-b406-53c4-9bb8-53efddbac611",
+    "b644b212-67d9-5efa-a889-24e919b442d4",
+    "0dfa59c9-71bb-5c3b-b649-a50fdd488d3b",
+    "c9dd6825-fb38-5cbd-92ab-7ffc60e82cdb",
+    "cfcdd484-a9ee-52e5-a68e-8ffe0ebf40c0",
+    "4cd29125-8ea6-5f36-b845-bfaaff850000",
+    "c24c6278-791e-51ec-a7b9-0a1972a71fb0",
+    "2b457592-8b03-502a-b49e-7955884813c2",
+    "25a2deb6-3e92-5acf-b56b-2f849d240c74",
+    "ef673212-1fcc-5de4-bdf2-e33f7a52485e",
+    "ed97a428-7973-528d-a359-ab564ab541fa",
+    "df756558-a09d-5db9-8bbd-3f5488fb0391",
+    "b9e25624-c76b-5c0d-a85b-0fb9048cf6d3",
+    "53c09cb1-80be-5457-8078-eb749c7a9092",
+    "862574f7-352c-5b00-89b2-acb719b35b43",
+    "d3880995-73c8-5f3b-ab8d-834a03e19499",
+    "cf324908-e2b6-58d2-8a81-6c40e7a52669",
+    "534315d8-1920-57ac-bf99-3c12aa4fda64",
+    "a6f3f66a-faa5-5de0-bc69-5759428a089d",
+    "7077428e-e7fd-56eb-b1bb-c40b0611e13c",
+    "0a844779-2906-5e43-8102-c2f8d1275ad7",
+    "adafe746-db11-5b6f-a0cf-1f35cbd2cf24",
+    "e6fda025-16a1-57ec-b025-2bf014df9216",
+    "dea22cb9-0c79-5d80-85b9-20fd56a34612",
+    "428c5b95-a149-55a8-9c24-82bf7252d935"
+  ]
+}

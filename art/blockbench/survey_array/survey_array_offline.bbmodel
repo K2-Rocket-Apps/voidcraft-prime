@@ -1,0 +1,1974 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "survey_array_offline",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "61085d68-f687-5fa8-b467-684503ad5f9c",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        6,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "891b8cb8-69d0-5ab9-9181-6e29aeceb183",
+      "from": [
+        6,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        6,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "95ab6e31-0c99-56c0-8ce8-5156a4419e09",
+      "from": [
+        6,
+        10,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "6d151a5f-c7c6-57ea-bddc-0500c433af93",
+      "from": [
+        10,
+        6,
+        13
+      ],
+      "to": [
+        16,
+        10,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "999de4f4-71a6-5e67-b985-9ecfe336a14e",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "f27b071e-36bf-5e5c-bb98-077eeb765af2",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "a04ab387-55eb-52b1-801f-86b32b4ab7b4",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "ce14f01d-0273-5b7d-9ced-3fe8f0eeaa15",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "92d96c86-cfcb-5691-a101-85fd947516e7",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "sensor neck west",
+      "type": "cube",
+      "uuid": "9c090280-0c7c-5f81-b1f6-ab476ff4bac1",
+      "from": [
+        6,
+        6,
+        6
+      ],
+      "to": [
+        6.0009765625,
+        7,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck west",
+      "type": "cube",
+      "uuid": "e02761cc-2eb1-5852-a8c3-9ba271352be4",
+      "from": [
+        6,
+        7,
+        9
+      ],
+      "to": [
+        6.0009765625,
+        10,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck west",
+      "type": "cube",
+      "uuid": "72b6c2b2-10cd-5ceb-b79d-97176092996a",
+      "from": [
+        6,
+        9,
+        6
+      ],
+      "to": [
+        6.0009765625,
+        10,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck east",
+      "type": "cube",
+      "uuid": "49eaa1df-f850-5ac6-ad20-542b36dc759f",
+      "from": [
+        9.9990234375,
+        6,
+        6
+      ],
+      "to": [
+        10,
+        7,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck east",
+      "type": "cube",
+      "uuid": "2871a00c-9de2-51df-aabf-d0724592a8b1",
+      "from": [
+        9.9990234375,
+        7,
+        9
+      ],
+      "to": [
+        10,
+        10,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck east",
+      "type": "cube",
+      "uuid": "70186e08-24c2-522c-b881-19fe4c961182",
+      "from": [
+        9.9990234375,
+        9,
+        6
+      ],
+      "to": [
+        10,
+        10,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck down",
+      "type": "cube",
+      "uuid": "2e3373b0-b579-5b4a-af4f-2e245a7443ec",
+      "from": [
+        6,
+        6,
+        6
+      ],
+      "to": [
+        10,
+        6.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sensor neck up",
+      "type": "cube",
+      "uuid": "ccc8d363-844b-553a-b9c7-6c3957af4027",
+      "from": [
+        6,
+        9.9990234375,
+        6
+      ],
+      "to": [
+        10,
+        10,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "d191613f-81d2-57d4-936c-4c9410f943e6",
+      "from": [
+        1,
+        2,
+        2
+      ],
+      "to": [
+        2,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "06a10507-dcbe-5294-b142-0e3a3ef9952a",
+      "from": [
+        2,
+        2,
+        2
+      ],
+      "to": [
+        5,
+        4,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "b2659b1f-0333-5d8b-8c51-1963eea4391c",
+      "from": [
+        2,
+        12,
+        2
+      ],
+      "to": [
+        5,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "77c3d10e-1022-5465-9ace-b1495860d6df",
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        5,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "c40c9bd5-e195-5968-a5b0-40688c142392",
+      "from": [
+        1,
+        2,
+        5.9990234375
+      ],
+      "to": [
+        5,
+        7,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "b8736444-6d61-5179-baef-5ffe46324f50",
+      "from": [
+        1,
+        9,
+        5.9990234375
+      ],
+      "to": [
+        5,
+        14,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head west",
+      "type": "cube",
+      "uuid": "96c2988e-504b-5e84-a172-8c31282ab6d2",
+      "from": [
+        1,
+        2,
+        2
+      ],
+      "to": [
+        1.0009765625,
+        14,
+        6
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head east",
+      "type": "cube",
+      "uuid": "e4d1dc21-bc9a-5a1c-8b84-4cab4ee0ba6b",
+      "from": [
+        4.9990234375,
+        2,
+        2
+      ],
+      "to": [
+        5,
+        14,
+        6
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head down",
+      "type": "cube",
+      "uuid": "47402458-b245-58ed-a179-5a2dbcbcb881",
+      "from": [
+        1,
+        2,
+        2
+      ],
+      "to": [
+        5,
+        2.0009765625,
+        6
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head up",
+      "type": "cube",
+      "uuid": "4d779403-9901-57f4-9ca5-6244c0186d4d",
+      "from": [
+        1,
+        13.9990234375,
+        2
+      ],
+      "to": [
+        5,
+        14,
+        6
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face north",
+      "type": "cube",
+      "uuid": "1e1a3512-bf6a-566a-a275-05bbb1f3413f",
+      "from": [
+        2,
+        4,
+        1
+      ],
+      "to": [
+        4,
+        12,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face west",
+      "type": "cube",
+      "uuid": "ae6ee096-4f63-5890-9df3-79b3842e7419",
+      "from": [
+        2,
+        4,
+        1
+      ],
+      "to": [
+        2.0009765625,
+        12,
+        2
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face east",
+      "type": "cube",
+      "uuid": "08d2401c-b292-573e-a425-6c06c1a6101c",
+      "from": [
+        3.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        4,
+        12,
+        2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face down",
+      "type": "cube",
+      "uuid": "e8dedab5-6f72-5abd-893a-f72e78e91cd0",
+      "from": [
+        2,
+        4,
+        1
+      ],
+      "to": [
+        4,
+        4.0009765625,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face up",
+      "type": "cube",
+      "uuid": "6fe720d7-1750-57bd-84f9-124a6f0d07c6",
+      "from": [
+        2,
+        11.9990234375,
+        1
+      ],
+      "to": [
+        4,
+        12,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "a62f049e-7039-5234-815b-268974742803",
+      "from": [
+        6,
+        2,
+        2
+      ],
+      "to": [
+        7,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "c5fa6861-e45c-50f5-b1ae-af707022a73c",
+      "from": [
+        7,
+        2,
+        2
+      ],
+      "to": [
+        10,
+        4,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "1ac68e2a-4b2d-5dcf-96b1-46a7befd90d2",
+      "from": [
+        7,
+        12,
+        2
+      ],
+      "to": [
+        10,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "b17abe72-c9c6-56fd-bcea-a62a94f06811",
+      "from": [
+        9,
+        4,
+        2
+      ],
+      "to": [
+        10,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "aa122528-7bd9-572a-ae32-f4d4546e1a13",
+      "from": [
+        6,
+        2,
+        5.9990234375
+      ],
+      "to": [
+        10,
+        6,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "3775d992-0411-5c08-b3db-ee2d9d022ea7",
+      "from": [
+        6,
+        10,
+        5.9990234375
+      ],
+      "to": [
+        10,
+        14,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head west",
+      "type": "cube",
+      "uuid": "a2387747-77df-566c-baa4-f7bbb5515065",
+      "from": [
+        6,
+        2,
+        2
+      ],
+      "to": [
+        6.0009765625,
+        14,
+        6
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head east",
+      "type": "cube",
+      "uuid": "f49f1bae-2995-550d-94c4-f65e7593456e",
+      "from": [
+        9.9990234375,
+        2,
+        2
+      ],
+      "to": [
+        10,
+        14,
+        6
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head down",
+      "type": "cube",
+      "uuid": "e5b60d2a-dd60-59df-8e7d-ee8653bb6aa7",
+      "from": [
+        6,
+        2,
+        2
+      ],
+      "to": [
+        10,
+        2.0009765625,
+        6
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head up",
+      "type": "cube",
+      "uuid": "bda30be6-4e34-5286-9462-9c1c008eb388",
+      "from": [
+        6,
+        13.9990234375,
+        2
+      ],
+      "to": [
+        10,
+        14,
+        6
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face north",
+      "type": "cube",
+      "uuid": "66e10aa5-d914-550b-af50-2922b132fefa",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        12,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face west",
+      "type": "cube",
+      "uuid": "210784ee-77bb-522d-9067-587411e68afa",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        7.0009765625,
+        12,
+        2
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face east",
+      "type": "cube",
+      "uuid": "adb64293-ae7e-5296-ba55-71b32ff42f9c",
+      "from": [
+        8.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        12,
+        2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face down",
+      "type": "cube",
+      "uuid": "ab1ce721-76c2-5cfb-b5d8-75e551c86369",
+      "from": [
+        7,
+        4,
+        1
+      ],
+      "to": [
+        9,
+        4.0009765625,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face up",
+      "type": "cube",
+      "uuid": "98ac28ab-fc14-533e-8da0-f80ea32a52d2",
+      "from": [
+        7,
+        11.9990234375,
+        1
+      ],
+      "to": [
+        9,
+        12,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "8cdd7645-3d2a-506f-a33f-4caf8c2b99a3",
+      "from": [
+        11,
+        2,
+        2
+      ],
+      "to": [
+        12,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "730bf780-8dc0-573c-af12-1e4c2f681394",
+      "from": [
+        12,
+        2,
+        2
+      ],
+      "to": [
+        15,
+        4,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "a4706e49-bb48-592c-8ae6-eef44563b606",
+      "from": [
+        12,
+        12,
+        2
+      ],
+      "to": [
+        15,
+        14,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head north",
+      "type": "cube",
+      "uuid": "2d2afaa2-bf65-5b8b-8e9e-bd277e13bdf5",
+      "from": [
+        14,
+        4,
+        2
+      ],
+      "to": [
+        15,
+        12,
+        2.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "33591f27-6970-553d-ac7a-ab793fc40ec9",
+      "from": [
+        11,
+        2,
+        5.9990234375
+      ],
+      "to": [
+        15,
+        7,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head south",
+      "type": "cube",
+      "uuid": "b432672c-8717-5f50-929c-28fc32e5b500",
+      "from": [
+        11,
+        9,
+        5.9990234375
+      ],
+      "to": [
+        15,
+        14,
+        6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head west",
+      "type": "cube",
+      "uuid": "8b3ac92f-021a-5068-9b7e-cc4f0139fe7a",
+      "from": [
+        11,
+        2,
+        2
+      ],
+      "to": [
+        11.0009765625,
+        14,
+        6
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head east",
+      "type": "cube",
+      "uuid": "5738bffa-a522-5f4a-a791-4b6694cd70a7",
+      "from": [
+        14.9990234375,
+        2,
+        2
+      ],
+      "to": [
+        15,
+        14,
+        6
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head down",
+      "type": "cube",
+      "uuid": "c9263213-5fed-5d7b-a23f-6f594fa51de9",
+      "from": [
+        11,
+        2,
+        2
+      ],
+      "to": [
+        15,
+        2.0009765625,
+        6
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey interferometer head up",
+      "type": "cube",
+      "uuid": "03d81116-fa68-59ad-923c-ff6929602674",
+      "from": [
+        11,
+        13.9990234375,
+        2
+      ],
+      "to": [
+        15,
+        14,
+        6
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face north",
+      "type": "cube",
+      "uuid": "8732e78d-11ec-578b-a7d6-9c5017db83ae",
+      "from": [
+        12,
+        4,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        1.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face west",
+      "type": "cube",
+      "uuid": "fad975fb-41bf-5816-90bb-cc1fbcbdf4a6",
+      "from": [
+        12,
+        4,
+        1
+      ],
+      "to": [
+        12.0009765625,
+        12,
+        2
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face east",
+      "type": "cube",
+      "uuid": "92061067-8570-5cf8-994a-004c7207d84b",
+      "from": [
+        13.9990234375,
+        4,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face down",
+      "type": "cube",
+      "uuid": "759601c6-1087-5e0b-b560-47ce454e865a",
+      "from": [
+        12,
+        4,
+        1
+      ],
+      "to": [
+        14,
+        4.0009765625,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey instrument face up",
+      "type": "cube",
+      "uuid": "df7b5d98-0eab-583b-ad2d-a77ed4e7aba5",
+      "from": [
+        12,
+        11.9990234375,
+        1
+      ],
+      "to": [
+        14,
+        12,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline north",
+      "type": "cube",
+      "uuid": "d9b399fe-617d-5846-9263-9001b1a366ac",
+      "from": [
+        5,
+        7,
+        6
+      ],
+      "to": [
+        6,
+        9,
+        6.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline north",
+      "type": "cube",
+      "uuid": "309dcae5-4c69-5ef7-a139-8bc50a7986c7",
+      "from": [
+        10,
+        7,
+        6
+      ],
+      "to": [
+        11,
+        9,
+        6.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline south",
+      "type": "cube",
+      "uuid": "637ce539-306c-5613-b950-9b6444457a0b",
+      "from": [
+        1,
+        7,
+        8.9990234375
+      ],
+      "to": [
+        6,
+        9,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline south",
+      "type": "cube",
+      "uuid": "03aff304-713f-5db3-b580-da3c8d3e20f1",
+      "from": [
+        10,
+        7,
+        8.9990234375
+      ],
+      "to": [
+        15,
+        9,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline west",
+      "type": "cube",
+      "uuid": "83c3cbd8-6984-54aa-9b12-8f80a2e8a5fd",
+      "from": [
+        1,
+        7,
+        6
+      ],
+      "to": [
+        1.0009765625,
+        9,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline east",
+      "type": "cube",
+      "uuid": "96410c83-21a9-5c27-8501-f1c337772780",
+      "from": [
+        14.9990234375,
+        7,
+        6
+      ],
+      "to": [
+        15,
+        9,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline down",
+      "type": "cube",
+      "uuid": "ceb974cf-c7bd-5fa9-a8a2-b4ebe5af2f34",
+      "from": [
+        1,
+        7,
+        6
+      ],
+      "to": [
+        6,
+        7.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline down",
+      "type": "cube",
+      "uuid": "6c090db0-a7e8-57c0-ab3a-1d6478ca0671",
+      "from": [
+        10,
+        7,
+        6
+      ],
+      "to": [
+        15,
+        7.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline up",
+      "type": "cube",
+      "uuid": "919f4445-8f00-5d1a-bddb-b40df9f24a16",
+      "from": [
+        1,
+        8.9990234375,
+        6
+      ],
+      "to": [
+        6,
+        9,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "survey lateral baseline up",
+      "type": "cube",
+      "uuid": "3374e56c-68ee-553a-9609-b7661ef4499d",
+      "from": [
+        10,
+        8.9990234375,
+        6
+      ],
+      "to": [
+        15,
+        9,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "survey_array_offline_kit.png",
+      "id": "0",
+      "relative_path": "survey_array_offline_kit.png",
+      "uuid": "76d4004c-376c-5716-82db-474fb26ad5ec"
+    }
+  ],
+  "outliner": [
+    "61085d68-f687-5fa8-b467-684503ad5f9c",
+    "891b8cb8-69d0-5ab9-9181-6e29aeceb183",
+    "95ab6e31-0c99-56c0-8ce8-5156a4419e09",
+    "6d151a5f-c7c6-57ea-bddc-0500c433af93",
+    "999de4f4-71a6-5e67-b985-9ecfe336a14e",
+    "f27b071e-36bf-5e5c-bb98-077eeb765af2",
+    "a04ab387-55eb-52b1-801f-86b32b4ab7b4",
+    "ce14f01d-0273-5b7d-9ced-3fe8f0eeaa15",
+    "92d96c86-cfcb-5691-a101-85fd947516e7",
+    "9c090280-0c7c-5f81-b1f6-ab476ff4bac1",
+    "e02761cc-2eb1-5852-a8c3-9ba271352be4",
+    "72b6c2b2-10cd-5ceb-b79d-97176092996a",
+    "49eaa1df-f850-5ac6-ad20-542b36dc759f",
+    "2871a00c-9de2-51df-aabf-d0724592a8b1",
+    "70186e08-24c2-522c-b881-19fe4c961182",
+    "2e3373b0-b579-5b4a-af4f-2e245a7443ec",
+    "ccc8d363-844b-553a-b9c7-6c3957af4027",
+    "d191613f-81d2-57d4-936c-4c9410f943e6",
+    "06a10507-dcbe-5294-b142-0e3a3ef9952a",
+    "b2659b1f-0333-5d8b-8c51-1963eea4391c",
+    "77c3d10e-1022-5465-9ace-b1495860d6df",
+    "c40c9bd5-e195-5968-a5b0-40688c142392",
+    "b8736444-6d61-5179-baef-5ffe46324f50",
+    "96c2988e-504b-5e84-a172-8c31282ab6d2",
+    "e4d1dc21-bc9a-5a1c-8b84-4cab4ee0ba6b",
+    "47402458-b245-58ed-a179-5a2dbcbcb881",
+    "4d779403-9901-57f4-9ca5-6244c0186d4d",
+    "1e1a3512-bf6a-566a-a275-05bbb1f3413f",
+    "ae6ee096-4f63-5890-9df3-79b3842e7419",
+    "08d2401c-b292-573e-a425-6c06c1a6101c",
+    "e8dedab5-6f72-5abd-893a-f72e78e91cd0",
+    "6fe720d7-1750-57bd-84f9-124a6f0d07c6",
+    "a62f049e-7039-5234-815b-268974742803",
+    "c5fa6861-e45c-50f5-b1ae-af707022a73c",
+    "1ac68e2a-4b2d-5dcf-96b1-46a7befd90d2",
+    "b17abe72-c9c6-56fd-bcea-a62a94f06811",
+    "aa122528-7bd9-572a-ae32-f4d4546e1a13",
+    "3775d992-0411-5c08-b3db-ee2d9d022ea7",
+    "a2387747-77df-566c-baa4-f7bbb5515065",
+    "f49f1bae-2995-550d-94c4-f65e7593456e",
+    "e5b60d2a-dd60-59df-8e7d-ee8653bb6aa7",
+    "bda30be6-4e34-5286-9462-9c1c008eb388",
+    "66e10aa5-d914-550b-af50-2922b132fefa",
+    "210784ee-77bb-522d-9067-587411e68afa",
+    "adb64293-ae7e-5296-ba55-71b32ff42f9c",
+    "ab1ce721-76c2-5cfb-b5d8-75e551c86369",
+    "98ac28ab-fc14-533e-8da0-f80ea32a52d2",
+    "8cdd7645-3d2a-506f-a33f-4caf8c2b99a3",
+    "730bf780-8dc0-573c-af12-1e4c2f681394",
+    "a4706e49-bb48-592c-8ae6-eef44563b606",
+    "2d2afaa2-bf65-5b8b-8e9e-bd277e13bdf5",
+    "33591f27-6970-553d-ac7a-ab793fc40ec9",
+    "b432672c-8717-5f50-929c-28fc32e5b500",
+    "8b3ac92f-021a-5068-9b7e-cc4f0139fe7a",
+    "5738bffa-a522-5f4a-a791-4b6694cd70a7",
+    "c9263213-5fed-5d7b-a23f-6f594fa51de9",
+    "03d81116-fa68-59ad-923c-ff6929602674",
+    "8732e78d-11ec-578b-a7d6-9c5017db83ae",
+    "fad975fb-41bf-5816-90bb-cc1fbcbdf4a6",
+    "92061067-8570-5cf8-994a-004c7207d84b",
+    "759601c6-1087-5e0b-b560-47ce454e865a",
+    "df7b5d98-0eab-583b-ad2d-a77ed4e7aba5",
+    "d9b399fe-617d-5846-9263-9001b1a366ac",
+    "309dcae5-4c69-5ef7-a139-8bc50a7986c7",
+    "637ce539-306c-5613-b950-9b6444457a0b",
+    "03aff304-713f-5db3-b580-da3c8d3e20f1",
+    "83c3cbd8-6984-54aa-9b12-8f80a2e8a5fd",
+    "96410c83-21a9-5c27-8501-f1c337772780",
+    "ceb974cf-c7bd-5fa9-a8a2-b4ebe5af2f34",
+    "6c090db0-a7e8-57c0-ab3a-1d6478ca0671",
+    "919f4445-8f00-5d1a-bddb-b40df9f24a16",
+    "3374e56c-68ee-553a-9609-b7661ef4499d"
+  ]
+}

@@ -22,6 +22,20 @@ class ThrusterPlumeEffectsTest {
 
     private final ThrusterPlumeEffects effects = new ThrusterPlumeEffects();
 
+    @Test
+    void thePublicationAnchorIsHeldAndReplacementsDoNotReinterpretOldFadingSamples() {
+        ModelPoint first = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        ModelPoint replacement = new ModelPoint(-28699990, 128, 12300000);
+        effects.accept(SHIP, first, List.of(plume(1, 1)), 0L);
+        var held = effects.exhaust(5, 0).get(0);
+        assertEquals(first, held.modelAnchor());
+        effects.accept(SHIP, replacement, List.of(plume(2, 1)), 5L);
+        var updated = effects.exhaust(5, 0).get(0);
+        assertEquals(replacement, updated.modelAnchor());
+        assertEquals(1, updated.plumes().size(), "old fade samples cannot acquire the replacement origin");
+        assertEquals(plume(2, 1), updated.plumes().get(0).sample());
+    }
+
     private static ActuatorPlumeSample plume(double x, double magnitude) {
         return ActuatorPlumeSample.of(
                 new ModelPoint(x, 0.0, -8.0), AFT, ActuatorClass.MAIN_ENGINE, magnitude, false);

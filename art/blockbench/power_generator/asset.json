@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "power_generator",
+  "model": "power_generator.bbmodel",
+  "textures": [
+    "power_generator_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "power_generator_offline.bbmodel",
+      "textures": [
+        "power_generator_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "power_generator_damaged.bbmodel",
+      "textures": [
+        "power_generator_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  }
+}

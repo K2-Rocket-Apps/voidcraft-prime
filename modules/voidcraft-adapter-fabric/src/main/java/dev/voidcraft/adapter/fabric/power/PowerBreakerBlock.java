@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.power;
 
+import dev.voidcraft.adapter.fabric.content.MachineryConditionProperty;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -30,13 +31,14 @@ public final class PowerBreakerBlock extends BaseEntityBlock {
 
     public PowerBreakerBlock(Properties properties) {
         super(properties);
-        registerDefaultState(getStateDefinition().any().setValue(OPEN, false));
+        registerDefaultState(getStateDefinition().any().setValue(OPEN, false)
+                .setValue(MachineryConditionProperty.CONDITION, MachineryConditionProperty.Value.OFFLINE));
     }
 
     @Override
     protected void createBlockStateDefinition(
             StateDefinition.Builder<net.minecraft.world.level.block.Block, BlockState> builder) {
-        builder.add(OPEN);
+        builder.add(OPEN, MachineryConditionProperty.CONDITION);
     }
 
     @Override

@@ -1,0 +1,11 @@
+{
+  "model": "thruster_light_damaged",
+  "quad_budget": 112,
+  "quads": 62,
+  "resolution": 64,
+  "texture_png_bytes": 2558,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "thruster_light_damaged_kit.png"
+  ]
+}

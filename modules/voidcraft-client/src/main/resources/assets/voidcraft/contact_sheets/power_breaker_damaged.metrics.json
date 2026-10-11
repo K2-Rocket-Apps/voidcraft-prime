@@ -1,0 +1,11 @@
+{
+  "model": "power_breaker_damaged",
+  "quad_budget": 80,
+  "quads": 43,
+  "resolution": 32,
+  "texture_png_bytes": 1012,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "power_breaker_damaged_kit.png"
+  ]
+}

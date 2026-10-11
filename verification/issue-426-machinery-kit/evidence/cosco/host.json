@@ -1,0 +1,26 @@
+{
+  "tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime",
+  "harness": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\verification\\issue-426-machinery-kit\\MachineryKitCapture.java.txt",
+  "platform": "Windows",
+  "python": "3.14.7",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "display": "host",
+  "expected_renderer": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runClient",
+    "--no-daemon",
+    "--console=plain"
+  ],
+  "marker_tag": "MACHINERYKIT",
+  "world_name": "machinery-kit-capture-cosco",
+  "started_utc": "2026-10-09T14:02:54.477477+00:00",
+  "provenance": {
+    "staged_harness_sha256": "5a141f4311fa362b9770e4869aba578d82df4cd5a0197aa1c085048c30fb73c4",
+    "asset_pipeline_index_sha256": "02f2af8bb594ca51eb175543ee288a43f74ce9ed93a5232249fd19f8ea8127f0",
+    "git_head": "9fb8d153a2c11156cd3d958fcf2aae317eedb671"
+  }
+}

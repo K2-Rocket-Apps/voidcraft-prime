@@ -1,0 +1,697 @@
+MACHINERYKIT installed
+MACHINERYKIT host renderer='NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2' vendor='NVIDIA Corporation' gl='3.2.0 NVIDIA 617.14' java=17.0.20.1
+MACHINERYKIT scenario sandbox ship endeavour requested
+MACHINERYKIT arena world plate=(0,-59,50)
+MACHINERYKIT components Endeavour=288 (scenario discovery)
+MACHINERYKIT reply [SANDBOX] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+MACHINERYKIT live ship engineId=4 model origin=(-28669952,128,12290047) extent=BlockRegion[min=cell(-28669965, 128, 12290026), max=cell(-28669939, 137, 12290073), cellCount=12960]
+MACHINERYKIT reply you are on ship#1@3
+MACHINERYKIT reply components of voidcraft:power/generator: live=4 shown=4 truncated=false
+MACHINERYKIT reply component#119 voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] state=OPERATIONAL rev=rev#1 at=(-28669953,130,12290039) forward=(0.0,1.0,0.0) from=voidcraft:reactor_core@(-28669953,130,12290039) topics=[POWER_TOPOLOGY] queued=0 power:power/generator declared=1024 link=16 closed=true
+MACHINERYKIT reply component#164 voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] state=OPERATIONAL rev=rev#1 at=(-28669952,130,12290038) forward=(0.0,1.0,0.0) from=voidcraft:reactor_core@(-28669952,130,12290038) topics=[POWER_TOPOLOGY] queued=0 power:power/generator declared=1024 link=16 closed=true
+MACHINERYKIT reply component#166 voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] state=OPERATIONAL rev=rev#1 at=(-28669952,130,12290040) forward=(0.0,1.0,0.0) from=voidcraft:reactor_core@(-28669952,130,12290040) topics=[POWER_TOPOLOGY] queued=0 power:power/generator declared=1024 link=16 closed=true
+MACHINERYKIT reply component#204 voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] state=OPERATIONAL rev=rev#1 at=(-28669951,130,12290039) forward=(0.0,1.0,0.0) from=voidcraft:reactor_core@(-28669951,130,12290039) topics=[POWER_TOPOLOGY] queued=0 power:power/generator declared=1024 link=16 closed=true
+MACHINERYKIT registered=51 shipOwned=51 conditionVariants=active,offline,damaged itemModels=51
+MACHINERYKIT fixture rail=ship-owned-conduit at model (0,6,6)..(0,8,16)..(-10,8,16)..(-10,8,38) deck=469 cells; 21 active samples each adjacent to a 64 W placed generator (16 W link rating)
+MACHINERYKIT reply components: live=430 shown=64 truncated=true refusedSamples=0
+MACHINERYKIT step count-real-Endeavour-fixture
+MACHINERYKIT COUNT Endeavour base=288 fixtureLive=430 source=authoritative-inspect-component
+MACHINERYKIT step scram-offline-gallery-sources
+MACHINERYKIT OFFLINE reactor-command=SCRAM component#345 ship#1
+MACHINERYKIT OFFLINE reactor-command=SCRAM component#409 ship#1
+MACHINERYKIT step production-ewar-mode
+MACHINERYKIT EWAR submitted normal StationGateway command=voidcraft:ewar.set_mode components=component#350,component#380 station=station#2
+MACHINERYKIT step production-ewar-result
+MACHINERYKIT step preflight-21-machinery-families
+MACHINERYKIT PREFLIGHT families=21 source=server-registry-power-allocation client=replicated-blockstates
+MACHINERYKIT PREFLIGHT family=beam-mount record=component#351/voidcraft:weapon/beam_mount health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=WeaponExtension[typeId=voidcraft:weapon/beam_mount, kind=BEAM, frequencyDeciGhz=505, state=WeaponState[capacitorCharge=1000, heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=phaser-array record=component#352/voidcraft:weapon/phaser_array health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=WeaponExtension[typeId=voidcraft:weapon/phaser_array, kind=PHASER_ARRAY, frequencyDeciGhz=505, state=WeaponState[capacitorCharge=800, heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=spinal-mount record=component#353/voidcraft:weapon/spinal_mount health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=WeaponExtension[typeId=voidcraft:weapon/spinal_mount, kind=SPINAL, frequencyDeciGhz=505, state=WeaponState[capacitorCharge=4000, heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=spinal-mount-capital record=component#354/voidcraft:weapon/spinal_mount health=ComponentHealth[current=250, maximum=250] operating=OPERATIONAL powerReady=false attached=null extension=WeaponExtension[typeId=voidcraft:weapon/spinal_mount, kind=SPINAL, frequencyDeciGhz=505, state=WeaponState[capacitorCharge=12000, heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=launcher-mount record=component#355/voidcraft:launcher/mount health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=400, served=400, priority=HIGH, reason=NONE] extension=LauncherExtension[typeId=voidcraft:launcher/mount, chamberedKind=TORPEDO, state=LauncherState[heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=launcher-magazine record=component#356/voidcraft:launcher/magazine health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=MagazineExtension[typeId=voidcraft:launcher/magazine, feedsLauncher=Optional[component#355], loadedKind=TORPEDO, state=MagazineState[roundsLoaded=4, reloadTicksRemaining=0, loadedKind=TORPEDO]] serverActiveSample=active serverGallery=active clientActiveSample=active clientGallery=active
+MACHINERYKIT PREFLIGHT family=point-defense record=component#357/voidcraft:pointdefense/mount health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=400, served=400, priority=HIGH, reason=NONE] extension=PointDefenseExtension[typeId=voidcraft:pointdefense/mount, state=PointDefenseState[heat=0, cooldownRemainingTicks=0, alarmLevel=NOMINAL, mode=AUTO]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=maneuvering-thruster record=component#358/voidcraft:thruster/maneuvering health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=8, served=8, priority=HIGH, reason=NONE] extension=ThrusterExtension[typeId=voidcraft:thruster/maneuvering, maxThrustNewtons=250000.0, controlState=ENABLED, powerFraction=1.0, demandThrottle=0.0, alignment=Optional.empty] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=main-engine record=component#433/voidcraft:thruster/main_engine health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=8, served=8, priority=HIGH, reason=NONE] extension=ThrusterExtension[typeId=voidcraft:thruster/main_engine, maxThrustNewtons=2500000.0, controlState=ENABLED, powerFraction=1.0, demandThrottle=0.0, alignment=Optional[AlignmentConstraint[axis=ModelVector[x=0.0, y=0.0, z=1.0], maxAngleRadians=0.2617993877991494]]] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=lift-engine record=component#434/voidcraft:thruster/lift_engine health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=8, served=8, priority=HIGH, reason=NONE] extension=ThrusterExtension[typeId=voidcraft:thruster/lift_engine, maxThrustNewtons=2500000.0, controlState=ENABLED, powerFraction=1.0, demandThrottle=0.0, alignment=Optional.empty] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=power-generator record=component#435/voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/generator, declaredCapacity=64, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=power-consumer record=component#436/voidcraft:power/consumer health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/consumer, declaredCapacity=8, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=power-breaker record=component#437/voidcraft:power/breaker health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/breaker, declaredCapacity=0, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=power-conduit record=component#438/voidcraft:power/conduit health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/conduit, declaredCapacity=0, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=power-storage record=component#439/voidcraft:power/storage health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/storage, declaredCapacity=32, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=reactor-core record=component#440/voidcraft:power/generator health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=null extension=PowerLinkExtension[typeId=voidcraft:power/generator, declaredCapacity=1024, linkCapacity=16, closed=true] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=shield-emitter record=component#441/voidcraft:shield/emitter health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=null serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=search-array record=component#442/voidcraft:sensor/search_array health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=60, served=60, priority=NORMAL, reason=NONE] extension=SensorExtension[typeId=voidcraft:sensor/search_array, mode=ACTIVE] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=survey-array record=component#443/voidcraft:sensor/survey_array health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=true attached=PowerConsumerShare[demand=180, served=180, priority=NORMAL, reason=NONE] extension=SensorExtension[typeId=voidcraft:sensor/survey_array, mode=ACTIVE] serverActiveSample=active serverGallery=offline clientActiveSample=active clientGallery=offline
+MACHINERYKIT PREFLIGHT family=jammer-array record=component#444/voidcraft:ewar/jammer_array health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=EwarExtension[typeId=voidcraft:ewar/jammer_array, mode=STANDBY] serverActiveSample=offline serverGallery=offline clientActiveSample=offline clientGallery=offline
+MACHINERYKIT PREFLIGHT family=decoy-launcher record=component#445/voidcraft:ewar/decoy_launcher health=ComponentHealth[current=100, maximum=100] operating=OPERATIONAL powerReady=false attached=null extension=EwarExtension[typeId=voidcraft:ewar/decoy_launcher, mode=STANDBY] serverActiveSample=offline serverGallery=offline clientActiveSample=offline clientGallery=offline
+MACHINERYKIT step pose-powered-Endeavour
+MACHINERYKIT step powered-Endeavour
+MACHINERYKIT VIEW_COUNT view=powered-endeavour physicalCells=430 clientLoadedMachinery=415 frustumCandidates=414 occlusion=unmeasured gpuDraws=unmeasured ship#1 engineId=4
+MACHINERYKIT SHOT 01-powered-endeavour bytes=938858 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\01-powered-endeavour.png
+MACHINERYKIT step gallery-row-0
+MACHINERYKIT step gallery-row-shot-0
+MACHINERYKIT SHOT 02-gallery-row-00 bytes=1136504 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-00.png
+MACHINERYKIT step gallery-row-1
+MACHINERYKIT step gallery-row-shot-1
+MACHINERYKIT SHOT 02-gallery-row-01 bytes=1128293 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-01.png
+MACHINERYKIT step gallery-row-2
+MACHINERYKIT step gallery-row-shot-2
+MACHINERYKIT SHOT 02-gallery-row-02 bytes=1126461 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-02.png
+MACHINERYKIT step gallery-row-3
+MACHINERYKIT step gallery-row-shot-3
+MACHINERYKIT SHOT 02-gallery-row-03 bytes=1125448 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-03.png
+MACHINERYKIT step gallery-row-4
+MACHINERYKIT step gallery-row-shot-4
+MACHINERYKIT SHOT 02-gallery-row-04 bytes=1104816 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-04.png
+MACHINERYKIT step gallery-row-5
+MACHINERYKIT step gallery-row-shot-5
+MACHINERYKIT SHOT 02-gallery-row-05 bytes=1082343 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-05.png
+MACHINERYKIT step gallery-row-6
+MACHINERYKIT step gallery-row-shot-6
+MACHINERYKIT SHOT 02-gallery-row-06 bytes=1070444 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-06.png
+MACHINERYKIT step gallery-row-7
+MACHINERYKIT step gallery-row-shot-7
+MACHINERYKIT SHOT 02-gallery-row-07 bytes=1021812 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-07.png
+MACHINERYKIT step gallery-row-8
+MACHINERYKIT step gallery-row-shot-8
+MACHINERYKIT SHOT 02-gallery-row-08 bytes=1004525 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\02-gallery-row-08.png
+MACHINERYKIT step state-active-beam-mount
+MACHINERYKIT STATE family=beam-mount condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290065}
+MACHINERYKIT step state-active-shot-beam-mount
+MACHINERYKIT SHOT 05-beam-mount-active bytes=640734 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-beam-mount-active.png
+MACHINERYKIT step state-offline-beam-mount
+MACHINERYKIT STATE family=beam-mount condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290035}
+MACHINERYKIT step state-offline-shot-beam-mount
+MACHINERYKIT SHOT 06-beam-mount-offline bytes=716060 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-beam-mount-offline.png
+MACHINERYKIT step state-active-phaser-array
+MACHINERYKIT STATE family=phaser-array condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290066}
+MACHINERYKIT step state-active-shot-phaser-array
+MACHINERYKIT SHOT 05-phaser-array-active bytes=659691 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-phaser-array-active.png
+MACHINERYKIT step state-offline-phaser-array
+MACHINERYKIT STATE family=phaser-array condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290044}
+MACHINERYKIT step state-offline-shot-phaser-array
+MACHINERYKIT SHOT 06-phaser-array-offline bytes=658147 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-phaser-array-offline.png
+MACHINERYKIT step state-active-spinal-mount
+MACHINERYKIT STATE family=spinal-mount condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290067}
+MACHINERYKIT step state-active-shot-spinal-mount
+MACHINERYKIT SHOT 05-spinal-mount-active bytes=638091 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-spinal-mount-active.png
+MACHINERYKIT step state-offline-spinal-mount
+MACHINERYKIT STATE family=spinal-mount condition=offline modelCell=BlockPos{x=-28669960, y=137, z=12290056}
+MACHINERYKIT step state-offline-shot-spinal-mount
+MACHINERYKIT SHOT 06-spinal-mount-offline bytes=576305 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-spinal-mount-offline.png
+MACHINERYKIT step state-active-spinal-mount-capital
+MACHINERYKIT STATE family=spinal-mount-capital condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290068}
+MACHINERYKIT step state-active-shot-spinal-mount-capital
+MACHINERYKIT SHOT 05-spinal-mount-capital-active bytes=629547 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-spinal-mount-capital-active.png
+MACHINERYKIT step state-offline-spinal-mount-capital
+MACHINERYKIT STATE family=spinal-mount-capital condition=offline modelCell=BlockPos{x=-28669958, y=137, z=12290056}
+MACHINERYKIT step state-offline-shot-spinal-mount-capital
+MACHINERYKIT SHOT 06-spinal-mount-capital-offline bytes=580670 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-spinal-mount-capital-offline.png
+MACHINERYKIT step state-active-launcher-mount
+MACHINERYKIT STATE family=launcher-mount condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290069}
+MACHINERYKIT step state-active-shot-launcher-mount
+MACHINERYKIT SHOT 05-launcher-mount-active bytes=642066 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-launcher-mount-active.png
+MACHINERYKIT step state-offline-launcher-mount
+MACHINERYKIT STATE family=launcher-mount condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290041}
+MACHINERYKIT step state-offline-shot-launcher-mount
+MACHINERYKIT SHOT 06-launcher-mount-offline bytes=668914 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-launcher-mount-offline.png
+MACHINERYKIT step state-active-launcher-magazine
+MACHINERYKIT STATE family=launcher-magazine condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290070}
+MACHINERYKIT step state-active-shot-launcher-magazine
+MACHINERYKIT SHOT 05-launcher-magazine-active bytes=610100 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-launcher-magazine-active.png
+MACHINERYKIT step remove-compatible-launchers-for-magazine-offline
+MACHINERYKIT MAGAZINE_OFFLINE source=production-association temporarilyRemovedStandardLaunchers=3 cells=[BlockPos{x=-28669955, y=131, z=12290070}, BlockPos{x=-28669962, y=137, z=12290041}, BlockPos{x=-28669962, y=137, z=12290069}] actor=devcommand restoration=after-offline-photo
+MACHINERYKIT step state-offline-launcher-magazine
+MACHINERYKIT STATE family=launcher-magazine condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290038}
+MACHINERYKIT step state-offline-shot-launcher-magazine
+MACHINERYKIT SHOT 06-launcher-magazine-offline bytes=658579 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-launcher-magazine-offline.png
+MACHINERYKIT step restore-compatible-launchers
+MACHINERYKIT MAGAZINE_RESTORE standardLaunchers=3 cells=[RestoreBlock[cell=BlockPos{x=-28669955, y=131, z=12290070}, idAndProperties=voidcraft:launcher_mount[facing=south], facing=south], RestoreBlock[cell=BlockPos{x=-28669962, y=137, z=12290041}, idAndProperties=voidcraft:launcher_mount[facing=north], facing=north], RestoreBlock[cell=BlockPos{x=-28669962, y=137, z=12290069}, idAndProperties=voidcraft:launcher_mount[facing=north], facing=north]]
+MACHINERYKIT step verify-compatible-launchers-restored
+MACHINERYKIT MAGAZINE_RESTORE verified=3 authoritative-discovery-wait=70ticks
+MACHINERYKIT step state-active-point-defense
+MACHINERYKIT STATE family=point-defense condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290071}
+MACHINERYKIT step state-active-shot-point-defense
+MACHINERYKIT SHOT 05-point-defense-active bytes=610944 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-point-defense-active.png
+MACHINERYKIT step state-offline-point-defense
+MACHINERYKIT STATE family=point-defense condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290047}
+MACHINERYKIT step state-offline-shot-point-defense
+MACHINERYKIT SHOT 06-point-defense-offline bytes=655083 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-point-defense-offline.png
+MACHINERYKIT step state-active-maneuvering-thruster
+MACHINERYKIT STATE family=maneuvering-thruster condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290072}
+MACHINERYKIT step state-active-shot-maneuvering-thruster
+MACHINERYKIT SHOT 05-maneuvering-thruster-active bytes=623987 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-maneuvering-thruster-active.png
+MACHINERYKIT step state-offline-maneuvering-thruster
+MACHINERYKIT STATE family=maneuvering-thruster condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290059}
+MACHINERYKIT step state-offline-shot-maneuvering-thruster
+MACHINERYKIT SHOT 06-maneuvering-thruster-offline bytes=616619 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-maneuvering-thruster-offline.png
+MACHINERYKIT step state-active-main-engine
+MACHINERYKIT STATE family=main-engine condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290073}
+MACHINERYKIT step state-active-shot-main-engine
+MACHINERYKIT SHOT 05-main-engine-active bytes=643512 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-main-engine-active.png
+MACHINERYKIT step state-offline-main-engine
+MACHINERYKIT STATE family=main-engine condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290044}
+MACHINERYKIT step state-offline-shot-main-engine
+MACHINERYKIT SHOT 06-main-engine-offline bytes=667127 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-main-engine-offline.png
+MACHINERYKIT step state-active-lift-engine
+MACHINERYKIT STATE family=lift-engine condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290074}
+MACHINERYKIT step state-active-shot-lift-engine
+MACHINERYKIT SHOT 05-lift-engine-active bytes=658230 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-lift-engine-active.png
+MACHINERYKIT step state-offline-lift-engine
+MACHINERYKIT STATE family=lift-engine condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290041}
+MACHINERYKIT step state-offline-shot-lift-engine
+MACHINERYKIT SHOT 06-lift-engine-offline bytes=675534 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-lift-engine-offline.png
+MACHINERYKIT step state-active-power-generator
+MACHINERYKIT STATE family=power-generator condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290075}
+MACHINERYKIT step state-active-shot-power-generator
+MACHINERYKIT SHOT 05-power-generator-active bytes=665885 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-power-generator-active.png
+MACHINERYKIT step state-offline-power-generator
+MACHINERYKIT STATE family=power-generator condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290050}
+MACHINERYKIT step state-offline-shot-power-generator
+MACHINERYKIT SHOT 06-power-generator-offline bytes=651717 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-power-generator-offline.png
+MACHINERYKIT step state-active-power-consumer
+MACHINERYKIT STATE family=power-consumer condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290076}
+MACHINERYKIT step state-active-shot-power-consumer
+MACHINERYKIT SHOT 05-power-consumer-active bytes=674206 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-power-consumer-active.png
+MACHINERYKIT step state-offline-power-consumer
+MACHINERYKIT STATE family=power-consumer condition=offline modelCell=BlockPos{x=-28669952, y=137, z=12290047}
+MACHINERYKIT step state-offline-shot-power-consumer
+MACHINERYKIT SHOT 06-power-consumer-offline bytes=685873 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-power-consumer-offline.png
+MACHINERYKIT step state-active-power-breaker
+MACHINERYKIT STATE family=power-breaker condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290077}
+MACHINERYKIT step state-active-shot-power-breaker
+MACHINERYKIT SHOT 05-power-breaker-active bytes=671804 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-power-breaker-active.png
+MACHINERYKIT step state-offline-power-breaker
+MACHINERYKIT STATE family=power-breaker condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290047}
+MACHINERYKIT step state-offline-shot-power-breaker
+MACHINERYKIT SHOT 06-power-breaker-offline bytes=658450 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-power-breaker-offline.png
+MACHINERYKIT step state-active-power-conduit
+MACHINERYKIT STATE family=power-conduit condition=active modelCell=BlockPos{x=-28669963, y=133, z=12290060}
+MACHINERYKIT step state-active-shot-power-conduit
+MACHINERYKIT SHOT 05-power-conduit-active bytes=317602 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-power-conduit-active.png
+MACHINERYKIT step state-offline-power-conduit
+MACHINERYKIT STATE family=power-conduit condition=offline modelCell=BlockPos{x=-28669954, y=137, z=12290047}
+MACHINERYKIT step state-offline-shot-power-conduit
+MACHINERYKIT SHOT 06-power-conduit-offline bytes=670965 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-power-conduit-offline.png
+MACHINERYKIT step state-active-power-storage
+MACHINERYKIT STATE family=power-storage condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290079}
+MACHINERYKIT step state-active-shot-power-storage
+MACHINERYKIT SHOT 05-power-storage-active bytes=669475 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-power-storage-active.png
+MACHINERYKIT step state-offline-power-storage
+MACHINERYKIT STATE family=power-storage condition=offline modelCell=BlockPos{x=-28669960, y=137, z=12290050}
+MACHINERYKIT step state-offline-shot-power-storage
+MACHINERYKIT SHOT 06-power-storage-offline bytes=619658 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-power-storage-offline.png
+MACHINERYKIT step state-active-reactor-core
+MACHINERYKIT STATE family=reactor-core condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290053}
+MACHINERYKIT step state-active-shot-reactor-core
+MACHINERYKIT SHOT 05-reactor-core-active bytes=599403 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-reactor-core-active.png
+MACHINERYKIT step state-offline-reactor-core
+MACHINERYKIT STATE family=reactor-core condition=offline modelCell=BlockPos{x=-28669954, y=137, z=12290050}
+MACHINERYKIT step state-offline-shot-reactor-core
+MACHINERYKIT SHOT 06-reactor-core-offline bytes=625589 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-reactor-core-offline.png
+MACHINERYKIT step state-active-shield-emitter
+MACHINERYKIT STATE family=shield-emitter condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290081}
+MACHINERYKIT step state-active-shot-shield-emitter
+MACHINERYKIT SHOT 05-shield-emitter-active bytes=668571 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-shield-emitter-active.png
+MACHINERYKIT step state-offline-shield-emitter
+MACHINERYKIT STATE family=shield-emitter condition=offline modelCell=BlockPos{x=-28669954, y=137, z=12290053}
+MACHINERYKIT step state-offline-shot-shield-emitter
+MACHINERYKIT SHOT 06-shield-emitter-offline bytes=651222 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-shield-emitter-offline.png
+MACHINERYKIT step state-active-search-array
+MACHINERYKIT STATE family=search-array condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290082}
+MACHINERYKIT step state-active-shot-search-array
+MACHINERYKIT SHOT 05-search-array-active bytes=675035 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-search-array-active.png
+MACHINERYKIT step state-offline-search-array
+MACHINERYKIT STATE family=search-array condition=offline modelCell=BlockPos{x=-28669960, y=137, z=12290053}
+MACHINERYKIT step state-offline-shot-search-array
+MACHINERYKIT SHOT 06-search-array-offline bytes=585504 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-search-array-offline.png
+MACHINERYKIT step state-active-survey-array
+MACHINERYKIT STATE family=survey-array condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290083}
+MACHINERYKIT step state-active-shot-survey-array
+MACHINERYKIT SHOT 05-survey-array-active bytes=677597 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-survey-array-active.png
+MACHINERYKIT step state-offline-survey-array
+MACHINERYKIT STATE family=survey-array condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290056}
+MACHINERYKIT step state-offline-shot-survey-array
+MACHINERYKIT SHOT 06-survey-array-offline bytes=592232 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-survey-array-offline.png
+MACHINERYKIT step state-active-jammer-array
+MACHINERYKIT STATE family=jammer-array condition=active modelCell=BlockPos{x=-28669962, y=137, z=12290063}
+MACHINERYKIT step state-active-shot-jammer-array
+MACHINERYKIT SHOT 05-jammer-array-active bytes=593942 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-jammer-array-active.png
+MACHINERYKIT step state-offline-jammer-array
+MACHINERYKIT STATE family=jammer-array condition=offline modelCell=BlockPos{x=-28669962, y=137, z=12290038}
+MACHINERYKIT step state-offline-shot-jammer-array
+MACHINERYKIT SHOT 06-jammer-array-offline bytes=715365 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-jammer-array-offline.png
+MACHINERYKIT step state-active-decoy-launcher
+MACHINERYKIT STATE family=decoy-launcher condition=active modelCell=BlockPos{x=-28669960, y=137, z=12290063}
+MACHINERYKIT step state-active-shot-decoy-launcher
+MACHINERYKIT SHOT 05-decoy-launcher-active bytes=540961 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\05-decoy-launcher-active.png
+MACHINERYKIT step state-offline-decoy-launcher
+MACHINERYKIT STATE family=decoy-launcher condition=offline modelCell=BlockPos{x=-28669956, y=137, z=12290035}
+MACHINERYKIT step state-offline-shot-decoy-launcher
+MACHINERYKIT SHOT 06-decoy-launcher-offline bytes=697202 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\06-decoy-launcher-offline.png
+MACHINERYKIT step authorise-real-damage
+MACHINERYKIT damage actor:1 authorised through temporary world's claims for ship#1
+MACHINERYKIT reply Damage claims reloaded from C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\saves\machinery-kit-capture\.\voidcraft\damage-claims.txt
+MACHINERYKIT step damage-beam-mount
+MACHINERYKIT DAMAGE family=beam-mount modelCell=BlockPos{x=-28669962, y=137, z=12290035} worldPoint=(-9.50004879757762, -49.49997778822201, 38.50003923289478) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=340, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=38.5]: queued 1 at local cell(-28669962, 137, 12290035) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-beam-mount
+MACHINERYKIT COMMITTED_DAMAGE id=beam_mount modelCell=BlockPos{x=-28669962, y=137, z=12290035} component#340 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=beam-mount condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290035}
+MACHINERYKIT step state-damaged-shot-beam-mount
+MACHINERYKIT SHOT 07-beam-mount-damaged bytes=722046 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-beam-mount-damaged.png
+MACHINERYKIT step damage-phaser-array
+MACHINERYKIT DAMAGE family=phaser-array modelCell=BlockPos{x=-28669956, y=137, z=12290044} worldPoint=(-3.5000262297689915, -49.49999453151807, 47.50002431124449) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=397, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=47.5]: queued 2 at local cell(-28669956, 137, 12290044) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-phaser-array
+MACHINERYKIT COMMITTED_DAMAGE id=phaser_array modelCell=BlockPos{x=-28669956, y=137, z=12290044} component#397 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=phaser-array condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290044}
+MACHINERYKIT step state-damaged-shot-phaser-array
+MACHINERYKIT SHOT 07-phaser-array-damaged bytes=662572 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-phaser-array-damaged.png
+MACHINERYKIT step damage-spinal-mount
+MACHINERYKIT DAMAGE family=spinal-mount modelCell=BlockPos{x=-28669960, y=137, z=12290056} worldPoint=(-7.4999909698963165, -49.500020324367284, 59.500038078054786) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=377, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-7.5, y=-49.5, z=59.5]: queued 3 at local cell(-28669960, 137, 12290056) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-spinal-mount
+MACHINERYKIT COMMITTED_DAMAGE id=spinal_mount modelCell=BlockPos{x=-28669960, y=137, z=12290056} component#377 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=spinal-mount condition=damaged modelCell=BlockPos{x=-28669960, y=137, z=12290056}
+MACHINERYKIT step state-damaged-shot-spinal-mount
+MACHINERYKIT SHOT 07-spinal-mount-damaged bytes=582565 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-spinal-mount-damaged.png
+MACHINERYKIT step damage-spinal-mount-capital
+MACHINERYKIT DAMAGE family=spinal-mount-capital modelCell=BlockPos{x=-28669958, y=137, z=12290056} worldPoint=(-5.499990597367287, -49.50001974629117, 59.500033650547266) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=390, before=250, maximum=250]
+MACHINERYKIT reply damage hit at WorldPoint[x=-5.5, y=-49.5, z=59.5]: queued 4 at local cell(-28669958, 137, 12290056) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-spinal-mount-capital
+MACHINERYKIT COMMITTED_DAMAGE id=spinal_mount_capital modelCell=BlockPos{x=-28669958, y=137, z=12290056} component#390 health=250/250 -> 249/250 physicalBlock=present
+MACHINERYKIT STATE family=spinal-mount-capital condition=damaged modelCell=BlockPos{x=-28669958, y=137, z=12290056}
+MACHINERYKIT step state-damaged-shot-spinal-mount-capital
+MACHINERYKIT SHOT 07-spinal-mount-capital-damaged bytes=586006 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-spinal-mount-capital-damaged.png
+MACHINERYKIT step damage-launcher-mount
+MACHINERYKIT DAMAGE family=launcher-mount modelCell=BlockPos{x=-28669962, y=137, z=12290041} worldPoint=(-9.500042326748371, -49.49999010657204, 44.500049306079745) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=459, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=44.5]: queued 5 at local cell(-28669962, 137, 12290041) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-launcher-mount
+MACHINERYKIT COMMITTED_DAMAGE id=launcher_mount modelCell=BlockPos{x=-28669962, y=137, z=12290041} component#459 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=launcher-mount condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290041}
+MACHINERYKIT step state-damaged-shot-launcher-mount
+MACHINERYKIT SHOT 07-launcher-mount-damaged bytes=677812 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-launcher-mount-damaged.png
+MACHINERYKIT step damage-launcher-magazine
+MACHINERYKIT DAMAGE family=launcher-magazine modelCell=BlockPos{x=-28669956, y=137, z=12290038} worldPoint=(-3.500055782496929, -49.49998221317057, 41.50002985075116) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=395, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=41.5]: queued 6 at local cell(-28669956, 137, 12290038) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-launcher-magazine
+MACHINERYKIT COMMITTED_DAMAGE id=launcher_magazine modelCell=BlockPos{x=-28669956, y=137, z=12290038} component#395 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=launcher-magazine condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290038}
+MACHINERYKIT step state-damaged-shot-launcher-magazine
+MACHINERYKIT SHOT 07-launcher-magazine-damaged bytes=668491 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-launcher-magazine-damaged.png
+MACHINERYKIT step damage-point-defense
+MACHINERYKIT DAMAGE family=point-defense modelCell=BlockPos{x=-28669962, y=137, z=12290047} worldPoint=(-9.500024139881134, -49.50000242491966, 50.500054344534874) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=344, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=50.5]: queued 7 at local cell(-28669962, 137, 12290047) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-point-defense
+MACHINERYKIT COMMITTED_DAMAGE id=pointdefense_mount modelCell=BlockPos{x=-28669962, y=137, z=12290047} component#344 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=point-defense condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290047}
+MACHINERYKIT step state-damaged-shot-point-defense
+MACHINERYKIT SHOT 07-point-defense-damaged bytes=662073 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-point-defense-damaged.png
+MACHINERYKIT step damage-maneuvering-thruster
+MACHINERYKIT DAMAGE family=maneuvering-thruster modelCell=BlockPos{x=-28669962, y=137, z=12290059} worldPoint=(-9.499976973980665, -49.5000270616183, 62.500056866556406) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=348, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=62.5]: queued 8 at local cell(-28669962, 137, 12290059) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-maneuvering-thruster
+MACHINERYKIT COMMITTED_DAMAGE id=thruster modelCell=BlockPos{x=-28669962, y=137, z=12290059} component#348 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=maneuvering-thruster condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290059}
+MACHINERYKIT step state-damaged-shot-maneuvering-thruster
+MACHINERYKIT SHOT 07-maneuvering-thruster-damaged bytes=621258 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-maneuvering-thruster-damaged.png
+MACHINERYKIT step damage-main-engine
+MACHINERYKIT DAMAGE family=main-engine modelCell=BlockPos{x=-28669962, y=137, z=12290044} worldPoint=(-9.500039480626583, -49.49999626574548, 47.50005938299) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=343, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=47.5]: queued 9 at local cell(-28669962, 137, 12290044) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-main-engine
+MACHINERYKIT COMMITTED_DAMAGE id=main_engine modelCell=BlockPos{x=-28669962, y=137, z=12290044} component#343 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=main-engine condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290044}
+MACHINERYKIT step state-damaged-shot-main-engine
+MACHINERYKIT SHOT 07-main-engine-damaged bytes=684248 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-main-engine-damaged.png
+MACHINERYKIT step damage-lift-engine
+MACHINERYKIT DAMAGE family=lift-engine modelCell=BlockPos{x=-28669956, y=137, z=12290041} worldPoint=(-3.500054631382227, -49.49998837234358, 44.500035390257835) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=396, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=44.5]: queued 10 at local cell(-28669956, 137, 12290041) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-lift-engine
+MACHINERYKIT COMMITTED_DAMAGE id=lift_engine modelCell=BlockPos{x=-28669956, y=137, z=12290041} component#396 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=lift-engine condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290041}
+MACHINERYKIT step state-damaged-shot-lift-engine
+MACHINERYKIT SHOT 07-lift-engine-damaged bytes=694774 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-lift-engine-damaged.png
+MACHINERYKIT step damage-power-generator
+MACHINERYKIT DAMAGE family=power-generator modelCell=BlockPos{x=-28669962, y=137, z=12290050} worldPoint=(-9.500015620142221, -49.500008584094445, 53.50006441771984) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=345, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=53.5]: queued 11 at local cell(-28669962, 137, 12290050) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-power-generator
+MACHINERYKIT COMMITTED_DAMAGE id=power_generator modelCell=BlockPos{x=-28669962, y=137, z=12290050} component#345 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=power-generator condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290050}
+MACHINERYKIT step state-damaged-shot-power-generator
+MACHINERYKIT SHOT 07-power-generator-damaged bytes=660219 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-power-generator-damaged.png
+MACHINERYKIT step damage-power-consumer
+MACHINERYKIT DAMAGE family=power-consumer modelCell=BlockPos{x=-28669952, y=137, z=12290047} worldPoint=(0.499969232827425, -49.499999534540805, 50.500018971040845) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=429, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=0.5, y=-49.5, z=50.5]: queued 12 at local cell(-28669952, 137, 12290047) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-power-consumer
+MACHINERYKIT COMMITTED_DAMAGE id=power_consumer modelCell=BlockPos{x=-28669952, y=137, z=12290047} component#429 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=power-consumer condition=damaged modelCell=BlockPos{x=-28669952, y=137, z=12290047}
+MACHINERYKIT step state-damaged-shot-power-consumer
+MACHINERYKIT SHOT 07-power-consumer-damaged bytes=691413 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-power-consumer-damaged.png
+MACHINERYKIT step damage-power-breaker
+MACHINERYKIT DAMAGE family=power-breaker modelCell=BlockPos{x=-28669956, y=137, z=12290047} worldPoint=(-3.5000320933759212, -49.50000069069273, 50.50003954209387) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=398, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=50.5]: queued 13 at local cell(-28669956, 137, 12290047) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-power-breaker
+MACHINERYKIT COMMITTED_DAMAGE id=power_breaker modelCell=BlockPos{x=-28669956, y=137, z=12290047} component#398 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=power-breaker condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290047}
+MACHINERYKIT step state-damaged-shot-power-breaker
+MACHINERYKIT SHOT 07-power-breaker-damaged bytes=668435 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-power-breaker-damaged.png
+MACHINERYKIT step damage-power-conduit
+MACHINERYKIT DAMAGE family=power-conduit modelCell=BlockPos{x=-28669954, y=137, z=12290047} worldPoint=(-1.5000334195792675, -49.50000011261689, 50.50003057718277) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=408, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-1.5, y=-49.5, z=50.5]: queued 14 at local cell(-28669954, 137, 12290047) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-power-conduit
+MACHINERYKIT COMMITTED_DAMAGE id=power_conduit modelCell=BlockPos{x=-28669954, y=137, z=12290047} component#408 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=power-conduit condition=damaged modelCell=BlockPos{x=-28669954, y=137, z=12290047}
+MACHINERYKIT step state-damaged-shot-power-conduit
+MACHINERYKIT SHOT 07-power-conduit-damaged bytes=680499 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-power-conduit-damaged.png
+MACHINERYKIT step damage-power-storage
+MACHINERYKIT DAMAGE family=power-storage modelCell=BlockPos{x=-28669960, y=137, z=12290050} worldPoint=(-7.500018656253815, -49.50000800601855, 53.500063763931394) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=375, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-7.5, y=-49.5, z=53.5]: queued 15 at local cell(-28669960, 137, 12290050) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-power-storage
+MACHINERYKIT COMMITTED_DAMAGE id=power_storage modelCell=BlockPos{x=-28669960, y=137, z=12290050} component#375 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=power-storage condition=damaged modelCell=BlockPos{x=-28669960, y=137, z=12290050}
+MACHINERYKIT step state-damaged-shot-power-storage
+MACHINERYKIT SHOT 07-power-storage-damaged bytes=622542 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-power-storage-damaged.png
+MACHINERYKIT step damage-reactor-core
+MACHINERYKIT DAMAGE family=reactor-core modelCell=BlockPos{x=-28669954, y=137, z=12290050} worldPoint=(-1.5000194124877453, -49.50000627179088, 53.50003259256482) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=409, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-1.5, y=-49.5, z=53.5]: queued 16 at local cell(-28669954, 137, 12290050) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-reactor-core
+MACHINERYKIT COMMITTED_DAMAGE id=reactor_core modelCell=BlockPos{x=-28669954, y=137, z=12290050} component#409 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=reactor-core condition=damaged modelCell=BlockPos{x=-28669954, y=137, z=12290050}
+MACHINERYKIT step state-damaged-shot-reactor-core
+MACHINERYKIT SHOT 07-reactor-core-damaged bytes=625986 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-reactor-core-damaged.png
+MACHINERYKIT step damage-shield-emitter
+MACHINERYKIT DAMAGE family=shield-emitter modelCell=BlockPos{x=-28669954, y=137, z=12290053} worldPoint=(-1.5000029504299164, -49.5000124309654, 56.50003360025585) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=410, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-1.5, y=-49.5, z=56.5]: queued 17 at local cell(-28669954, 137, 12290053) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-shield-emitter
+MACHINERYKIT COMMITTED_DAMAGE id=shield_emitter modelCell=BlockPos{x=-28669954, y=137, z=12290053} component#410 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=shield-emitter condition=damaged modelCell=BlockPos{x=-28669954, y=137, z=12290053}
+MACHINERYKIT step state-damaged-shot-shield-emitter
+MACHINERYKIT SHOT 07-shield-emitter-damaged bytes=667318 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-shield-emitter-damaged.png
+MACHINERYKIT step damage-search-array
+MACHINERYKIT DAMAGE family=search-array modelCell=BlockPos{x=-28669960, y=137, z=12290053} worldPoint=(-7.500003144145012, -49.500014165192965, 56.50007018260658) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=376, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-7.5, y=-49.5, z=56.5]: queued 18 at local cell(-28669960, 137, 12290053) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-search-array
+MACHINERYKIT COMMITTED_DAMAGE id=search_array modelCell=BlockPos{x=-28669960, y=137, z=12290053} component#376 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=search-array condition=damaged modelCell=BlockPos{x=-28669960, y=137, z=12290053}
+MACHINERYKIT step state-damaged-shot-search-array
+MACHINERYKIT SHOT 07-search-array-damaged bytes=587219 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-search-array-damaged.png
+MACHINERYKIT step damage-survey-array
+MACHINERYKIT DAMAGE family=survey-array modelCell=BlockPos{x=-28669956, y=137, z=12290056} worldPoint=(-3.499984983354807, -49.5000191682156, 59.500047851353884) material=voidcraft:ship_system blockIntegrity=8 armor=4 toughness=3 energy=7 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=401, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=59.5]: queued 19 at local cell(-28669956, 137, 12290056) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-survey-array
+MACHINERYKIT COMMITTED_DAMAGE id=survey_array modelCell=BlockPos{x=-28669956, y=137, z=12290056} component#401 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=survey-array condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290056}
+MACHINERYKIT step state-damaged-shot-survey-array
+MACHINERYKIT SHOT 07-survey-array-damaged bytes=594216 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-survey-array-damaged.png
+MACHINERYKIT step damage-jammer-array
+MACHINERYKIT DAMAGE family=jammer-array modelCell=BlockPos{x=-28669962, y=137, z=12290038} worldPoint=(-9.500098139047623, -49.499983947397396, 41.50008707866073) material=voidcraft:structural blockIntegrity=6 armor=3 toughness=2 energy=5 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=341, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-9.5, y=-49.5, z=41.5]: queued 20 at local cell(-28669962, 137, 12290038) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-jammer-array
+MACHINERYKIT COMMITTED_DAMAGE id=jammer_array modelCell=BlockPos{x=-28669962, y=137, z=12290038} component#341 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=jammer-array condition=damaged modelCell=BlockPos{x=-28669962, y=137, z=12290038}
+MACHINERYKIT step state-damaged-shot-jammer-array
+MACHINERYKIT SHOT 07-jammer-array-damaged bytes=737584 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-jammer-array-damaged.png
+MACHINERYKIT step damage-decoy-launcher
+MACHINERYKIT DAMAGE family=decoy-launcher modelCell=BlockPos{x=-28669956, y=137, z=12290035} worldPoint=(-3.500120658427477, -49.49997605399585, 38.50005062110722) material=voidcraft:structural blockIntegrity=6 armor=3 toughness=2 energy=5 predictedIntegrityLoss=1 componentBefore=DamageExpectation[key=394, before=100, maximum=100]
+MACHINERYKIT reply damage hit at WorldPoint[x=-3.5, y=-49.5, z=38.5]: queued 21 at local cell(-28669956, 137, 12290035) for the next P7/P8 damage resolve
+MACHINERYKIT step state-damaged-decoy-launcher
+MACHINERYKIT COMMITTED_DAMAGE id=decoy_launcher modelCell=BlockPos{x=-28669956, y=137, z=12290035} component#394 health=100/100 -> 99/100 physicalBlock=present
+MACHINERYKIT STATE family=decoy-launcher condition=damaged modelCell=BlockPos{x=-28669956, y=137, z=12290035}
+MACHINERYKIT step state-damaged-shot-decoy-launcher
+MACHINERYKIT SHOT 07-decoy-launcher-damaged bytes=705058 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\07-decoy-launcher-damaged.png
+MACHINERYKIT step creative-items
+MACHINERYKIT step item-beam_mount
+MACHINERYKIT step item-shot-beam_mount
+MACHINERYKIT SHOT 03-item-world-beam_mount bytes=710540 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-beam_mount.png
+MACHINERYKIT step item-beam_mount_capital
+MACHINERYKIT step item-shot-beam_mount_capital
+MACHINERYKIT SHOT 03-item-world-beam_mount_capital bytes=672599 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-beam_mount_capital.png
+MACHINERYKIT step item-beam_mount_light
+MACHINERYKIT step item-shot-beam_mount_light
+MACHINERYKIT SHOT 03-item-world-beam_mount_light bytes=645510 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-beam_mount_light.png
+MACHINERYKIT step item-decoy_launcher
+MACHINERYKIT step item-shot-decoy_launcher
+MACHINERYKIT SHOT 03-item-world-decoy_launcher bytes=627321 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-decoy_launcher.png
+MACHINERYKIT step item-decoy_launcher_capital
+MACHINERYKIT step item-shot-decoy_launcher_capital
+MACHINERYKIT SHOT 03-item-world-decoy_launcher_capital bytes=668497 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-decoy_launcher_capital.png
+MACHINERYKIT step item-decoy_launcher_light
+MACHINERYKIT step item-shot-decoy_launcher_light
+MACHINERYKIT SHOT 03-item-world-decoy_launcher_light bytes=747712 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-decoy_launcher_light.png
+MACHINERYKIT step item-jammer_array
+MACHINERYKIT step item-shot-jammer_array
+MACHINERYKIT SHOT 03-item-world-jammer_array bytes=661847 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-jammer_array.png
+MACHINERYKIT step item-jammer_array_capital
+MACHINERYKIT step item-shot-jammer_array_capital
+MACHINERYKIT SHOT 03-item-world-jammer_array_capital bytes=657639 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-jammer_array_capital.png
+MACHINERYKIT step item-jammer_array_light
+MACHINERYKIT step item-shot-jammer_array_light
+MACHINERYKIT SHOT 03-item-world-jammer_array_light bytes=626948 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-jammer_array_light.png
+MACHINERYKIT step item-launcher_magazine
+MACHINERYKIT step item-shot-launcher_magazine
+MACHINERYKIT SHOT 03-item-world-launcher_magazine bytes=609209 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_magazine.png
+MACHINERYKIT step item-launcher_magazine_capital
+MACHINERYKIT step item-shot-launcher_magazine_capital
+MACHINERYKIT SHOT 03-item-world-launcher_magazine_capital bytes=623111 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_magazine_capital.png
+MACHINERYKIT step item-launcher_magazine_light
+MACHINERYKIT step item-shot-launcher_magazine_light
+MACHINERYKIT SHOT 03-item-world-launcher_magazine_light bytes=683871 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_magazine_light.png
+MACHINERYKIT step item-launcher_mount
+MACHINERYKIT step item-shot-launcher_mount
+MACHINERYKIT SHOT 03-item-world-launcher_mount bytes=632378 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_mount.png
+MACHINERYKIT step item-launcher_mount_capital
+MACHINERYKIT step item-shot-launcher_mount_capital
+MACHINERYKIT SHOT 03-item-world-launcher_mount_capital bytes=628322 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_mount_capital.png
+MACHINERYKIT step item-launcher_mount_light
+MACHINERYKIT step item-shot-launcher_mount_light
+MACHINERYKIT SHOT 03-item-world-launcher_mount_light bytes=631565 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-launcher_mount_light.png
+MACHINERYKIT step item-lift_engine
+MACHINERYKIT step item-shot-lift_engine
+MACHINERYKIT SHOT 03-item-world-lift_engine bytes=642871 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-lift_engine.png
+MACHINERYKIT step item-lift_engine_capital
+MACHINERYKIT step item-shot-lift_engine_capital
+MACHINERYKIT SHOT 03-item-world-lift_engine_capital bytes=658685 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-lift_engine_capital.png
+MACHINERYKIT step item-lift_engine_light
+MACHINERYKIT step item-shot-lift_engine_light
+MACHINERYKIT SHOT 03-item-world-lift_engine_light bytes=703059 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-lift_engine_light.png
+MACHINERYKIT step item-main_engine
+MACHINERYKIT step item-shot-main_engine
+MACHINERYKIT SHOT 03-item-world-main_engine bytes=643204 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-main_engine.png
+MACHINERYKIT step item-main_engine_capital
+MACHINERYKIT step item-shot-main_engine_capital
+MACHINERYKIT SHOT 03-item-world-main_engine_capital bytes=627498 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-main_engine_capital.png
+MACHINERYKIT step item-main_engine_light
+MACHINERYKIT step item-shot-main_engine_light
+MACHINERYKIT SHOT 03-item-world-main_engine_light bytes=636762 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-main_engine_light.png
+MACHINERYKIT step item-phaser_array
+MACHINERYKIT step item-shot-phaser_array
+MACHINERYKIT SHOT 03-item-world-phaser_array bytes=642423 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-phaser_array.png
+MACHINERYKIT step item-phaser_array_capital
+MACHINERYKIT step item-shot-phaser_array_capital
+MACHINERYKIT SHOT 03-item-world-phaser_array_capital bytes=652838 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-phaser_array_capital.png
+MACHINERYKIT step item-phaser_array_light
+MACHINERYKIT step item-shot-phaser_array_light
+MACHINERYKIT SHOT 03-item-world-phaser_array_light bytes=683681 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-phaser_array_light.png
+MACHINERYKIT step item-pointdefense_mount
+MACHINERYKIT step item-shot-pointdefense_mount
+MACHINERYKIT SHOT 03-item-world-pointdefense_mount bytes=635285 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-pointdefense_mount.png
+MACHINERYKIT step item-pointdefense_mount_capital
+MACHINERYKIT step item-shot-pointdefense_mount_capital
+MACHINERYKIT SHOT 03-item-world-pointdefense_mount_capital bytes=603020 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-pointdefense_mount_capital.png
+MACHINERYKIT step item-pointdefense_mount_light
+MACHINERYKIT step item-shot-pointdefense_mount_light
+MACHINERYKIT SHOT 03-item-world-pointdefense_mount_light bytes=608698 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-pointdefense_mount_light.png
+MACHINERYKIT step item-power_breaker
+MACHINERYKIT step item-shot-power_breaker
+MACHINERYKIT SHOT 03-item-world-power_breaker bytes=596489 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_breaker.png
+MACHINERYKIT step item-power_conduit
+MACHINERYKIT step item-shot-power_conduit
+MACHINERYKIT SHOT 03-item-world-power_conduit bytes=643143 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_conduit.png
+MACHINERYKIT step item-power_consumer
+MACHINERYKIT step item-shot-power_consumer
+MACHINERYKIT SHOT 03-item-world-power_consumer bytes=661740 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_consumer.png
+MACHINERYKIT step item-power_generator
+MACHINERYKIT step item-shot-power_generator
+MACHINERYKIT SHOT 03-item-world-power_generator bytes=618879 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_generator.png
+MACHINERYKIT step item-power_storage
+MACHINERYKIT step item-shot-power_storage
+MACHINERYKIT SHOT 03-item-world-power_storage bytes=604939 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_storage.png
+MACHINERYKIT step item-power_storage_capital
+MACHINERYKIT step item-shot-power_storage_capital
+MACHINERYKIT SHOT 03-item-world-power_storage_capital bytes=607224 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_storage_capital.png
+MACHINERYKIT step item-power_storage_light
+MACHINERYKIT step item-shot-power_storage_light
+MACHINERYKIT SHOT 03-item-world-power_storage_light bytes=596381 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-power_storage_light.png
+MACHINERYKIT step item-reactor_core
+MACHINERYKIT step item-shot-reactor_core
+MACHINERYKIT SHOT 03-item-world-reactor_core bytes=588560 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-reactor_core.png
+MACHINERYKIT step item-reactor_core_capital
+MACHINERYKIT step item-shot-reactor_core_capital
+MACHINERYKIT SHOT 03-item-world-reactor_core_capital bytes=620972 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-reactor_core_capital.png
+MACHINERYKIT step item-reactor_core_light
+MACHINERYKIT step item-shot-reactor_core_light
+MACHINERYKIT SHOT 03-item-world-reactor_core_light bytes=567416 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-reactor_core_light.png
+MACHINERYKIT step item-search_array
+MACHINERYKIT step item-shot-search_array
+MACHINERYKIT SHOT 03-item-world-search_array bytes=535666 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-search_array.png
+MACHINERYKIT step item-search_array_capital
+MACHINERYKIT step item-shot-search_array_capital
+MACHINERYKIT SHOT 03-item-world-search_array_capital bytes=541507 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-search_array_capital.png
+MACHINERYKIT step item-search_array_light
+MACHINERYKIT step item-shot-search_array_light
+MACHINERYKIT SHOT 03-item-world-search_array_light bytes=578919 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-search_array_light.png
+MACHINERYKIT step item-shield_emitter
+MACHINERYKIT step item-shot-shield_emitter
+MACHINERYKIT SHOT 03-item-world-shield_emitter bytes=605155 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-shield_emitter.png
+MACHINERYKIT step item-shield_emitter_capital
+MACHINERYKIT step item-shot-shield_emitter_capital
+MACHINERYKIT SHOT 03-item-world-shield_emitter_capital bytes=632777 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-shield_emitter_capital.png
+MACHINERYKIT step item-shield_emitter_light
+MACHINERYKIT step item-shot-shield_emitter_light
+MACHINERYKIT SHOT 03-item-world-shield_emitter_light bytes=595799 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-shield_emitter_light.png
+MACHINERYKIT step item-spinal_mount
+MACHINERYKIT step item-shot-spinal_mount
+MACHINERYKIT SHOT 03-item-world-spinal_mount bytes=552471 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-spinal_mount.png
+MACHINERYKIT step item-spinal_mount_capital
+MACHINERYKIT step item-shot-spinal_mount_capital
+MACHINERYKIT SHOT 03-item-world-spinal_mount_capital bytes=563590 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-spinal_mount_capital.png
+MACHINERYKIT step item-survey_array
+MACHINERYKIT step item-shot-survey_array
+MACHINERYKIT SHOT 03-item-world-survey_array bytes=563963 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-survey_array.png
+MACHINERYKIT step item-survey_array_capital
+MACHINERYKIT step item-shot-survey_array_capital
+MACHINERYKIT SHOT 03-item-world-survey_array_capital bytes=557606 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-survey_array_capital.png
+MACHINERYKIT step item-survey_array_light
+MACHINERYKIT step item-shot-survey_array_light
+MACHINERYKIT SHOT 03-item-world-survey_array_light bytes=596631 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-survey_array_light.png
+MACHINERYKIT step item-thruster
+MACHINERYKIT step item-shot-thruster
+MACHINERYKIT SHOT 03-item-world-thruster bytes=587915 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-thruster.png
+MACHINERYKIT step item-thruster_capital
+MACHINERYKIT step item-shot-thruster_capital
+MACHINERYKIT SHOT 03-item-world-thruster_capital bytes=545002 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-thruster_capital.png
+MACHINERYKIT step item-thruster_light
+MACHINERYKIT step item-shot-thruster_light
+MACHINERYKIT SHOT 03-item-world-thruster_light bytes=540564 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\03-item-world-thruster_light.png
+MACHINERYKIT step spectate-after-items
+MACHINERYKIT step six-facing-rack
+MACHINERYKIT AXES id=beam_mount shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-beam_mount bytes=819432 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-beam_mount.png
+MACHINERYKIT AXES id=beam_mount_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-beam_mount_capital bytes=819361 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-beam_mount_capital.png
+MACHINERYKIT AXES id=beam_mount_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-beam_mount_light bytes=818758 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-beam_mount_light.png
+MACHINERYKIT AXES id=launcher_mount shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-launcher_mount bytes=819714 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-launcher_mount.png
+MACHINERYKIT AXES id=launcher_mount_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-launcher_mount_capital bytes=812942 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-launcher_mount_capital.png
+MACHINERYKIT AXES id=launcher_mount_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-launcher_mount_light bytes=819770 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-launcher_mount_light.png
+MACHINERYKIT NOZZLE id=lift_engine facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=lift_engine shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-lift_engine bytes=821321 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-lift_engine.png
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_capital facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=lift_engine_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-lift_engine_capital bytes=819630 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-lift_engine_capital.png
+MACHINERYKIT NOZZLE id=lift_engine_light facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_light facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_light facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_light facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_light facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=lift_engine_light facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=lift_engine_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-lift_engine_light bytes=820791 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-lift_engine_light.png
+MACHINERYKIT NOZZLE id=main_engine facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=main_engine shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-main_engine bytes=817497 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-main_engine.png
+MACHINERYKIT NOZZLE id=main_engine_capital facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_capital facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_capital facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_capital facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_capital facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_capital facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=main_engine_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-main_engine_capital bytes=817931 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-main_engine_capital.png
+MACHINERYKIT NOZZLE id=main_engine_light facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_light facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_light facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_light facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_light facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=main_engine_light facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=main_engine_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-main_engine_light bytes=819650 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-main_engine_light.png
+MACHINERYKIT AXES id=phaser_array shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-phaser_array bytes=820168 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-phaser_array.png
+MACHINERYKIT AXES id=phaser_array_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-phaser_array_capital bytes=820075 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-phaser_array_capital.png
+MACHINERYKIT AXES id=phaser_array_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-phaser_array_light bytes=821977 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-phaser_array_light.png
+MACHINERYKIT AXES id=pointdefense_mount shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-pointdefense_mount bytes=822032 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-pointdefense_mount.png
+MACHINERYKIT AXES id=pointdefense_mount_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-pointdefense_mount_capital bytes=820047 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-pointdefense_mount_capital.png
+MACHINERYKIT AXES id=pointdefense_mount_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-pointdefense_mount_light bytes=821748 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-pointdefense_mount_light.png
+MACHINERYKIT AXES id=search_array shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-search_array bytes=818698 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-search_array.png
+MACHINERYKIT AXES id=search_array_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-search_array_capital bytes=818533 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-search_array_capital.png
+MACHINERYKIT AXES id=search_array_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-search_array_light bytes=820241 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-search_array_light.png
+MACHINERYKIT AXES id=spinal_mount shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-spinal_mount bytes=818946 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-spinal_mount.png
+MACHINERYKIT AXES id=spinal_mount_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-spinal_mount_capital bytes=821576 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-spinal_mount_capital.png
+MACHINERYKIT AXES id=survey_array shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-survey_array bytes=823692 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-survey_array.png
+MACHINERYKIT AXES id=survey_array_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-survey_array_capital bytes=823469 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-survey_array_capital.png
+MACHINERYKIT AXES id=survey_array_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-survey_array_light bytes=823449 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-survey_array_light.png
+MACHINERYKIT NOZZLE id=thruster facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=thruster shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-thruster bytes=819039 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-thruster.png
+MACHINERYKIT NOZZLE id=thruster_capital facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_capital facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_capital facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_capital facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_capital facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_capital facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=thruster_capital shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-thruster_capital bytes=820935 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-thruster_capital.png
+MACHINERYKIT NOZZLE id=thruster_light facing=north rawCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-8.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-8.750E+0  4.250E+0  1.195E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_light facing=east rawCentre=ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-6.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-6.200E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_light facing=south rawCentre=ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-4.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-4.750E+0  4.250E+0  1.305E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_light facing=west rawCentre=ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-2.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.375E+2  1.229E+7) rendererRootFromAnchor=(-3.300E+0  4.250E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_light facing=up rawCentre=ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=-0.75, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.380E+2  1.229E+7) rendererRootFromAnchor=(-7.499E-1  4.800E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT NOZZLE id=thruster_light facing=down rawCentre=ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7] massAnchor=ModelPoint[x=-2.8669952667517852E7, y=133.14082498839565, z=1.2290051075469218E7] publicationAnchor=ModelPoint[x=-2.866995275E7, y=133.25, z=1.2290051E7] relativeCentre=ModelPoint[x=1.25, y=4.25, z=12.5] rawMouth=(-2.867E+7  1.370E+2  1.229E+7) rendererRootFromAnchor=( 1.250E+0  3.700E+0  1.250E+1) offsetMetres=0.55
+MACHINERYKIT AXES id=thruster_light shipLocal=north=ModelVector[x=0.0, y=0.0, z=1.0]@ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] east=ModelVector[x=-1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699595E7, y=137.5, z=1.22900635E7] south=ModelVector[x=0.0, y=0.0, z=-1.0]@ModelPoint[x=-2.86699575E7, y=137.5, z=1.22900635E7] west=ModelVector[x=1.0, y=0.0, z=0.0]@ModelPoint[x=-2.86699555E7, y=137.5, z=1.22900635E7] up=ModelVector[x=0.0, y=-1.0, z=0.0]@ModelPoint[x=-2.86699535E7, y=137.5, z=1.22900635E7] down=ModelVector[x=0.0, y=1.0, z=0.0]@ModelPoint[x=-2.86699515E7, y=137.5, z=1.22900635E7]  centreline=cell-centre; propulsion axis opposes exhaust
+MACHINERYKIT SHOT 04-six-facings-thruster_light bytes=820774 path=C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\screenshots\04-six-facings-thruster_light.png
+MACHINERYKIT allSixFacings ids=29 checks=174
+MACHINERYKIT BURN physicalComponent=component#636 type=voidcraft:thruster/maneuvering health=ComponentHealth[current=100, maximum=100] clientCondition=active rawModelCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7]
+MACHINERYKIT BURN Helm=forward demandedShipAxis=+Z rack=BlockPos{x=-28669962, y=137, z=12290063} discoveredCentre=ModelPoint[x=-2.86699615E7, y=137.5, z=1.22900635E7] stimulus=normal-dev-command
+MACHINERYKIT TRACE phase=BURN
+MACHINERYKIT attempted Helm estop command during failed burn cleanup; server application not acknowledged here
+MACHINERYKIT FAILED phase=BURN java.lang.IllegalStateException: no authoritative client plume at physically discovered north-facing rack thruster after Helm forward for 202 client ticks; decodedStoreCount=12

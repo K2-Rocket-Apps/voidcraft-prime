@@ -73,7 +73,9 @@ public final class ThrusterLoopClient {
                 // ship the server stopped reporting.
                 continue;
             }
-            Vector3d centre = worldCentre(ship, transform.get());
+            Vector3d centre = worldCentre(ship,
+                    dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry.anchoredTransform(
+                            transform.get(), ship.modelAnchor()));
             double dx = centre.x - listener.x;
             double dy = centre.y - listener.y;
             double dz = centre.z - listener.z;
@@ -92,6 +94,11 @@ public final class ThrusterLoopClient {
     static void reset(Minecraft client) {
         apply(client, CONTROLLER.stopAll(), Map.of());
         LOOPS.clear();
+    }
+
+    /** A replacement publication origin must not inherit a previous ship incarnation's sound. */
+    public static void forget(Minecraft client, long shipId) {
+        apply(client, CONTROLLER.stop(shipId), Map.of());
     }
 
     private static void apply(Minecraft client, List<Command> commands, Map<Long, Vector3d> centres) {

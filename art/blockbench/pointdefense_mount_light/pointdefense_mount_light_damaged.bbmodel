@@ -1,0 +1,1276 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "pointdefense_mount_light_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2011f274-462a-50c6-9765-d6e53fd6dc40",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "c1dc8863-6f3d-57af-b38c-aa1943e78776",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "81e56672-9d5e-54e0-ba07-893f1beac719",
+      "from": [
+        2,
+        4,
+        13
+      ],
+      "to": [
+        6,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "b1d614a2-9026-5d76-a986-4183843725ef",
+      "from": [
+        6,
+        4,
+        13
+      ],
+      "to": [
+        16,
+        12,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "615ed379-b162-597e-9d0f-bbab57d49337",
+      "from": [
+        6,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "75efc512-275d-5117-be68-ed695fea2ed8",
+      "from": [
+        10,
+        12,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "0bf7dcf2-06b1-5ce1-bbcd-72ec3b7d4ecb",
+      "from": [
+        14,
+        1,
+        13
+      ],
+      "to": [
+        16,
+        4,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "67a90f03-7195-5036-9993-9845c288c754",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "0dc90d8c-3fd1-5474-9253-4a5255326af2",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "d44885ef-963e-5f03-b6b6-93f4f9c435a8",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "37bf5b6e-ebf1-5c54-963b-70f712708d70",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "5eb73461-f73b-591f-a399-d7e3fe0c8bb3",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port north",
+      "type": "cube",
+      "uuid": "5bb8d2b5-2782-571c-b647-2b9811575ee0",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        6,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port south",
+      "type": "cube",
+      "uuid": "e386b12c-97af-5919-9edb-a113e40bf7d6",
+      "from": [
+        4,
+        4,
+        9.9990234375
+      ],
+      "to": [
+        6,
+        12,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port west",
+      "type": "cube",
+      "uuid": "2f9e0840-4064-5471-afe2-64a981731590",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        4.0009765625,
+        12,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port east",
+      "type": "cube",
+      "uuid": "c93ad678-db95-5246-a5c7-320ecdf383eb",
+      "from": [
+        5.9990234375,
+        6,
+        0
+      ],
+      "to": [
+        6,
+        10,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port down",
+      "type": "cube",
+      "uuid": "c0506f0a-c507-5321-acc1-2111acdd1759",
+      "from": [
+        4,
+        4,
+        0
+      ],
+      "to": [
+        6,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar port up",
+      "type": "cube",
+      "uuid": "8022db9f-dfa9-52bd-bed0-f88aa241230f",
+      "from": [
+        4,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        6,
+        12,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard north",
+      "type": "cube",
+      "uuid": "92a3ce00-b76d-59ca-98f2-e27cb01d3794",
+      "from": [
+        10,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard south",
+      "type": "cube",
+      "uuid": "f424e710-9083-5d02-9810-a7eab8e087e8",
+      "from": [
+        10,
+        4,
+        9.9990234375
+      ],
+      "to": [
+        12,
+        12,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard west",
+      "type": "cube",
+      "uuid": "0ee72912-a4e7-52c8-bcf7-3958ee955cf7",
+      "from": [
+        10,
+        6,
+        0
+      ],
+      "to": [
+        10.0009765625,
+        10,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard east",
+      "type": "cube",
+      "uuid": "2b186f89-4569-51f8-abc1-c72c2ed12206",
+      "from": [
+        11.9990234375,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard down",
+      "type": "cube",
+      "uuid": "1e857122-9dcd-567b-a12f-b4f0ff457f6d",
+      "from": [
+        10,
+        4,
+        0
+      ],
+      "to": [
+        12,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar starboard up",
+      "type": "cube",
+      "uuid": "fe60f545-3756-5a47-bd6c-780578364592",
+      "from": [
+        10,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        12,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar crown north",
+      "type": "cube",
+      "uuid": "4c11c79d-3943-5bf0-a284-51a0aba6ae79",
+      "from": [
+        6,
+        10,
+        0
+      ],
+      "to": [
+        10,
+        12,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar crown south",
+      "type": "cube",
+      "uuid": "7c2f4229-a5c9-596a-9654-cff46f0c6020",
+      "from": [
+        6,
+        10,
+        9.9990234375
+      ],
+      "to": [
+        10,
+        12,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar crown down",
+      "type": "cube",
+      "uuid": "a358b8e7-86b3-5da4-8b92-cd281a88f574",
+      "from": [
+        6,
+        10,
+        0
+      ],
+      "to": [
+        10,
+        10.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar crown up",
+      "type": "cube",
+      "uuid": "8be14a1e-787e-59e3-839c-73646429df11",
+      "from": [
+        6,
+        11.9990234375,
+        0
+      ],
+      "to": [
+        10,
+        12,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar sill north",
+      "type": "cube",
+      "uuid": "458e3054-3b57-5436-9808-059220e048e5",
+      "from": [
+        6,
+        4,
+        0
+      ],
+      "to": [
+        10,
+        6,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar sill south",
+      "type": "cube",
+      "uuid": "d5611543-b66c-59a7-bb33-955ddb3f85a0",
+      "from": [
+        6,
+        4,
+        9.9990234375
+      ],
+      "to": [
+        10,
+        6,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar sill down",
+      "type": "cube",
+      "uuid": "001b6445-d4a2-505d-a51f-b28b46df5ee4",
+      "from": [
+        6,
+        4,
+        0
+      ],
+      "to": [
+        10,
+        4.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "interceptor barrel collar sill up",
+      "type": "cube",
+      "uuid": "eefb6517-1c1b-5e5a-bb03-f4ce9c3018cf",
+      "from": [
+        6,
+        5.9990234375,
+        0
+      ],
+      "to": [
+        10,
+        6,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed interceptor bore north",
+      "type": "cube",
+      "uuid": "aa5afe48-8430-5d70-af3b-ff2a9890ba7d",
+      "from": [
+        6,
+        6,
+        9
+      ],
+      "to": [
+        10,
+        10,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "recessed interceptor bore south",
+      "type": "cube",
+      "uuid": "dba80d31-2991-59ca-b9a1-4497de3e2418",
+      "from": [
+        6,
+        6,
+        9.9990234375
+      ],
+      "to": [
+        10,
+        10,
+        10
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover north",
+      "type": "cube",
+      "uuid": "5e98b4ce-1bbd-5259-b62f-c77aec4683b1",
+      "from": [
+        2,
+        1,
+        9
+      ],
+      "to": [
+        14,
+        4,
+        9.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover west",
+      "type": "cube",
+      "uuid": "cf20d3ae-bb56-56fc-a842-40ca9b6cef75",
+      "from": [
+        2,
+        1,
+        9
+      ],
+      "to": [
+        2.0009765625,
+        4,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover east",
+      "type": "cube",
+      "uuid": "bf61c04a-bee8-519b-9bce-cf1a94174845",
+      "from": [
+        13.9990234375,
+        1,
+        9
+      ],
+      "to": [
+        14,
+        4,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover down",
+      "type": "cube",
+      "uuid": "3facb652-e146-5195-a66c-094f112c22f9",
+      "from": [
+        2,
+        1,
+        9
+      ],
+      "to": [
+        14,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover up",
+      "type": "cube",
+      "uuid": "761cc148-b092-5a7a-bd55-34bcec3b3d52",
+      "from": [
+        2,
+        3.9990234375,
+        9
+      ],
+      "to": [
+        4,
+        4,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover up",
+      "type": "cube",
+      "uuid": "73aed1b7-f073-50e0-ae65-ef8fdaee7c3e",
+      "from": [
+        4,
+        3.9990234375,
+        10
+      ],
+      "to": [
+        14,
+        4,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "traverse gear cover up",
+      "type": "cube",
+      "uuid": "516f0afe-57ee-5877-bda6-f8c21f62372e",
+      "from": [
+        12,
+        3.9990234375,
+        9
+      ],
+      "to": [
+        14,
+        4,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tracking head north",
+      "type": "cube",
+      "uuid": "265d6e93-d749-5feb-ba38-e447cf628016",
+      "from": [
+        6,
+        12,
+        7
+      ],
+      "to": [
+        10,
+        15,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tracking head west",
+      "type": "cube",
+      "uuid": "4de65898-0f52-56b3-a0e4-ed8b94dd607e",
+      "from": [
+        6,
+        12,
+        7
+      ],
+      "to": [
+        6.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tracking head east",
+      "type": "cube",
+      "uuid": "92fec3d5-9cff-5c4c-8c40-bde821a63c83",
+      "from": [
+        9.9990234375,
+        12,
+        7
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tracking head down",
+      "type": "cube",
+      "uuid": "06a9333f-1d88-5f3d-89de-7d1aad58b8a5",
+      "from": [
+        6,
+        12,
+        10
+      ],
+      "to": [
+        10,
+        12.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "tracking head up",
+      "type": "cube",
+      "uuid": "2d9abec0-0190-5853-9e9b-74f8322bed63",
+      "from": [
+        6,
+        14.9990234375,
+        7
+      ],
+      "to": [
+        10,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "pointdefense_mount_light_damaged_kit.png",
+      "id": "0",
+      "relative_path": "pointdefense_mount_light_damaged_kit.png",
+      "uuid": "7dd01ec7-f6d8-551f-92b6-7024bc900d57"
+    }
+  ],
+  "outliner": [
+    "2011f274-462a-50c6-9765-d6e53fd6dc40",
+    "c1dc8863-6f3d-57af-b38c-aa1943e78776",
+    "81e56672-9d5e-54e0-ba07-893f1beac719",
+    "b1d614a2-9026-5d76-a986-4183843725ef",
+    "615ed379-b162-597e-9d0f-bbab57d49337",
+    "75efc512-275d-5117-be68-ed695fea2ed8",
+    "0bf7dcf2-06b1-5ce1-bbcd-72ec3b7d4ecb",
+    "67a90f03-7195-5036-9993-9845c288c754",
+    "0dc90d8c-3fd1-5474-9253-4a5255326af2",
+    "d44885ef-963e-5f03-b6b6-93f4f9c435a8",
+    "37bf5b6e-ebf1-5c54-963b-70f712708d70",
+    "5eb73461-f73b-591f-a399-d7e3fe0c8bb3",
+    "5bb8d2b5-2782-571c-b647-2b9811575ee0",
+    "e386b12c-97af-5919-9edb-a113e40bf7d6",
+    "2f9e0840-4064-5471-afe2-64a981731590",
+    "c93ad678-db95-5246-a5c7-320ecdf383eb",
+    "c0506f0a-c507-5321-acc1-2111acdd1759",
+    "8022db9f-dfa9-52bd-bed0-f88aa241230f",
+    "92a3ce00-b76d-59ca-98f2-e27cb01d3794",
+    "f424e710-9083-5d02-9810-a7eab8e087e8",
+    "0ee72912-a4e7-52c8-bcf7-3958ee955cf7",
+    "2b186f89-4569-51f8-abc1-c72c2ed12206",
+    "1e857122-9dcd-567b-a12f-b4f0ff457f6d",
+    "fe60f545-3756-5a47-bd6c-780578364592",
+    "4c11c79d-3943-5bf0-a284-51a0aba6ae79",
+    "7c2f4229-a5c9-596a-9654-cff46f0c6020",
+    "a358b8e7-86b3-5da4-8b92-cd281a88f574",
+    "8be14a1e-787e-59e3-839c-73646429df11",
+    "458e3054-3b57-5436-9808-059220e048e5",
+    "d5611543-b66c-59a7-bb33-955ddb3f85a0",
+    "001b6445-d4a2-505d-a51f-b28b46df5ee4",
+    "eefb6517-1c1b-5e5a-bb03-f4ce9c3018cf",
+    "aa5afe48-8430-5d70-af3b-ff2a9890ba7d",
+    "dba80d31-2991-59ca-b9a1-4497de3e2418",
+    "5e98b4ce-1bbd-5259-b62f-c77aec4683b1",
+    "cf20d3ae-bb56-56fc-a842-40ca9b6cef75",
+    "bf61c04a-bee8-519b-9bce-cf1a94174845",
+    "3facb652-e146-5195-a66c-094f112c22f9",
+    "761cc148-b092-5a7a-bd55-34bcec3b3d52",
+    "73aed1b7-f073-50e0-ae65-ef8fdaee7c3e",
+    "516f0afe-57ee-5877-bda6-f8c21f62372e",
+    "265d6e93-d749-5feb-ba38-e447cf628016",
+    "4de65898-0f52-56b3-a0e4-ed8b94dd607e",
+    "92fec3d5-9cff-5c4c-8c40-bde821a63c83",
+    "06a9333f-1d88-5f3d-89de-7d1aad58b8a5",
+    "2d9abec0-0190-5853-9e9b-74f8322bed63"
+  ]
+}

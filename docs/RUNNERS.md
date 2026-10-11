@@ -124,6 +124,18 @@ graphics, ports, and the workspace. Its evidence is retained under the
 `issue-267-shield-boundary-tnt` artifact; no parallel workflow or runner group
 is introduced for it.
 
+The same `CI` workflow accepts the optional manual-dispatch input
+`extended_runtime_checks`. When true, one further job waits for the shield-TNT
+job and runs the capital scenarios, world-block weapons, space content,
+restart-spanning torpedo cascade and seeded gate-failure checks serially.
+The gate-failure step sets `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` to include its two
+dedicated-server defect reproductions rather than recording their optional skip.
+It retains their reports for 14 days and stays in
+`voidcraft-prime-shared-runner`; the pool's capacity and trust policy are unchanged.
+This supplies Issue #426's full `AGENTS.md` regression baseline on Linux while
+the named-GPU machinery photographs and render comparison run on the owner's
+Windows host.
+
 ## Release publishing
 
 `.github/workflows/release.yml` publishes a playable mod jar as a GitHub Release on

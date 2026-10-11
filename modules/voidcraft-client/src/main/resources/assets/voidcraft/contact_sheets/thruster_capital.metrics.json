@@ -1,0 +1,11 @@
+{
+  "model": "thruster_capital",
+  "quad_budget": 112,
+  "quads": 61,
+  "resolution": 64,
+  "texture_png_bytes": 1707,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "thruster_capital_kit.png"
+  ]
+}

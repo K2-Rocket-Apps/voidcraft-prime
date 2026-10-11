@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "shield_emitter_capital",
+  "model": "shield_emitter_capital.bbmodel",
+  "textures": [
+    "shield_emitter_capital_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 64,
+  "variants": {
+    "offline": {
+      "model": "shield_emitter_capital_offline.bbmodel",
+      "textures": [
+        "shield_emitter_capital_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "shield_emitter_capital_damaged.bbmodel",
+      "textures": [
+        "shield_emitter_capital_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  }
+}

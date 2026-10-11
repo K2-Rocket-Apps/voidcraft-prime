@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "launcher_magazine",
+  "model": "launcher_magazine.bbmodel",
+  "textures": [
+    "launcher_magazine_kit.png"
+  ],
+  "resolution": 64,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "launcher_magazine_offline.bbmodel",
+      "textures": [
+        "launcher_magazine_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "launcher_magazine_damaged.bbmodel",
+      "textures": [
+        "launcher_magazine_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  }
+}

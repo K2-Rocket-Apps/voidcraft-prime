@@ -53,6 +53,16 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 Reports land under `build/reports/` and `build/subprojects/<module>/reports/`. CI
 retains them as artifacts for 14 days.
 
+For the full live baseline in `AGENTS.md`, manually dispatch the existing `CI`
+workflow with `extended_runtime_checks=true`. After the usual build, dedicated
+server, client, hull and shield-TNT checks, it runs `capitalScenarioTest`,
+`scripts/world-block-weapons-smoke.sh`, `scripts/space-content-smoke.sh`,
+`scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` in
+sequence, including the latter's two live seeded torpedo defects through
+`VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1`. This opt-in run uses the existing shared-runner concurrency group;
+it does not add a concurrent Minecraft workload. Issue #426 uses this run for
+the machinery kit's complete regression record.
+
 Never pass `--write-locks`, `--refresh-dependencies`, or
 `--write-verification-metadata` in CI or in a routine build. Those flags rewrite
 the very state the gates exist to protect. Use them only in the deliberate update
@@ -220,6 +230,11 @@ source sets, and creating `modules/<id>/`. The CI job `repository-integrity` fai
 if the directories on disk and the declared module set ever disagree.
 
 ### Where client asset files live
+
+Issue #426 machinery assets are edited under `art/blockbench/` and exported with
+`python scripts/asset_pipeline.py export`. `./gradlew checkMachineryKit` verifies source/export
+agreement, family geometry and condition/facing coverage, and portable capture lifecycle.
+See [`docs/machinery-kit.md`](docs/machinery-kit.md) for the source contract and live qualification.
 
 Every Minecraft client resource file for `voidcraft:` content — blockstates,
 block and item models, textures, and `lang/en_us.json` — lives under

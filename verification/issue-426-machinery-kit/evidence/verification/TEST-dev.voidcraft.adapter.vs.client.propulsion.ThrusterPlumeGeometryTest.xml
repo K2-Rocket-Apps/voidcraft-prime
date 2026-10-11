@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-10-09T18:58:37" hostname="YOURMOM" time="0.005">
+  <properties/>
+  <testcase name="aggregate glows keep a hull's separate banks separate" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="the nearest range is what a ship's level of detail is chosen from" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a plume starts outside the block its actuator sits in" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.001"/>
+  <testcase name="a plume leaves the nozzle opposite the force the actuator puts on the hull" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a plume tapers away from the hull instead of ending as a slab" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="the nozzle flare faces the viewer, wherever the viewer is" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a ship with nothing burning draws nothing at either level of detail" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a plume too far to put in a vertex buffer is dropped, even on a near ship" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="cachedPublicationKeepsItsPhysicalCellWhenTheCurrentMassAnchorChanges()" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.001"/>
+  <testcase name="looking straight down a plume still produces drawable geometry" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a quad carries what the renderer needs to colour it, and nothing more" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="coordinates are viewpoint-relative, so a distant hull does not lose precision" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.001"/>
+  <testcase name="fractionalMassCentreDoesNotQuantizeHalfCellNozzlesAwayFromTheirPhysicalMouths()" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a harder burn draws a longer plume" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.001"/>
+  <testcase name="a culled ship draws nothing at all" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="every plume costs exactly the quads the frame budget is derived from" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="rotating the hull rotates its exhaust, so a plume stays welded to its nozzle" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.0"/>
+  <testcase name="a distant ship collapses to a bounded number of glows, never to every nozzle" classname="dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometryTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

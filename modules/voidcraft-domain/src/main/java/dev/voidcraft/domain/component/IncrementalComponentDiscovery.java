@@ -572,6 +572,17 @@ public final class IncrementalComponentDiscovery
         return Optional.ofNullable(provenance.get(Objects.requireNonNull(component, "component")));
     }
 
+    /** Read-only physical identity check, including while bounded discovery edits remain queued. */
+    public boolean matchesBacking(ComponentRecord record, BlockSample sample) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(sample, "sample");
+        ComponentProvenance backing = provenance.get(record.key());
+        return backing != null && backing.ship().equals(record.ship())
+                && backing.upstreamCell().equals(record.placement().cell())
+                && backing.upstreamCell().equals(sample.cell())
+                && backing.upstreamBlock().equals(sample.type());
+    }
+
     @Override
     public Set<InvalidationTopic> dependenciesOf(ComponentKey component) {
         ComponentResult<ComponentRecord> record = registry.get(Objects.requireNonNull(component, "component"));

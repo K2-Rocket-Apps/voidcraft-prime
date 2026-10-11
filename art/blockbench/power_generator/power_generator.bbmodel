@@ -1,0 +1,1574 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "power_generator",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "4f8d30e1-47f6-50d8-8828-e42b7e846011",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        1,
+        5,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "b09988ef-375b-5489-9a24-5a50a348868b",
+      "from": [
+        0,
+        11,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "ae15cc3d-8369-5427-b2ba-056f2ee5d755",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "51f9ee76-6aa6-5129-bfcc-100779790b22",
+      "from": [
+        1,
+        2,
+        13
+      ],
+      "to": [
+        3,
+        5,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "9352c189-bee7-547d-9fa3-37ca26f1266a",
+      "from": [
+        1,
+        11,
+        13
+      ],
+      "to": [
+        3,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2e62a79c-1738-5f9a-9c04-6fcf2edbe279",
+      "from": [
+        1,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "2ce4275b-c8da-5527-ab79-76fab3623584",
+      "from": [
+        2,
+        5,
+        13
+      ],
+      "to": [
+        3,
+        11,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "a88e17b6-9e8d-5c8a-9f4f-35cffc0de7d6",
+      "from": [
+        3,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "ffad3838-4ddf-5c28-b722-4d7363565890",
+      "from": [
+        3,
+        13,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "35f222a4-a86e-56da-a7f3-c79fe4b386a0",
+      "from": [
+        13,
+        3,
+        13
+      ],
+      "to": [
+        16,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "aa1f175c-1c98-5d50-a719-fd1b45692214",
+      "from": [
+        15,
+        1,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "e44ae4d9-19c8-5f01-ad2e-e5a992a2f42e",
+      "from": [
+        15,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "5df98fc8-b5b0-5646-90e7-88f2188c0aae",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "c7115d13-b16c-537f-9174-3b1d379c7b0f",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "ad1aa36b-db25-5234-b646-04ee8d9054e2",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "aaf6931d-b965-5473-a650-a09dda5b1764",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "0dc3680a-3038-564e-9910-69009653f808",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator north",
+      "type": "cube",
+      "uuid": "68edeb25-a960-5c68-85bb-6682ce87678a",
+      "from": [
+        3,
+        3,
+        3
+      ],
+      "to": [
+        5,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator north",
+      "type": "cube",
+      "uuid": "c3674c22-d2bf-53d2-a0d9-16ccbba67e27",
+      "from": [
+        5,
+        3,
+        3
+      ],
+      "to": [
+        13,
+        5,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator north",
+      "type": "cube",
+      "uuid": "e6f1b40f-4637-5783-90ef-b67322ff77a9",
+      "from": [
+        5,
+        11,
+        3
+      ],
+      "to": [
+        13,
+        13,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator north",
+      "type": "cube",
+      "uuid": "353ddba6-cf3e-5a8d-9ecd-44b2e7697dcb",
+      "from": [
+        6,
+        6,
+        3
+      ],
+      "to": [
+        10,
+        10,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator north",
+      "type": "cube",
+      "uuid": "4c345fcf-e48b-5a81-8fcc-4c64221c57f6",
+      "from": [
+        11,
+        5,
+        3
+      ],
+      "to": [
+        13,
+        11,
+        3.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator west",
+      "type": "cube",
+      "uuid": "401d4c34-c8d0-5345-9831-56069d3e7386",
+      "from": [
+        3,
+        3,
+        3
+      ],
+      "to": [
+        3.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator east",
+      "type": "cube",
+      "uuid": "0ffdb774-8368-5a46-b9c5-c7791ea05868",
+      "from": [
+        12.9990234375,
+        3,
+        3
+      ],
+      "to": [
+        13,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator down",
+      "type": "cube",
+      "uuid": "685d12d9-88cd-5342-8d5d-51bb9578cac2",
+      "from": [
+        3,
+        3,
+        3
+      ],
+      "to": [
+        13,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary alternator up",
+      "type": "cube",
+      "uuid": "1a29d4c3-b9de-5f9d-b350-b52361ef10a4",
+      "from": [
+        3,
+        12.9990234375,
+        3
+      ],
+      "to": [
+        13,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille port north",
+      "type": "cube",
+      "uuid": "c90dc10c-8186-5c2f-bfae-31de78f4261f",
+      "from": [
+        5,
+        5,
+        0
+      ],
+      "to": [
+        6,
+        11,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "alternator grille port west",
+      "type": "cube",
+      "uuid": "43ab4c20-dcb1-519e-8b15-ca724007c4b4",
+      "from": [
+        5,
+        5,
+        0
+      ],
+      "to": [
+        5.0009765625,
+        11,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille port east",
+      "type": "cube",
+      "uuid": "c9ea52a3-d3cc-5cc2-a2af-0c6d3fca96ff",
+      "from": [
+        5.9990234375,
+        6,
+        0
+      ],
+      "to": [
+        6,
+        10,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille port down",
+      "type": "cube",
+      "uuid": "af98bf06-ea8d-52d2-ade0-da7269b7a406",
+      "from": [
+        5,
+        5,
+        0
+      ],
+      "to": [
+        6,
+        5.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille port up",
+      "type": "cube",
+      "uuid": "af1ab4e2-2651-563c-a42c-0bbee193a161",
+      "from": [
+        5,
+        10.9990234375,
+        0
+      ],
+      "to": [
+        6,
+        11,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille starboard north",
+      "type": "cube",
+      "uuid": "b628d6bd-707e-5229-870a-fe9ed263503b",
+      "from": [
+        10,
+        5,
+        0
+      ],
+      "to": [
+        11,
+        11,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "alternator grille starboard west",
+      "type": "cube",
+      "uuid": "0088c8f2-3492-5ea2-b1b9-71c505f98661",
+      "from": [
+        10,
+        6,
+        0
+      ],
+      "to": [
+        10.0009765625,
+        10,
+        3
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille starboard east",
+      "type": "cube",
+      "uuid": "c286cd50-3cdc-5f28-b0d0-8b2220e132e4",
+      "from": [
+        10.9990234375,
+        5,
+        0
+      ],
+      "to": [
+        11,
+        11,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille starboard down",
+      "type": "cube",
+      "uuid": "ea57de61-4a39-55d4-a61c-2a9b70de54eb",
+      "from": [
+        10,
+        5,
+        0
+      ],
+      "to": [
+        11,
+        5.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille starboard up",
+      "type": "cube",
+      "uuid": "83497a86-0c44-5eb3-a318-48331dc0d7b3",
+      "from": [
+        10,
+        10.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        11,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille crown north",
+      "type": "cube",
+      "uuid": "355d8f3d-c6f6-5eeb-953f-7ae52e9d8812",
+      "from": [
+        6,
+        10,
+        0
+      ],
+      "to": [
+        10,
+        11,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "alternator grille crown down",
+      "type": "cube",
+      "uuid": "0f19396c-9829-517b-9212-552b9d7381c1",
+      "from": [
+        6,
+        10,
+        0
+      ],
+      "to": [
+        10,
+        10.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille crown up",
+      "type": "cube",
+      "uuid": "b7e09820-d2ff-523c-97e8-93c12c461c9d",
+      "from": [
+        6,
+        10.9990234375,
+        0
+      ],
+      "to": [
+        10,
+        11,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille sill north",
+      "type": "cube",
+      "uuid": "0edf3fa1-cb15-54c8-97a9-f595fd4561a0",
+      "from": [
+        6,
+        5,
+        0
+      ],
+      "to": [
+        10,
+        6,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "alternator grille sill down",
+      "type": "cube",
+      "uuid": "cfebed04-d072-5330-b03c-7eab2e879731",
+      "from": [
+        6,
+        5,
+        0
+      ],
+      "to": [
+        10,
+        5.0009765625,
+        3
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "alternator grille sill up",
+      "type": "cube",
+      "uuid": "43a2b026-1267-5a24-a067-d0c767b8ca33",
+      "from": [
+        6,
+        5.9990234375,
+        0
+      ],
+      "to": [
+        10,
+        6,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner north",
+      "type": "cube",
+      "uuid": "5626e8b5-6390-55b6-bfbd-845d1bc7a23d",
+      "from": [
+        1,
+        1,
+        7
+      ],
+      "to": [
+        15,
+        2,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner west",
+      "type": "cube",
+      "uuid": "f388a0a7-755d-5dcb-a6a8-2a9840a6553f",
+      "from": [
+        1,
+        1,
+        7
+      ],
+      "to": [
+        1.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner east",
+      "type": "cube",
+      "uuid": "66aa7f28-e430-5bd3-bf3f-0db6425d965e",
+      "from": [
+        14.9990234375,
+        1,
+        7
+      ],
+      "to": [
+        15,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner down",
+      "type": "cube",
+      "uuid": "7ea572c5-575b-50b8-8927-5aadd33bbb2d",
+      "from": [
+        1,
+        1,
+        7
+      ],
+      "to": [
+        15,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner up",
+      "type": "cube",
+      "uuid": "a70490da-97eb-5eb1-ad6f-250645659bec",
+      "from": [
+        1,
+        1.9990234375,
+        7
+      ],
+      "to": [
+        15,
+        2,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner north",
+      "type": "cube",
+      "uuid": "9bbbdacc-cecc-5c27-9a46-f6bc9e38374e",
+      "from": [
+        1,
+        14,
+        7
+      ],
+      "to": [
+        15,
+        15,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner west",
+      "type": "cube",
+      "uuid": "617d19c1-4518-5bd6-8185-fb9c8130958f",
+      "from": [
+        1,
+        14,
+        7
+      ],
+      "to": [
+        1.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner east",
+      "type": "cube",
+      "uuid": "457f2111-0620-5568-a717-8ddcfd7bfb5f",
+      "from": [
+        14.9990234375,
+        14,
+        7
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner down",
+      "type": "cube",
+      "uuid": "1e3dfa52-fbd7-5404-845e-1f035b138c60",
+      "from": [
+        1,
+        14,
+        7
+      ],
+      "to": [
+        15,
+        14.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "auxiliary service runner up",
+      "type": "cube",
+      "uuid": "d382a192-ff60-5a8c-a436-b8005ff93b14",
+      "from": [
+        1,
+        14.9990234375,
+        7
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "generator regulator north",
+      "type": "cube",
+      "uuid": "2b3c65cc-a78b-564f-ab5e-88005192641d",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        11,
+        8.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "generator regulator west",
+      "type": "cube",
+      "uuid": "7e2afab9-d0bd-5494-bded-6b0836c45c9a",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        0.0009765625,
+        11,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "generator regulator east",
+      "type": "cube",
+      "uuid": "4e753e65-61c8-5b18-8d98-4d98d2ff1cd6",
+      "from": [
+        1.9990234375,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        11,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "generator regulator down",
+      "type": "cube",
+      "uuid": "88664588-35d6-5474-84e2-1fe162f9adab",
+      "from": [
+        0,
+        5,
+        8
+      ],
+      "to": [
+        2,
+        5.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "generator regulator up",
+      "type": "cube",
+      "uuid": "60bd25b1-1d96-572c-a3db-49e59d35072d",
+      "from": [
+        0,
+        10.9990234375,
+        8
+      ],
+      "to": [
+        2,
+        11,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "power_generator_kit.png",
+      "id": "0",
+      "relative_path": "power_generator_kit.png",
+      "uuid": "9eedfddc-33b3-51f2-8476-de076e1cb5cd"
+    }
+  ],
+  "outliner": [
+    "4f8d30e1-47f6-50d8-8828-e42b7e846011",
+    "b09988ef-375b-5489-9a24-5a50a348868b",
+    "ae15cc3d-8369-5427-b2ba-056f2ee5d755",
+    "51f9ee76-6aa6-5129-bfcc-100779790b22",
+    "9352c189-bee7-547d-9fa3-37ca26f1266a",
+    "2e62a79c-1738-5f9a-9c04-6fcf2edbe279",
+    "2ce4275b-c8da-5527-ab79-76fab3623584",
+    "a88e17b6-9e8d-5c8a-9f4f-35cffc0de7d6",
+    "ffad3838-4ddf-5c28-b722-4d7363565890",
+    "35f222a4-a86e-56da-a7f3-c79fe4b386a0",
+    "aa1f175c-1c98-5d50-a719-fd1b45692214",
+    "e44ae4d9-19c8-5f01-ad2e-e5a992a2f42e",
+    "5df98fc8-b5b0-5646-90e7-88f2188c0aae",
+    "c7115d13-b16c-537f-9174-3b1d379c7b0f",
+    "ad1aa36b-db25-5234-b646-04ee8d9054e2",
+    "aaf6931d-b965-5473-a650-a09dda5b1764",
+    "0dc3680a-3038-564e-9910-69009653f808",
+    "68edeb25-a960-5c68-85bb-6682ce87678a",
+    "c3674c22-d2bf-53d2-a0d9-16ccbba67e27",
+    "e6f1b40f-4637-5783-90ef-b67322ff77a9",
+    "353ddba6-cf3e-5a8d-9ecd-44b2e7697dcb",
+    "4c345fcf-e48b-5a81-8fcc-4c64221c57f6",
+    "401d4c34-c8d0-5345-9831-56069d3e7386",
+    "0ffdb774-8368-5a46-b9c5-c7791ea05868",
+    "685d12d9-88cd-5342-8d5d-51bb9578cac2",
+    "1a29d4c3-b9de-5f9d-b350-b52361ef10a4",
+    "c90dc10c-8186-5c2f-bfae-31de78f4261f",
+    "43ab4c20-dcb1-519e-8b15-ca724007c4b4",
+    "c9ea52a3-d3cc-5cc2-a2af-0c6d3fca96ff",
+    "af98bf06-ea8d-52d2-ade0-da7269b7a406",
+    "af1ab4e2-2651-563c-a42c-0bbee193a161",
+    "b628d6bd-707e-5229-870a-fe9ed263503b",
+    "0088c8f2-3492-5ea2-b1b9-71c505f98661",
+    "c286cd50-3cdc-5f28-b0d0-8b2220e132e4",
+    "ea57de61-4a39-55d4-a61c-2a9b70de54eb",
+    "83497a86-0c44-5eb3-a318-48331dc0d7b3",
+    "355d8f3d-c6f6-5eeb-953f-7ae52e9d8812",
+    "0f19396c-9829-517b-9212-552b9d7381c1",
+    "b7e09820-d2ff-523c-97e8-93c12c461c9d",
+    "0edf3fa1-cb15-54c8-97a9-f595fd4561a0",
+    "cfebed04-d072-5330-b03c-7eab2e879731",
+    "43a2b026-1267-5a24-a067-d0c767b8ca33",
+    "5626e8b5-6390-55b6-bfbd-845d1bc7a23d",
+    "f388a0a7-755d-5dcb-a6a8-2a9840a6553f",
+    "66aa7f28-e430-5bd3-bf3f-0db6425d965e",
+    "7ea572c5-575b-50b8-8927-5aadd33bbb2d",
+    "a70490da-97eb-5eb1-ad6f-250645659bec",
+    "9bbbdacc-cecc-5c27-9a46-f6bc9e38374e",
+    "617d19c1-4518-5bd6-8185-fb9c8130958f",
+    "457f2111-0620-5568-a717-8ddcfd7bfb5f",
+    "1e3dfa52-fbd7-5404-845e-1f035b138c60",
+    "d382a192-ff60-5a8c-a436-b8005ff93b14",
+    "2b3c65cc-a78b-564f-ab5e-88005192641d",
+    "7e2afab9-d0bd-5494-bded-6b0836c45c9a",
+    "4e753e65-61c8-5b18-8d98-4d98d2ff1cd6",
+    "88664588-35d6-5474-84e2-1fe162f9adab",
+    "60bd25b1-1d96-572c-a3db-49e59d35072d"
+  ]
+}

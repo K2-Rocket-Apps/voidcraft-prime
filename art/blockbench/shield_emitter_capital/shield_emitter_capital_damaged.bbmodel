@@ -1,0 +1,1712 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "shield_emitter_capital_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "c6c2f2b8-25d5-51c7-9cf1-3ea194949660",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        2,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "f9337e99-7e3a-588f-9b11-1b138b221c1d",
+      "from": [
+        2,
+        0,
+        13
+      ],
+      "to": [
+        5,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "d0208f13-8aa1-5279-b2c8-c189fdaa605f",
+      "from": [
+        2,
+        14,
+        13
+      ],
+      "to": [
+        3,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "10522090-83b6-5d21-bcb0-a5dc0911196b",
+      "from": [
+        11,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        2,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "6733989c-cc17-5ce5-b8cf-cb8c9c8fccde",
+      "from": [
+        13,
+        14,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "5770d0ad-9c1c-53d5-82c1-462b897c72e8",
+      "from": [
+        14,
+        2,
+        13
+      ],
+      "to": [
+        16,
+        14,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "7acccef2-9c87-57b7-b873-235f3ef25e7f",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "761aa731-bf9a-598f-a8b8-c783d6d3a214",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "fbd8f1e1-0b44-5db3-acb5-374ec612da55",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "56f6a7d4-847b-56e0-aeb3-62748d35d08a",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "a073e590-d255-5fca-8274-881bcd92d604",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "field generator foot north",
+      "type": "cube",
+      "uuid": "29abebef-0e8c-5fec-9153-1cb9f5341e49",
+      "from": [
+        2,
+        2,
+        10
+      ],
+      "to": [
+        6,
+        14,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot north",
+      "type": "cube",
+      "uuid": "1b0fbd75-abb5-5259-91ef-275254873df8",
+      "from": [
+        6,
+        2,
+        10
+      ],
+      "to": [
+        14,
+        6,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot north",
+      "type": "cube",
+      "uuid": "57a08fdc-6672-5822-b490-660922d67959",
+      "from": [
+        6,
+        10,
+        10
+      ],
+      "to": [
+        14,
+        14,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot north",
+      "type": "cube",
+      "uuid": "cc81788e-d921-57af-99bb-7f91e85d436a",
+      "from": [
+        10,
+        6,
+        10
+      ],
+      "to": [
+        14,
+        10,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot west",
+      "type": "cube",
+      "uuid": "26a60285-96c4-5ad3-986f-40e6802ccd05",
+      "from": [
+        2,
+        2,
+        10
+      ],
+      "to": [
+        2.0009765625,
+        14,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot east",
+      "type": "cube",
+      "uuid": "d5246dc9-737b-5588-b42c-5177ec4e7d99",
+      "from": [
+        13.9990234375,
+        2,
+        10
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot down",
+      "type": "cube",
+      "uuid": "4fde3218-7798-5ac8-8fad-c09f3493eafd",
+      "from": [
+        2,
+        2,
+        10
+      ],
+      "to": [
+        5,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot down",
+      "type": "cube",
+      "uuid": "c4d28677-9ca2-5148-b222-59cbaac58e57",
+      "from": [
+        11,
+        2,
+        10
+      ],
+      "to": [
+        14,
+        2.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot up",
+      "type": "cube",
+      "uuid": "ee724051-b3ac-57da-a888-c3c692ae9bfd",
+      "from": [
+        2,
+        13.9990234375,
+        10
+      ],
+      "to": [
+        3,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field generator foot up",
+      "type": "cube",
+      "uuid": "e88f5737-0edb-59ba-b5d7-cff35dceae2a",
+      "from": [
+        13,
+        13.9990234375,
+        10
+      ],
+      "to": [
+        14,
+        14,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port north",
+      "type": "cube",
+      "uuid": "3a1ca079-5ad1-59ae-a9ed-d73b6441025a",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        5,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port south",
+      "type": "cube",
+      "uuid": "106a977b-ee7a-5bb1-b6a2-53e201068b25",
+      "from": [
+        3,
+        3,
+        8.9990234375
+      ],
+      "to": [
+        5,
+        13,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port west",
+      "type": "cube",
+      "uuid": "adc1d644-c54a-5ab7-87cf-23bc0128c034",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        3.0009765625,
+        13,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port east",
+      "type": "cube",
+      "uuid": "88f3591c-dba2-57d4-8f73-968ac02b5b6b",
+      "from": [
+        4.9990234375,
+        5,
+        0
+      ],
+      "to": [
+        5,
+        11,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port down",
+      "type": "cube",
+      "uuid": "48a01d62-8810-5611-9f2c-d4b220895619",
+      "from": [
+        3,
+        3,
+        0
+      ],
+      "to": [
+        5,
+        3.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame port up",
+      "type": "cube",
+      "uuid": "3b1df36b-a146-559e-bb99-41a4b640a818",
+      "from": [
+        3,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        5,
+        13,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard north",
+      "type": "cube",
+      "uuid": "73922c03-428e-5f75-8ac6-b479b114a8a6",
+      "from": [
+        11,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard south",
+      "type": "cube",
+      "uuid": "0fa191e7-29d6-5063-9d45-52cc58be2136",
+      "from": [
+        11,
+        3,
+        8.9990234375
+      ],
+      "to": [
+        13,
+        13,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard west",
+      "type": "cube",
+      "uuid": "d7a42dab-b81f-5937-a3b7-acab2237f4c8",
+      "from": [
+        11,
+        5,
+        0
+      ],
+      "to": [
+        11.0009765625,
+        11,
+        9
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard east",
+      "type": "cube",
+      "uuid": "49975895-5da0-5f41-a846-7fa4d071126e",
+      "from": [
+        12.9990234375,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard down",
+      "type": "cube",
+      "uuid": "32214c36-fe22-5877-ab79-1d2ef68c4ed7",
+      "from": [
+        11,
+        3,
+        0
+      ],
+      "to": [
+        13,
+        3.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame starboard up",
+      "type": "cube",
+      "uuid": "a5534342-09f1-5977-81b2-49e644187801",
+      "from": [
+        11,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        13,
+        13,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame crown north",
+      "type": "cube",
+      "uuid": "9cb32a0b-af5f-564e-8984-4da233503e93",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        13,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame crown south",
+      "type": "cube",
+      "uuid": "60db74a7-33da-578c-96d3-ae851187c4f1",
+      "from": [
+        5,
+        11,
+        8.9990234375
+      ],
+      "to": [
+        11,
+        13,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame crown down",
+      "type": "cube",
+      "uuid": "4259547d-9fb2-5264-8d52-ec88eef98f9f",
+      "from": [
+        5,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        11.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame crown up",
+      "type": "cube",
+      "uuid": "53d3cde6-78f1-56ca-9ada-78d5cabe7562",
+      "from": [
+        5,
+        12.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        13,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame sill north",
+      "type": "cube",
+      "uuid": "147cf977-89d1-5378-b3e8-2a7ec051971a",
+      "from": [
+        5,
+        3,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame sill south",
+      "type": "cube",
+      "uuid": "749a66aa-685d-59e4-8593-687c46c5f6eb",
+      "from": [
+        5,
+        3,
+        8.9990234375
+      ],
+      "to": [
+        11,
+        5,
+        9
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame sill down",
+      "type": "cube",
+      "uuid": "ee2232e4-66f3-58ab-a732-f4fd2dde07b4",
+      "from": [
+        5,
+        3,
+        0
+      ],
+      "to": [
+        11,
+        3.0009765625,
+        9
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "shield focusing frame sill up",
+      "type": "cube",
+      "uuid": "5b6e8b8e-f8cf-57f1-8be8-1c42ed2499fa",
+      "from": [
+        5,
+        4.9990234375,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field crystal north",
+      "type": "cube",
+      "uuid": "76ad56d1-e75a-54d8-a722-e50fde1c03dc",
+      "from": [
+        6,
+        6,
+        5
+      ],
+      "to": [
+        10,
+        10,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field crystal west",
+      "type": "cube",
+      "uuid": "368f19cc-f281-542e-acec-c1f5a44e162f",
+      "from": [
+        6,
+        6,
+        5
+      ],
+      "to": [
+        6.0009765625,
+        10,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field crystal east",
+      "type": "cube",
+      "uuid": "df136133-2851-51a3-883d-0b84e4c13d94",
+      "from": [
+        9.9990234375,
+        6,
+        5
+      ],
+      "to": [
+        10,
+        10,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field crystal down",
+      "type": "cube",
+      "uuid": "023cd241-1cee-5a60-bf0e-9c9be02bc69f",
+      "from": [
+        6,
+        6,
+        5
+      ],
+      "to": [
+        10,
+        6.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field crystal up",
+      "type": "cube",
+      "uuid": "3a27ed08-89a2-50da-8596-9bf02400ccb7",
+      "from": [
+        6,
+        9.9990234375,
+        5
+      ],
+      "to": [
+        10,
+        10,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold north",
+      "type": "cube",
+      "uuid": "41a0836b-205b-5937-86fc-dba6f748ee6f",
+      "from": [
+        5,
+        0,
+        7
+      ],
+      "to": [
+        11,
+        2,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold west",
+      "type": "cube",
+      "uuid": "75179d2c-b002-541a-abbc-cc9c467ef763",
+      "from": [
+        5,
+        0,
+        7
+      ],
+      "to": [
+        5.0009765625,
+        2,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold east",
+      "type": "cube",
+      "uuid": "5f36d5f7-955b-503c-bdb3-dfb743a73030",
+      "from": [
+        10.9990234375,
+        0,
+        7
+      ],
+      "to": [
+        11,
+        2,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold down",
+      "type": "cube",
+      "uuid": "865c274f-9d63-5714-81dc-8e2208461607",
+      "from": [
+        5,
+        0,
+        7
+      ],
+      "to": [
+        11,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "field service manifold up",
+      "type": "cube",
+      "uuid": "d0b3a86c-cf33-5b30-9109-6e294b734694",
+      "from": [
+        5,
+        1.9990234375,
+        7
+      ],
+      "to": [
+        11,
+        2,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold north",
+      "type": "cube",
+      "uuid": "0865e2c1-4e59-5f29-95ab-bef697d5842f",
+      "from": [
+        5,
+        14,
+        7
+      ],
+      "to": [
+        11,
+        16,
+        7.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold west",
+      "type": "cube",
+      "uuid": "4404588d-d165-55b8-90fe-5483f9e121d0",
+      "from": [
+        5,
+        14,
+        7
+      ],
+      "to": [
+        5.0009765625,
+        16,
+        10
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold east",
+      "type": "cube",
+      "uuid": "1cc936d5-4652-57b3-8692-4e5fdd631a02",
+      "from": [
+        10.9990234375,
+        14,
+        7
+      ],
+      "to": [
+        11,
+        16,
+        10
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold down",
+      "type": "cube",
+      "uuid": "ed111d47-1880-5b38-9a3d-553c91174822",
+      "from": [
+        5,
+        14,
+        7
+      ],
+      "to": [
+        11,
+        14.0009765625,
+        10
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "field service manifold up",
+      "type": "cube",
+      "uuid": "48dbf72d-a1c2-5a0f-b1a7-8f0a6ee07043",
+      "from": [
+        5,
+        15.9990234375,
+        7
+      ],
+      "to": [
+        11,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            24,
+            0,
+            32,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "f2345f48-f467-5bc9-8a5b-987844a17430",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        5,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "8ac02eef-939a-541d-b86d-718ae80d4105",
+      "from": [
+        11,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest west",
+      "type": "cube",
+      "uuid": "d9d10941-59f9-53b4-b27f-fec859efcb3e",
+      "from": [
+        3,
+        14,
+        10
+      ],
+      "to": [
+        3.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest east",
+      "type": "cube",
+      "uuid": "3211e5c7-72dc-5f80-921e-f3bf84dc0896",
+      "from": [
+        12.9990234375,
+        14,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "a276358c-1822-5f7c-9b82-68532dd89c69",
+      "from": [
+        3,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        5,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "f135bb5d-1e00-51fa-b652-c24159a89a3b",
+      "from": [
+        11,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "shield_emitter_capital_damaged_kit.png",
+      "id": "0",
+      "relative_path": "shield_emitter_capital_damaged_kit.png",
+      "uuid": "f2a62ab8-0410-5898-937a-4b95131293fd"
+    }
+  ],
+  "outliner": [
+    "c6c2f2b8-25d5-51c7-9cf1-3ea194949660",
+    "f9337e99-7e3a-588f-9b11-1b138b221c1d",
+    "d0208f13-8aa1-5279-b2c8-c189fdaa605f",
+    "10522090-83b6-5d21-bcb0-a5dc0911196b",
+    "6733989c-cc17-5ce5-b8cf-cb8c9c8fccde",
+    "5770d0ad-9c1c-53d5-82c1-462b897c72e8",
+    "7acccef2-9c87-57b7-b873-235f3ef25e7f",
+    "761aa731-bf9a-598f-a8b8-c783d6d3a214",
+    "fbd8f1e1-0b44-5db3-acb5-374ec612da55",
+    "56f6a7d4-847b-56e0-aeb3-62748d35d08a",
+    "a073e590-d255-5fca-8274-881bcd92d604",
+    "29abebef-0e8c-5fec-9153-1cb9f5341e49",
+    "1b0fbd75-abb5-5259-91ef-275254873df8",
+    "57a08fdc-6672-5822-b490-660922d67959",
+    "cc81788e-d921-57af-99bb-7f91e85d436a",
+    "26a60285-96c4-5ad3-986f-40e6802ccd05",
+    "d5246dc9-737b-5588-b42c-5177ec4e7d99",
+    "4fde3218-7798-5ac8-8fad-c09f3493eafd",
+    "c4d28677-9ca2-5148-b222-59cbaac58e57",
+    "ee724051-b3ac-57da-a888-c3c692ae9bfd",
+    "e88f5737-0edb-59ba-b5d7-cff35dceae2a",
+    "3a1ca079-5ad1-59ae-a9ed-d73b6441025a",
+    "106a977b-ee7a-5bb1-b6a2-53e201068b25",
+    "adc1d644-c54a-5ab7-87cf-23bc0128c034",
+    "88f3591c-dba2-57d4-8f73-968ac02b5b6b",
+    "48a01d62-8810-5611-9f2c-d4b220895619",
+    "3b1df36b-a146-559e-bb99-41a4b640a818",
+    "73922c03-428e-5f75-8ac6-b479b114a8a6",
+    "0fa191e7-29d6-5063-9d45-52cc58be2136",
+    "d7a42dab-b81f-5937-a3b7-acab2237f4c8",
+    "49975895-5da0-5f41-a846-7fa4d071126e",
+    "32214c36-fe22-5877-ab79-1d2ef68c4ed7",
+    "a5534342-09f1-5977-81b2-49e644187801",
+    "9cb32a0b-af5f-564e-8984-4da233503e93",
+    "60db74a7-33da-578c-96d3-ae851187c4f1",
+    "4259547d-9fb2-5264-8d52-ec88eef98f9f",
+    "53d3cde6-78f1-56ca-9ada-78d5cabe7562",
+    "147cf977-89d1-5378-b3e8-2a7ec051971a",
+    "749a66aa-685d-59e4-8593-687c46c5f6eb",
+    "ee2232e4-66f3-58ab-a732-f4fd2dde07b4",
+    "5b6e8b8e-f8cf-57f1-8be8-1c42ed2499fa",
+    "76ad56d1-e75a-54d8-a722-e50fde1c03dc",
+    "368f19cc-f281-542e-acec-c1f5a44e162f",
+    "df136133-2851-51a3-883d-0b84e4c13d94",
+    "023cd241-1cee-5a60-bf0e-9c9be02bc69f",
+    "3a27ed08-89a2-50da-8596-9bf02400ccb7",
+    "41a0836b-205b-5937-86fc-dba6f748ee6f",
+    "75179d2c-b002-541a-abbc-cc9c467ef763",
+    "5f36d5f7-955b-503c-bdb3-dfb743a73030",
+    "865c274f-9d63-5714-81dc-8e2208461607",
+    "d0b3a86c-cf33-5b30-9109-6e294b734694",
+    "0865e2c1-4e59-5f29-95ab-bef697d5842f",
+    "4404588d-d165-55b8-90fe-5483f9e121d0",
+    "1cc936d5-4652-57b3-8692-4e5fdd631a02",
+    "ed111d47-1880-5b38-9a3d-553c91174822",
+    "48dbf72d-a1c2-5a0f-b1a7-8f0a6ee07043",
+    "f2345f48-f467-5bc9-8a5b-987844a17430",
+    "8ac02eef-939a-541d-b86d-718ae80d4105",
+    "d9d10941-59f9-53b4-b27f-fec859efcb3e",
+    "3211e5c7-72dc-5f80-921e-f3bf84dc0896",
+    "a276358c-1822-5f7c-9b82-68532dd89c69",
+    "f135bb5d-1e00-51fa-b652-c24159a89a3b"
+  ]
+}

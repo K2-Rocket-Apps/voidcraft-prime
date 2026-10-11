@@ -1,0 +1,1306 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "spinal_mount_capital_damaged",
+  "parent": "block/block",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "ce1fea33-dcd4-5dac-85dd-a16e7fb9c10b",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        1,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "67fb0a87-8345-5b55-8e68-9a609accfb83",
+      "from": [
+        0,
+        13,
+        13
+      ],
+      "to": [
+        1,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "67e0973f-334a-5390-8a24-c77baf5a3063",
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        1,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "f9562ee9-a4bd-5d17-b891-b30cdbb68bdd",
+      "from": [
+        1,
+        15,
+        13
+      ],
+      "to": [
+        3,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "33918096-6972-5ab4-8028-f1fdfd1e9b2c",
+      "from": [
+        13,
+        15,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "3be8a04a-e3bc-57d3-8a4c-1605c8101607",
+      "from": [
+        15,
+        1,
+        13
+      ],
+      "to": [
+        16,
+        3,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "04bde82f-d8e9-5059-98eb-f4872151fdd9",
+      "from": [
+        15,
+        13,
+        13
+      ],
+      "to": [
+        16,
+        15,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "27db8928-0620-5a1b-9a4e-abc9555b3018",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "28d52a7a-d253-5f95-b668-d8c67c06f9d4",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "95ad6677-a9eb-54b2-878f-30b55a43ebc9",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "37499072-40fd-5a43-b5e5-e5b1ab52f36e",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "50578cc0-eacd-5b5a-bdd7-235be1777294",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port north",
+      "type": "cube",
+      "uuid": "be800cbc-d341-5711-82b6-53fe6368f1b4",
+      "from": [
+        1,
+        1,
+        0
+      ],
+      "to": [
+        4,
+        15,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port west",
+      "type": "cube",
+      "uuid": "e8018f64-357b-50e0-b8cb-687ef7e6fa2f",
+      "from": [
+        1,
+        1,
+        0
+      ],
+      "to": [
+        1.0009765625,
+        3,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port west",
+      "type": "cube",
+      "uuid": "aab81755-16c5-5076-98c6-e8720d95e08c",
+      "from": [
+        1,
+        3,
+        0
+      ],
+      "to": [
+        1.0009765625,
+        15,
+        5
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port west",
+      "type": "cube",
+      "uuid": "bb66ffa9-6118-5ecf-a1eb-a64a68d0e0ec",
+      "from": [
+        1,
+        13,
+        5
+      ],
+      "to": [
+        1.0009765625,
+        15,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port east",
+      "type": "cube",
+      "uuid": "07ef519d-ee73-51fc-97aa-0c521550afde",
+      "from": [
+        3.9990234375,
+        4,
+        0
+      ],
+      "to": [
+        4,
+        12,
+        12
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port down",
+      "type": "cube",
+      "uuid": "04b92ebb-82ef-5198-9968-ea1bf5dc32f7",
+      "from": [
+        1,
+        1,
+        0
+      ],
+      "to": [
+        4,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port up",
+      "type": "cube",
+      "uuid": "6673030b-a03d-539a-ad4f-b9c8007c609a",
+      "from": [
+        1,
+        14.9990234375,
+        0
+      ],
+      "to": [
+        3,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth port up",
+      "type": "cube",
+      "uuid": "b356f903-ba41-5ac3-a2da-8e8b94ab8d4a",
+      "from": [
+        3,
+        14.9990234375,
+        0
+      ],
+      "to": [
+        4,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard north",
+      "type": "cube",
+      "uuid": "9ff77809-3f39-5e39-972c-b906734cce77",
+      "from": [
+        12,
+        1,
+        0
+      ],
+      "to": [
+        15,
+        15,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard west",
+      "type": "cube",
+      "uuid": "a83fd688-8352-5bf4-a303-53dd70fc52ec",
+      "from": [
+        12,
+        4,
+        0
+      ],
+      "to": [
+        12.0009765625,
+        12,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard east",
+      "type": "cube",
+      "uuid": "52730788-4556-5252-b7f1-13ccbf7d2183",
+      "from": [
+        14.9990234375,
+        1,
+        0
+      ],
+      "to": [
+        15,
+        3,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard east",
+      "type": "cube",
+      "uuid": "16d70005-a869-5af3-b1b0-464fbea0ad0e",
+      "from": [
+        14.9990234375,
+        3,
+        0
+      ],
+      "to": [
+        15,
+        15,
+        5
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard east",
+      "type": "cube",
+      "uuid": "a3f9f692-c8d4-5a70-9c3d-0b505d41bc23",
+      "from": [
+        14.9990234375,
+        13,
+        5
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard down",
+      "type": "cube",
+      "uuid": "c1eba6e8-cc71-5a37-910d-8902364875e3",
+      "from": [
+        12,
+        1,
+        0
+      ],
+      "to": [
+        15,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard up",
+      "type": "cube",
+      "uuid": "fc87cbe0-6c6e-5ca6-a0fd-07b646b33044",
+      "from": [
+        12,
+        14.9990234375,
+        0
+      ],
+      "to": [
+        15,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth starboard up",
+      "type": "cube",
+      "uuid": "2c6c8f6f-06d6-5828-8b8f-be7a7cf46b4f",
+      "from": [
+        13,
+        14.9990234375,
+        10
+      ],
+      "to": [
+        15,
+        15,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth crown north",
+      "type": "cube",
+      "uuid": "753312b9-eebc-515d-8c8a-e1d2e3072285",
+      "from": [
+        4,
+        12,
+        0
+      ],
+      "to": [
+        12,
+        15,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth crown down",
+      "type": "cube",
+      "uuid": "58ba47a4-f68a-5790-8432-9641e3b8ae44",
+      "from": [
+        4,
+        12,
+        0
+      ],
+      "to": [
+        12,
+        12.0009765625,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth crown up",
+      "type": "cube",
+      "uuid": "5b1f5c18-47c4-530b-9a43-eac471b72fce",
+      "from": [
+        4,
+        14.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        15,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth sill north",
+      "type": "cube",
+      "uuid": "804cc65c-383d-5c47-bda9-7d1b614ffd49",
+      "from": [
+        4,
+        1,
+        0
+      ],
+      "to": [
+        12,
+        4,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth sill down",
+      "type": "cube",
+      "uuid": "09b7c758-9a12-5a45-a79b-65aa538b669e",
+      "from": [
+        4,
+        1,
+        0
+      ],
+      "to": [
+        12,
+        1.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "spinal accelerator mouth sill up",
+      "type": "cube",
+      "uuid": "848985bb-5686-51e7-ae50-70fe3571ecdf",
+      "from": [
+        4,
+        3.9990234375,
+        0
+      ],
+      "to": [
+        12,
+        4,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator dark aperture north",
+      "type": "cube",
+      "uuid": "a4ec26e9-3e1c-5522-ad6e-6299206422ea",
+      "from": [
+        4,
+        4,
+        12
+      ],
+      "to": [
+        12,
+        12,
+        12.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus north",
+      "type": "cube",
+      "uuid": "50be10e3-6e6f-5a47-b068-0ee0744739a9",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        1,
+        13,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus west",
+      "type": "cube",
+      "uuid": "fc300fe4-bbeb-5616-b81a-afcec21c6148",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        0.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus down",
+      "type": "cube",
+      "uuid": "df31fa79-0019-5787-b3ee-8fb0cdc2cc34",
+      "from": [
+        0,
+        3,
+        5
+      ],
+      "to": [
+        1,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus up",
+      "type": "cube",
+      "uuid": "1bbb4a96-b2ce-5514-ae17-14dcafecf85e",
+      "from": [
+        0,
+        12.9990234375,
+        5
+      ],
+      "to": [
+        1,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus north",
+      "type": "cube",
+      "uuid": "5d330b3f-ed85-5418-b52a-087ad076c767",
+      "from": [
+        15,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        5.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus east",
+      "type": "cube",
+      "uuid": "24b43d8e-ff23-5570-88df-8767c51e0ff1",
+      "from": [
+        15.9990234375,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus down",
+      "type": "cube",
+      "uuid": "cc1f5ac2-7f29-50ac-8236-2f50f1dd97cf",
+      "from": [
+        15,
+        3,
+        5
+      ],
+      "to": [
+        16,
+        3.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "accelerator service bus up",
+      "type": "cube",
+      "uuid": "4d436837-ebd3-5473-99a6-57a216e40972",
+      "from": [
+        15,
+        12.9990234375,
+        5
+      ],
+      "to": [
+        16,
+        13,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            48,
+            0,
+            64,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest north",
+      "type": "cube",
+      "uuid": "4c891a4f-6f0f-50b7-9008-d0360e3a059e",
+      "from": [
+        3,
+        15,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        10.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest west",
+      "type": "cube",
+      "uuid": "1e982df4-dd12-58e1-afb3-e2042ecdd0e8",
+      "from": [
+        3,
+        15,
+        10
+      ],
+      "to": [
+        3.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest east",
+      "type": "cube",
+      "uuid": "e82989d7-8353-5ef9-9b3b-44da632e0776",
+      "from": [
+        12.9990234375,
+        15,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "capital reinforcement crest up",
+      "type": "cube",
+      "uuid": "dd6c9508-2261-54a8-bb02-1ae8a7e83a41",
+      "from": [
+        3,
+        15.9990234375,
+        10
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "spinal_mount_capital_damaged_kit.png",
+      "id": "0",
+      "relative_path": "spinal_mount_capital_damaged_kit.png",
+      "uuid": "887ce914-331a-5275-bc2b-23cc0ba395c8"
+    }
+  ],
+  "outliner": [
+    "ce1fea33-dcd4-5dac-85dd-a16e7fb9c10b",
+    "67fb0a87-8345-5b55-8e68-9a609accfb83",
+    "67e0973f-334a-5390-8a24-c77baf5a3063",
+    "f9562ee9-a4bd-5d17-b891-b30cdbb68bdd",
+    "33918096-6972-5ab4-8028-f1fdfd1e9b2c",
+    "3be8a04a-e3bc-57d3-8a4c-1605c8101607",
+    "04bde82f-d8e9-5059-98eb-f4872151fdd9",
+    "27db8928-0620-5a1b-9a4e-abc9555b3018",
+    "28d52a7a-d253-5f95-b668-d8c67c06f9d4",
+    "95ad6677-a9eb-54b2-878f-30b55a43ebc9",
+    "37499072-40fd-5a43-b5e5-e5b1ab52f36e",
+    "50578cc0-eacd-5b5a-bdd7-235be1777294",
+    "be800cbc-d341-5711-82b6-53fe6368f1b4",
+    "e8018f64-357b-50e0-b8cb-687ef7e6fa2f",
+    "aab81755-16c5-5076-98c6-e8720d95e08c",
+    "bb66ffa9-6118-5ecf-a1eb-a64a68d0e0ec",
+    "07ef519d-ee73-51fc-97aa-0c521550afde",
+    "04b92ebb-82ef-5198-9968-ea1bf5dc32f7",
+    "6673030b-a03d-539a-ad4f-b9c8007c609a",
+    "b356f903-ba41-5ac3-a2da-8e8b94ab8d4a",
+    "9ff77809-3f39-5e39-972c-b906734cce77",
+    "a83fd688-8352-5bf4-a303-53dd70fc52ec",
+    "52730788-4556-5252-b7f1-13ccbf7d2183",
+    "16d70005-a869-5af3-b1b0-464fbea0ad0e",
+    "a3f9f692-c8d4-5a70-9c3d-0b505d41bc23",
+    "c1eba6e8-cc71-5a37-910d-8902364875e3",
+    "fc87cbe0-6c6e-5ca6-a0fd-07b646b33044",
+    "2c6c8f6f-06d6-5828-8b8f-be7a7cf46b4f",
+    "753312b9-eebc-515d-8c8a-e1d2e3072285",
+    "58ba47a4-f68a-5790-8432-9641e3b8ae44",
+    "5b1f5c18-47c4-530b-9a43-eac471b72fce",
+    "804cc65c-383d-5c47-bda9-7d1b614ffd49",
+    "09b7c758-9a12-5a45-a79b-65aa538b669e",
+    "848985bb-5686-51e7-ae50-70fe3571ecdf",
+    "a4ec26e9-3e1c-5522-ad6e-6299206422ea",
+    "50be10e3-6e6f-5a47-b068-0ee0744739a9",
+    "fc300fe4-bbeb-5616-b81a-afcec21c6148",
+    "df31fa79-0019-5787-b3ee-8fb0cdc2cc34",
+    "1bbb4a96-b2ce-5514-ae17-14dcafecf85e",
+    "5d330b3f-ed85-5418-b52a-087ad076c767",
+    "24b43d8e-ff23-5570-88df-8767c51e0ff1",
+    "cc1f5ac2-7f29-50ac-8236-2f50f1dd97cf",
+    "4d436837-ebd3-5473-99a6-57a216e40972",
+    "4c891a4f-6f0f-50b7-9008-d0360e3a059e",
+    "1e982df4-dd12-58e1-afb3-e2042ecdd0e8",
+    "e82989d7-8353-5ef9-9b3b-44da632e0776",
+    "dd6c9508-2261-54a8-bb02-1ae8a7e83a41"
+  ]
+}

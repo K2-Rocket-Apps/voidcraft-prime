@@ -1,0 +1,11 @@
+{
+  "model": "jammer_array_light_offline",
+  "quad_budget": 80,
+  "quads": 72,
+  "resolution": 32,
+  "texture_png_bytes": 1053,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "jammer_array_light_offline_kit.png"
+  ]
+}

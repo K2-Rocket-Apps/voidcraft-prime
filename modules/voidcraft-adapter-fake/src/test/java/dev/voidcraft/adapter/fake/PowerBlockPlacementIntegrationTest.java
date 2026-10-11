@@ -8,6 +8,7 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.component.MachineryAvailability;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -33,6 +34,7 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.presentation.MachineryCondition;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -66,6 +68,61 @@ class PowerBlockPlacementIntegrationTest {
     private ReactorThermalSystem thermal;
     private IncrementalComponentDiscovery discovery;
     private long plan = 400L;
+
+    @Test
+    void queuedMachineryReplacementCannotBorrowTheOldPhysicalRecordsAppearance() {
+        commit(set(cell(0), PowerTypes.REACTOR_CORE_BLOCK));
+        drainDiscovery();
+        ComponentRecord original = componentAt(cell(0));
+        var handle = world.handleOf(key);
+        assertTrue(discovery.matchesBacking(original,
+                world.blocks().sample(handle, cell(0)).orElseThrow()));
+
+        // These blocks author the same generator component type, but are different physical machinery.
+        commit(set(cell(0), PowerTypes.GENERATOR_BLOCK));
+        assertTrue(discovery.hasPendingDiscovery());
+        assertEquals(original.revision(), componentAt(cell(0)).revision(),
+                "the bounded discovery backlog still holds the old committed record");
+        assertFalse(discovery.matchesBacking(original,
+                world.blocks().sample(handle, cell(0)).orElseThrow()),
+                "an undiscovered replacement must never borrow old active or damaged appearance");
+        assertEquals(original.revision(), componentAt(cell(0)).revision(), "the guard is read-only");
+        drainDiscovery();
+        assertTrue(discovery.matchesBacking(componentAt(cell(0)),
+                world.blocks().sample(handle, cell(0)).orElseThrow()));
+    }
+
+    @Test
+    void appearanceFollowsRealPowerLossAndCommittedDamageWithoutChangingTheSimulation() {
+        commit(set(cell(0), PowerTypes.REACTOR_CORE_BLOCK), set(cell(1), PowerTypes.CONDUIT_BLOCK),
+                set(cell(2), PowerTypes.CONSUMER_BLOCK));
+        drainDiscovery();
+        ReactorThermalView view = tickOnce();
+        ComponentRecord consumer = componentAt(cell(2));
+        assertEquals(MachineryCondition.OFFLINE, MachineryAvailability.condition(componentAt(cell(0)), registry,
+                power.published(key).orElseThrow(), allocation.last(key).orElseThrow(), null, null),
+                "a reactor needs its own committed output status, not another generator's network supply");
+        List<ComponentRecord> before = registry.recordsOf(key);
+        assertEquals(MachineryCondition.ACTIVE, MachineryAvailability.condition(consumer, registry,
+                power.published(key).orElseThrow(), allocation.last(key).orElseThrow(), view, null));
+        assertEquals(before, registry.recordsOf(key), "deriving appearance must mutate no component");
+
+        commit(new BlockMutation.RemoveBlock(cell(1)));
+        drainDiscovery();
+        tickOnce();
+        assertEquals(MachineryCondition.OFFLINE, MachineryAvailability.condition(consumer, registry,
+                power.published(key).orElseThrow(), allocation.last(key).orElseThrow(), view, null));
+
+        var page = registry.snapshotRecordsAfter(key, Optional.empty(), 32);
+        ComponentRecord injured = registry.update(consumer.key(), key, consumer.revision(),
+                new ComponentHealth(consumer.health().maximum() - 1, consumer.health().maximum()),
+                ComponentOperatingState.DEGRADED, consumer.extension(), ComponentCause.DAMAGE, world.tick())
+                .orElseThrow();
+        assertEquals(MachineryCondition.DAMAGED,
+                MachineryAvailability.condition(injured, registry, null, null, null, null));
+        assertTrue(page.matches().contains(consumer), "an already captured bounded page stays immutable");
+        assertFalse(page.matches().contains(injured), "a later revision cannot alter the old page");
+    }
 
     @BeforeEach
     void setUp() {

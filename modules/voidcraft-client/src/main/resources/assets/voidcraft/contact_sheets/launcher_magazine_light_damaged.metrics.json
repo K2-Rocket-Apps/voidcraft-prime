@@ -1,0 +1,11 @@
+{
+  "model": "launcher_magazine_light_damaged",
+  "quad_budget": 80,
+  "quads": 62,
+  "resolution": 64,
+  "texture_png_bytes": 2552,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "launcher_magazine_light_damaged_kit.png"
+  ]
+}

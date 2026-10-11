@@ -1,0 +1,31 @@
+{
+  "namespace": "voidcraft",
+  "name": "mount_socket",
+  "model": "mount_socket.bbmodel",
+  "textures": [
+    "mount_socket_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 32,
+  "variants": {
+    "offline": {
+      "model": "mount_socket_offline.bbmodel",
+      "textures": [
+        "mount_socket_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "mount_socket_damaged.bbmodel",
+      "textures": [
+        "mount_socket_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  },
+  "source_only": true
+}

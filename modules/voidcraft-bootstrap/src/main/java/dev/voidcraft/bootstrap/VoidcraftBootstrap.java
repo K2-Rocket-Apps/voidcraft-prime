@@ -456,6 +456,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    private volatile dev.voidcraft.bootstrap.presentation.MachineryStateProjection machineryAppearance;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
@@ -1361,9 +1362,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glowProjection =
                 new dev.voidcraft.bootstrap.presentation.EmissiveStateProjection(server, ships);
         emissive = glowProjection;
+        dev.voidcraft.bootstrap.presentation.MachineryStateProjection machineryProjection =
+                new dev.voidcraft.bootstrap.presentation.MachineryStateProjection(
+                        server, ships, sensorSweep.runtime(), ewar.runtime(), discovery, allocation);
+        machineryAppearance = machineryProjection;
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 glowProjection.forget(transition.after().ship());
+                machineryProjection.forget(transition.after().ship());
             }
         });
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
@@ -2010,12 +2016,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.powerDriver().publishTopology();
         active.atmosphereDriver().publishTopology();
+        Set<dev.voidcraft.model.ship.ShipKey> machineryAllocated = new java.util.HashSet<>();
         for (var ship : active.ships().directory().activeShips()) {
             // P5, then the one consequence a committed allocation has for physical repair work:
             // a temporary cable that spends its overload budget is marked here and burns out in
             // P8 beside the expiring ones.
             active.powerDriver().solvePower(ship, active.ships().tick())
-                    .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+                    .ifPresent(allocation -> {
+                        machineryAllocated.add(ship.ship());
+                        active.repairDriver().observePowerOverload(allocation);
+                    });
             var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
             dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
             if (glow != null) {
@@ -2115,6 +2125,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // entries are cleared before P10 can publish them, heat is written back, and alerts are raised.
         active.tractors().commit(active.ships().tick());
         active.flight().commit(active.ships().directory(), active.ships().tick());
+        dev.voidcraft.bootstrap.presentation.MachineryStateProjection machinery = machineryAppearance;
+        if (machinery != null) {
+            var machineryShips = active.ships().directory().activeShips();
+            machinery.beginTick(machineryShips);
+            for (var ship : machineryShips) {
+                machinery.project(ship, active.registry(), active.powerDriver().published(ship.ship()).orElse(null),
+                        machineryAllocated.contains(ship.ship()) ? active.allocation().last(ship.ship()).orElse(null)
+                                : null,
+                        active.reactors().last(ship.ship()).orElse(null),
+                        active.shields().snapshot(ship.ship()).value().orElse(null));
+            }
+        }
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
         active.shieldPersister().saveDirty(active.shields());
@@ -2190,6 +2212,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             emissive = null;
+            machineryAppearance = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -2316,6 +2339,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             emissive = null;
+            machineryAppearance = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {

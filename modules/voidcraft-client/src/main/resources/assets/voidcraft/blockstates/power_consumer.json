@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "condition=active": {
       "model": "voidcraft:block/power_consumer"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/power_consumer_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/power_consumer_offline"
     }
   }
 }

@@ -99,6 +99,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      * tick's solve then costs the ship's loads and sources, not the conduits between them (Issue #279).
      */
     private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
+    private final Map<ShipKey, Set<dev.voidcraft.model.power.PowerNetworkId>> idleSupply = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
@@ -187,6 +188,19 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of()));
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
+        Set<dev.voidcraft.model.power.PowerNetworkId> supplied = new LinkedHashSet<>();
+        for (var flow : view.flows().values()) {
+            if (flow.generation() > 0 || flow.storageDischarge() > 0) {
+                supplied.add(flow.network());
+            }
+        }
+        for (var energy : view.storedEnergy().entrySet()) {
+            var network = published.networkOf().get(energy.getKey());
+            if (energy.getValue() > 0 && network != null) {
+                supplied.add(network);
+            }
+        }
+        idleSupply.put(ship.ship(), Set.copyOf(supplied));
         if (!view.storedEnergy().equals(previousStored)) {
             persistDirty.add(ship.ship());
         }
@@ -203,6 +217,29 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      */
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /** Presentation readiness for transient machinery whose idle state reserves no watts. */
+    public boolean idleAvailable(
+            ComponentRecord record, PowerPublishedView published, PowerAllocationView allocated) {
+        var ship = record.ship();
+        if (published == null || allocated == null || !ship.equals(published.ship())
+                || !ship.equals(allocated.ship()) || published.dirty() || !published.ownershipValid()
+                || !allocated.solvable() || published.topologyVersion() != allocated.topologyVersion()
+                || last.get(ship) != allocated || allocated.attached().containsKey(record.key())) {
+            return false;
+        }
+        if (!WeaponTypes.isMountType(record.typeId()) && !record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
+                && !record.typeId().equals(PointDefenseTypes.MOUNT)
+                && !record.typeId().equals(ShieldEmitterTypes.EMITTER)) {
+            return false;
+        }
+        PowerAllocator.Index index = indexes.get(ship);
+        if (index == null || !index.isFor(published)) {
+            return false;
+        }
+        var network = index.attached(record.placement().cell());
+        return network != null && idleSupply.getOrDefault(ship, Set.of()).contains(network);
     }
 
     /**
@@ -884,6 +921,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     private void drop(ShipKey ship) {
         indexes.remove(ship);
+        idleSupply.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);
         transients.remove(ship);

@@ -1,16 +1,40 @@
 {
   "variants": {
-    "load=0": {
+    "condition=active,load=0": {
       "model": "voidcraft:block/power_conduit"
     },
-    "load=1": {
-      "model": "voidcraft:block/power_conduit_load1"
+    "condition=active,load=1": {
+      "model": "voidcraft:block/power_conduit_band1"
     },
-    "load=2": {
-      "model": "voidcraft:block/power_conduit_load2"
+    "condition=active,load=2": {
+      "model": "voidcraft:block/power_conduit_band2"
     },
-    "load=3": {
-      "model": "voidcraft:block/power_conduit_load3"
+    "condition=active,load=3": {
+      "model": "voidcraft:block/power_conduit_band3"
+    },
+    "condition=damaged,load=0": {
+      "model": "voidcraft:block/power_conduit_damaged"
+    },
+    "condition=damaged,load=1": {
+      "model": "voidcraft:block/power_conduit_damaged_band1"
+    },
+    "condition=damaged,load=2": {
+      "model": "voidcraft:block/power_conduit_damaged_band2"
+    },
+    "condition=damaged,load=3": {
+      "model": "voidcraft:block/power_conduit_damaged_band3"
+    },
+    "condition=offline,load=0": {
+      "model": "voidcraft:block/power_conduit_offline"
+    },
+    "condition=offline,load=1": {
+      "model": "voidcraft:block/power_conduit_offline_band1"
+    },
+    "condition=offline,load=2": {
+      "model": "voidcraft:block/power_conduit_offline_band2"
+    },
+    "condition=offline,load=3": {
+      "model": "voidcraft:block/power_conduit_offline_band3"
     }
   }
 }

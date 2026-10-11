@@ -1,0 +1,11 @@
+{
+  "model": "beam_mount_damaged",
+  "quad_budget": 80,
+  "quads": 47,
+  "resolution": 64,
+  "texture_png_bytes": 2552,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "beam_mount_damaged_kit.png"
+  ]
+}

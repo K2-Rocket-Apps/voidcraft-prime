@@ -1,0 +1,852 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "mount_socket",
+  "parent": "block/block",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "b642a138-96e4-5d1c-b176-77c64be69229",
+      "from": [
+        3,
+        3,
+        13
+      ],
+      "to": [
+        6,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "27b52bf1-1c85-54ab-92e1-0228848da288",
+      "from": [
+        6,
+        3,
+        13
+      ],
+      "to": [
+        13,
+        6,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "10b38692-8eed-5068-9638-cb2b9481ded4",
+      "from": [
+        6,
+        10,
+        13
+      ],
+      "to": [
+        13,
+        13,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate north",
+      "type": "cube",
+      "uuid": "1f11b974-f0fa-5a6e-9d0c-a6c94e7f3fa8",
+      "from": [
+        10,
+        6,
+        13
+      ],
+      "to": [
+        13,
+        10,
+        13.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate south",
+      "type": "cube",
+      "uuid": "d88ed027-6066-5624-ae0e-1c2fd89f6f8d",
+      "from": [
+        0,
+        0,
+        15.9990234375
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate west",
+      "type": "cube",
+      "uuid": "f04d35c3-d332-5ea2-ba88-871fb2ae6f3a",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        16
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate east",
+      "type": "cube",
+      "uuid": "b28628e6-108e-5941-9524-b2915ffb0d39",
+      "from": [
+        15.9990234375,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate down",
+      "type": "cube",
+      "uuid": "eb3fe3ea-d1ca-5cff-a2a0-a630aea75c45",
+      "from": [
+        0,
+        0,
+        13
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "sealed mounting backplate up",
+      "type": "cube",
+      "uuid": "bf3c53a8-439a-5210-9815-72ffe731117e",
+      "from": [
+        0,
+        15.9990234375,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar port north",
+      "type": "cube",
+      "uuid": "6abbb947-2608-5219-8e81-c699a4e7a2f6",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        3,
+        16,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar port west",
+      "type": "cube",
+      "uuid": "27fdea07-8240-5c9d-8a67-6cceabdc3344",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        0.0009765625,
+        16,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "west"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar port east",
+      "type": "cube",
+      "uuid": "839b1773-9527-55e5-872c-4d34676533f0",
+      "from": [
+        2.9990234375,
+        3,
+        0
+      ],
+      "to": [
+        3,
+        13,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "passive mount collar port down",
+      "type": "cube",
+      "uuid": "8ca98a28-ba4a-556a-993b-73e0d2330e58",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        3,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar port up",
+      "type": "cube",
+      "uuid": "a03e8655-942c-55dd-908c-3e00605632f1",
+      "from": [
+        0,
+        15.9990234375,
+        0
+      ],
+      "to": [
+        3,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar starboard north",
+      "type": "cube",
+      "uuid": "e9b45b43-4432-5678-8a77-789d37f0937d",
+      "from": [
+        13,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar starboard west",
+      "type": "cube",
+      "uuid": "99cecf0b-9ead-582e-acf9-8d4d3a4d4c3f",
+      "from": [
+        13,
+        3,
+        0
+      ],
+      "to": [
+        13.0009765625,
+        13,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "passive mount collar starboard east",
+      "type": "cube",
+      "uuid": "fb192ff5-3420-54c2-a8e3-7db214cdf07f",
+      "from": [
+        15.9990234375,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar starboard down",
+      "type": "cube",
+      "uuid": "30fc8663-78ea-54ea-a8d6-0df7165ea212",
+      "from": [
+        13,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar starboard up",
+      "type": "cube",
+      "uuid": "710c0ab9-87ec-5f39-9fc3-24a2af797458",
+      "from": [
+        13,
+        15.9990234375,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar crown north",
+      "type": "cube",
+      "uuid": "4e28c7e5-1029-5010-889c-ae25468b6b44",
+      "from": [
+        3,
+        13,
+        0
+      ],
+      "to": [
+        13,
+        16,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar crown down",
+      "type": "cube",
+      "uuid": "a5f89fc9-5d44-57d7-b664-c677155b6dbd",
+      "from": [
+        3,
+        13,
+        0
+      ],
+      "to": [
+        13,
+        13.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "passive mount collar crown up",
+      "type": "cube",
+      "uuid": "cce01410-77e3-58f9-8dfe-83f2d6fdbfd1",
+      "from": [
+        3,
+        15.9990234375,
+        0
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar sill north",
+      "type": "cube",
+      "uuid": "65f47d98-2608-5529-ae29-07fd1a5e14b0",
+      "from": [
+        3,
+        0,
+        0
+      ],
+      "to": [
+        13,
+        3,
+        0.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "north"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar sill down",
+      "type": "cube",
+      "uuid": "6f74e7ae-7693-5a29-8449-92efa365692a",
+      "from": [
+        3,
+        0,
+        0
+      ],
+      "to": [
+        13,
+        0.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0,
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "passive mount collar sill up",
+      "type": "cube",
+      "uuid": "a4a41456-574c-594f-b0a1-a065f5fe814f",
+      "from": [
+        3,
+        2.9990234375,
+        0
+      ],
+      "to": [
+        13,
+        3,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "socket center register north",
+      "type": "cube",
+      "uuid": "d5fd6002-549a-5faf-b1cb-cb04d4ba3c70",
+      "from": [
+        6,
+        6,
+        12
+      ],
+      "to": [
+        10,
+        10,
+        12.0009765625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "socket center register west",
+      "type": "cube",
+      "uuid": "e74bbdcb-8839-596c-8dd8-0f7f1bce5e94",
+      "from": [
+        6,
+        6,
+        12
+      ],
+      "to": [
+        6.0009765625,
+        10,
+        13
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "socket center register east",
+      "type": "cube",
+      "uuid": "67302af5-5882-5ba6-b858-634ac76528ef",
+      "from": [
+        9.9990234375,
+        6,
+        12
+      ],
+      "to": [
+        10,
+        10,
+        13
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "socket center register down",
+      "type": "cube",
+      "uuid": "622e85a2-5d43-5a57-b65a-6440b77fcdfa",
+      "from": [
+        6,
+        6,
+        12
+      ],
+      "to": [
+        10,
+        6.0009765625,
+        13
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "socket center register up",
+      "type": "cube",
+      "uuid": "9c74ae6b-95db-52f3-a007-57cd4fe6c2bd",
+      "from": [
+        6,
+        9.9990234375,
+        12
+      ],
+      "to": [
+        10,
+        10,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            16,
+            0,
+            24,
+            8
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "mount_socket_kit.png",
+      "id": "0",
+      "relative_path": "mount_socket_kit.png",
+      "uuid": "74d947c5-93f0-5580-a151-952c69101d3a"
+    }
+  ],
+  "outliner": [
+    "b642a138-96e4-5d1c-b176-77c64be69229",
+    "27b52bf1-1c85-54ab-92e1-0228848da288",
+    "10b38692-8eed-5068-9638-cb2b9481ded4",
+    "1f11b974-f0fa-5a6e-9d0c-a6c94e7f3fa8",
+    "d88ed027-6066-5624-ae0e-1c2fd89f6f8d",
+    "f04d35c3-d332-5ea2-ba88-871fb2ae6f3a",
+    "b28628e6-108e-5941-9524-b2915ffb0d39",
+    "eb3fe3ea-d1ca-5cff-a2a0-a630aea75c45",
+    "bf3c53a8-439a-5210-9815-72ffe731117e",
+    "6abbb947-2608-5219-8e81-c699a4e7a2f6",
+    "27fdea07-8240-5c9d-8a67-6cceabdc3344",
+    "839b1773-9527-55e5-872c-4d34676533f0",
+    "8ca98a28-ba4a-556a-993b-73e0d2330e58",
+    "a03e8655-942c-55dd-908c-3e00605632f1",
+    "e9b45b43-4432-5678-8a77-789d37f0937d",
+    "99cecf0b-9ead-582e-acf9-8d4d3a4d4c3f",
+    "fb192ff5-3420-54c2-a8e3-7db214cdf07f",
+    "30fc8663-78ea-54ea-a8d6-0df7165ea212",
+    "710c0ab9-87ec-5f39-9fc3-24a2af797458",
+    "4e28c7e5-1029-5010-889c-ae25468b6b44",
+    "a5f89fc9-5d44-57d7-b664-c677155b6dbd",
+    "cce01410-77e3-58f9-8dfe-83f2d6fdbfd1",
+    "65f47d98-2608-5529-ae29-07fd1a5e14b0",
+    "6f74e7ae-7693-5a29-8449-92efa365692a",
+    "a4a41456-574c-594f-b0a1-a065f5fe814f",
+    "d5fd6002-549a-5faf-b1cb-cb04d4ba3c70",
+    "e74bbdcb-8839-596c-8dd8-0f7f1bce5e94",
+    "67302af5-5882-5ba6-b858-634ac76528ef",
+    "622e85a2-5d43-5a57-b65a-6440b77fcdfa",
+    "9c74ae6b-95db-52f3-a007-57cd4fe6c2bd"
+  ]
+}

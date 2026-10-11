@@ -1,0 +1,3 @@
+BLOCKAUDIT FRAMES scene=interior n=28319 meanMs=0.53 p50Ms=0.47 p95Ms=0.73 p99Ms=1.67 maxMs=8.53 fps=1887.23 over50=0 settled=true load='unknown' chunks='C: 226/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT FRAMES scene=exterior n=32494 meanMs=0.46 p50Ms=0.41 p95Ms=0.61 p99Ms=1.43 maxMs=7.83 fps=2166.29 over50=0 settled=true load='unknown' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT FRAMES scene=worst n=32775 meanMs=0.46 p50Ms=0.41 p95Ms=0.64 p99Ms=1.43 maxMs=8.38 fps=2185.05 over50=0 settled=true load='unknown' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'

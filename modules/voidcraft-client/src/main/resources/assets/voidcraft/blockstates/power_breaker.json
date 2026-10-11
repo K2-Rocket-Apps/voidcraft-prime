@@ -1,10 +1,22 @@
 {
   "variants": {
-    "open=false": {
+    "condition=active,open=false": {
       "model": "voidcraft:block/power_breaker"
     },
-    "open=true": {
+    "condition=active,open=true": {
       "model": "voidcraft:block/power_breaker_open"
+    },
+    "condition=damaged,open=false": {
+      "model": "voidcraft:block/power_breaker_damaged"
+    },
+    "condition=damaged,open=true": {
+      "model": "voidcraft:block/power_breaker_damaged_open"
+    },
+    "condition=offline,open=false": {
+      "model": "voidcraft:block/power_breaker_offline"
+    },
+    "condition=offline,open=true": {
+      "model": "voidcraft:block/power_breaker_offline_open"
     }
   }
 }
