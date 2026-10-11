@@ -1,207 +1,213 @@
-[18:26:18] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS harness installed
-[18:26:23] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS JOINED name=SpaceWitness dimension=minecraft:overworld
-[18:26:25] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 1 hidegui on -> hidegui on
-[18:26:26] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY far dimension=minecraft:overworld available=false revision=0 received=0 total=0 star=0 planet=0 field=0 asteroid=0 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=-
-[18:26:26] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 2 sky far -> sky
-[18:26:29] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY far dimension=voidcraft:space available=true revision=10 received=2 total=5 star=1 planet=3 field=1 asteroid=0 truncated=0 cradleAngular=0.29147 fieldKeys=voidcraft:cradle asteroidKeys=-
-[18:26:29] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 3 sky far -> sky
-[18:26:33] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 4 shot far -> shot far.png
-[18:26:33] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT far.png Saved screenshot as far.png
-[18:26:34] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS far width=1280 height=720 bright=1761 meanLuma=24.870 grid=6654dcb346adc6bc
-[18:26:34] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 5 pixels far -> pixels
-[18:26:35] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS REPORT far pos=(140000.500,128.500,0.500) dimension=voidcraft:space mode=SPECTATOR
-[18:26:35] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 6 report far -> reported
-[18:26:40] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 7 shot sun -> shot sun.png
-[18:26:40] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT sun.png Saved screenshot as sun.png
-[18:26:41] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS sun width=1280 height=720 bright=9066 meanLuma=25.575 grid=1419ffb360f34a55
-[18:26:41] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 8 pixels sun -> pixels
-[18:26:42] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY rim dimension=voidcraft:space available=true revision=10 received=9 total=5 star=1 planet=3 field=1 asteroid=0 truncated=0 cradleAngular=0.29147 fieldKeys=voidcraft:cradle asteroidKeys=-
-[18:26:42] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 9 sky rim -> sky
-[18:26:45] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY rim dimension=voidcraft:space available=true revision=10 received=11 total=32 star=1 planet=3 field=1 asteroid=27 truncated=0 cradleAngular=0.69481 fieldKeys=voidcraft:cradle asteroidKeys=voidcraft:cradle_rocks/g1/287.0.0,voidcraft:cradle_rocks/g1/287.2.0,voidcraft:cradle_rocks/g1/288.-2.0,voidcraft:cradle_rocks/g1/288.-3.1,voidcraft:cradle_rocks/g1/288.0.1,voidcraft:cradle_rocks/g1/288.1.1,voidcraft:cradle_rocks/g1/288.2.0,voidcraft:cradle_rocks/g1/288.2.1,voidcraft:cradle_rocks/g1/289.-1.1,voidcraft:cradle_rocks/g1/289.-4.1,voidcraft:cradle_rocks/g1/289.3.0,voidcraft:cradle_rocks/g1/289.3.1,voidcraft:cradle_rocks/g1/290.-2.0,voidcraft:cradle_rocks/g1/290.-6.1,voidcraft:cradle_rocks/g1/290.0.0,voidcraft:cradle_rocks/g1/290.1.1,voidcraft:cradle_rocks/g1/290.2.0,voidcraft:cradle_rocks/g1/291.-2.1,voidcraft:cradle_rocks/g1/291.-4.1,voidcraft:cradle_rocks/g1/291.0.0,voidcraft:cradle_rocks/g1/291.5.1,voidcraft:cradle_rocks/g1/292.-2.1,voidcraft:cradle_rocks/g1/292.-4.0,voidcraft:cradle_rocks/g1/292.1.0,voidcraft:cradle_rocks/g1/292.1.1,voidcraft:cradle_rocks/g1/293.-1.1,voidcraft:first_rock
-[18:26:45] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 10 sky rim -> sky
-[18:26:46] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 11 shot rim -> shot rim.png
-[18:26:46] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT rim.png Saved screenshot as rim.png
-[18:26:47] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS rim width=1280 height=720 bright=3887 meanLuma=24.988 grid=9a71a8c4fa05bc3a
-[18:26:47] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 12 pixels rim -> pixels
-[18:26:48] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside dimension=voidcraft:space available=true revision=10 received=13 total=32 star=1 planet=3 field=1 asteroid=27 truncated=0 cradleAngular=0.69481 fieldKeys=voidcraft:cradle asteroidKeys=voidcraft:cradle_rocks/g1/287.0.0,voidcraft:cradle_rocks/g1/287.2.0,voidcraft:cradle_rocks/g1/288.-2.0,voidcraft:cradle_rocks/g1/288.-3.1,voidcraft:cradle_rocks/g1/288.0.1,voidcraft:cradle_rocks/g1/288.1.1,voidcraft:cradle_rocks/g1/288.2.0,voidcraft:cradle_rocks/g1/288.2.1,voidcraft:cradle_rocks/g1/289.-1.1,voidcraft:cradle_rocks/g1/289.-4.1,voidcraft:cradle_rocks/g1/289.3.0,voidcraft:cradle_rocks/g1/289.3.1,voidcraft:cradle_rocks/g1/290.-2.0,voidcraft:cradle_rocks/g1/290.-6.1,voidcraft:cradle_rocks/g1/290.0.0,voidcraft:cradle_rocks/g1/290.1.1,voidcraft:cradle_rocks/g1/290.2.0,voidcraft:cradle_rocks/g1/291.-2.1,voidcraft:cradle_rocks/g1/291.-4.1,voidcraft:cradle_rocks/g1/291.0.0,voidcraft:cradle_rocks/g1/291.5.1,voidcraft:cradle_rocks/g1/292.-2.1,voidcraft:cradle_rocks/g1/292.-4.0,voidcraft:cradle_rocks/g1/292.1.0,voidcraft:cradle_rocks/g1/292.1.1,voidcraft:cradle_rocks/g1/293.-1.1,voidcraft:first_rock
-[18:26:48] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 13 sky inside -> sky
-[18:26:51] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside dimension=voidcraft:space available=true revision=10 received=15 total=56 star=1 planet=3 field=0 asteroid=52 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=voidcraft:cradle_rocks/g1/287.0.0,voidcraft:cradle_rocks/g1/287.2.0,voidcraft:cradle_rocks/g1/288.-2.0,voidcraft:cradle_rocks/g1/288.-3.1,voidcraft:cradle_rocks/g1/288.0.1,voidcraft:cradle_rocks/g1/288.1.1,voidcraft:cradle_rocks/g1/288.2.0,voidcraft:cradle_rocks/g1/288.2.1,voidcraft:cradle_rocks/g1/289.-1.1,voidcraft:cradle_rocks/g1/289.-4.1,voidcraft:cradle_rocks/g1/289.3.0,voidcraft:cradle_rocks/g1/289.3.1,voidcraft:cradle_rocks/g1/290.-2.0,voidcraft:cradle_rocks/g1/290.-6.1,voidcraft:cradle_rocks/g1/290.0.0,voidcraft:cradle_rocks/g1/290.1.1,voidcraft:cradle_rocks/g1/290.2.0,voidcraft:cradle_rocks/g1/291.-2.1,voidcraft:cradle_rocks/g1/291.-4.1,voidcraft:cradle_rocks/g1/291.0.0,voidcraft:cradle_rocks/g1/291.5.0,voidcraft:cradle_rocks/g1/291.5.1,voidcraft:cradle_rocks/g1/292.-2.1,voidcraft:cradle_rocks/g1/292.-4.0,voidcraft:cradle_rocks/g1/292.1.0,voidcraft:cradle_rocks/g1/292.1.1,voidcraft:cradle_rocks/g1/292.4.0,voidcraft:cradle_rocks/g1/292.5.1,voidcraft:cradle_rocks/g1/293.-1.1,voidcraft:cradle_rocks/g1/293.-4.0,voidcraft:cradle_rocks/g1/293.-5.1,voidcraft:cradle_rocks/g1/293.-6.0,voidcraft:cradle_rocks/g1/293.2.0,voidcraft:cradle_rocks/g1/293.3.1,voidcraft:cradle_rocks/g1/294.-3.1,voidcraft:cradle_rocks/g1/294.-6.1,voidcraft:cradle_rocks/g1/294.0.0,voidcraft:cradle_rocks/g1/294.3.0,voidcraft:cradle_rocks/g1/294.4.1,voidcraft:cradle_rocks/g1/294.5.1,voidcraft:cradle_rocks/g1/295.-1.1,voidcraft:cradle_rocks/g1/295.-4.0,voidcraft:cradle_rocks/g1/295.-4.1,voidcraft:cradle_rocks/g1/295.-5.1,voidcraft:cradle_rocks/g1/296.-3.1,voidcraft:cradle_rocks/g1/296.0.0,voidcraft:cradle_rocks/g1/296.0.1,voidcraft:cradle_rocks/g1/297.-3.1,voidcraft:cradle_rocks/g1/297.1.1,voidcraft:cradle_rocks/g1/297.2.1,voidcraft:cradle_rocks/g1/298.0.0,voidcraft:first_rock
-[18:26:51] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 14 sky inside -> sky
-[18:26:52] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 15 shot inside -> shot inside.png
-[18:26:52] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT inside.png Saved screenshot as inside.png
-[18:26:53] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS inside width=1280 height=720 bright=21843 meanLuma=25.801 grid=5f22ec38984a9d36
-[18:26:53] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 16 pixels inside -> pixels
-[18:26:54] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS REPORT inside pos=(150000.500,128.500,0.500) dimension=voidcraft:space mode=SPECTATOR
-[18:26:54] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 17 report inside -> reported
-[18:26:57] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside-final dimension=voidcraft:space available=true revision=10 received=18 total=56 star=1 planet=3 field=0 asteroid=52 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=voidcraft:cradle_rocks/g1/287.0.0,voidcraft:cradle_rocks/g1/287.2.0,voidcraft:cradle_rocks/g1/288.-2.0,voidcraft:cradle_rocks/g1/288.-3.1,voidcraft:cradle_rocks/g1/288.0.1,voidcraft:cradle_rocks/g1/288.1.1,voidcraft:cradle_rocks/g1/288.2.0,voidcraft:cradle_rocks/g1/288.2.1,voidcraft:cradle_rocks/g1/289.-1.1,voidcraft:cradle_rocks/g1/289.-4.1,voidcraft:cradle_rocks/g1/289.3.0,voidcraft:cradle_rocks/g1/289.3.1,voidcraft:cradle_rocks/g1/290.-2.0,voidcraft:cradle_rocks/g1/290.-6.1,voidcraft:cradle_rocks/g1/290.0.0,voidcraft:cradle_rocks/g1/290.1.1,voidcraft:cradle_rocks/g1/290.2.0,voidcraft:cradle_rocks/g1/291.-2.1,voidcraft:cradle_rocks/g1/291.-4.1,voidcraft:cradle_rocks/g1/291.0.0,voidcraft:cradle_rocks/g1/291.5.0,voidcraft:cradle_rocks/g1/291.5.1,voidcraft:cradle_rocks/g1/292.-2.1,voidcraft:cradle_rocks/g1/292.-4.0,voidcraft:cradle_rocks/g1/292.1.0,voidcraft:cradle_rocks/g1/292.1.1,voidcraft:cradle_rocks/g1/292.4.0,voidcraft:cradle_rocks/g1/292.5.1,voidcraft:cradle_rocks/g1/293.-1.1,voidcraft:cradle_rocks/g1/293.-4.0,voidcraft:cradle_rocks/g1/293.-5.1,voidcraft:cradle_rocks/g1/293.-6.0,voidcraft:cradle_rocks/g1/293.2.0,voidcraft:cradle_rocks/g1/293.3.1,voidcraft:cradle_rocks/g1/294.-3.1,voidcraft:cradle_rocks/g1/294.-6.1,voidcraft:cradle_rocks/g1/294.0.0,voidcraft:cradle_rocks/g1/294.3.0,voidcraft:cradle_rocks/g1/294.4.1,voidcraft:cradle_rocks/g1/294.5.1,voidcraft:cradle_rocks/g1/295.-1.1,voidcraft:cradle_rocks/g1/295.-4.0,voidcraft:cradle_rocks/g1/295.-4.1,voidcraft:cradle_rocks/g1/295.-5.1,voidcraft:cradle_rocks/g1/296.-3.1,voidcraft:cradle_rocks/g1/296.0.0,voidcraft:cradle_rocks/g1/296.0.1,voidcraft:cradle_rocks/g1/297.-3.1,voidcraft:cradle_rocks/g1/297.1.1,voidcraft:cradle_rocks/g1/297.2.1,voidcraft:cradle_rocks/g1/298.0.0,voidcraft:first_rock
-[18:26:57] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 18 sky inside-final -> sky
-[18:26:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-CONTENT-BEGIN-told
-[18:26:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-CONTENT-END-told
-[18:25:47] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-[18:25:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-baseline
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-1.1 asteroid 321.2 m 0.096215 rad lod=NEAR_FIELD told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.1 asteroid 580.2 m 0.012064 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.0.0 asteroid 664.7 m 0.052603 rad lod=NEAR_FIELD told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.0.0 asteroid 673.1 m 0.054911 rad lod=NEAR_FIELD told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.0 asteroid 680.9 m 0.030833 rad lod=NEAR_FIELD told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-2.1 asteroid 1002.5 m 0.007980 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-2.1 asteroid 1090.1 m 0.012842 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.2.0 asteroid 1176.3 m 0.016152 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1337.9 m 0.006727 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1393.2 m 0.008613 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.0.0 asteroid 1465.4 m 0.007506 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-3.1 asteroid 1526.7 m 0.007860 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.1.1 asteroid 1577.8 m 0.005070 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-4.0 asteroid 1638.7 m 0.009763 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.2.0 asteroid 1743.6 m 0.012617 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.1 asteroid 1887.9 m 0.004767 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.3.0 asteroid 1896.8 m 0.009489 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.3.1 asteroid 1962.4 m 0.014777 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.1 asteroid 1971.4 m 0.011666 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.0 asteroid 2034.0 m 0.003441 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-1.1 asteroid 2043.2 m 0.015171 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.0 asteroid 2047.4 m 0.006349 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-4.0 asteroid 2058.7 m 0.006315 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-5.1 asteroid 2140.8 m 0.013546 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2213.6 m 0.004517 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-4.1 asteroid 2260.5 m 0.007520 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.0.1 asteroid 2302.1 m 0.006950 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.1 asteroid 2460.1 m 0.003252 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.4.1 asteroid 2472.3 m 0.004449 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.2.1 asteroid 2504.6 m 0.003993 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-4.1 asteroid 2506.9 m 0.003590 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.4.0 asteroid 2512.6 m 0.012735 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.1.1 asteroid 2547.6 m 0.013738 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.1 asteroid 2555.1 m 0.004697 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.1.1 asteroid 2564.4 m 0.008579 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-2.0 asteroid 2575.5 m 0.002718 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.0 asteroid 2608.5 m 0.005750 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/298.0.0 asteroid 2646.7 m 0.010579 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2657.2 m 0.012042 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.0 asteroid 2677.2 m 0.003362 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.1 asteroid 2707.4 m 0.008864 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2712.5 m 0.003687 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-6.0 asteroid 2726.6 m 0.002567 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2774.5 m 0.005767 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-6.1 asteroid 2808.0 m 0.004273 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.5.1 asteroid 2821.3 m 0.002836 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.0.0 asteroid 2875.1 m 0.004174 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.5.1 asteroid 2898.5 m 0.013109 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.0 asteroid 2954.8 m 0.004400 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.2.0 asteroid 2956.2 m 0.002706 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2974.1 m 0.011768 rad lod=SHELL told to this observer
-[18:25:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-baseline
-[18:25:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-status
-[18:25:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-status
-[18:26:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-told
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-1.1 asteroid 321.2 m 0.096215 rad lod=NEAR_FIELD told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.1 asteroid 580.2 m 0.012064 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.0.0 asteroid 664.7 m 0.052603 rad lod=NEAR_FIELD told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.0.0 asteroid 673.1 m 0.054911 rad lod=NEAR_FIELD told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.0 asteroid 680.9 m 0.030833 rad lod=NEAR_FIELD told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-2.1 asteroid 1002.5 m 0.007980 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-2.1 asteroid 1090.1 m 0.012842 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.2.0 asteroid 1176.3 m 0.016152 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1337.9 m 0.006727 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1393.2 m 0.008613 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.0.0 asteroid 1465.4 m 0.007506 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-3.1 asteroid 1526.7 m 0.007860 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.1.1 asteroid 1577.8 m 0.005070 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-4.0 asteroid 1638.7 m 0.009763 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.2.0 asteroid 1743.6 m 0.012617 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.1 asteroid 1887.9 m 0.004767 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.3.0 asteroid 1896.8 m 0.009489 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.3.1 asteroid 1962.4 m 0.014777 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.1 asteroid 1971.4 m 0.011666 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.0 asteroid 2034.0 m 0.003441 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-1.1 asteroid 2043.2 m 0.015171 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.0 asteroid 2047.4 m 0.006349 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-4.0 asteroid 2058.7 m 0.006315 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-5.1 asteroid 2140.8 m 0.013546 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2213.6 m 0.004517 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-4.1 asteroid 2260.5 m 0.007520 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.0.1 asteroid 2302.1 m 0.006950 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.1 asteroid 2460.1 m 0.003252 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.4.1 asteroid 2472.3 m 0.004449 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.2.1 asteroid 2504.6 m 0.003993 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-4.1 asteroid 2506.9 m 0.003590 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.4.0 asteroid 2512.6 m 0.012735 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.1.1 asteroid 2547.6 m 0.013738 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.1 asteroid 2555.1 m 0.004697 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.1.1 asteroid 2564.4 m 0.008579 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-2.0 asteroid 2575.5 m 0.002718 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.0 asteroid 2608.5 m 0.005750 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/298.0.0 asteroid 2646.7 m 0.010579 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2657.2 m 0.012042 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.0 asteroid 2677.2 m 0.003362 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.1 asteroid 2707.4 m 0.008864 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2712.5 m 0.003687 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-6.0 asteroid 2726.6 m 0.002567 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2774.5 m 0.005767 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-6.1 asteroid 2808.0 m 0.004273 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.5.1 asteroid 2821.3 m 0.002836 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.0.0 asteroid 2875.1 m 0.004174 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.5.1 asteroid 2898.5 m 0.013109 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.0 asteroid 2954.8 m 0.004400 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.2.0 asteroid 2956.2 m 0.002706 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2974.1 m 0.011768 rad lod=SHELL told to this observer
-[18:26:58] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-told
-[18:27:26] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
-[18:27:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-baseline
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-1.1 asteroid 321.2 m 0.096215 rad lod=NEAR_FIELD told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.1 asteroid 580.2 m 0.012064 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.0.0 asteroid 664.7 m 0.052603 rad lod=NEAR_FIELD told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.0.0 asteroid 673.1 m 0.054911 rad lod=NEAR_FIELD told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.1.0 asteroid 680.9 m 0.030833 rad lod=NEAR_FIELD told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-2.1 asteroid 1002.5 m 0.007980 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-2.1 asteroid 1090.1 m 0.012842 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.2.0 asteroid 1176.3 m 0.016152 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-2.0 asteroid 1337.9 m 0.006727 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-1.1 asteroid 1393.2 m 0.008613 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.0.0 asteroid 1465.4 m 0.007506 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-3.1 asteroid 1526.7 m 0.007860 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.1.1 asteroid 1577.8 m 0.005070 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.-4.0 asteroid 1638.7 m 0.009763 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.2.0 asteroid 1743.6 m 0.012617 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.1 asteroid 1887.9 m 0.004767 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.3.0 asteroid 1896.8 m 0.009489 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.3.1 asteroid 1962.4 m 0.014777 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.1 asteroid 1971.4 m 0.011666 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.0.0 asteroid 2034.0 m 0.003441 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-1.1 asteroid 2043.2 m 0.015171 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-4.0 asteroid 2047.4 m 0.006349 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-4.0 asteroid 2058.7 m 0.006315 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-5.1 asteroid 2140.8 m 0.013546 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/296.-3.1 asteroid 2213.6 m 0.004517 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.-4.1 asteroid 2260.5 m 0.007520 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.0.1 asteroid 2302.1 m 0.006950 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.1 asteroid 2460.1 m 0.003252 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.4.1 asteroid 2472.3 m 0.004449 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.2.1 asteroid 2504.6 m 0.003993 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.-4.1 asteroid 2506.9 m 0.003590 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.4.0 asteroid 2512.6 m 0.012735 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.1.1 asteroid 2547.6 m 0.013738 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.1 asteroid 2555.1 m 0.004697 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.1.1 asteroid 2564.4 m 0.008579 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-2.0 asteroid 2575.5 m 0.002718 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/289.3.0 asteroid 2608.5 m 0.005750 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/298.0.0 asteroid 2646.7 m 0.010579 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/297.-3.1 asteroid 2657.2 m 0.012042 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.2.0 asteroid 2677.2 m 0.003362 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.1 asteroid 2707.4 m 0.008864 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/295.-5.1 asteroid 2712.5 m 0.003687 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/293.-6.0 asteroid 2726.6 m 0.002567 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/288.-3.1 asteroid 2774.5 m 0.005767 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.-6.1 asteroid 2808.0 m 0.004273 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/292.5.1 asteroid 2821.3 m 0.002836 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.0.0 asteroid 2875.1 m 0.004174 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/294.5.1 asteroid 2898.5 m 0.013109 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/291.5.0 asteroid 2954.8 m 0.004400 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/287.2.0 asteroid 2956.2 m 0.002706 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g1/290.-6.1 asteroid 2974.1 m 0.011768 rad lod=SHELL told to this observer
-[18:27:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-baseline
-[18:27:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-status
-[18:27:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-status
+[18:52:03] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS harness installed
+[18:52:07] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS JOINED name=SpaceWitness dimension=minecraft:overworld
+[18:52:10] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 1 hidegui on -> hidegui on
+[18:52:11] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY far dimension=minecraft:overworld available=false revision=0 received=0 total=0 star=0 planet=0 field=0 asteroid=0 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=-
+[18:52:11] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 2 sky far -> sky
+[18:52:14] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY far dimension=voidcraft:space available=true revision=10 received=2 total=5 star=1 planet=3 field=1 asteroid=0 truncated=0 cradleAngular=0.29147 fieldKeys=voidcraft:cradle asteroidKeys=-
+[18:52:14] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 3 sky far -> sky
+[18:52:18] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 4 shot far -> shot far.png
+[18:52:18] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT far.png Saved screenshot as far.png
+[18:52:19] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS far width=1280 height=720 bright=1761 meanLuma=24.871 grid=6654dcb346adc6bc
+[18:52:19] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 5 pixels far -> pixels
+[18:52:20] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS REPORT far pos=(140000.500,128.500,0.500) dimension=voidcraft:space mode=SPECTATOR
+[18:52:20] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 6 report far -> reported
+[18:52:25] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 7 shot sun -> shot sun.png
+[18:52:25] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT sun.png Saved screenshot as sun.png
+[18:52:26] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS sun width=1280 height=720 bright=9066 meanLuma=25.575 grid=1419ffb360f34a55
+[18:52:26] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 8 pixels sun -> pixels
+[18:52:27] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY rim dimension=voidcraft:space available=true revision=10 received=9 total=5 star=1 planet=3 field=1 asteroid=0 truncated=0 cradleAngular=0.29147 fieldKeys=voidcraft:cradle asteroidKeys=-
+[18:52:27] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 9 sky rim -> sky
+[18:52:30] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY rim dimension=voidcraft:space available=true revision=10 received=11 total=38 star=1 planet=3 field=1 asteroid=28 truncated=0 cradleAngular=0.69481 fieldKeys=voidcraft:cradle asteroidKeys=voidcraft:cradle_rocks/g2/287.0.0,voidcraft:cradle_rocks/g2/287.0.1,voidcraft:cradle_rocks/g2/287.1.1,voidcraft:cradle_rocks/g2/288.-3.1,voidcraft:cradle_rocks/g2/288.0.0,voidcraft:cradle_rocks/g2/288.1.1,voidcraft:cradle_rocks/g2/288.2.1,voidcraft:cradle_rocks/g2/289.-2.0,voidcraft:cradle_rocks/g2/289.1.0,voidcraft:cradle_rocks/g2/289.2.0,voidcraft:cradle_rocks/g2/290.-1.1,voidcraft:cradle_rocks/g2/290.-3.0,voidcraft:cradle_rocks/g2/290.-4.1,voidcraft:cradle_rocks/g2/290.-5.0,voidcraft:cradle_rocks/g2/290.2.0,voidcraft:cradle_rocks/g2/290.2.1,voidcraft:cradle_rocks/g2/290.3.1,voidcraft:cradle_rocks/g2/291.-2.1,voidcraft:cradle_rocks/g2/291.-3.1,voidcraft:cradle_rocks/g2/291.-4.1,voidcraft:cradle_rocks/g2/291.-5.1,voidcraft:cradle_rocks/g2/291.0.1,voidcraft:cradle_rocks/g2/291.3.1,voidcraft:cradle_rocks/g2/292.-2.1,voidcraft:cradle_rocks/g2/293.-2.1,voidcraft:cradle_rocks/g2/293.0.1,voidcraft:cradle_rocks/g2/293.2.0,voidcraft:first_rock
+[18:52:30] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 10 sky rim -> sky
+[18:52:31] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 11 shot rim -> shot rim.png
+[18:52:31] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT rim.png Saved screenshot as rim.png
+[18:52:32] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS rim width=1280 height=720 bright=4248 meanLuma=25.009 grid=b8a837b65255126b
+[18:52:32] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 12 pixels rim -> pixels
+[18:52:33] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside dimension=voidcraft:space available=true revision=10 received=13 total=38 star=1 planet=3 field=1 asteroid=28 truncated=0 cradleAngular=0.69481 fieldKeys=voidcraft:cradle asteroidKeys=voidcraft:cradle_rocks/g2/287.0.0,voidcraft:cradle_rocks/g2/287.0.1,voidcraft:cradle_rocks/g2/287.1.1,voidcraft:cradle_rocks/g2/288.-3.1,voidcraft:cradle_rocks/g2/288.0.0,voidcraft:cradle_rocks/g2/288.1.1,voidcraft:cradle_rocks/g2/288.2.1,voidcraft:cradle_rocks/g2/289.-2.0,voidcraft:cradle_rocks/g2/289.1.0,voidcraft:cradle_rocks/g2/289.2.0,voidcraft:cradle_rocks/g2/290.-1.1,voidcraft:cradle_rocks/g2/290.-3.0,voidcraft:cradle_rocks/g2/290.-4.1,voidcraft:cradle_rocks/g2/290.-5.0,voidcraft:cradle_rocks/g2/290.2.0,voidcraft:cradle_rocks/g2/290.2.1,voidcraft:cradle_rocks/g2/290.3.1,voidcraft:cradle_rocks/g2/291.-2.1,voidcraft:cradle_rocks/g2/291.-3.1,voidcraft:cradle_rocks/g2/291.-4.1,voidcraft:cradle_rocks/g2/291.-5.1,voidcraft:cradle_rocks/g2/291.0.1,voidcraft:cradle_rocks/g2/291.3.1,voidcraft:cradle_rocks/g2/292.-2.1,voidcraft:cradle_rocks/g2/293.-2.1,voidcraft:cradle_rocks/g2/293.0.1,voidcraft:cradle_rocks/g2/293.2.0,voidcraft:first_rock
+[18:52:33] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 13 sky inside -> sky
+[18:52:36] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside dimension=voidcraft:space available=true revision=10 received=15 total=63 star=1 planet=3 field=0 asteroid=54 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=voidcraft:cradle_rocks/g2/287.0.0,voidcraft:cradle_rocks/g2/287.0.1,voidcraft:cradle_rocks/g2/287.1.1,voidcraft:cradle_rocks/g2/288.-3.1,voidcraft:cradle_rocks/g2/288.0.0,voidcraft:cradle_rocks/g2/288.1.1,voidcraft:cradle_rocks/g2/288.2.1,voidcraft:cradle_rocks/g2/289.-2.0,voidcraft:cradle_rocks/g2/289.1.0,voidcraft:cradle_rocks/g2/289.2.0,voidcraft:cradle_rocks/g2/290.-1.1,voidcraft:cradle_rocks/g2/290.-3.0,voidcraft:cradle_rocks/g2/290.-4.1,voidcraft:cradle_rocks/g2/290.-5.0,voidcraft:cradle_rocks/g2/290.2.0,voidcraft:cradle_rocks/g2/290.2.1,voidcraft:cradle_rocks/g2/290.3.1,voidcraft:cradle_rocks/g2/291.-2.1,voidcraft:cradle_rocks/g2/291.-3.1,voidcraft:cradle_rocks/g2/291.-4.1,voidcraft:cradle_rocks/g2/291.-5.1,voidcraft:cradle_rocks/g2/291.0.1,voidcraft:cradle_rocks/g2/291.3.1,voidcraft:cradle_rocks/g2/292.-2.1,voidcraft:cradle_rocks/g2/292.5.0,voidcraft:cradle_rocks/g2/293.-2.1,voidcraft:cradle_rocks/g2/293.-4.0,voidcraft:cradle_rocks/g2/293.-5.0,voidcraft:cradle_rocks/g2/293.0.1,voidcraft:cradle_rocks/g2/293.1.1,voidcraft:cradle_rocks/g2/293.2.0,voidcraft:cradle_rocks/g2/293.4.0,voidcraft:cradle_rocks/g2/294.-2.1,voidcraft:cradle_rocks/g2/294.-3.1,voidcraft:cradle_rocks/g2/294.-4.1,voidcraft:cradle_rocks/g2/294.1.0,voidcraft:cradle_rocks/g2/294.2.1,voidcraft:cradle_rocks/g2/294.4.1,voidcraft:cradle_rocks/g2/295.1.0,voidcraft:cradle_rocks/g2/295.3.1,voidcraft:cradle_rocks/g2/296.-3.1,voidcraft:cradle_rocks/g2/296.-5.1,voidcraft:cradle_rocks/g2/296.0.0,voidcraft:cradle_rocks/g2/296.0.1,voidcraft:cradle_rocks/g2/296.2.1,voidcraft:cradle_rocks/g2/296.4.1,voidcraft:cradle_rocks/g2/297.-1.1,voidcraft:cradle_rocks/g2/297.-2.1,voidcraft:cradle_rocks/g2/297.-3.1,voidcraft:cradle_rocks/g2/297.-4.0,voidcraft:cradle_rocks/g2/297.0.0,voidcraft:cradle_rocks/g2/297.1.1,voidcraft:cradle_rocks/g2/298.2.0,voidcraft:first_rock
+[18:52:36] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 14 sky inside -> sky
+[18:52:37] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 15 shot inside -> shot inside.png
+[18:52:37] [IO-Worker-16/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SHOT inside.png Saved screenshot as inside.png
+[18:52:38] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS PIXELS inside width=1280 height=720 bright=9265 meanLuma=25.273 grid=d5d12de72486225f
+[18:52:38] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 16 pixels inside -> pixels
+[18:52:39] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS REPORT inside pos=(150000.500,128.500,0.500) dimension=voidcraft:space mode=SPECTATOR
+[18:52:39] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 17 report inside -> reported
+[18:52:42] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS SKY inside-final dimension=voidcraft:space available=true revision=10 received=18 total=63 star=1 planet=3 field=0 asteroid=54 truncated=0 cradleAngular=none fieldKeys=- asteroidKeys=voidcraft:cradle_rocks/g2/287.0.0,voidcraft:cradle_rocks/g2/287.0.1,voidcraft:cradle_rocks/g2/287.1.1,voidcraft:cradle_rocks/g2/288.-3.1,voidcraft:cradle_rocks/g2/288.0.0,voidcraft:cradle_rocks/g2/288.1.1,voidcraft:cradle_rocks/g2/288.2.1,voidcraft:cradle_rocks/g2/289.-2.0,voidcraft:cradle_rocks/g2/289.1.0,voidcraft:cradle_rocks/g2/289.2.0,voidcraft:cradle_rocks/g2/290.-1.1,voidcraft:cradle_rocks/g2/290.-3.0,voidcraft:cradle_rocks/g2/290.-4.1,voidcraft:cradle_rocks/g2/290.-5.0,voidcraft:cradle_rocks/g2/290.2.0,voidcraft:cradle_rocks/g2/290.2.1,voidcraft:cradle_rocks/g2/290.3.1,voidcraft:cradle_rocks/g2/291.-2.1,voidcraft:cradle_rocks/g2/291.-3.1,voidcraft:cradle_rocks/g2/291.-4.1,voidcraft:cradle_rocks/g2/291.-5.1,voidcraft:cradle_rocks/g2/291.0.1,voidcraft:cradle_rocks/g2/291.3.1,voidcraft:cradle_rocks/g2/292.-2.1,voidcraft:cradle_rocks/g2/292.5.0,voidcraft:cradle_rocks/g2/293.-2.1,voidcraft:cradle_rocks/g2/293.-4.0,voidcraft:cradle_rocks/g2/293.-5.0,voidcraft:cradle_rocks/g2/293.0.1,voidcraft:cradle_rocks/g2/293.1.1,voidcraft:cradle_rocks/g2/293.2.0,voidcraft:cradle_rocks/g2/293.4.0,voidcraft:cradle_rocks/g2/294.-2.1,voidcraft:cradle_rocks/g2/294.-3.1,voidcraft:cradle_rocks/g2/294.-4.1,voidcraft:cradle_rocks/g2/294.1.0,voidcraft:cradle_rocks/g2/294.2.1,voidcraft:cradle_rocks/g2/294.4.1,voidcraft:cradle_rocks/g2/295.1.0,voidcraft:cradle_rocks/g2/295.3.1,voidcraft:cradle_rocks/g2/296.-3.1,voidcraft:cradle_rocks/g2/296.-5.1,voidcraft:cradle_rocks/g2/296.0.0,voidcraft:cradle_rocks/g2/296.0.1,voidcraft:cradle_rocks/g2/296.2.1,voidcraft:cradle_rocks/g2/296.4.1,voidcraft:cradle_rocks/g2/297.-1.1,voidcraft:cradle_rocks/g2/297.-2.1,voidcraft:cradle_rocks/g2/297.-3.1,voidcraft:cradle_rocks/g2/297.-4.0,voidcraft:cradle_rocks/g2/297.0.0,voidcraft:cradle_rocks/g2/297.1.1,voidcraft:cradle_rocks/g2/298.2.0,voidcraft:first_rock
+[18:52:42] [Render thread/INFO] (voidcraft/space-content-witness) CONTENT-WITNESS 18 sky inside-final -> sky
+[18:52:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-CONTENT-BEGIN-told
+[18:52:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] SPACE-CONTENT-END-told
+[18:51:41] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+[18:51:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-baseline
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-2.1 asteroid 549.9 m 0.030908 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.0.1 asteroid 727.2 m 0.013750 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.-2.1 asteroid 777.3 m 0.045000 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-2.1 asteroid 860.1 m 0.016276 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.1.1 asteroid 878.3 m 0.033006 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.1.0 asteroid 980.2 m 0.028557 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.0.1 asteroid 1052.3 m 0.006652 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-2.1 asteroid 1207.9 m 0.027314 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.2.1 asteroid 1227.1 m 0.022814 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.2.0 asteroid 1374.3 m 0.012369 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-3.1 asteroid 1517.8 m 0.003953 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-1.1 asteroid 1550.5 m 0.007094 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.1.0 asteroid 1594.0 m 0.015055 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-3.1 asteroid 1612.1 m 0.021087 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.0 asteroid 1619.4 m 0.015436 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-3.0 asteroid 1646.9 m 0.021249 rad lod=NEAR_FIELD told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-4.1 asteroid 1729.6 m 0.008672 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-4.1 asteroid 1832.8 m 0.006002 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.-2.0 asteroid 1893.0 m 0.005282 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.0 asteroid 1913.0 m 0.015681 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.1 asteroid 1985.9 m 0.003021 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.1 asteroid 2010.8 m 0.003481 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.3.1 asteroid 2028.9 m 0.009364 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-4.0 asteroid 2062.2 m 0.005334 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-5.0 asteroid 2092.0 m 0.003824 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.0.0 asteroid 2129.6 m 0.005635 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.3.1 asteroid 2136.2 m 0.011703 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.4.0 asteroid 2164.1 m 0.003697 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-2.1 asteroid 2168.8 m 0.011066 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-4.1 asteroid 2210.6 m 0.004976 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.1.0 asteroid 2217.8 m 0.009919 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-3.1 asteroid 2247.3 m 0.003115 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.3.1 asteroid 2290.7 m 0.006548 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.2.0 asteroid 2297.5 m 0.009140 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.2.1 asteroid 2348.8 m 0.005535 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.1.1 asteroid 2422.8 m 0.014445 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.4.1 asteroid 2439.1 m 0.004510 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.2.1 asteroid 2490.3 m 0.013652 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.1.1 asteroid 2542.6 m 0.003146 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-3.1 asteroid 2545.3 m 0.007857 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-5.1 asteroid 2570.4 m 0.003890 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.0.0 asteroid 2577.9 m 0.003879 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-1.1 asteroid 2603.0 m 0.003842 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.0 asteroid 2673.0 m 0.002993 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.-3.1 asteroid 2748.1 m 0.005458 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.1 asteroid 2781.1 m 0.003236 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.5.0 asteroid 2819.0 m 0.010996 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-4.0 asteroid 2820.9 m 0.003191 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.4.1 asteroid 2832.2 m 0.008474 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-5.1 asteroid 2848.8 m 0.002808 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.1.1 asteroid 2851.0 m 0.004911 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-5.0 asteroid 2887.5 m 0.004848 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/298.2.0 asteroid 2994.1 m 0.004008 rad lod=SHELL told to this observer
+[18:51:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-baseline
+[18:51:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-status
+[18:51:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-status
+[18:52:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-told
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-2.1 asteroid 549.9 m 0.030908 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.0.1 asteroid 727.2 m 0.013750 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.-2.1 asteroid 777.3 m 0.045000 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-2.1 asteroid 860.1 m 0.016276 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.1.1 asteroid 878.3 m 0.033006 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.1.0 asteroid 980.2 m 0.028557 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.0.1 asteroid 1052.3 m 0.006652 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-2.1 asteroid 1207.9 m 0.027314 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.2.1 asteroid 1227.1 m 0.022814 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.2.0 asteroid 1374.3 m 0.012369 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-3.1 asteroid 1517.8 m 0.003953 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-1.1 asteroid 1550.5 m 0.007094 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.1.0 asteroid 1594.0 m 0.015055 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-3.1 asteroid 1612.1 m 0.021087 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.0 asteroid 1619.4 m 0.015436 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-3.0 asteroid 1646.9 m 0.021249 rad lod=NEAR_FIELD told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-4.1 asteroid 1729.6 m 0.008672 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-4.1 asteroid 1832.8 m 0.006002 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.-2.0 asteroid 1893.0 m 0.005282 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.0 asteroid 1913.0 m 0.015681 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.1 asteroid 1985.9 m 0.003021 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.1 asteroid 2010.8 m 0.003481 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.3.1 asteroid 2028.9 m 0.009364 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-4.0 asteroid 2062.2 m 0.005334 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-5.0 asteroid 2092.0 m 0.003824 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.0.0 asteroid 2129.6 m 0.005635 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.3.1 asteroid 2136.2 m 0.011703 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.4.0 asteroid 2164.1 m 0.003697 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-2.1 asteroid 2168.8 m 0.011066 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-4.1 asteroid 2210.6 m 0.004976 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.1.0 asteroid 2217.8 m 0.009919 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-3.1 asteroid 2247.3 m 0.003115 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.3.1 asteroid 2290.7 m 0.006548 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.2.0 asteroid 2297.5 m 0.009140 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.2.1 asteroid 2348.8 m 0.005535 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.1.1 asteroid 2422.8 m 0.014445 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.4.1 asteroid 2439.1 m 0.004510 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.2.1 asteroid 2490.3 m 0.013652 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.1.1 asteroid 2542.6 m 0.003146 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-3.1 asteroid 2545.3 m 0.007857 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-5.1 asteroid 2570.4 m 0.003890 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.0.0 asteroid 2577.9 m 0.003879 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-1.1 asteroid 2603.0 m 0.003842 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.0 asteroid 2673.0 m 0.002993 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.-3.1 asteroid 2748.1 m 0.005458 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.1 asteroid 2781.1 m 0.003236 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.5.0 asteroid 2819.0 m 0.010996 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-4.0 asteroid 2820.9 m 0.003191 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.4.1 asteroid 2832.2 m 0.008474 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-5.1 asteroid 2848.8 m 0.002808 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.1.1 asteroid 2851.0 m 0.004911 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-5.0 asteroid 2887.5 m 0.004848 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/298.2.0 asteroid 2994.1 m 0.004008 rad lod=SHELL told to this observer
+[18:52:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-told
+[18:53:03] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+[18:53:04] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-baseline
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:first_rock asteroid 360.6 m 0.066466 rad lod=NEAR_FIELD curated; told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-2.1 asteroid 549.9 m 0.030908 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.0.1 asteroid 727.2 m 0.013750 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.-2.1 asteroid 777.3 m 0.045000 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-2.1 asteroid 860.1 m 0.016276 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.1.1 asteroid 878.3 m 0.033006 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.1.0 asteroid 980.2 m 0.028557 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.0.1 asteroid 1052.3 m 0.006652 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-2.1 asteroid 1207.9 m 0.027314 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.2.1 asteroid 1227.1 m 0.022814 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.2.0 asteroid 1374.3 m 0.012369 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-3.1 asteroid 1517.8 m 0.003953 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-1.1 asteroid 1550.5 m 0.007094 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.1.0 asteroid 1594.0 m 0.015055 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-3.1 asteroid 1612.1 m 0.021087 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.0 asteroid 1619.4 m 0.015436 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-3.0 asteroid 1646.9 m 0.021249 rad lod=NEAR_FIELD told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-4.1 asteroid 1729.6 m 0.008672 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.-4.1 asteroid 1832.8 m 0.006002 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.-2.0 asteroid 1893.0 m 0.005282 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.0 asteroid 1913.0 m 0.015681 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.0.1 asteroid 1985.9 m 0.003021 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.2.1 asteroid 2010.8 m 0.003481 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.3.1 asteroid 2028.9 m 0.009364 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-4.0 asteroid 2062.2 m 0.005334 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.-5.0 asteroid 2092.0 m 0.003824 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.0.0 asteroid 2129.6 m 0.005635 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.3.1 asteroid 2136.2 m 0.011703 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/293.4.0 asteroid 2164.1 m 0.003697 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-2.1 asteroid 2168.8 m 0.011066 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-4.1 asteroid 2210.6 m 0.004976 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.1.0 asteroid 2217.8 m 0.009919 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-3.1 asteroid 2247.3 m 0.003115 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/295.3.1 asteroid 2290.7 m 0.006548 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/289.2.0 asteroid 2297.5 m 0.009140 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.2.1 asteroid 2348.8 m 0.005535 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.1.1 asteroid 2422.8 m 0.014445 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/294.4.1 asteroid 2439.1 m 0.004510 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.2.1 asteroid 2490.3 m 0.013652 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.1.1 asteroid 2542.6 m 0.003146 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-3.1 asteroid 2545.3 m 0.007857 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/291.-5.1 asteroid 2570.4 m 0.003890 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.0.0 asteroid 2577.9 m 0.003879 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-1.1 asteroid 2603.0 m 0.003842 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.0 asteroid 2673.0 m 0.002993 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/288.-3.1 asteroid 2748.1 m 0.005458 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.0.1 asteroid 2781.1 m 0.003236 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.5.0 asteroid 2819.0 m 0.010996 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/297.-4.0 asteroid 2820.9 m 0.003191 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.4.1 asteroid 2832.2 m 0.008474 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/296.-5.1 asteroid 2848.8 m 0.002808 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/287.1.1 asteroid 2851.0 m 0.004911 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/290.-5.0 asteroid 2887.5 m 0.004848 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/298.2.0 asteroid 2994.1 m 0.004008 rad lod=SHELL told to this observer
+[18:53:04] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-baseline
+[18:53:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-BEGIN-status
+[18:53:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACE-CONTENT-END-status

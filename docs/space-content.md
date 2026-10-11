@@ -117,8 +117,8 @@ There are four outcomes, from worst to mildest, and the server stays up in all o
 ## Operational caps
 
 All are configurable in `limits`, with safe defaults and hard ceilings. Issue #38's slice 4 **measured what they cost** on the
-reference server and in a benchmark (ADR-0109, "Slice 4 as built"), and **changed none of them**: no figure was raised to make a
-benchmark look better. A value past its ceiling falls back to its default.
+reference server and in a benchmark (ADR-0109, "Slice 4 as built"), and **changed one**: `max_spawned_vessels`, from 8 (ceiling 32)
+to 4 (ceiling 8). No figure was raised to make a benchmark look better. A value past its ceiling falls back to its default.
 
 | `limits` key | Default | Ceiling |
 |---|---|---|
