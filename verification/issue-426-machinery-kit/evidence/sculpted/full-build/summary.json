@@ -1,0 +1,11 @@
+{
+  "command": ".\\gradlew.bat build --no-daemon --console=plain",
+  "source_tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-426-sculpted-preview\\voidcraft-prime",
+  "duration": "14m 1s",
+  "report_files": 1284,
+  "tests": 8190,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "raw_log_sha256": "d142b9a85648cad7d47681a640ab9b42cb21b29378909aebcf2d9b580862959e"
+}

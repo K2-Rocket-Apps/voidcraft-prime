@@ -1,0 +1,31 @@
+{
+  "namespace": "voidcraft",
+  "name": "power_consumer",
+  "model": "power_consumer.bbmodel",
+  "textures": [
+    "power_consumer_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "power_consumer_offline.bbmodel",
+      "textures": [
+        "power_consumer_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "power_consumer_damaged.bbmodel",
+      "textures": [
+        "power_consumer_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  },
+  "format": "voidcraft_mesh_v1"
+}

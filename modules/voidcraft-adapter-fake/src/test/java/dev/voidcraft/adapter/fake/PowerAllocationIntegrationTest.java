@@ -62,6 +62,7 @@ class PowerAllocationIntegrationTest {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
+        dev.voidcraft.domain.weapon.WeaponTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         PowerTopologyScheduler scheduler = new PowerTopologyScheduler(
                 PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
@@ -73,11 +74,56 @@ class PowerAllocationIntegrationTest {
         world.lifecycle().addLifecycleListener(allocation);
         ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
         PowerDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.weapon.WeaponDiscoveryRules.registerInto(discoveryCatalog);
         discovery = new IncrementalComponentDiscovery(
                 registry, discoveryCatalog, world.blocks(), world.lifecycle());
         world.suspend(key);
         world.reload(key);
         drainDiscovery();
+    }
+
+    @Test
+    void fullyChargedIdleMountHasReadinessWithoutInventingAnAllocatedLoad() throws Exception {
+        commit(set(cell(0), PowerTypes.GENERATOR_BLOCK), set(cell(1), PowerTypes.CONDUIT_BLOCK),
+                BlockMutation.SetBlock.oriented(cell(2), dev.voidcraft.domain.weapon.WeaponTypes.BEAM_MOUNT_BLOCK,
+                        dev.voidcraft.model.space.BlockFacing.NORTH));
+        drainDiscovery();
+        ComponentRecord weapon = registry.recordsOf(key).stream()
+                .filter(record -> record.placement().cell().equals(cell(2))).findFirst().orElseThrow();
+        var extension = (dev.voidcraft.model.weapon.WeaponExtension) weapon.extension().orElseThrow();
+        weapon = registry.update(weapon.key(), key, weapon.revision(), weapon.health(), weapon.operatingState(),
+                Optional.of(extension.withState(new dev.voidcraft.model.weapon.WeaponState(10000, 0, 0,
+                        dev.voidcraft.model.power.ThermalAlarmLevel.NOMINAL))),
+                ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow();
+        PowerPublishedView published = drainTopology();
+        PowerAllocationView view = allocation.solve(world.handleOf(key), world.tick()).orElseThrow();
+        assertTrue(view.attached().isEmpty(), "an idle mount must author no transient power demand");
+        var readiness = PowerAllocationSystem.class.getMethod("idleAvailable", ComponentRecord.class,
+                PowerPublishedView.class, PowerAllocationView.class);
+        assertEquals(true, readiness.invoke(allocation, weapon, published, view));
+        assertEquals(dev.voidcraft.model.presentation.MachineryCondition.ACTIVE,
+                dev.voidcraft.domain.component.MachineryAvailability.condition(weapon, registry,
+                        published, view, null, null, (boolean) readiness.invoke(allocation, weapon, published, view)),
+                "a healthy charged mount stays visibly ready after transient charging demand ends");
+        assertEquals(false, readiness.invoke(allocation, weapon, null, view));
+        assertEquals(false, readiness.invoke(allocation, weapon, published, null));
+        PowerPublishedView dirty = new PowerPublishedView(key, published.topologyVersion(), true, true,
+                published.networkOf(), published.members(), published.aggregates(), published.isolated(),
+                published.contributions(), published.delivery());
+        assertEquals(false, readiness.invoke(allocation, weapon, dirty, view));
+        allocation.reserveTransient(world.handleOf(key), weapon.key(), 1000000).orElseThrow();
+        PowerAllocationView shedding = allocation.solve(world.handleOf(key), world.tick()).orElseThrow();
+        assertTrue(shedding.attached().containsKey(weapon.key()));
+        assertEquals(false, readiness.invoke(allocation, weapon, published, shedding),
+                "the idle fallback must never override an explicit allocated or shed load");
+
+        commit(new BlockMutation.RemoveBlock(cell(0)));
+        drainDiscovery();
+        PowerPublishedView changed = drainTopology();
+        assertEquals(false, readiness.invoke(allocation, weapon, changed, shedding), "old allocation is stale");
+        PowerAllocationView sourceLost = allocation.solve(world.handleOf(key), world.tick()).orElseThrow();
+        assertEquals(false, readiness.invoke(allocation, weapon, changed, sourceLost),
+                "a charged capacitor is not evidence of a usable ship power source");
     }
 
     @Test

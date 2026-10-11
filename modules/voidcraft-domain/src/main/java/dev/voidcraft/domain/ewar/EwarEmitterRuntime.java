@@ -35,6 +35,13 @@ public final class EwarEmitterRuntime {
 
     private final Map<ShipKey, Map<ComponentKey, EmitterState>> states = new LinkedHashMap<>();
 
+    /** Read-only committed presentation; unlike stateOf this neither seeds nor remodes an emitter. */
+    public Optional<EmitterState> peek(ShipKey ship, ComponentKey emitter) {
+        Map<ComponentKey, EmitterState> hull = states.get(Objects.requireNonNull(ship, "ship"));
+        return hull == null ? Optional.empty()
+                : Optional.ofNullable(hull.get(Objects.requireNonNull(emitter, "emitter")));
+    }
+
     /**
      * One emitter's live state.
      *

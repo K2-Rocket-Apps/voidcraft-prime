@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>reactor_core_offline source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAChUlEQVR42u2at07EQBCG9xlIBXDkXJAkGiqixAGvQCrIoSAcQSKWpJLUkAqiyCK93KC1tNJ6ufN5PSet1p7imk++k2Zm57//t81uXj7h/v0Hbl+/4OHjF+7evkGHTSxtw8beMUwmdmB8cQtG5zccNraw6cnWd48cll1QBnlFlZBTWA5Z+aWQG6vQYv3dCejtXISe9nno61qCeMeCFmO6BauMF7d1cJq2YJVt7p84TLdglekWrDImCmlpi/tuAr9WMHmaOk3YPjxzWJCpyyzI1GXGLu6e4frxDS7vX+D89gmuHl5Bh8nT1GmCWJugR1+woEdfMKZOuK651fmoUxdcPR3yNHWaINYGs/+cYfafM6Yec1Go38aETgRFoX4bExoRFAWLQv02xnoR9LvrqRpDIkgiSCJotwhiTBBnoRFBbm/9+n/ZNodOBHWDUehEMHJxeGhmBQamEjA8uwqD08swMrcGOgzbQNOM6RasMtsKVhkLMnWZYe8neLFUv8ev9cNS/R6/VjAW9OgLhr2fYJoxzP5zhrXS2CyCDXMuESyqaoDS2mYorm6EWGU9lNQ0JWVeIqhrpU030CWCqQpWmZcI6lpp0w10iaDX1GWWTASDHkHTDXSJYLqjL5i8NqZ3GNtAlwj62X/OSATDKoKZcIJWi2CQJthsgjhDO0Hs/QTTVjrjTtC2YERx2NbJZSwOR63gf04wWUZO9+VkgmetCNr695Upxmw3MmgnaHuaQztB29McOg7bnubQcdj2HUbHYRJBEsGIi2CUTZDzYAT7aMl2K82inAQpDlMc/sS/ImM7IxGM4l+fzMgJUhymOExxmOIwiSCJYIRFkB6MGH5V1bSVpjgc9Tj8Bz1cAh84eaSgAAAAAElFTkSuQmCC"/>
+<text x="12" y="126" fill="#fff" font-size="10">reactor_core_offline_kit.png</text>
+</svg>

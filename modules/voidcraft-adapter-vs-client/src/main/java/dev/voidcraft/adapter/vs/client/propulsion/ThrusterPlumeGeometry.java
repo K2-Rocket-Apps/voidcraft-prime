@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import org.joml.Matrix4dc;
+import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -48,6 +49,13 @@ public final class ThrusterPlumeGeometry {
     private static final double AGGREGATE_GLOW_SIZE_METRES = 1.4;
 
     private ThrusterPlumeGeometry() {
+    }
+
+    /** Converts publication-relative sample points through their retained origin, never a current mass anchor. */
+    public static Matrix4dc anchoredTransform(Matrix4dc rawModelToWorld, ModelPoint modelAnchor) {
+        Objects.requireNonNull(rawModelToWorld, "rawModelToWorld");
+        Objects.requireNonNull(modelAnchor, "modelAnchor");
+        return new Matrix4d(rawModelToWorld).translate(modelAnchor.x(), modelAnchor.y(), modelAnchor.z());
     }
 
     /**

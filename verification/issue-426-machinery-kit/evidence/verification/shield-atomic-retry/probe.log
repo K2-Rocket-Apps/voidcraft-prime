@@ -1,0 +1,13 @@
+java=17.0.20.1 store=(C:)
+FAIL atomic-existing trial=0 completed=21 exception=java.nio.file.AccessDeniedException: C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-0\ship.dat.tmp -> C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-0\ship.dat
+ retained=snapshot-20 pending=true
+FAIL atomic-existing trial=1 completed=42 exception=java.nio.file.AccessDeniedException: C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-1\ship.dat.tmp -> C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-1\ship.dat
+ retained=snapshot-41 pending=true
+FAIL atomic-existing trial=2 completed=96 exception=java.nio.file.AccessDeniedException: C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-2\ship.dat.tmp -> C:\Users\kihi2024\.codex\worktrees\524e\voidcraft-prime\run\issue426-atomic-diagnostic-1893b7c53cd74a5f8ddf0d08944dc83c\atomic-existing-2\ship.dat
+ retained=snapshot-95 pending=true
+PASS atomic-new trial=0 completed=500
+PASS atomic-new trial=1 completed=500
+PASS atomic-new trial=2 completed=500
+PASS replace-existing trial=0 completed=500
+PASS replace-existing trial=1 completed=500
+PASS replace-existing trial=2 completed=500

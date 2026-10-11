@@ -1,0 +1,94 @@
+{
+  "namespace": "voidcraft",
+  "name": "power_conduit",
+  "model": "power_conduit.bbmodel",
+  "textures": [
+    "power_conduit_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "band1": {
+      "model": "power_conduit_band1.bbmodel",
+      "textures": [
+        "power_conduit_band1_kit.png"
+      ]
+    },
+    "band2": {
+      "model": "power_conduit_band2.bbmodel",
+      "textures": [
+        "power_conduit_band2_kit.png"
+      ]
+    },
+    "band3": {
+      "model": "power_conduit_band3.bbmodel",
+      "textures": [
+        "power_conduit_band3_kit.png"
+      ]
+    },
+    "offline": {
+      "model": "power_conduit_offline.bbmodel",
+      "textures": [
+        "power_conduit_offline_kit.png"
+      ]
+    },
+    "offline_band1": {
+      "model": "power_conduit_offline_band1.bbmodel",
+      "textures": [
+        "power_conduit_offline_band1_kit.png"
+      ]
+    },
+    "offline_band2": {
+      "model": "power_conduit_offline_band2.bbmodel",
+      "textures": [
+        "power_conduit_offline_band2_kit.png"
+      ]
+    },
+    "offline_band3": {
+      "model": "power_conduit_offline_band3.bbmodel",
+      "textures": [
+        "power_conduit_offline_band3_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "power_conduit_damaged.bbmodel",
+      "textures": [
+        "power_conduit_damaged_kit.png"
+      ]
+    },
+    "damaged_band1": {
+      "model": "power_conduit_damaged_band1.bbmodel",
+      "textures": [
+        "power_conduit_damaged_band1_kit.png"
+      ]
+    },
+    "damaged_band2": {
+      "model": "power_conduit_damaged_band2.bbmodel",
+      "textures": [
+        "power_conduit_damaged_band2_kit.png"
+      ]
+    },
+    "damaged_band3": {
+      "model": "power_conduit_damaged_band3.bbmodel",
+      "textures": [
+        "power_conduit_damaged_band3_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active,load=0": "default",
+    "condition=active,load=1": "band1",
+    "condition=active,load=2": "band2",
+    "condition=active,load=3": "band3",
+    "condition=offline,load=0": "offline",
+    "condition=offline,load=1": "offline_band1",
+    "condition=offline,load=2": "offline_band2",
+    "condition=offline,load=3": "offline_band3",
+    "condition=damaged,load=0": "damaged",
+    "condition=damaged,load=1": "damaged_band1",
+    "condition=damaged,load=2": "damaged_band2",
+    "condition=damaged,load=3": "damaged_band3"
+  },
+  "format": "voidcraft_mesh_v1"
+}

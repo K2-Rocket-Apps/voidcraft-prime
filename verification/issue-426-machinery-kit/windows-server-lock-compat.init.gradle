@@ -1,0 +1,21 @@
+// Temporary Windows launch qualification only. Both exact artifacts already occur in the
+// strict lock, checksum metadata and Mojang's unconditional server bundle. Loom 1.10.5
+// resolves the OS-filtered client configuration in isolation when computing server exclusions.
+gradle.projectsEvaluated {
+    if (!System.getProperty('os.name').startsWith('Windows')) {
+        throw new GradleException('This compatibility probe is Windows-only')
+    }
+    def target = gradle.rootProject
+    target.dependencies.add('minecraftClientLibraries',
+            'io.netty:netty-transport-native-epoll:4.1.82.Final:linux-x86_64')
+    target.dependencies.add('minecraftClientLibraries',
+            'io.netty:netty-transport-native-epoll:4.1.82.Final:linux-aarch_64')
+    target.dependencies.add('minecraftClientRuntimeLibraries',
+            'io.netty:netty-transport-native-epoll:4.1.82.Final:linux-x86_64')
+    target.dependencies.add('minecraftClientRuntimeLibraries',
+            'io.netty:netty-transport-native-epoll:4.1.82.Final:linux-aarch_64')
+    target.logger.lifecycle('WINDOWS_SERVER_COMPAT: supplying the two already-pinned server epoll artifacts')
+    target.tasks.named('runServer').configure {
+        it.jvmArgs('-Xlog:class+load=info:file=server-classloading.log')
+    }
+}

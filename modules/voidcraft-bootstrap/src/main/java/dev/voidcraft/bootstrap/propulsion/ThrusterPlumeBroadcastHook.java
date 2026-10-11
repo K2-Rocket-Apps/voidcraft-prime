@@ -53,6 +53,8 @@ public final class ThrusterPlumeBroadcastHook {
     private final SolutionSource solutions;
     private final ThrusterPlumeProjector projector = new ThrusterPlumeProjector();
     private final ThrusterPlumeCoordinator coordinator = new ThrusterPlumeCoordinator();
+    private final dev.voidcraft.replication.propulsion.ThrusterPlumeAnchors anchors =
+            new dev.voidcraft.replication.propulsion.ThrusterPlumeAnchors();
 
     /** Where this tick's committed propulsion answer for one ship comes from. */
     @FunctionalInterface
@@ -75,6 +77,12 @@ public final class ThrusterPlumeBroadcastHook {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.solutions = Objects.requireNonNull(solutions, "solutions");
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
+                anchors.forget(transition.after().ship());
+                coordinator.forget(transition.after().ship());
+            }
+        });
     }
 
     /**
@@ -92,22 +100,42 @@ public final class ThrusterPlumeBroadcastHook {
             // The engine id is a map lookup the adapter already holds; a ship without one has no
             // client-facing identity to publish under. The frame — which costs a transform read —
             // is resolved later, and only for a ship that is actually being sent.
-            if (ships.engineIdFor(handle.ship()).isPresent()) {
+            Optional<Long> engineId = ships.engineIdFor(handle.ship());
+            if (engineId.isPresent()) {
+                if (anchors.has(handle.ship())
+                        && anchors.existing(handle, engineId.orElseThrow(), tick.tick()).isEmpty()) {
+                    anchors.forget(handle.ship());
+                    coordinator.forget(handle.ship());
+                }
                 addressable.put(handle.ship(), handle);
             }
         }
+        anchors.prune(tick.tick());
         return coordinator.publish(
                 addressable.keySet(),
                 tick.tick(),
-                this::plumesOf,
-                (ship, plumes) -> send(addressable.get(ship), plumes));
+                (ship, previous) -> plumesOf(addressable.get(ship), previous, tick.tick()),
+                (ship, plumes) -> send(addressable.get(ship), plumes, tick.tick()));
     }
 
     private List<ActuatorPlumeSample> plumesOf(
-            ShipKey ship, List<ActuatorPlumeSample> previouslyPublished) {
-        return solutions.solutionOf(ship)
-                .map(solution -> projector.project(solution, previouslyPublished))
-                .orElseGet(List::of);
+            ShipHandle handle, List<ActuatorPlumeSample> previouslyPublished, long tick) {
+        Optional<Long> engineId = ships.engineIdFor(handle.ship());
+        if (engineId.isEmpty()) {
+            return List.of();
+        }
+        Optional<dev.voidcraft.model.space.ModelPoint> anchor = anchors.existing(handle, engineId.get(), tick);
+        if (anchor.isEmpty()) {
+            var frame = ships.state().frameOf(handle).value().orElse(null);
+            if (frame == null || !dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.validAnchor(frame.modelAnchor())) {
+                return List.of();
+            }
+            anchor = Optional.of(anchors.origin(handle, engineId.get(), frame.modelAnchor(), tick));
+        }
+        var modelAnchor = anchor.orElseThrow();
+        return solutions.solutionOf(handle.ship())
+                .filter(solution -> solution.ship().equals(handle))
+                .map(solution -> projector.project(solution, previouslyPublished, modelAnchor)).orElseGet(List::of);
     }
 
     /**
@@ -119,7 +147,7 @@ public final class ThrusterPlumeBroadcastHook {
      * covered by the heartbeat within a second. A ship whose engine id or frame cannot be resolved
      * <i>is</i> a failure: the cursor is left untouched so the next tick tries again.
      */
-    private boolean send(ShipHandle handle, List<ActuatorPlumeSample> plumes) {
+    private boolean send(ShipHandle handle, List<ActuatorPlumeSample> plumes, long tick) {
         if (handle == null) {
             return false;
         }
@@ -132,6 +160,10 @@ public final class ThrusterPlumeBroadcastHook {
             return false;
         }
         ShipFrame live = frameResult.orElseThrow();
+        var anchor = anchors.existing(handle, engineId.get(), tick).orElse(null);
+        if (anchor == null) {
+            return false;
+        }
         // The interest test needs world points, but the payload carries ship-local geometry: a
         // receiving client rebuilds world positions from its own current render transform, so a
         // plume stays welded to a moving or rotating hull instead of drawing where the ship was
@@ -140,8 +172,8 @@ public final class ThrusterPlumeBroadcastHook {
                 server,
                 live.dimension().namespace(),
                 live.dimension().path(),
-                interestSources(live, plumes),
-                new ThrusterPlumePacket.Payload(engineId.get(), plumes));
+                interestSources(live, plumes, anchor),
+                new ThrusterPlumePacket.Payload(engineId.get(), anchor, plumes));
         return true;
     }
 
@@ -158,14 +190,16 @@ public final class ThrusterPlumeBroadcastHook {
      * @param plumes the set being published
      * @return world coordinates, three doubles per source
      */
-    private static double[] interestSources(ShipFrame live, List<ActuatorPlumeSample> plumes) {
+    static double[] interestSources(
+            ShipFrame live, List<ActuatorPlumeSample> plumes, dev.voidcraft.model.space.ModelPoint modelAnchor) {
         if (plumes.isEmpty()) {
             WorldPoint anchor = live.worldAnchor();
             return new double[] {anchor.x(), anchor.y(), anchor.z()};
         }
         double[] sources = new double[plumes.size() * 3];
         for (int index = 0; index < plumes.size(); index++) {
-            WorldPoint world = live.toWorld(plumes.get(index).position());
+            WorldPoint world = live.toWorld(dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.absolute(
+                    plumes.get(index).position(), modelAnchor));
             sources[index * 3] = world.x();
             sources[index * 3 + 1] = world.y();
             sources[index * 3 + 2] = world.z();

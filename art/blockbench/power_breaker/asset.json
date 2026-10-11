@@ -1,0 +1,52 @@
+{
+  "namespace": "voidcraft",
+  "name": "power_breaker",
+  "model": "power_breaker.bbmodel",
+  "textures": [
+    "power_breaker_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "open": {
+      "model": "power_breaker_open.bbmodel",
+      "textures": [
+        "power_breaker_open_kit.png"
+      ]
+    },
+    "offline": {
+      "model": "power_breaker_offline.bbmodel",
+      "textures": [
+        "power_breaker_offline_kit.png"
+      ]
+    },
+    "offline_open": {
+      "model": "power_breaker_offline_open.bbmodel",
+      "textures": [
+        "power_breaker_offline_open_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "power_breaker_damaged.bbmodel",
+      "textures": [
+        "power_breaker_damaged_kit.png"
+      ]
+    },
+    "damaged_open": {
+      "model": "power_breaker_damaged_open.bbmodel",
+      "textures": [
+        "power_breaker_damaged_open_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active,open=false": "default",
+    "condition=active,open=true": "open",
+    "condition=offline,open=false": "offline",
+    "condition=offline,open=true": "offline_open",
+    "condition=damaged,open=false": "damaged",
+    "condition=damaged,open=true": "damaged_open"
+  },
+  "format": "voidcraft_mesh_v1"
+}

@@ -17,8 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #139: production textures stay on the 16x16 atlas budget, materials are not flat
- * placeholders, and the shapes a cube cannot carry are real models.
+ * Interim assets still used outside Issue #426's kit, plus the committed heat/load appearance.
+ * Machinery sources, resolution, geometry and culling are checked by checkMachineryKit instead.
  */
 class ProductionVisualAssetsTest {
 
@@ -31,10 +31,8 @@ class ProductionVisualAssetsTest {
     }
 
     @Test
-    @DisplayName("power reads amber and coolant reads cyan")
-    void powerAndCoolantAreDistinctMaterials() throws IOException {
-        assertTrue(hasPixel(texture("power_conduit"), (r, g, b) -> r > 180 && g > 100 && g < 210 && b < 90),
-                "power conduit has no amber");
+    @DisplayName("the remaining atmosphere and coolant materials retain their service markings")
+    void atmosphereAndCoolantRemainDistinctMaterials() throws IOException {
         assertTrue(hasPixel(texture("coolant_conduit"), (r, g, b) -> b > 150 && g > 120 && r < 120),
                 "coolant conduit has no cyan");
         assertTrue(hasPixel(texture("life_support_unit"), (r, g, b) -> b > 150 && g > 120 && r < 120),
@@ -44,11 +42,10 @@ class ProductionVisualAssetsTest {
     }
 
     @Test
-    @DisplayName("grate, catwalk, rib, pipes, nozzles, and consoles are element models")
+    @DisplayName("the remaining grate, catwalk, rib, coolant and console shapes are element models")
     void cubesThatFailAreModels() throws IOException {
         for (String model : new String[] {
-                "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
-                "thruster", "main_engine", "lift_engine", "helm_console"}) {
+                "grate", "catwalk", "structural_rib", "coolant_conduit", "helm_console"}) {
             String json = resource("models/block/" + model + ".json");
             assertTrue(json.contains("\"elements\""), model);
             assertTrue(json.contains("\"parent\": \"block/block\""), model);
@@ -81,14 +78,22 @@ class ProductionVisualAssetsTest {
         JsonObject variants = JsonParser.parseString(resource(blockstate))
                 .getAsJsonObject().getAsJsonObject("variants");
         for (String key : keys) {
-            JsonElement variant = variants.get(key);
-            if (variant == null) {
+            boolean found = false;
+            for (var entry : variants.entrySet()) {
+                boolean matches = java.util.Arrays.asList(entry.getKey().split(",")).contains(key);
+                if (!matches) {
+                    continue;
+                }
+                found = true;
+                JsonElement variant = entry.getValue();
+                String model = variant.getAsJsonObject().get("model").getAsString();
+                String path = "models/" + model.substring("voidcraft:".length()) + ".json";
+                assertTrue(ProductionVisualAssetsTest.class.getClassLoader()
+                        .getResource("assets/voidcraft/" + path) != null, path);
+            }
+            if (!found) {
                 fail(blockstate + " has no " + key);
             }
-            String model = variant.getAsJsonObject().get("model").getAsString();
-            String path = "models/" + model.substring("voidcraft:".length()) + ".json";
-            assertTrue(ProductionVisualAssetsTest.class.getClassLoader().getResource("assets/voidcraft/" + path)
-                    != null, path);
         }
     }
 

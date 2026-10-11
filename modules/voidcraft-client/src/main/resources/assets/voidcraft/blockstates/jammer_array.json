@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "condition=active": {
       "model": "voidcraft:block/jammer_array"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/jammer_array_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/jammer_array_offline"
     }
   }
 }

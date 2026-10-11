@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>power_generator_damaged source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACRklEQVR42sWWt1IDQQyG9QykAjBgMhSkgpcBEwpyzmGGWJJKUkMqiEMe0suJ0c3oRhbaW7A5KOxCv9b69k76ZUiWJvDq6R0vHl7x+vkDLx/f8Pz+JYyR3je9ij2Ty9g/s4a9Uys4MLsexJY2dgM9t6gcC0qqMK+4AnMKk5ifqAxjpFe3jWJdxwTWtI9hfeck1qbGwxhQwSgIKuiCWNnaDwpGQVDBKAjggkFSY2v4YQguaEGs7RyGBV0QXNAFAXxrKiohGEwW1BDLm3tpBS0IWdCCAH70XJghGEzfWkKsbh98KaghdEENAfyu5eOXPcENZ0FQE8qGsyBkw1kQcHJ1j0cXt3h6/YDHl3d4dvOIFKMkismu1xDchFEQuus1BFijJxtTj56GsEZPQlijJyGAvrpHF7FzeB5Tg7PYNbKAHUNzYew7PuG6AMVId52lGFDBKAifT2QLAVzQBeHzCQkhdQtC6nwWuGBZbXOQlKxrwdKaJkxUNQQQPp+QUyR1/SS0zmeBb00FNQSB+XyCf0jr+nVonc8Cv2u+tYQgMJ9PyBtKXb8irac1oex63RM+n5AxmUe66yzFSKcYWKMnIXw+ke10BD7gSqBY3BCBE/4nRLiO9ZxaEFK3IDLxibR1LJOsMZO6NWaZ+MSXdcxJrjFj3TVmP/UJ0Amc5DIS1q0bZuITYM0wxSjJNcMUI9119ic+AVGr8i+mA3z7Om4I+M6fhjghwLev4/YJ8O3ruH0CfPs6bp8A376O2yfAt6/j9gnI5i/1b0zHJ3HhizcJi9zZAAAAAElFTkSuQmCC"/>
+<text x="12" y="126" fill="#fff" font-size="10">power_generator_damaged_kit.png</text>
+</svg>

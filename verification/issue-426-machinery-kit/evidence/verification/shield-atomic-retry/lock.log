@@ -1,0 +1,2 @@
+LOCK_FAILURE java.nio.file.AccessDeniedException retained=valid-old pending=true
+PASS_AFTER_LOCK_RELEASE contents=valid-new

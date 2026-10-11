@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.power;
 
-import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.MachineryClassBlock;
+import dev.voidcraft.adapter.fabric.content.MachineryBlock;
 import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
 import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -122,11 +123,11 @@ public final class PowerRegistrations {
     }
 
     private static Block block(MapColor color, float strength, float resistance) {
-        return new Block(powerProperties(color, strength, resistance));
+        return new MachineryBlock(powerProperties(color, strength, resistance));
     }
 
     private static Block classed(MapColor color, float strength, float resistance, ComponentClassTooltip tooltip) {
-        return new ComponentClassBlock(powerProperties(color, strength, resistance), tooltip);
+        return new MachineryClassBlock(powerProperties(color, strength, resistance), tooltip);
     }
 
     private static BlockBehaviour.Properties powerProperties(MapColor color, float strength, float resistance) {

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.propulsion;
 import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
 import java.util.List;
 import java.util.Optional;
+import dev.voidcraft.adapter.fabric.content.MachineryBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -45,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
  * contraption, or any other consumer of Minecraft's own transform hooks moves the nozzle with the
  * hull instead of leaving it pointing at the old heading.
  */
-public final class ThrusterBlock extends Block {
+public final class ThrusterBlock extends MachineryBlock {
 
     /** Which way the nozzle points, and therefore where the exhaust goes. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
@@ -74,7 +75,7 @@ public final class ThrusterBlock extends Block {
     private ThrusterBlock(Properties properties, Optional<ComponentClassTooltip> componentClass) {
         super(properties);
         this.componentClass = componentClass;
-        registerDefaultState(getStateDefinition().any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
     @Override
@@ -95,6 +96,7 @@ public final class ThrusterBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
         builder.add(FACING);
     }
 

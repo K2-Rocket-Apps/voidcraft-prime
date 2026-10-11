@@ -1,0 +1,11 @@
+{
+  "model": "lift_engine_capital_damaged",
+  "quad_budget": 112,
+  "quads": 96,
+  "resolution": 64,
+  "texture_png_bytes": 1022,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "lift_engine_capital_damaged_kit.png"
+  ]
+}

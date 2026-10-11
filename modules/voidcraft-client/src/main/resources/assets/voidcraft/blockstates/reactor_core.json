@@ -1,16 +1,40 @@
 {
   "variants": {
-    "heat=0": {
+    "condition=active,heat=0": {
       "model": "voidcraft:block/reactor_core"
     },
-    "heat=1": {
-      "model": "voidcraft:block/reactor_core"
+    "condition=active,heat=1": {
+      "model": "voidcraft:block/reactor_core_band1"
     },
-    "heat=2": {
-      "model": "voidcraft:block/reactor_core"
+    "condition=active,heat=2": {
+      "model": "voidcraft:block/reactor_core_band2"
     },
-    "heat=3": {
-      "model": "voidcraft:block/reactor_core"
+    "condition=active,heat=3": {
+      "model": "voidcraft:block/reactor_core_band3"
+    },
+    "condition=damaged,heat=0": {
+      "model": "voidcraft:block/reactor_core_damaged"
+    },
+    "condition=damaged,heat=1": {
+      "model": "voidcraft:block/reactor_core_damaged_band1"
+    },
+    "condition=damaged,heat=2": {
+      "model": "voidcraft:block/reactor_core_damaged_band2"
+    },
+    "condition=damaged,heat=3": {
+      "model": "voidcraft:block/reactor_core_damaged_band3"
+    },
+    "condition=offline,heat=0": {
+      "model": "voidcraft:block/reactor_core_offline"
+    },
+    "condition=offline,heat=1": {
+      "model": "voidcraft:block/reactor_core_offline_band1"
+    },
+    "condition=offline,heat=2": {
+      "model": "voidcraft:block/reactor_core_offline_band2"
+    },
+    "condition=offline,heat=3": {
+      "model": "voidcraft:block/reactor_core_offline_band3"
     }
   }
 }

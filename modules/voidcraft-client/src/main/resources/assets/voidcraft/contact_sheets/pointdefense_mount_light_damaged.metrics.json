@@ -1,0 +1,11 @@
+{
+  "model": "pointdefense_mount_light_damaged",
+  "quad_budget": 80,
+  "quads": 64,
+  "resolution": 64,
+  "texture_png_bytes": 1020,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "pointdefense_mount_light_damaged_kit.png"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "model": "thruster_gimbal",
+  "quad_budget": 112,
+  "quads": 112,
+  "resolution": 64,
+  "texture_png_bytes": 628,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "thruster_gimbal_kit.png"
+  ]
+}

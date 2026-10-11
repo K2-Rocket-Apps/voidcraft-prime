@@ -1,0 +1,11 @@
+{
+  "model": "phaser_array_capital",
+  "quad_budget": 80,
+  "quads": 64,
+  "resolution": 64,
+  "texture_png_bytes": 617,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "phaser_array_capital_kit.png"
+  ]
+}

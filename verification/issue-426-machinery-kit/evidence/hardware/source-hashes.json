@@ -1,0 +1,18 @@
+{
+  "recorded_utc": "2026-10-09T13:48:50.725002+00:00",
+  "kind": "retrospective source hash record, not launch-time metadata",
+  "baseline_revision": "9fb8d153a2c11156cd3d958fcf2aae317eedb671",
+  "notes": "Audit harness text and art exports were unchanged across the four alternating runs. Baseline harness bytes use CRLF and candidate LF; normalized UTF-8 text is identical. Runtime idle-readiness and launcher fixes happened afterward and are verified separately. Historical per-run receipts are not rewritten.",
+  "sources": {
+    "baseline": {
+      "verification/block-render-audit/BlockRenderAudit.java.txt": "11a9976bb07092e514f5ead242fbe7844ba70626ef476d6d62183cde2f60016b",
+      "modules/voidcraft-client/src/main/resources/assets/voidcraft/asset_pipeline_index.json": "7a5ff83a2715dd05a3731ce946e51f45bdaac21faf46a5546f51cebd6a6700ac",
+      "normalized_harness_sha256": "e90b22c0eb54e650727916c86e83e98cbeffc84828401fe035aa849cafdb2b57"
+    },
+    "candidate": {
+      "verification/block-render-audit/BlockRenderAudit.java.txt": "e90b22c0eb54e650727916c86e83e98cbeffc84828401fe035aa849cafdb2b57",
+      "modules/voidcraft-client/src/main/resources/assets/voidcraft/asset_pipeline_index.json": "02f2af8bb594ca51eb175543ee288a43f74ce9ed93a5232249fd19f8ea8127f0",
+      "normalized_harness_sha256": "e90b22c0eb54e650727916c86e83e98cbeffc84828401fe035aa849cafdb2b57"
+    }
+  }
+}

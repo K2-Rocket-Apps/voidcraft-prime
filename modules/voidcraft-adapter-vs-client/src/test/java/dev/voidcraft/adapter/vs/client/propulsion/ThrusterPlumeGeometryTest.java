@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
+import dev.voidcraft.model.propulsion.ThrusterPlumeOrigin;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -20,6 +21,58 @@ import org.junit.jupiter.api.Test;
 class ThrusterPlumeGeometryTest {
 
     private static final ModelVector FORWARD = new ModelVector(0.0, 0.0, 1.0);
+
+    @Test
+    void fractionalMassCentreDoesNotQuantizeHalfCellNozzlesAwayFromTheirPhysicalMouths() {
+        ModelPoint massAnchor = new ModelPoint(-28700000.21, 128.109, 12300000.083);
+        ModelPoint rawCell = new ModelPoint(-28699998.5, 129.5, 12299992.5);
+        ModelPoint publicationAnchor = ThrusterPlumeOrigin.snapAnchor(massAnchor);
+        ModelPoint oldRelative = ThrusterPlumeOrigin.relative(rawCell, massAnchor);
+        ModelPoint oldQuantized = ActuatorPlumeSample.quantizePosition(oldRelative);
+        assertTrue(ThrusterPlumeOrigin.absolute(oldQuantized, massAnchor).minus(rawCell).length() > 0.05,
+                "an unsnapped mass centre reproduces the real-client tenth-metre alignment failure");
+        Matrix4d rawToWorld = new Matrix4d().translation(80, 64, -120).rotateXYZ(0.1, 0.4, -0.2)
+                .translate(-massAnchor.x(), -massAnchor.y(), -massAnchor.z());
+        var anchored = ThrusterPlumeGeometry.anchoredTransform(rawToWorld, publicationAnchor);
+        Vector3d eye = new Vector3d(84, 66, -118);
+        for (ModelVector force : List.of(new ModelVector(1, 0, 0), new ModelVector(-1, 0, 0),
+                new ModelVector(0, 1, 0), new ModelVector(0, -1, 0),
+                new ModelVector(0, 0, 1), new ModelVector(0, 0, -1))) {
+            var sample = ActuatorPlumeSample.of(ThrusterPlumeOrigin.relative(rawCell, publicationAnchor),
+                    force, ActuatorClass.MAIN_ENGINE, 1.0, false);
+            var core = ThrusterPlumeGeometry.buildShip(anchored,
+                            List.of(new ThrusterPlumeGeometry.Emission(sample, 1.0)), ThrusterPlumeDetail.FULL, eye)
+                    .stream().filter(quad -> quad.layer() == ThrusterPlumeGeometry.Layer.CORE)
+                    .findFirst().orElseThrow();
+            Vector3d root = new Vector3d(core.a()).add(core.d()).mul(0.5);
+            Vector3d expected = rawToWorld.transformPosition(new Vector3d(rawCell.x(), rawCell.y(), rawCell.z())
+                    .sub(force.x() * 0.55, force.y() * 0.55, force.z() * 0.55)).sub(eye);
+            assertEquals(expected.x, root.x, 1e-7);
+            assertEquals(expected.y, root.y, 1e-7);
+            assertEquals(expected.z, root.z, 1e-7);
+        }
+    }
+
+    @Test
+    void cachedPublicationKeepsItsPhysicalCellWhenTheCurrentMassAnchorChanges() {
+        ModelPoint publishedAnchor = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        Vector3d relativeCell = new Vector3d(2.25, 1.25, -8.75);
+        Vector3d rawCell = new Vector3d(publishedAnchor.x(), publishedAnchor.y(), publishedAnchor.z())
+                .add(relativeCell);
+        // A block edit moved the current mass anchor; the raw model-to-world map still places the hull cells.
+        Vector3d currentMassAnchor = new Vector3d(publishedAnchor.x() + 4, publishedAnchor.y(),
+                publishedAnchor.z() - 3);
+        Matrix4d rawModelToWorld = new Matrix4d().translation(80, 64, -120).rotateY(Math.PI / 2)
+                .translate(new Vector3d(currentMassAnchor).negate());
+        var anchored = ThrusterPlumeGeometry.anchoredTransform(rawModelToWorld, publishedAnchor);
+        Vector3d expected = rawModelToWorld.transformPosition(new Vector3d(rawCell));
+        Vector3d actual = anchored.transformPosition(new Vector3d(relativeCell));
+        assertEquals(expected.x, actual.x, 1e-8);
+        assertEquals(expected.y, actual.y, 1e-8);
+        assertEquals(expected.z, actual.z, 1e-8);
+        assertEquals(rawCell, new Vector3d(publishedAnchor.x(), publishedAnchor.y(), publishedAnchor.z())
+                .add(relativeCell), "the held sample remains tied to the physical cell");
+    }
 
     private static ThrusterPlumeGeometry.Emission engine(
             double x, double z, double intensity) {

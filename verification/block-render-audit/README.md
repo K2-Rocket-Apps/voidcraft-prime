@@ -36,6 +36,16 @@ from the client tick:
 It also logs the GL renderer, CPU, options, the block atlas's size, mip levels, sprite count and
 computed memory, and the machine's load average at each measurement.
 
+Frame intervals count only the player's current world, outside a secondary viewscreen pass, while
+OpenGL's draw target is the actual main framebuffer. Each summary records accepted main passes,
+rejected passes and first-to-last interval time so its sample count and FPS can be reconciled.
+Vanilla's 240-slot `FrameTimer` ring advances once at the end of `Minecraft.runTick`; repeated
+callbacks in the same actual game frame are rejected, and skipped ring positions fail the run.
+The game-reported FPS is logged as a separate cadence check. Minecraft 1.20.1 treats max-FPS
+option 260 as unlimited; high callback counts alone do not establish an error.
+These are main-world END-to-END wall-clock intervals; they are not GPU timer queries. Older unfiltered runs
+may count nested world-camera renders as extra frames and do not qualify a player-frame budget.
+
 `compose.py` lays the runs out for review: contact sheets, baseline-above-candidate section shots,
 the scene frames, `frames.md` (per run, against a stated budget) and `quads.md` (every block's quad
 count, baseline beside candidate, largest first).

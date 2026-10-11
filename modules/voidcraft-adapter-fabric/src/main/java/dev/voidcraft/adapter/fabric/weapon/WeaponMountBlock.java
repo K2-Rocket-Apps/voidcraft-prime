@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.weapon;
 import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
 import java.util.List;
 import java.util.Optional;
+import dev.voidcraft.adapter.fabric.content.MachineryBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -32,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  * the hull plating points the barrel out through that gap, the natural result of "point where you
  * want it to shoot."
  */
-public final class WeaponMountBlock extends Block {
+public final class WeaponMountBlock extends MachineryBlock {
 
     /** Which way the mount aims and fires. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
@@ -58,7 +59,7 @@ public final class WeaponMountBlock extends Block {
     private WeaponMountBlock(Properties properties, Optional<ComponentClassTooltip> componentClass) {
         super(properties);
         this.componentClass = componentClass;
-        registerDefaultState(getStateDefinition().any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
     @Override
@@ -78,6 +79,7 @@ public final class WeaponMountBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
         builder.add(FACING);
     }
 

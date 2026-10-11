@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>shield_emitter_capital_damaged source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACA0lEQVR42sWWx1ICQRCG+xlMBxURQymmUt/HVAqYwIyhSoJH09F0MR0kWCpomV6urd6q2WqGmR1wWbhw+HuG/5vZ7p6GgN+HufcfzBS+MP/xi9niNz69fdoaxSPbKQxtJnBxJ43hrSQuxY8s7fD4woo3d/RgW1c/tnT2YlN7AFt9fbZG8eB8FEfC6zi0EMPRyAYOh9ZsDcjQCYIMdRDJ0yvL0AmCDJ0gQBjqIIShCiJ9fmMb6iCEoQ4CuKEKghvKEImTyxJDFQQ3VEGAbChDyKfmEKmz6zJDGUI2lCGAJ5wKQiScCoKSkCecCoInnAoC7nNveJt5wYd8Ae+yr/j4XETSaBFpPOtlCJGEThBy1ssQoCo9fhNy6ckQqtLjEKrS4xBAP3OxA5xZ3cOp5TjORvdxemXX1irpE7oDkEZx3V7SgAydIEx9wi0ECEMdhKlPuIUAYdg9OGEtCgQn0T8wjr7+MQvC1CfcQoA4NRnKEARm6hNuIUB8a3FqDkFgpj7hFgLkrJdzwtQnuMbXUVy3lzSKkwaq0uMQpj7h9iasPqBbQJrXEFYnbCSE/Rw3CqLkOW4ERNlzXG8IUP1RPSFAVcOk0SJdDZNGcd3eavoEOD2V9bgJML3XXkNAJUODlxBQ6eTiFQRUMz55AQHVznC1hoD/DJK1hADTe+11nwA3I3UtbuIPFtNqGtR+nqYAAAAASUVORK5CYII="/>
+<text x="12" y="126" fill="#fff" font-size="10">shield_emitter_capital_damaged_kit.png</text>
+</svg>

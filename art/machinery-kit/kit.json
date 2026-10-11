@@ -1,0 +1,910 @@
+{
+  "issue": 426,
+  "assets": [
+    {
+      "id": "beam_mount",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "beam_mount_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "beam_mount_light",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "decoy_launcher",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "decoy_launcher_capital",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "decoy_launcher_light",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "jammer_array",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "jammer_array_capital",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "jammer_array_light",
+      "family": "ewar",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_magazine",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 48,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_magazine_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 48,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_magazine_light",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 48,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_mount",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 78,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_mount_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 78,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "launcher_mount_light",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 78,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "lift_engine",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "lift_engine_capital",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "lift_engine_light",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "main_engine",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "main_engine_capital",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "main_engine_light",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 96,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "phaser_array",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "phaser_array_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "phaser_array_light",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "pointdefense_mount",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "pointdefense_mount_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "pointdefense_mount_light",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_breaker",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 6,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_conduit",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 12,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_consumer",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 56,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_generator",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_storage",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_storage_capital",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "power_storage_light",
+      "family": "power",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "reactor_core",
+      "family": "reactor",
+      "resolution": 64,
+      "quad_budget": 96,
+      "quads": 96,
+      "model_variants": 12,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "reactor_core_capital",
+      "family": "reactor",
+      "resolution": 64,
+      "quad_budget": 96,
+      "quads": 96,
+      "model_variants": 12,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "reactor_core_light",
+      "family": "reactor",
+      "resolution": 64,
+      "quad_budget": 96,
+      "quads": 96,
+      "model_variants": 12,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "search_array",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "search_array_capital",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "search_array_light",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "shield_emitter",
+      "family": "shield",
+      "resolution": 32,
+      "quad_budget": 64,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "shield_emitter_capital",
+      "family": "shield",
+      "resolution": 32,
+      "quad_budget": 64,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "shield_emitter_light",
+      "family": "shield",
+      "resolution": 32,
+      "quad_budget": 64,
+      "quads": 64,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "spinal_mount",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "spinal_mount_capital",
+      "family": "weapon",
+      "resolution": 64,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "survey_array",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "survey_array_capital",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "survey_array_light",
+      "family": "sensor",
+      "resolution": 32,
+      "quad_budget": 80,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "boresight",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "thruster",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "thruster_capital",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "thruster_light",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 80,
+      "model_variants": 3,
+      "source_only": false,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "mount_socket",
+      "family": "socket",
+      "resolution": 32,
+      "quad_budget": 32,
+      "quads": 32,
+      "model_variants": 3,
+      "source_only": true,
+      "facing": "unoriented",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    },
+    {
+      "id": "thruster_gimbal",
+      "family": "engine",
+      "resolution": 64,
+      "quad_budget": 112,
+      "quads": 112,
+      "model_variants": 3,
+      "source_only": true,
+      "facing": "exhaust",
+      "centerline_model_units": [
+        8,
+        8,
+        8
+      ],
+      "selection_collision": "existing full-cell block shape",
+      "appearance": "committed operational condition; no firing or gimbal animation"
+    }
+  ],
+  "dense_mean_frame_budget_ms": 16.67,
+  "dense_p95_frame_budget_ms": 25.0,
+  "texture_note": "RGBA base level; per-export metrics and real block atlas add mip overhead",
+  "design": "original industrial sealed chassis, recessed service machinery and axial apertures"
+}

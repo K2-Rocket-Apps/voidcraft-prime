@@ -1,0 +1,64 @@
+{
+  "namespace": "voidcraft",
+  "name": "thruster_capital",
+  "model": "thruster_capital.bbmodel",
+  "textures": [
+    "thruster_capital_kit.png"
+  ],
+  "resolution": 64,
+  "quad_budget": 112,
+  "variants": {
+    "offline": {
+      "model": "thruster_capital_offline.bbmodel",
+      "textures": [
+        "thruster_capital_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "thruster_capital_damaged.bbmodel",
+      "textures": [
+        "thruster_capital_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active,facing=north": "default",
+    "condition=active,facing=east": "default",
+    "condition=active,facing=south": "default",
+    "condition=active,facing=west": "default",
+    "condition=active,facing=up": "default",
+    "condition=active,facing=down": "default",
+    "condition=offline,facing=north": "offline",
+    "condition=offline,facing=east": "offline",
+    "condition=offline,facing=south": "offline",
+    "condition=offline,facing=west": "offline",
+    "condition=offline,facing=up": "offline",
+    "condition=offline,facing=down": "offline",
+    "condition=damaged,facing=north": "damaged",
+    "condition=damaged,facing=east": "damaged",
+    "condition=damaged,facing=south": "damaged",
+    "condition=damaged,facing=west": "damaged",
+    "condition=damaged,facing=up": "damaged",
+    "condition=damaged,facing=down": "damaged"
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    },
+    "up": {
+      "x": 270
+    },
+    "down": {
+      "x": 90
+    }
+  },
+  "format": "voidcraft_mesh_v1"
+}

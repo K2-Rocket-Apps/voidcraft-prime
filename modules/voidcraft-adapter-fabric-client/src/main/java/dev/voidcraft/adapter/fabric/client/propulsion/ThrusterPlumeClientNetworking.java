@@ -41,7 +41,10 @@ public final class ThrusterPlumeClientNetworking {
         if (client.level == null) {
             return;
         }
-        ThrusterPlumeClientState.effects().accept(
-                payload.shipId(), payload.plumes(), ThrusterPlumeClientState.tick());
+        boolean originChanged = ThrusterPlumeClientState.effects().accept(
+                payload.shipId(), payload.modelAnchor(), payload.plumes(), ThrusterPlumeClientState.tick());
+        if (originChanged) {
+            dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient.forget(client, payload.shipId());
+        }
     }
 }

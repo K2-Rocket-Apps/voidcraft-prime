@@ -1,0 +1,26 @@
+{
+  "tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime",
+  "harness": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\verification\\issue-426-machinery-kit\\MachineryKitCapture.java.txt",
+  "platform": "Windows",
+  "python": "3.14.7",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "display": "host",
+  "expected_renderer": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runClient",
+    "--no-daemon",
+    "--console=plain"
+  ],
+  "marker_tag": "MACHINERYKIT",
+  "world_name": "machinery-kit-capture",
+  "started_utc": "2026-10-09T18:45:14.795315+00:00",
+  "provenance": {
+    "staged_harness_sha256": "c4129f15b5c23c7848398d659b8f0c600e07fda67001bcf91363207b87c5ad55",
+    "asset_pipeline_index_sha256": "02f2af8bb594ca51eb175543ee288a43f74ce9ed93a5232249fd19f8ea8127f0",
+    "git_head": "9fb8d153a2c11156cd3d958fcf2aae317eedb671"
+  }
+}

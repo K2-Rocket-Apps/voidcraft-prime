@@ -1,5 +1,10 @@
 # Issue #424: deterministic Blockbench asset pipeline
 
+The original #424 sample and captures below are historical evidence. #426 replaces its beam model
+with the [functional machinery kit](../../docs/machinery-kit.md). Reproduce the original sprite/quad
+capture from baseline commit `9fb8d153a2c11156cd3d958fcf2aae317eedb671`; its two-sprite assertions
+deliberately do not describe the new model. Use #426's harness for the current kit.
+
 The source of record for the sample is [`art/blockbench/beam_mount/beam_mount.bbmodel`](../../art/blockbench/beam_mount/beam_mount.bbmodel), its two local PNGs, and `asset.json`. The sample uses the already registered `voidcraft:beam_mount` block. No block identity, collision, mass, authority, or gameplay rule changed. Its front and side textures are copied byte for byte from the current Issue #139 visual-language assets into the source folder so future edits start from committed Voidcraft art.
 
 ## Edit and export
@@ -18,6 +23,23 @@ The supported editor subset is intentionally strict: Java Block `.bbmodel` 5.0, 
 
 The contact sheet is a source-texture comparison surface. It is **not** evidence that Minecraft renders the model. The live client run below resolves every baked facing and photographs the block in game.
 
+## Extended kit contract (#426)
+
+Legacy manifests retain the strict 16×16, fully faced, six-facing contract, including rejecting
+`facings: null`. A kit opts into strict geometry with `resolution` (16/32/64/128) and `quad_budget`
+(1–512). Both declarations are required together. Higher resolution UVs are converted to Minecraft
+model units; omission of a face or `texture: null` is supported, while entirely faceless elements
+are rejected. Boundary faces require matching `cullface`, and proven self-hidden faces are rejected.
+The proof checks closed emitted geometry with a bounded work limit; open detail is not a solid.
+
+`variants` maps model suffixes to local model/texture sets. `blockstates` maps the complete selector
+lattice to those suffixes (`default` selects the base model), and canonical rotations are derived
+from `facing`. Supported properties are facing, condition, heat, load and open. Scalar kit assets
+omit `facings`; directional kits supply all six canonical values. `item_variant` selects the item
+model, and `source_only: true` exports models/textures without a registered blockstate or item.
+Per-model metrics accompany the texture contact sheets. The current exporter suite contains 40
+tests; `checkMachineryKit` additionally checks the production kit and portable capture lifecycle.
+
 ## Reproduce the real-client capture
 
 With `JAVA_HOME` and `PATH` pointing to JDK 17, Xvfb, and the repository's pinned Fabric dependencies:
@@ -32,7 +54,7 @@ The 2026-10-08 run passed: [six facings](evidence/beam-mount-six-facings.png),
 [close view](evidence/beam-mount-close.png), and [client markers](evidence/shots.txt).
 The capture used JDK 17, Fabric 1.20.1, Xvfb 1280×720, and the development client.
 
-## Verification on the current main baseline
+## Archived Issue #424 verification
 
 All commands below passed on JDK 17 after rebasing onto Issue #139's visual-language change:
 

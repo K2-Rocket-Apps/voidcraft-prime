@@ -78,18 +78,19 @@ public final class ThrusterPlumeRenderer {
                 // store keeps expiring its plumes on its own clock regardless.
                 continue;
             }
+            Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(shipToWorld.get(), ship.modelAnchor());
             List<ThrusterPlumeGeometry.Emission> emissions = emissionsOf(ship);
             if (emissions.isEmpty()) {
                 continue;
             }
             double range = ThrusterPlumeGeometry.nearestRangeMetres(
-                    shipToWorld.get(), emissions, viewpoint);
+                    anchored, emissions, viewpoint);
             ThrusterPlumeDetail detail = ThrusterPlumeDetail.select(
                     range,
                     aggregateThresholdOf(emissions),
                     ThrusterPlumeBroadcast.INTEREST_RADIUS_METRES);
             quads.addAll(ThrusterPlumeGeometry.buildShip(
-                    shipToWorld.get(), emissions, detail, viewpoint));
+                    anchored, emissions, detail, viewpoint));
         }
         if (quads.isEmpty()) {
             return;

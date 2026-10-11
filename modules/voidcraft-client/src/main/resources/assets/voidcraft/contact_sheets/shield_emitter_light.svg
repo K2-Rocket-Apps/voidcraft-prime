@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>shield_emitter_light source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABl0lEQVR42u2Vt04DQRCG5xlIBUkiPQI9LT2pIRVkbLIJEg6UpJLUkAocENgGkZ6A9Ajk8Aik6keDtNZ6uQAyp7WQy/tWd/P/M//O0Vb0AOG9YwRjh4jsnyAUP4LMujxT6Bj2o23Qi86RANqHfAk2Ob2A3KJyZBeUIq+4AjmFZcjKL0lidec3qDm9Qv3FLWrPrtFweZfEiAtWVlWbipALqiJ8s0vfCqoi1IKqCDJyLTPVtSwiML9i6FpmRq5lRmatF8yo9YJ5ZxZNWy+YWesFI6v5MzObPzP/3LLl/JlZzZ8ZaQ/hejiK1eAONiIxrIV2sbkdh8z+fwibekbR6p5Ac+8YGrs9aHGNQ2Z2I0qVkVpQFWG3J5jxuVVBPjd7l4xcy8wJ1zIjUbD/6R3uh1cMPH+g7/ENrvuXLxFOtV4wEq65oCqChTk5f2aJEArXsoi0CKHdnkiV6Q+hkx//UQj5ge+p1Ut8bvWhVPYE6XCdFEJdrU9sQp3zT48Q/vW9/i3LhJDs/tdO74n02IQ6RWRCSLruv2DaQ/gJreBqB6YkBpAAAAAASUVORK5CYII="/>
+<text x="12" y="126" fill="#fff" font-size="10">shield_emitter_light_kit.png</text>
+</svg>

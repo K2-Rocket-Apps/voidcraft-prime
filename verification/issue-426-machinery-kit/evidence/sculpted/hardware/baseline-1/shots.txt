@@ -1,0 +1,443 @@
+BLOCKAUDIT harness installed
+BLOCKAUDIT creating a superflat creative world
+BLOCKAUDIT host renderer='NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2' vendor='NVIDIA Corporation' gl='3.2.0 NVIDIA 617.14' cpu='16x AMD Ryzen 7 8845HS w/ Radeon 780M Graphics' window=1280x720 renderDistance=12 graphics=fancy maxFps=260 vsync=false java=17.0.20.1
+BLOCKAUDIT atlas blocks=1024x512 mipLevels=4 sprites=1732 voidcraftSprites=146 bytesWithMips=2793472
+BLOCKAUDIT blocks 95 ablative_plate,airlock_controller,atmosphere_vent,beam_mount,beam_mount_capital,beam_mount_light,belt_armor,blast_door,bulkhead_plating,capital_armor,capital_hull_plate,captain_console,catwalk,coolant_conduit,damage_control_console,decoy_launcher,decoy_launcher_capital,decoy_launcher_light,emergency_cable,engineering_console,grate,gravity_generator,gravity_generator_capital,hangar_console,helm_console,hull_camera,hull_marking,hull_marking_light,hull_plate,hull_plating,jammer_array,jammer_array_capital,jammer_array_light,launcher_magazine,launcher_magazine_capital,launcher_magazine_light,launcher_mount,launcher_mount_capital,launcher_mount_light,life_support_unit,life_support_unit_capital,life_support_unit_light,lift_engine,lift_engine_capital,lift_engine_light,light_strip,main_engine,main_engine_capital,main_engine_light,phaser_array,phaser_array_capital,phaser_array_light,pointdefense_mount,pointdefense_mount_capital,pointdefense_mount_light,power_breaker,power_conduit,power_consumer,power_generator,power_storage,power_storage_capital,power_storage_light,pressure_door,reactive_plate,reactor_core,reactor_core_capital,reactor_core_light,science_console,search_array,search_array_capital,search_array_light,shield_emitter,shield_emitter_capital,shield_emitter_light,slag,spall_liner,spinal_mount,spinal_mount_capital,structural_rib,survey_array,survey_array_capital,survey_array_light,tactical_console,thruster,thruster_capital,thruster_light,tractor_emitter,tractor_emitter_capital,tractor_emitter_light,turbolift,viewport,viewport_panel,viewscreen,viewscreen_console,wall_panel
+BLOCKAUDIT gallery placed
+BLOCKAUDIT step settle-gallery
+BLOCKAUDIT settled gallery ok=true waitedTicks=40 stats='C: 42/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step pose-ablative_plate
+BLOCKAUDIT step block-ablative_plate
+BLOCKAUDIT resolved ablative_plate state=Block{voidcraft:ablative_plate} missingModel=false particle=voidcraft:block/ablative_plate quads=6 missingFace=null
+BLOCKAUDIT shot block-ablative_plate - voidcraft:ablative_plate at 4, -60, 4 (Saved screenshot as block-ablative_plate.png)
+BLOCKAUDIT step pose-airlock_controller
+BLOCKAUDIT step block-airlock_controller
+BLOCKAUDIT resolved airlock_controller state=Block{voidcraft:airlock_controller} missingModel=false particle=voidcraft:block/hull_plating quads=6 missingFace=null
+BLOCKAUDIT shot block-airlock_controller - voidcraft:airlock_controller at 8, -60, 4 (Saved screenshot as block-airlock_controller.png)
+BLOCKAUDIT step pose-atmosphere_vent
+BLOCKAUDIT step block-atmosphere_vent
+BLOCKAUDIT resolved atmosphere_vent state=Block{voidcraft:atmosphere_vent} missingModel=false particle=voidcraft:block/atmosphere_vent quads=6 missingFace=null
+BLOCKAUDIT shot block-atmosphere_vent - voidcraft:atmosphere_vent at 12, -60, 4 (Saved screenshot as block-atmosphere_vent.png)
+BLOCKAUDIT step pose-beam_mount
+BLOCKAUDIT step block-beam_mount
+BLOCKAUDIT resolved beam_mount state=Block{voidcraft:beam_mount}[facing=north] missingModel=false particle=voidcraft:block/beam_mount_front quads=6 missingFace=null
+BLOCKAUDIT shot block-beam_mount - voidcraft:beam_mount at 16, -60, 4 (Saved screenshot as block-beam_mount.png)
+BLOCKAUDIT step pose-beam_mount_capital
+BLOCKAUDIT step block-beam_mount_capital
+BLOCKAUDIT resolved beam_mount_capital state=Block{voidcraft:beam_mount_capital}[facing=north] missingModel=false particle=voidcraft:block/beam_mount_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-beam_mount_capital - voidcraft:beam_mount_capital at 20, -60, 4 (Saved screenshot as block-beam_mount_capital.png)
+BLOCKAUDIT step pose-beam_mount_light
+BLOCKAUDIT step block-beam_mount_light
+BLOCKAUDIT resolved beam_mount_light state=Block{voidcraft:beam_mount_light}[facing=north] missingModel=false particle=voidcraft:block/beam_mount_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-beam_mount_light - voidcraft:beam_mount_light at 24, -60, 4 (Saved screenshot as block-beam_mount_light.png)
+BLOCKAUDIT step pose-belt_armor
+BLOCKAUDIT step block-belt_armor
+BLOCKAUDIT resolved belt_armor state=Block{voidcraft:belt_armor} missingModel=false particle=voidcraft:block/belt_armor quads=6 missingFace=null
+BLOCKAUDIT shot block-belt_armor - voidcraft:belt_armor at 28, -60, 4 (Saved screenshot as block-belt_armor.png)
+BLOCKAUDIT step pose-blast_door
+BLOCKAUDIT step block-blast_door
+BLOCKAUDIT resolved blast_door state=Block{voidcraft:blast_door}[open=false] missingModel=false particle=voidcraft:block/hull_plating quads=6 missingFace=null
+BLOCKAUDIT shot block-blast_door - voidcraft:blast_door at 32, -60, 4 (Saved screenshot as block-blast_door.png)
+BLOCKAUDIT step pose-bulkhead_plating
+BLOCKAUDIT step block-bulkhead_plating
+BLOCKAUDIT resolved bulkhead_plating state=Block{voidcraft:bulkhead_plating} missingModel=false particle=voidcraft:block/hull_plating quads=6 missingFace=null
+BLOCKAUDIT shot block-bulkhead_plating - voidcraft:bulkhead_plating at 4, -60, 8 (Saved screenshot as block-bulkhead_plating.png)
+BLOCKAUDIT step pose-capital_armor
+BLOCKAUDIT step block-capital_armor
+BLOCKAUDIT resolved capital_armor state=Block{voidcraft:capital_armor} missingModel=false particle=voidcraft:block/capital_armor quads=6 missingFace=null
+BLOCKAUDIT shot block-capital_armor - voidcraft:capital_armor at 8, -60, 8 (Saved screenshot as block-capital_armor.png)
+BLOCKAUDIT step pose-capital_hull_plate
+BLOCKAUDIT step block-capital_hull_plate
+BLOCKAUDIT resolved capital_hull_plate state=Block{voidcraft:capital_hull_plate} missingModel=false particle=voidcraft:block/capital_hull_plate quads=6 missingFace=null
+BLOCKAUDIT shot block-capital_hull_plate - voidcraft:capital_hull_plate at 12, -60, 8 (Saved screenshot as block-capital_hull_plate.png)
+BLOCKAUDIT step pose-captain_console
+BLOCKAUDIT step block-captain_console
+BLOCKAUDIT resolved captain_console state=Block{voidcraft:captain_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/captain_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-captain_console - voidcraft:captain_console at 16, -60, 8 (Saved screenshot as block-captain_console.png)
+BLOCKAUDIT step pose-catwalk
+BLOCKAUDIT step block-catwalk
+BLOCKAUDIT resolved catwalk state=Block{voidcraft:catwalk} missingModel=false particle=voidcraft:block/catwalk quads=30 missingFace=null
+BLOCKAUDIT shot block-catwalk - voidcraft:catwalk at 20, -60, 8 (Saved screenshot as block-catwalk.png)
+BLOCKAUDIT step pose-coolant_conduit
+BLOCKAUDIT step block-coolant_conduit
+BLOCKAUDIT resolved coolant_conduit state=Block{voidcraft:coolant_conduit} missingModel=false particle=voidcraft:block/coolant_conduit quads=18 missingFace=null
+BLOCKAUDIT shot block-coolant_conduit - voidcraft:coolant_conduit at 24, -60, 8 (Saved screenshot as block-coolant_conduit.png)
+BLOCKAUDIT step pose-damage_control_console
+BLOCKAUDIT step block-damage_control_console
+BLOCKAUDIT resolved damage_control_console state=Block{voidcraft:damage_control_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/damage_control_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-damage_control_console - voidcraft:damage_control_console at 28, -60, 8 (Saved screenshot as block-damage_control_console.png)
+BLOCKAUDIT step pose-decoy_launcher
+BLOCKAUDIT step block-decoy_launcher
+BLOCKAUDIT resolved decoy_launcher state=Block{voidcraft:decoy_launcher} missingModel=false particle=voidcraft:block/decoy_launcher quads=6 missingFace=null
+BLOCKAUDIT shot block-decoy_launcher - voidcraft:decoy_launcher at 32, -60, 8 (Saved screenshot as block-decoy_launcher.png)
+BLOCKAUDIT step pose-decoy_launcher_capital
+BLOCKAUDIT step block-decoy_launcher_capital
+BLOCKAUDIT resolved decoy_launcher_capital state=Block{voidcraft:decoy_launcher_capital} missingModel=false particle=voidcraft:block/decoy_launcher_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-decoy_launcher_capital - voidcraft:decoy_launcher_capital at 4, -60, 12 (Saved screenshot as block-decoy_launcher_capital.png)
+BLOCKAUDIT step pose-decoy_launcher_light
+BLOCKAUDIT step block-decoy_launcher_light
+BLOCKAUDIT resolved decoy_launcher_light state=Block{voidcraft:decoy_launcher_light} missingModel=false particle=voidcraft:block/decoy_launcher_light quads=6 missingFace=null
+BLOCKAUDIT shot block-decoy_launcher_light - voidcraft:decoy_launcher_light at 8, -60, 12 (Saved screenshot as block-decoy_launcher_light.png)
+BLOCKAUDIT step pose-emergency_cable
+BLOCKAUDIT step block-emergency_cable
+BLOCKAUDIT resolved emergency_cable state=Block{voidcraft:emergency_cable} missingModel=false particle=voidcraft:block/emergency_cable quads=6 missingFace=null
+BLOCKAUDIT shot block-emergency_cable - voidcraft:emergency_cable at 12, -60, 12 (Saved screenshot as block-emergency_cable.png)
+BLOCKAUDIT step pose-engineering_console
+BLOCKAUDIT step block-engineering_console
+BLOCKAUDIT resolved engineering_console state=Block{voidcraft:engineering_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/engineering_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-engineering_console - voidcraft:engineering_console at 16, -60, 12 (Saved screenshot as block-engineering_console.png)
+BLOCKAUDIT step pose-grate
+BLOCKAUDIT step block-grate
+BLOCKAUDIT resolved grate state=Block{voidcraft:grate} missingModel=false particle=voidcraft:block/grate quads=90 missingFace=null
+BLOCKAUDIT shot block-grate - voidcraft:grate at 20, -60, 12 (Saved screenshot as block-grate.png)
+BLOCKAUDIT step pose-gravity_generator
+BLOCKAUDIT step block-gravity_generator
+BLOCKAUDIT resolved gravity_generator state=Block{voidcraft:gravity_generator} missingModel=false particle=voidcraft:block/gravity_generator_side quads=6 missingFace=null
+BLOCKAUDIT shot block-gravity_generator - voidcraft:gravity_generator at 24, -60, 12 (Saved screenshot as block-gravity_generator.png)
+BLOCKAUDIT step pose-gravity_generator_capital
+BLOCKAUDIT step block-gravity_generator_capital
+BLOCKAUDIT resolved gravity_generator_capital state=Block{voidcraft:gravity_generator_capital} missingModel=false particle=voidcraft:block/gravity_generator_side_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-gravity_generator_capital - voidcraft:gravity_generator_capital at 28, -60, 12 (Saved screenshot as block-gravity_generator_capital.png)
+BLOCKAUDIT step pose-hangar_console
+BLOCKAUDIT step block-hangar_console
+BLOCKAUDIT resolved hangar_console state=Block{voidcraft:hangar_console}[facing=north] missingModel=false particle=voidcraft:block/hangar_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-hangar_console - voidcraft:hangar_console at 32, -60, 12 (Saved screenshot as block-hangar_console.png)
+BLOCKAUDIT step pose-helm_console
+BLOCKAUDIT step block-helm_console
+BLOCKAUDIT resolved helm_console state=Block{voidcraft:helm_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/helm_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-helm_console - voidcraft:helm_console at 4, -60, 16 (Saved screenshot as block-helm_console.png)
+BLOCKAUDIT step pose-hull_camera
+BLOCKAUDIT step block-hull_camera
+BLOCKAUDIT resolved hull_camera state=Block{voidcraft:hull_camera}[facing=north] missingModel=false particle=voidcraft:block/viewport_front quads=6 missingFace=null
+BLOCKAUDIT shot block-hull_camera - voidcraft:hull_camera at 8, -60, 16 (Saved screenshot as block-hull_camera.png)
+BLOCKAUDIT step pose-hull_marking
+BLOCKAUDIT step block-hull_marking
+BLOCKAUDIT resolved hull_marking state=Block{voidcraft:hull_marking} missingModel=false particle=voidcraft:block/hull_marking quads=6 missingFace=null
+BLOCKAUDIT shot block-hull_marking - voidcraft:hull_marking at 12, -60, 16 (Saved screenshot as block-hull_marking.png)
+BLOCKAUDIT step pose-hull_marking_light
+BLOCKAUDIT step block-hull_marking_light
+BLOCKAUDIT resolved hull_marking_light state=Block{voidcraft:hull_marking_light} missingModel=false particle=voidcraft:block/hull_marking_light quads=6 missingFace=null
+BLOCKAUDIT shot block-hull_marking_light - voidcraft:hull_marking_light at 16, -60, 16 (Saved screenshot as block-hull_marking_light.png)
+BLOCKAUDIT step pose-hull_plate
+BLOCKAUDIT step block-hull_plate
+BLOCKAUDIT resolved hull_plate state=Block{voidcraft:hull_plate} missingModel=false particle=voidcraft:block/hull_plate quads=6 missingFace=null
+BLOCKAUDIT shot block-hull_plate - voidcraft:hull_plate at 20, -60, 16 (Saved screenshot as block-hull_plate.png)
+BLOCKAUDIT step pose-hull_plating
+BLOCKAUDIT step block-hull_plating
+BLOCKAUDIT resolved hull_plating state=Block{voidcraft:hull_plating} missingModel=false particle=voidcraft:block/hull_plating quads=6 missingFace=null
+BLOCKAUDIT shot block-hull_plating - voidcraft:hull_plating at 24, -60, 16 (Saved screenshot as block-hull_plating.png)
+BLOCKAUDIT step pose-jammer_array
+BLOCKAUDIT step block-jammer_array
+BLOCKAUDIT resolved jammer_array state=Block{voidcraft:jammer_array} missingModel=false particle=voidcraft:block/jammer_array quads=6 missingFace=null
+BLOCKAUDIT shot block-jammer_array - voidcraft:jammer_array at 28, -60, 16 (Saved screenshot as block-jammer_array.png)
+BLOCKAUDIT step pose-jammer_array_capital
+BLOCKAUDIT step block-jammer_array_capital
+BLOCKAUDIT resolved jammer_array_capital state=Block{voidcraft:jammer_array_capital} missingModel=false particle=voidcraft:block/jammer_array_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-jammer_array_capital - voidcraft:jammer_array_capital at 32, -60, 16 (Saved screenshot as block-jammer_array_capital.png)
+BLOCKAUDIT step pose-jammer_array_light
+BLOCKAUDIT step block-jammer_array_light
+BLOCKAUDIT resolved jammer_array_light state=Block{voidcraft:jammer_array_light} missingModel=false particle=voidcraft:block/jammer_array_light quads=6 missingFace=null
+BLOCKAUDIT shot block-jammer_array_light - voidcraft:jammer_array_light at 4, -60, 20 (Saved screenshot as block-jammer_array_light.png)
+BLOCKAUDIT step pose-launcher_magazine
+BLOCKAUDIT step block-launcher_magazine
+BLOCKAUDIT resolved launcher_magazine state=Block{voidcraft:launcher_magazine} missingModel=false particle=voidcraft:block/launcher_magazine quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_magazine - voidcraft:launcher_magazine at 8, -60, 20 (Saved screenshot as block-launcher_magazine.png)
+BLOCKAUDIT step pose-launcher_magazine_capital
+BLOCKAUDIT step block-launcher_magazine_capital
+BLOCKAUDIT resolved launcher_magazine_capital state=Block{voidcraft:launcher_magazine_capital} missingModel=false particle=voidcraft:block/launcher_magazine_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_magazine_capital - voidcraft:launcher_magazine_capital at 12, -60, 20 (Saved screenshot as block-launcher_magazine_capital.png)
+BLOCKAUDIT step pose-launcher_magazine_light
+BLOCKAUDIT step block-launcher_magazine_light
+BLOCKAUDIT resolved launcher_magazine_light state=Block{voidcraft:launcher_magazine_light} missingModel=false particle=voidcraft:block/launcher_magazine_light quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_magazine_light - voidcraft:launcher_magazine_light at 16, -60, 20 (Saved screenshot as block-launcher_magazine_light.png)
+BLOCKAUDIT step pose-launcher_mount
+BLOCKAUDIT step block-launcher_mount
+BLOCKAUDIT resolved launcher_mount state=Block{voidcraft:launcher_mount}[facing=north] missingModel=false particle=voidcraft:block/launcher_mount_front quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_mount - voidcraft:launcher_mount at 20, -60, 20 (Saved screenshot as block-launcher_mount.png)
+BLOCKAUDIT step pose-launcher_mount_capital
+BLOCKAUDIT step block-launcher_mount_capital
+BLOCKAUDIT resolved launcher_mount_capital state=Block{voidcraft:launcher_mount_capital}[facing=north] missingModel=false particle=voidcraft:block/launcher_mount_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_mount_capital - voidcraft:launcher_mount_capital at 24, -60, 20 (Saved screenshot as block-launcher_mount_capital.png)
+BLOCKAUDIT step pose-launcher_mount_light
+BLOCKAUDIT step block-launcher_mount_light
+BLOCKAUDIT resolved launcher_mount_light state=Block{voidcraft:launcher_mount_light}[facing=north] missingModel=false particle=voidcraft:block/launcher_mount_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-launcher_mount_light - voidcraft:launcher_mount_light at 28, -60, 20 (Saved screenshot as block-launcher_mount_light.png)
+BLOCKAUDIT step pose-life_support_unit
+BLOCKAUDIT step block-life_support_unit
+BLOCKAUDIT resolved life_support_unit state=Block{voidcraft:life_support_unit} missingModel=false particle=voidcraft:block/life_support_unit quads=6 missingFace=null
+BLOCKAUDIT shot block-life_support_unit - voidcraft:life_support_unit at 32, -60, 20 (Saved screenshot as block-life_support_unit.png)
+BLOCKAUDIT step pose-life_support_unit_capital
+BLOCKAUDIT step block-life_support_unit_capital
+BLOCKAUDIT resolved life_support_unit_capital state=Block{voidcraft:life_support_unit_capital} missingModel=false particle=voidcraft:block/life_support_unit_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-life_support_unit_capital - voidcraft:life_support_unit_capital at 4, -60, 24 (Saved screenshot as block-life_support_unit_capital.png)
+BLOCKAUDIT step pose-life_support_unit_light
+BLOCKAUDIT step block-life_support_unit_light
+BLOCKAUDIT resolved life_support_unit_light state=Block{voidcraft:life_support_unit_light} missingModel=false particle=voidcraft:block/life_support_unit_light quads=6 missingFace=null
+BLOCKAUDIT shot block-life_support_unit_light - voidcraft:life_support_unit_light at 8, -60, 24 (Saved screenshot as block-life_support_unit_light.png)
+BLOCKAUDIT step pose-lift_engine
+BLOCKAUDIT step block-lift_engine
+BLOCKAUDIT resolved lift_engine state=Block{voidcraft:lift_engine}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side quads=12 missingFace=null
+BLOCKAUDIT shot block-lift_engine - voidcraft:lift_engine at 12, -60, 24 (Saved screenshot as block-lift_engine.png)
+BLOCKAUDIT step pose-lift_engine_capital
+BLOCKAUDIT step block-lift_engine_capital
+BLOCKAUDIT resolved lift_engine_capital state=Block{voidcraft:lift_engine_capital}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side_capital quads=12 missingFace=null
+BLOCKAUDIT shot block-lift_engine_capital - voidcraft:lift_engine_capital at 16, -60, 24 (Saved screenshot as block-lift_engine_capital.png)
+BLOCKAUDIT step pose-lift_engine_light
+BLOCKAUDIT step block-lift_engine_light
+BLOCKAUDIT resolved lift_engine_light state=Block{voidcraft:lift_engine_light}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side_light quads=12 missingFace=null
+BLOCKAUDIT shot block-lift_engine_light - voidcraft:lift_engine_light at 20, -60, 24 (Saved screenshot as block-lift_engine_light.png)
+BLOCKAUDIT step pose-light_strip
+BLOCKAUDIT step block-light_strip
+BLOCKAUDIT resolved light_strip state=Block{voidcraft:light_strip} missingModel=false particle=voidcraft:block/light_strip quads=6 missingFace=null
+BLOCKAUDIT shot block-light_strip - voidcraft:light_strip at 24, -60, 24 (Saved screenshot as block-light_strip.png)
+BLOCKAUDIT step pose-main_engine
+BLOCKAUDIT step block-main_engine
+BLOCKAUDIT resolved main_engine state=Block{voidcraft:main_engine}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side quads=12 missingFace=null
+BLOCKAUDIT shot block-main_engine - voidcraft:main_engine at 28, -60, 24 (Saved screenshot as block-main_engine.png)
+BLOCKAUDIT step pose-main_engine_capital
+BLOCKAUDIT step block-main_engine_capital
+BLOCKAUDIT resolved main_engine_capital state=Block{voidcraft:main_engine_capital}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side_capital quads=12 missingFace=null
+BLOCKAUDIT shot block-main_engine_capital - voidcraft:main_engine_capital at 32, -60, 24 (Saved screenshot as block-main_engine_capital.png)
+BLOCKAUDIT step pose-main_engine_light
+BLOCKAUDIT step block-main_engine_light
+BLOCKAUDIT resolved main_engine_light state=Block{voidcraft:main_engine_light}[facing=north] missingModel=false particle=voidcraft:block/main_engine_side_light quads=12 missingFace=null
+BLOCKAUDIT shot block-main_engine_light - voidcraft:main_engine_light at 4, -60, 28 (Saved screenshot as block-main_engine_light.png)
+BLOCKAUDIT step pose-phaser_array
+BLOCKAUDIT step block-phaser_array
+BLOCKAUDIT resolved phaser_array state=Block{voidcraft:phaser_array}[facing=north] missingModel=false particle=voidcraft:block/phaser_array_front quads=6 missingFace=null
+BLOCKAUDIT shot block-phaser_array - voidcraft:phaser_array at 8, -60, 28 (Saved screenshot as block-phaser_array.png)
+BLOCKAUDIT step pose-phaser_array_capital
+BLOCKAUDIT step block-phaser_array_capital
+BLOCKAUDIT resolved phaser_array_capital state=Block{voidcraft:phaser_array_capital}[facing=north] missingModel=false particle=voidcraft:block/phaser_array_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-phaser_array_capital - voidcraft:phaser_array_capital at 12, -60, 28 (Saved screenshot as block-phaser_array_capital.png)
+BLOCKAUDIT step pose-phaser_array_light
+BLOCKAUDIT step block-phaser_array_light
+BLOCKAUDIT resolved phaser_array_light state=Block{voidcraft:phaser_array_light}[facing=north] missingModel=false particle=voidcraft:block/phaser_array_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-phaser_array_light - voidcraft:phaser_array_light at 16, -60, 28 (Saved screenshot as block-phaser_array_light.png)
+BLOCKAUDIT step pose-pointdefense_mount
+BLOCKAUDIT step block-pointdefense_mount
+BLOCKAUDIT resolved pointdefense_mount state=Block{voidcraft:pointdefense_mount}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front quads=6 missingFace=null
+BLOCKAUDIT shot block-pointdefense_mount - voidcraft:pointdefense_mount at 20, -60, 28 (Saved screenshot as block-pointdefense_mount.png)
+BLOCKAUDIT step pose-pointdefense_mount_capital
+BLOCKAUDIT step block-pointdefense_mount_capital
+BLOCKAUDIT resolved pointdefense_mount_capital state=Block{voidcraft:pointdefense_mount_capital}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-pointdefense_mount_capital - voidcraft:pointdefense_mount_capital at 24, -60, 28 (Saved screenshot as block-pointdefense_mount_capital.png)
+BLOCKAUDIT step pose-pointdefense_mount_light
+BLOCKAUDIT step block-pointdefense_mount_light
+BLOCKAUDIT resolved pointdefense_mount_light state=Block{voidcraft:pointdefense_mount_light}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-pointdefense_mount_light - voidcraft:pointdefense_mount_light at 28, -60, 28 (Saved screenshot as block-pointdefense_mount_light.png)
+BLOCKAUDIT step pose-power_breaker
+BLOCKAUDIT step block-power_breaker
+BLOCKAUDIT resolved power_breaker state=Block{voidcraft:power_breaker}[open=false] missingModel=false particle=voidcraft:block/power_breaker quads=6 missingFace=null
+BLOCKAUDIT shot block-power_breaker - voidcraft:power_breaker at 32, -60, 28 (Saved screenshot as block-power_breaker.png)
+BLOCKAUDIT step pose-power_conduit
+BLOCKAUDIT step block-power_conduit
+BLOCKAUDIT resolved power_conduit state=Block{voidcraft:power_conduit}[load=0] missingModel=false particle=voidcraft:block/power_conduit quads=18 missingFace=null
+BLOCKAUDIT shot block-power_conduit - voidcraft:power_conduit at 4, -60, 32 (Saved screenshot as block-power_conduit.png)
+BLOCKAUDIT step pose-power_consumer
+BLOCKAUDIT step block-power_consumer
+BLOCKAUDIT resolved power_consumer state=Block{voidcraft:power_consumer} missingModel=false particle=voidcraft:block/power_consumer quads=6 missingFace=null
+BLOCKAUDIT shot block-power_consumer - voidcraft:power_consumer at 8, -60, 32 (Saved screenshot as block-power_consumer.png)
+BLOCKAUDIT step pose-power_generator
+BLOCKAUDIT step block-power_generator
+BLOCKAUDIT resolved power_generator state=Block{voidcraft:power_generator} missingModel=false particle=voidcraft:block/power_generator quads=6 missingFace=null
+BLOCKAUDIT shot block-power_generator - voidcraft:power_generator at 12, -60, 32 (Saved screenshot as block-power_generator.png)
+BLOCKAUDIT step pose-power_storage
+BLOCKAUDIT step block-power_storage
+BLOCKAUDIT resolved power_storage state=Block{voidcraft:power_storage} missingModel=false particle=voidcraft:block/power_storage quads=6 missingFace=null
+BLOCKAUDIT shot block-power_storage - voidcraft:power_storage at 16, -60, 32 (Saved screenshot as block-power_storage.png)
+BLOCKAUDIT step pose-power_storage_capital
+BLOCKAUDIT step block-power_storage_capital
+BLOCKAUDIT resolved power_storage_capital state=Block{voidcraft:power_storage_capital} missingModel=false particle=voidcraft:block/power_storage_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-power_storage_capital - voidcraft:power_storage_capital at 20, -60, 32 (Saved screenshot as block-power_storage_capital.png)
+BLOCKAUDIT step pose-power_storage_light
+BLOCKAUDIT step block-power_storage_light
+BLOCKAUDIT resolved power_storage_light state=Block{voidcraft:power_storage_light} missingModel=false particle=voidcraft:block/power_storage_light quads=6 missingFace=null
+BLOCKAUDIT shot block-power_storage_light - voidcraft:power_storage_light at 24, -60, 32 (Saved screenshot as block-power_storage_light.png)
+BLOCKAUDIT step pose-pressure_door
+BLOCKAUDIT step block-pressure_door
+BLOCKAUDIT resolved pressure_door state=Block{voidcraft:pressure_door}[open=false] missingModel=false particle=voidcraft:block/hull_plating quads=6 missingFace=null
+BLOCKAUDIT shot block-pressure_door - voidcraft:pressure_door at 28, -60, 32 (Saved screenshot as block-pressure_door.png)
+BLOCKAUDIT step pose-reactive_plate
+BLOCKAUDIT step block-reactive_plate
+BLOCKAUDIT resolved reactive_plate state=Block{voidcraft:reactive_plate} missingModel=false particle=voidcraft:block/reactive_plate quads=6 missingFace=null
+BLOCKAUDIT shot block-reactive_plate - voidcraft:reactive_plate at 32, -60, 32 (Saved screenshot as block-reactive_plate.png)
+BLOCKAUDIT step pose-reactor_core
+BLOCKAUDIT step block-reactor_core
+BLOCKAUDIT resolved reactor_core state=Block{voidcraft:reactor_core}[heat=0] missingModel=false particle=voidcraft:block/reactor_core quads=6 missingFace=null
+BLOCKAUDIT shot block-reactor_core - voidcraft:reactor_core at 4, -60, 36 (Saved screenshot as block-reactor_core.png)
+BLOCKAUDIT step pose-reactor_core_capital
+BLOCKAUDIT step block-reactor_core_capital
+BLOCKAUDIT resolved reactor_core_capital state=Block{voidcraft:reactor_core_capital}[heat=0] missingModel=false particle=voidcraft:block/reactor_core_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-reactor_core_capital - voidcraft:reactor_core_capital at 8, -60, 36 (Saved screenshot as block-reactor_core_capital.png)
+BLOCKAUDIT step pose-reactor_core_light
+BLOCKAUDIT step block-reactor_core_light
+BLOCKAUDIT resolved reactor_core_light state=Block{voidcraft:reactor_core_light}[heat=0] missingModel=false particle=voidcraft:block/reactor_core_light quads=6 missingFace=null
+BLOCKAUDIT shot block-reactor_core_light - voidcraft:reactor_core_light at 12, -60, 36 (Saved screenshot as block-reactor_core_light.png)
+BLOCKAUDIT step pose-science_console
+BLOCKAUDIT step block-science_console
+BLOCKAUDIT resolved science_console state=Block{voidcraft:science_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/science_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-science_console - voidcraft:science_console at 16, -60, 36 (Saved screenshot as block-science_console.png)
+BLOCKAUDIT step pose-search_array
+BLOCKAUDIT step block-search_array
+BLOCKAUDIT resolved search_array state=Block{voidcraft:search_array}[facing=north] missingModel=false particle=voidcraft:block/jammer_array quads=6 missingFace=null
+BLOCKAUDIT shot block-search_array - voidcraft:search_array at 20, -60, 36 (Saved screenshot as block-search_array.png)
+BLOCKAUDIT step pose-search_array_capital
+BLOCKAUDIT step block-search_array_capital
+BLOCKAUDIT resolved search_array_capital state=Block{voidcraft:search_array_capital}[facing=north] missingModel=false particle=voidcraft:block/jammer_array_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-search_array_capital - voidcraft:search_array_capital at 24, -60, 36 (Saved screenshot as block-search_array_capital.png)
+BLOCKAUDIT step pose-search_array_light
+BLOCKAUDIT step block-search_array_light
+BLOCKAUDIT resolved search_array_light state=Block{voidcraft:search_array_light}[facing=north] missingModel=false particle=voidcraft:block/jammer_array_light quads=6 missingFace=null
+BLOCKAUDIT shot block-search_array_light - voidcraft:search_array_light at 28, -60, 36 (Saved screenshot as block-search_array_light.png)
+BLOCKAUDIT step pose-shield_emitter
+BLOCKAUDIT step block-shield_emitter
+BLOCKAUDIT resolved shield_emitter state=Block{voidcraft:shield_emitter} missingModel=false particle=voidcraft:block/shield_emitter quads=6 missingFace=null
+BLOCKAUDIT shot block-shield_emitter - voidcraft:shield_emitter at 32, -60, 36 (Saved screenshot as block-shield_emitter.png)
+BLOCKAUDIT step pose-shield_emitter_capital
+BLOCKAUDIT step block-shield_emitter_capital
+BLOCKAUDIT resolved shield_emitter_capital state=Block{voidcraft:shield_emitter_capital} missingModel=false particle=voidcraft:block/shield_emitter_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-shield_emitter_capital - voidcraft:shield_emitter_capital at 4, -60, 40 (Saved screenshot as block-shield_emitter_capital.png)
+BLOCKAUDIT step pose-shield_emitter_light
+BLOCKAUDIT step block-shield_emitter_light
+BLOCKAUDIT resolved shield_emitter_light state=Block{voidcraft:shield_emitter_light} missingModel=false particle=voidcraft:block/shield_emitter_light quads=6 missingFace=null
+BLOCKAUDIT shot block-shield_emitter_light - voidcraft:shield_emitter_light at 8, -60, 40 (Saved screenshot as block-shield_emitter_light.png)
+BLOCKAUDIT step pose-slag
+BLOCKAUDIT step block-slag
+BLOCKAUDIT resolved slag state=Block{voidcraft:slag} missingModel=false particle=voidcraft:block/slag quads=6 missingFace=null
+BLOCKAUDIT shot block-slag - voidcraft:slag at 12, -60, 40 (Saved screenshot as block-slag.png)
+BLOCKAUDIT step pose-spall_liner
+BLOCKAUDIT step block-spall_liner
+BLOCKAUDIT resolved spall_liner state=Block{voidcraft:spall_liner} missingModel=false particle=voidcraft:block/spall_liner quads=6 missingFace=null
+BLOCKAUDIT shot block-spall_liner - voidcraft:spall_liner at 16, -60, 40 (Saved screenshot as block-spall_liner.png)
+BLOCKAUDIT step pose-spinal_mount
+BLOCKAUDIT step block-spinal_mount
+BLOCKAUDIT resolved spinal_mount state=Block{voidcraft:spinal_mount}[facing=north] missingModel=false particle=voidcraft:block/spinal_mount_front quads=6 missingFace=null
+BLOCKAUDIT shot block-spinal_mount - voidcraft:spinal_mount at 20, -60, 40 (Saved screenshot as block-spinal_mount.png)
+BLOCKAUDIT step pose-spinal_mount_capital
+BLOCKAUDIT step block-spinal_mount_capital
+BLOCKAUDIT resolved spinal_mount_capital state=Block{voidcraft:spinal_mount_capital}[facing=north] missingModel=false particle=voidcraft:block/spinal_mount_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-spinal_mount_capital - voidcraft:spinal_mount_capital at 24, -60, 40 (Saved screenshot as block-spinal_mount_capital.png)
+BLOCKAUDIT step pose-structural_rib
+BLOCKAUDIT step block-structural_rib
+BLOCKAUDIT resolved structural_rib state=Block{voidcraft:structural_rib} missingModel=false particle=voidcraft:block/structural_rib quads=18 missingFace=null
+BLOCKAUDIT shot block-structural_rib - voidcraft:structural_rib at 28, -60, 40 (Saved screenshot as block-structural_rib.png)
+BLOCKAUDIT step pose-survey_array
+BLOCKAUDIT step block-survey_array
+BLOCKAUDIT resolved survey_array state=Block{voidcraft:survey_array}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front quads=6 missingFace=null
+BLOCKAUDIT shot block-survey_array - voidcraft:survey_array at 32, -60, 40 (Saved screenshot as block-survey_array.png)
+BLOCKAUDIT step pose-survey_array_capital
+BLOCKAUDIT step block-survey_array_capital
+BLOCKAUDIT resolved survey_array_capital state=Block{voidcraft:survey_array_capital}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-survey_array_capital - voidcraft:survey_array_capital at 4, -60, 44 (Saved screenshot as block-survey_array_capital.png)
+BLOCKAUDIT step pose-survey_array_light
+BLOCKAUDIT step block-survey_array_light
+BLOCKAUDIT resolved survey_array_light state=Block{voidcraft:survey_array_light}[facing=north] missingModel=false particle=voidcraft:block/pointdefense_mount_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-survey_array_light - voidcraft:survey_array_light at 8, -60, 44 (Saved screenshot as block-survey_array_light.png)
+BLOCKAUDIT step pose-tactical_console
+BLOCKAUDIT step block-tactical_console
+BLOCKAUDIT resolved tactical_console state=Block{voidcraft:tactical_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/tactical_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-tactical_console - voidcraft:tactical_console at 12, -60, 44 (Saved screenshot as block-tactical_console.png)
+BLOCKAUDIT step pose-thruster
+BLOCKAUDIT step block-thruster
+BLOCKAUDIT resolved thruster state=Block{voidcraft:thruster}[facing=north] missingModel=false particle=voidcraft:block/thruster_side quads=12 missingFace=null
+BLOCKAUDIT shot block-thruster - voidcraft:thruster at 16, -60, 44 (Saved screenshot as block-thruster.png)
+BLOCKAUDIT step pose-thruster_capital
+BLOCKAUDIT step block-thruster_capital
+BLOCKAUDIT resolved thruster_capital state=Block{voidcraft:thruster_capital}[facing=north] missingModel=false particle=voidcraft:block/thruster_side_capital quads=12 missingFace=null
+BLOCKAUDIT shot block-thruster_capital - voidcraft:thruster_capital at 20, -60, 44 (Saved screenshot as block-thruster_capital.png)
+BLOCKAUDIT step pose-thruster_light
+BLOCKAUDIT step block-thruster_light
+BLOCKAUDIT resolved thruster_light state=Block{voidcraft:thruster_light}[facing=north] missingModel=false particle=voidcraft:block/thruster_side_light quads=12 missingFace=null
+BLOCKAUDIT shot block-thruster_light - voidcraft:thruster_light at 24, -60, 44 (Saved screenshot as block-thruster_light.png)
+BLOCKAUDIT step pose-tractor_emitter
+BLOCKAUDIT step block-tractor_emitter
+BLOCKAUDIT resolved tractor_emitter state=Block{voidcraft:tractor_emitter}[facing=north] missingModel=false particle=voidcraft:block/tractor_emitter_front quads=6 missingFace=null
+BLOCKAUDIT shot block-tractor_emitter - voidcraft:tractor_emitter at 28, -60, 44 (Saved screenshot as block-tractor_emitter.png)
+BLOCKAUDIT step pose-tractor_emitter_capital
+BLOCKAUDIT step block-tractor_emitter_capital
+BLOCKAUDIT resolved tractor_emitter_capital state=Block{voidcraft:tractor_emitter_capital}[facing=north] missingModel=false particle=voidcraft:block/tractor_emitter_front_capital quads=6 missingFace=null
+BLOCKAUDIT shot block-tractor_emitter_capital - voidcraft:tractor_emitter_capital at 32, -60, 44 (Saved screenshot as block-tractor_emitter_capital.png)
+BLOCKAUDIT step pose-tractor_emitter_light
+BLOCKAUDIT step block-tractor_emitter_light
+BLOCKAUDIT resolved tractor_emitter_light state=Block{voidcraft:tractor_emitter_light}[facing=north] missingModel=false particle=voidcraft:block/tractor_emitter_front_light quads=6 missingFace=null
+BLOCKAUDIT shot block-tractor_emitter_light - voidcraft:tractor_emitter_light at 4, -60, 48 (Saved screenshot as block-tractor_emitter_light.png)
+BLOCKAUDIT step pose-turbolift
+BLOCKAUDIT step block-turbolift
+BLOCKAUDIT resolved turbolift state=Block{voidcraft:turbolift} missingModel=false particle=voidcraft:block/turbolift_side quads=6 missingFace=null
+BLOCKAUDIT shot block-turbolift - voidcraft:turbolift at 8, -60, 48 (Saved screenshot as block-turbolift.png)
+BLOCKAUDIT step pose-viewport
+BLOCKAUDIT step block-viewport
+BLOCKAUDIT resolved viewport state=Block{voidcraft:viewport}[facing=north] missingModel=false particle=voidcraft:block/viewport_front quads=6 missingFace=null
+BLOCKAUDIT shot block-viewport - voidcraft:viewport at 12, -60, 48 (Saved screenshot as block-viewport.png)
+BLOCKAUDIT step pose-viewport_panel
+BLOCKAUDIT step block-viewport_panel
+BLOCKAUDIT resolved viewport_panel state=Block{voidcraft:viewport_panel} missingModel=false particle=voidcraft:block/viewport_front quads=6 missingFace=null
+BLOCKAUDIT shot block-viewport_panel - voidcraft:viewport_panel at 16, -60, 48 (Saved screenshot as block-viewport_panel.png)
+BLOCKAUDIT step pose-viewscreen
+BLOCKAUDIT step block-viewscreen
+BLOCKAUDIT resolved viewscreen state=Block{voidcraft:viewscreen}[facing=north] missingModel=false particle=voidcraft:block/viewport_front quads=6 missingFace=null
+BLOCKAUDIT shot block-viewscreen - voidcraft:viewscreen at 20, -60, 48 (Saved screenshot as block-viewscreen.png)
+BLOCKAUDIT step pose-viewscreen_console
+BLOCKAUDIT step block-viewscreen_console
+BLOCKAUDIT resolved viewscreen_console state=Block{voidcraft:viewscreen_console}[alert_level=0,facing=north] missingModel=false particle=voidcraft:block/viewscreen_console_side quads=12 missingFace=null
+BLOCKAUDIT shot block-viewscreen_console - voidcraft:viewscreen_console at 24, -60, 48 (Saved screenshot as block-viewscreen_console.png)
+BLOCKAUDIT step pose-wall_panel
+BLOCKAUDIT step block-wall_panel
+BLOCKAUDIT resolved wall_panel state=Block{voidcraft:wall_panel} missingModel=false particle=voidcraft:block/wall_panel quads=6 missingFace=null
+BLOCKAUDIT shot block-wall_panel - voidcraft:wall_panel at 28, -60, 48 (Saved screenshot as block-wall_panel.png)
+BLOCKAUDIT step pose-gallery
+BLOCKAUDIT step gallery-overview
+BLOCKAUDIT shot gallery-overview - every voidcraft block in one frame (Saved screenshot as gallery-overview.png)
+BLOCKAUDIT step build-section
+BLOCKAUDIT step settle-section
+BLOCKAUDIT settled section ok=true waitedTicks=40 stats='C: 236/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step pose-close
+BLOCKAUDIT step section-close
+BLOCKAUDIT shot section-close - hull section at about 5 m (Saved screenshot as section-close.png)
+BLOCKAUDIT step pose-medium
+BLOCKAUDIT step section-medium
+BLOCKAUDIT shot section-medium - hull section at about 14 m (Saved screenshot as section-medium.png)
+BLOCKAUDIT step pose-far
+BLOCKAUDIT step section-far
+BLOCKAUDIT shot section-far - hull section at about 41 m (Saved screenshot as section-far.png)
+BLOCKAUDIT step night
+BLOCKAUDIT step pose-night
+BLOCKAUDIT step section-night
+BLOCKAUDIT shot section-night - hull section at about 14 m at midnight (Saved screenshot as section-night.png)
+BLOCKAUDIT step day
+BLOCKAUDIT step goto-interior
+BLOCKAUDIT step load-interior
+BLOCKAUDIT settled load-interior ok=true waitedTicks=40 stats='C: 226/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step build-interior
+BLOCKAUDIT step settle-interior
+BLOCKAUDIT settled interior ok=true waitedTicks=40 stats='C: 226/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step scene-interior
+BLOCKAUDIT shot scene-interior - interior as measured (Saved screenshot as scene-interior.png)
+BLOCKAUDIT step measure-interior
+BLOCKAUDIT measuring interior
+BLOCKAUDIT FRAMES scene=interior n=28054 meanMs=0.53 p50Ms=0.44 p95Ms=1.02 p99Ms=1.81 maxMs=8.97 fps=1870.28 over50=0 settled=true load='unknown' chunks='C: 226/15000 (s) D: 12, pC: 000, pU: 00, aB: 16' acceptedMain=28055 rejectedSecondary=0 rejectedWorld=0 rejectedTarget=0 intervalMillis=14999.89 observedFps=1870.28 rejectedDuplicate=0 vanillaFps=2083 frameIdentity=vanilla-FrameTimer.logEnd
+BLOCKAUDIT step goto-exterior
+BLOCKAUDIT step load-exterior
+BLOCKAUDIT settled load-exterior ok=true waitedTicks=40 stats='C: 188/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step build-exterior
+BLOCKAUDIT step settle-exterior
+BLOCKAUDIT settled exterior ok=true waitedTicks=40 stats='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step scene-exterior
+BLOCKAUDIT shot scene-exterior - exterior as measured (Saved screenshot as scene-exterior.png)
+BLOCKAUDIT step measure-exterior
+BLOCKAUDIT measuring exterior
+BLOCKAUDIT FRAMES scene=exterior n=34792 meanMs=0.43 p50Ms=0.39 p95Ms=0.57 p99Ms=1.22 maxMs=7.67 fps=2319.52 over50=0 settled=true load='unknown' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16' acceptedMain=34793 rejectedSecondary=0 rejectedWorld=0 rejectedTarget=0 intervalMillis=14999.68 observedFps=2319.52 rejectedDuplicate=0 vanillaFps=2322 frameIdentity=vanilla-FrameTimer.logEnd
+BLOCKAUDIT step goto-worst
+BLOCKAUDIT step load-worst
+BLOCKAUDIT settled load-worst ok=true waitedTicks=40 stats='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step build-worst
+BLOCKAUDIT step settle-worst
+BLOCKAUDIT settled worst ok=true waitedTicks=40 stats='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16'
+BLOCKAUDIT step scene-worst
+BLOCKAUDIT shot scene-worst - worst as measured (Saved screenshot as scene-worst.png)
+BLOCKAUDIT step measure-worst
+BLOCKAUDIT measuring worst
+BLOCKAUDIT FRAMES scene=worst n=34845 meanMs=0.43 p50Ms=0.39 p95Ms=0.61 p99Ms=1.21 maxMs=7.48 fps=2323.08 over50=0 settled=true load='unknown' chunks='C: 203/15000 (s) D: 12, pC: 000, pU: 00, aB: 16' acceptedMain=34846 rejectedSecondary=0 rejectedWorld=0 rejectedTarget=0 intervalMillis=14999.51 observedFps=2323.08 rejectedDuplicate=0 vanillaFps=2347 frameIdentity=vanilla-FrameTimer.logEnd
+BLOCKAUDIT step flush
+BLOCKAUDIT DONE

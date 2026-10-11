@@ -1,0 +1,94 @@
+{
+  "namespace": "voidcraft",
+  "name": "reactor_core_capital",
+  "model": "reactor_core_capital.bbmodel",
+  "textures": [
+    "reactor_core_capital_kit.png"
+  ],
+  "resolution": 64,
+  "quad_budget": 96,
+  "variants": {
+    "band1": {
+      "model": "reactor_core_capital_band1.bbmodel",
+      "textures": [
+        "reactor_core_capital_band1_kit.png"
+      ]
+    },
+    "band2": {
+      "model": "reactor_core_capital_band2.bbmodel",
+      "textures": [
+        "reactor_core_capital_band2_kit.png"
+      ]
+    },
+    "band3": {
+      "model": "reactor_core_capital_band3.bbmodel",
+      "textures": [
+        "reactor_core_capital_band3_kit.png"
+      ]
+    },
+    "offline": {
+      "model": "reactor_core_capital_offline.bbmodel",
+      "textures": [
+        "reactor_core_capital_offline_kit.png"
+      ]
+    },
+    "offline_band1": {
+      "model": "reactor_core_capital_offline_band1.bbmodel",
+      "textures": [
+        "reactor_core_capital_offline_band1_kit.png"
+      ]
+    },
+    "offline_band2": {
+      "model": "reactor_core_capital_offline_band2.bbmodel",
+      "textures": [
+        "reactor_core_capital_offline_band2_kit.png"
+      ]
+    },
+    "offline_band3": {
+      "model": "reactor_core_capital_offline_band3.bbmodel",
+      "textures": [
+        "reactor_core_capital_offline_band3_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "reactor_core_capital_damaged.bbmodel",
+      "textures": [
+        "reactor_core_capital_damaged_kit.png"
+      ]
+    },
+    "damaged_band1": {
+      "model": "reactor_core_capital_damaged_band1.bbmodel",
+      "textures": [
+        "reactor_core_capital_damaged_band1_kit.png"
+      ]
+    },
+    "damaged_band2": {
+      "model": "reactor_core_capital_damaged_band2.bbmodel",
+      "textures": [
+        "reactor_core_capital_damaged_band2_kit.png"
+      ]
+    },
+    "damaged_band3": {
+      "model": "reactor_core_capital_damaged_band3.bbmodel",
+      "textures": [
+        "reactor_core_capital_damaged_band3_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active,heat=0": "default",
+    "condition=active,heat=1": "band1",
+    "condition=active,heat=2": "band2",
+    "condition=active,heat=3": "band3",
+    "condition=offline,heat=0": "offline",
+    "condition=offline,heat=1": "offline_band1",
+    "condition=offline,heat=2": "offline_band2",
+    "condition=offline,heat=3": "offline_band3",
+    "condition=damaged,heat=0": "damaged",
+    "condition=damaged,heat=1": "damaged_band1",
+    "condition=damaged,heat=2": "damaged_band2",
+    "condition=damaged,heat=3": "damaged_band3"
+  },
+  "format": "voidcraft_mesh_v1"
+}

@@ -1,0 +1,11 @@
+{
+  "model": "survey_array_capital_damaged",
+  "quad_budget": 80,
+  "quads": 80,
+  "resolution": 32,
+  "texture_png_bytes": 578,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "survey_array_capital_damaged_kit.png"
+  ]
+}

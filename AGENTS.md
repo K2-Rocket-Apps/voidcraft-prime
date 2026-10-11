@@ -596,6 +596,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
 
+- Issue #426's machinery kit has editable Blockbench sources and bounded server-owned condition
+  projection. `./gradlew checkMachineryKit` checks geometry, state coverage and capture safety.
+  `verification/issue-426-machinery-kit/MachineryKitCapture.java.txt` is the temporary real-client
+  Endeavour/Cosco harness; `scripts/client_evidence.py` stages it or the unchanged block-render-audit
+  harness on a host display and restores existing run/source state. See
+  [`docs/machinery-kit.md`](docs/machinery-kit.md) for budgets, physical origins and evidence limits.
+
 ## Prohibited shortcuts
 
 - No placeholder classes, empty registries, fake tests, hard-coded demo success paths, or broad scaffolding whose only purpose is to make the repository look active.

@@ -17,6 +17,21 @@ import org.junit.jupiter.api.Test;
 
 class ThrusterPlumeCoordinatorTest {
 
+    @Test
+    void anExplicitIncarnationChangeCannotInheritTheOldAnchorDeliveryCursor() {
+        var coordinator = new ThrusterPlumeCoordinator();
+        var ship = new dev.voidcraft.model.ship.ShipKey(7);
+        var plume = dev.voidcraft.model.propulsion.ActuatorPlumeSample.of(
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0),
+                new dev.voidcraft.model.space.ModelVector(0, 0, 1),
+                dev.voidcraft.model.propulsion.ActuatorClass.MAIN_ENGINE, 1, false);
+        assertEquals(1, coordinator.publish(List.of(ship), 0, (key, old) -> List.of(plume), (key, set) -> true));
+        assertEquals(0, coordinator.publish(List.of(ship), 1, (key, old) -> List.of(plume), (key, set) -> true));
+        coordinator.forget(ship);
+        assertEquals(1, coordinator.publish(List.of(ship), 1, (key, old) -> List.of(plume), (key, set) -> true),
+                "a remapped incarnation's equal relative samples have a different physical origin");
+    }
+
     private static final ShipKey SHIP = new ShipKey(3L);
     private static final ShipKey OTHER = new ShipKey(4L);
 

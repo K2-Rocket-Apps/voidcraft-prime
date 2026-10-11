@@ -1,0 +1,31 @@
+{
+  "namespace": "voidcraft",
+  "name": "decoy_launcher_capital",
+  "model": "decoy_launcher_capital.bbmodel",
+  "textures": [
+    "decoy_launcher_capital_kit.png"
+  ],
+  "resolution": 32,
+  "quad_budget": 80,
+  "variants": {
+    "offline": {
+      "model": "decoy_launcher_capital_offline.bbmodel",
+      "textures": [
+        "decoy_launcher_capital_offline_kit.png"
+      ]
+    },
+    "damaged": {
+      "model": "decoy_launcher_capital_damaged.bbmodel",
+      "textures": [
+        "decoy_launcher_capital_damaged_kit.png"
+      ]
+    }
+  },
+  "item_variant": "offline",
+  "blockstates": {
+    "condition=active": "default",
+    "condition=offline": "offline",
+    "condition=damaged": "damaged"
+  },
+  "format": "voidcraft_mesh_v1"
+}

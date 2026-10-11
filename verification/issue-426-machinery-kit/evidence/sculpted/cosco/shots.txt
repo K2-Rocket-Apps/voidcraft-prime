@@ -1,0 +1,21 @@
+MACHINERYKIT installed
+MACHINERYKIT host renderer='NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2' vendor='NVIDIA Corporation' gl='3.2.0 NVIDIA 617.14' java=17.0.20.1
+MACHINERYKIT scenario sandbox ship cosco requested
+MACHINERYKIT arena world plate=(0,-59,221)
+MACHINERYKIT reply [SANDBOX] USS Cosco planned in 14.6 s: 1180242 blocks, 266 x 156 x 523, 29 decks, 41250 components
+MACHINERYKIT reply [SANDBOX] Turbolifts ride between her decks (15 banks); stairwells join every deck as well. Her interior blast doors stand open on their automatic policy: they shut themselves on a pressure hazard. Her capital reactor cores run uncapped.
+MACHINERYKIT reply components: live=27 shown=27 truncated=false refusedSamples=0
+MACHINERYKIT COUNT candidateShip=2 live=27
+MACHINERYKIT reply components: live=41250 shown=64 truncated=true refusedSamples=0
+MACHINERYKIT COUNT candidateShip=1 live=41250
+MACHINERYKIT COUNT Cosco live=41250 candidates=2 source=authoritative-inspect-component
+MACHINERYKIT VIEW_COUNT view=cosco-count-overview physicalCells=41250 clientLoadedMachinery=13579 frustumCandidates=1749 occlusion=unmeasured gpuDraws=unmeasured ship#1 engineId=4
+MACHINERYKIT SHOT 08-cosco-count-overview bytes=485280 path=C:\Users\kihi2024\.codex\worktrees\issue-426-sculpted-preview\voidcraft-prime\run\screenshots\08-cosco-count-overview.png
+MACHINERYKIT Cosco close machinery camera bounds=BlockRegion[min=cell(-28670085, 128, 12289875), max=cell(-28669820, 284, 12290397), cellCount=21841526] eye=( 1.498E+2  1.080E+2  3.306E+2) target=(-6.501E-1  2.201E+1  3.065E+2)
+MACHINERYKIT VIEW_COUNT view=cosco-close-machinery physicalCells=41250 clientLoadedMachinery=13411 frustumCandidates=5565 occlusion=unmeasured gpuDraws=unmeasured ship#1 engineId=4
+MACHINERYKIT SHOT 09-cosco-close-machinery bytes=789093 path=C:\Users\kihi2024\.codex\worktrees\issue-426-sculpted-preview\voidcraft-prime\run\screenshots\09-cosco-close-machinery.png
+MACHINERYKIT Cosco whole-ship camera bounds=BlockRegion[min=cell(-28670085, 128, 12289875), max=cell(-28669820, 284, 12290397), cellCount=21841526] span=522.0 eye=( 3.908E+2  2.566E+2  6.982E+2) target=(-6.501E-1  2.202E+1  3.065E+2)
+MACHINERYKIT VIEW_COUNT view=cosco-whole-ship physicalCells=41250 clientLoadedMachinery=0 frustumCandidates=0 occlusion=unmeasured gpuDraws=unmeasured ship#1 engineId=4 qualification=outside-client-load-range
+MACHINERYKIT SHOT 10-cosco-whole-ship bytes=64037 path=C:\Users\kihi2024\.codex\worktrees\issue-426-sculpted-preview\voidcraft-prime\run\screenshots\10-cosco-whole-ship.png
+MACHINERYKIT result mode=cosco-count CoscoComponents=41250
+MACHINERYKIT DONE

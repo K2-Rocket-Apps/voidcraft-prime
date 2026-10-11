@@ -3,6 +3,8 @@ package dev.voidcraft.bootstrap.propulsion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
@@ -123,14 +125,14 @@ class ThrusterBlockRegistrationTest {
     @Test
     @DisplayName("every facing has a blockstate variant, so no facing renders as a missing model")
     void everyFacingHasABlockstateVariant() {
-        for (ResourceLocation id : new ResourceLocation[] {
-                PropulsionIds.THRUSTER, PropulsionIds.MAIN_ENGINE}) {
-            String blockstate = blockstateSource(id);
-            for (String facing
-                    : new String[] {"north", "south", "east", "west", "up", "down"}) {
-                assertTrue(blockstate.contains("\"facing=" + facing + "\""),
-                        id + " has no blockstate variant for facing=" + facing
-                                + ", so a player who points it that way sees the missing-model cube");
+        for (ResourceLocation id : modelIds()) {
+            JsonObject variants = variantsOf(id);
+            assertEquals(18, variants.size(), id + " must cover exactly three conditions times six facings");
+            for (String condition : new String[] {"active", "offline", "damaged"}) {
+                for (String facing : new String[] {"north", "south", "east", "west", "up", "down"}) {
+                    assertTrue(variants.has("condition=" + condition + ",facing=" + facing),
+                            id + " has no " + condition + " variant for facing=" + facing);
+                }
             }
         }
     }
@@ -146,29 +148,36 @@ class ThrusterBlockRegistrationTest {
         // vanilla `observer` — itself a six-way FACING block with `#front` on north — uses.
         // Swapping the two would put the nozzle texture, and the plume, on the opposite face for
         // every vertical thruster, and nothing else in the build would notice.
-        for (ResourceLocation id : new ResourceLocation[] {
-                PropulsionIds.THRUSTER, PropulsionIds.MAIN_ENGINE}) {
-            String blockstate = collapse(blockstateSource(id));
-            String model = "voidcraft:block/" + id.getPath();
-            assertVariant(blockstate, id, "north", "{\"model\":\"" + model + "\"}");
-            assertVariant(blockstate, id, "east", "{\"model\":\"" + model + "\",\"y\":90}");
-            assertVariant(blockstate, id, "south", "{\"model\":\"" + model + "\",\"y\":180}");
-            assertVariant(blockstate, id, "west", "{\"model\":\"" + model + "\",\"y\":270}");
-            assertVariant(blockstate, id, "up", "{\"model\":\"" + model + "\",\"x\":270}");
-            assertVariant(blockstate, id, "down", "{\"model\":\"" + model + "\",\"x\":90}");
+        for (ResourceLocation id : modelIds()) {
+            JsonObject variants = variantsOf(id);
+            for (String condition : new String[] {"active", "offline", "damaged"}) {
+                String model = "voidcraft:block/" + id.getPath()
+                        + (condition.equals("active") ? "" : "_" + condition);
+                assertVariant(variants, id, condition, "north", "{\"model\":\"" + model + "\"}");
+                assertVariant(variants, id, condition, "east", "{\"model\":\"" + model + "\",\"y\":90}");
+                assertVariant(variants, id, condition, "south", "{\"model\":\"" + model + "\",\"y\":180}");
+                assertVariant(variants, id, condition, "west", "{\"model\":\"" + model + "\",\"y\":270}");
+                assertVariant(variants, id, condition, "up", "{\"model\":\"" + model + "\",\"x\":270}");
+                assertVariant(variants, id, condition, "down", "{\"model\":\"" + model + "\",\"x\":90}");
+            }
         }
     }
 
     private static void assertVariant(
-            String collapsed, ResourceLocation id, String facing, String expected) {
-        assertTrue(collapsed.contains("\"facing=" + facing + "\":" + expected),
-                id + " variant facing=" + facing + " must be " + expected
-                        + "; the collapsed blockstate is " + collapsed);
+            JsonObject variants, ResourceLocation id, String condition, String facing, String expected) {
+        String selector = "condition=" + condition + ",facing=" + facing;
+        assertEquals(JsonParser.parseString(expected), variants.get(selector),
+                id + " variant " + selector + " must preserve its model and canonical rotation");
     }
 
-    /** The blockstate with every run of whitespace removed, so the assertion is about content. */
-    private static String collapse(String json) {
-        return json.replaceAll("\\s+", "");
+    private static JsonObject variantsOf(ResourceLocation id) {
+        return JsonParser.parseString(blockstateSource(id)).getAsJsonObject().getAsJsonObject("variants");
+    }
+
+    private static ResourceLocation[] modelIds() {
+        return new ResourceLocation[] {PropulsionIds.THRUSTER, PropulsionIds.MAIN_ENGINE, PropulsionIds.LIFT_ENGINE,
+                PropulsionIds.THRUSTER_LIGHT, PropulsionIds.THRUSTER_CAPITAL, PropulsionIds.MAIN_ENGINE_LIGHT,
+                PropulsionIds.MAIN_ENGINE_CAPITAL, PropulsionIds.LIFT_ENGINE_LIGHT, PropulsionIds.LIFT_ENGINE_CAPITAL};
     }
 
     private static String blockstateSource(ResourceLocation id) {

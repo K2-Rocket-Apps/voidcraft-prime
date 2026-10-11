@@ -1,0 +1,21 @@
+{
+  "tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime",
+  "harness": "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\verification\\block-render-audit\\BlockRenderAudit.java.txt",
+  "platform": "Windows",
+  "python": "3.14.7",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "display": "host",
+  "expected_renderer": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\524e\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runClient",
+    "--no-daemon",
+    "--console=plain"
+  ],
+  "marker_tag": "BLOCKAUDIT",
+  "world_name": "block-render-audit",
+  "started_utc": "2026-10-09T13:21:36.064287+00:00"
+}

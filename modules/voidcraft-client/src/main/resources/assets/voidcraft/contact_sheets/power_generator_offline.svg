@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>power_generator_offline source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABxUlEQVR42u1VSTNDQRic32A7ICHI5iCo4uzqN5CEg50giKVKFkfb0XaxHUiiSELZ/lyrSdWk5o2894Vn8i4OufRk3tc9093D7gqvyD1/4L74hvzLJ7Kld8jYXGIPM+tpTMWTmN3IYHotVcF290/Q7OpBY1sXWtxeNLV3o6HVY8AC4RX4xmIIRlbhH19GbzRuwBgfODQyakpCHqiSSB2efRuoklAHqiSYGOgLDRt+goSqWiaROb6oqlrGqqmWMSZUqwQEsWpHL7Dkwanp0QvM7OgFxsTRqwQEMbP751j66Nzy/jlmdf8cY+KuVQJ1M+F1roDL+0fc5Iu4yj7h9qEEGaubCc3iqN2EkYVNTMZ2EF3cQng+gYmlbcgY1RN2MaYOVElQPcExvm41kK+b7WXVVMsY1RNUisT/1HWxl4mBnYEBuH0heIKD6PD3w+XtK5OgeoJKESWACdV8oEqCE7OrkBJQMaFQLZOQTfhbhZQA0oRUT9jFajahrjgynR+vBSs3Ic+p1Sa+bvUhOz3BdMeMNKHumFECmG6FZBPqVkg24V/n+qcYcyJ6hufYqfwbTGj1XuvuCedNqDtm5HP834RO5V9gjj/HX/pP5ljG246BAAAAAElFTkSuQmCC"/>
+<text x="12" y="126" fill="#fff" font-size="10">power_generator_offline_kit.png</text>
+</svg>

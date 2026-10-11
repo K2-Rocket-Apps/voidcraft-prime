@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>thruster_light source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACO0lEQVR42u2aR04DMRSGfQbagibRjsCebShHoJPQWVBCkUgCS9qStqEtSEGQBEjhELQL0C5Bkx7ySEbOMEnGY6SR47f9NBnp+fl983sm5DSeguhlFsKJNMSubiCSzIAIG5lbgcD6Doz6V2F4NgTe6YDBfDPBgmx5bdtg5TWNUFXfAhW1TVBW3QCVdc1CrCv7Bh3pF/BcP0Fn5hXaU89CjIgWbGa0uNDmXtGCzSy4sWsw0YLNTLRgMyOskNY2j+1FoNcyxndTZBFWtvYN5qTrPHPSdZ6Rw8gFnJwl4Sgah4PwORzHEiDC+G6KLAIbG6dbnzGnW58xIjP/lPHdFFkENjYy80+ZzPxTRlCCKEFnW79kJCgz/5ShBFGCKEG1JSgTgigrGQnSeGu363xsRgmiBBWXYO/EAnSP+aFvchF6xuehf2oJRJjsArrNiGjBZqZawWZGnHSdZ7LvEwqxfPej19ph+e5Hr2WMON36jMm+T3CbEZn5p0zl+acsR4KDdx/ge/yGoftPGLh9B+/DlyUrWQnmK9jMSlaChbrOMysJqroIORIstvUZ48dG5fmnLEeCduafMpQgJkFMgr9M5RBEmXQSlH2f4HaUxiSo/XFY9SAjLUHdCv6TBK3OyMV+bCU8ZSWo6uPrvxjRef5RgijBlPyHEeWPwzrPv5EEUYIoQc0lqHMIMj6MyH5aUj1KowRRgpgEMQnqLUEdH308QwmiBFGCeBzGJIgSRAlqLEH8MOLyX1XdjtIoQd0l+AOZPIbU+xtPbgAAAABJRU5ErkJggg=="/>
+<text x="12" y="126" fill="#fff" font-size="10">thruster_light_kit.png</text>
+</svg>

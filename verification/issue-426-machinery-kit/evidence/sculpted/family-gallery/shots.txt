@@ -1,0 +1,265 @@
+SCULPTEDKIT installed
+SCULPTEDKIT host renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+SCULPTEDKIT condition states are explicit visual fixtures; no powered behavior is inferred
+SCULPTEDKIT MODEL block=voidcraft:beam_mount condition=active facing=north unculled=64 normals=down:16,up:16,north:4,south:0,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:beam_mount_capital condition=active facing=north unculled=64 normals=down:14,up:14,north:8,south:0,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:beam_mount_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher_capital condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher_light condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:jammer_array condition=active facing=north unculled=56 normals=down:15,up:15,north:8,south:8,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:jammer_array_capital condition=active facing=north unculled=56 normals=down:15,up:15,north:8,south:8,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:jammer_array_light condition=active facing=north unculled=56 normals=down:16,up:16,north:8,south:6,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine_capital condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine_light condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount_capital condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=false
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount_light condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=false
+SCULPTEDKIT MODEL block=voidcraft:lift_engine condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:lift_engine_capital condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:lift_engine_light condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:main_engine condition=active facing=north unculled=80 normals=down:14,up:14,north:16,south:8,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:main_engine_capital condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:main_engine_light condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:phaser_array condition=active facing=north unculled=48 normals=down:11,up:11,north:14,south:6,west:3,east:3 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:phaser_array_capital condition=active facing=north unculled=48 normals=down:18,up:18,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:phaser_array_light condition=active facing=north unculled=48 normals=down:18,up:18,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount_capital condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount_light condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_breaker condition=active facing=north unculled=48 normals=down:14,up:14,north:4,south:4,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_conduit condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_consumer condition=active facing=north unculled=48 normals=down:12,up:12,north:8,south:8,west:4,east:4 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=56 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_generator condition=active facing=north unculled=48 normals=down:0,up:0,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_storage condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_storage_capital condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:power_storage_light condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:reactor_core condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:reactor_core_capital condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:reactor_core_light condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=false
+SCULPTEDKIT MODEL block=voidcraft:search_array condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:search_array_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:search_array_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter condition=active facing=north unculled=48 normals=down:8,up:16,north:6,south:6,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter_capital condition=active facing=north unculled=48 normals=down:8,up:16,north:6,south:6,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter_light condition=active facing=north unculled=48 normals=down:8,up:8,north:8,south:8,west:8,east:8 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=false
+SCULPTEDKIT MODEL block=voidcraft:spinal_mount condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:spinal_mount_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:survey_array condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:survey_array_capital condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:survey_array_light condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:thruster condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:thruster_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT MODEL block=voidcraft:thruster_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=false
+SCULPTEDKIT fixture_matrix_verified count=51
+SCULPTEDKIT SHOT front_beam_mount_active_north bytes=372782 path=front_beam_mount_active_north.png result=Saved screenshot as front_beam_mount_active_north.png
+SCULPTEDKIT SHOT quarter_beam_mount_active_north bytes=604105 path=quarter_beam_mount_active_north.png result=Saved screenshot as quarter_beam_mount_active_north.png
+SCULPTEDKIT SHOT front_beam_mount_capital_active_north bytes=376416 path=front_beam_mount_capital_active_north.png result=Saved screenshot as front_beam_mount_capital_active_north.png
+SCULPTEDKIT SHOT quarter_beam_mount_capital_active_north bytes=615776 path=quarter_beam_mount_capital_active_north.png result=Saved screenshot as quarter_beam_mount_capital_active_north.png
+SCULPTEDKIT SHOT front_beam_mount_light_active_north bytes=375775 path=front_beam_mount_light_active_north.png result=Saved screenshot as front_beam_mount_light_active_north.png
+SCULPTEDKIT SHOT quarter_beam_mount_light_active_north bytes=616967 path=quarter_beam_mount_light_active_north.png result=Saved screenshot as quarter_beam_mount_light_active_north.png
+SCULPTEDKIT SHOT front_decoy_launcher_active_north bytes=374553 path=front_decoy_launcher_active_north.png result=Saved screenshot as front_decoy_launcher_active_north.png
+SCULPTEDKIT SHOT quarter_decoy_launcher_active_north bytes=614738 path=quarter_decoy_launcher_active_north.png result=Saved screenshot as quarter_decoy_launcher_active_north.png
+SCULPTEDKIT SHOT front_decoy_launcher_capital_active_north bytes=379320 path=front_decoy_launcher_capital_active_north.png result=Saved screenshot as front_decoy_launcher_capital_active_north.png
+SCULPTEDKIT SHOT quarter_decoy_launcher_capital_active_north bytes=620926 path=quarter_decoy_launcher_capital_active_north.png result=Saved screenshot as quarter_decoy_launcher_capital_active_north.png
+SCULPTEDKIT SHOT front_decoy_launcher_light_active_north bytes=377513 path=front_decoy_launcher_light_active_north.png result=Saved screenshot as front_decoy_launcher_light_active_north.png
+SCULPTEDKIT SHOT quarter_decoy_launcher_light_active_north bytes=622815 path=quarter_decoy_launcher_light_active_north.png result=Saved screenshot as quarter_decoy_launcher_light_active_north.png
+SCULPTEDKIT SHOT front_jammer_array_active_north bytes=365949 path=front_jammer_array_active_north.png result=Saved screenshot as front_jammer_array_active_north.png
+SCULPTEDKIT SHOT quarter_jammer_array_active_north bytes=629799 path=quarter_jammer_array_active_north.png result=Saved screenshot as quarter_jammer_array_active_north.png
+SCULPTEDKIT SHOT front_jammer_array_capital_active_north bytes=358301 path=front_jammer_array_capital_active_north.png result=Saved screenshot as front_jammer_array_capital_active_north.png
+SCULPTEDKIT SHOT quarter_jammer_array_capital_active_north bytes=627018 path=quarter_jammer_array_capital_active_north.png result=Saved screenshot as quarter_jammer_array_capital_active_north.png
+SCULPTEDKIT SHOT front_jammer_array_light_active_north bytes=358758 path=front_jammer_array_light_active_north.png result=Saved screenshot as front_jammer_array_light_active_north.png
+SCULPTEDKIT SHOT quarter_jammer_array_light_active_north bytes=596970 path=quarter_jammer_array_light_active_north.png result=Saved screenshot as quarter_jammer_array_light_active_north.png
+SCULPTEDKIT SHOT front_launcher_magazine_active_north bytes=370526 path=front_launcher_magazine_active_north.png result=Saved screenshot as front_launcher_magazine_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_magazine_active_north bytes=614885 path=quarter_launcher_magazine_active_north.png result=Saved screenshot as quarter_launcher_magazine_active_north.png
+SCULPTEDKIT SHOT front_launcher_magazine_capital_active_north bytes=371752 path=front_launcher_magazine_capital_active_north.png result=Saved screenshot as front_launcher_magazine_capital_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_magazine_capital_active_north bytes=624350 path=quarter_launcher_magazine_capital_active_north.png result=Saved screenshot as quarter_launcher_magazine_capital_active_north.png
+SCULPTEDKIT SHOT front_launcher_magazine_light_active_north bytes=373130 path=front_launcher_magazine_light_active_north.png result=Saved screenshot as front_launcher_magazine_light_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_magazine_light_active_north bytes=626124 path=quarter_launcher_magazine_light_active_north.png result=Saved screenshot as quarter_launcher_magazine_light_active_north.png
+SCULPTEDKIT SHOT front_launcher_mount_active_north bytes=388858 path=front_launcher_mount_active_north.png result=Saved screenshot as front_launcher_mount_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_mount_active_north bytes=630163 path=quarter_launcher_mount_active_north.png result=Saved screenshot as quarter_launcher_mount_active_north.png
+SCULPTEDKIT SHOT front_launcher_mount_capital_active_north bytes=381975 path=front_launcher_mount_capital_active_north.png result=Saved screenshot as front_launcher_mount_capital_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_mount_capital_active_north bytes=629940 path=quarter_launcher_mount_capital_active_north.png result=Saved screenshot as quarter_launcher_mount_capital_active_north.png
+SCULPTEDKIT SHOT front_launcher_mount_light_active_north bytes=379032 path=front_launcher_mount_light_active_north.png result=Saved screenshot as front_launcher_mount_light_active_north.png
+SCULPTEDKIT SHOT quarter_launcher_mount_light_active_north bytes=626423 path=quarter_launcher_mount_light_active_north.png result=Saved screenshot as quarter_launcher_mount_light_active_north.png
+SCULPTEDKIT SHOT front_lift_engine_active_north bytes=370591 path=front_lift_engine_active_north.png result=Saved screenshot as front_lift_engine_active_north.png
+SCULPTEDKIT SHOT quarter_lift_engine_active_north bytes=630282 path=quarter_lift_engine_active_north.png result=Saved screenshot as quarter_lift_engine_active_north.png
+SCULPTEDKIT SHOT front_lift_engine_capital_active_north bytes=371448 path=front_lift_engine_capital_active_north.png result=Saved screenshot as front_lift_engine_capital_active_north.png
+SCULPTEDKIT SHOT quarter_lift_engine_capital_active_north bytes=610285 path=quarter_lift_engine_capital_active_north.png result=Saved screenshot as quarter_lift_engine_capital_active_north.png
+SCULPTEDKIT SHOT front_lift_engine_light_active_north bytes=373623 path=front_lift_engine_light_active_north.png result=Saved screenshot as front_lift_engine_light_active_north.png
+SCULPTEDKIT SHOT quarter_lift_engine_light_active_north bytes=615580 path=quarter_lift_engine_light_active_north.png result=Saved screenshot as quarter_lift_engine_light_active_north.png
+SCULPTEDKIT SHOT front_main_engine_active_north bytes=388919 path=front_main_engine_active_north.png result=Saved screenshot as front_main_engine_active_north.png
+SCULPTEDKIT SHOT quarter_main_engine_active_north bytes=617523 path=quarter_main_engine_active_north.png result=Saved screenshot as quarter_main_engine_active_north.png
+SCULPTEDKIT SHOT front_main_engine_capital_active_north bytes=379511 path=front_main_engine_capital_active_north.png result=Saved screenshot as front_main_engine_capital_active_north.png
+SCULPTEDKIT SHOT quarter_main_engine_capital_active_north bytes=623741 path=quarter_main_engine_capital_active_north.png result=Saved screenshot as quarter_main_engine_capital_active_north.png
+SCULPTEDKIT SHOT front_main_engine_light_active_north bytes=374630 path=front_main_engine_light_active_north.png result=Saved screenshot as front_main_engine_light_active_north.png
+SCULPTEDKIT SHOT quarter_main_engine_light_active_north bytes=619584 path=quarter_main_engine_light_active_north.png result=Saved screenshot as quarter_main_engine_light_active_north.png
+SCULPTEDKIT SHOT front_phaser_array_active_north bytes=360741 path=front_phaser_array_active_north.png result=Saved screenshot as front_phaser_array_active_north.png
+SCULPTEDKIT SHOT quarter_phaser_array_active_north bytes=618774 path=quarter_phaser_array_active_north.png result=Saved screenshot as quarter_phaser_array_active_north.png
+SCULPTEDKIT SHOT front_phaser_array_capital_active_north bytes=356624 path=front_phaser_array_capital_active_north.png result=Saved screenshot as front_phaser_array_capital_active_north.png
+SCULPTEDKIT SHOT quarter_phaser_array_capital_active_north bytes=611213 path=quarter_phaser_array_capital_active_north.png result=Saved screenshot as quarter_phaser_array_capital_active_north.png
+SCULPTEDKIT SHOT front_phaser_array_light_active_north bytes=348365 path=front_phaser_array_light_active_north.png result=Saved screenshot as front_phaser_array_light_active_north.png
+SCULPTEDKIT SHOT quarter_phaser_array_light_active_north bytes=606658 path=quarter_phaser_array_light_active_north.png result=Saved screenshot as quarter_phaser_array_light_active_north.png
+SCULPTEDKIT SHOT front_pointdefense_mount_active_north bytes=361568 path=front_pointdefense_mount_active_north.png result=Saved screenshot as front_pointdefense_mount_active_north.png
+SCULPTEDKIT SHOT quarter_pointdefense_mount_active_north bytes=598447 path=quarter_pointdefense_mount_active_north.png result=Saved screenshot as quarter_pointdefense_mount_active_north.png
+SCULPTEDKIT SHOT front_pointdefense_mount_capital_active_north bytes=365439 path=front_pointdefense_mount_capital_active_north.png result=Saved screenshot as front_pointdefense_mount_capital_active_north.png
+SCULPTEDKIT SHOT quarter_pointdefense_mount_capital_active_north bytes=607998 path=quarter_pointdefense_mount_capital_active_north.png result=Saved screenshot as quarter_pointdefense_mount_capital_active_north.png
+SCULPTEDKIT SHOT front_pointdefense_mount_light_active_north bytes=365173 path=front_pointdefense_mount_light_active_north.png result=Saved screenshot as front_pointdefense_mount_light_active_north.png
+SCULPTEDKIT SHOT quarter_pointdefense_mount_light_active_north bytes=612683 path=quarter_pointdefense_mount_light_active_north.png result=Saved screenshot as quarter_pointdefense_mount_light_active_north.png
+SCULPTEDKIT SHOT front_power_breaker_active_north bytes=359501 path=front_power_breaker_active_north.png result=Saved screenshot as front_power_breaker_active_north.png
+SCULPTEDKIT SHOT quarter_power_breaker_active_north bytes=613132 path=quarter_power_breaker_active_north.png result=Saved screenshot as quarter_power_breaker_active_north.png
+SCULPTEDKIT SHOT front_power_conduit_active_north bytes=359425 path=front_power_conduit_active_north.png result=Saved screenshot as front_power_conduit_active_north.png
+SCULPTEDKIT SHOT quarter_power_conduit_active_north bytes=612513 path=quarter_power_conduit_active_north.png result=Saved screenshot as quarter_power_conduit_active_north.png
+SCULPTEDKIT SHOT front_power_consumer_active_north bytes=350982 path=front_power_consumer_active_north.png result=Saved screenshot as front_power_consumer_active_north.png
+SCULPTEDKIT SHOT quarter_power_consumer_active_north bytes=611719 path=quarter_power_consumer_active_north.png result=Saved screenshot as quarter_power_consumer_active_north.png
+SCULPTEDKIT SHOT front_power_generator_active_north bytes=360485 path=front_power_generator_active_north.png result=Saved screenshot as front_power_generator_active_north.png
+SCULPTEDKIT SHOT quarter_power_generator_active_north bytes=610121 path=quarter_power_generator_active_north.png result=Saved screenshot as quarter_power_generator_active_north.png
+SCULPTEDKIT SHOT front_power_storage_active_north bytes=353168 path=front_power_storage_active_north.png result=Saved screenshot as front_power_storage_active_north.png
+SCULPTEDKIT SHOT quarter_power_storage_active_north bytes=614038 path=quarter_power_storage_active_north.png result=Saved screenshot as quarter_power_storage_active_north.png
+SCULPTEDKIT SHOT front_power_storage_capital_active_north bytes=355938 path=front_power_storage_capital_active_north.png result=Saved screenshot as front_power_storage_capital_active_north.png
+SCULPTEDKIT SHOT quarter_power_storage_capital_active_north bytes=597428 path=quarter_power_storage_capital_active_north.png result=Saved screenshot as quarter_power_storage_capital_active_north.png
+SCULPTEDKIT SHOT front_power_storage_light_active_north bytes=359737 path=front_power_storage_light_active_north.png result=Saved screenshot as front_power_storage_light_active_north.png
+SCULPTEDKIT SHOT quarter_power_storage_light_active_north bytes=610570 path=quarter_power_storage_light_active_north.png result=Saved screenshot as quarter_power_storage_light_active_north.png
+SCULPTEDKIT SHOT front_reactor_core_active_north bytes=364348 path=front_reactor_core_active_north.png result=Saved screenshot as front_reactor_core_active_north.png
+SCULPTEDKIT SHOT quarter_reactor_core_active_north bytes=615807 path=quarter_reactor_core_active_north.png result=Saved screenshot as quarter_reactor_core_active_north.png
+SCULPTEDKIT SHOT front_reactor_core_capital_active_north bytes=363134 path=front_reactor_core_capital_active_north.png result=Saved screenshot as front_reactor_core_capital_active_north.png
+SCULPTEDKIT SHOT quarter_reactor_core_capital_active_north bytes=613538 path=quarter_reactor_core_capital_active_north.png result=Saved screenshot as quarter_reactor_core_capital_active_north.png
+SCULPTEDKIT SHOT front_reactor_core_light_active_north bytes=360352 path=front_reactor_core_light_active_north.png result=Saved screenshot as front_reactor_core_light_active_north.png
+SCULPTEDKIT SHOT quarter_reactor_core_light_active_north bytes=612610 path=quarter_reactor_core_light_active_north.png result=Saved screenshot as quarter_reactor_core_light_active_north.png
+SCULPTEDKIT SHOT front_search_array_active_north bytes=358233 path=front_search_array_active_north.png result=Saved screenshot as front_search_array_active_north.png
+SCULPTEDKIT SHOT quarter_search_array_active_north bytes=604796 path=quarter_search_array_active_north.png result=Saved screenshot as quarter_search_array_active_north.png
+SCULPTEDKIT SHOT front_search_array_capital_active_north bytes=355351 path=front_search_array_capital_active_north.png result=Saved screenshot as front_search_array_capital_active_north.png
+SCULPTEDKIT SHOT quarter_search_array_capital_active_north bytes=601813 path=quarter_search_array_capital_active_north.png result=Saved screenshot as quarter_search_array_capital_active_north.png
+SCULPTEDKIT SHOT front_search_array_light_active_north bytes=352950 path=front_search_array_light_active_north.png result=Saved screenshot as front_search_array_light_active_north.png
+SCULPTEDKIT SHOT quarter_search_array_light_active_north bytes=597957 path=quarter_search_array_light_active_north.png result=Saved screenshot as quarter_search_array_light_active_north.png
+SCULPTEDKIT SHOT front_shield_emitter_active_north bytes=339261 path=front_shield_emitter_active_north.png result=Saved screenshot as front_shield_emitter_active_north.png
+SCULPTEDKIT SHOT quarter_shield_emitter_active_north bytes=583045 path=quarter_shield_emitter_active_north.png result=Saved screenshot as quarter_shield_emitter_active_north.png
+SCULPTEDKIT SHOT front_shield_emitter_capital_active_north bytes=338373 path=front_shield_emitter_capital_active_north.png result=Saved screenshot as front_shield_emitter_capital_active_north.png
+SCULPTEDKIT SHOT quarter_shield_emitter_capital_active_north bytes=592616 path=quarter_shield_emitter_capital_active_north.png result=Saved screenshot as quarter_shield_emitter_capital_active_north.png
+SCULPTEDKIT SHOT front_shield_emitter_light_active_north bytes=337666 path=front_shield_emitter_light_active_north.png result=Saved screenshot as front_shield_emitter_light_active_north.png
+SCULPTEDKIT SHOT quarter_shield_emitter_light_active_north bytes=598279 path=quarter_shield_emitter_light_active_north.png result=Saved screenshot as quarter_shield_emitter_light_active_north.png
+SCULPTEDKIT SHOT front_spinal_mount_active_north bytes=345902 path=front_spinal_mount_active_north.png result=Saved screenshot as front_spinal_mount_active_north.png
+SCULPTEDKIT SHOT quarter_spinal_mount_active_north bytes=598238 path=quarter_spinal_mount_active_north.png result=Saved screenshot as quarter_spinal_mount_active_north.png
+SCULPTEDKIT SHOT front_spinal_mount_capital_active_north bytes=347221 path=front_spinal_mount_capital_active_north.png result=Saved screenshot as front_spinal_mount_capital_active_north.png
+SCULPTEDKIT SHOT quarter_spinal_mount_capital_active_north bytes=592617 path=quarter_spinal_mount_capital_active_north.png result=Saved screenshot as quarter_spinal_mount_capital_active_north.png
+SCULPTEDKIT SHOT front_survey_array_active_north bytes=356158 path=front_survey_array_active_north.png result=Saved screenshot as front_survey_array_active_north.png
+SCULPTEDKIT SHOT quarter_survey_array_active_north bytes=592773 path=quarter_survey_array_active_north.png result=Saved screenshot as quarter_survey_array_active_north.png
+SCULPTEDKIT SHOT front_survey_array_capital_active_north bytes=356206 path=front_survey_array_capital_active_north.png result=Saved screenshot as front_survey_array_capital_active_north.png
+SCULPTEDKIT SHOT quarter_survey_array_capital_active_north bytes=591751 path=quarter_survey_array_capital_active_north.png result=Saved screenshot as quarter_survey_array_capital_active_north.png
+SCULPTEDKIT SHOT front_survey_array_light_active_north bytes=352447 path=front_survey_array_light_active_north.png result=Saved screenshot as front_survey_array_light_active_north.png
+SCULPTEDKIT SHOT quarter_survey_array_light_active_north bytes=589414 path=quarter_survey_array_light_active_north.png result=Saved screenshot as quarter_survey_array_light_active_north.png
+SCULPTEDKIT SHOT front_thruster_active_north bytes=353090 path=front_thruster_active_north.png result=Saved screenshot as front_thruster_active_north.png
+SCULPTEDKIT SHOT quarter_thruster_active_north bytes=588760 path=quarter_thruster_active_north.png result=Saved screenshot as quarter_thruster_active_north.png
+SCULPTEDKIT SHOT front_thruster_capital_active_north bytes=355871 path=front_thruster_capital_active_north.png result=Saved screenshot as front_thruster_capital_active_north.png
+SCULPTEDKIT SHOT quarter_thruster_capital_active_north bytes=589801 path=quarter_thruster_capital_active_north.png result=Saved screenshot as quarter_thruster_capital_active_north.png
+SCULPTEDKIT SHOT front_thruster_light_active_north bytes=347924 path=front_thruster_light_active_north.png result=Saved screenshot as front_thruster_light_active_north.png
+SCULPTEDKIT SHOT quarter_thruster_light_active_north bytes=586716 path=quarter_thruster_light_active_north.png result=Saved screenshot as quarter_thruster_light_active_north.png
+SCULPTEDKIT SHOT beam_mount_held bytes=515850 path=beam_mount_held.png result=Saved screenshot as beam_mount_held.png
+SCULPTEDKIT SHOT beam_mount_capital_held bytes=518597 path=beam_mount_capital_held.png result=Saved screenshot as beam_mount_capital_held.png
+SCULPTEDKIT SHOT beam_mount_light_held bytes=523383 path=beam_mount_light_held.png result=Saved screenshot as beam_mount_light_held.png
+SCULPTEDKIT SHOT decoy_launcher_held bytes=522087 path=decoy_launcher_held.png result=Saved screenshot as decoy_launcher_held.png
+SCULPTEDKIT SHOT decoy_launcher_capital_held bytes=521394 path=decoy_launcher_capital_held.png result=Saved screenshot as decoy_launcher_capital_held.png
+SCULPTEDKIT SHOT decoy_launcher_light_held bytes=525353 path=decoy_launcher_light_held.png result=Saved screenshot as decoy_launcher_light_held.png
+SCULPTEDKIT SHOT jammer_array_held bytes=523699 path=jammer_array_held.png result=Saved screenshot as jammer_array_held.png
+SCULPTEDKIT SHOT jammer_array_capital_held bytes=524290 path=jammer_array_capital_held.png result=Saved screenshot as jammer_array_capital_held.png
+SCULPTEDKIT SHOT jammer_array_light_held bytes=526246 path=jammer_array_light_held.png result=Saved screenshot as jammer_array_light_held.png
+SCULPTEDKIT SHOT launcher_magazine_held bytes=516242 path=launcher_magazine_held.png result=Saved screenshot as launcher_magazine_held.png
+SCULPTEDKIT SHOT launcher_magazine_capital_held bytes=514575 path=launcher_magazine_capital_held.png result=Saved screenshot as launcher_magazine_capital_held.png
+SCULPTEDKIT SHOT launcher_magazine_light_held bytes=521777 path=launcher_magazine_light_held.png result=Saved screenshot as launcher_magazine_light_held.png
+SCULPTEDKIT SHOT launcher_mount_held bytes=514277 path=launcher_mount_held.png result=Saved screenshot as launcher_mount_held.png
+SCULPTEDKIT SHOT launcher_mount_capital_held bytes=512426 path=launcher_mount_capital_held.png result=Saved screenshot as launcher_mount_capital_held.png
+SCULPTEDKIT SHOT launcher_mount_light_held bytes=521418 path=launcher_mount_light_held.png result=Saved screenshot as launcher_mount_light_held.png
+SCULPTEDKIT SHOT lift_engine_held bytes=523324 path=lift_engine_held.png result=Saved screenshot as lift_engine_held.png
+SCULPTEDKIT SHOT lift_engine_capital_held bytes=522054 path=lift_engine_capital_held.png result=Saved screenshot as lift_engine_capital_held.png
+SCULPTEDKIT SHOT lift_engine_light_held bytes=527985 path=lift_engine_light_held.png result=Saved screenshot as lift_engine_light_held.png
+SCULPTEDKIT SHOT main_engine_held bytes=527234 path=main_engine_held.png result=Saved screenshot as main_engine_held.png
+SCULPTEDKIT SHOT main_engine_capital_held bytes=525012 path=main_engine_capital_held.png result=Saved screenshot as main_engine_capital_held.png
+SCULPTEDKIT SHOT main_engine_light_held bytes=529533 path=main_engine_light_held.png result=Saved screenshot as main_engine_light_held.png
+SCULPTEDKIT SHOT phaser_array_held bytes=526852 path=phaser_array_held.png result=Saved screenshot as phaser_array_held.png
+SCULPTEDKIT SHOT phaser_array_capital_held bytes=527763 path=phaser_array_capital_held.png result=Saved screenshot as phaser_array_capital_held.png
+SCULPTEDKIT SHOT phaser_array_light_held bytes=529849 path=phaser_array_light_held.png result=Saved screenshot as phaser_array_light_held.png
+SCULPTEDKIT SHOT pointdefense_mount_held bytes=524631 path=pointdefense_mount_held.png result=Saved screenshot as pointdefense_mount_held.png
+SCULPTEDKIT SHOT pointdefense_mount_capital_held bytes=521939 path=pointdefense_mount_capital_held.png result=Saved screenshot as pointdefense_mount_capital_held.png
+SCULPTEDKIT SHOT pointdefense_mount_light_held bytes=526944 path=pointdefense_mount_light_held.png result=Saved screenshot as pointdefense_mount_light_held.png
+SCULPTEDKIT SHOT power_breaker_held bytes=504002 path=power_breaker_held.png result=Saved screenshot as power_breaker_held.png
+SCULPTEDKIT SHOT power_conduit_held bytes=524368 path=power_conduit_held.png result=Saved screenshot as power_conduit_held.png
+SCULPTEDKIT SHOT power_consumer_held bytes=525723 path=power_consumer_held.png result=Saved screenshot as power_consumer_held.png
+SCULPTEDKIT SHOT power_generator_held bytes=513752 path=power_generator_held.png result=Saved screenshot as power_generator_held.png
+SCULPTEDKIT SHOT power_storage_held bytes=497508 path=power_storage_held.png result=Saved screenshot as power_storage_held.png
+SCULPTEDKIT SHOT power_storage_capital_held bytes=495627 path=power_storage_capital_held.png result=Saved screenshot as power_storage_capital_held.png
+SCULPTEDKIT SHOT power_storage_light_held bytes=505473 path=power_storage_light_held.png result=Saved screenshot as power_storage_light_held.png
+SCULPTEDKIT SHOT reactor_core_held bytes=523183 path=reactor_core_held.png result=Saved screenshot as reactor_core_held.png
+SCULPTEDKIT SHOT reactor_core_capital_held bytes=521765 path=reactor_core_capital_held.png result=Saved screenshot as reactor_core_capital_held.png
+SCULPTEDKIT SHOT reactor_core_light_held bytes=527923 path=reactor_core_light_held.png result=Saved screenshot as reactor_core_light_held.png
+SCULPTEDKIT SHOT search_array_held bytes=520665 path=search_array_held.png result=Saved screenshot as search_array_held.png
+SCULPTEDKIT SHOT search_array_capital_held bytes=519611 path=search_array_capital_held.png result=Saved screenshot as search_array_capital_held.png
+SCULPTEDKIT SHOT search_array_light_held bytes=524385 path=search_array_light_held.png result=Saved screenshot as search_array_light_held.png
+SCULPTEDKIT SHOT shield_emitter_held bytes=519607 path=shield_emitter_held.png result=Saved screenshot as shield_emitter_held.png
+SCULPTEDKIT SHOT shield_emitter_capital_held bytes=518315 path=shield_emitter_capital_held.png result=Saved screenshot as shield_emitter_capital_held.png
+SCULPTEDKIT SHOT shield_emitter_light_held bytes=523041 path=shield_emitter_light_held.png result=Saved screenshot as shield_emitter_light_held.png
+SCULPTEDKIT SHOT spinal_mount_held bytes=528101 path=spinal_mount_held.png result=Saved screenshot as spinal_mount_held.png
+SCULPTEDKIT SHOT spinal_mount_capital_held bytes=528728 path=spinal_mount_capital_held.png result=Saved screenshot as spinal_mount_capital_held.png
+SCULPTEDKIT SHOT survey_array_held bytes=512745 path=survey_array_held.png result=Saved screenshot as survey_array_held.png
+SCULPTEDKIT SHOT survey_array_capital_held bytes=511676 path=survey_array_capital_held.png result=Saved screenshot as survey_array_capital_held.png
+SCULPTEDKIT SHOT survey_array_light_held bytes=518802 path=survey_array_light_held.png result=Saved screenshot as survey_array_light_held.png
+SCULPTEDKIT SHOT thruster_held bytes=527578 path=thruster_held.png result=Saved screenshot as thruster_held.png
+SCULPTEDKIT SHOT thruster_capital_held bytes=524582 path=thruster_capital_held.png result=Saved screenshot as thruster_capital_held.png
+SCULPTEDKIT SHOT thruster_light_held bytes=528505 path=thruster_light_held.png result=Saved screenshot as thruster_light_held.png
+SCULPTEDKIT creative tab opened page=1 item_count=109
+SCULPTEDKIT SHOT creative_tab bytes=384639 path=creative_tab.png result=Saved screenshot as creative_tab.png
+SCULPTEDKIT SHOT resource_reload_before bytes=457175 path=resource_reload_before.png result=Saved screenshot as resource_reload_before.png
+SCULPTEDKIT resource reload requested
+SCULPTEDKIT MODEL block=voidcraft:beam_mount condition=active facing=north unculled=64 normals=down:16,up:16,north:4,south:0,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:beam_mount_capital condition=active facing=north unculled=64 normals=down:14,up:14,north:8,south:0,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:beam_mount_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher_capital condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:decoy_launcher_light condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:jammer_array condition=active facing=north unculled=56 normals=down:15,up:15,north:8,south:8,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:jammer_array_capital condition=active facing=north unculled=56 normals=down:15,up:15,north:8,south:8,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:jammer_array_light condition=active facing=north unculled=56 normals=down:16,up:16,north:8,south:6,west:5,east:5 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine_capital condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_magazine_light condition=active facing=north unculled=32 normals=down:12,up:12,north:0,south:0,west:4,east:4 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=48 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount_capital condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=true
+SCULPTEDKIT MODEL block=voidcraft:launcher_mount_light condition=active facing=north unculled=52 normals=down:20,up:20,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:13,south:13,west:0,east:0 total=78 reload=true
+SCULPTEDKIT MODEL block=voidcraft:lift_engine condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:lift_engine_capital condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:lift_engine_light condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:main_engine condition=active facing=north unculled=80 normals=down:14,up:14,north:16,south:8,west:14,east:14 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:main_engine_capital condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:main_engine_light condition=active facing=north unculled=80 normals=down:20,up:20,north:0,south:0,west:20,east:20 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:phaser_array condition=active facing=north unculled=48 normals=down:11,up:11,north:14,south:6,west:3,east:3 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:phaser_array_capital condition=active facing=north unculled=48 normals=down:18,up:18,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:phaser_array_light condition=active facing=north unculled=48 normals=down:18,up:18,north:0,south:0,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount_capital condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:pointdefense_mount_light condition=active facing=north unculled=48 normals=down:12,up:12,north:0,south:0,west:12,east:12 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_breaker condition=active facing=north unculled=48 normals=down:14,up:14,north:4,south:4,west:6,east:6 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_conduit condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_consumer condition=active facing=north unculled=48 normals=down:12,up:12,north:8,south:8,west:4,east:4 culled=down:0,up:0,north:0,south:8,west:0,east:0 total=56 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_generator condition=active facing=north unculled=48 normals=down:0,up:0,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_storage condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_storage_capital condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:power_storage_light condition=active facing=north unculled=48 normals=down:0,up:0,north:18,south:18,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:reactor_core condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:reactor_core_capital condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:reactor_core_light condition=active facing=north unculled=80 normals=down:16,up:16,north:12,south:12,west:12,east:12 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=96 reload=true
+SCULPTEDKIT MODEL block=voidcraft:search_array condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:search_array_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:search_array_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter condition=active facing=north unculled=48 normals=down:8,up:16,north:6,south:6,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter_capital condition=active facing=north unculled=48 normals=down:8,up:16,north:6,south:6,west:6,east:6 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:shield_emitter_light condition=active facing=north unculled=48 normals=down:8,up:8,north:8,south:8,west:8,east:8 culled=down:8,up:8,north:0,south:0,west:0,east:0 total=64 reload=true
+SCULPTEDKIT MODEL block=voidcraft:spinal_mount condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:spinal_mount_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:survey_array condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:survey_array_capital condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:survey_array_light condition=active facing=north unculled=64 normals=down:20,up:20,north:4,south:4,west:8,east:8 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:thruster condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:thruster_capital condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT MODEL block=voidcraft:thruster_light condition=active facing=north unculled=64 normals=down:16,up:16,north:0,south:0,west:16,east:16 culled=down:0,up:0,north:8,south:8,west:0,east:0 total=80 reload=true
+SCULPTEDKIT SHOT resource_reload_after bytes=457175 path=resource_reload_after.png result=Saved screenshot as resource_reload_after.png
+SCULPTEDKIT DONE

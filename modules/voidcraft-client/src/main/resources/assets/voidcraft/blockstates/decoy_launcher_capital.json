@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "condition=active": {
       "model": "voidcraft:block/decoy_launcher_capital"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/decoy_launcher_capital_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/decoy_launcher_capital_offline"
     }
   }
 }

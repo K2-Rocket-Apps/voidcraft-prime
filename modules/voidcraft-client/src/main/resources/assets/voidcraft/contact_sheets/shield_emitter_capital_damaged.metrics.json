@@ -1,0 +1,11 @@
+{
+  "model": "shield_emitter_capital_damaged",
+  "quad_budget": 64,
+  "quads": 64,
+  "resolution": 32,
+  "texture_png_bytes": 572,
+  "texture_rgba_bytes": 4096,
+  "textures": [
+    "shield_emitter_capital_damaged_kit.png"
+  ]
+}

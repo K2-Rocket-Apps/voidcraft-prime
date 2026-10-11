@@ -23,6 +23,19 @@ class ThrusterPlumePacketTest {
         return new FriendlyByteBuf(Unpooled.buffer());
     }
 
+    @Test
+    void theLargeExplicitPublicationAnchorSurvivesTheVersionedWire() {
+        ModelPoint anchor = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        var sent = new ThrusterPlumePacket.Payload(5L, anchor,
+                List.of(plume(2.25, ActuatorClass.MAIN_ENGINE, 1, false)));
+        FriendlyByteBuf buf = buffer();
+        ThrusterPlumePacket.write(buf, sent);
+        assertEquals(20 + ThrusterPlumePacket.BYTES_PER_PLUME, buf.readableBytes());
+        var received = ThrusterPlumePacket.read(buf);
+        assertEquals(anchor, received.modelAnchor());
+        assertEquals(sent, received);
+    }
+
     private static ActuatorPlumeSample plume(
             double x, ActuatorClass actuatorClass, double magnitude, boolean impaired) {
         return ActuatorPlumeSample.of(
@@ -96,7 +109,7 @@ class ThrusterPlumePacketTest {
         assertEquals(
                 ThrusterPlumePacket.encodedBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP),
                 ThrusterPlumePacket.MAX_ENCODED_BYTES);
-        assertEquals(141, ThrusterPlumePacket.MAX_ENCODED_BYTES);
+        assertEquals(152, ThrusterPlumePacket.MAX_ENCODED_BYTES);
         assertEquals(
                 ThrusterPlumePacket.MAX_ENCODED_BYTES + ThrusterPlumePacket.WIRE_OVERHEAD_BYTES,
                 ThrusterPlumePacket.wireBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP));
@@ -131,8 +144,7 @@ class ThrusterPlumePacketTest {
     @DisplayName("no decoded position can be an infinity, a NaN, or outside the contract's range")
     void everyDecodedPositionIsDrawable() {
         FriendlyByteBuf buf = buffer();
-        buf.writeLong(5L);
-        buf.writeByte(2);
+        writeHeader(buf, 5L, 2);
         writeExtremePlume(buf, Short.MAX_VALUE);
         writeExtremePlume(buf, Short.MIN_VALUE);
 
@@ -177,8 +189,7 @@ class ThrusterPlumePacketTest {
     @DisplayName("a count past the cap is clamped rather than read, and the buffer is drained")
     void overCapCountIsClamped() {
         FriendlyByteBuf buf = buffer();
-        buf.writeLong(5L);
-        buf.writeByte(255);
+        writeHeader(buf, 5L, 255);
         for (int index = 0; index < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP + 4; index++) {
             writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
         }
@@ -193,8 +204,7 @@ class ThrusterPlumePacketTest {
     @DisplayName("a truncated payload yields what was readable instead of throwing on the netty thread")
     void truncatedPayloadIsSurvivable() {
         FriendlyByteBuf buf = buffer();
-        buf.writeLong(5L);
-        buf.writeByte(3);
+        writeHeader(buf, 5L, 3);
         writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
         buf.writeByte(1);
         buf.writeByte(2);
@@ -210,8 +220,7 @@ class ThrusterPlumePacketTest {
     @DisplayName("an actuator family this build has never heard of is dropped, not drawn")
     void unknownActuatorClassIsDropped() {
         FriendlyByteBuf buf = buffer();
-        buf.writeLong(5L);
-        buf.writeByte(2);
+        writeHeader(buf, 5L, 2);
         writeRawPlume(buf, 7);
         writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
 
@@ -225,8 +234,7 @@ class ThrusterPlumePacketTest {
     @DisplayName("a direction that quantised to nothing is dropped rather than normalised to noise")
     void zeroDirectionIsDropped() {
         FriendlyByteBuf buf = buffer();
-        buf.writeLong(5L);
-        buf.writeByte(1);
+        writeHeader(buf, 5L, 1);
         buf.writeShort(0);
         buf.writeShort(0);
         buf.writeShort(0);
@@ -248,6 +256,43 @@ class ThrusterPlumePacketTest {
         buf.writeByte(127);
         buf.writeByte(classOrdinal << 1);
         buf.writeByte(128);
+    }
+
+    private static void writeHeader(FriendlyByteBuf buf, long ship, int count) {
+        buf.writeByte(ThrusterPlumePacket.VERSION);
+        buf.writeLong(ship);
+        buf.writeInt(0);
+        buf.writeShort(0);
+        buf.writeInt(0);
+        buf.writeByte(count);
+    }
+
+    @Test
+    void unknownVersionAndUnboundedOrNonfiniteAnchorsAreDrainedAndNeverDrawn() {
+        for (int invalid : new int[] {Integer.MAX_VALUE, Integer.MIN_VALUE, 120000001, -120000001}) {
+            FriendlyByteBuf buf = buffer();
+            buf.writeByte(ThrusterPlumePacket.VERSION);
+            buf.writeLong(5);
+            buf.writeInt(invalid);
+            buf.writeShort(0);
+            buf.writeInt(0);
+            buf.writeByte(1);
+            writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
+            assertTrue(ThrusterPlumePacket.read(buf).plumes().isEmpty());
+            assertEquals(0, buf.readableBytes());
+        }
+        FriendlyByteBuf unknown = buffer();
+        writeHeader(unknown, 5, 1);
+        unknown.setByte(0, ThrusterPlumePacket.VERSION + 1);
+        writeRawPlume(unknown, ActuatorClass.MAIN_ENGINE.ordinal());
+        assertTrue(ThrusterPlumePacket.read(unknown).plumes().isEmpty());
+        assertEquals(0, unknown.readableBytes());
+        assertThrows(IllegalArgumentException.class, () -> new ThrusterPlumePacket.Payload(5,
+                new ModelPoint(30000001, 0, 0), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ThrusterPlumePacket.Payload(5,
+                new ModelPoint(0.1, 0, 0), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ModelPoint(Double.NaN, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ModelPoint(Double.POSITIVE_INFINITY, 0, 0));
     }
 
     private static void writeExtremePlume(FriendlyByteBuf buf, int steps) {
