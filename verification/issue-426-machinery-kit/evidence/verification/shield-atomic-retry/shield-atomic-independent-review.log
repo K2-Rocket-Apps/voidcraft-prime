@@ -1,0 +1,29 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:compileTestJava UP-TO-DATE
+> Task :voidcraft-persistence:processTestResources UP-TO-DATE
+> Task :voidcraft-persistence:testClasses UP-TO-DATE
+> Task :voidcraft-persistence:test
+> Task :voidcraft-persistence:jacocoTestReport
+
+BUILD SUCCESSFUL in 49s
+11 actionable tasks: 2 executed, 9 up-to-date

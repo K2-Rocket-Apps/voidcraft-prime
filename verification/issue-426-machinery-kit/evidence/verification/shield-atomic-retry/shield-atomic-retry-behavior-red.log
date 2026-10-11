@@ -1,0 +1,65 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:compileJava
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes
+> Task :voidcraft-persistence:compileTestJava
+> Task :voidcraft-persistence:processTestResources
+> Task :voidcraft-persistence:testClasses
+
+> Task :voidcraft-persistence:test
+
+FileShieldStoreAtomicRetryTest > persistentDenialRetainsValidBytesAndUnacknowledgedDirtyBank(Path) FAILED
+    org.opentest4j.AssertionFailedError: expected: <2> but was: <1>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:145)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:531)
+        at app//dev.voidcraft.persistence.shield.FileShieldStoreAtomicRetryTest.persistentDenialRetainsValidBytesAndUnacknowledgedDirtyBank(FileShieldStoreAtomicRetryTest.java:74)
+
+FileShieldStoreAtomicRetryTest > retriesDeniedAtomicReplacementUsingSameWrittenTemp(Path) FAILED
+    java.io.UncheckedIOException: failed to write C:\Users\kihi2024\AppData\Local\Temp\junit6398442713155945444\ship-1.dat
+        at dev.voidcraft.persistence.shield.FileShieldStore.write(FileShieldStore.java:113)
+        at dev.voidcraft.persistence.shield.FileShieldStore.save(FileShieldStore.java:63)
+        at dev.voidcraft.persistence.shield.FileShieldStoreAtomicRetryTest.retriesDeniedAtomicReplacementUsingSameWrittenTemp(FileShieldStoreAtomicRetryTest.java:47)
+
+        Caused by:
+        java.nio.file.AccessDeniedException: C:\Users\kihi2024\AppData\Local\Temp\junit6398442713155945444\ship-1.dat.tmp -> C:\Users\kihi2024\AppData\Local\Temp\junit6398442713155945444\ship-1.dat: transient sharing denial
+            at dev.voidcraft.persistence.shield.FileShieldStoreAtomicRetryTest.lambda$retriesDeniedAtomicReplacementUsingSameWrittenTemp$0(FileShieldStoreAtomicRetryTest.java:42)
+            at dev.voidcraft.persistence.shield.FileShieldStore.write(FileShieldStore.java:111)
+            ... 2 more
+
+4 tests completed, 2 failed
+
+> Task :voidcraft-persistence:test FAILED
+
+> Task :voidcraft-persistence:jacocoTestReport
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':voidcraft-persistence:test'.
+> There were failing tests. See the report at: file:///C:/Users/kihi2024/.codex/worktrees/524e/voidcraft-prime/build/subprojects/voidcraft-persistence/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 7s
+11 actionable tasks: 5 executed, 6 up-to-date
