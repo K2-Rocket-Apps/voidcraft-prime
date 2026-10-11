@@ -234,8 +234,8 @@ INTENT written and durable -> site: ticket, resident, clear -> assemble + label 
   plan that finds its region not resident waits, and a build that makes no progress for 600 ticks is abandoned and named
   (`BUILD_STALLED`). Idle, the spawner costs one map lookup per declared vessel every 200 ticks and nothing per tick.
   **Realization (world blocks, P3) and vessels (a ship's shipyard, P8) are different phases against different sinks, so
-  they keep separate budgets with the same default**; sharing one counter would couple unrelated work. Slice 4 measures
-  both together.
+  they keep separate budgets with the same default**; sharing one counter would couple unrelated work. Slice 4 measured
+  realization (about 2.5 µs a block); it did not separate the spawner's own cost per block (ADR-0109, "Slice 4 as built").
 - **Residency.** Slice 2's timed region ticket holds the plate's chunks and the site-check chunks while the build waits
   in the site phase, and only then: it is the one piece of slice 2's machinery a vessel needs. Slice 2's block placer
   writes world blocks and is not used, because a hull is committed into a shipyard through the Ship API. After assembly the
@@ -394,11 +394,12 @@ read is a parser drop, so there is no `UNKNOWN_TEMPLATE`. (A catalog that is han
 given, which the files layer never does, still refuses it as `UNKNOWN_TYPE`, so that a catalog built by other means cannot hold a
 vessel it cannot build.)
 
-## Decision D10: Caps, provisional until measured
+## Decision D10: Caps (slice 4 measured the vessel count and lowered it)
 
 Operational caps in `limits`, with defaults and hard ceilings, in the slice-1 style (a value past its ceiling falls back
-to its default with a warning). **All are provisional until slice 4 measures them against the Issue #38 budgets**, as the
-issue requires.
+to its default with a warning). **They were provisional until slice 4 measured them against the Issue #38 budgets**, as the
+issue requires; it measured the count of standing vessels, which it lowered (the table), and **did not measure**
+`max_vessel_blocks` or `vessel_blocks_per_tick`, which stay as set here.
 
 | `limits` key | Default | Ceiling | Why |
 |---|---|---|---|
@@ -513,7 +514,8 @@ and the unit tests and the live proof pin each.
 - **A ledger lost with its ships standing** reads `LABEL_WITHOUT_RECORD` and nothing is built, but `despawn` needs a record to
   work from: the ship is removed with `/vs delete` and the vessel's revision is raised.
 - **Despawn needs the developer flag**, like every space operation today. A production verb is a follow-up if the owner wants one.
-- **Build time and the standing cost of a vessel are unmeasured.** The caps are the issue's "provisional until measured".
+- **The standing cost of a vessel was unmeasured when this record was accepted**; slice 4 measured it (2,775 chunks and about 3
+  ms of every tick a ship) and lowered the cap (D10). Build time per block is still unmeasured.
 - **The experiment did not show that a hand-written hull works aboard.** The worked example parses, round-trips and builds
   299 blocks in the decoder; that its helm console binds and its engine is fed is Phase B's live run.
 
@@ -532,7 +534,7 @@ Each is a defensible default, listed for review, with what it costs to change.
 | An edited declaration is `DRIFTED` and changes nothing; a removed one is `UNDECLARED` and the ship stays | reported, never acted on | durable state must not attach to a different object | A `reconcile: replace` policy per entry, if wanted |
 | A renamed vessel reads `UNRESOLVED` | the ship is the player's | the label is a recovery tag, not an address | An attachment-based tag (Rejected options) |
 | The default pack declares no vessel | none, and ships `survey_skiff` as a template | a ship should not appear in every world unasked | One JSON element in the default pack |
-| `max_spawned_vessels` 4 (ceiling 8), `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | **measured in slice 4**; the first lowered | D10 | Config, no code |
+| `max_spawned_vessels` 4 (ceiling 8), `max_vessel_blocks` 25,000, `vessel_blocks_per_tick` 2,048 | the first **measured in slice 4 and lowered**; the other two **not measured**, as set | D10 | Config, no code |
 | Template half-extent 64, `y` -32 to 127, plate stays | fixed | D2 | A schema 2 |
 | Despawn refuses while anyone is aboard, with no `force` | refuse | `/vs delete` exists for the rest | One flag |
 

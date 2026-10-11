@@ -3,13 +3,13 @@ java: Amazon.com Inc. 17.0.18 (OpenJDK 64-Bit Server VM)
 os: Linux 7.1.4-200.fc44.x86_64 amd64
 cpus: 16, max heap: 1963.00 MiB
 jvm flags: [-Xms2g, -Xmx2g, -XX:+UseParallelGC]
-method: 20 warm-up calls, then 51 timed calls, each timed alone; best / median / p95
+method: a timed quantity is a warm-up then timed calls, each timed alone (the counts are on each line); best / median / p95, which over 11 runs is the maximum; the activation, interest and churn scenarios time every tick of one scenario after one smaller throwaway run
 
 ## Unload and reload: 200 cycles of approach and leave (ADR-0109 D6, D8)
 each cycle: 60 ticks next to 8 objects, then 320 ticks 5 km away (the grace is 200); the first cycle builds them, every later one finds them built and only holds them
 after 200 cycles: 0 cycles ended with something still held or ticketed; 0 cycles ended with a different number of records than the first (8 records, all realized)
 blocks written: 7462 in all (the first cycle's build is all of them: later cycles write nothing: air-only and already built)
 keepResident calls: 89600 in all, 448 by the end of the first cycle
-heap after the collector: 6.00 MiB at cycle 20, 6.03 MiB at cycle 200 (difference 0.03 MiB, of which the fake world's own cells are constant)
+heap after the collector: 6.01 MiB at cycle 20, 6.04 MiB at cycle 200 (difference 0.03 MiB, of which the fake world's own cells are constant)
 
 (sink 0)

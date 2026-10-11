@@ -23,7 +23,8 @@ import java.util.Optional;
 /**
  * What activation costs the server thread at 1, 8, 32 and 64 simultaneously active objects (the ceiling): the tick that
  * decides what to hold, the tick that renews the tickets and writes blocks at the budget, and the heap an active object
- * keeps. It drives the real {@link SpaceSkyService} (the same object the server runs) over a fake world whose writes are
+ * keeps. It drives the real {@link SpaceSkyService} (the same object the server runs) over a fake world whose writes
+ * are
  * hash-map inserts, so the numbers are the framework's own cost: the engine's cost of a block write and a chunk ticket
  * is measured live, on the reference server.
  */
@@ -134,7 +135,8 @@ final class ActivationBench {
 
     static void run() {
         Bench.header("Activation: the server tick at 1, 8, 32 and 64 active objects (ADR-0109 D6, D7)");
-        Bench.line("scenario: a player at the origin; N curated asteroids of radius 8 m within 160 m of them, so all N activate");
+        Bench.line("scenario: a player at the origin; N curated asteroids of radius 8 m within 160 m of them, so all"
+                + " N activate");
         Bench.line("at once; the pass runs every 5 ticks; the fake world writes into a hash map (framework cost only)");
         for (int budget : BUDGETS) {
             for (int active : ACTIVE) {
@@ -179,7 +181,8 @@ final class ActivationBench {
         ActivationSnapshot done = service.activity().orElseThrow();
         Bench.line("");
         Bench.line("### " + active + " active, " + budget + " blocks a tick budget");
-        Bench.line(String.format(Locale.ROOT, "realization: %d objects finished in %d ticks (%.1f s), %d blocks written, "
+        Bench.line(String.format(Locale.ROOT, "realization: %d objects finished in %d ticks (%.1f s), %d blocks"
+                + " written, "
                 + "most in one tick %d (budget %d), held %d, deferred %d, chunks ticketed %d (cap %d)",
                 done.realized(), firstQuietTick + 1, (firstQuietTick + 1) / 20.0, world.writes,
                 done.placerMaxPerTick(), done.placerBudget(), done.held(), done.deferred(), done.ticketedChunks(),
@@ -201,10 +204,12 @@ final class ActivationBench {
         Bench.line("most keepResident calls in one tick: " + maxTicketCalls + " ("
                 + done.ticketedChunks() + " chunks held; renewals are spread over the ticket lifespan)");
         long heapHeld = Bench.usedHeap();
-        Bench.line("heap with " + done.held() + " held and built, against a fresh service (includes the " + world.cells.size()
+        Bench.line("heap with " + done.held() + " held and built, against a fresh service (includes the"
+                + " " + world.cells.size()
                 + " fake-world cells, " + Bench.mib(world.cells.size() * 48L) + " at about 48 bytes a cell): "
                 + Bench.mib(heapHeld - heapBefore));
-        // Leave: the player goes 5 km away. Nothing is near, so everything is released after the grace, and the tickets stop.
+        // Leave: the player goes 5 km away. Nothing is near, so everything is released after the grace, and the
+        // tickets stop.
         WorldPoint far = new WorldPoint(5_000.5, 128.5, 5_000.5);
         List<WorldPoint> farEveryone = List.of(far);
         int leaveFrom = steadyTo;
@@ -222,7 +227,8 @@ final class ActivationBench {
             }
         }
         ActivationSnapshot after = service.activity().orElseThrow();
-        Bench.line(String.format(Locale.ROOT, "leaving: all released %d ticks (%.1f s) after the player left (grace 200 ticks); "
+        Bench.line(String.format(Locale.ROOT, "leaving: all released %d ticks (%.1f s) after the player left (grace"
+                + " 200 ticks); "
                 + "the last ticket call was %d ticks after; held %d, chunks ticketed %d, realized records kept %d",
                 releasedAt, releasedAt / 20.0, lastTicketTick, after.held(), after.ticketedChunks(), after.realized()));
     }

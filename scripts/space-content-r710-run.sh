@@ -29,10 +29,16 @@
 #   LIVE_HEAP     the server's heap (default 12G, ADR-0003's reference heap; the host's own server holds another 12G of its 32 GiB)
 #   LIVE_DISPLAY  an X display for the client (default :96, an Xvfb this script starts and stops)
 #   LIVE_OUT      evidence directory (default: build/reports/space-content-r710/<utc>)
-#   R710_STAGES   which parts to run, in order, from: framework (idle to leave), vessels (8 big hulls, then 32 ships) and
-#                 sweep (the cost of 1 to 32 standing ships, small and large). Default "framework vessels"; the vessel parts
-#                 need a server that builds vessels (Issue #414).
-# Exit: 0 only when ADR-0003's limits held in every stage and the framework's caps were respected.
+#   R710_STAGES   which parts to run, from: framework (idle to leave), vessels (4, then 8 hulls of 23,040 blocks) and sweep
+#                 (the cost of 1, 2, 4 and 8 standing skiffs). Default "framework vessels". vessels and sweep need a server
+#                 that builds vessels (Issue #414) and cannot be run together (ships stay once built).
+#   R710_VESSEL_CAP, R710_SWEEP_COUNTS  the cap the vessel files declare (default 8, the ceiling since slice 4) and the
+#                 sweep's counts (default "1 2 4 8"). The committed sweep ran "1 2 4 8 12 16 24 32" with a cap of 32, the ceiling
+#                 then; it needs a build with that ceiling, and a count past the cap waits (RESIDENT_CAP) until it times out.
+# The server runs with view-distance 10, simulation-distance 8 and a flat level type, sync-chunk-writes=false.
+# Exit: 0 only when no wait timed out and ADR-0003's NETWORK limits held in every stage. The tick is reported for every stage
+# (and a NOTE line says where ADR-0003's whole-server tick targets, p50 40 ms and p95 50 ms, were not met) but is judged in
+# ADR-0109, not here.
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -50,13 +56,30 @@ out_dir="${LIVE_OUT:-build/reports/space-content-r710/$(date -u +%Y%m%dT%H%M%SZ)
 level_name="issue38-s4"
 session_name="voidcraft-s4"
 player="Pilot"
-stages="${R710_STAGES:-framework vessels}"
 want() { case " ${stages} " in *" $1 "*) return 0 ;; esac; return 1; }
 
+# The directory is removed and refilled below, so it is checked against one shape: voidcraft-live/issue38-<name>, no
+# absolute path and no "..".
 case "${remote_dir}" in
-    voidcraft-live/issue38-s4|*/issue38-*) ;;
-    *) echo "refusing to use ${remote_dir}: this script only works in a directory of its own (…/issue38-…)" >&2; exit 2 ;;
+    voidcraft-live/issue38-*) ;;
+    *) echo "refusing to use ${remote_dir}: this script only works in voidcraft-live/issue38-<name>" >&2; exit 2 ;;
 esac
+case "${remote_dir#voidcraft-live/}" in
+    *[!A-Za-z0-9_-]*) echo "refusing to use ${remote_dir}: only letters, digits, - and _ after voidcraft-live/" >&2; exit 2 ;;
+esac
+stages="${R710_STAGES:-framework vessels}"
+for stage_name in ${stages}; do
+    case "${stage_name}" in
+        framework|vessels|sweep) ;;
+        *) echo "unknown stage ${stage_name} in R710_STAGES (framework, vessels, sweep)" >&2; exit 2 ;;
+    esac
+done
+case " ${stages} " in
+    *" vessels "*" sweep "*|*" sweep "*" vessels "*)
+        echo "vessels and sweep cannot run together: the ships of one stay standing for the other" >&2; exit 2 ;;
+esac
+vessel_cap="${R710_VESSEL_CAP:-8}"
+sweep_counts="${R710_SWEEP_COUNTS:-1 2 4 8}"
 
 mkdir -p "${out_dir}"
 out_dir="$(cd "${out_dir}" && pwd)"
@@ -78,25 +101,34 @@ remote_alive() {
         && tr '\\0' ' ' 2>/dev/null < /proc/\$p/cmdline | grep -q fabric-server-launch.jar"
 }
 remote_stop() {
-    remote_alive || { remote "tmux kill-session -t ${session_name} 2>/dev/null; true"; return 0; }
+    remote_alive || { remote "tmux kill-session -t =${session_name} 2>/dev/null; true"; return 0; }
     remote "tmux send-keys -t ${session_name} -l stop && tmux send-keys -t ${session_name} Enter" 2>/dev/null || true
     local waited=0
     while remote_alive && [ "${waited}" -lt 90 ]; do sleep 2; waited=$((waited + 2)); done
     if remote_alive; then
         remote "kill -9 \$(cat '${remote_dir}/server.pid') 2>/dev/null; true"
     fi
-    remote "rm -f '${remote_dir}/server.pid'; tmux kill-session -t ${session_name} 2>/dev/null; true"
+    remote "rm -f '${remote_dir}/server.pid'; tmux kill-session -t =${session_name} 2>/dev/null; true"
 }
 
 cleanup() {
     set +e
-    [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
-    sleep 3
-    [ -n "${client_group}" ] && kill -KILL "-${client_group}" 2>/dev/null
+    # Never the process group this script itself runs in (a lost or zero group would take the shell with it).
+    local own
+    own="$(ps -o pgid= -p $$ | tr -d ' ')"
+    if [ -n "${client_group}" ] && [ "${client_group}" != "0" ] && [ "${client_group}" != "${own}" ]; then
+        kill -TERM "-${client_group}" 2>/dev/null
+        sleep 3
+        kill -KILL "-${client_group}" 2>/dev/null
+    fi
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
     remote_stop
     remote "cat '${remote_dir}'/console.log" > "${out_dir}/server-console.log" 2>/dev/null
     remote "cat '${remote_dir}'/gc.log" > "${out_dir}/gc.log" 2>/dev/null
+    # Evidence is committed and a file with trailing blanks fails `git diff --check`: stripped last, when nothing writes.
+    for file in "${out_dir}"/*.txt "${out_dir}"/*.log; do
+        [ -f "${file}" ] && sed -i -E 's/[[:space:]]+$//' "${file}"
+    done
 }
 trap cleanup EXIT
 trap 'exit 143' TERM
@@ -132,11 +164,10 @@ server-port=${address##*:}
 motd=Voidcraft issue 38 slice 4 measurement
 PROPERTIES
 
-# The content: 64 asteroids of radius 24 m on a lattice round the origin, so that the nearest 32 are within the
-# activation range of a player at the middle and the rest are not admitted at the default cap; and a belt at the
-# densest the format allows for the flight. The cap and the ticket limit go up for the 64-object stage.
-# The curated content file: the 64-rock lattice at the origin, and any number of further 24-rock lattices of the same rocks
-# far away (one per budget set, so that each is built fresh), with the limits the stage runs under. $4 is a list of "label:x".
+# The curated content file: 64 asteroids of radius 24 m on a lattice round the origin, so that the nearest 32 are within the
+# activation range of a player in a gap at the middle and the rest are not admitted at the default cap; and any number of
+# further 24-rock lattices of the same rocks far away (one per budget set, so that each is built fresh), with the limits the
+# stage runs under. $4 is a list of "label:x". The default pack's own belt is the flight's.
 content_file() {
     local active="$1" tickets="$2" blocks="$3" sets="${4:-}"
     python3 -I - "${active}" "${tickets}" "${blocks}" "${sets}" <<'PY'
@@ -198,7 +229,8 @@ ask() {
     console "say S4-BEGIN-${label}"
     console "${command}"
     console "say S4-END-${label}"
-    wait_server "S4-END-${label}" 120 "${from}" || { fail "no answer to ${command}"; return 1; }
+    # A failure is counted and the run goes on (set -e would otherwise end it before the evidence is read).
+    wait_server "S4-END-${label}" 120 "${from}" || { fail "no answer to ${command}"; return 0; }
     remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | sed -n '/S4-BEGIN-${label}/,/S4-END-${label}/p'" \
         | sed -E 's/^\[[0-9:]+\] \[[^]]*\](:| \([^)]*\)) ?//' > "${out_dir}/${label}.txt"
 }
@@ -247,7 +279,8 @@ stats() {
     ask "$1-activity" "voidcraftdev space activity"
 }
 # A fine-grained look at a step, one saved answer a second: the stats are reset, a second passes (20 ticks), and the
-# answer is read, so each sample is the cost and the server's own tick times of that second alone. The loop runs on the
+# answer is read, so the `space cost` and `server whole tick` lines of a sample are of that second alone. (The `server:` line
+# is vanilla's own ring of the last 100 ticks, which a reset does not clear: it spans up to five seconds.) The loop runs on the
 # host (one ssh call), so the seconds are the host's. The answers are cut out of the console log afterwards.
 fine_sample() {
     local step="$1" seconds="$2" from
@@ -260,7 +293,8 @@ fine_sample() {
         tmux send-keys -t ${session_name} -l 'voidcraftdev space activity' && tmux send-keys -t ${session_name} Enter; \
         tmux send-keys -t ${session_name} -l 'say S4-END-${step}-fine-'\$i && tmux send-keys -t ${session_name} Enter; \
         i=\$((i + 1)); done"
-    wait_server "S4-END-${step}-fine-${seconds}" 120 "${from}" || { fail "no answer to the fine sampling of ${step}"; return 1; }
+    wait_server "S4-END-${step}-fine-${seconds}" 120 "${from}" \
+        || { fail "no answer to the fine sampling of ${step}"; return 0; }
     remote "tail -n +$(( from + 1 )) '${remote_dir}'/console.log | sed -n '/S4-BEGIN-${step}-fine-1\$/,/S4-END-${step}-fine-${seconds}\$/p'" \
         | sed -E 's/^\[[0-9:]+\] \[[^]]*\](:| \([^)]*\)) ?//' > "${out_dir}/${step}-fine.txt"
 }
@@ -320,9 +354,9 @@ record "held at the ceiling: ${held64} (cap 64)"
 if [ "${held64}" != "?" ] && [ "${held64}" -gt 64 ]; then fail "more than 64 objects held at the ceiling"; fi
 
 # ---------------------------------------------------------------------------
-# budgets: the same 24 rocks built fresh, one set far from the others, at four values of `realization_blocks_per_tick`, on
+# budgets: 24 rocks of the same kind built fresh, each set far from the others, at four values of `realization_blocks_per_tick`, on
 # the warm server, at the default 32 objects and 512 chunks. Each set is sampled a second at a time: the cost of the
-# space step and of the whole tick while it builds, and what the server's own tick looked like.
+# space step and of the whole tick while it builds.
 # ---------------------------------------------------------------------------
 sets=""
 for budget in "b512 512 20000" "b1024 1024 40000" "b2048 2048 60000" "b4096 4096 80000"; do
@@ -343,15 +377,23 @@ content_file 32 512 2048 | remote_in "cat > '${remote_dir}/${level_name}/voidcra
 ask reload-fly "voidcraftdev space content reload"
 
 # ---------------------------------------------------------------------------
-# fly: 100 m/s through the belt for 120 s, in one-second steps (a teleport a second: the server sees the position).
+# fly: 100 m/s through the belt for about 120 s, as 100 m jumps a second (a teleport a second: the server sees the position).
+# Each batch of 30 jumps runs on the host in one ssh call, so a jump is a second and not a second plus a round trip (the
+# committed run jumped from here, one ssh call each, and averaged 69 m/s); the stats between batches add about 2 s each.
 # ---------------------------------------------------------------------------
+fly_jumps() {
+    # $1 the first x, $2 how many jumps
+    remote "x=$1; i=0; while [ \$i -lt $2 ]; do \
+        tmux send-keys -t ${session_name} -l \"execute in voidcraft:space run tp ${player} \${x}.5 128.5 0.5\" \
+            && tmux send-keys -t ${session_name} Enter; \
+        x=\$((x + 100)); i=\$((i + 1)); sleep 1; done"
+}
 console "voidcraftdev space stats reset"
 x=147000
-for second in $(seq 1 120); do
-    to_space "${x}.5" 128.5 0.5
-    x=$((x + 100))
-    sleep 1
-    if [ $((second % 30)) -eq 0 ] && [ "${second}" -lt 120 ]; then stats "fly-${second}s"; fi
+for batch in 1 2 3 4; do
+    fly_jumps "${x}" 30
+    x=$((x + 3000))
+    if [ "${batch}" -lt 4 ]; then stats "fly-$((batch * 30))s"; fi
 done
 stats fly
 
@@ -407,8 +449,10 @@ PY
 fi
 
 if want vessels; then
+    # 4 hulls of 23,040 blocks (the default cap and the largest hull a cap allows), then 4 more (the ceiling): what they cost
+    # to build, in a tick, and in chunks. The committed run built 8, then 8 and 24 skiffs under the old ceiling of 32.
     stats vessels0
-    for vessel_step in "vessels8 8 0 8" "vessels32 8 24 32"; do
+    for vessel_step in "vessels4 4 0 4" "vessels8 8 0 ${vessel_cap}"; do
         read -r label big small cap <<< "${vessel_step}"
         vessel_file "${big}" "${small}" "${cap}" | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
         console "voidcraftdev space stats reset"
@@ -431,26 +475,29 @@ if want vessels; then
 fi
 
 # ---------------------------------------------------------------------------
-# sweep: the steady cost of 1, 2, 4, 8, 12, 16, 24 and 32 survey skiffs (299 blocks each) standing: per step, the whole tick over
-# 30 s once everything stands and has settled, and the chunks the dimension holds; the log has what the world save before each
-# ship cost. The cap is raised to the ceiling in force when the evidence was made (32, before slice 4 lowered it to 8) so that
-# only the count differs. A hull of 23,040 blocks costs what a skiff does (8 of each: 32.4 and 31.1 ms at p50, `vessels` part),
-# so the sweep does not repeat for big hulls.
-# R710_DESPAWN_ALL=1 then despawns all 32 at once, which is what ended the committed run: about 91,000 chunks lost their tickets
-# in one tick, vanilla's unload processes every chunk past 2,000 queued without looking at the clock, and the watchdog killed the
-# server after 60 s in one tick. Off by default: it is a way to crash the server.
+# sweep: the steady cost of 1, 2, 4 and 8 survey skiffs (299 blocks each) standing (R710_SWEEP_COUNTS): per step, the whole tick
+# over 30 s once everything stands and has settled, and the chunks the dimension holds; the log has what the world save before
+# each ship cost. The committed sweep ran 1, 2, 4, 8, 12, 16, 24 and 32 with the cap at 32, the ceiling then (slice 4 lowered it
+# to 8 because of this sweep); a count past R710_VESSEL_CAP waits on RESIDENT_CAP until it times out. A hull of 23,040 blocks costs
+# what a skiff does (eight of each: 32.4 and 31.1 ms at p50, in the `vessels` stage and the sweep), so the sweep does not repeat
+# for big hulls.
+# R710_DESPAWN_ALL=1 then despawns every ship at once, a second apart, which is what ended the committed run at 32: about 91,000
+# chunks lost their tickets in one tick, and the watchdog killed the server after 60 s in it. Off by default: it is a way to
+# crash the server.
 # ---------------------------------------------------------------------------
 if want sweep; then
-    for count in 1 2 4 8 12 16 24 32; do
-        vessel_file 0 "${count}" 32 skiff | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
+    last=0
+    for count in ${sweep_counts}; do
+        vessel_file 0 "${count}" "${vessel_cap}" skiff | remote_in "cat > '${remote_dir}/${level_name}/voidcraft/space-content.json'"
         vessels_stand "sweep-skiff-${count}" "${count}"
         sleep 30
         console "voidcraftdev space stats reset"
         sleep 30
         stats "sweep-skiff-${count}"
+        last="${count}"
     done
     if [ "${R710_DESPAWN_ALL:-0}" = 1 ]; then
-        for index in $(seq 0 31); do
+        for index in $(seq 0 $((last - 1))); do
             console "voidcraftdev space vessels despawn voidcraft:skiff_${index}"
             sleep 1
         done
@@ -478,13 +525,19 @@ for file in "${out_dir}"/*-stats.txt; do
     per_second="$(python3 -I -c "w=int('${window:-0}'); print(round(int('${total:-0}') / (w / 20.0), 1) if w else 0)")"
     record "${stage}: ${total} sky bytes in ${window} ticks = ${per_second} B/s (limit 8192), largest single sky ${largest} bytes (limit 16384)"
     record "${stage}: $(grep -E 'space cost|server: last100|server whole tick' "${file}" | tr '\n' ' ')"
+    # ADR-0003's whole-server tick targets (p50 40 ms, p95 50 ms) are reported here and judged in ADR-0109.
+    tick_note="$(python3 -I - "${file}" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+match = re.search(r"server whole tick: samples=(\d+) p50Ms=([\d.]+) p95Ms=([\d.]+)", text)
+if match and (float(match.group(2)) > 40.0 or float(match.group(3)) > 50.0):
+    print("NOTE whole tick p50 %s ms, p95 %s ms: ADR-0003's targets (40 and 50) are not met" % (match.group(2), match.group(3)))
+PY
+)"
+    [ -n "${tick_note}" ] && record "${stage}: ${tick_note}"
     if python3 -I -c "import sys; sys.exit(0 if float('${per_second}') > 8192 else 1)" || [ "${largest:-0}" -gt 16384 ]; then
         fail "${stage}: ADR-0003's limit is exceeded, which is a defect to fix, not a budget to raise"
     fi
-done
-# Evidence is committed, and a file with trailing blanks fails `git diff --check`.
-for file in "${out_dir}"/*.txt "${out_dir}"/*.log; do
-    [ -f "${file}" ] && sed -i -E 's/[[:space:]]+$//' "${file}"
 done
 record "host after: $(remote 'uptime' | sed 's/.*load average/load average/')"
 record "failures: ${failures}"

@@ -1,54 +1,108 @@
 MATRIX-WITNESS JOINED name=MatrixWitness dimension=minecraft:overworld
+MATRIX-WITNESS 1 hidegui on -> hidegui on
 MATRIX-WITNESS MODS sodium valkyrienskies=2.4.11 sodium=0.5.13+mc1.20.1 minecraft=1.20.1 fabric-api=0.92.6+1.20.1 voidcraft=0.1.0
+MATRIX-WITNESS 2 mods sodium -> mods
 MATRIX-WITNESS GL sodium renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 615.78.08 fps_limit=260 vsync=false
+MATRIX-WITNESS 3 gl sodium -> gl
 MATRIX-WITNESS SKY far-sky dimension=voidcraft:space available=true received=8 total=38 {ASTEROID:SHELL=30, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 4 sky far-sky -> sky
+MATRIX-WITNESS 5 shot sodium-1-far-sky -> shot sodium-1-far-sky.png
 MATRIX-WITNESS SHOT sodium-1-far-sky.png Saved screenshot as sodium-1-far-sky.png
 MATRIX-WITNESS PIXELS sodium-far-sky width=1280 height=720 bright=3491 meanLuma=28.026 grid=505b0443fc15f88b
+MATRIX-WITNESS 6 pixels sodium-far-sky -> pixels
+MATRIX-WITNESS 7 frames sodium-far-sky 10 -> recording 10 s
 MATRIX-WITNESS FRAMES sodium-far-sky count=12242 mean_ms=0.817 median_ms=0.772 p95_ms=1.068 p99_ms=1.634 max_ms=3.349 fps=1224.2
 MATRIX-WITNESS SKY rock-glyph dimension=voidcraft:space available=true received=21 total=61 {ASTEROID:NEAR_FIELD=9, ASTEROID:SHELL=45, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 8 sky rock-glyph -> sky
+MATRIX-WITNESS 9 shot sodium-2-rock-glyph -> shot sodium-2-rock-glyph.png
 MATRIX-WITNESS SHOT sodium-2-rock-glyph.png Saved screenshot as sodium-2-rock-glyph.png
 MATRIX-WITNESS SKY rock-near dimension=voidcraft:space available=true received=37 total=61 {ASTEROID:NEAR_FIELD=6, ASTEROID:SHELL=47, ASTEROID:SIMULATED=1, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 10 sky rock-near -> sky
+MATRIX-WITNESS 11 shot sodium-3-rock-near -> shot sodium-3-rock-near.png
 MATRIX-WITNESS SHOT sodium-3-rock-near.png Saved screenshot as sodium-3-rock-near.png
 MATRIX-WITNESS PIXELS sodium-rock-near width=1280 height=720 bright=35846 meanLuma=29.889 grid=1cd0837018ec433b
+MATRIX-WITNESS 12 pixels sodium-rock-near -> pixels
+MATRIX-WITNESS 13 frames sodium-rock-near 10 -> recording 10 s
 MATRIX-WITNESS FRAMES sodium-rock-near count=11211 mean_ms=0.892 median_ms=0.850 p95_ms=1.129 p99_ms=1.597 max_ms=4.846 fps=1121.1
+MATRIX-WITNESS 14 shot sodium-4-station-near -> shot sodium-4-station-near.png
 MATRIX-WITNESS SHOT sodium-4-station-near.png Saved screenshot as sodium-4-station-near.png
 MATRIX-WITNESS SKY ion-glyph dimension=voidcraft:space available=true received=76 total=62 {ANOMALY:NEAR_FIELD=1, ASTEROID:NEAR_FIELD=7, ASTEROID:SHELL=47, DERELICT:NEAR_FIELD=1, DERELICT:SHELL=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:NEAR_FIELD=1}
+MATRIX-WITNESS 15 sky ion-glyph -> sky
+MATRIX-WITNESS 16 shot sodium-5-anomaly-glyph -> shot sodium-5-anomaly-glyph.png
 MATRIX-WITNESS SHOT sodium-5-anomaly-glyph.png Saved screenshot as sodium-5-anomaly-glyph.png
 MATRIX-WITNESS PIXELS sodium-before-options width=1280 height=720 bright=6401 meanLuma=28.097 grid=cda8633d43f0ef20
+MATRIX-WITNESS 17 pixels sodium-before-options -> pixels
 MATRIX-WITNESS OPTION graphics-fast graphics=fast
+MATRIX-WITNESS 18 option graphics-fast graphics fast -> option graphics=fast
 MATRIX-WITNESS PIXELS sodium-fast width=1280 height=720 bright=5497 meanLuma=27.956 grid=11f4083719c5a9d4
+MATRIX-WITNESS 19 pixels sodium-fast -> pixels
+MATRIX-WITNESS 20 shot sodium-6-graphics-fast -> shot sodium-6-graphics-fast.png
 MATRIX-WITNESS SHOT sodium-6-graphics-fast.png Saved screenshot as sodium-6-graphics-fast.png
+MATRIX-WITNESS 21 frames sodium-fast 6 -> recording 6 s
 MATRIX-WITNESS FRAMES sodium-fast count=10164 mean_ms=0.590 median_ms=0.553 p95_ms=0.810 p99_ms=1.233 max_ms=2.967 fps=1694.0
 MATRIX-WITNESS OPTION graphics-fancy graphics=fancy
+MATRIX-WITNESS 22 option graphics-fancy graphics fancy -> option graphics=fancy
 MATRIX-WITNESS PIXELS sodium-fancy width=1280 height=720 bright=7324 meanLuma=28.154 grid=d3d0bf6186567a94
+MATRIX-WITNESS 23 pixels sodium-fancy -> pixels
 MATRIX-WITNESS OPTION rd-2 renderDistance=2
+MATRIX-WITNESS 24 option rd-2 renderDistance 2 -> option renderDistance=2
 MATRIX-WITNESS PIXELS sodium-rd2 width=1280 height=720 bright=4827 meanLuma=24.036 grid=61340789372ea9a2
+MATRIX-WITNESS 25 pixels sodium-rd2 -> pixels
+MATRIX-WITNESS 26 shot sodium-7-render-distance-2 -> shot sodium-7-render-distance-2.png
 MATRIX-WITNESS SHOT sodium-7-render-distance-2.png Saved screenshot as sodium-7-render-distance-2.png
 MATRIX-WITNESS SKY rd2 dimension=voidcraft:space available=true received=102 total=39 {ANOMALY:NEAR_FIELD=1, ASTEROID:SHELL=30, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 27 sky rd2 -> sky
 MATRIX-WITNESS OPTION rd-32 renderDistance=32
+MATRIX-WITNESS 28 option rd-32 renderDistance 32 -> option renderDistance=32
 MATRIX-WITNESS PIXELS sodium-rd32 width=1280 height=720 bright=7146 meanLuma=32.157 grid=a3c63ae5bb34705c
+MATRIX-WITNESS 29 pixels sodium-rd32 -> pixels
+MATRIX-WITNESS 30 shot sodium-8-render-distance-32 -> shot sodium-8-render-distance-32.png
 MATRIX-WITNESS SHOT sodium-8-render-distance-32.png Saved screenshot as sodium-8-render-distance-32.png
+MATRIX-WITNESS 31 frames sodium-rd32 8 -> recording 8 s
 MATRIX-WITNESS FRAMES sodium-rd32 count=9606 mean_ms=0.833 median_ms=0.793 p95_ms=1.094 p99_ms=1.473 max_ms=3.859 fps=1200.8
 MATRIX-WITNESS OPTION rd-12 renderDistance=12
+MATRIX-WITNESS 32 option rd-12 renderDistance 12 -> option renderDistance=12
 MATRIX-WITNESS PIXELS sodium-before-reload width=1280 height=720 bright=7062 meanLuma=28.131 grid=902d82f9999908b4
+MATRIX-WITNESS 33 pixels sodium-before-reload -> pixels
+MATRIX-WITNESS 34 reload sodium -> reloading
 MATRIX-WITNESS RELOADED sodium in 1065 ms
 MATRIX-WITNESS SKY after-reload dimension=voidcraft:space available=true received=132 total=39 {ANOMALY:NEAR_FIELD=1, ASTEROID:SHELL=30, DERELICT:SHELL=2, FIELD:NEAR_FIELD=1, PLANET:IMPOSTOR=3, STAR:NEAR_FIELD=1, STATION:SHELL=1}
+MATRIX-WITNESS 35 sky after-reload -> sky
 MATRIX-WITNESS PIXELS sodium-after-reload width=1280 height=720 bright=6208 meanLuma=28.091 grid=2c987c75b4a72c13
+MATRIX-WITNESS 36 pixels sodium-after-reload -> pixels
+MATRIX-WITNESS 37 shot sodium-9-after-reload -> shot sodium-9-after-reload.png
 MATRIX-WITNESS SHOT sodium-9-after-reload.png Saved screenshot as sodium-9-after-reload.png
 MATRIX-WITNESS RESIZE small 960x540
+MATRIX-WITNESS 38 resize small 960 540 -> resize 960x540
 MATRIX-WITNESS PIXELS sodium-960x540 width=960 height=540 bright=4293 meanLuma=28.216 grid=2008df9ac40a322e
+MATRIX-WITNESS 39 pixels sodium-960x540 -> pixels
+MATRIX-WITNESS 40 shot sodium-10-resize-960x540 -> shot sodium-10-resize-960x540.png
 MATRIX-WITNESS SHOT sodium-10-resize-960x540.png Saved screenshot as sodium-10-resize-960x540.png
 MATRIX-WITNESS RESIZE large 1600x900
+MATRIX-WITNESS 41 resize large 1600 900 -> resize 1600x900
 MATRIX-WITNESS PIXELS sodium-1600x900 width=1600 height=900 bright=9457 meanLuma=28.013 grid=65635b01595edcaf
+MATRIX-WITNESS 42 pixels sodium-1600x900 -> pixels
+MATRIX-WITNESS 43 shot sodium-11-resize-1600x900 -> shot sodium-11-resize-1600x900.png
 MATRIX-WITNESS SHOT sodium-11-resize-1600x900.png Saved screenshot as sodium-11-resize-1600x900.png
 MATRIX-WITNESS RESIZE back 1280x720
+MATRIX-WITNESS 44 resize back 1280 720 -> resize 1280x720
 MATRIX-WITNESS SKY big-x-glyph dimension=voidcraft:space available=true received=151 total=6 {ASTEROID:NEAR_FIELD=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 45 sky big-x-glyph -> sky
+MATRIX-WITNESS 46 shot sodium-12-x2000000-glyph -> shot sodium-12-x2000000-glyph.png
 MATRIX-WITNESS SHOT sodium-12-x2000000-glyph.png Saved screenshot as sodium-12-x2000000-glyph.png
 MATRIX-WITNESS SKY big-x-near dimension=voidcraft:space available=true received=166 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 47 sky big-x-near -> sky
+MATRIX-WITNESS 48 shot sodium-13-x2000000-near -> shot sodium-13-x2000000-near.png
 MATRIX-WITNESS SHOT sodium-13-x2000000-near.png Saved screenshot as sodium-13-x2000000-near.png
 MATRIX-WITNESS PIXELS sodium-x2000000-near width=1280 height=720 bright=21928 meanLuma=28.839 grid=b47901297cd3b79f
+MATRIX-WITNESS 49 pixels sodium-x2000000-near -> pixels
 MATRIX-WITNESS SKY big-z-near dimension=voidcraft:space available=true received=183 total=6 {ASTEROID:SIMULATED=1, FIELD:SHELL=2, PLANET:IMPOSTOR=2, STAR:SHELL=1}
+MATRIX-WITNESS 50 sky big-z-near -> sky
+MATRIX-WITNESS 51 shot sodium-14-z2000000-near -> shot sodium-14-z2000000-near.png
 MATRIX-WITNESS SHOT sodium-14-z2000000-near.png Saved screenshot as sodium-14-z2000000-near.png
 MATRIX-WITNESS SKY envelope-omitted dimension=voidcraft:space available=false received=185 total=0 {}
+MATRIX-WITNESS 52 sky envelope-omitted -> sky
+MATRIX-WITNESS 53 shot sodium-15-x29999000 -> shot sodium-15-x29999000.png
 MATRIX-WITNESS SHOT sodium-15-x29999000.png Saved screenshot as sodium-15-x29999000.png
 MATRIX-WITNESS REPORT sodium-end pos=(29999000.500,128.500,29999000.500) dimension=voidcraft:space mode=SPECTATOR
+MATRIX-WITNESS 54 report sodium-end -> reported

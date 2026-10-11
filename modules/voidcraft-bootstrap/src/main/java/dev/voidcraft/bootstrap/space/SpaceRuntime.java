@@ -704,10 +704,11 @@ public final class SpaceRuntime {
     }
 
     /**
-     * Records how long one whole server tick took, from the start of the tick to the end of everything Voidcraft does
-     * at its end. Vanilla's own tick times (the {@code server:} line of the stats) are tallied before Fabric's
-     * end-of-tick event, so they leave out the space step and every other end-of-tick system; this is the wall time
-     * the tick really took (ADR-0109 D12: 50 ms is the limit for 20 TPS).
+     * Records how long one whole server tick took, from Voidcraft's start-of-tick listener to the end of its
+     * end-of-tick listener. Vanilla's own tick times (the {@code server:} line of the stats) are tallied before
+     * Fabric's end-of-tick event, so they leave out the space step and every other end-of-tick system; this includes
+     * them (ADR-0109 D12: 50 ms is the limit for 20 TPS). It still leaves out the work between ticks and other mods'
+     * listeners that run outside Voidcraft's two, so the ticks a second the server really keeps is the cross-check.
      *
      * @param nanos the duration
      */
@@ -1082,12 +1083,7 @@ public final class SpaceRuntime {
                 TickTimeWindow.percentile(mspt, 0.50) / 1.0e6, TickTimeWindow.percentile(mspt, 0.95) / 1.0e6,
                 TickTimeWindow.percentile(mspt, 1.0) / 1.0e6,
                 (heap.totalMemory() - heap.freeMemory()) >> 20, heap.maxMemory() >> 20));
-        lines.add(String.format(Locale.ROOT,
-                "server whole tick: samples=%d p50Ms=%.2f p95Ms=%.2f maxMs=%.2f over50Ms=%d "
-                        + "(vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)",
-                whole.length, TickTimeWindow.percentile(whole, 0.50) / 1.0e6,
-                TickTimeWindow.percentile(whole, 0.95) / 1.0e6, TickTimeWindow.percentile(whole, 1.0) / 1.0e6,
-                TickTimeWindow.countAbove(whole, 50_000_000L)));
+        lines.add(TickTimeWindow.wholeTickLine(whole));
         lines.add(loadedChunksLine());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey key = ActorKeys.fromUuid(player.getUUID());

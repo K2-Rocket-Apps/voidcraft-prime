@@ -15,8 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The durable object-state table at the record counts the issue names (0, 1k, 10k, the 65,536 default cap and the 262,144
- * ceiling): what a snapshot, an encode, a write, a load and a decode cost, how big the file is, and what the heap holds.
+ * The durable object-state table at the record counts the issue names (0, 1k, 10k, the 65,536 default cap and the
+ * 262,144
+ * ceiling): what a snapshot, an encode, a write, a load and a decode cost, how big the file is, and what the heap
+ * holds.
  */
 final class StateBench {
 
@@ -50,7 +52,8 @@ final class StateBench {
             List<ObjectState> records = table.snapshot();
             Bench.line("");
             Bench.line("### " + count + " records");
-            Bench.line("heap a table holds with its " + count + " records (record, key and map entry): " + Bench.mib(retained)
+            Bench.line("heap a table holds with its " + count + " records (record, key and map entry):"
+                    + " " + Bench.mib(retained)
                     + (count == 0 ? "" : String.format(" (%.0f bytes a record)", retained / (double) count)));
             Bench.line("restore (build the sorted map from a list): " + Bench.time(5, 11, () -> {
                 ObjectStateTable fresh = new ObjectStateTable(new RecordCap(Math.max(count, 1)));

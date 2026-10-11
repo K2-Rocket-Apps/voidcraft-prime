@@ -224,7 +224,8 @@ class ObjectStateTableTest {
                 best = Math.min(best, took);
             }
         }
-        // A bound that catches an order of magnitude (a sort by key text was 27 times this), not a micro-timing.
-        assertTrue(best < 100_000_000L, "the best snapshot of " + cap + " records took " + best / 1_000_000 + " ms");
+        // A bound that catches the regression it names, not a micro-timing: the linear copy takes 0.5 to 2 ms for
+        // 65,536 records and a sort by key text took 54 ms, so 25 ms (the best of five runs) sits between them.
+        assertTrue(best < 25_000_000L, "the best snapshot of " + cap + " records took " + best / 1_000_000 + " ms");
     }
 }

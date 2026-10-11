@@ -72,6 +72,21 @@ class TickTimeWindowTest {
     }
 
     @Test
+    @DisplayName("the whole-tick line says the samples, the percentiles in ms and how many ticks went over 50 ms")
+    void line() {
+        TickTimeWindow window = new TickTimeWindow(8);
+        for (long millis : new long[] {4L, 5L, 6L, 40L, 51L, 120L}) {
+            window.record(millis * 1_000_000L);
+        }
+        assertEquals("server whole tick: samples=6 p50Ms=6.00 p95Ms=120.00 maxMs=120.00 over50Ms=2 "
+                + "(vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)",
+                TickTimeWindow.wholeTickLine(window.sorted()));
+        assertEquals("server whole tick: samples=0 p50Ms=0.00 p95Ms=0.00 maxMs=0.00 over50Ms=0 "
+                + "(vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)",
+                TickTimeWindow.wholeTickLine(new TickTimeWindow(1).sorted()));
+    }
+
+    @Test
     @DisplayName("a window must hold at least one sample")
     void capacity() {
         assertThrows(IllegalArgumentException.class, () -> new TickTimeWindow(0));

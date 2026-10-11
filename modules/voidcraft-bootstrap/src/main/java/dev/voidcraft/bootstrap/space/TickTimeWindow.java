@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.space;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * The most recent tick-time samples, in nanoseconds, in a fixed ring (ADR-0109 D12): what {@code space stats} reads its
@@ -59,6 +60,20 @@ final class TickTimeWindow {
         }
         int index = (int) Math.ceil(share * sorted.length) - 1;
         return sorted[Math.max(0, Math.min(sorted.length - 1, index))];
+    }
+
+    /**
+     * The {@code space stats} line for the whole tick.
+     *
+     * @param sorted the samples, smallest first
+     * @return {@code server whole tick: samples=<n> p50Ms=.. p95Ms=.. maxMs=.. over50Ms=<n>} and a note
+     */
+    static String wholeTickLine(long[] sorted) {
+        return String.format(Locale.ROOT,
+                "server whole tick: samples=%d p50Ms=%.2f p95Ms=%.2f maxMs=%.2f over50Ms=%d "
+                        + "(vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)",
+                sorted.length, percentile(sorted, 0.50) / 1.0e6, percentile(sorted, 0.95) / 1.0e6,
+                percentile(sorted, 1.0) / 1.0e6, countAbove(sorted, 50_000_000L));
     }
 
     /** @return how many of the sorted samples are strictly larger than the limit */

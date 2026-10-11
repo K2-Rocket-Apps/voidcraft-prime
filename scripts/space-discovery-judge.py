@@ -439,7 +439,8 @@ if "A" in stages:
         check("stage A fly: nothing holds the rock before the ship comes, with both players 19 km away",
               FLY_ROCK not in fa0 or not re.search(re.escape(FLY_ROCK) + r" \w+ (ACTIVE|ACTIVATING)", fa0), fa0[:200])
         check("stage A fly: the fixture was given engines and the autopilot took the goto",
-              "installed fixture on " in server_a and any("autopilot" in line.lower() for line in capture(server_a, "fgoto")),
+              "installed fixture on " in server_a and any(
+                  re.search(r"autopilot GOTO on ship#\d+ to \(", line) for line in capture(server_a, "fgoto")),
               " | ".join(capture(server_a, "fgoto"))[:200])
         poll_logs = [(i, " ".join(capture(server_a, "fa%d" % i))) for i in range(1, 101)]
         poll_logs = [(i, text) for i, text in poll_logs if text]

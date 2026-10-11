@@ -167,8 +167,8 @@ appearance. It is never told a position, and it has no way to ask for one.
 - **A resend is triggered by movement as well as by the clock.** An observer who has moved 32 m since
   their last sky is sent a new one, subject to the existing 10-tick minimum gap, because a rock a
   kilometre away changes direction visibly while the 2-second refresh is still counting. **The 32 m
-  threshold, the 10-tick gap and the 2-second refresh are provisional implementation and test values.**
-  Slice 4 measures them against ADR-0003's network budget before they become accepted defaults.
+  threshold, the 10-tick gap and the 2-second refresh were provisional implementation and test values; slice 4
+  measured them against ADR-0003's network budget ("Slice 4 as built") and they stand.**
 - **A per-observer byte budget enforces the hard limit.** The 10-tick gap alone lets a moving observer be
   sent a sky every half second, which for 64 bodies at the longest keys (9,680 bytes) is 19,360 B/s: 2.4
   times ADR-0003 D5's 8 KiB/s mean, because movement, not the refresh interval, is what sends. The test
@@ -185,7 +185,7 @@ appearance. It is never told a position, and it has no way to ask for one.
   under fast movement is refreshed less often than every 10 ticks, and the longest wait is after a sky
   grows while the bucket has been drained by medium ones: about 3.5 seconds. A sky that has just shrunk
   also waits for the bucket to cover the size of the one before it. The 60% share and the burst are
-  provisional like the other values, and slice 4 measures them; the 8 KiB/s they are a share of is not
+  provisional like the other values, and slice 4 measured them ("Slice 4 as built"); the 8 KiB/s they are a share of is not
   provisional.
 - **Wire v2** appended one `SkyAppearance` byte per entry and the new kinds. **Wire v3** (slice 2) keeps that
   layout and adds ordinals: the `SIMULATED` level of detail, the `DERELICT` kind and the station and derelict
@@ -519,7 +519,7 @@ its slice 2 fingerprint).
   benchmark look better. The goal is a stable 20 TPS and predictable multiplayer behavior.
 - **The wire is the likeliest budget to bite.** A key travels as ASCII on every refresh. If slice 4
   measures it over budget, a per-session key table with delta sends is the measured optimization, and
-  it is not built speculatively. (Slice 4 measured it at 2.4 KB/s on the reference server and at most 4.0 KB/s in the
+  it is not built speculatively. (Slice 4 measured it at 2.05 KB/s on the reference server and at most 3.98 KB/s in the
   densest belt the format allows, against 8 KiB/s, so the table is **not built**.)
 
 ## Decision D13: The long-term invariant is server authority
@@ -676,69 +676,76 @@ issue set; each is one constant or one line, named in the cost column.
 Slice 4 builds no content class. It measures the framework at the approved object counts and decides, number by number, whether
 each provisional value of D12 (and of D5 and D6) stays. **It changes one number: the spawned-vessel cap of Issue #414, from 8
 (ceiling 32) to 4 (ceiling 8), because a standing ship costs far more than ADR-0111 guessed** (below). Every other default and
-ceiling stands. Its other code changes are diagnostics, because the measurement needed them: `space stats` gained a **`server whole tick`** line, the wall time of the whole
-tick from its start to the end of everything Voidcraft does at its end, and a **`server chunks loaded`** line, the chunks each
-dimension holds in memory. The first exists because vanilla's own tick times (the `server:` line) are tallied *before* Fabric's
-end-of-tick event, so they leave out the space step and every other end-of-tick system: a run read from them alone would have
-reported a tick that is shorter than the one the server really ran (`TickTimeWindow` holds both rings; its test pins the
-percentiles). Every number below is in `verification/issue-38-space-content/pr4/`, with the command that made it.
+ceiling stands. Its other code changes are diagnostics, because the measurement needed them: `space stats` gained a
+**`server whole tick`** line, the wall time of the whole tick from Voidcraft's start-of-tick listener to the end of its
+end-of-tick listener, and a **`server chunks loaded`** line, the chunks each dimension holds in memory. The first exists because
+vanilla's own tick times (the `server:` line) are tallied *before* Fabric's end-of-tick event, so they leave out the space step
+and every other end-of-tick system: a run read from them alone reports a tick shorter than the one the server ran
+(`TickTimeWindow` holds both rings; its test pins the percentiles and the line). Every number below is in a file under
+`verification/issue-38-space-content/pr4/`: the benchmark's in `bench/bench-*.txt`, the reference server's printed from the
+committed run by `pr4/analyze-r710.py <run directory>`, the matrix's in `matrix/witness-*.txt`. None comes from an uncommitted run.
 
 ### What was measured, where, and what it cannot show
 
 | Part | Machine and method | Shows | Does not show |
 |---|---|---|---|
-| `pr4/bench/` | this development machine (16 CPUs, JDK 17, a fixed 2 GiB heap, the throughput collector); the real `SpaceSkyService` over a fake world whose block writes are hash-map inserts; 20 warm-up calls, then 51 timed calls, each timed alone | the framework's own cost: the state table, the activation pass, the sky projection and its bytes, approach and leave 200 times | the engine's cost of a block write or a chunk ticket |
-| `pr4/r710/` | the Proxmox VM ADR-0003 names (8 vCPU Xeon X5690 at 3.47 GHz, 33 GiB, Ubuntu 24.04, OpenJDK 17.0.20, `-Xms12G -Xmx12G`, G1), in a directory and on a port of its own, **sharing the VM with the owner's own test server** (a second 12 GiB JVM; load average 2.3 before and 4.2 after); one real client in an Xvfb | the whole server: the engine's cost of a block write and a ticket, the garbage collector, bytes on a real connection | a quiet machine: every number carries the host's load. The framework part was run five times (the first stood the observer inside a rock, which stalled its own build, and is not used); the committed run is the last, and the others agree with it where compared |
-| `pr4/matrix/` | this machine's RTX 4070 Laptop GPU on a real display | frame times, GPU memory, pictures, in four renderer variants | a verdict on what is convincing: that is read from the screenshots, below; and no frame time is a budget |
+| `pr4/bench/` | this development machine (16 CPUs, JDK 17, a fixed 2 GiB heap, the throughput collector); the real `SpaceSkyService` over a fake world whose block writes are hash-map inserts. A timed quantity is a warm-up and then timed calls, each timed alone (20 and 51 for the table's snapshot, lookup and snapshot object; fewer for the heavier ones: every line prints its counts); the activation, interest and churn scenarios time every tick of one scenario | the framework's own cost: the state table, the activation pass, the sky projection and its bytes, approach and leave 200 times | the engine's cost of a block write or a chunk ticket; "load from disk" reads a file just written, so it is a warm read |
+| `pr4/r710/`, `pr4/r710-vessels/` | the Proxmox VM ADR-0003 names (8 vCPU Xeon X5690 at 3.47 GHz, 32.5 GiB, Ubuntu 24.04, OpenJDK 17.0.20, `-Xms12G -Xmx12G`, default G1), in a directory and on a port of its own, `view-distance` 10, `simulation-distance` 8, a flat world, **sharing the VM with the owner's own test server** (a second 12 GiB JVM; load average 1.65 before and 4.79 after); one real client in an Xvfb. The framework part was run five times while the harness was being fixed (the first stood the observer inside a rock and stalled its own build); only the last is committed | the whole server: the engine's cost of a block write and a ticket, the garbage collector, bytes on a real connection | a quiet machine: every number carries the host's load. The flight is 120 jumps of 100 m, one every 1.45 s on average (the console's ssh round trip), 69 m/s over 174 s, and not 100 m/s: the benchmark's byte rates are the 100 m/s ones |
+| `pr4/matrix/` | this machine's RTX 4070 Laptop GPU on a real display | frame times, GPU memory (of the whole GPU, the desktop included), pictures, in four renderer variants | a verdict on what is convincing: that is read from the screenshots, below; and no frame time is a budget: ADR-0003 sets none for the client |
 | `scripts/space-discovery-smoke.sh`, phase `fly` | two real clients, software-rendered | a hull flown under its own engines across the 20,000 m naked-eye range both ways, holding a rock by its hull alone | frame time |
 
 ### The numbers, by cap
 
 | Cap (default / ceiling) | What was measured | Verdict |
 |---|---|---|
-| `durableStateRecords` (65,536 / 262,144) | A record costs **64 bytes** of file and **176 bytes** of heap: 4.0 MiB and 11 MiB at the default, 16.1 MiB and 44 MiB at the ceiling. The file loads at boot in 8.4 ms (35 ms at the ceiling) and is written, with its fsync, in 11.5 ms (49 ms) on the writer thread, never the tick. **What the tick pays is the snapshot it hands the writer:** a copy of the table that validates its order, **2.5 ms at the default (p95 4.1) and 21 ms at the ceiling**, taken at most once a second and only in a second where the state changed. A lookup is flat at 56 ns | **Keep both.** A table nobody fills costs nothing. A full one costs one tick in twenty 2.5 ms more while objects are being built or entered, which `ObjectStateTableTest.snapshotAtTheCapStaysLinear` now guards against becoming worse than linear. At the ceiling that tick is 21 ms: 42% of the budget of a tick, once a second, for as long as records keep changing |
-| `maxActiveObjects` (32 / 64) | On the reference server: **32 held** at the default with the tickets at their default of 512 chunks, deferring the 18 more rocks in range (`CAP_DEFERRED=18`); **50 held** at the ceiling (all that are in range of the observer), 800 of 2,048 chunks. Held and built, the space step costs **0.20 ms at p50 and 0.55 to 0.65 ms at p95 (max 2.7 to 3.2 ms)** for 32 and for 50 objects alike, against 0.12 ms and 0.26 ms for the same dimension with nothing held. In the benchmark, 64 objects held and built cost 48 µs a tick | **Keep both.** The per-object cost of *holding* is below what the measurement can separate from the cost of the pass itself |
-| `ticketedChunks` (512 / 2,048) | A rock of radius 24 m holds **16 chunks**. 32 of them hold 512: the default chunk cap and the default object cap **coincide exactly** for the default-sized rock, and the first cap an object larger than 24 m meets is the chunk cap (a station is larger). The cause named for either is `CAP_DEFERRED` | **Keep, and ask the owner** (Owner questions): whether 512 is still the number once the default pack's larger objects are common. Nothing is changed |
-| `realizationBlocksPerTick` (2,048 / 4,096) | **The space step costs about 2.6 µs a block**, in a straight line: **1.4 ms at p50 and 1.8 ms at p95 at 512 blocks a tick, 2.6 / 3.3 ms at 1,024, 5.2 / 6.4 ms at 2,048 and 10.7 / 12.5 ms at 4,096** (the median of each second the placer was working, 24 fresh rocks of 25.7 thousand blocks each, on the warm server). **The whole tick**, vanilla's part included, was **5.2 / 8.9 ms, 6.4 / 12.2 ms, 10.3 / 12.1 ms and 15.9 / 17.9 ms**: the typical second's p95, never near 50 ms; the worst second's p95 was 55, 123, 59 and 160 ms, collector pauses at every value alike; and the fraction of ticks over 50 ms was **2.5%, 2.3%, 5.3% and 2.4%**, which does not follow the budget (see the GC finding). A rock builds in 0.6 s at 2,048 and in 2.5 s at 512; 24 rocks in 16 s and in 60 s | **Keep 2,048, and revise the provisional test budget** (below). Lowering it to 512 would meet the 2 ms budget at p95 and cost four times the build time: a ship at 100 m/s crosses the 192 m activation range in 1.9 s, less than one rock's build at 512 |
-| `activationRangeMetres` (192 / 512) and the pass | The pass runs every five ticks and the benchmark's release comes **200 ticks after the player leaves** (the grace is 200) with the last ticket call at most 201 ticks after it, and nothing held or ticketed after 200 cycles of approach and leave: `bench-churn.txt` | **Keep** |
-| `plannedCellCache` (8,192 / 65,536), `cellsPerQuery` (4,096 / 16,384) | In flight at 100 m/s through the Cradle, 288 cells cached of 8,192, hit rate 0.995, never the cap (`cellCapHits=0`), at most 12 cells visited by a query | **Keep** |
-| `maxVessels` (32 / 256), `nakedEyeRangeMetres` (20,000 / 100,000) | A hull flown 1,500 m under its own engines crosses the 20,000 m range in both directions with neither client missing a sky (`scripts/space-discovery-smoke.sh`, phase `fly`) | **Keep** |
-| Network (ADR-0003: 8 KiB/s mean and 16 KiB in a tick) | On the reference server, with a real client: **1.3 KB/s** at rest, **2.4 KB/s** flying at 100 m/s for 120 s, the largest sky **3,308 bytes**. In the benchmark, for 1, 10 and 50 observers at 100 m/s: **3.3 KB/s** at the busiest client (2.5 times under the mean) and **3,298 bytes** at most in a tick (5.0 times under), through a belt at the densest the format allows (4,000 milli, 64 bodies): **3.98 KB/s and 3,569 bytes**. The 60% share the projector gives itself is 4,915 B/s | **Keep** `MOVE_RESEND_METRES` 32 m, the 10-tick gap and the 40-tick refresh. The "wire is the likeliest budget to bite" fear of D12 did not come true: the per-session key table is **not built** |
-| Memory | The live set after each young collection on the reference server: **390 MiB** idle, **401 MiB** with 32 objects held and built, **416 MiB** with 50, 586 MiB flying (the chunks of the whole route), 544 MiB after leaving; the benchmark's heap for 64 held and built objects is 7.3 MiB including the fake world's own cells | **No leak, no growth the framework causes**; 200 approach-and-leave cycles ended 0.03 MiB over where they began |
+| `durableStateRecords` (65,536 / 262,144) | A record costs **64 bytes** of file and **176 bytes** of heap: 4.0 MiB and 11 MiB at the default, 16.1 MiB and 44 MiB at the ceiling (ADR-0003 D4's retained Voidcraft heap is 64 MiB at the S tier, 384 at L). The file loads at boot in 8.8 ms (36 ms at the ceiling) and is written, with its fsync, in 11.8 ms (48 ms) on the writer thread, never the tick. **What the tick pays is the snapshot it hands the writer:** a copy of the table that validates its order, **1.9 ms at the default (p95 4.6) and 21 ms at the ceiling**, taken once a second at most and only in a second where the state changed. A lookup is 34 to 68 ns | **Keep both.** A table nobody fills costs nothing. A full one costs one tick in twenty 1.9 ms more while objects are being built or entered, and `ObjectStateTableTest.snapshotAtTheCapStaysLinear` now fails a snapshot that is worse than linear (a sort took 54 ms). At the ceiling that tick is 21 ms: 42% of the budget of a tick, once a second, for as long as records keep changing |
+| `maxActiveObjects` (32 / 64) | On the reference server: **32 held** at the default with the tickets at their default of 512 chunks, deferring the 18 more rocks in range (`CAP_DEFERRED=18`); **50 held** at the ceiling (all that are in range of the observer), 800 of 2,048 chunks. Held and built, the space step costs **0.20 ms at p50 and 0.60 to 0.65 ms at p95 (max 2.5 and 7.2 ms)** for 32 and for 50 objects, against 0.12 ms, 0.29 ms and 1.7 ms for the same dimension with nothing held. In the benchmark, 64 objects held and built cost 48 µs a tick | **Keep both.** The cost of *holding* is below what the measurement can separate from the pass itself |
+| `ticketedChunks` (512 / 2,048) | A rock of radius 24 m holds **16 chunks**. 32 of them hold 512: the default chunk cap and the default object cap **coincide exactly** for the default-sized rock, and an object larger than 24 m holds more than 16 chunks, so it meets the chunk cap first. The cause named for either is `CAP_DEFERRED` | **Keep, and ask the owner** (Owner questions). Nothing is changed |
+| `realizationBlocksPerTick` (2,048 / 4,096) | **The space step costs about 2.5 µs a block** (2.3 to 2.9 by budget, from each second's p50 step over the blocks a tick of it placed): **1.4 ms at p50 and 1.8 ms at p95 at 512 blocks a tick, 2.5 / 3.2 ms at 1,024, 5.1 / 6.4 ms at 2,048 and 9.6 / 12.3 ms at 4,096** (the median over the seconds the placer was working of the second's p50 and p95; 24 fresh rocks, 572,603 to 648,964 blocks in all (23.9 to 27.0 thousand each), on the warm server). **The whole tick**, vanilla's part included, was **5.0 / 9.8, 6.4 / 10.4, 9.7 / 12.9 and 14.9 / 17.2 ms**: the typical working second's p95, never near 50 ms; the worst second's p95 was 53.6, 54.2, 57.5 and 51.9 ms; and the fraction of ticks over 50 ms was **3.0%, 2.0%, 4.6% and 3.7%**, which does not follow the budget (see "What the measurements changed"). A rock builds in 0.6 s at 2,048 and in 2.4 s at 512; the 24 rocks took 15 s at 2,048 and 8 s at 4,096, and were not done after 40 s at 512 | **Keep 2,048, and revise the provisional test budget** (below). Lowering it to 512 would meet the 2 ms budget at p95 and cost four times the build time: a ship at 100 m/s crosses the 192 m activation range in 1.9 s, less than one rock's build at 512 |
+| `activationRangeMetres` (192 / 512) and the pass | The pass runs every five ticks. In the benchmark, with the grace at 200 ticks, every object is released 200 to 204 ticks after the player left and the last ticket call comes 189 to 202 ticks after (`bench-activation.txt`), and after 200 cycles of approach and leave nothing is held or ticketed (`bench-churn.txt`) | **Keep** |
+| `plannedCellCache` (8,192 / 65,536), `cellsPerQuery` (4,096 / 16,384) | In the flight, 288 cells cached of 8,192, hit rate 0.995, never the cap (`cellCapHits=0`); the last query visited 12 to 288 cells (`lastCellsVisited` is the last query's, in the four samples of the flight) | **Keep** |
+| `maxVessels` (32 / 256), `nakedEyeRangeMetres` (20,000 / 100,000) | One hull flown 1,500 m under its own engines crosses the 20,000 m range in both directions with neither client missing a sky (`scripts/space-discovery-smoke.sh`, phase `fly`). **Nothing was measured at 32 tracked vessels** | **Keep, unmeasured** at the count |
+| Network (ADR-0003: 8 KiB/s mean and 16 KiB in a tick) | On the reference server, with a real client: **1.39 KB/s** at rest, **2.05 KB/s** over the flight (69 m/s in jumps), the largest sky **2,863 bytes**. In the benchmark, for 1, 10 and 50 observers at a true 100 m/s: **3.3 KB/s** at the busiest client (2.5 times under the mean) and **3,298 bytes** at most in a tick (5.0 times under), through a belt at the densest the format allows (4,000 milli, 64 bodies): **3.98 KB/s and 3,569 bytes**. The 60% share the projector gives itself is 4,915 B/s | **Keep** `MOVE_RESEND_METRES` 32 m, the 10-tick gap and the 40-tick refresh. The "wire is the likeliest budget to bite" fear of D12 did not come true: the per-session key table is **not built** |
+| Memory (ADR-0003 D4: retained Voidcraft heap 64 MiB at S; GC p99 pause 25 ms and max 150 ms; allocation 400 KiB a tick) | **Retained heap: well inside.** The table is 11 MiB at the default cap and 44 MiB at the ceiling, 64 held and built objects 7.3 MiB with the benchmark's fake world cells, and 200 approach-and-leave cycles end 0.03 MiB over where they began. On the reference server the heap after a young collection (an upper bound of the live set) was 408 MiB idle, 417 with 32 objects held and built, 432 with 50, 590 flying and 552 after leaving, the objects' share about 10 to 25 MiB. **GC pauses and allocation: not met by the server, and not the framework's to meet**: the JVM-wide young pauses were 64 ms at the median (p95 114, max 157) before the vessel stages, in every phase including idle with nothing held, at about 1 GiB a second of allocation in every phase (992 idle, 961 and 960 with 32 and 50 objects held, 1,183 flying) | **Keep.** The framework's own allocation per tick was not separated from the rest of the server's; the GC limits of ADR-0003 D4 are not met by the reference server's default collector with this mod stack, idle (an owner question) |
 
 ### What the measurements changed
 
 1. **The provisional test budget of D12, "a space-system tick of 2 ms at p95", is split in two, and the owner is told.** It
-   **holds when nothing is being built**: 0.26 ms at p95 idle, 0.65 ms with 32 objects held, 0.55 ms with 50, so it is 3 times
-   under, and the same on the reference server and in the benchmark. It **does not hold while the placer is working at the default
-   2,048 blocks a tick**: 5.2 ms at p50 and 6.4 ms at p95, because the engine's cost of a block write (2.6 µs) is inside the
-   step. D12 says a provisional budget is "confirmed or revised by slice 4's measurements rather than forced", and that no figure is
-   raised to make a benchmark look better; this does neither. **The 2 ms stays the budget of the step at rest, the build step is
-   bounded by `realization_blocks_per_tick` × 2.6 µs (5.3 ms at the default, 10.7 ms at the ceiling), and the goal it was
-   standing for, a stable 20 TPS, is measured on the whole tick**: the typical second's p95 whole tick is at most 18 ms at every budget and
-   4.5 ms at rest. **Ruling: GAMEPLAY-VALUE** (below).
-2. **A tick over 50 ms is the collector's, not the framework's.** The reference server's G1 young collections took **66 ms at the
-   median, 112 ms at p95 and 170 ms at the worst, 141 of them in the run, 97 of the 149 pauses of every kind at 50 ms or more**,
-   at an allocation rate of about 1 GiB a second **in every phase, including before any object was held** (995 MiB/s idle,
-   961 MiB/s with 32 objects held, 960 MiB/s with 50, 1,186 MiB/s flying: the framework adds nothing the rate can show). A pause lands inside a tick with the probability that the tick is busy, which is
-   why a tick over 50 ms is 0 of 1,200 at rest and 2 to 5% of the ticks that are building or flying, at every block budget alike.
-   Of the 34 seconds of the builds in which a tick went over 50 ms, 15 had a pause of 30 ms or more in them and most of the
-   rest were the first seconds after a build began (new chunks). The space step itself, in the warm builds, was never over 17 ms
-   except twice, in seconds that held a 66 ms and a 76 ms pause (the step is wall time, so a pause inside it counts).
-3. **The first realization after boot costs one tick of 150 to 200 ms**, in every run that sampled it (the space step: 147, 202 and
-   181 ms; in the last, in a second with no collector pause). I take it for cold code and the first chunks, and every later build,
-   at the same budget, ran at most 17 ms outside a pause. Not investigated further (Honest gaps).
+   **holds when nothing is being built**: 0.29 ms at p95 idle, 0.65 ms with 32 objects held, 0.60 ms with 50, so it is 3 times under.
+   It **does not hold while the placer is working at the default 2,048 blocks a tick**: 5.1 ms at p50 and 6.4 ms at p95 in the
+   typical working second (the worst single tick's step was 10.2 ms), because the engine's cost of a block write (about 2.5 µs) is
+   inside the step. For scale, ADR-0003 D3's *whole* Voidcraft p95 is 6 ms at the S tier and 25 ms at the M tier, so the build
+   step alone is the S tier's total. D12 says a provisional budget is "confirmed or revised by slice 4's measurements rather than
+   forced", and that no figure is raised to make a benchmark look better; this does neither. **The 2 ms at p95 stays the budget of
+   the step at rest. The build step is bounded by `realization_blocks_per_tick` at about 2.5 µs a block: a p95 of 6.4 ms at the
+   default and 12.3 ms at the ceiling, as measured, for as long as a build lasts (15 s for 24 rocks). The goal the 2 ms stood for,
+   a stable 20 TPS, is measured on the whole tick**: the typical working second's p95 is at most 17.2 ms at every budget, and at
+   rest 4.3 to 5.0 ms against ADR-0003's whole-server target of 50. **Ruling: GAMEPLAY-VALUE** (below).
+2. **Ticks over 50 ms: more than half meet a collector pause; the rest do not.** On the reference server **the young collections
+   took 64 ms at the median, 114 at p95 and 157 at the worst before the vessel stages, 160 of the 224 pauses of the whole log at
+   50 ms or more**, at about 1 GiB a second of allocation in every phase, **idle with nothing held included**. A pause lands inside
+   a tick with the probability that the tick is busy, which is why 1 tick of 620 (idle) and none of 2,400 (32 and 50 objects held)
+   went over 50 ms at rest, and 2.0 to 4.6% of the ticks that were building went over at every block budget, and 49 of 1,200 in
+   the flight. Of the 40 seconds of the builds (`build32`, `build64` and the four budgets) in which a tick went over 50 ms,
+   **23 had a pause of 30 ms or more in them**, 2 coincide with chunks falling away by 100 or more (a finished set's tickets
+   lapsing), 5 are the first seconds after a build began (new chunks), and **10 I cannot explain** (`analyze-r710.py` prints the
+   classes). I cannot say what share of all ticks over 50 ms the framework's tickets and unloads cause; no tick of the space step, in the four
+   budgets' builds, was over 13.4 ms.
+3. **The first realization after boot costs one tick of 144 ms in the step and 653 ms in the whole tick**, in the committed run
+   (an earlier run measured 147 to 202 ms), with no collector pause in that second. I take it for cold code and the first chunks;
+   it was sampled only at the default budget, so I do not know what it is at another. Not investigated further (Honest gaps).
 4. **Reading `space stats` was wrong in one way, now fixed**: the `server:` line's tick times end before Voidcraft's end-of-tick
-   work, so a build at 2,048 blocks a tick read as 3.9 ms at p50 on the reference server while the tick it was part of took
-   10 ms. The `server whole tick` line, taken from the start of the tick to the end of the end-of-tick work, is the one to quote.
+   work, so a build at 2,048 blocks a tick reads as 3.9 ms at p50 where the whole tick took 10. The `server whole tick` line is the
+   one to quote. It still leaves out the work between ticks and other mods' listeners outside Voidcraft's two, so the ticks a
+   second the server really keeps (21 in a 30 s window at 8 ships, 11 at 32) is the cross-check.
 
 ### What a standing vessel costs (the caps of Issue #414), and what changed
 
-ADR-0111 D10 left `max_spawned_vessels` (8, ceiling 32) provisional for this slice, on a guess: "each standing vessel keeps about
-nine world chunks and as many shipyard chunks ticking for ever, so 32 hulls is about 580 chunks". **The measurement says the guess
-was wrong by about a factor of 150, and it changes a number.** A sweep on the reference server (1, 2, 4, 8, 12, 16, 24 and 32
-survey skiffs of 299 blocks standing, the player 2 km away, nothing else in the world; each count read over 30 s once everything
-stood and had settled; `pr4/r710-vessels/`):
+ADR-0111 D10 left `max_spawned_vessels` (8, ceiling 32) provisional for this slice, on a guess that each standing vessel keeps
+"about nine world chunks and as many shipyard chunks ticking for ever" and that "32 hulls is about 580 chunks". **The measurement
+says the guess was wrong by about a factor of 150, and it changes a number.** A sweep on the reference server (1, 2, 4, 8, 12, 16,
+24 and 32 survey skiffs of 299 blocks standing, the player 2 km away, nothing else in the world; each count read over 30 s once
+everything stood and had settled; `pr4/r710-vessels/`):
 
 | Ships standing | Whole tick p50 / p95 / max (ms) | Ticks over 50 ms | Chunks loaded in `voidcraft:space` |
 |---|---|---|---|
@@ -752,78 +759,90 @@ stood and had settled; `pr4/r710-vessels/`):
 | 32 | 89.0 / 108.0 / 143.0 | 338 of 338 | 91,351 (**11 ticks a second**) |
 
 - **Every ship adds 2,775 chunks** (exactly, at every step; the first ship's 5,326 includes about 2,550 the dimension already held)
-  **and about 3 ms of every tick**, 4 ms between 8 and 12. The vanilla part of the tick (the `server:` line) is the same number, so
-  it is the engine ticking the chunks, not Voidcraft's step (0.1 ms).
-- **It does not depend on the hull's size**: eight hulls of 23,040 blocks stood at 32.4 ms at p50 and 38.1 at p95, eight skiffs of
-  299 at 31.1 and 35.8, in separate runs.
-- **ADR-0003's whole-server targets (p50 at most 40 ms, p95 at most 50 ms)** hold at 8 ships on the reference server, with nothing
-  else in the world, and not at 12. A linear fit through the whole curve puts p50 at 40 ms at 12.5 ships. A server also hosts
+  **and about 3 ms of every tick up to 12 ships** (3.3 ms a ship from 4 to 8, 4.1 from 8 to 12, 0.35 from 12 to 16 where the tick
+  saturates near 50 ms). The vanilla part of the tick (the `server:` line) is the same number, so it is the engine ticking the
+  chunks, not Voidcraft's step (0.05 to 0.13 ms in every window).
+- **Hull size: no difference measured for hulls up to 24 m across.** Eight hulls of 23,040 blocks stood at 32.4 ms at p50 and 38.1
+  at p95, eight skiffs of 299 at 31.1 and 35.8, in separate runs, and the big hulls hold 2,819 chunks each against 2,775. The
+  mechanism below says a larger hull holds more (templates may be 129 m across, ADR-0111), which was not measured.
+- **ADR-0003's whole-server targets for every tier (p50 at most 40 ms, p95 at most 50 ms, p99 at most 75 ms)** hold at 8 ships on
+  the reference server, with nothing else in the world, and not at 12; interpolating between the measured 8 and 12, p50 reaches
+  40 ms at about 10 ships and p95 reaches 50 ms at about 11. **The S tier's own server p50 target, 30 ms, is already missed by 1 ms
+  at 8 ships (31.1)**; at 4 ships (17.9) it holds with room, and interpolating, 30 ms is reached at about 7.7. A server also hosts
   players, ships and combat, which are the other half of the tick.
 - **Why, as far as I traced it:** `VsShipAdapter.keepBlockRegionResident` renews a region ticket of the hull's chunk half-extent
   plus a nine-chunk margin (ADR-0030 D2) for every loaded ship, and the engine holds a ticket of that radius as a square of
   chunks loaded at decreasing statuses out to about 26 chunks, ticking the inner ones. I did not trace the engine's chunk
   statuses; the per-ship numbers above are the measurement and the radius is my reading of it.
 - **The build of a ship stops the game thread.** The world save before `STANDING` (ADR-0111 D6) took 0.29 to 0.43 s for each of the
-  first eight ships and 0.68 to 1.35 s for each of the next 24 (the world held 24,000 to 91,000 chunks by then): 21.6 s of game
-  thread in all for 32, in ticks of 0.3 to 0.5 s and, late in the build, ticks that took a second (`pr4/r710/vessel-saves.txt`: the 8 hulls of 23,040 blocks, then 24 skiffs).
+  first eight ships and 0.68 to 1.35 s for each of the next 24 (the world held 25,000 to 91,000 chunks by then): 21.6 s of game
+  thread in all for 32, in ticks of 0.3 to 0.5 s and, late in the build, ticks that took a second (`pr4/r710/vessel-saves.txt`: the
+  8 hulls of 23,040 blocks, then 24 skiffs). **The collector's pauses in that half of the log are longer than anywhere else**: 200
+  to 776 ms, overlapping those saves (`pr4/r710/gc.log`), so the save is not the only cause of the long ticks.
 - **Despawning many at once is dangerous.** Taking all 32 ships away within 32 seconds ended the run: about 91,000 chunks lost their
   tickets together, the engine's unload pass saved them in **one tick of 60 seconds**, and the watchdog stopped the server
   (`pr4/r710-vessels/crash-report-despawn-all.txt`: the stack is the chunk cache's tick, the chunk map's unload pass and the
   serialisation of a chunk; I read vanilla's unload pass as ignoring its time budget past 2,000 queued chunks, which I did not
-  check in its source). The operator's rule, in
-  the guide: a few at a time.
+  check in its source). **Nothing was measured with fewer ships despawned**, and one ship's 2,775 chunks already exceed that
+  2,000 by my reading, so the guide's advice to take them away one at a time and watch the tick is a precaution and not a
+  measured safe rate.
+- **`max_vessel_blocks` and `vessel_blocks_per_tick` were not measured.** No committed file separates the spawner's per-block
+  cost (P8's commit) from the rest of the tick: the space step reads 0.05 to 0.13 ms while a vessel builds and the P8 commit is in
+  no line. They stay at 25,000 and 2,048, as ADR-0111 set them, **unmeasured**; 8 hulls of 23,040 blocks stood within the 60 s
+  the stage sampled, and that is all this run says about them.
 
-**The ruling: `max_spawned_vessels` is 4 by default and 8 at most** (it was 8 and 32). The ceiling is the largest count whose
-measured whole tick meets ADR-0003's targets with room; the default is the share of the tick a decorative, unowned, cold vessel is
-worth: 4 ships are 18 ms at p50, over a third of the tick on this machine. `max_vessel_blocks` (25,000) and `vessel_blocks_per_tick`
-(2,048) are unchanged: the first is not what a ship costs, and building at the second is the same cost per block as realization
-(2.6 µs). **Ruling: GAMEPLAY-VALUE** (below).
+**The ruling: `max_spawned_vessels` is 4 by default and 8 at most** (it was 8 and 32). The ceiling is the largest count measured
+that meets ADR-0003's every-tier targets (it misses the S tier's own p50 of 30 ms by 1 ms; 7 would meet it, by interpolation, and
+was not measured); the default is the share of the tick a decorative, unowned, cold vessel is worth: 4 ships are 18 ms at p50
+including the 6 ms the server costs with none, over a third of the tick on this machine. **Ruling: GAMEPLAY-VALUE** (below).
 
 ### The renderer matrix: what the screenshots show
 
 `scripts/space-renderer-matrix.sh` ran on this machine's real GPU (an NVIDIA GeForce RTX 4070 Laptop, OpenGL 3.2.0 NVIDIA
-615.78.08, on the X display of a Wayland session) with the default pack and two curated rocks, in four variants: **vanilla**, **Sodium 0.5.13**,
-**Sodium with Iris 1.7.6 with shaders off**, and **Iris with one named shader pack (Complementary Reimagined r5.9.3) as an
-observation**: D14 rules the matrix, and ADR-0060 claims no shader pack, so the fourth is described and nothing about it is
-claimed. Each variant ran on a fresh world (a different level seed, so the small procedural rocks of the sky differ from variant
-to variant; the curated rocks and the station are the same), looked at the sky from the Cradle, at the rock's glyph from 230 m,
-at the rock realized from 15 m, at the station, and at the ion current's glyph once discovered; changed graphics to fast and
-fancy; set the render distance to 2 and to 32; reloaded the resource packs as F3+T does; resized the window to 960 x 540 and
-1,600 x 900; and stood at x = 2,000,000 (300 m from a glyph, then 15 m from the realized rock), at z = 2,000,000, and at
-x = 29,999,000. 60 screenshots, a framebuffer hash and a lit-pixel count at each step, and the loader's mod list and GL renderer
-string, are in `pr4/matrix/`.
+615.78.08, on the X display of a Wayland session) with the default pack and two curated rocks, in four variants: **vanilla**,
+**Sodium 0.5.13**, **Sodium with Iris 1.7.6 with shaders off**, and **Iris with one named shader pack (Complementary Reimagined
+r5.9.3) as an observation**: D14 rules the matrix, and ADR-0060 claims no shader pack, so the fourth is described and nothing
+about it is claimed. Each variant ran on a fresh world (a different level seed, so the small procedural rocks of the sky differ
+from variant to variant; the curated rocks and the station are the same), looked at the sky from the Cradle, at the rock's glyph
+from 230 m, at the rock realized from 15 m, at the station, and at the ion current's glyph once discovered; changed graphics to fast
+and fancy; set the render distance to 2 and to 32; reloaded the resource packs as F3+T does; resized the window to 960 x 540 and
+1,600 x 900; and stood at x = 2,000,000 (a glyph at 300 m, then the realized rock at 15 m), at z = 2,000,000 (the realized rock),
+and at x = 29,999,000. 60 screenshots were taken, 32 kept as JPEG in `pr4/matrix/keyframes/` (eight of each variant), and the
+mod list, the GL renderer, every frame time and a pixel count and a framebuffer hash for 12 of the steps are in
+`pr4/matrix/witness-<variant>.txt`.
 
 **What I saw, looking at 17 of the 60 screenshots** (vanilla: its six key frames, render distance 2 and z = 2,000,000; Sodium and
 Sodium with Iris: the sky and the rock; Iris with the pack: the sky, rock, station, ion current and far-out frames). In the frames
 I looked at, vanilla, Sodium and Sodium with Iris show the same picture, which is the result; the fourth is different:
 
-- *The sky from the Cradle* (`*-1-far-sky.png`, vanilla, Sodium and Iris with shaders off): a dark blue-grey sky with a
+- *The sky from the Cradle* (`*-1-far-sky.jpg`, vanilla, Sodium and Iris with shaders off): a dark blue-grey sky with a
   scattering of white stars, a thin bright line of tiny dots running across the whole width at the horizon (the belt seen edge-on),
   a small pale-blue planet low at the centre, and a dozen or two grey-brown rocks of different sizes drawn as shaded
   ellipses. In a different place in each variant (the seed), the same in kind.
-- *The rock realized* (`*-3-rock-near.png`): a 48 m block asteroid fills the middle of the frame, dark grey stone with patches of
+- *The rock realized* (`*-3-rock-near.jpg`): a 48 m block asteroid fills the middle of the frame, dark grey stone with patches of
   darker deepslate, cavities and ledges, lit from one side, with the pale-blue planet beside it and small glyph rocks around it. It
   is the same asteroid, block for block, in the three variants.
-- *The station* (`*-4-station-near.png`): a wide thin ring with rows of lit teal window panels along its face, a tall mast above
+- *The station* (`*-4-station-near.jpg`): a wide thin ring with rows of lit teal window panels along its face, a tall mast above
   it ending in a small crown, and a shorter mast and a base below.
-- *The ion current* (`*-5-anomaly-glyph.png`): a violet halo around a darker disc, with rocks scattered across it and in front,
-  and the pale-blue planet and a reddish body at the edges.
-- *At x = 2,000,000 and at z = 2,000,000* (`*-13-x2000000-near.png`, `*-14-z2000000-near.png`): the curated rock there, realized,
+- *The ion current* (`*-5-anomaly-glyph.jpg`): a violet halo around a darker disc, with rocks scattered across it and in front,
+  and the pale-blue planet and a reddish body at the edges. The glow pulses (its opacity swings between 0.5 and 1), so its
+  brightness differs between frames of the same view.
+- *At x = 2,000,000 and at z = 2,000,000* (`*-13-x2000000-near.jpg`, `*-14-z2000000-near.jpg`): the curated rock there, realized,
   15 m away: grey stone with deepslate in patches, with edges as clean as at the origin (no visible stepping or tearing in a still
   frame; a still frame cannot show jitter in motion, which `SpaceLargeCoordinateSkyTest` and the golden-value tests cover as
-  arithmetic). At *x = 29,999,000* (`*-15-x29999000.png`): **stars only**, no body, no glyph: the server sends no sky outside the
+  arithmetic). At *x = 29,999,000* (`*-15-x29999000.jpg`): **stars only**, no body, no glyph: the server sends no sky outside the
   6.5 million metre sector envelope, by design, and the client draws its own starfield.
-- *Render distance 2* still draws the whole sky (the sky is not bound to it).
-- **With the shader pack** (`sodium-iris-pack-*.png`) **the picture is different, and not what Voidcraft draws.** The pack
-  replaces the sky: the frames show a hazy dark horizon with banks of clouds, a dark ground-like floor and a few faint stars. **The
-  glyph rocks and the planet are gone**, the belt's thin line of dots is faint at the horizon, the realized rock and the station
-  are black silhouettes (nothing lights them), and the ion current appears only as a dim blue disc. The framebuffer is lit (28,000
-  pixels in the sky) but by the pack. This is an observation and not a defect to fix here: ADR-0060 claims no shader-pack
-  compatibility until its own issue, and nothing in this record claims one.
+- *Render distance 2* (`vanilla-7-render-distance-2.jpg`) still draws the whole sky (the sky is not bound to it).
+- **With the shader pack** (`sodium-iris-pack-*.jpg`) **the picture is different, and not what Voidcraft draws.** The pack puts its
+  own sky over Voidcraft's: a hazy dark horizon with banks of clouds and a dark ground-like floor. **Voidcraft's glyphs are mostly
+  washed out**: where the planet and the reddish body are in the other variants there are only faint, flat discs, the glyph
+  rocks are not distinguishable, the belt's line of dots is faint at the horizon, the realized rock is a black silhouette (nothing
+  lights it), the station is dark with its window grid just visible and its crown lit orange, and the ion current is a dim blue
+  disc. The framebuffer is lit (28,000 pixels in the sky) mostly by the pack. This is an observation and not a defect to fix
+  here: ADR-0060 claims no shader-pack compatibility until its own issue, and nothing in this record claims one.
 
 **What the numbers say** (`pr4/matrix/witness-*.txt`; frame times are this machine's and are observations, not a budget). The
-compositor of a Wayland session presents at its own rate; the rows are what the client drew, 10 s a row, with vsync off and a
-260 fps limit in the options:
+rows are what the client drew over 10 s, with vsync off and Minecraft's "unlimited" setting (260) as the frame limit:
 
 | Variant | Sky from the Cradle | Beside the realized rock | Fast graphics | Render distance 32 | GPU memory (MiB, before / joined / end) |
 |---|---|---|---|---|---|
@@ -832,65 +851,79 @@ compositor of a Wayland session presents at its own rate; the rows are what the 
 | Sodium + Iris, shaders off | 0.83 ms (p95 1.1, max 21.4), 1,203 fps | 0.89 ms (p95 1.2, max 5.5), 1,120 fps | 0.59 ms, 1,683 fps | 0.82 ms, 1,218 fps | 1,559 / 1,669 / 1,655 |
 | Iris with a shader pack | 1.60 ms (p95 2.3, max 6.5), 624 fps | 1.67 ms (p95 2.3, max 9.2), 601 fps | 1.44 ms, 695 fps | 4.78 ms (p95 5.9), 209 fps | 1,570 / **1,938** / 1,836 |
 
-- **The sky costs the client about a millisecond.** At 1.2 ms a frame beside the realized rock, the sky, the rock and the
-  render-distance-12 world together are inside 0.9 to 1.2 ms in every variant but the pack's, and Sodium and Iris with shaders off
-  are within noise of each other.
-- **The framebuffer proves the sky is drawn after every change**: the lit-pixel count is non-zero and the hash differs at every one
-  of the 12 steps in each of the three claimed variants (fast, fancy, render distances 2 and 32, before and after a resource
-  reload, both resizes, large coordinates). The sky renderer holds no GPU object and no resource (it draws immediate-mode with a
-  built-in shader), so a resource reload has nothing of it to rebuild, and the frame after F3+T shows the sky again.
+- **A whole frame, sky and rock and the render-distance-12 world together, takes 0.89 to 1.20 ms** in vanilla, Sodium and Sodium
+  with Iris (shaders off) beside the realized rock, and Sodium and Iris with shaders off are within noise of each other. No frame
+  without the sky was measured, so the sky's own share is not separated.
+- **The framebuffer changed at every one of the 12 steps that have a pixel count, in each of the three claimed variants**
+  (fast, fancy, render distances 2 and 32, before and after a resource reload, both resizes, x = 2,000,000 near): the count is
+  non-zero and the hash differs from every other step's. That shows a frame was drawn and changed; it does **not** show the sky is
+  in it (the client's own stars and the pulsing glow also light pixels), so "the sky survives each change" rests on the
+  screenshots I looked at (the sky in render distance 2; x = 2,000,000 and z = 2,000,000 near), and on the sky renderer holding no
+  GPU object and no resource (it draws immediate-mode with a built-in shader), so a resource reload has nothing of it to rebuild.
+  The other 43 screenshots are unexamined.
 - **One thing I cannot explain:** vanilla at render distance 32 ran at 59 fps, a median of 16.6 ms, which is one refresh of a 60 Hz
   display, where Sodium and Sodium with Iris ran the same step at 1,200 fps. The run does not separate a compositor throttle from a
   rendering cost; not repeated (Honest gaps).
 - The shader pack costs about twice Sodium's frame time at the sky and **270 MiB of GPU memory**, and 4.8 ms a frame at render
-  distance 32; it is the only variant that shows a cost, and what it draws is not Voidcraft's sky.
+  distance 32; it is the only variant that shows a cost, and what it draws is mostly not Voidcraft's sky.
 
 ### Rulings I made (GAMEPLAY-VALUE), with the cost if each is wrong
 
 - **`realization_blocks_per_tick` stays 2,048 and the 2 ms budget is split.** If the owner wants the 2 ms to hold while a rock is
-  being built, the value is **512** (1.8 ms at p95 measured): a rock then takes 2.5 s to appear instead of 0.6 s, and a ship at
+  being built, the value is **512** (1.8 ms at p95 measured): a rock then takes 2.4 s to appear instead of 0.6 s, and a ship at
   100 m/s is on top of it before it is done. If 2,048 is wrong the other way, a slower machine builds in the same number of ticks
-  at a larger share of each: the whole tick has four times the headroom here.
+  at a larger share of each: the whole tick has about four times the headroom here (12.9 ms at p95 against 50).
 - **`max_spawned_vessels` becomes 4 (ceiling 8), from 8 (ceiling 32).** If 4 is wrong (too low): a server that wants 5 vessels
-  raises it in its own `limits`, up to 8, and pays 3 ms a tick each on the reference machine; a faster machine pays less. If 8 is
-  wrong (too high): a server at 8 sits at about 31 ms at p50 with nothing else running and leaves little for players and combat;
-  the operator lowers it. The cost of the old 32 was 11 ticks a second and a watchdog kill on despawn.
-- **The state table's cap stays 65,536.** If it is wrong, high: a full table costs a 2.5 ms tick once a second while records are
+  raises it in its own `limits`, up to 8, and pays about 3 ms a tick each on the reference machine; a faster machine pays less. If 8
+  is wrong (too high): a server at 8 sits at 31 ms at p50 with nothing else running, which misses the S tier's own 30 ms by 1 ms,
+  and leaves little for players and combat; the operator lowers it. The cost of the old 32 was 11 ticks a second and a watchdog
+  kill on despawn.
+- **The state table's cap stays 65,536.** If it is wrong, high: a full table costs a 1.9 ms tick once a second while records are
   changing; low: a new realization is deferred with `STATE_CAP`.
 
 ### Owner questions (nothing changed)
 
-- **Is 512 chunks still the default ticket cap?** It is exactly 32 rocks of 24 m, and a station (larger) meets it first.
-  Raising it costs memory and ticking chunks; its ceiling, 2,048, was measured at 800 chunks held with 50 objects.
+- **Is 512 chunks still the default ticket cap?** It is exactly 32 rocks of 24 m, and an object larger than that holds more than
+  16 chunks and so meets it first. Raising it costs memory and ticking chunks; its ceiling, 2,048, was measured at 800 chunks held
+  with 50 objects.
 - **Should a vessel nobody is near hold 2,775 chunks?** The per-ship cost is the nine-chunk keep-alive margin of ADR-0030 D2, which
   keeps a ship resident for physics whoever is near. A smaller margin for a parked, unowned, cold hull would let a server hold more
   vessels; it is the adapter's rule and a different issue's, and slice 4 changes nothing there.
 - **The world save before a vessel stands** (ADR-0111) pauses the game thread for 0.3 to 1.3 s a ship (21.6 s for 32). With the
   cap at 4 that is about 1.5 s at boot. The alternative, waiting for the engine's autosave, delays binding by up to five minutes and
   needs a mixin.
+- **ADR-0003 D4's GC limits (p99 pause 25 ms, max 150 ms) are not met by the reference server's default G1** with this mod stack,
+  idle, with a real client joined: the young pauses were 64 ms at the median before the vessel stages. The framework does not cause
+  them (the rate of allocation is the same with and without it), but the issue asks that the memory budgets pass; tuning the
+  collector (a smaller young generation, a pause target) was not tried.
+- **Do you want the 2 ms to hold while building (512 blocks a tick)?** See the rulings.
 
 ### Honest gaps (slice 4)
 
-- **The reference-server numbers are one shared VM's**: the owner's own test server runs on it (load 2 to 4), one client was joined,
-  and the collector is the default G1 with a 12 GiB heap, untuned (young pauses of 66 ms at the median). The framework part was run
-  five times, the first not usable, and the other four agree where compared (the space step at rest 0.26 to 0.65 ms at p95, the
-  build at 2,048 blocks a tick 5.1 to 5.3 ms at p50); the committed run is the last. A tick over 50 ms is mostly that collector, which this issue neither tuned nor measured
-  apart from the framework.
-- **The first realization after boot is one tick of 150 to 200 ms**, in every run. I did not find which part of it is cold code and
-  which is the first chunk work.
-- **Network at 10 and 50 observers is the benchmark's, not the reference server's**: the server run had one client. The benchmark
-  drives the real `SpaceSkyService` and counts the real encoded bytes, but not a connection.
+- **The reference-server numbers are one shared VM's**: the owner's own test server runs on it (load 1.7 to 4.8), one client was
+  joined, and the collector is the default G1 with a 12 GiB heap, untuned. The committed run is one of five; each number above
+  is its own and `analyze-r710.py` prints it. A tick over 50 ms is explained only in part (item 2 of "What the measurements changed").
+- **The first realization after boot is one tick of 144 ms** (an earlier run: 147 to 202). I did not find which part of it is
+  cold code and which is the first chunk work, nor what it is at a block budget other than 2,048.
+- **Network at 10 and 50 observers is the benchmark's, not the reference server's**: the server run had one client, and its flight
+  is 69 m/s in 100 m jumps. The benchmark drives the real `SpaceSkyService` and counts the real encoded bytes, but not a connection.
+- **Allocation per tick (ADR-0003 D4: 400 KiB at S) was not measured for the framework alone**; the JVM-wide rate is about 1 GiB a
+  second with and without it, which cannot resolve 8 MB a second.
 - **The renderer matrix is one machine's** (an NVIDIA RTX 4070 Laptop on a Wayland session) and the frame times are observations.
   Vanilla at render distance 32 ran at 59 frames a second, one refresh of a 60 Hz display, where the same step ran at 1,200 in the
-  other variants; I do not know whether that is a compositor throttle or a cost. With a shader pack the sky is not Voidcraft's.
+  other variants; I do not know whether that is a compositor throttle or a cost. With a shader pack the sky is mostly not Voidcraft's.
   **I looked at 17 of the sixty screenshots**: vanilla's six key frames and its render-distance-2 and z = 2,000,000 frames, the sky and
   the rock of Sodium and of Sodium with Iris, and the sky, rock, station, ion current and far-out frames of Iris with the pack. The
   rest are judged by their pixel counts and hashes only, so "the same picture" for Sodium and Sodium with Iris rests on two frames
-  each and on every step's counts.
+  each and on the counts. No render budget exists for the client in ADR-0003; the frame times are reported, not judged.
 - **The vessel sweep ran with the ceiling of 32** that was in force; it cannot be repeated above 8 without that ceiling. Its tail is
-  a watchdog crash I caused by despawning 32 ships at once (`R710_DESPAWN_ALL=1`), kept as evidence.
+  a watchdog crash my cleanup step caused by despawning 32 ships at once (`R710_DESPAWN_ALL=1`), kept as evidence. The committed
+  `vessels` stage (8 hulls, then 8 and 24 skiffs under 32) is likewise the old shape of that stage: the script now builds 4 and 8 hulls.
+- **Despawning fewer ships at once, the spawner's per-block cost and 32 tracked vessels were not measured.**
 - **The 512-chunk ticket cap and the 32-object cap coincide for a rock of 24 m** (an owner question above), and the cost of a
   ticket in the engine (the chunk loading that follows it) is inside the build numbers and not separated from them.
+- **The vessel smoke's 44 of 44 on the final code is not committed**: `scripts/vessel-spawn-smoke.sh` was re-run (its log is in my
+  scratch directory) and the evidence of Issue #414 stands; the other three smokes' evidence was refreshed.
 
 ## Rejected options
 
@@ -965,4 +998,5 @@ measurements: the benchmark (`pr4/bench/`), the reference-server run (`scripts/s
 `pr4/r710-vessels/`), the renderer matrix (`scripts/space-renderer-matrix.sh`: `pr4/matrix/`), the discovery smoke's `fly` phase, and
 `docs/space-content-acceptance.md`, which maps every acceptance criterion and required experiment of the issue to its evidence and
 its command. The three earlier live proofs were re-run on the final code: `scripts/space-content-smoke.sh` 25 of 25,
-`scripts/space-realization-smoke.sh` 73 of 73, and `scripts/vessel-spawn-smoke.sh` 44 of 44.
+`scripts/space-realization-smoke.sh` 73 of 73 (their evidence refreshed); `scripts/vessel-spawn-smoke.sh` 44 of 44 as well, with the
+lowered cap (Issue #414's committed evidence stands).

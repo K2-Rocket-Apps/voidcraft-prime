@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  */
 public final class ObjectsPersistence implements AutoCloseable {
 
-    /** How long without a change before the newest snapshot is written (ADR-0109 "Slice 4: measured budgets"). */
+    /** How long without a change before the newest snapshot is written (ADR-0109 "Slice 4 as built"). */
     public static final long QUIET_MILLIS = 2_000L;
 
     /** The longest a changed snapshot waits however often the state keeps changing. */

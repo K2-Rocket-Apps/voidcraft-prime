@@ -20,6 +20,20 @@ slf4j="$(find "${HOME}/.gradle/wrapper/dists" -name 'slf4j-api-1*.jar' | sort | 
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
 
+# The classes measured must be the sources': a stale build is refused, not timed.
+for module in model contract domain application persistence replication bootstrap; do
+    newest_in="${root}/modules/voidcraft-${module}/src/main"
+    built="${root}/build/subprojects/voidcraft-${module}/classes/java/main"
+    [ "${module}" = bootstrap ] && built="${root}/build/classes/java/main"
+    [ -d "${newest_in}" ] || continue
+    newest_class="$(find "${built}" -name '*.class' -printf '%T@\n' 2>/dev/null | sort -nr | sed -n 1p)"
+    [ -n "${newest_class}" ] || { echo "no classes in ${built}: run ./gradlew classes first" >&2; exit 2; }
+    if [ -n "$(find "${newest_in}" -name '*.java' -newermt "@${newest_class%.*}" -print 2>/dev/null | sed -n 1p)" ]; then
+        echo "stale: ${newest_in} has sources newer than ${built}: run ./gradlew classes first" >&2
+        exit 2
+    fi
+done
+
 classpath="${root}/build/classes/java/main:${root}/build/resources/main"
 for module in model contract domain application persistence replication; do
     classpath="${classpath}:${root}/build/subprojects/voidcraft-${module}/classes/java/main"

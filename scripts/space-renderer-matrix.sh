@@ -30,9 +30,10 @@
 #                    (default ComplementaryReimagined_r5.9.3.zip, from Modrinth, outside the repository)
 #   MATRIX_MODS      a directory holding the sodium-fabric-*.jar and iris-*.jar for 1.20.1 (default: the scratch directory
 #                    outside the repository that the run's notes name)
-#   MATRIX_EVIDENCE  1 copies six key frames of each variant (as JPEG), the summary and each client's witness lines into
+#   MATRIX_EVIDENCE  1 copies eight key frames of each variant (as JPEG), the summary and each client's witness lines into
 #                    verification/issue-38-space-content/pr4/matrix/
-# Exit: 0 when every variant ran to the end; it does not decide the look.
+# Exit: 0 when every variant's server exited cleanly and its client reported at least 12 pixel counts, a frame time, and no failed
+# step; it does not decide the look.
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,7 +59,6 @@ rock_x=150300;    rock_y=128;    rock_z=-200;    rock_r=24
 mkdir -p "${report_dir}" "${run_dir}"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${summary_file}"
-backup_dir="$(mktemp -d)"
 
 # The client is started by the server boot's driver, a subshell, so its process group is recorded in the summary file,
 # the one place the driver and this shell both see.
@@ -81,16 +81,16 @@ restore() {
     # Put back only what this run put there: a harness another run installed is not this run's to remove.
     if [ "${witness_installed}" = 1 ]; then
         rm -f "${witness_destination}"
-        [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+        # Only the one line this run inserted: another harness' line, or an edit made meanwhile, is left as it is.
+        sed -i '/^        RendererMatrixWitness\.register();$/d' "${client_bootstrap}"
     fi
-    rm -rf "${backup_dir}"
 }
 witness_installed=0
 trap restore EXIT
 trap 'exit 143' TERM
 
-if [ -e "${witness_destination}" ] || grep -q "RendererMatrixWitness.register()" "${client_bootstrap}"; then
-    echo "FAIL: a previous renderer-matrix witness harness is still installed; restore it first" >&2
+if [ -e "${witness_destination}" ] || grep -q 'Witness\.register()' "${client_bootstrap}"; then
+    echo "FAIL: a witness harness (this one or another run's) is still installed in the client; restore it first" >&2
     exit 2
 fi
 for jar in sodium-fabric iris; do
@@ -101,7 +101,6 @@ case " ${variants} " in
         [ -f "${mods_source}/shaderpacks/${shader_pack}" ] \
             || { echo "FAIL: no shader pack ${shader_pack} in ${mods_source}/shaderpacks" >&2; exit 2; } ;;
 esac
-cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${witness_source}" "${witness_destination}"
 witness_installed=1
 python3 -I - "${client_bootstrap}" <<'PY'
@@ -389,15 +388,31 @@ PROPERTIES
     cp "${repository_root}/${run_dir}/matrix-${variant}/screenshots/"*.png "${report_dir}/" 2>/dev/null || true
 done
 
+# A variant that never got past boot, or a witness step that failed, is a failed run and not a quiet one.
+matrix_failures=0
+for variant in ${variants}; do
+    client_output="${report_dir}/space-renderer-matrix-${variant}-client.log"
+    exit_status="$(grep -E "^EXIT_${variant}=" "${summary_file}" | tail -1 | cut -d= -f2-)"
+    pixel_lines="$(grep -c 'MATRIX-WITNESS PIXELS' "${client_output}" 2>/dev/null || true)"
+    frame_lines="$(grep -c 'MATRIX-WITNESS FRAMES' "${client_output}" 2>/dev/null || true)"
+    failed_steps="$(grep -c 'MATRIX-WITNESS [0-9]* .* -> FAILED' "${client_output}" 2>/dev/null || true)"
+    if [ "${exit_status:-?}" != "0" ] || [ "${pixel_lines:-0}" -lt 12 ] || [ "${frame_lines:-0}" -lt 1 ] || [ "${failed_steps:-0}" -gt 0 ]; then
+        echo "FAIL: ${variant}: server exit ${exit_status:-none}, ${pixel_lines:-0} pixel counts, ${frame_lines:-0} frame times, ${failed_steps:-0} failed steps" \
+            | tee -a "${summary_file}" >&2
+        matrix_failures=$((matrix_failures + 1))
+    fi
+done
+
 if [ "${MATRIX_EVIDENCE:-0}" = "1" ]; then
-    # Sixty full-size PNGs are 26 MiB of noise (the stars), so the repository keeps six frames of each variant as JPEG
-    # (quality 88): the sky, the rock realized, the station, the ion current, a rock at x = 2,000,000 and the sky outside the
-    # envelope. All of them stay in run/matrix-<variant>/screenshots/, and every step's framebuffer hash and lit-pixel count
+    # Sixty full-size PNGs are 26 MiB of noise (the stars), so the repository keeps eight frames of each variant as JPEG
+    # (quality 88): the sky, the rock realized, the station, the ion current, render distance 2, a rock at x = 2,000,000 and at
+    # z = 2,000,000, and the sky outside the envelope. All of them stay in run/matrix-<variant>/screenshots/, and every step's framebuffer hash and lit-pixel count
     # is in the witness file.
     mkdir -p "${evidence_dir}/keyframes"
     convert_image="$(command -v magick || command -v convert || true)"
+    [ -n "${convert_image}" ] || echo "WARNING: neither magick nor convert is installed: no key frames were kept" >&2
     for variant in ${variants}; do
-        for shot in 1-far-sky 3-rock-near 4-station-near 5-anomaly-glyph 13-x2000000-near 15-x29999000; do
+        for shot in 1-far-sky 3-rock-near 4-station-near 5-anomaly-glyph 7-render-distance-2 13-x2000000-near 14-z2000000-near 15-x29999000; do
             png="${repository_root}/${run_dir}/matrix-${variant}/screenshots/${variant}-${shot}.png"
             [ -f "${png}" ] && [ -n "${convert_image}" ] \
                 && "${convert_image}" "${png}" -quality 88 "${evidence_dir}/keyframes/${variant}-${shot}.jpg"
@@ -406,8 +421,9 @@ if [ "${MATRIX_EVIDENCE:-0}" = "1" ]; then
     sed -E 's/[[:space:]]+$//' "${summary_file}" > "${evidence_dir}/summary.txt"
     # What each client reported: the mods, the renderer, every pixel count, hash and frame time, in the order it ran.
     for variant in ${variants}; do
-        grep -h 'MATRIX-WITNESS [A-Z]' "${report_dir}/space-renderer-matrix-${variant}-client.log" 2>/dev/null \
+        grep -h 'MATRIX-WITNESS [A-Z0-9]' "${report_dir}/space-renderer-matrix-${variant}-client.log" 2>/dev/null \
             | sed -E 's/^\[[^]]*\] \[[^]]*\] \([^)]*\) //; s/[[:space:]]+$//' > "${evidence_dir}/witness-${variant}.txt" || true
     done
 fi
 echo "==> done; the summary is ${summary_file}" >&2
+[ "${matrix_failures}" -eq 0 ]

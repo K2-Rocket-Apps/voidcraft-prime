@@ -6,14 +6,16 @@ import java.util.Locale;
 import java.util.function.LongSupplier;
 
 /**
- * Issue #38 slice 4: the harness the numbers in ADR-0109's "Slice 4: measured budgets" come from. Nothing here is built
+ * Issue #38 slice 4: the harness the numbers in ADR-0109's "Slice 4 as built" come from. Nothing here is built
  * by Gradle or shipped; {@code run-bench.sh} compiles it into a scratch directory against the classes
  * {@code ./gradlew classes} built.
  *
- * <p>Method, the same for every timing: a warm-up of {@link #WARMUP} calls (the JIT has compiled what it will), then
- * {@link #RUNS} timed calls, each timed alone with {@code System.nanoTime}. The report is the best, the median and the
- * 95th percentile of those runs. The work a call does is returned as a number the harness sums into a sink the JVM
- * cannot prove unused, so a call is never optimised away.
+ * <p>Method for a timed quantity ({@link #time}): a warm-up (the JIT has compiled what it will), then timed calls, each
+ * timed alone with {@code System.nanoTime}; {@link #WARMUP} and {@link #RUNS} are the defaults and the heavier
+ * quantities use fewer, which every line prints. The report is the best, the median and the 95th percentile of those
+ * runs (with 11 runs the 95th percentile is the maximum). The work a call does is returned as a number the harness sums
+ * into a sink the JVM cannot prove unused, so a call is never optimised away. The activation, interest and churn
+ * scenarios do not use {@link #time}: they time every tick of one scenario after one smaller throwaway run.
  */
 final class Bench {
 
@@ -26,16 +28,18 @@ final class Bench {
     }
 
     /** One timed quantity: its best, median and 95th percentile, in nanoseconds. */
-    record Timing(long best, long median, long p95) {
+    record Timing(long best, long median, long p95, int warmup, int runs) {
 
         String ms() {
-            return String.format(Locale.ROOT, "best %.3f ms, median %.3f ms, p95 %.3f ms", best / 1e6, median / 1e6,
-                    p95 / 1e6);
+            return String.format(Locale.ROOT, "best %.3f ms, median %.3f ms, p95 %.3f ms [%d warm-up, %d"
+                    + " timed]", best / 1e6,
+                    median / 1e6, p95 / 1e6, warmup, runs);
         }
 
         String us() {
-            return String.format(Locale.ROOT, "best %.1f us, median %.1f us, p95 %.1f us", best / 1e3, median / 1e3,
-                    p95 / 1e3);
+            return String.format(Locale.ROOT, "best %.1f us, median %.1f us, p95 %.1f us [%d warm-up, %d"
+                    + " timed]", best / 1e3,
+                    median / 1e3, p95 / 1e3, warmup, runs);
         }
     }
 
@@ -57,7 +61,7 @@ final class Bench {
         }
         sink += acc;
         Arrays.sort(nanos);
-        return new Timing(nanos[0], nanos[runs / 2], nanos[(int) Math.ceil(runs * 0.95) - 1]);
+        return new Timing(nanos[0], nanos[runs / 2], nanos[(int) Math.ceil(runs * 0.95) - 1], warmup, runs);
     }
 
     /** The heap in use after the collector has had three goes, in bytes. */
@@ -97,6 +101,10 @@ final class Bench {
                 + System.getProperty("os.arch"));
         line("cpus: " + runtime.availableProcessors() + ", max heap: " + mib(runtime.maxMemory()));
         line("jvm flags: " + ManagementFactory.getRuntimeMXBean().getInputArguments());
-        line("method: " + WARMUP + " warm-up calls, then " + RUNS + " timed calls, each timed alone; best / median / p95");
+        line("method: a timed quantity is a warm-up then timed calls, each timed alone (the counts are on each"
+                + " line); best / "
+                + "median / p95, which over 11 runs is the maximum; the activation, interest and churn scenarios"
+                        + " time every "
+                + "tick of one scenario after one smaller throwaway run");
     }
 }

@@ -32,7 +32,10 @@ final class InterestBench {
     private InterestBench() {
     }
 
-    /** The default pack, with the Cradle's belt made as dense as the format lets a distribution be when {@code crowded}. */
+    /**
+     * The default pack, with the Cradle's belt made as dense as the format lets a distribution be when {@code
+     * crowded}.
+     */
     static ContentContents contents(boolean crowded) {
         ContentContents base = SpaceContentFiles.defaultPack();
         if (!crowded) {
@@ -128,11 +131,13 @@ final class InterestBench {
         Bench.line("### " + (crowded ? "crowded belt (8 slots, density 4,000 milli: 4 objects per 512 m cell)"
                 : "the default pack's Cradle") + ", " + observers + " observer" + (observers == 1 ? "" : "s")
                 + " at 100 m/s for " + (int) seconds + " s");
-        Bench.line(String.format(Locale.ROOT, "observe() per call: median %.1f us, p95 %.1f us, max %.1f us (%d calls); "
+        Bench.line(String.format(Locale.ROOT, "observe() per call: median %.1f us, p95 %.1f us, max %.1f us (%d"
+                + " calls); "
                 + "per server tick for all %d: about %.1f us", sorted[sorted.length / 2] / 1e3,
                 sorted[(int) Math.ceil(sorted.length * 0.95) - 1] / 1e3, sorted[sorted.length - 1] / 1e3,
                 sorted.length, observers, sorted[sorted.length / 2] / 1e3 * observers));
-        Bench.line(String.format(Locale.ROOT, "skies sent: %d in all, %.1f a second a client (the refresh is every 40 ticks "
+        Bench.line(String.format(Locale.ROOT, "skies sent: %d in all, %.1f a second a client (the refresh is every"
+                + " 40 ticks "
                 + "when nothing moves enough to matter)", totalSkies, totalSkies / seconds / observers));
         Bench.line(String.format(Locale.ROOT, "bytes: the busiest client's mean %d B/s (limit %d, headroom %.1fx); the "
                 + "largest sky in one tick %d B (limit %d, headroom %.1fx); largest sky ever %d B with %d bodies; the "
@@ -141,7 +146,8 @@ final class InterestBench {
                 TICK_LIMIT_BYTES, worstTick == 0 ? Double.POSITIVE_INFINITY : (double) TICK_LIMIT_BYTES / worstTick,
                 largestBytes, largestBodies, observers, worstAllObserversOneTick));
         if (worstMean > MEAN_LIMIT_BYTES_PER_SECOND || worstTick > TICK_LIMIT_BYTES) {
-            Bench.line("BREACH: ADR-0003's per-client limit is exceeded here, which is a defect to fix, not a budget to raise");
+            Bench.line("BREACH: ADR-0003's per-client limit is exceeded here, which is a defect to fix, not a budget"
+                    + " to raise");
         }
     }
 }

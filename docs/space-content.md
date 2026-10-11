@@ -1,7 +1,7 @@
 # Space content
 
 What `voidcraft:space` holds, how an operator changes it, and how a player is told about it. The design is
-[ADR-0109](decisions/0109-space-content-framework.md); this page is the practical side. It describes **slices 1 to 3**
+[ADR-0109](decisions/0109-space-content-framework.md); this page is the practical side. It describes **all four slices**
 of Issue #38. Content is *projected* to players (a starfield, Sol and its planets, asteroid regions as dust, individual
 asteroids, stations and wrecks as you near them), and, since slice 2, **made real**: when a player or a hull comes near an
 object it is built from blocks, kept loaded while something is near, remembered across restarts, and shown to clients as
@@ -166,10 +166,10 @@ before Voidcraft's end-of-tick work.
 
 | Cap | What it costs |
 |---|---|
-| `max_active_objects`, `ticketed_chunks` | Holding objects that are already built costs the space step 0.20 ms at p50 and 0.55 to 0.65 ms at p95 for 32 or for 50 objects, against 0.12 and 0.26 ms for the same dimension with nothing held. A rock of 24 m holds **16 chunks**: 32 of them are exactly the default 512, so an object larger than 24 m reaches the chunk cap before the object cap. `space activity` shows both counts; read them before raising either. |
-| `realization_blocks_per_tick` | While the placer works, the space step costs **about 2.6 µs a block**: 1.4 ms at p50 at 512, 2.6 ms at 1,024, 5.2 ms at the default 2,048 and 10.7 ms at the ceiling 4,096. The whole tick, vanilla's part included, had a p95 of 8.9, 12.2, 12.1 and 17.9 ms in the typical second of the build at those four values (the worst seconds went over 50 ms, at every value alike, in a collector pause). A rock of 25,700 blocks appears in 0.6 s at 2,048 and in 2.5 s at 512, and a ship at 100 m/s crosses the 192 m activation range in 1.9 s: lower the budget if the tick matters more than how soon objects appear. The first realization after boot is one tick of 150 to 200 ms whatever the value. |
-| `durable_state_records` | 64 bytes of file and 176 bytes of heap a record: 4.0 MiB and 11 MiB at the default, 16 MiB and 44 MiB at the ceiling. While records are changing the tick pays a copy of the table once a second: 2.5 ms at the default, 21 ms at the ceiling. |
-| Network | 1.3 KB/s a client at rest, 2.4 KB/s flying at 100 m/s through the Cradle, at most 3.6 KB in a tick (ADR-0003's limits: 8 KiB/s and 16 KiB). |
+| `max_active_objects`, `ticketed_chunks` | Holding objects that are already built costs the space step 0.20 ms at p50 and 0.60 to 0.65 ms at p95 for 32 or for 50 objects, against 0.12 and 0.29 ms for the same dimension with nothing held. A rock of 24 m holds **16 chunks**: 32 of them are exactly the default 512, so an object larger than 24 m holds more than 16 and reaches the chunk cap before the object cap. `space activity` shows both counts; read them before raising either. |
+| `realization_blocks_per_tick` | While the placer works, the space step costs **about 2.5 µs a block**: 1.4 ms at p50 at 512, 2.5 ms at 1,024, 5.1 ms at the default 2,048 and 9.6 ms at the ceiling 4,096 (p95 1.8, 3.2, 6.4 and 12.3 ms). The whole tick, vanilla's part included, had a p95 of 9.8, 10.4, 12.9 and 17.2 ms in the typical second of the build at those four values; 2 to 5% of the ticks of a build went over 50 ms at every value alike, more than half of them with a garbage-collection pause in the second. A rock of about 25 thousand blocks appears in 0.6 s at 2,048 and in 2.4 s at 512, and a ship at 100 m/s crosses the 192 m activation range in 1.9 s: lower the budget if the tick matters more than how soon objects appear. The first realization after boot was one tick of 144 ms at the default (not measured at the other values). |
+| `durable_state_records` | 64 bytes of file and 176 bytes of heap a record: 4.0 MiB and 11 MiB at the default, 16 MiB and 44 MiB at the ceiling. While records are changing the tick pays a copy of the table once a second: 1.9 ms at the default, 21 ms at the ceiling. |
+| Network | 1.39 KB/s a client at rest, 2.05 KB/s over a flight through the Cradle on the reference server (69 m/s in 100 m jumps), at most 2.9 KB in a tick there and 3.6 KB in the benchmark's densest belt at a true 100 m/s (ADR-0003's limits: 8 KiB/s and 16 KiB). |
 
 A value past its ceiling, or below 1, falls back to its default with a warning and the file still loads. **A type's own
 `activation_range_m` is different: it is not a limit, and does not fall back.** One outside 1 to 512 drops that whole type
@@ -468,12 +468,15 @@ took 11 blocks out, which stayed out across a restart.
 **Caps** are `max_spawned_vessels`, `max_vessel_blocks` and `vessel_blocks_per_tick` (see "Operational caps"). **A standing vessel is
 the most expensive thing content can put in a world.** No ship unloads (ADR-0005 O4) and the adapter keeps every chunk within nine
 of a loaded ship's bound resident (ADR-0030 D2), so each one holds **2,775 chunks loaded and costs about 3 ms of every tick** on
-the reference server, **whatever its size** (eight hulls of 23,040 blocks cost what eight skiffs of 299 do). Measured there, with
-nobody near: 1 ship 8.7 ms at p50, 4 ships 17.9, **8 ships 31.1 (p95 35.8)**, 12 ships 47.5 (p95 52.7, a quarter of the ticks over 50
-ms), 16 ships 48.9, 24 ships 63.7 (15 TPS) and **32 ships 89 ms (11 TPS)**, against ADR-0003's whole-server targets of p50 40 ms and
-p95 50 ms. That is why the default is 4 and the ceiling 8. Two more things to know: **despawning many ships at once is dangerous**
-(32 at once ended a run in the watchdog: about 91,000 chunks lost their tickets in one tick), so take them away a few at a time; and
-every ship's first build saves the world, which stops the game thread for 0.3 to 1.3 s (ADR-0111, "Honest gaps").
+the reference server (a larger hull was not measured to cost more: eight hulls of 23,040 blocks cost what eight skiffs of 299 do,
+but templates may be 129 m across). Measured there, with nobody near: 1 ship 8.7 ms at p50, 4 ships 17.9, **8 ships 31.1 (p95 35.8)**,
+12 ships 47.5 (p95 52.7, a quarter of the ticks over 50 ms), 16 ships 48.9, 24 ships 63.7 (15 ticks a second) and **32 ships 89 ms (11 ticks a
+second)**, against ADR-0003's whole-server targets of p50 40 ms and p95 50 ms for every tier (the S tier's own p50 target is 30 ms). That is
+why the default is 4 and the ceiling 8. Two more things to know: **despawning many ships at once is dangerous** (32 within 32
+seconds ended a run in the watchdog: about 91,000 chunks lost their tickets in one tick), so take them away one at a time and watch
+the tick; no smaller number was tried, and one ship's 2,775 chunks may already be a long tick; and every ship's first build saves the
+world, which stops the game thread for 0.3 to 1.3 s (0.3 to 0.4 s on a small world, ADR-0111; 0.7 to 1.3 s once the world held
+25,000 chunks or more, ADR-0109).
 
 ## Reloading
 
@@ -502,9 +505,9 @@ has discovered it, a vessel only within the naked-eye range and never to the cre
   have moved 32 m since the last one. **A discovery is sent at once**, because each player has a visibility version in the
   resend key, and a ship you step aboard or off drops or restores its entry within the 10-tick gap. A vessel becoming tracked or
   untracked changes the content revision for every observer, so each is sent one extra sky then, however far they are. **These timings were measured in slice 4** against
-  ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick) and stay: a client flying at 100 m/s through the Cradle was sent 2.4 KB/s
-  on the reference server and 3.3 KB/s in the benchmark (3.98 KB/s through the densest belt the format allows), and at most 3.6 KB
-  in a tick.
+  ADR-0003's network budget (8 KiB/s mean, 16 KiB per tick) and stay: a client flying through the Cradle was sent 2.05 KB/s
+  on the reference server (69 m/s in 100 m jumps) and 3.3 KB/s in the benchmark at a true 100 m/s (3.98 KB/s through the densest belt
+  the format allows), and at most 2.9 KB in a tick on the server and 3.6 KB in the benchmark.
 - Each player also has a **byte budget** for their sky, about 4.9 KB/s with a burst of one full sky, which is what
   keeps a fast ship in a dense field inside that mean. A resend the budget cannot pay for waits (up to about 3.5
   seconds at the very worst) and is retried; a small sky never notices it. Stepping out of the dimension and back
@@ -680,13 +683,14 @@ ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the midd
   the order from the server would disclose a rank, and that is a disclosure decision for a later slice.
 - **A client and a server on different versions of the mod cannot read each other's sky** (the wire is version 4).
   The client logs one line per connection saying so and draws only its own stars.
-- **The resend timings, the object-count caps and every activation value were measured in slice 4 and none was changed**
-  (ADR-0109, "Slice 4 as built"): 192 m, 256 m, the 10 s grace, 320 m, 32 active objects, 2,048 blocks a tick, 512 ticketed
-  chunks and 65,536 records, and slice 3's: the ion current's 0.3 m/s^2 and 96 m (approved, and fixed for the default instance),
-  the 20,000 m naked-eye range, 32 vessels, the vessel pose pass every 5 ticks and the glow's look. What they leave open is
-  listed there as owner questions: **a rock of 24 m holds 16 chunks, so 32 of them are exactly the 512 ticketed chunks, and a
-  larger object meets the chunk cap first**; and while the placer works the space step costs 5.2 ms a tick at 2,048 blocks a tick
-  (about 2.6 µs a block), over the 2 ms that holds at rest.
+- **What slice 4 measured, and what it did not** (ADR-0109, "Slice 4 as built"). Measured, and kept: the resend timings, 32 active
+  objects, 2,048 blocks a tick, 512 ticketed chunks, 65,536 records, the activation range and grace's release, and the cell cache.
+  Measured, and changed: the spawned-vessel cap. **Not measured, and so only as approved**: the ion current's 0.3 m/s^2 and 96 m
+  (fixed for the default instance), the 20,000 m naked-eye range at 32 tracked vessels, the vessel pose pass every 5 ticks, the
+  glow's look, and the vessel build's own cost per block. What the measurement leaves open is listed there as owner questions:
+  **a rock of 24 m holds 16 chunks, so 32 of them are exactly the 512 ticketed chunks, and a larger object meets the chunk cap
+  first**; and while the placer works the space step costs 5.1 ms at p50 and 6.4 ms at p95 a tick at 2,048 blocks a tick (about
+  2.5 µs a block), over the 2 ms that holds at rest.
 - **Two objects can overlap.** Procedural objects are placed independently; building is air only, so which block is where
   in the overlap depends on which was built first.
 - **A client's render distance is not known to the server's sky.** The glyph is hidden within the activation range, so a

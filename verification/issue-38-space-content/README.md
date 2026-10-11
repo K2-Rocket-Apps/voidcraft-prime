@@ -1,6 +1,6 @@
 # Issue #38: space content evidence
 
-Evidence for slices 1 to 3 of [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38) and
+Evidence for all four slices of [Issue #38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38) and
 [ADR-0109](../../docs/decisions/0109-space-content-framework.md): the data-driven space content, projected to a
 real client (slice 1, `pr1/`), made real as blocks (slice 2, `pr2/`) and, in slice 3, discovered player by player and
 pushing weightless players, with vessels tracked in the sky, proved with **two real clients** (`pr3/`, at the end of this
@@ -52,10 +52,10 @@ is listed in `docs/space-content.md`.
 ## What it does not show
 
 - **Frame times.** The client runs under Xvfb with Mesa's software rasteriser, so a frame time from it means
-  nothing for a player's hardware and none is recorded. Slice 4 measures on the reference server and a real GPU.
+  nothing for a player's hardware and none is recorded. Slice 4 measured on the reference server and a real GPU (`pr4/`).
 - **That it is convincing.** That is a judgement, and the four screenshots are what to judge it by.
 - **Sodium, Iris or shader packs.** Only vanilla Fast and Fancy are covered here; the Sodium and Iris matrix is
-  slice 4's (ADR-0109 D14).
+  in `pr4/matrix/` (slice 4, ADR-0109 D14).
 - **Anything built or simulated, in slice 1's run.** An asteroid is a direction and a size there. Slice 2's run
   (below) builds them; the ion current and vessels are slice 3.
 - **The default pack's coordinates are not reachable on foot.** The Cradle Field is 150 km out for the reasons in
@@ -139,7 +139,7 @@ lit only by its own light blocks and the lightmap's own floor):
 ## What it does not show
 
 - **Frame times.** The client runs under Xvfb with Mesa's software rasteriser, so a frame time from it means nothing for
-  a player's hardware and none is recorded. Slice 4 measures.
+  a player's hardware and none is recorded. Slice 4's measurements are in `pr4/`.
 - **A hull trigger.** A hull cannot be spawned in production; `HULL_RANGE` is proved by in-process tests only.
 - **Two clients.** One client; the two-player behaviour is an in-process test.
 - **That it is convincing.** That is a judgement; the screenshots are what to judge it by. They are dark, and a station
@@ -248,4 +248,4 @@ Looked at by the author, not asserted:
 
 The benchmark, the reference-server runs and the renderer matrix are described in `pr4/README.md`: what each measured, on which machine,
 by which command, and what it does not show. The earlier three live proofs were re-run on slice 4's final code (25 of 25, 73 of 73
-and 88 of 88 here, and `scripts/vessel-spawn-smoke.sh` 44 of 44), and their evidence above was refreshed by those runs.
+and 88 of 88 here), and their evidence above was refreshed by those runs; `scripts/vessel-spawn-smoke.sh` was re-run too (44 of 44, its log not committed: Issue #414's evidence stands).

@@ -35,7 +35,7 @@ import java.util.function.LongSupplier;
  * {@link #MOVE_RESEND_METRES} since their <i>last send</i> is sent a new sky, subject to the minimum
  * gap. Measuring from the last send, not the last call, is what catches a slow drift. The threshold,
  * the gap and the refresh interval are values slice 4 measured against ADR-0003's network budget (ADR-0109
- * "Slice 4: measured budgets").
+ * "Slice 4 as built").
  *
  * <p><b>A byte budget enforces that network budget, and a review is why.</b> The gap alone bounds a
  * moving observer at one sky per 10 ticks, which for a sky of 64 bodies is 2.4 times ADR-0003 D5's

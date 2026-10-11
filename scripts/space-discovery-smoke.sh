@@ -80,7 +80,6 @@ vx=1000000; vy=128; vz=1000000
 mkdir -p "${report_dir}" "${run_dir}"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${summary_file}"
-backup_dir="$(mktemp -d)"
 
 restore() {
     set +e
@@ -94,18 +93,17 @@ restore() {
     # Put back only what this run put there: a harness another run installed is not this run's to remove.
     if [ "${witness_installed}" = 1 ]; then
         rm -f "${witness_destination}"
-        [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+        # Only the one line this run inserted: another harness' line, or an edit made meanwhile, is left as it is.
+        sed -i '/^        SpaceDiscoveryWitness\.register();$/d' "${client_bootstrap}"
     fi
-    rm -rf "${backup_dir}"
 }
 witness_installed=0
 trap restore EXIT
 
-if [ -e "${witness_destination}" ] || grep -q "SpaceDiscoveryWitness.register()" "${client_bootstrap}"; then
-    echo "FAIL: a previous space-discovery witness harness is still installed; restore it first" >&2
+if [ -e "${witness_destination}" ] || grep -q 'Witness\.register()' "${client_bootstrap}"; then
+    echo "FAIL: a witness harness (this one or another run's) is still installed in the client; restore it first" >&2
     exit 2
 fi
-cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${witness_source}" "${witness_destination}"
 witness_installed=1
 python3 -I - "${client_bootstrap}" <<'PY'

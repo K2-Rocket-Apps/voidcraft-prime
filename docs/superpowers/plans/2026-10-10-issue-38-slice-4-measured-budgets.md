@@ -2,7 +2,7 @@
 
 **Goal.** Finish the last open items of Issue #38 with measurements and evidence, not claims: the object-count render, tick,
 memory and network budgets (acceptance criterion 7) and every required test or experiment of section 8 get a command and a
-result. ADR-0109 moves from Proposed to Accepted with a "Slice 4: measured budgets" section.
+result. ADR-0109 moves from Proposed to Accepted with a "Slice 4 as built" section.
 
 **Base.** Branch `issue-38-slice-4` on `main` after slice 3 (#454), Issue #415 (#455) and Issue #414. Nothing here reopens
 a decision the owner approved (ADR-0109's approved values, ADR-0003's hard limits, ADR-0060's no shader-pack claim).
