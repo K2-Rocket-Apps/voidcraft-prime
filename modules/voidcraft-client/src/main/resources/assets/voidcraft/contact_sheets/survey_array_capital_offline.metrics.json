@@ -1,9 +1,9 @@
 {
   "model": "survey_array_capital_offline",
   "quad_budget": 80,
-  "quads": 79,
+  "quads": 80,
   "resolution": 32,
-  "texture_png_bytes": 1054,
+  "texture_png_bytes": 461,
   "texture_rgba_bytes": 4096,
   "textures": [
     "survey_array_capital_offline_kit.png"

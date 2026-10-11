@@ -26,5 +26,6 @@
     "condition=active": "default",
     "condition=offline": "offline",
     "condition=damaged": "damaged"
-  }
+  },
+  "format": "voidcraft_mesh_v1"
 }

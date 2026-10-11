@@ -1,9 +1,9 @@
 {
   "model": "shield_emitter_capital",
   "quad_budget": 64,
-  "quads": 62,
+  "quads": 64,
   "resolution": 32,
-  "texture_png_bytes": 1060,
+  "texture_png_bytes": 464,
   "texture_rgba_bytes": 4096,
   "textures": [
     "shield_emitter_capital_kit.png"

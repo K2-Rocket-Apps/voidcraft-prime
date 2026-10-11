@@ -1,9 +1,9 @@
 {
   "model": "mount_socket_offline",
   "quad_budget": 32,
-  "quads": 30,
+  "quads": 32,
   "resolution": 32,
-  "texture_png_bytes": 1055,
+  "texture_png_bytes": 457,
   "texture_rgba_bytes": 4096,
   "textures": [
     "mount_socket_offline_kit.png"

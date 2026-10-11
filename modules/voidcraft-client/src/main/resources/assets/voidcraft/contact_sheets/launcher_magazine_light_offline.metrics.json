@@ -1,9 +1,9 @@
 {
   "model": "launcher_magazine_light_offline",
   "quad_budget": 80,
-  "quads": 62,
+  "quads": 48,
   "resolution": 64,
-  "texture_png_bytes": 1682,
+  "texture_png_bytes": 643,
   "texture_rgba_bytes": 16384,
   "textures": [
     "launcher_magazine_light_offline_kit.png"

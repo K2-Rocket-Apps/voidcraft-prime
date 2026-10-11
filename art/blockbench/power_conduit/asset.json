@@ -89,5 +89,6 @@
     "condition=damaged,load=1": "damaged_band1",
     "condition=damaged,load=2": "damaged_band2",
     "condition=damaged,load=3": "damaged_band3"
-  }
+  },
+  "format": "voidcraft_mesh_v1"
 }

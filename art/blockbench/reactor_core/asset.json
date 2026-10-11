@@ -89,5 +89,6 @@
     "condition=damaged,heat=1": "damaged_band1",
     "condition=damaged,heat=2": "damaged_band2",
     "condition=damaged,heat=3": "damaged_band3"
-  }
+  },
+  "format": "voidcraft_mesh_v1"
 }

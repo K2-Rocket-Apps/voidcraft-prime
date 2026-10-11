@@ -1,9 +1,9 @@
 {
   "model": "thruster_damaged",
   "quad_budget": 112,
-  "quads": 54,
+  "quads": 80,
   "resolution": 64,
-  "texture_png_bytes": 2558,
+  "texture_png_bytes": 1022,
   "texture_rgba_bytes": 16384,
   "textures": [
     "thruster_damaged_kit.png"

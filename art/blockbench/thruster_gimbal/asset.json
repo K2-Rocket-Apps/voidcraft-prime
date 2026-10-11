@@ -60,5 +60,6 @@
       "x": 90
     }
   },
-  "source_only": true
+  "source_only": true,
+  "format": "voidcraft_mesh_v1"
 }

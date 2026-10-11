@@ -1,9 +1,9 @@
 {
   "model": "main_engine",
   "quad_budget": 112,
-  "quads": 78,
+  "quads": 96,
   "resolution": 64,
-  "texture_png_bytes": 1707,
+  "texture_png_bytes": 628,
   "texture_rgba_bytes": 16384,
   "textures": [
     "main_engine_kit.png"

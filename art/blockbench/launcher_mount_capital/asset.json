@@ -59,5 +59,6 @@
     "down": {
       "x": 90
     }
-  }
+  },
+  "format": "voidcraft_mesh_v1"
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "format_version": "5.0",
-    "model_format": "java_block",
+    "model_format": "free",
     "box_uv": false
   },
   "name": "power_storage_capital_damaged",
@@ -12,2020 +12,1972 @@
   },
   "elements": [
     {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "6a318f96-9736-53e2-b7b8-3ffbe7c6ac67",
-      "from": [
+      "name": "continuous sculpted shell",
+      "type": "mesh",
+      "uuid": "d4f15748-e993-5e06-a8ea-f003f361b9a8",
+      "origin": [
         0,
         0,
-        13
+        0
       ],
-      "to": [
-        16,
-        1,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "16fd3cd4-7fdc-5302-a461-9c8302d4d148",
-      "from": [
-        0,
-        15,
-        13
-      ],
-      "to": [
-        3,
-        16,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "7c6bb35c-5931-502c-99f7-2beb1e804e03",
-      "from": [
-        2,
-        1,
-        13
-      ],
-      "to": [
-        14,
-        2,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "f25afdbc-cfa4-53e0-9e14-c4d80cd17e15",
-      "from": [
-        2,
-        5,
-        13
-      ],
-      "to": [
-        14,
-        6,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "60564855-979b-5201-b821-a587acea0115",
-      "from": [
-        2,
-        9,
-        13
-      ],
-      "to": [
-        14,
-        10,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "623a830d-824e-5561-b615-a078e9e2b2f6",
-      "from": [
-        2,
-        13,
-        13
-      ],
-      "to": [
-        3,
-        15,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "45b9450c-7877-5174-a33a-7438ad37b3d0",
-      "from": [
-        3,
-        13,
-        13
-      ],
-      "to": [
-        14,
-        14,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "49d2d364-a9ea-5e71-b0d6-698ef9748db9",
-      "from": [
-        13,
-        14,
-        13
-      ],
-      "to": [
-        14,
-        16,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate north",
-      "type": "cube",
-      "uuid": "8ffddfa9-66f1-5687-a6f7-365960dc68d4",
-      "from": [
-        14,
-        15,
-        13
-      ],
-      "to": [
-        16,
-        16,
-        13.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate south",
-      "type": "cube",
-      "uuid": "8676ece3-624a-510d-8d0a-57516ed6c4d7",
-      "from": [
+      "rotation": [
         0,
         0,
-        15.9990234375
+        0
       ],
-      "to": [
-        16,
-        16,
-        16
-      ],
+      "vertices": {
+        "v0": [
+          14.0,
+          0.0,
+          3.5
+        ],
+        "v1": [
+          14.0,
+          0.0,
+          12.5
+        ],
+        "v2": [
+          12.125,
+          0.0,
+          14.0
+        ],
+        "v3": [
+          3.875,
+          0.0,
+          14.0
+        ],
+        "v4": [
+          2.0,
+          0.0,
+          12.5
+        ],
+        "v5": [
+          2.0,
+          0.0,
+          3.5
+        ],
+        "v6": [
+          3.875,
+          0.0,
+          2.0
+        ],
+        "v7": [
+          12.125,
+          0.0,
+          2.0
+        ],
+        "v8": [
+          14.75,
+          2.0,
+          2.9375
+        ],
+        "v9": [
+          14.75,
+          2.0,
+          13.0625
+        ],
+        "v10": [
+          12.640625,
+          2.0,
+          14.75
+        ],
+        "v11": [
+          3.359375,
+          2.0,
+          14.75
+        ],
+        "v12": [
+          1.25,
+          2.0,
+          13.0625
+        ],
+        "v13": [
+          1.25,
+          2.0,
+          2.9375
+        ],
+        "v14": [
+          3.359375,
+          2.0,
+          1.25
+        ],
+        "v15": [
+          12.640625,
+          2.0,
+          1.25
+        ],
+        "v16": [
+          14.75,
+          5.0,
+          2.9375
+        ],
+        "v17": [
+          14.75,
+          5.0,
+          13.0625
+        ],
+        "v18": [
+          12.640625,
+          5.0,
+          14.75
+        ],
+        "v19": [
+          3.359375,
+          5.0,
+          14.75
+        ],
+        "v20": [
+          1.25,
+          5.0,
+          13.0625
+        ],
+        "v21": [
+          1.25,
+          5.0,
+          2.9375
+        ],
+        "v22": [
+          3.359375,
+          5.0,
+          1.25
+        ],
+        "v23": [
+          12.640625,
+          5.0,
+          1.25
+        ],
+        "v24": [
+          14.75,
+          8.0,
+          2.9375
+        ],
+        "v25": [
+          14.75,
+          8.0,
+          13.0625
+        ],
+        "v26": [
+          12.640625,
+          8.0,
+          14.75
+        ],
+        "v27": [
+          3.359375,
+          8.0,
+          14.75
+        ],
+        "v28": [
+          1.25,
+          8.0,
+          13.0625
+        ],
+        "v29": [
+          1.25,
+          8.0,
+          2.9375
+        ],
+        "v30": [
+          3.359375,
+          8.0,
+          1.25
+        ],
+        "v31": [
+          12.640625,
+          8.0,
+          1.25
+        ],
+        "v32": [
+          14.75,
+          11.0,
+          2.9375
+        ],
+        "v33": [
+          14.75,
+          11.0,
+          13.0625
+        ],
+        "v34": [
+          12.640625,
+          11.0,
+          14.75
+        ],
+        "v35": [
+          3.359375,
+          11.0,
+          14.75
+        ],
+        "v36": [
+          1.25,
+          11.0,
+          13.0625
+        ],
+        "v37": [
+          1.25,
+          11.0,
+          2.9375
+        ],
+        "v38": [
+          3.359375,
+          11.0,
+          1.25
+        ],
+        "v39": [
+          12.640625,
+          11.0,
+          1.25
+        ],
+        "v40": [
+          14.75,
+          14.0,
+          2.9375
+        ],
+        "v41": [
+          14.75,
+          14.0,
+          13.0625
+        ],
+        "v42": [
+          12.640625,
+          14.0,
+          14.75
+        ],
+        "v43": [
+          3.359375,
+          14.0,
+          14.75
+        ],
+        "v44": [
+          1.25,
+          14.0,
+          13.0625
+        ],
+        "v45": [
+          1.25,
+          14.0,
+          2.9375
+        ],
+        "v46": [
+          3.359375,
+          14.0,
+          1.25
+        ],
+        "v47": [
+          12.640625,
+          14.0,
+          1.25
+        ],
+        "v48": [
+          14.0,
+          16.0,
+          3.5
+        ],
+        "v49": [
+          14.0,
+          16.0,
+          12.5
+        ],
+        "v50": [
+          12.125,
+          16.0,
+          14.0
+        ],
+        "v51": [
+          3.875,
+          16.0,
+          14.0
+        ],
+        "v52": [
+          2.0,
+          16.0,
+          12.5
+        ],
+        "v53": [
+          2.0,
+          16.0,
+          3.5
+        ],
+        "v54": [
+          3.875,
+          16.0,
+          2.0
+        ],
+        "v55": [
+          12.125,
+          16.0,
+          2.0
+        ],
+        "v56": [
+          8.0,
+          0.0,
+          8.0
+        ],
+        "v57": [
+          8.0,
+          16.0,
+          8.0
+        ]
+      },
       "faces": {
-        "south": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
+        "f0": {
+          "vertices": [
+            "v0",
+            "v8",
+            "v9",
+            "v1"
           ],
           "texture": 0,
-          "cullface": "south"
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate west",
-      "type": "cube",
-      "uuid": "37def68c-8db9-5f44-9c90-8429dfc109df",
-      "from": [
-        0,
-        0,
-        13
-      ],
-      "to": [
-        0.0009765625,
-        16,
-        16
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
+          "uv": {
+            "v0": [
+              0.0,
+              0.0
+            ],
+            "v8": [
+              0.0,
+              8.0
+            ],
+            "v9": [
+              8.0,
+              8.0
+            ],
+            "v1": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f1": {
+          "vertices": [
+            "v1",
+            "v9",
+            "v10",
+            "v2"
           ],
           "texture": 0,
-          "cullface": "west"
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate east",
-      "type": "cube",
-      "uuid": "e414aa3a-3c26-5588-b00e-8342d1bb5ef9",
-      "from": [
-        15.9990234375,
-        0,
-        13
-      ],
-      "to": [
-        16,
-        16,
-        16
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
+          "uv": {
+            "v1": [
+              0.0,
+              0.0
+            ],
+            "v9": [
+              0.0,
+              8.0
+            ],
+            "v10": [
+              8.0,
+              8.0
+            ],
+            "v2": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f2": {
+          "vertices": [
+            "v2",
+            "v10",
+            "v11",
+            "v3"
           ],
           "texture": 0,
-          "cullface": "east"
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate down",
-      "type": "cube",
-      "uuid": "4b928313-3375-58d8-8c57-1ca2144d230c",
-      "from": [
-        0,
-        0,
-        13
-      ],
-      "to": [
-        16,
-        0.0009765625,
-        16
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
+          "uv": {
+            "v2": [
+              0.0,
+              0.0
+            ],
+            "v10": [
+              0.0,
+              8.0
+            ],
+            "v11": [
+              8.0,
+              8.0
+            ],
+            "v3": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f3": {
+          "vertices": [
+            "v3",
+            "v11",
+            "v12",
+            "v4"
           ],
           "texture": 0,
-          "cullface": "down"
-        }
-      }
-    },
-    {
-      "name": "sealed mounting backplate up",
-      "type": "cube",
-      "uuid": "114508f5-6c9e-5b56-8aef-60a84c39539c",
-      "from": [
-        0,
-        15.9990234375,
-        13
-      ],
-      "to": [
-        16,
-        16,
-        16
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
+          "uv": {
+            "v3": [
+              0.0,
+              0.0
+            ],
+            "v11": [
+              0.0,
+              8.0
+            ],
+            "v12": [
+              8.0,
+              8.0
+            ],
+            "v4": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f4": {
+          "vertices": [
+            "v4",
+            "v12",
+            "v13",
+            "v5"
           ],
           "texture": 0,
-          "cullface": "up"
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "574c68ac-21ed-5dd4-9d57-edf6daf43d4a",
-      "from": [
-        2,
-        2,
-        3
-      ],
-      "to": [
-        4,
-        5,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "b8bfba75-e806-5645-83b5-7afc2830491a",
-      "from": [
-        4,
-        2,
-        3
-      ],
-      "to": [
-        14,
-        3,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "6a3fcca0-4662-5d03-a9ac-bc8002243ea1",
-      "from": [
-        4,
-        4,
-        3
-      ],
-      "to": [
-        14,
-        5,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "79e8fd47-a5e2-5085-867a-d5134b69c879",
-      "from": [
-        12,
-        3,
-        3
-      ],
-      "to": [
-        14,
-        4,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank west",
-      "type": "cube",
-      "uuid": "9ecd25cb-1341-583a-ab02-d8193452c1cc",
-      "from": [
-        2,
-        2,
-        3
-      ],
-      "to": [
-        2.0009765625,
-        5,
-        8
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank east",
-      "type": "cube",
-      "uuid": "f022225f-da2d-5d1d-a623-64404dc79875",
-      "from": [
-        13.9990234375,
-        2,
-        3
-      ],
-      "to": [
-        14,
-        5,
-        8
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank down",
-      "type": "cube",
-      "uuid": "48903bb5-664f-5c2f-b113-3e80376d1d43",
-      "from": [
-        2,
-        2,
-        3
-      ],
-      "to": [
-        14,
-        2.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank up",
-      "type": "cube",
-      "uuid": "0589527c-6618-5f3f-a72b-b290f97452a0",
-      "from": [
-        2,
-        4.9990234375,
-        3
-      ],
-      "to": [
-        14,
-        5,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip north",
-      "type": "cube",
-      "uuid": "b2116ce3-9c69-5524-9003-202b5a88a6fa",
-      "from": [
-        4,
-        3,
-        2
-      ],
-      "to": [
-        12,
-        4,
-        2.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip west",
-      "type": "cube",
-      "uuid": "5d8d8c45-53a0-5804-be6e-cd6d811cfebf",
-      "from": [
-        4,
-        3,
-        2
-      ],
-      "to": [
-        4.0009765625,
-        4,
-        3
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip east",
-      "type": "cube",
-      "uuid": "7593e0aa-fb79-5a53-a7dd-fc4e2706ba2f",
-      "from": [
-        11.9990234375,
-        3,
-        2
-      ],
-      "to": [
-        12,
-        4,
-        3
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip down",
-      "type": "cube",
-      "uuid": "1e1693f1-9ede-5050-8456-61d1f6db1d97",
-      "from": [
-        4,
-        3,
-        2
-      ],
-      "to": [
-        12,
-        3.0009765625,
-        3
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip up",
-      "type": "cube",
-      "uuid": "3ed4c668-46cd-5266-b317-2c52eb45e73d",
-      "from": [
-        4,
-        3.9990234375,
-        2
-      ],
-      "to": [
-        12,
-        4,
-        3
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "a12c6e5d-d082-577f-8cc0-8e9c38d6c843",
-      "from": [
-        2,
-        6,
-        3
-      ],
-      "to": [
-        4,
-        9,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "4b2789ff-8d58-54e8-9a74-73c47f8b35fb",
-      "from": [
-        4,
-        6,
-        3
-      ],
-      "to": [
-        14,
-        7,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "1b6ada29-18ec-53bf-9486-a43131c2f22f",
-      "from": [
-        4,
-        8,
-        3
-      ],
-      "to": [
-        14,
-        9,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "418343cc-12c3-5a62-a6a4-4f5a1bb60202",
-      "from": [
-        12,
-        7,
-        3
-      ],
-      "to": [
-        14,
-        8,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank west",
-      "type": "cube",
-      "uuid": "8846daf2-c400-5487-aa6c-6b360d320ad3",
-      "from": [
-        2,
-        6,
-        3
-      ],
-      "to": [
-        2.0009765625,
-        9,
-        8
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank east",
-      "type": "cube",
-      "uuid": "49186121-ae44-5bc3-9900-3f9491f5fea2",
-      "from": [
-        13.9990234375,
-        6,
-        3
-      ],
-      "to": [
-        14,
-        9,
-        8
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank down",
-      "type": "cube",
-      "uuid": "8267018b-1668-5f12-ac38-9e715a9751fe",
-      "from": [
-        2,
-        6,
-        3
-      ],
-      "to": [
-        14,
-        6.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank up",
-      "type": "cube",
-      "uuid": "3c2c9927-f625-5b0e-9b3f-c128b72e7185",
-      "from": [
-        2,
-        8.9990234375,
-        3
-      ],
-      "to": [
-        14,
-        9,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip north",
-      "type": "cube",
-      "uuid": "4f5b03a5-2eed-59c2-a41a-c196e13c0fe2",
-      "from": [
-        4,
-        7,
-        2
-      ],
-      "to": [
-        12,
-        8,
-        2.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip west",
-      "type": "cube",
-      "uuid": "3891b3da-5590-5e43-98ab-0e94807b23b0",
-      "from": [
-        4,
-        7,
-        2
-      ],
-      "to": [
-        4.0009765625,
-        8,
-        3
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip east",
-      "type": "cube",
-      "uuid": "f6eff83e-6a2b-5977-be93-49e02ecc498a",
-      "from": [
-        11.9990234375,
-        7,
-        2
-      ],
-      "to": [
-        12,
-        8,
-        3
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip down",
-      "type": "cube",
-      "uuid": "033bb134-ce73-57ba-bae5-95d74b85eb5d",
-      "from": [
-        4,
-        7,
-        2
-      ],
-      "to": [
-        12,
-        7.0009765625,
-        3
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip up",
-      "type": "cube",
-      "uuid": "2edfa082-da65-5753-be12-7a87727ab5da",
-      "from": [
-        4,
-        7.9990234375,
-        2
-      ],
-      "to": [
-        12,
-        8,
-        3
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "2bdd2f7d-645e-546e-91ac-421129b4ec93",
-      "from": [
-        2,
-        10,
-        3
-      ],
-      "to": [
-        4,
-        13,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "e5b257c3-1e62-55bb-845f-231375cacc82",
-      "from": [
-        4,
-        10,
-        3
-      ],
-      "to": [
-        14,
-        11,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "9d401e3d-0b09-5b3f-b005-7b47a8ff49d8",
-      "from": [
-        4,
-        12,
-        3
-      ],
-      "to": [
-        14,
-        13,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank north",
-      "type": "cube",
-      "uuid": "9d884b50-9578-5623-a046-4b1bfeb200af",
-      "from": [
-        12,
-        11,
-        3
-      ],
-      "to": [
-        14,
-        12,
-        3.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank west",
-      "type": "cube",
-      "uuid": "6b8de705-1f8c-5924-b720-0c0c82c7c8c9",
-      "from": [
-        2,
-        10,
-        3
-      ],
-      "to": [
-        2.0009765625,
-        13,
-        8
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank east",
-      "type": "cube",
-      "uuid": "4627c9ef-6583-5292-9f37-f7e39d7542fb",
-      "from": [
-        13.9990234375,
-        10,
-        3
-      ],
-      "to": [
-        14,
-        13,
-        8
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank down",
-      "type": "cube",
-      "uuid": "338ba0e3-bc7b-511a-913d-1fb87c04b212",
-      "from": [
-        2,
-        10,
-        3
-      ],
-      "to": [
-        14,
-        10.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "replaceable capacitor bank up",
-      "type": "cube",
-      "uuid": "fe5d06d3-ba77-5396-ba01-ef31ddebe3e4",
-      "from": [
-        2,
-        12.9990234375,
-        3
-      ],
-      "to": [
-        14,
-        13,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            0,
-            8,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip north",
-      "type": "cube",
-      "uuid": "18c13b0d-dcaa-5780-bf31-f00d03d78a90",
-      "from": [
-        4,
-        11,
-        2
-      ],
-      "to": [
-        12,
-        12,
-        2.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip west",
-      "type": "cube",
-      "uuid": "e75a4e11-3cd7-5325-893b-b4ceba7de124",
-      "from": [
-        4,
-        11,
-        2
-      ],
-      "to": [
-        4.0009765625,
-        12,
-        3
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip east",
-      "type": "cube",
-      "uuid": "5ef5998b-c865-5d60-b8e9-e7d352fb7515",
-      "from": [
-        11.9990234375,
-        11,
-        2
-      ],
-      "to": [
-        12,
-        12,
-        3
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip down",
-      "type": "cube",
-      "uuid": "7761c3b4-4ce9-57dc-8254-f342bdf45204",
-      "from": [
-        4,
-        11,
-        2
-      ],
-      "to": [
-        12,
-        11.0009765625,
-        3
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capacitor charge strip up",
-      "type": "cube",
-      "uuid": "9f8119b2-f885-545f-9137-e7479d4a594b",
-      "from": [
-        4,
-        11.9990234375,
-        2
-      ],
-      "to": [
-        12,
-        12,
-        3
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            0,
-            8,
-            8,
-            16
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail north",
-      "type": "cube",
-      "uuid": "d733f4c0-af68-5afa-942e-e6244f0437ab",
-      "from": [
-        0,
-        1,
-        8
-      ],
-      "to": [
-        2,
-        15,
-        8.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail west",
-      "type": "cube",
-      "uuid": "d5143c4c-4a60-500e-bf03-6b40fcc837aa",
-      "from": [
-        0,
-        1,
-        8
-      ],
-      "to": [
-        0.0009765625,
-        15,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
+          "uv": {
+            "v4": [
+              0.0,
+              0.0
+            ],
+            "v12": [
+              0.0,
+              8.0
+            ],
+            "v13": [
+              8.0,
+              8.0
+            ],
+            "v5": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f5": {
+          "vertices": [
+            "v5",
+            "v13",
+            "v14",
+            "v6"
           ],
           "texture": 0,
-          "cullface": "west"
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail east",
-      "type": "cube",
-      "uuid": "372d1dc8-13a8-53fa-a43c-79a8abfd5dd2",
-      "from": [
-        1.9990234375,
-        1,
-        8
-      ],
-      "to": [
-        2,
-        2,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail east",
-      "type": "cube",
-      "uuid": "48fe5861-1106-5a00-b99a-6d65ed0b66a8",
-      "from": [
-        1.9990234375,
-        5,
-        8
-      ],
-      "to": [
-        2,
-        6,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail east",
-      "type": "cube",
-      "uuid": "74d70c99-8db0-500d-8209-0d75fd712006",
-      "from": [
-        1.9990234375,
-        9,
-        8
-      ],
-      "to": [
-        2,
-        10,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail east",
-      "type": "cube",
-      "uuid": "b8cc1dd8-98f8-50aa-8717-db58ae9a257d",
-      "from": [
-        1.9990234375,
-        13,
-        8
-      ],
-      "to": [
-        2,
-        15,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail down",
-      "type": "cube",
-      "uuid": "2410d214-2962-5fef-8d11-adb5bf844eef",
-      "from": [
-        0,
-        1,
-        8
-      ],
-      "to": [
-        2,
-        1.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail up",
-      "type": "cube",
-      "uuid": "c5f025b8-24cf-5c7d-bec3-e5ed4b1c2c6c",
-      "from": [
-        0,
-        14.9990234375,
-        8
-      ],
-      "to": [
-        2,
-        15,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail north",
-      "type": "cube",
-      "uuid": "4690420c-491b-538c-a402-e8e48830ff57",
-      "from": [
-        14,
-        1,
-        8
-      ],
-      "to": [
-        16,
-        15,
-        8.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail west",
-      "type": "cube",
-      "uuid": "3f2491e5-7963-5781-af88-d37271ca18d7",
-      "from": [
-        14,
-        1,
-        8
-      ],
-      "to": [
-        14.0009765625,
-        2,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail west",
-      "type": "cube",
-      "uuid": "d3a1de73-8d0c-5a75-b187-12b28e11683d",
-      "from": [
-        14,
-        5,
-        8
-      ],
-      "to": [
-        14.0009765625,
-        6,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail west",
-      "type": "cube",
-      "uuid": "a707676f-3dee-5218-9fa0-485e4233b0f3",
-      "from": [
-        14,
-        9,
-        8
-      ],
-      "to": [
-        14.0009765625,
-        10,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail west",
-      "type": "cube",
-      "uuid": "7299da65-33ab-538a-a6b3-acf5b9967cc8",
-      "from": [
-        14,
-        13,
-        8
-      ],
-      "to": [
-        14.0009765625,
-        15,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail east",
-      "type": "cube",
-      "uuid": "a4b6412c-741e-5555-87cb-2eb07a43f90f",
-      "from": [
-        15.9990234375,
-        1,
-        8
-      ],
-      "to": [
-        16,
-        15,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
+          "uv": {
+            "v5": [
+              0.0,
+              0.0
+            ],
+            "v13": [
+              0.0,
+              8.0
+            ],
+            "v14": [
+              8.0,
+              8.0
+            ],
+            "v6": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f6": {
+          "vertices": [
+            "v6",
+            "v14",
+            "v15",
+            "v7"
           ],
           "texture": 0,
-          "cullface": "east"
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail down",
-      "type": "cube",
-      "uuid": "abc2894d-c6bc-5061-9b2b-05a8dc6fb2ec",
-      "from": [
-        14,
-        1,
-        8
-      ],
-      "to": [
-        16,
-        1.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "battery isolation rail up",
-      "type": "cube",
-      "uuid": "19f28c12-4188-5fba-9d13-5e6a086109ba",
-      "from": [
-        14,
-        14.9990234375,
-        8
-      ],
-      "to": [
-        16,
-        15,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            24,
-            0,
-            32,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capital reinforcement crest north",
-      "type": "cube",
-      "uuid": "1f9e45bd-82ab-5c5b-a378-396d220f0315",
-      "from": [
-        3,
-        14,
-        10
-      ],
-      "to": [
-        13,
-        16,
-        10.0009765625
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            8,
-            0,
-            16,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capital reinforcement crest west",
-      "type": "cube",
-      "uuid": "b3acae23-7865-5d9d-971a-dd3e61c22c59",
-      "from": [
-        3,
-        14,
-        10
-      ],
-      "to": [
-        3.0009765625,
-        16,
-        13
-      ],
-      "faces": {
-        "west": {
-          "uv": [
-            8,
-            0,
-            16,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capital reinforcement crest east",
-      "type": "cube",
-      "uuid": "9ead53e9-f697-580d-800d-37cd57e2f40c",
-      "from": [
-        12.9990234375,
-        14,
-        10
-      ],
-      "to": [
-        13,
-        16,
-        13
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            8,
-            0,
-            16,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capital reinforcement crest down",
-      "type": "cube",
-      "uuid": "92e3b26c-7714-564f-9358-14d8484ea84e",
-      "from": [
-        3,
-        14,
-        10
-      ],
-      "to": [
-        13,
-        14.0009765625,
-        13
-      ],
-      "faces": {
-        "down": {
-          "uv": [
-            8,
-            0,
-            16,
-            8
-          ],
-          "texture": 0
-        }
-      }
-    },
-    {
-      "name": "capital reinforcement crest up",
-      "type": "cube",
-      "uuid": "26c00284-92b8-533e-90b7-8b4092c008b2",
-      "from": [
-        3,
-        15.9990234375,
-        10
-      ],
-      "to": [
-        13,
-        16,
-        13
-      ],
-      "faces": {
-        "up": {
-          "uv": [
-            8,
-            0,
-            16,
-            8
+          "uv": {
+            "v6": [
+              0.0,
+              0.0
+            ],
+            "v14": [
+              0.0,
+              8.0
+            ],
+            "v15": [
+              8.0,
+              8.0
+            ],
+            "v7": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f7": {
+          "vertices": [
+            "v7",
+            "v15",
+            "v8",
+            "v0"
           ],
           "texture": 0,
-          "cullface": "up"
+          "uv": {
+            "v7": [
+              0.0,
+              0.0
+            ],
+            "v15": [
+              0.0,
+              8.0
+            ],
+            "v8": [
+              8.0,
+              8.0
+            ],
+            "v0": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f8": {
+          "vertices": [
+            "v8",
+            "v16",
+            "v17",
+            "v9"
+          ],
+          "texture": 0,
+          "uv": {
+            "v8": [
+              8.0,
+              0.0
+            ],
+            "v16": [
+              8.0,
+              8.0
+            ],
+            "v17": [
+              16.0,
+              8.0
+            ],
+            "v9": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f9": {
+          "vertices": [
+            "v9",
+            "v17",
+            "v18",
+            "v10"
+          ],
+          "texture": 0,
+          "uv": {
+            "v9": [
+              8.0,
+              0.0
+            ],
+            "v17": [
+              8.0,
+              8.0
+            ],
+            "v18": [
+              16.0,
+              8.0
+            ],
+            "v10": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f10": {
+          "vertices": [
+            "v10",
+            "v18",
+            "v19",
+            "v11"
+          ],
+          "texture": 0,
+          "uv": {
+            "v10": [
+              8.0,
+              0.0
+            ],
+            "v18": [
+              8.0,
+              8.0
+            ],
+            "v19": [
+              16.0,
+              8.0
+            ],
+            "v11": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f11": {
+          "vertices": [
+            "v11",
+            "v19",
+            "v20",
+            "v12"
+          ],
+          "texture": 0,
+          "uv": {
+            "v11": [
+              8.0,
+              0.0
+            ],
+            "v19": [
+              8.0,
+              8.0
+            ],
+            "v20": [
+              16.0,
+              8.0
+            ],
+            "v12": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f12": {
+          "vertices": [
+            "v12",
+            "v20",
+            "v21",
+            "v13"
+          ],
+          "texture": 0,
+          "uv": {
+            "v12": [
+              8.0,
+              0.0
+            ],
+            "v20": [
+              8.0,
+              8.0
+            ],
+            "v21": [
+              16.0,
+              8.0
+            ],
+            "v13": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f13": {
+          "vertices": [
+            "v13",
+            "v21",
+            "v22",
+            "v14"
+          ],
+          "texture": 0,
+          "uv": {
+            "v13": [
+              8.0,
+              0.0
+            ],
+            "v21": [
+              8.0,
+              8.0
+            ],
+            "v22": [
+              16.0,
+              8.0
+            ],
+            "v14": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f14": {
+          "vertices": [
+            "v14",
+            "v22",
+            "v23",
+            "v15"
+          ],
+          "texture": 0,
+          "uv": {
+            "v14": [
+              8.0,
+              0.0
+            ],
+            "v22": [
+              8.0,
+              8.0
+            ],
+            "v23": [
+              16.0,
+              8.0
+            ],
+            "v15": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f15": {
+          "vertices": [
+            "v15",
+            "v23",
+            "v16",
+            "v8"
+          ],
+          "texture": 0,
+          "uv": {
+            "v15": [
+              8.0,
+              0.0
+            ],
+            "v23": [
+              8.0,
+              8.0
+            ],
+            "v16": [
+              16.0,
+              8.0
+            ],
+            "v8": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f16": {
+          "vertices": [
+            "v16",
+            "v24",
+            "v25",
+            "v17"
+          ],
+          "texture": 0,
+          "uv": {
+            "v16": [
+              0.0,
+              0.0
+            ],
+            "v24": [
+              0.0,
+              8.0
+            ],
+            "v25": [
+              8.0,
+              8.0
+            ],
+            "v17": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f17": {
+          "vertices": [
+            "v17",
+            "v25",
+            "v26",
+            "v18"
+          ],
+          "texture": 0,
+          "uv": {
+            "v17": [
+              0.0,
+              0.0
+            ],
+            "v25": [
+              0.0,
+              8.0
+            ],
+            "v26": [
+              8.0,
+              8.0
+            ],
+            "v18": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f18": {
+          "vertices": [
+            "v18",
+            "v26",
+            "v27",
+            "v19"
+          ],
+          "texture": 0,
+          "uv": {
+            "v18": [
+              0.0,
+              0.0
+            ],
+            "v26": [
+              0.0,
+              8.0
+            ],
+            "v27": [
+              8.0,
+              8.0
+            ],
+            "v19": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f19": {
+          "vertices": [
+            "v19",
+            "v27",
+            "v28",
+            "v20"
+          ],
+          "texture": 0,
+          "uv": {
+            "v19": [
+              0.0,
+              0.0
+            ],
+            "v27": [
+              0.0,
+              8.0
+            ],
+            "v28": [
+              8.0,
+              8.0
+            ],
+            "v20": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f20": {
+          "vertices": [
+            "v20",
+            "v28",
+            "v29",
+            "v21"
+          ],
+          "texture": 0,
+          "uv": {
+            "v20": [
+              0.0,
+              0.0
+            ],
+            "v28": [
+              0.0,
+              8.0
+            ],
+            "v29": [
+              8.0,
+              8.0
+            ],
+            "v21": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f21": {
+          "vertices": [
+            "v21",
+            "v29",
+            "v30",
+            "v22"
+          ],
+          "texture": 0,
+          "uv": {
+            "v21": [
+              0.0,
+              0.0
+            ],
+            "v29": [
+              0.0,
+              8.0
+            ],
+            "v30": [
+              8.0,
+              8.0
+            ],
+            "v22": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f22": {
+          "vertices": [
+            "v22",
+            "v30",
+            "v31",
+            "v23"
+          ],
+          "texture": 0,
+          "uv": {
+            "v22": [
+              0.0,
+              0.0
+            ],
+            "v30": [
+              0.0,
+              8.0
+            ],
+            "v31": [
+              8.0,
+              8.0
+            ],
+            "v23": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f23": {
+          "vertices": [
+            "v23",
+            "v31",
+            "v24",
+            "v16"
+          ],
+          "texture": 0,
+          "uv": {
+            "v23": [
+              0.0,
+              0.0
+            ],
+            "v31": [
+              0.0,
+              8.0
+            ],
+            "v24": [
+              8.0,
+              8.0
+            ],
+            "v16": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f24": {
+          "vertices": [
+            "v24",
+            "v32",
+            "v33",
+            "v25"
+          ],
+          "texture": 0,
+          "uv": {
+            "v24": [
+              0.0,
+              8.0
+            ],
+            "v32": [
+              0.0,
+              16.0
+            ],
+            "v33": [
+              8.0,
+              16.0
+            ],
+            "v25": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f25": {
+          "vertices": [
+            "v25",
+            "v33",
+            "v34",
+            "v26"
+          ],
+          "texture": 0,
+          "uv": {
+            "v25": [
+              0.0,
+              8.0
+            ],
+            "v33": [
+              0.0,
+              16.0
+            ],
+            "v34": [
+              8.0,
+              16.0
+            ],
+            "v26": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f26": {
+          "vertices": [
+            "v26",
+            "v34",
+            "v35",
+            "v27"
+          ],
+          "texture": 0,
+          "uv": {
+            "v26": [
+              0.0,
+              8.0
+            ],
+            "v34": [
+              0.0,
+              16.0
+            ],
+            "v35": [
+              8.0,
+              16.0
+            ],
+            "v27": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f27": {
+          "vertices": [
+            "v27",
+            "v35",
+            "v36",
+            "v28"
+          ],
+          "texture": 0,
+          "uv": {
+            "v27": [
+              0.0,
+              8.0
+            ],
+            "v35": [
+              0.0,
+              16.0
+            ],
+            "v36": [
+              8.0,
+              16.0
+            ],
+            "v28": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f28": {
+          "vertices": [
+            "v28",
+            "v36",
+            "v37",
+            "v29"
+          ],
+          "texture": 0,
+          "uv": {
+            "v28": [
+              0.0,
+              8.0
+            ],
+            "v36": [
+              0.0,
+              16.0
+            ],
+            "v37": [
+              8.0,
+              16.0
+            ],
+            "v29": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f29": {
+          "vertices": [
+            "v29",
+            "v37",
+            "v38",
+            "v30"
+          ],
+          "texture": 0,
+          "uv": {
+            "v29": [
+              0.0,
+              8.0
+            ],
+            "v37": [
+              0.0,
+              16.0
+            ],
+            "v38": [
+              8.0,
+              16.0
+            ],
+            "v30": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f30": {
+          "vertices": [
+            "v30",
+            "v38",
+            "v39",
+            "v31"
+          ],
+          "texture": 0,
+          "uv": {
+            "v30": [
+              0.0,
+              8.0
+            ],
+            "v38": [
+              0.0,
+              16.0
+            ],
+            "v39": [
+              8.0,
+              16.0
+            ],
+            "v31": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f31": {
+          "vertices": [
+            "v31",
+            "v39",
+            "v32",
+            "v24"
+          ],
+          "texture": 0,
+          "uv": {
+            "v31": [
+              0.0,
+              8.0
+            ],
+            "v39": [
+              0.0,
+              16.0
+            ],
+            "v32": [
+              8.0,
+              16.0
+            ],
+            "v24": [
+              8.0,
+              8.0
+            ]
+          }
+        },
+        "f32": {
+          "vertices": [
+            "v32",
+            "v40",
+            "v41",
+            "v33"
+          ],
+          "texture": 0,
+          "uv": {
+            "v32": [
+              0.0,
+              0.0
+            ],
+            "v40": [
+              0.0,
+              8.0
+            ],
+            "v41": [
+              8.0,
+              8.0
+            ],
+            "v33": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f33": {
+          "vertices": [
+            "v33",
+            "v41",
+            "v42",
+            "v34"
+          ],
+          "texture": 0,
+          "uv": {
+            "v33": [
+              0.0,
+              0.0
+            ],
+            "v41": [
+              0.0,
+              8.0
+            ],
+            "v42": [
+              8.0,
+              8.0
+            ],
+            "v34": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f34": {
+          "vertices": [
+            "v34",
+            "v42",
+            "v43",
+            "v35"
+          ],
+          "texture": 0,
+          "uv": {
+            "v34": [
+              0.0,
+              0.0
+            ],
+            "v42": [
+              0.0,
+              8.0
+            ],
+            "v43": [
+              8.0,
+              8.0
+            ],
+            "v35": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f35": {
+          "vertices": [
+            "v35",
+            "v43",
+            "v44",
+            "v36"
+          ],
+          "texture": 0,
+          "uv": {
+            "v35": [
+              0.0,
+              0.0
+            ],
+            "v43": [
+              0.0,
+              8.0
+            ],
+            "v44": [
+              8.0,
+              8.0
+            ],
+            "v36": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f36": {
+          "vertices": [
+            "v36",
+            "v44",
+            "v45",
+            "v37"
+          ],
+          "texture": 0,
+          "uv": {
+            "v36": [
+              0.0,
+              0.0
+            ],
+            "v44": [
+              0.0,
+              8.0
+            ],
+            "v45": [
+              8.0,
+              8.0
+            ],
+            "v37": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f37": {
+          "vertices": [
+            "v37",
+            "v45",
+            "v46",
+            "v38"
+          ],
+          "texture": 0,
+          "uv": {
+            "v37": [
+              0.0,
+              0.0
+            ],
+            "v45": [
+              0.0,
+              8.0
+            ],
+            "v46": [
+              8.0,
+              8.0
+            ],
+            "v38": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f38": {
+          "vertices": [
+            "v38",
+            "v46",
+            "v47",
+            "v39"
+          ],
+          "texture": 0,
+          "uv": {
+            "v38": [
+              0.0,
+              0.0
+            ],
+            "v46": [
+              0.0,
+              8.0
+            ],
+            "v47": [
+              8.0,
+              8.0
+            ],
+            "v39": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f39": {
+          "vertices": [
+            "v39",
+            "v47",
+            "v40",
+            "v32"
+          ],
+          "texture": 0,
+          "uv": {
+            "v39": [
+              0.0,
+              0.0
+            ],
+            "v47": [
+              0.0,
+              8.0
+            ],
+            "v40": [
+              8.0,
+              8.0
+            ],
+            "v32": [
+              8.0,
+              0.0
+            ]
+          }
+        },
+        "f40": {
+          "vertices": [
+            "v40",
+            "v48",
+            "v49",
+            "v41"
+          ],
+          "texture": 0,
+          "uv": {
+            "v40": [
+              8.0,
+              0.0
+            ],
+            "v48": [
+              8.0,
+              8.0
+            ],
+            "v49": [
+              16.0,
+              8.0
+            ],
+            "v41": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f41": {
+          "vertices": [
+            "v41",
+            "v49",
+            "v50",
+            "v42"
+          ],
+          "texture": 0,
+          "uv": {
+            "v41": [
+              8.0,
+              0.0
+            ],
+            "v49": [
+              8.0,
+              8.0
+            ],
+            "v50": [
+              16.0,
+              8.0
+            ],
+            "v42": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f42": {
+          "vertices": [
+            "v42",
+            "v50",
+            "v51",
+            "v43"
+          ],
+          "texture": 0,
+          "uv": {
+            "v42": [
+              8.0,
+              0.0
+            ],
+            "v50": [
+              8.0,
+              8.0
+            ],
+            "v51": [
+              16.0,
+              8.0
+            ],
+            "v43": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f43": {
+          "vertices": [
+            "v43",
+            "v51",
+            "v52",
+            "v44"
+          ],
+          "texture": 0,
+          "uv": {
+            "v43": [
+              8.0,
+              0.0
+            ],
+            "v51": [
+              8.0,
+              8.0
+            ],
+            "v52": [
+              16.0,
+              8.0
+            ],
+            "v44": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f44": {
+          "vertices": [
+            "v44",
+            "v52",
+            "v53",
+            "v45"
+          ],
+          "texture": 0,
+          "uv": {
+            "v44": [
+              8.0,
+              0.0
+            ],
+            "v52": [
+              8.0,
+              8.0
+            ],
+            "v53": [
+              16.0,
+              8.0
+            ],
+            "v45": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f45": {
+          "vertices": [
+            "v45",
+            "v53",
+            "v54",
+            "v46"
+          ],
+          "texture": 0,
+          "uv": {
+            "v45": [
+              8.0,
+              0.0
+            ],
+            "v53": [
+              8.0,
+              8.0
+            ],
+            "v54": [
+              16.0,
+              8.0
+            ],
+            "v46": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f46": {
+          "vertices": [
+            "v46",
+            "v54",
+            "v55",
+            "v47"
+          ],
+          "texture": 0,
+          "uv": {
+            "v46": [
+              8.0,
+              0.0
+            ],
+            "v54": [
+              8.0,
+              8.0
+            ],
+            "v55": [
+              16.0,
+              8.0
+            ],
+            "v47": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f47": {
+          "vertices": [
+            "v47",
+            "v55",
+            "v48",
+            "v40"
+          ],
+          "texture": 0,
+          "uv": {
+            "v47": [
+              8.0,
+              0.0
+            ],
+            "v55": [
+              8.0,
+              8.0
+            ],
+            "v48": [
+              16.0,
+              8.0
+            ],
+            "v40": [
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "f48": {
+          "vertices": [
+            "v56",
+            "v0",
+            "v1"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v0": [
+              23.0,
+              6.25
+            ],
+            "v1": [
+              23.0,
+              1.75
+            ]
+          }
+        },
+        "f49": {
+          "vertices": [
+            "v56",
+            "v1",
+            "v2"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v1": [
+              23.0,
+              1.75
+            ],
+            "v2": [
+              22.0625,
+              1.0
+            ]
+          }
+        },
+        "f50": {
+          "vertices": [
+            "v56",
+            "v2",
+            "v3"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v2": [
+              22.0625,
+              1.0
+            ],
+            "v3": [
+              17.9375,
+              1.0
+            ]
+          }
+        },
+        "f51": {
+          "vertices": [
+            "v56",
+            "v3",
+            "v4"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v3": [
+              17.9375,
+              1.0
+            ],
+            "v4": [
+              17.0,
+              1.75
+            ]
+          }
+        },
+        "f52": {
+          "vertices": [
+            "v56",
+            "v4",
+            "v5"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v4": [
+              17.0,
+              1.75
+            ],
+            "v5": [
+              17.0,
+              6.25
+            ]
+          }
+        },
+        "f53": {
+          "vertices": [
+            "v56",
+            "v5",
+            "v6"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v5": [
+              17.0,
+              6.25
+            ],
+            "v6": [
+              17.9375,
+              7.0
+            ]
+          }
+        },
+        "f54": {
+          "vertices": [
+            "v56",
+            "v6",
+            "v7"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v6": [
+              17.9375,
+              7.0
+            ],
+            "v7": [
+              22.0625,
+              7.0
+            ]
+          }
+        },
+        "f55": {
+          "vertices": [
+            "v56",
+            "v7",
+            "v0"
+          ],
+          "texture": 0,
+          "uv": {
+            "v56": [
+              20.0,
+              4.0
+            ],
+            "v7": [
+              22.0625,
+              7.0
+            ],
+            "v0": [
+              23.0,
+              6.25
+            ]
+          }
+        },
+        "f56": {
+          "vertices": [
+            "v57",
+            "v49",
+            "v48"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v49": [
+              7.0,
+              9.75
+            ],
+            "v48": [
+              7.0,
+              14.25
+            ]
+          }
+        },
+        "f57": {
+          "vertices": [
+            "v57",
+            "v50",
+            "v49"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v50": [
+              6.0625,
+              9.0
+            ],
+            "v49": [
+              7.0,
+              9.75
+            ]
+          }
+        },
+        "f58": {
+          "vertices": [
+            "v57",
+            "v51",
+            "v50"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v51": [
+              1.9375,
+              9.0
+            ],
+            "v50": [
+              6.0625,
+              9.0
+            ]
+          }
+        },
+        "f59": {
+          "vertices": [
+            "v57",
+            "v52",
+            "v51"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v52": [
+              1.0,
+              9.75
+            ],
+            "v51": [
+              1.9375,
+              9.0
+            ]
+          }
+        },
+        "f60": {
+          "vertices": [
+            "v57",
+            "v53",
+            "v52"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v53": [
+              1.0,
+              14.25
+            ],
+            "v52": [
+              1.0,
+              9.75
+            ]
+          }
+        },
+        "f61": {
+          "vertices": [
+            "v57",
+            "v54",
+            "v53"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v54": [
+              1.9375,
+              15.0
+            ],
+            "v53": [
+              1.0,
+              14.25
+            ]
+          }
+        },
+        "f62": {
+          "vertices": [
+            "v57",
+            "v55",
+            "v54"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v55": [
+              6.0625,
+              15.0
+            ],
+            "v54": [
+              1.9375,
+              15.0
+            ]
+          }
+        },
+        "f63": {
+          "vertices": [
+            "v57",
+            "v48",
+            "v55"
+          ],
+          "texture": 0,
+          "uv": {
+            "v57": [
+              4.0,
+              12.0
+            ],
+            "v48": [
+              7.0,
+              14.25
+            ],
+            "v55": [
+              6.0625,
+              15.0
+            ]
+          }
         }
       }
     }
+  ],
+  "outliner": [
+    "d4f15748-e993-5e06-a8ea-f003f361b9a8"
   ],
   "textures": [
     {
       "name": "power_storage_capital_damaged_kit.png",
       "id": "0",
       "relative_path": "power_storage_capital_damaged_kit.png",
-      "uuid": "b0b0ffa7-36eb-54ac-95c2-2621700eab5a"
+      "uuid": "f5d337fb-1b19-5e7e-a6e5-a7ba473401a1"
     }
-  ],
-  "outliner": [
-    "6a318f96-9736-53e2-b7b8-3ffbe7c6ac67",
-    "16fd3cd4-7fdc-5302-a461-9c8302d4d148",
-    "7c6bb35c-5931-502c-99f7-2beb1e804e03",
-    "f25afdbc-cfa4-53e0-9e14-c4d80cd17e15",
-    "60564855-979b-5201-b821-a587acea0115",
-    "623a830d-824e-5561-b615-a078e9e2b2f6",
-    "45b9450c-7877-5174-a33a-7438ad37b3d0",
-    "49d2d364-a9ea-5e71-b0d6-698ef9748db9",
-    "8ffddfa9-66f1-5687-a6f7-365960dc68d4",
-    "8676ece3-624a-510d-8d0a-57516ed6c4d7",
-    "37def68c-8db9-5f44-9c90-8429dfc109df",
-    "e414aa3a-3c26-5588-b00e-8342d1bb5ef9",
-    "4b928313-3375-58d8-8c57-1ca2144d230c",
-    "114508f5-6c9e-5b56-8aef-60a84c39539c",
-    "574c68ac-21ed-5dd4-9d57-edf6daf43d4a",
-    "b8bfba75-e806-5645-83b5-7afc2830491a",
-    "6a3fcca0-4662-5d03-a9ac-bc8002243ea1",
-    "79e8fd47-a5e2-5085-867a-d5134b69c879",
-    "9ecd25cb-1341-583a-ab02-d8193452c1cc",
-    "f022225f-da2d-5d1d-a623-64404dc79875",
-    "48903bb5-664f-5c2f-b113-3e80376d1d43",
-    "0589527c-6618-5f3f-a72b-b290f97452a0",
-    "b2116ce3-9c69-5524-9003-202b5a88a6fa",
-    "5d8d8c45-53a0-5804-be6e-cd6d811cfebf",
-    "7593e0aa-fb79-5a53-a7dd-fc4e2706ba2f",
-    "1e1693f1-9ede-5050-8456-61d1f6db1d97",
-    "3ed4c668-46cd-5266-b317-2c52eb45e73d",
-    "a12c6e5d-d082-577f-8cc0-8e9c38d6c843",
-    "4b2789ff-8d58-54e8-9a74-73c47f8b35fb",
-    "1b6ada29-18ec-53bf-9486-a43131c2f22f",
-    "418343cc-12c3-5a62-a6a4-4f5a1bb60202",
-    "8846daf2-c400-5487-aa6c-6b360d320ad3",
-    "49186121-ae44-5bc3-9900-3f9491f5fea2",
-    "8267018b-1668-5f12-ac38-9e715a9751fe",
-    "3c2c9927-f625-5b0e-9b3f-c128b72e7185",
-    "4f5b03a5-2eed-59c2-a41a-c196e13c0fe2",
-    "3891b3da-5590-5e43-98ab-0e94807b23b0",
-    "f6eff83e-6a2b-5977-be93-49e02ecc498a",
-    "033bb134-ce73-57ba-bae5-95d74b85eb5d",
-    "2edfa082-da65-5753-be12-7a87727ab5da",
-    "2bdd2f7d-645e-546e-91ac-421129b4ec93",
-    "e5b257c3-1e62-55bb-845f-231375cacc82",
-    "9d401e3d-0b09-5b3f-b005-7b47a8ff49d8",
-    "9d884b50-9578-5623-a046-4b1bfeb200af",
-    "6b8de705-1f8c-5924-b720-0c0c82c7c8c9",
-    "4627c9ef-6583-5292-9f37-f7e39d7542fb",
-    "338ba0e3-bc7b-511a-913d-1fb87c04b212",
-    "fe5d06d3-ba77-5396-ba01-ef31ddebe3e4",
-    "18c13b0d-dcaa-5780-bf31-f00d03d78a90",
-    "e75a4e11-3cd7-5325-893b-b4ceba7de124",
-    "5ef5998b-c865-5d60-b8e9-e7d352fb7515",
-    "7761c3b4-4ce9-57dc-8254-f342bdf45204",
-    "9f8119b2-f885-545f-9137-e7479d4a594b",
-    "d733f4c0-af68-5afa-942e-e6244f0437ab",
-    "d5143c4c-4a60-500e-bf03-6b40fcc837aa",
-    "372d1dc8-13a8-53fa-a43c-79a8abfd5dd2",
-    "48fe5861-1106-5a00-b99a-6d65ed0b66a8",
-    "74d70c99-8db0-500d-8209-0d75fd712006",
-    "b8cc1dd8-98f8-50aa-8717-db58ae9a257d",
-    "2410d214-2962-5fef-8d11-adb5bf844eef",
-    "c5f025b8-24cf-5c7d-bec3-e5ed4b1c2c6c",
-    "4690420c-491b-538c-a402-e8e48830ff57",
-    "3f2491e5-7963-5781-af88-d37271ca18d7",
-    "d3a1de73-8d0c-5a75-b187-12b28e11683d",
-    "a707676f-3dee-5218-9fa0-485e4233b0f3",
-    "7299da65-33ab-538a-a6b3-acf5b9967cc8",
-    "a4b6412c-741e-5555-87cb-2eb07a43f90f",
-    "abc2894d-c6bc-5061-9b2b-05a8dc6fb2ec",
-    "19f28c12-4188-5fba-9d13-5e6a086109ba",
-    "1f9e45bd-82ab-5c5b-a378-396d220f0315",
-    "b3acae23-7865-5d9d-971a-dd3e61c22c59",
-    "9ead53e9-f697-580d-800d-37cd57e2f40c",
-    "92e3b26c-7714-564f-9358-14d8484ea84e",
-    "26c00284-92b8-533e-90b7-8b4092c008b2"
   ]
 }

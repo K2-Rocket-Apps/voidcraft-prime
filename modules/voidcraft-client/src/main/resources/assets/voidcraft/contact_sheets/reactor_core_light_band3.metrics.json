@@ -1,9 +1,9 @@
 {
   "model": "reactor_core_light_band3",
   "quad_budget": 96,
-  "quads": 93,
+  "quads": 96,
   "resolution": 64,
-  "texture_png_bytes": 1709,
+  "texture_png_bytes": 718,
   "texture_rgba_bytes": 16384,
   "textures": [
     "reactor_core_light_band3_kit.png"

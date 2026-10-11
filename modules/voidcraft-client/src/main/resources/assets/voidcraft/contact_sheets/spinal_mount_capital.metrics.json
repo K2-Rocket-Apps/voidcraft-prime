@@ -1,9 +1,9 @@
 {
   "model": "spinal_mount_capital",
   "quad_budget": 80,
-  "quads": 47,
+  "quads": 80,
   "resolution": 64,
-  "texture_png_bytes": 1699,
+  "texture_png_bytes": 617,
   "texture_rgba_bytes": 16384,
   "textures": [
     "spinal_mount_capital_kit.png"

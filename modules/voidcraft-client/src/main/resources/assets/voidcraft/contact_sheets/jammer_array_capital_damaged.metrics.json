@@ -1,9 +1,9 @@
 {
   "model": "jammer_array_capital_damaged",
   "quad_budget": 80,
-  "quads": 75,
+  "quads": 64,
   "resolution": 32,
-  "texture_png_bytes": 1011,
+  "texture_png_bytes": 577,
   "texture_rgba_bytes": 4096,
   "textures": [
     "jammer_array_capital_damaged_kit.png"

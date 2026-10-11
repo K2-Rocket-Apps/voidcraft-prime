@@ -47,5 +47,6 @@
     "condition=offline,open=true": "offline_open",
     "condition=damaged,open=false": "damaged",
     "condition=damaged,open=true": "damaged_open"
-  }
+  },
+  "format": "voidcraft_mesh_v1"
 }

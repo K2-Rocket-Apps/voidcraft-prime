@@ -1,9 +1,9 @@
 {
   "model": "launcher_mount_light_offline",
   "quad_budget": 80,
-  "quads": 52,
+  "quads": 78,
   "resolution": 64,
-  "texture_png_bytes": 1682,
+  "texture_png_bytes": 622,
   "texture_rgba_bytes": 16384,
   "textures": [
     "launcher_mount_light_offline_kit.png"

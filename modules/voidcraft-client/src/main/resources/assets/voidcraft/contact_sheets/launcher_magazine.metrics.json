@@ -1,9 +1,9 @@
 {
   "model": "launcher_magazine",
   "quad_budget": 80,
-  "quads": 62,
+  "quads": 48,
   "resolution": 64,
-  "texture_png_bytes": 1699,
+  "texture_png_bytes": 649,
   "texture_rgba_bytes": 16384,
   "textures": [
     "launcher_magazine_kit.png"

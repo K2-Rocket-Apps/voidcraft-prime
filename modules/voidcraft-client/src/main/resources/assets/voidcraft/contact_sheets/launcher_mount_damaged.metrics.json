@@ -1,9 +1,9 @@
 {
   "model": "launcher_mount_damaged",
   "quad_budget": 80,
-  "quads": 52,
+  "quads": 78,
   "resolution": 64,
-  "texture_png_bytes": 2552,
+  "texture_png_bytes": 1020,
   "texture_rgba_bytes": 16384,
   "textures": [
     "launcher_mount_damaged_kit.png"
