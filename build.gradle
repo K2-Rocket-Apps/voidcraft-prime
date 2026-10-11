@@ -398,10 +398,17 @@ tasks.register("testAssetPipeline", Exec) {
             "verification/issue-424-asset-pipeline", "-p", "test_*.py", "-v"
 }
 
+tasks.register("testMeshGeometry", Exec) {
+    group = "verification"
+    description = "Checks bounded mesh topology, intersections, and boundary culling."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_mesh_geometry.py", "-v"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
-    dependsOn tasks.named("testAssetPipeline")
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

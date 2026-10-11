@@ -15,6 +15,11 @@ projection; [ADR-0114](decisions/0114-explicit-thruster-plume-publication-origin
 defines the explicit raw-model origin carried by the existing plume channel.
 The exporter remains off-game and uses Python's standard library.
 
+The owner-requested sculpted revision is in progress. Its opt-in `voidcraft_mesh_v1` sources
+use exact closed-shell validation and the already-pinned Fabric model-loading API to bake
+static vanilla quads. [ADR-0116](decisions/0116-static-mesh-client-resource-boundary.md)
+records the narrowly permitted shared resource interfaces and outstanding runtime qualification.
+
 Decision date: **2026-08-10**. Issue #1 accepted the build baseline and archived executable dependency/API evidence in [ADR-0001](decisions/0001-toolchain-vs-physics-baseline.md). This proves resolution, compilation, locking, and classpath composition; it does not claim a successful Minecraft client, dedicated server, or physics simulation.
 
 ## Accepted initial pins

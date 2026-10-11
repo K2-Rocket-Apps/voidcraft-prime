@@ -7,6 +7,8 @@ PNG textures. Reject unsupported editor features instead of silently dropping ar
 
 import argparse
 import base64
+from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import itertools
 import json
@@ -37,8 +39,33 @@ class AssetError(ValueError):
     """A source, output, or reference is missing or invalid."""
 
 
-def _json(path):
+def _mesh_number(token):
+    # Bound exact-number work before constructing rational denominators.
+    if len(token) > 128:
+        raise AssetError("mesh numeric literal exceeds length limit")
+    number = Decimal(token)
+    if not number.is_finite() or not -1024 <= number.as_tuple().exponent <= 1024:
+        raise AssetError("mesh numeric literal is nonfinite or exceeds exponent limit")
+    return number
+
+
+def _mesh_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise AssetError(f"duplicate mesh source field: {key[:120]}")
+        result[key] = value
+    return result
+
+
+def _json(path, exact_mesh=False):
     try:
+        if exact_mesh:
+            if path.stat().st_size > 2_000_000:
+                raise AssetError("mesh source exceeds 2 MB input limit")
+            return json.loads(path.read_text(encoding="utf-8"), parse_float=_mesh_number,
+                              parse_int=lambda token: int(_mesh_number(token)), parse_constant=_mesh_number,
+                              object_pairs_hook=_mesh_object)
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise AssetError(f"cannot read {path}: {exc}") from exc
@@ -107,6 +134,24 @@ def _vector(value, length, description, low, high):
     return value
 
 
+def _mesh_vector(value, length, description, low, high, grid=False):
+    if not isinstance(value, list) or len(value) != length:
+        raise AssetError(f"invalid {description}")
+    result = []
+    for number in value:
+        if isinstance(number, bool) or not isinstance(number, (int, Decimal)):
+            raise AssetError(f"invalid {description} number")
+        if not low <= number <= high:
+            raise AssetError(f"{description} outside allowed bounds {low}..{high}")
+        if grid and (Fraction(number)*1024).denominator != 1:
+            raise AssetError(f"{description} is off the exact 1/1024 grid")
+        converted = float(number)
+        if converted == 0 and number != 0:
+            raise AssetError(f"{description} underflows the exported numeric representation")
+        result.append(converted)
+    return result
+
+
 def _only_fields(value, allowed, description):
     if not isinstance(value, dict) or not set(value) <= set(allowed):
         raise AssetError(f"unsupported {description} fields")
@@ -114,15 +159,20 @@ def _only_fields(value, allowed, description):
 
 def _default_fields(value, defaults, description):
     for field, expected in defaults.items():
-        if field in value and value[field] != expected:
+        if field in value and (value[field] != expected
+                               or isinstance(expected, bool) and type(value[field]) is not bool):
             raise AssetError(f"unsupported {description} {field}: {value[field]!r}")
 
 
 def _render(source):
     manifest = _json(source / "asset.json")
     _only_fields(manifest, ("namespace", "name", "model", "textures", "facings", "resolution",
-                            "quad_budget", "variants", "blockstates", "item_variant", "source_only"),
+                            "quad_budget", "variants", "blockstates", "item_variant", "source_only", "format"),
                  "manifest")
+    if "format" in manifest and manifest["format"] != "voidcraft_mesh_v1":
+        raise AssetError("unsupported asset format")
+    if manifest.get("format") == "voidcraft_mesh_v1" and not {"resolution", "quad_budget"} <= manifest.keys():
+        raise AssetError("mesh requires explicit resolution and quad budget")
     strict = "resolution" in manifest or "quad_budget" in manifest
     if not strict and "facings" not in manifest:
         raise AssetError("legacy manifest requires all six facings")
@@ -157,7 +207,10 @@ def _render(source):
     if not isinstance(item, str) or item not in models:
         raise AssetError("invalid item appearance variant")
     if not manifest.get("source_only", False):
-        files[f"models/item/{name}.json"] = _encoded({"parent": f"voidcraft:block/{models[item]}"})
+        item_model = ({"parent": f"voidcraft:block/{models[item]}"}
+                      if "format" not in manifest else
+                      json.loads(files[f"models/block/{models[item]}.json"]))
+        files[f"models/item/{name}.json"] = _encoded(item_model)
         files[f"blockstates/{name}.json"] = _encoded({"variants": states})
     return files
 
@@ -217,7 +270,7 @@ def _render_model(source, manifest, strict, resolution):
             not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_]+\.png", item)
             for item in names) or len(set(names)) != len(names):
         raise AssetError("invalid texture list")
-    model = _json(source / manifest["model"])
+    model = _json(source / manifest["model"], exact_mesh=manifest.get("format") == "voidcraft_mesh_v1")
     _only_fields(model, (
         "meta", "name", "resolution", "elements", "textures", "outliner", "parent",
         "java_block_version", "ambientocclusion", "front_gui_light", "visible_box",
@@ -234,8 +287,10 @@ def _render_model(source, manifest, strict, resolution):
     meta = model.get("meta", {})
     if not isinstance(meta, dict) or set(meta) != {"format_version", "model_format", "box_uv"}:
         raise AssetError("unsupported Blockbench metadata")
-    if meta.get("model_format") != "java_block" or meta.get("format_version") != "5.0":
-        raise AssetError("unsupported Blockbench format; expected Java Block .bbmodel 5.0")
+    mesh_format = manifest.get("format") == "voidcraft_mesh_v1"
+    expected_format = "free" if mesh_format else "java_block"
+    if meta.get("model_format") != expected_format or meta.get("format_version") != "5.0":
+        raise AssetError(f"unsupported Blockbench format; expected {expected_format} .bbmodel 5.0")
     if meta.get("box_uv") is not False:
         raise AssetError("box_uv must be false for explicit per-face UVs")
     if model.get("name") != name or model.get("resolution") != {"width": resolution, "height": resolution}:
@@ -284,6 +339,11 @@ def _render_model(source, manifest, strict, resolution):
             if embedded_bytes != data:
                 raise AssetError(f"embedded texture differs from external PNG: {names[index]}")
         files[f"textures/block/{names[index]}"] = data
+
+    if mesh_format:
+        if not strict:
+            raise AssetError("mesh requires explicit resolution and quad budget")
+        return _render_mesh_model(model, manifest, names, files, resolution)
 
     elements = model.get("elements")
     if not isinstance(elements, list) or not elements or len(elements) > 512 \
@@ -376,6 +436,102 @@ def _render_model(source, manifest, strict, resolution):
             "texture_rgba_bytes": len(names) * resolution * resolution * 4,
             "texture_png_bytes": sum(len(files[f"textures/block/{texture}"]) for texture in names),
         })
+    return files
+
+
+def _render_mesh_model(model, manifest, names, files, resolution):
+    """Export baked-coordinate Generic Model meshes after exact closed-shell proof."""
+    if __package__:
+        from .mesh_geometry import MeshError, validate_mesh
+    else:
+        from mesh_geometry import MeshError, validate_mesh
+
+    elements = model.get("elements")
+    if not isinstance(elements, list) or not 1 <= len(elements) <= 112:
+        raise AssetError("mesh element count outside bounds")
+    if any(not isinstance(element, dict) for element in elements):
+        raise AssetError("unsupported mesh element")
+    if model.get("outliner") != [element.get("uuid") for element in elements]:
+        raise AssetError("outliner must list every exported mesh exactly once")
+    vertices, faces, output_faces, uuids = [], [], [], set()
+    for element in elements:
+        _only_fields(element, ("name", "type", "uuid", "vertices", "faces", "origin", "rotation",
+                               "locked", "color", "visibility", "render_order", "allow_mirror_modeling",
+                               "shading", "export", "seams"),
+                     "mesh element")
+        _default_fields(element, {"type": "mesh", "origin": [0, 0, 0], "rotation": [0, 0, 0],
+                                  "visibility": True, "render_order": "default",
+                                  "allow_mirror_modeling": True, "shading": "flat", "export": True}, "mesh element")
+        for transform in ("origin", "rotation"):
+            if transform in element:
+                _mesh_vector(element[transform], 3, "mesh " + transform, -360, 360)
+        uid = element.get("uuid")
+        if not isinstance(uid, str) or not uid or uid in uuids:
+            raise AssetError("invalid or duplicate mesh uuid")
+        uuids.add(uid)
+        points, surfaces = element.get("vertices"), element.get("faces")
+        if not isinstance(points, dict) or not 1 <= len(points) <= 448 \
+                or len(vertices) + len(points) > 448:
+            raise AssetError("mesh vertex count outside bounds")
+        if not isinstance(surfaces, dict) or not 1 <= len(surfaces) <= 112 \
+                or len(faces) + len(surfaces) > 112:
+            raise AssetError("mesh face count outside bounds")
+        indices = {}
+        for key, point in points.items():
+            if not isinstance(key, str) or not key:
+                raise AssetError("invalid mesh vertex name")
+            indices[key] = len(vertices)
+            vertices.append(_mesh_vector(point, 3, "mesh bounds", 0, 16, grid=True))
+        actual_edges = set()
+        for face in surfaces.values():
+            _only_fields(face, ("vertices", "uv", "texture"), "mesh face")
+            order, uv, material = face.get("vertices"), face.get("uv"), face.get("texture")
+            if not isinstance(order, list) or len(order) not in (3, 4) \
+                    or any(not isinstance(key, str) or key not in indices for key in order) \
+                    or len(set(order)) != len(order):
+                raise AssetError("invalid mesh face vertices")
+            if not isinstance(uv, dict) or set(uv) != set(order):
+                raise AssetError("mesh UV must reference every face vertex")
+            actual_edges.update('_'.join(sorted((key, order[(i+1) % len(order)])))
+                                for i, key in enumerate(order))
+            coords = [_mesh_vector(uv[key], 2, "mesh UV", 0, resolution) for key in order]
+            area = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(coords, coords[1:] + coords[:1]))
+            if area == 0:
+                raise AssetError("zero-area mesh UV")
+            if type(material) is not int or not 0 <= material < len(names):
+                raise AssetError("missing mesh material reference")
+            face_indices = [indices[key] for key in order]
+            faces.append(face_indices)
+            output_faces.append({"vertices": face_indices,
+                                 "uv": [[value * 16 / resolution for value in pair] for pair in coords],
+                                 "texture": f"#t{material}"})
+        seams = element.get("seams", {})
+        if not isinstance(seams, dict) or len(seams) > 448 or any(
+                not isinstance(edge, str) or edge not in actual_edges
+                or not isinstance(setting, str) or setting not in ("divide", "join")
+                for edge, setting in seams.items()):
+            raise AssetError("invalid mesh editor seam metadata")
+    try:
+        validated = validate_mesh(vertices, faces, manifest["quad_budget"])
+    except MeshError as exc:
+        raise AssetError(f"mesh {manifest['name']}: {exc}") from exc
+    for face, cullface in zip(output_faces, validated.cullfaces):
+        if cullface is not None:
+            face["cullface"] = cullface
+    prefix = "voidcraft:block/"
+    block = {"parent": "minecraft:block/block",
+             "textures": {**{f"t{i}": prefix + item[:-4] for i, item in enumerate(names)},
+                          "particle": prefix + names[0][:-4]},
+             "voidcraft_mesh_v1": {"vertices": vertices, "faces": output_faces}}
+    name = manifest["name"]
+    files[f"models/block/{name}.json"] = _encoded(block)
+    files[f"contact_sheets/{name}.svg"] = _contact_sheet(name, names, files)
+    files[f"contact_sheets/{name}.metrics.json"] = _encoded({
+        "model": name, "quads": len(faces), "quad_budget": manifest["quad_budget"],
+        "resolution": resolution, "textures": names,
+        "texture_rgba_bytes": len(names) * resolution * resolution * 4,
+        "texture_png_bytes": sum(len(files[f"textures/block/{texture}"]) for texture in names),
+    })
     return files
 
 
