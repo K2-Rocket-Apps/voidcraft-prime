@@ -1,0 +1,22 @@
+== run verification/issue-38-space-content/pr4/r710-vessels
+summary: host before: load average: 1.66, 3.18, 3.00
+summary: sweep-skiff-1: 1 of 1 standing after about 5 s
+summary: sweep-skiff-2: 2 of 2 standing after about 5 s
+summary: sweep-skiff-4: 4 of 4 standing after about 5 s
+summary: sweep-skiff-8: 8 of 8 standing after about 10 s
+summary: sweep-skiff-12: 12 of 12 standing after about 10 s
+summary: sweep-skiff-16: 16 of 16 standing after about 10 s
+summary: sweep-skiff-24: 24 of 24 standing after about 20 s
+summary: sweep-skiff-32: 32 of 32 standing after about 20 s
+gc: 191 pauses, 183 young; >=50 ms: 74 of all, >=100 ms: 49; young median 42.5 p95 257.4 max 553.2 ms; all max 553.2
+-- stages (space step p50/p95/max us; whole tick p50/p95/max ms, ticks over 50 ms; network B/s, largest sky; chunks)
+  sweep-skiff-1      step 126.6/637.4/1663.1 | whole 8.73/11.16/28.30 over50 0 of 628 | 110.1 B/s, largest 216 | chunks 5326 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-12     step 91.1/610.4/2467.9 | whole 47.50/52.72/65.26 over50 159 of 629 | 109.9 B/s, largest 216 | chunks 35851 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-16     step 52.3/432.1/2394.3 | whole 48.89/61.62/87.02 over50 210 of 633 | 109.2 B/s, largest 216 | chunks 46951 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-2      step 118.5/844.3/3197.9 | whole 11.54/27.44/80.42 over50 4 of 632 | 109.4 B/s, largest 216 | chunks 8101 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-24     step 51.8/162.1/509.7 | whole 63.69/76.79/125.38 over50 453 of 453 | 104.9 B/s, largest 216 | chunks 69151 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-32     step 58.6/232.4/947.1 | whole 88.95/108.05/142.99 over50 338 of 338 | 102.2 B/s, largest 216 | chunks 91351 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-4      step 107.9/260.8/1087.8 | whole 17.86/21.02/27.10 over50 0 of 632 | 109.4 B/s, largest 216 | chunks 13651 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+  sweep-skiff-8      step 86.2/256.0/581.3 | whole 31.12/35.79/141.82 over50 4 of 635 | 108.9 B/s, largest 216 | chunks 24751 | cache 0/8192 hit 0.000 lastVisited 0 capHits 0
+-- fine steps: the seconds the placer worked (placed rose over the second before)
+-- young collections per stage window (the 60 s before each stats mark): count, pause median, heap after (MiB), allocation MiB/s
