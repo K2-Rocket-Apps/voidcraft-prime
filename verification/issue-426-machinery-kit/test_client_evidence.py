@@ -27,6 +27,23 @@ SPEC.loader.exec_module(client_evidence)
 IMPORT_ANCHOR = "import net.fabricmc.api.ClientModInitializer;\n"
 REGISTER_ANCHOR = "        ThrusterLoopClient.registerAll();\n"
 FAKE_HOST_ENV = {"DISPLAY": ":voidcraft-test"}
+
+
+@contextlib.contextmanager
+def windows_process_api():
+    """Supply Windows-only API shapes while testing that branch on any host."""
+    class StartupInfo:
+        dwFlags = 0
+        wShowWindow = 0
+
+    with patch.multiple(
+        client_evidence.subprocess, create=True,
+        STARTUPINFO=StartupInfo, STARTF_USESHOWWINDOW=1, SW_HIDE=0,
+        CREATE_NO_WINDOW=0x08000000, CREATE_NEW_PROCESS_GROUP=0x00000200,
+    ):
+        yield
+
+
 SCREENSHOT_NAMES = (
     "gallery-overview",
     "section-close",
@@ -455,25 +472,37 @@ class ClientEvidenceTests(unittest.TestCase):
         self.assertFalse(any((root / "run").glob(".client-evidence-backup-*")))
 
     def test_windows_helpers_are_hidden_without_suppressing_the_client_window(self) -> None:
-        options = client_evidence._hidden_process_kwargs("Windows")
-
-        self.assertTrue(options["creationflags"] & client_evidence.subprocess.CREATE_NO_WINDOW)
-        startup = options["startupinfo"]
-        self.assertTrue(startup.dwFlags & client_evidence.subprocess.STARTF_USESHOWWINDOW)
-        self.assertEqual(startup.wShowWindow, client_evidence.subprocess.SW_HIDE)
+        with windows_process_api():
+            options = client_evidence._hidden_process_kwargs("Windows")
+            self.assertTrue(options["creationflags"] & client_evidence.subprocess.CREATE_NO_WINDOW)
+            self.assertTrue(options["creationflags"] & client_evidence.subprocess.CREATE_NEW_PROCESS_GROUP)
+            startup = options["startupinfo"]
+            self.assertTrue(startup.dwFlags & client_evidence.subprocess.STARTF_USESHOWWINDOW)
+            self.assertEqual(startup.wShowWindow, client_evidence.subprocess.SW_HIDE)
 
     def test_client_process_uses_an_argument_vector_without_shell(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "client.log"
             real_popen = client_evidence.subprocess.Popen
+            real_startupinfo = getattr(client_evidence.subprocess, "STARTUPINFO", None)
             observed: dict[str, object] = {}
 
             def checked_popen(command, **kwargs):
                 observed["command"] = command
                 observed["shell"] = kwargs["shell"]
-                return real_popen(command, **kwargs)
+                observed["startupinfo"] = kwargs.pop("startupinfo")
+                observed["creationflags"] = kwargs.pop("creationflags")
+                # The Windows branch is simulated; launch the real child with host defaults.
+                backend = (
+                    patch.object(client_evidence.subprocess, "STARTUPINFO", real_startupinfo)
+                    if real_startupinfo is not None else contextlib.nullcontext()
+                )
+                with backend:
+                    return real_popen(command, **kwargs)
 
-            with patch.object(client_evidence.subprocess, "Popen", side_effect=checked_popen):
+            with windows_process_api(), patch.object(
+                client_evidence.subprocess, "Popen", side_effect=checked_popen,
+            ):
                 client_evidence._run_process(
                     [sys.executable, "-c", "pass"], Path(temp), log, 5,
                     "Windows", {}, "host",
@@ -481,6 +510,9 @@ class ClientEvidenceTests(unittest.TestCase):
 
             self.assertIsInstance(observed["command"], list)
             self.assertIs(observed["shell"], False)
+            self.assertEqual(observed["creationflags"], 0x08000200)
+            self.assertEqual(observed["startupinfo"].dwFlags, 1)
+            self.assertEqual(observed["startupinfo"].wShowWindow, 0)
 
     def test_success_captures_harness_evidence_and_restores_existing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

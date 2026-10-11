@@ -307,3 +307,35 @@ SHA256 is 02f2af8bb594ca51eb175543ee288a43f74ce9ed93a5232249fd19f8ea8127f0.
 Readiness is setup evidence, not visual approval. The full 154-shot capture,
 post-restoration full build, remaining CI results and explicit owner approval
 before merge remain outstanding.
+
+
+For the Linux CI portability failure, this reviewer implemented a narrow test-only
+fix at the parent's request; that fix requires a different separate-context
+review before push. Production process helpers were unchanged. Reproduced both
+reported STARTUPINFO errors with an adapter subprocess proxy denying Windows-only
+attributes, then supplied explicit Windows API doubles in the two Windows-branch
+tests. The argument-vector test still launches a real host child and verifies
+shell=False plus the simulated startup flags, without sending fake Windows
+startup objects to the host process backend.
+
+Executed `python -m unittest discover -s verification/issue-426-machinery-kit -p test_client_evidence.py`:
+27 tests, 4.549 s, OK. Re-executed both formerly failing tests with the adapter
+subprocess proxy denying all Windows-only startup/creation/priority/control
+attributes: 2 tests, 0.044 s, OK, including the real child process. The same proxy
+before the fix produced exactly two STARTUPINFO errors. `git diff --check` on the
+changed test file passed. This targeted absence simulation is not a native Linux
+suite result; CI rerun remains required. No Gradle or Minecraft interaction occurred.
+
+Independent separate-context review of the Linux CI test portability fix (2026-10-11):
+reviewed the explicit Windows API doubles, host-backend real-process launch, assertion
+coverage and context-manager restoration. No new blockers found; no issue invented
+for the review bar. Production `scripts/client_evidence.py` is unchanged.
+Executed `python -m unittest discover -s verification/issue-426-machinery-kit -p test_client_evidence.py`:
+27 tests, 4.527 s, OK. An independently constructed subprocess proxy with all
+Windows startup/creation/priority/control attributes absent passed the two affected
+tests in 0.055 s. A real host child (PID 36244) exited zero; all injected Windows
+attributes and the Popen double were removed afterward. A Linux host with no DISPLAY
+still raises the live-display error. Logs: `build/issue-426-linux-portability-independent-suite.log`
+and `build/issue-426-linux-portability-independent-absence.log`. This is a missing-API
+simulation on Windows, not a native Linux result; the Linux CI rerun remains required.
+No Gradle, Minecraft, commit or push occurred.
