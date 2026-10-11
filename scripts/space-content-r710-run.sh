@@ -482,6 +482,10 @@ for file in "${out_dir}"/*-stats.txt; do
         fail "${stage}: ADR-0003's limit is exceeded, which is a defect to fix, not a budget to raise"
     fi
 done
+# Evidence is committed, and a file with trailing blanks fails `git diff --check`.
+for file in "${out_dir}"/*.txt "${out_dir}"/*.log; do
+    [ -f "${file}" ] && sed -i -E 's/[[:space:]]+$//' "${file}"
+done
 record "host after: $(remote 'uptime' | sed 's/.*load average/load average/')"
 record "failures: ${failures}"
 [ "${failures}" -eq 0 ]
