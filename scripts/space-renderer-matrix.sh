@@ -419,6 +419,16 @@ if [ "${MATRIX_EVIDENCE:-0}" = "1" ]; then
         done
     done
     sed -E 's/[[:space:]]+$//' "${summary_file}" > "${evidence_dir}/summary.txt"
+    # Which shader pack the fourth variant used, and what Iris made of it (the pack is fetched, never committed).
+    case " ${variants} " in
+        *" sodium-iris-pack "*)
+            {
+                echo "shader pack: ${shader_pack}"
+                sha512sum "${mods_source}/shaderpacks/${shader_pack}" | cut -d' ' -f1 | sed 's/^/sha512: /'
+                echo "Iris's settings after the run (run/matrix-sodium-iris-pack/config/iris.properties):"
+                grep -v '^#' "${repository_root}/${run_dir}/matrix-sodium-iris-pack/config/iris.properties" 2>/dev/null || true
+            } > "${evidence_dir}/shaderpack.txt" ;;
+    esac
     # What each client reported: the mods, the renderer, every pixel count, hash and frame time, in the order it ran.
     for variant in ${variants}; do
         grep -h 'MATRIX-WITNESS [A-Z0-9]' "${report_dir}/space-renderer-matrix-${variant}-client.log" 2>/dev/null \

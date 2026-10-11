@@ -38,6 +38,7 @@ def seconds_of(directory, step):
         whole = re.search(
             r"server whole tick: samples=(\d+) p50Ms=([\d.]+) p95Ms=([\d.]+) maxMs=([\d.]+) over50Ms=(\d+)", block)
         placed = re.search(r"placed=(\d+)", block)
+        mspt = re.search(r"msptP50=([\d.]+)", block)
         chunks = re.search(r"voidcraft:space=(\d+)", block)
         if cost and whole and placed:
             rows.append(dict(n=int(parts[index]), step_ms=(float(cost.group(2)) / 1000, float(cost.group(3)) / 1000,
@@ -46,6 +47,7 @@ def seconds_of(directory, step):
                                                                float(whole.group(4))),
                              over=int(whole.group(5)), placed=int(placed.group(1)),
                              backlog=num(block, r"backlog=(\d+)", cast=int),
+                             mspt50=float(mspt.group(1)) if mspt else None,
                              chunks=int(chunks.group(1)) if chunks else None))
     return rows
 
@@ -146,7 +148,10 @@ def main(directory):
                           for i, r in enumerate(rows[1:], 0) if r["placed"] > rows[i]["placed"]]
             costs = [ms * 1000.0 / per_tick for per_tick, ms in per_second if per_tick >= 100]
             if costs:
-                print("            µs a block (a working second's p50 step over the blocks a tick of it placed): median %.2f, "
+                print("            the `server:` line's p50 (vanilla's ring) %.1f ms against the whole tick's p50 %.1f ms (medians over the "
+                  "working seconds)" % (statistics.median(r["mspt50"] for r in working if r["mspt50"] is not None),
+                                        statistics.median(r["whole"][0] for r in working)))
+            print("            µs a block (a working second's p50 step over the blocks a tick of it placed): median %.2f, "
                       "from %.2f to %.2f over %d seconds" % (statistics.median(costs), min(costs), max(costs), len(costs)))
         if quiet and step.startswith(("b", "build")):
             print("            quiet seconds %d: whole p50 %.1f p95 %.1f max %.1f; over 50 ms %d of %d" % (
@@ -155,28 +160,36 @@ def main(directory):
         if step == "build32" and rows:
             print("            first seconds: step max %s ms, whole max %s ms" % (
                 [round(r["step_ms"][2], 1) for r in rows[:3]], [round(r["whole"][2], 1) for r in rows[:3]]))
-        # classify the seconds that held a tick over 50 ms
-        stamp = times.get(("END", "%s-fine-%d" % (step, rows[-1]["n"])))
-        if stamp is not None and any(r["over"] for r in rows):
+        # Classify the seconds that held a tick over 50 ms. A stop-the-world pause of P ms inside a tick makes that tick at
+        # least P ms long, and a pause is inside exactly one tick, so a pause can explain a second only when it is at least 30
+        # ms, ended within that second (the console stamps are whole seconds: from 1.6 s before the stamp to 0.4 s after), is no
+        # longer than the second's longest tick (with 5% of room), and has not already been given to another second.
+        if any(r["over"] for r in rows):
             counts = dict(pause=0, unload=0, start=0, other=0)
+            claimed = set()
+            long_ticks = dict(pause=0, other=0)
             for index, row in enumerate(rows):
                 if not row["over"]:
                     continue
                 at = times.get(("END", "%s-fine-%d" % (step, row["n"])))
-                near = [p for p in gc if at and at - datetime.timedelta(seconds=2.0) <= p["when"] <= at + datetime.timedelta(seconds=0.6)
-                        and p["ms"] >= 30]
+                near = [(abs((p["when"] - at).total_seconds()), id(p)) for p in gc
+                        if at and at - datetime.timedelta(seconds=1.6) <= p["when"] <= at + datetime.timedelta(seconds=0.4)
+                        and p["ms"] >= 30 and p["ms"] <= row["whole"][2] * 1.05 and id(p) not in claimed]
                 fell = index > 0 and row["chunks"] is not None and rows[index - 1]["chunks"] is not None \
                     and rows[index - 1]["chunks"] - row["chunks"] >= 100
                 if near:
+                    claimed.add(min(near)[1])
                     counts["pause"] += 1
+                    long_ticks["pause"] += 1
                 elif fell:
                     counts["unload"] += 1
                 elif row["n"] <= 3:
                     counts["start"] += 1
                 else:
                     counts["other"] += 1
-            print("            %s: seconds with a tick over 50 ms: %s (a pause of 30 ms or more within the second, else chunks "
-                  "falling by 100 or more, else the first three seconds, else unexplained)" % (step, counts))
+            print("            %s: seconds with a tick over 50 ms: %s (a pause of 30 ms or more that fits inside the second's "
+                  "longest tick and is given to one second only, else chunks falling by 100 or more, else the first three "
+                  "seconds, else unexplained)" % (step, counts))
     # The collector per stage, and the heap after a young collection.
     marks = [(k[1][:-6], v) for k, v in times.items() if k[0] == "BEGIN" and k[1].endswith("-stats")]
     marks.sort(key=lambda item: item[1])
@@ -196,6 +209,18 @@ def main(directory):
                     name, len(window), statistics.median(p["ms"] for p in window),
                     statistics.median(p["after"] for p in window), min(p["after"] for p in window),
                     max(p["after"] for p in window), alloc / span))
+    # The flight alone: from the end of the reload that ends the budget sets to the fly stats.
+    start = times.get(("END", "reload-fly"))
+    stop = times.get(("BEGIN", "fly-stats"))
+    if start and stop and young:
+        window = [p for p in young if start <= p["when"] <= stop]
+        if len(window) >= 2:
+            span = (window[-1]["when"] - window[0]["when"]).total_seconds() or 1.0
+            index = {id(p): i for i, p in enumerate(young)}
+            alloc = sum(p["before"] - young[index[id(p)] - 1]["after"] for p in window[1:] if index[id(p)] > 0)
+            print("-- the flight alone: %d collections, pause median %.0f ms, heap after median %d MiB (max %d), allocation %.0f MiB/s" % (
+                len(window), statistics.median(p["ms"] for p in window), statistics.median(p["after"] for p in window),
+                max(p["after"] for p in window), alloc / span))
     # Vessel saves and flight length.
     saves = os.path.join(directory, "vessel-saves.txt")
     if os.path.exists(saves):
