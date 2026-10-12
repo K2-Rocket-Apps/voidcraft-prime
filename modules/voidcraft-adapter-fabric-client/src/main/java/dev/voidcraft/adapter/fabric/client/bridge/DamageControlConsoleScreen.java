@@ -142,7 +142,8 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
                 int permille = (int) Math.round(Math.max(0.0, Math.min(1.0, task.severity())) * 1000.0);
                 ConsoleState state = ConsoleBar.stateFor(permille, 340, 670);
                 HoloChrome.bar(graphics, left + cardWidth - 6 - SEVERITY_WIDTH, y + 2, SEVERITY_WIDTH, 4,
-                        ConsoleBar.filledWidth(SEVERITY_WIDTH, permille), ConsolePalette.stateArgb(state, accessibility));
+                        ConsoleBar.filledWidth(SEVERITY_WIDTH, permille),
+                        ConsolePalette.stateArgb(state, accessibility));
             }
             if (truncated) {
                 ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,

@@ -133,7 +133,8 @@ public final class HoloChrome {
             int sweepY = y + c + (int) Math.round(phase * (height - 2 * c));
             int trail = Math.min(18, sweepY - y - c);
             if (trail > 0) {
-                graphics.fillGradient(x + 2, sweepY - trail, x + width - 2, sweepY, argb(0, accent), argb(0x10, accent));
+                graphics.fillGradient(x + 2, sweepY - trail, x + width - 2, sweepY, argb(0, accent),
+                        argb(0x10, accent));
             }
             graphics.fill(x + 2, sweepY, x + width - 2, sweepY + 1, argb(0x22, hot(accent, 0.4)));
         }

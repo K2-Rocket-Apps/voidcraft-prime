@@ -30,7 +30,8 @@ public final class ConsoleChrome {
 
     /**
      * Draws a console panel as projected light ({@link HoloChrome#panel}): tinted glass and a
-     * chamfered accent frame, the frame pulsing at critical ship alert unless the viewer has reduced flash — the same {@link BridgeAccessibleEffects} rule
+     * chamfered accent frame, the frame pulsing at critical ship alert unless the viewer has reduced
+     * flash — the same {@link BridgeAccessibleEffects} rule
      * every bridge station already honoured before this helper existed.
      *
      * @param graphics the surface to draw on
