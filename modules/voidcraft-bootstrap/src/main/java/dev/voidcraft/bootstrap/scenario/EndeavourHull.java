@@ -614,6 +614,13 @@ public final class EndeavourHull {
             ship.set(new BlockCell(x, 4, 22), CONDUIT);
         }
         ship.set(new BlockCell(1, 3, 24), CONDUIT);
+        // Light phaser banks on each beam at z = 2: across the deck, up the hull wall, onto the
+        // outboard face each array sits on (x = ±8), the same pattern that feeds the side emitters.
+        branch(ship, 2, -7, 7);
+        for (int y = 2; y <= 4; y++) {
+            ship.set(new BlockCell(-7, y, 2), CONDUIT);
+            ship.set(new BlockCell(7, y, 2), CONDUIT);
+        }
         cameraFeeds(ship);
     }
 
