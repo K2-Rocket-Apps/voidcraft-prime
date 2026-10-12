@@ -72,7 +72,8 @@ public final class SandboxScenario implements ScenarioDefinition {
      * hardpoint was on the plant. 700 W stays under the STANDARD core's 1024 W rating and clears
      * #241's overheat only when a core is driven harder than this by hand.
      */
-    static final int STRAKE_CORE_CAP_WATTS = 700;
+    /** Matches {@link StrakeHull}'s six-core plant: 6 × 450 W = 2.7 kW without overheat scrams. */
+    static final int STRAKE_CORE_CAP_WATTS = 450;
 
     /** Metres from the Endeavour's beam turret to the drone's face: inside a beam's 128 cells. */
     static final int DRONE_RANGE = 90;

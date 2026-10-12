@@ -19,8 +19,8 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
   viewscreen console, **main viewscreen** at `z = 38` (5×4, clear sightline from Helm/Tactical),
   aft Engineering. Station blocks carry ADR-0117 physical monitor readouts.
 - Starboard airlock with keeper support in sandbox/spawn
-- **Six** STANDARD reactor cores (sandbox/spawn capped at 700 W each), storage, breaker, conduit
-  trunk with **continuous face feeds** to every attached load (ADR-0016)
+- **Six** STANDARD reactor cores (sandbox/spawn capped at 450 W each — 2.7 kW plant), storage,
+  breaker, conduit trunk with **continuous face feeds** to every attached load (ADR-0016)
 - STANDARD `phaser_array` (port, starboard, aft), bow beam, launcher + magazines, point defense
 - STANDARD `tractor_emitter` under the keel
 - Six face shield emitters, search/survey arrays, six hull cameras
