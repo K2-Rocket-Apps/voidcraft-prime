@@ -210,8 +210,10 @@ require_in "Strake Helm took forward" "ok, holding forward on ship#[0-9]+"
 require_in "Strake flight chain reports demand" "2 demand: requested:F="
 require_in "Strake flight chain reports allocation" "3 allocation: outcome="
 require_in "Strake flight chain published a frame" "5 published:v[0-9]+"
-require_in "Strake bow beam fire went through the station pipeline" \
-    "weapon\\.request_fire|fire_result|voidcraft/fire-result|HIT |MISS|LAUNCHED|REJECTED|REFUSED|INSUFFICIENT_RESOURCE"
+require_in "Strake forward burn had feasible actuators" \
+    "3 allocation: outcome=(SATURATED|ACHIEVED) feasible=[1-9][0-9]*"
+require_in "Strake bow beam fire was APPLIED" \
+    "weapon\\.request_fire for component#[0-9]+ on ship#[0-9]+ was APPLIED"
 require_in "Endeavour spawn completed" "Endeavour spawned as ship#[0-9]+"
 require_in "Endeavour LIGHT phaser class is present" "from=voidcraft:phaser_array_light@|phaser_array class=LIGHT"
 require_in "Endeavour LIGHT tractor is present" "component#[0-9]+ light at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"

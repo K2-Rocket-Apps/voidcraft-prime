@@ -16,7 +16,7 @@ public final class CommandShips {
      * the capital hulls. See {@code docs/uss-strake.md}.
      */
     public static final ShipOption STRAKE = new ShipOption("strake", "USS Strake",
-            "blade escort, ~89 m, spear nose and twin engine pods, 9,295 blocks: full bridge,"
+            "blade escort, ~89 m, spear nose and twin engine pods, 9,005 blocks: full bridge,"
                     + " STANDARD phasers and tractor, airlock — not a Cosco/Tempest profile");
 
     /**

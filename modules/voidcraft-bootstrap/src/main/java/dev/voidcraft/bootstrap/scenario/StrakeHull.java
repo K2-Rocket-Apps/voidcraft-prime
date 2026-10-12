@@ -95,7 +95,7 @@ public final class StrakeHull {
     public static final List<BlockCell> OUTER_DOOR = List.of(new BlockCell(-13, 2, 8), new BlockCell(-13, 3, 8));
     public static final List<BlockCell> INNER_DOOR = List.of(new BlockCell(-9, 2, 8), new BlockCell(-9, 3, 8));
     public static final List<BlockCell> LIFE_SUPPORT =
-            List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 2), new BlockCell(-6, 5, 0));
+            List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 2), new BlockCell(-6, 2, 0));
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(3, 1, -8), new BlockCell(-3, 1, 16));
 
@@ -190,13 +190,14 @@ public final class StrakeHull {
         if (z >= 26) {
             return ROOF;
         }
-        if (z >= 14) {
+        if (z >= 20) {
             return 7;
         }
         if (z <= -34) {
-            return 6;
+            return 5;
         }
-        return 7;
+        // Slim midships blade under a raised bridge blister.
+        return 6;
     }
 
     /**
@@ -207,17 +208,17 @@ public final class StrakeHull {
      */
     static int sponsonHalfAt(int z) {
         int body = halfWidthAt(z);
-        if (z < -30 || z > 30) {
+        if (z < -32 || z > 32) {
             return body;
         }
         if (z >= 6 && z <= 12) {
             return SPONSON;
         }
         if (z > 12) {
-            int span = 30 - 12;
+            int span = 32 - 12;
             return SPONSON - (z - 12) * (SPONSON - body) / span;
         }
-        int span = 6 - (-30);
+        int span = 6 - (-32);
         return SPONSON - (6 - z) * (SPONSON - body) / span;
     }
 
@@ -239,8 +240,8 @@ public final class StrakeHull {
         }
         cells.add(new BlockCell(-2, 3, BOW));
         cells.add(new BlockCell(2, 3, BOW));
-        cells.add(new BlockCell(-3, 7, 2));
-        cells.add(new BlockCell(3, 7, 2));
+        cells.add(new BlockCell(-3, 6, 22));
+        cells.add(new BlockCell(3, 6, 22));
         return List.copyOf(cells);
     }
 
@@ -304,7 +305,7 @@ public final class StrakeHull {
         int body = halfWidthAt(z);
         int outer = sponsonHalfAt(z);
         int ax = Math.abs(x);
-        return ax > body && ax <= outer && z >= -30 && z <= 30;
+        return ax > body && ax <= outer && z >= -32 && z <= 32;
     }
 
     private static void hull(Blueprint ship) {
@@ -334,21 +335,19 @@ public final class StrakeHull {
             }
         }
         // Diamond sponsons: solid lower wing mass (corridor carved later for the airlock).
-        for (int z = -30; z <= 30; z++) {
+        for (int z = -32; z <= 32; z++) {
             int body = halfWidthAt(z);
             int outer = sponsonHalfAt(z);
             for (int x = body + 1; x <= outer; x++) {
                 for (int side : new int[] {-1, 1}) {
                     int sx = side * x;
-                    int wingTop = x >= outer - 1 ? 4 : 3;
+                    int wingTop = x >= outer - 1 ? 4 : 4;
                     for (int y = 0; y <= wingTop; y++) {
                         BlockTypeId type;
-                        if (y == 0) {
+                        if (y == 0 || y == 2) {
                             type = ARMOUR;
-                        } else if (y == 2 || x == outer) {
-                            type = y == 2 ? ARMOUR : HULL_PLATE;
-                        } else if (y == wingTop) {
-                            type = PLATING;
+                        } else if (x == outer) {
+                            type = HULL_PLATE;
                         } else {
                             type = PLATING;
                         }
@@ -494,37 +493,31 @@ public final class StrakeHull {
     }
 
     private static void detailing(Blueprint ship) {
-        // Solid dorsal ridge — a blade spine, not a fence row.
+        // Solid dorsal ridge — a continuous blade, no fence posts.
         for (int z = -24; z <= 38; z++) {
             int top = roofAt(z);
             ship.set(new BlockCell(0, top + 1, z), HULL_PLATE);
-            ship.set(new BlockCell(-1, top + 1, z), PLATING);
-            ship.set(new BlockCell(1, top + 1, z), PLATING);
-            if (z >= 20 && z <= 36) {
-                ship.set(new BlockCell(-1, top + 2, z), PLATING);
-                ship.set(new BlockCell(0, top + 2, z), HULL_PLATE);
-                ship.set(new BlockCell(1, top + 2, z), PLATING);
-            }
-            if (Math.floorMod(z, 4) == 0) {
-                ship.set(new BlockCell(0, top + 2, z), RIB);
+            if (z >= 18 && z <= 36) {
+                ship.set(new BlockCell(-1, top + 1, z), PLATING);
+                ship.set(new BlockCell(1, top + 1, z), PLATING);
             }
         }
-        // Casemate shoulders: a second armour step over the midships flanks.
-        for (int z = -18; z <= 22; z++) {
+        // Casemate shoulders only where the bridge steps down into the blade.
+        for (int z = 18; z <= 24; z++) {
             int half = halfWidthAt(z);
             for (int side : new int[] {-1, 1}) {
-                for (int dx = 0; dx <= 1; dx++) {
-                    int x = side * (half - dx);
-                    ship.set(new BlockCell(x, 5, z), dx == 0 ? ARMOUR : HULL_PLATE);
-                    ship.set(new BlockCell(x, 6, z), PLATING);
-                }
-                // Phaser blister housings near the beam mounts.
-                if (z >= 8 && z <= 12) {
-                    int x = side * SPONSON;
-                    for (int y = 2; y <= 4; y++) {
-                        ship.set(new BlockCell(x, y, z), ARMOUR);
-                        ship.set(new BlockCell(side * (SPONSON - 1), y, z), HULL_PLATE);
-                    }
+                int x = side * half;
+                ship.set(new BlockCell(x, 5, z), ARMOUR);
+                ship.set(new BlockCell(x, 6, z), HULL_PLATE);
+            }
+        }
+        // Phaser blister housings near the beam mounts.
+        for (int z = 8; z <= 12; z++) {
+            for (int side : new int[] {-1, 1}) {
+                int x = side * SPONSON;
+                for (int y = 2; y <= 4; y++) {
+                    ship.set(new BlockCell(x, y, z), ARMOUR);
+                    ship.set(new BlockCell(side * (SPONSON - 1), y, z), HULL_PLATE);
                 }
             }
         }
