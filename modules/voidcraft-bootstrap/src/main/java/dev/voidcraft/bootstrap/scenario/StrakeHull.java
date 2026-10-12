@@ -659,13 +659,15 @@ public final class StrakeHull {
     }
 
     private static void power(Blueprint ship) {
-        for (int z = STERN + 2; z <= BOW - 2; z++) {
+        // Keel spine the full length, including under the stern pods.
+        for (int z = STERN - 1; z <= BOW - 1; z++) {
             ship.set(new BlockCell(0, 1, z), CONDUIT);
             if (z <= ENGINEERING_BULKHEAD || z >= BRIDGE_BULKHEAD) {
                 ship.set(new BlockCell(0, 5, z), CONDUIT);
             }
         }
-        for (int z : new int[] {-30, -6, 8, 10, 34}) {
+        // Cross-branches: reactors, gravity, airlock, phasers, bridge, and lift rows.
+        for (int z : new int[] {-34, -30, -24, -12, -6, 0, 8, 10, 12, 16, 24, 30, 34}) {
             int outer = Math.max(sponsonHalfAt(z), halfWidthAt(z));
             for (int x = -outer; x <= outer; x++) {
                 BlockCell cell = new BlockCell(x, 1, z);
@@ -675,6 +677,26 @@ public final class StrakeHull {
                 ship.set(cell, CONDUIT);
             }
         }
+        // Vertical feeds onto the reactor stack and breaker.
+        for (int x : new int[] {-2, 0, 2}) {
+            ship.set(new BlockCell(x, 1, -30), CONDUIT);
+            ship.set(new BlockCell(x, 3, -30), CONDUIT);
+            ship.set(new BlockCell(x, 1, -34), CONDUIT);
+        }
+        ship.set(new BlockCell(0, 1, -32), CONDUIT);
+        ship.set(new BlockCell(0, 3, -32), CONDUIT);
+        // Twin engine pods: floor run out the pylons, then up beside each main engine.
+        for (int side : new int[] {-1, 1}) {
+            for (int z = STERN - 1; z <= STERN + 10; z++) {
+                for (int dx = 0; dx <= 8; dx++) {
+                    ship.set(new BlockCell(side * dx, 1, z), CONDUIT);
+                }
+                ship.set(new BlockCell(side * 6, 2, z), CONDUIT);
+                ship.set(new BlockCell(side * 6, 3, z), CONDUIT);
+                ship.set(new BlockCell(side * 6, 4, z), CONDUIT);
+                ship.set(new BlockCell(side * 7, 3, z), CONDUIT);
+            }
+        }
         ship.set(new BlockCell(1, 1, -8), CONDUIT);
         ship.set(new BlockCell(2, 1, -8), CONDUIT);
         ship.set(new BlockCell(-1, 1, 16), CONDUIT);
@@ -682,6 +704,12 @@ public final class StrakeHull {
         for (int x = -5; x <= 5; x++) {
             ship.set(new BlockCell(x, 1, 30), CONDUIT);
             ship.set(new BlockCell(x, 1, 34), CONDUIT);
+        }
+        // Bow weapons sit on the spear tip — feed them from the spine.
+        for (int z = 38; z <= BOW; z++) {
+            ship.set(new BlockCell(0, 1, z), CONDUIT);
+            ship.set(new BlockCell(0, 2, z), CONDUIT);
+            ship.set(new BlockCell(-1, 1, z), CONDUIT);
         }
     }
 

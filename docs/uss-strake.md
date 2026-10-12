@@ -7,7 +7,7 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **9,188** (`StrakeHullTest`) |
+| Blocks | **9,295** (`StrakeHullTest`) |
 | Class | STANDARD systems (Issue #271) — no capital, no light combat fit |
 | Shape | Spear nose, raised bridge blister, diamond sponsons, dorsal ridge, twin stern engine pods |
 | Length (ship-local) | `z = -44..44` (~89 m) |
