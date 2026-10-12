@@ -1,0 +1,11 @@
+{
+  "model": "damage_control_console_alert_3",
+  "quad_budget": 96,
+  "quads": 72,
+  "resolution": 64,
+  "texture_png_bytes": 505,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "damage_control_console_alert_3.png"
+  ]
+}

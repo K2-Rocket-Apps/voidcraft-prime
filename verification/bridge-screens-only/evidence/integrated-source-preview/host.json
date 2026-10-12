@@ -1,0 +1,26 @@
+{
+  "tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime",
+  "harness": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime\\verification\\issue-427-bridge-kit\\BridgeKitCapture.java.txt",
+  "platform": "Windows",
+  "python": "3.14.7",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "display": "host",
+  "expected_renderer": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runClient",
+    "--no-daemon",
+    "--console=plain"
+  ],
+  "marker_tag": "BRIDGEKIT",
+  "world_name": "bridge-kit-review-20261012T051738Z-f9e64878",
+  "started_utc": "2026-10-12T05:17:38.799615+00:00",
+  "provenance": {
+    "staged_harness_sha256": "20e01eaf03c6f74e49f187d5d3ff98d9fd81402e2b5cc397ab19285249eb5c26",
+    "asset_pipeline_index_sha256": "b3aa44d2b9b4270f884edc7b8e6f01609a0f794b68a4f5abde50ead069449c05",
+    "git_head": "2f9fa275df8e3eaeeb80cedf073a6cc4fc5ba69b"
+  }
+}

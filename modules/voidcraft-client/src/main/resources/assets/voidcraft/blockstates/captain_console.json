@@ -1,8 +1,64 @@
 {
-  "multipart": [
-    { "when": { "facing": "north" }, "apply": { "model": "voidcraft:block/captain_console" } },
-    { "when": { "facing": "east" }, "apply": { "model": "voidcraft:block/captain_console", "y": 90 } },
-    { "when": { "facing": "south" }, "apply": { "model": "voidcraft:block/captain_console", "y": 180 } },
-    { "when": { "facing": "west" }, "apply": { "model": "voidcraft:block/captain_console", "y": 270 } }
-  ]
+  "variants": {
+    "alert_level=0,facing=east": {
+      "model": "voidcraft:block/captain_console",
+      "y": 90
+    },
+    "alert_level=0,facing=north": {
+      "model": "voidcraft:block/captain_console"
+    },
+    "alert_level=0,facing=south": {
+      "model": "voidcraft:block/captain_console",
+      "y": 180
+    },
+    "alert_level=0,facing=west": {
+      "model": "voidcraft:block/captain_console",
+      "y": 270
+    },
+    "alert_level=1,facing=east": {
+      "model": "voidcraft:block/captain_console_alert_1",
+      "y": 90
+    },
+    "alert_level=1,facing=north": {
+      "model": "voidcraft:block/captain_console_alert_1"
+    },
+    "alert_level=1,facing=south": {
+      "model": "voidcraft:block/captain_console_alert_1",
+      "y": 180
+    },
+    "alert_level=1,facing=west": {
+      "model": "voidcraft:block/captain_console_alert_1",
+      "y": 270
+    },
+    "alert_level=2,facing=east": {
+      "model": "voidcraft:block/captain_console_alert_2",
+      "y": 90
+    },
+    "alert_level=2,facing=north": {
+      "model": "voidcraft:block/captain_console_alert_2"
+    },
+    "alert_level=2,facing=south": {
+      "model": "voidcraft:block/captain_console_alert_2",
+      "y": 180
+    },
+    "alert_level=2,facing=west": {
+      "model": "voidcraft:block/captain_console_alert_2",
+      "y": 270
+    },
+    "alert_level=3,facing=east": {
+      "model": "voidcraft:block/captain_console_alert_3",
+      "y": 90
+    },
+    "alert_level=3,facing=north": {
+      "model": "voidcraft:block/captain_console_alert_3"
+    },
+    "alert_level=3,facing=south": {
+      "model": "voidcraft:block/captain_console_alert_3",
+      "y": 180
+    },
+    "alert_level=3,facing=west": {
+      "model": "voidcraft:block/captain_console_alert_3",
+      "y": 270
+    }
+  }
 }

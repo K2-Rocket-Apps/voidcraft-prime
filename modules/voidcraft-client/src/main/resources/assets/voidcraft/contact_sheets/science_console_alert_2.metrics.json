@@ -1,0 +1,11 @@
+{
+  "model": "science_console_alert_2",
+  "quad_budget": 96,
+  "quads": 56,
+  "resolution": 64,
+  "texture_png_bytes": 505,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "science_console_alert_2.png"
+  ]
+}

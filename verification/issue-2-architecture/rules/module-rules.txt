@@ -223,6 +223,9 @@ permit voidcraft-bootstrap             com.mojang
 forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
+# Static console mesh preparation reads shared resource interfaces; it never reads a server world.
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
 # ... and the mirror image: a server-side module that names client-only types
 # will classload them on a dedicated server.
 forbid voidcraft-adapter-vs            net.minecraft.client CLIENT_TYPE_ON_SERVER

@@ -1,0 +1,61 @@
+{
+  "namespace": "voidcraft",
+  "name": "tactical_console",
+  "model": "tactical_console.bbmodel",
+  "textures": [
+    "tactical_console.png"
+  ],
+  "resolution": 64,
+  "quad_budget": 96,
+  "format": "voidcraft_mesh_v1",
+  "variants": {
+    "alert_1": {
+      "model": "tactical_console_alert_1.bbmodel",
+      "textures": [
+        "tactical_console_alert_1.png"
+      ]
+    },
+    "alert_2": {
+      "model": "tactical_console_alert_2.bbmodel",
+      "textures": [
+        "tactical_console_alert_2.png"
+      ]
+    },
+    "alert_3": {
+      "model": "tactical_console_alert_3.bbmodel",
+      "textures": [
+        "tactical_console_alert_3.png"
+      ]
+    }
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    }
+  },
+  "blockstates": {
+    "alert_level=0,facing=north": "default",
+    "alert_level=0,facing=east": "default",
+    "alert_level=0,facing=south": "default",
+    "alert_level=0,facing=west": "default",
+    "alert_level=1,facing=north": "alert_1",
+    "alert_level=1,facing=east": "alert_1",
+    "alert_level=1,facing=south": "alert_1",
+    "alert_level=1,facing=west": "alert_1",
+    "alert_level=2,facing=north": "alert_2",
+    "alert_level=2,facing=east": "alert_2",
+    "alert_level=2,facing=south": "alert_2",
+    "alert_level=2,facing=west": "alert_2",
+    "alert_level=3,facing=north": "alert_3",
+    "alert_level=3,facing=east": "alert_3",
+    "alert_level=3,facing=south": "alert_3",
+    "alert_level=3,facing=west": "alert_3"
+  }
+}

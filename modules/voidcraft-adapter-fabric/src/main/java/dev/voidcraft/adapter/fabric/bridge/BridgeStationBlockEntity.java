@@ -34,7 +34,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
@@ -43,6 +45,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -409,6 +412,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final StationRole role;
     private final PhysicalStationHost host;
     private final SimpleContainerData data = statusData();
+    /** Each role publishes only its whitelisted, public, read-only block-face instrument. */
+    private final BridgeMonitorState monitor = new BridgeMonitorState();
     /** A Helm console's waypoint keypad: this console's own display, never ship state (Issue #283). */
     private final HelmKeypad keypad = new HelmKeypad();
 
@@ -466,7 +471,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        BridgeStationBridge.gateway().ifPresent(gateway -> {
+        BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
             StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
             BridgeStationDiagnostics.reportBinding(role, serverLevel, pos, binding);
@@ -476,6 +481,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             host.holdSeats(gateway, now);
             drainSelection(gateway, serverLevel, now);
             refreshData(gateway);
+            publishMonitor(serverLevel, monitorWords());
+        }, () -> {
+            clearData();
+            publishMonitor(serverLevel, new int[BridgeMonitorWords.SIZE]);
         });
     }
 
@@ -503,7 +512,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private void refreshData(StationGateway gateway) {
         host.ship().ifPresentOrElse(
-                shipKey -> BridgeStationBridge.statusSource().ifPresent(source -> {
+                shipKey -> BridgeStationBridge.statusSource().ifPresentOrElse(source -> {
                     if (role.equals(StationRoles.ENGINEERING)) {
                         writeEngineering(source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
@@ -520,8 +529,82 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         updateAlertLight(source.shipAlertLevel(shipKey));
                     }
                     writeViewer(source, shipKey);
-                }),
+                }, this::clearData),
                 this::clearData);
+    }
+
+    private int[] monitorWords() {
+        Optional<ShipKey> ship = host.ship();
+        Optional<BridgeStatusSource> source = BridgeStationBridge.statusSource();
+        if (ship.isEmpty() || source.isEmpty()) {
+            return new int[BridgeMonitorWords.SIZE];
+        }
+        ShipKey key = ship.orElseThrow();
+        BridgeStatusSource status = source.orElseThrow();
+        if (role.equals(StationRoles.ENGINEERING)) {
+            return BridgeMonitorWords.engineering(data::get);
+        }
+        if (role.equals(StationRoles.HELM)) {
+            return BridgeMonitorWords.helm(data::get);
+        }
+        if (role.equals(StationRoles.TACTICAL)) {
+            return BridgeMonitorWords.tactical(data::get, status.engageStatus(key).active(),
+                    status.primaryWeaponMountComponentKey(key).isPresent(),
+                    status.primaryLauncherMountComponentKey(key).isPresent(),
+                    status.primaryPointDefenseMountComponentKey(key).isPresent());
+        }
+        if (role.equals(StationRoles.SCIENCE)) {
+            return BridgeMonitorWords.science(data::get, status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.CAPTAIN)) {
+            return BridgeMonitorWords.captain(status.shipAlertLevel(key), status.viewerStatus(key),
+                    status.viewportStatus(key));
+        }
+        if (role.equals(StationRoles.DAMAGE_CONTROL)) {
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.VIEWSCREEN)) {
+            return BridgeMonitorWords.viewscreen(status.shipAlertLevel(key), status.viewerStatus(key));
+        }
+        return new int[BridgeMonitorWords.SIZE];
+    }
+
+    private void publishMonitor(ServerLevel serverLevel, int[] publicWords) {
+        long tick = serverLevel.getGameTime();
+        monitor.observe(publicWords, tick);
+        if (monitor.shouldSend(tick)) {
+            monitor.sent(tick);
+            serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /** A defensive copy of this role's public instrument, never a mutable menu buffer. */
+    public int[] monitorReadout() {
+        return monitor.copy();
+    }
+
+    /** Tick of the latest server snapshot; used to identify a fresh or reset instrument. */
+    public long monitorLastUpdateTick() {
+        return monitor.lastUpdateTick();
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putIntArray("BridgeMonitor", monitor.copy());
+        tag.putLong("BridgeMonitorTick", monitor.lastUpdateTick());
+        return tag;
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        monitor.accept(tag.getIntArray("BridgeMonitor"), tag.getLong("BridgeMonitorTick"));
     }
 
     /** The ship's main viewer, on every console (ADR-0078 D4). */
@@ -544,8 +627,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < ENG_IDX_SELECTED && index < values.length; index++) {
-            data.set(index, values[index]);
+        for (int index = 0; index < ENG_IDX_SELECTED; index++) {
+            data.set(index, index < values.length ? values[index] : 0);
         }
         data.set(ENG_IDX_SELECTED, selection.index(reactors));
         data.set(ENG_IDX_COUNT, reactors.size());
