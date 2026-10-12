@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleAccent;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -13,7 +14,7 @@ import org.joml.Matrix4f;
  *
  * <p>Drawing only. It decides no colour that means anything: a bar's or a ring's state colour still
  * comes from {@code ConsolePalette} through its caller, and every accent is the console's own. What it
- * adds is the light around them. Motion (the sweep, a key's pulse) stops for a viewer with reduced motion,
+ * adds is the light around them. Motion (the scan sweep, the radar beam) stops for a viewer with reduced motion,
  * and nothing here flashes.
  */
 public final class HoloChrome {
@@ -21,8 +22,8 @@ public final class HoloChrome {
     /** The base hologram hue, a cool cyan. */
     public static final int CYAN = 0x38E1FF;
 
-    /** Tactical's own hue for its keys, its accent ({@code ConsoleAccent.TACTICAL}) without alpha. */
-    public static final int CONSOLE_TACTICAL = 0xE85FC8;
+    /** Tactical's own hue for its keys: its accent ({@code ConsoleAccent.TACTICAL}) without alpha. */
+    public static final int CONSOLE_TACTICAL = ConsoleAccent.TACTICAL.borderArgb() & 0xFFFFFF;
 
     private static final int GLASS_TOP = 0xEC04101C;
     private static final int GLASS_BOTTOM = 0xF2010810;
@@ -330,7 +331,7 @@ public final class HoloChrome {
 
     /**
      * A console key, lit: dim glass when idle, brighter with a glow and a lit edge when hovered or
-     * focused, a pressed-in fill while held, grey and unlit when it cannot be pressed.
+     * focused, grey and unlit when it cannot be pressed.
      *
      * @param graphics the surface
      * @param font the font

@@ -216,12 +216,12 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 ? Component.translatable("voidcraft.engineering.heat")
                 : Component.translatable("voidcraft.engineering.heat").copy().append(" ")
                         .append(Component.translatable(ConsolePalette.cueKey(heatState)));
-        gauge(graphics, left + 26, heatPermille, ConsolePalette.stateArgb(heatState, accessibility), heatLabel);
-        gauge(graphics, left + 86, coolantPermille, ConsolePalette.INFO_FILL,
+        gauge(graphics, left + 24, heatPermille, ConsolePalette.stateArgb(heatState, accessibility), heatLabel);
+        gauge(graphics, left + 76, coolantPermille, ConsolePalette.INFO_FILL,
                 Component.translatable("voidcraft.engineering.coolant"));
         // Beside the rings, the output and the target as read-outs of their own.
-        int sideX = left + 116;
-        int sideWidth = barWidth - 116;
+        int sideX = left + 104;
+        int sideWidth = barWidth - 104;
         readout(graphics, sideX, topPos + GAUGE_Y - 20, sideWidth, "voidcraft.engineering.output",
                 Component.translatable("voidcraft.engineering.watts", ceiling));
         readout(graphics, sideX, topPos + GAUGE_Y + 2, sideWidth, "voidcraft.engineering.target",
@@ -254,10 +254,6 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         }
     }
 
-    /**
-     * The selected reactor, of how many, and whether the next command goes to all of them — as the
-     * server's synced status says, never as this screen remembers pressing.
-     */
     /** A small read-out: its name over its value, with a lit rule between. */
     private void readout(GuiGraphics graphics, int x, int y, int width, String labelKey, Component value) {
         ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT,
@@ -282,6 +278,10 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 centreY + GAUGE_RADIUS + 6);
     }
 
+    /**
+     * The selected reactor, of how many, and whether the next command goes to all of them — as the
+     * server's synced status says, never as this screen remembers pressing.
+     */
     private void drawSelection(GuiGraphics graphics, boolean present) {
         int selected = present ? menu.status(BridgeStationBlockEntity.ENG_IDX_SELECTED) : 0;
         int count = present ? menu.status(BridgeStationBlockEntity.ENG_IDX_COUNT) : 0;

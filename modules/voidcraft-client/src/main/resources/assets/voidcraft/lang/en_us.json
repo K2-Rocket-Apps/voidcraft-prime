@@ -727,6 +727,7 @@
   "voidcraft.damagecontrol.tile.doors": "DOORS",
   "voidcraft.damagecontrol.tile.offline": "OFFLINE",
   "voidcraft.damagecontrol.tile.count": "%s",
+  "voidcraft.damagecontrol.tile.count_at_least": "%s+",
   "voidcraft.damagecontrol.unpowered_line": "%s — %s",
   "voidcraft.damagecontrol.outcome.manual_open": "opened by crew",
   "voidcraft.damagecontrol.outcome.manual_closed": "closed by crew",

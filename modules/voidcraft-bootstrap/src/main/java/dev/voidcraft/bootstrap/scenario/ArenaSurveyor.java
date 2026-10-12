@@ -158,6 +158,11 @@ final class ArenaSurveyor {
             refusals.add(where + " has something in it: " + inTheWay.orElseThrow());
             return Optional.empty();
         }
+        Optional<String> reserved = stage.reservedContent(request.dimension(), site.volume());
+        if (reserved.isPresent()) {
+            refusals.add(where + " would be built through space content not realized yet: " + reserved.orElseThrow());
+            return Optional.empty();
+        }
         return Optional.of(site);
     }
 

@@ -558,6 +558,51 @@ public final class SpaceRuntime {
         return lines;
     }
 
+    /** How far beyond a volume an object's centre is looked for: past the largest object a pack may declare. */
+    private static final int CONTENT_REACH_METRES = 1_024;
+
+    /**
+     * The first space object, not yet realized or already standing, whose bounds reach into a volume: what a
+     * scenario arena must not be built over ({@code ScenarioStage.reservedContent}). Anomalies (fields, no blocks)
+     * and tracked vessels (ships, which the stage already sees) are not counted. Each object is taken as a sphere
+     * of its own radius and the volume as the sphere around it, so the answer errs toward refusing.
+     *
+     * @param dimension the volume's dimension
+     * @param region the volume
+     * @return the object's key and class, or why the question could not be answered in full; empty when none
+     *     reaches in, and always outside {@code voidcraft:space} or with no content running
+     */
+    public Optional<String> contentIn(dev.voidcraft.model.space.DimensionKey dimension,
+            dev.voidcraft.model.space.BlockRegion region) {
+        if (!SpaceDimension.KEY.equals(dimension) || service.catalog().isEmpty()) {
+            return Optional.empty();
+        }
+        double sizeX = region.max().x() - region.min().x() + 1.0;
+        double sizeY = region.max().y() - region.min().y() + 1.0;
+        double sizeZ = region.max().z() - region.min().z() + 1.0;
+        WorldPoint centre = new WorldPoint(region.min().x() + sizeX / 2.0, region.min().y() + sizeY / 2.0,
+                region.min().z() + sizeZ / 2.0);
+        double halfDiagonal = Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ) / 2.0;
+        int radius = (int) Math.ceil(halfDiagonal) + CONTENT_REACH_METRES;
+        SpaceSkyService.NearbyReport near = service.objectsNear(centre, radius, 4_096, celestialTick(server).tick(),
+                Optional.empty(), Optional.empty());
+        for (SpaceSkyService.NearbyObject object : near.objects()) {
+            if ("vessel".equals(object.kind()) || "anomaly".equals(object.kind())) {
+                continue;
+            }
+            double distance = object.distanceMetres();
+            double objectRadius = distance < 1.0e-6 ? Double.MAX_VALUE
+                    : distance * Math.tan(object.angularRadiusRadians());
+            if (distance - objectRadius <= halfDiagonal) {
+                return Optional.of(object.key() + " (" + object.kind() + ", " + Math.round(distance) + " m away)");
+            }
+        }
+        if (near.incomplete()) {
+            return Optional.of("the space content around it could not all be read (the query's cell budget ran out)");
+        }
+        return Optional.empty();
+    }
+
     /**
      * What the server knows about one key, for {@code space objects inspect}.
      *

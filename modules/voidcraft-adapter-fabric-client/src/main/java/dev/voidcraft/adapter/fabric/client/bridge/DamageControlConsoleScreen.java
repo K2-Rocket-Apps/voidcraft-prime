@@ -46,20 +46,20 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
     private static final int WIDTH = 340;
     private static final int ROW = ConsoleSpacing.COMPACT_ROW_HEIGHT;
     private static final int PAD = ConsoleSpacing.PANEL_PADDING;
-    private static final int MAX_DISPLAY_TASKS = 7;
-    private static final int MAX_DISPLAY_BREACHES = 3;
-    private static final int MAX_DISPLAY_BULKHEADS = 3;
-    private static final int MAX_DISPLAY_UNPOWERED = 3;
+    private static final int MAX_DISPLAY_TASKS = 5;
+    private static final int MAX_DISPLAY_BREACHES = 2;
+    private static final int MAX_DISPLAY_BULKHEADS = 2;
+    private static final int MAX_DISPLAY_UNPOWERED = 2;
     /** A task's severity gauge, right of its line. */
     private static final int SEVERITY_WIDTH = 44;
 
     private static final int HEADING_OFFSET = 7;
-    private static final int TILES_OFFSET = 26;
-    private static final int TILE_HEIGHT = 26;
-    private static final int CARD_GAP = 12;
+    private static final int TILES_OFFSET = 21;
+    private static final int TILE_HEIGHT = 21;
+    private static final int CARD_GAP = 8;
     /** Inside a card: the rows start under its tab and stop above its bottom edge. */
-    private static final int CARD_TOP_PAD = 8;
-    private static final int CARD_BOTTOM_PAD = 3;
+    private static final int CARD_TOP_PAD = 7;
+    private static final int CARD_BOTTOM_PAD = 2;
     private static final int TASKS_CARD_OFFSET = TILES_OFFSET + TILE_HEIGHT + CARD_GAP;
     private static final int TASKS_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_TASKS * ROW + CARD_BOTTOM_PAD;
     private static final int BREACHES_CARD_OFFSET = TASKS_CARD_OFFSET + TASKS_CARD_HEIGHT + CARD_GAP;
@@ -113,13 +113,17 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
 
         // The four counts, as tiles across the top: what is open, at a glance.
         int tileWidth = (imageWidth - 2 * PAD - 3 * 6) / 4;
-        tile(graphics, accessibility, left, "voidcraft.damagecontrol.tile.tasks", totalTasks, ConsoleState.WARNING);
+        tile(graphics, accessibility, left, "voidcraft.damagecontrol.tile.tasks", totalTasks, ConsoleState.WARNING,
+                false);
         tile(graphics, accessibility, left + (tileWidth + 6), "voidcraft.damagecontrol.tile.breaches",
-                projection.breachTotal(), ConsoleState.CRITICAL);
+                projection.breachTotal(), ConsoleState.CRITICAL, false);
+        // The projection carries the doors it lists, at most MAX_BULKHEADS, and no total: a full list
+        // reads as at least that many.
         tile(graphics, accessibility, left + 2 * (tileWidth + 6), "voidcraft.damagecontrol.tile.doors",
-                projection.bulkheads().size(), ConsoleState.SELECTED);
+                projection.bulkheads().size(), ConsoleState.SELECTED,
+                projection.bulkheads().size() >= DamageControlStationProjection.MAX_BULKHEADS);
         tile(graphics, accessibility, left + 3 * (tileWidth + 6), "voidcraft.damagecontrol.tile.offline",
-                projection.unpoweredTotal(), ConsoleState.WARNING);
+                projection.unpoweredTotal(), ConsoleState.WARNING, false);
 
         int cardWidth = imageWidth - 2 * PAD;
         HoloChrome.card(graphics, font, left, topPos + TASKS_CARD_OFFSET, cardWidth, TASKS_CARD_HEIGHT,
@@ -163,22 +167,26 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
                 UNPOWERED_CARD_OFFSET, UNPOWERED_CARD_HEIGHT);
     }
 
-    /** One count tile: a big figure, its name under it, lit in its state's colour while it is not zero. */
+    /**
+     * One count tile: a big figure, its name beside it, lit in its state's colour while it is not zero. A count
+     * that is only as many as the projection lists, not a total, reads as at least that many when the list is full.
+     */
     private void tile(GuiGraphics graphics, AccessibilityConfig accessibility, int x, String labelKey, int count,
-            ConsoleState whenOpen) {
+            ConsoleState whenOpen, boolean atLeast) {
         int width = (imageWidth - 2 * PAD - 3 * 6) / 4;
         int y = topPos + TILES_OFFSET;
         int color = ConsolePalette.stateArgb(count > 0 ? whenOpen : ConsoleState.NORMAL, accessibility);
         HoloChrome.card(graphics, font, x, y, width, TILE_HEIGHT, null, color);
-        Component figure = Component.translatable("voidcraft.damagecontrol.tile.count", count);
+        Component figure = Component.translatable(atLeast ? "voidcraft.damagecontrol.tile.count_at_least"
+                : "voidcraft.damagecontrol.tile.count", count);
         graphics.pose().pushPose();
-        graphics.pose().translate(x + 6, y + 4, 0.0f);
+        graphics.pose().translate(x + 6, y + 3, 0.0f);
         graphics.pose().scale(1.5f, 1.5f, 1.0f);
         HoloChrome.glowText(graphics, font, figure, 0, 0, color);
         graphics.pose().popPose();
         Component label = ConsoleChrome.fit(font, Component.translatable(labelKey), width - 8);
         ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT, label, x + width - 4 - font.width(label),
-                y + TILE_HEIGHT - 11);
+                y + TILE_HEIGHT - 10);
     }
 
     private void section(GuiGraphics graphics, AccessibilityConfig accessibility, String titleKey,
