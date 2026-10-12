@@ -170,11 +170,12 @@ require_in() {
 
 test "${status}" -eq 0 || fail "runServer exited with status ${status}"
 require_in "developer commands enabled" "Voidcraft developer commands are ENABLED"
-require_in "Strake spawn completed" "USS Strake spawned as ship#[0-9]+|Strake spawned as ship#[0-9]+"
-require_in "Strake has STANDARD phaser arrays" "voidcraft:weapon/phaser_array"
-require_in "Strake tractor inspect ran" "inspect tractor|tractor/"
+require_in "Strake spawn completed" "USS Strake spawned as ship#[0-9]+"
+require_in "Strake has STANDARD phaser arrays" "from=voidcraft:phaser_array@"
+require_in "Strake STANDARD tractor present" "component#[0-9]+ standard at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"
+require_in "Strake tractor HOLD was APPLIED" "voidcraft:tractor\\.set_mode.*was APPLIED"
 require_in "Endeavour spawn completed" "Endeavour spawned as ship#[0-9]+"
-require_in "Endeavour LIGHT phaser class is present" "voidcraft:weapon/phaser_array.*class=LIGHT|class=LIGHT.*phaser"
-require_in "Endeavour LIGHT tractor is present" "LIGHT|tractor_emitter_light|class=LIGHT"
+require_in "Endeavour LIGHT phaser class is present" "from=voidcraft:phaser_array_light@|phaser_array class=LIGHT"
+require_in "Endeavour LIGHT tractor is present" "component#[0-9]+ light at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"
 
 echo "PASS strake-live-smoke" | tee -a "${summary_file}"
