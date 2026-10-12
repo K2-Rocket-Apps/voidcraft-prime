@@ -102,7 +102,16 @@ fi
 
 mkdir -p "${out}"
 copied=0
-for name in 01-strake-bow-quarter 02-strake-port-beam 03-strake-stern-high 04-strake-dorsal 05-strake-bridge-viewscreen; do
+for name in \
+    01-strake-bow-quarter \
+    02-strake-port-beam \
+    03-strake-stern-high \
+    04-strake-dorsal \
+    05-strake-bridge-entry \
+    06-strake-captain-viewscreen \
+    07-strake-helm-viewscreen \
+    08-strake-engineering
+do
     src="run/screenshots/${name}.png"
     if [ -s "${src}" ]; then
         cp "${src}" "${out}/${name}.png"

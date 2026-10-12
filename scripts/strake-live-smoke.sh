@@ -220,11 +220,17 @@ require_in "Strake spawn completed" "USS Strake spawned as ship#[0-9]+"
 # Exact inspector prefixes — do not match space "generation=" or tractor alarm=NOMINAL.
 require_in "Strake lint answered" "LINT_JSON|complete=(true|false)|\\[PASS\\]|\\[FAIL\\]|\\[WARN\\]"
 require_in "Strake inspect power answered" "power: networks="
+require_in "Strake has a single power network" "power: networks=1 isolated=0"
 require_in "Strake power network has generation" "gen=[1-9][0-9]*"
-require_in "Strake inspect reactor answered" "reactors=[1-9][0-9]* worstAlarm="
+require_in "Strake lint power networks have generation" \
+    '"code":"power.networks_generated","message":"all published power networks contain generation"'
+require_in "Strake inspect reactor answered" "reactors=6 worstAlarm="
 require_in "Strake inspect shield answered" "shield: revision=|field:"
 require_in "Strake shield faces present" "FORWARD|AFT|PORT|STARBOARD|DORSAL|VENTRAL"
-require_in "Strake inspect condition answered" "condition: (NOMINAL|CAUTION|WARNING|CRITICAL) at tick"
+require_in "Strake six shield faces charged" \
+    "FORWARD:charge=|AFT:charge=|PORT:charge=|STARBOARD:charge=|DORSAL:charge=|VENTRAL:charge="
+require_in "Strake inspect condition answered" "condition: (NOMINAL|CAUTION) at tick"
+require_in "Strake fresh condition is not CRITICAL" "condition: (NOMINAL|CAUTION) at tick [0-9]+, "
 require_in "Strake has STANDARD phaser arrays" "from=voidcraft:phaser_array@"
 require_in "Strake search array discovered" "from=voidcraft:search_array@"
 require_in "Strake STANDARD tractor present" "component#[0-9]+ standard at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"

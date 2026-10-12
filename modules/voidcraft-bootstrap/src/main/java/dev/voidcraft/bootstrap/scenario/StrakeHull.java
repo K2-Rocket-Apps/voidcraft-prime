@@ -165,7 +165,7 @@ public final class StrakeHull {
     /** Console count announced after build (bridge + aft engineering). */
     public static final int CONSOLES = 10;
 
-    private static final int BRIDGE_BULKHEAD = 26;
+    public static final int BRIDGE_BULKHEAD = 26;
     private static final int ENGINEERING_BULKHEAD = -20;
 
     private StrakeHull() {
@@ -292,8 +292,24 @@ public final class StrakeHull {
         // Hardpoint feeds run last so midships/outside cannot orphan weapons, sensors or emitters
         // (ADR-0016: attached loads need a face-adjacent power node).
         feeds(ship);
+        clearCommandSightline(ship);
         pruneOrphanConduits(ship);
         return ship;
+    }
+
+    /** Removes any conduit that landed in the Helm→viewscreen air volume after feed stitches. */
+    private static void clearCommandSightline(Blueprint ship) {
+        for (int z = BRIDGE_BULKHEAD + 1; z < SCREEN_Z; z++) {
+            for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
+                for (int y = 2; y <= SCREEN_HIGH; y++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    Blueprint.Placement placement = ship.blocks().get(cell);
+                    if (placement != null && placement.type().equals(CONDUIT)) {
+                        ship.clear(cell);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -842,12 +858,23 @@ public final class StrakeHull {
             ship.set(new BlockCell(0, y, STERN), CONDUIT);
         }
         ship.set(new BlockCell(0, 6, STERN - 1), CONDUIT);
-        // Sensors on the blister roof: unbroken climb from the keel, then out to each array.
-        for (int y = 1; y <= 8; y++) {
-            ship.set(new BlockCell(0, y, 34), CONDUIT);
+        // Sensors on the blister roof: climb at x=3 (inboard of the blister windows at ±half),
+        // then across the roof. Never the command centerline — that blocked the viewscreen live.
+        for (int x = 0; x <= 3; x++) {
+            placeFeed(ship, new BlockCell(x, 1, 34));
         }
-        ship.set(new BlockCell(-1, 7, 34), CONDUIT);
-        ship.set(new BlockCell(1, 7, 34), CONDUIT);
+        for (int y = 1; y <= 8; y++) {
+            placeFeed(ship, new BlockCell(3, y, 34));
+        }
+        for (int x = 3; x >= -1; x--) {
+            placeFeed(ship, new BlockCell(x, 7, 34));
+            placeFeed(ship, new BlockCell(x, 8, 34));
+        }
+        // Re-assert after bridge() lights / windows cannot leave the arrays dark.
+        placeFeed(ship, new BlockCell(-1, 7, 34));
+        placeFeed(ship, new BlockCell(1, 7, 34));
+        placeFeed(ship, new BlockCell(0, 7, 34));
+        placeFeed(ship, new BlockCell(0, 8, 34));
         // Point defense and dorsal emitter / camera on the ridge.
         for (int z : new int[] {4, 8, 14}) {
             for (int y = 1; y <= 8; y++) {
@@ -971,6 +998,16 @@ public final class StrakeHull {
         ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
         // Bridge consoles and the screen frame lights again — feeds must not bury the command deck.
         bridge(ship);
+        // bridge() windows/lights can overwrite the sensor wall climb; put the roof feed back.
+        for (int y = 1; y <= 8; y++) {
+            placeFeed(ship, new BlockCell(3, y, 34));
+        }
+        for (int x = 3; x >= -1; x--) {
+            placeFeed(ship, new BlockCell(x, 7, 34));
+            placeFeed(ship, new BlockCell(x, 8, 34));
+        }
+        ship.set(SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
+        ship.set(SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
     }
 
     private static void outside(Blueprint ship) {
@@ -1069,11 +1106,24 @@ public final class StrakeHull {
         }
         if (load.y() > 1) {
             placeFeed(ship, new BlockCell(load.x(), 1, load.z()));
-            placeFeed(ship, new BlockCell(load.x(), 2, load.z()));
+            // Climb beside the command corridor when the load sits on the bridge centerline.
+            int climbX = load.x();
+            if (inCommandSightline(new BlockCell(0, 3, load.z())) && Math.abs(load.x()) <= SCREEN_HALF_WIDTH) {
+                climbX = load.x() >= 0 ? 4 : -4;
+                for (int x = 0; x != climbX; x += Integer.compare(climbX, 0)) {
+                    placeFeed(ship, new BlockCell(x + Integer.compare(climbX, 0), 1, load.z()));
+                }
+            }
+            placeFeed(ship, new BlockCell(climbX, 2, load.z()));
             for (int y = 2; y < load.y(); y++) {
-                placeFeed(ship, new BlockCell(load.x(), y, load.z()));
+                placeFeed(ship, new BlockCell(climbX, y, load.z()));
             }
             placeFeed(ship, new BlockCell(load.x(), load.y() - 1, load.z()));
+            if (climbX != load.x()) {
+                for (int x = climbX; x != load.x(); x += Integer.compare(load.x(), climbX)) {
+                    placeFeed(ship, new BlockCell(x + Integer.compare(load.x(), climbX), load.y() - 1, load.z()));
+                }
+            }
             // Outboard face feed for skin-mounted loads (hull cameras at |x| = SPONSON+1).
             placeFeed(ship, new BlockCell(load.x() - xStep, load.y(), load.z()));
         } else {
@@ -1094,7 +1144,18 @@ public final class StrakeHull {
                 && cell.y() >= SCREEN_LOW && cell.y() <= SCREEN_HIGH) {
             return;
         }
+        // Keep the command sightline air — y=1 keel under the deck is fine.
+        if (inCommandSightline(cell)) {
+            return;
+        }
         ship.set(cell, CONDUIT);
+    }
+
+    /** Standing eye-line from Helm/Tactical/Captain to the main viewscreen. */
+    private static boolean inCommandSightline(BlockCell cell) {
+        return cell.z() > BRIDGE_BULKHEAD && cell.z() < SCREEN_Z
+                && Math.abs(cell.x()) <= SCREEN_HALF_WIDTH
+                && cell.y() >= 2 && cell.y() <= SCREEN_HIGH;
     }
 
     private static boolean reservedHardpoint(BlockCell cell) {

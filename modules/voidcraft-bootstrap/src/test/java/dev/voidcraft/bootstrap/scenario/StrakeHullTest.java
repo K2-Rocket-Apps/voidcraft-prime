@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 class StrakeHullTest {
 
     /** Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes. */
-    static final int BLOCKS = 9_177;
+    static final int BLOCKS = 9_154;
 
     private static final Set<BlockTypeId> POWER_NODES = Set.of(
             PowerTypes.CONDUIT_BLOCK,
@@ -75,12 +75,22 @@ class StrakeHullTest {
             }
         }
         assertEquals(20, screenCells);
-        // Open air from Helm to the screen at eye height — no solid pillar on the corridor.
-        for (int z = StrakeHull.HELM.z() + 1; z < StrakeHull.SCREEN_Z; z++) {
-            BlockCell eye = new BlockCell(StrakeHull.HELM.x(), 3, z);
-            assertFalse(blocks.containsKey(eye), "Helm sightline blocked at " + eye);
-            BlockCell tac = new BlockCell(StrakeHull.TACTICAL.x(), 3, z);
-            assertFalse(blocks.containsKey(tac), "Tactical sightline blocked at " + tac);
+        // Open air from Helm / Tactical / Captain to the screen — no conduit pillars on the corridor.
+        // Consoles may sit in this volume; anything else at eye height is a sightline failure.
+        Set<BlockCell> stations = Set.of(
+                StrakeHull.HELM, StrakeHull.TACTICAL, StrakeHull.CAPTAIN,
+                StrakeHull.OPERATIONS, StrakeHull.VIEWER, StrakeHull.SCIENCE,
+                StrakeHull.DAMAGE_CONTROL, StrakeHull.ENGINEERING, StrakeHull.BRIDGE_VIEWPORT);
+        for (int z = StrakeHull.BRIDGE_BULKHEAD + 1; z < StrakeHull.SCREEN_Z; z++) {
+            for (int x = -StrakeHull.SCREEN_HALF_WIDTH; x <= StrakeHull.SCREEN_HALF_WIDTH; x++) {
+                for (int y = 2; y <= StrakeHull.SCREEN_HIGH; y++) {
+                    BlockCell eye = new BlockCell(x, y, z);
+                    if (stations.contains(eye)) {
+                        continue;
+                    }
+                    assertFalse(blocks.containsKey(eye), "command sightline blocked at " + eye);
+                }
+            }
         }
         // Standing headroom above Helm (at least y=3 and y=4 clear).
         assertFalse(blocks.containsKey(new BlockCell(StrakeHull.HELM.x(), 3, StrakeHull.HELM.z())));
