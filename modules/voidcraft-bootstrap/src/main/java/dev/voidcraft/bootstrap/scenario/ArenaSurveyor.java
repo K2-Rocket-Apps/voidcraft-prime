@@ -17,8 +17,9 @@ import java.util.OptionalInt;
  * read from the world-surface heightmap — so every cell of the arena's volume is air by
  * construction, over hills, trees and houses alike. A candidate is refused if that volume would
  * reach the build limit, touches shipyard space, or has an entity or a physics-engine ship in it —
- * neither of which a heightmap can see. A dimension with a roof, or a footprint with no ground under
- * it at all, is refused outright. The first survivor wins; if none survives, the scenario refuses to
+ * neither of which a heightmap can see. A dimension with a roof is refused outright. A footprint with no
+ * block in any column at all (open void, such as {@code voidcraft:space}) is air at every height, so its pad
+ * floats level with the asker's feet instead. The first survivor wins; if none survives, the scenario refuses to
  * start and says why each was refused.
  *
  * <p>A candidate is only judged once every chunk under it is loaded: a heightmap of a chunk that is
@@ -135,11 +136,18 @@ final class ArenaSurveyor {
             refusals.add(where + " could not be read: its chunks are not loaded");
             return Optional.empty();
         }
+        int padY;
         if (surface.getAsInt() < limits.orElseThrow().minY()) {
-            refusals.add(where + " has no ground under it");
-            return Optional.empty();
+            // No block in any column of the footprint: open void, as in voidcraft:space. Every cell of the volume is
+            // air at any height, so the pad floats level with the asker's feet rather than on ground there is none of.
+            padY = (int) Math.floor(request.origin().y());
+            if (padY < limits.orElseThrow().minY()) {
+                refusals.add(where + " has no ground under it and you are below the build floor");
+                return Optional.empty();
+            }
+        } else {
+            padY = surface.getAsInt() + 1;
         }
-        int padY = surface.getAsInt() + 1;
         if (padY + plan.height() >= limits.orElseThrow().maxY()) {
             refusals.add(where + " would need to start at y=" + padY + ", too close to the build limit");
             return Optional.empty();

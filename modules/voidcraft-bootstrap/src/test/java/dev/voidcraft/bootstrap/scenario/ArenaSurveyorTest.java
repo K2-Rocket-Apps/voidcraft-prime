@@ -101,4 +101,29 @@ class ArenaSurveyorTest {
         assertTrue(ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).isEmpty());
         assertEquals(4, refusals.size(), refusals.toString());
     }
+
+    @Test
+    void inOpenVoidThePadFloatsLevelWithTheAsker() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest inSpace = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 128.0, 0.5), 0f, REQUEST.player());
+        List<String> refusals = new ArrayList<>();
+        ArenaSite site = ArenaSurveyor.survey(stage, inSpace, PLAN, refusals).orElseThrow();
+        assertEquals(List.of(), refusals);
+        assertEquals(128, site.padY(), "with no ground anywhere the pad floats at the asker's own height");
+    }
+
+    @Test
+    void inOpenVoidAnAsteroidInTheFootprintIsStillBuiltAbove() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest inSpace = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 128.0, 0.5), 0f, REQUEST.player());
+        int[] first = ArenaSurveyor.candidates(inSpace, PLAN).get(0);
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 90, first[1]), new BlockCell(first[0] + 4, 140,
+                first[1] + 4)));
+        ArenaSite site = ArenaSurveyor.survey(stage, inSpace, PLAN, new ArrayList<>()).orElseThrow();
+        assertEquals(141, site.padY(), "a rock under the site is ground: the pad goes above it");
+    }
 }

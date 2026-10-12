@@ -1113,7 +1113,10 @@ build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` nam
   either side, then behind, at each distance in turn). A site is refused if anything or any ship is in
   it. The farthest ring clears the USS Cosco abeam from anywhere aboard her, so a spawn from her
   bridge lands beside her, not in her. The pad goes one block above the highest ground under the site,
-  as a scenario's does. The Tempest's arena is her silhouette's bounds with a 24-block margin (a spawn needs
+  as a scenario's does. Where there is no ground at all under a site (open void, such as
+  `voidcraft:space` after `/voidcraftdev space go`), the pad floats level with your feet instead; a rock
+  anywhere under the site still counts as ground and the pad goes above it. Before this, every site in
+  space was refused as having "no ground under it", so `ship spawn` (and `scenario sandbox`) built nothing there. The Tempest's arena is her silhouette's bounds with a 24-block margin (a spawn needs
   no line off her bow for a drone), so a Tempest spawn needs about 180 × 310 blocks of clear ground.
 - **What she is.** Every bridge console bound and free, her warp cores capped at 450 W by a setup
   engineer who then stands down (#241), and her starboard airlock cycled for whoever typed the command

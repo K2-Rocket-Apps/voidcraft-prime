@@ -66,6 +66,7 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
+    private boolean voidWorld;
     private int buildTop = 320;
     private int nextPlate;
     int deleted;
@@ -103,6 +104,11 @@ final class FakeScenarioStage implements ScenarioStage {
     /** @return how many chunks were forced in the background */
     int forcedInBackground() {
         return forcedInBackground;
+    }
+
+    /** Empties every column, as {@code voidcraft:space} is: the heightmap reads the build floor everywhere. */
+    void voidWorld(boolean empty) {
+        this.voidWorld = empty;
     }
 
     void roofed(boolean roofed) {
@@ -198,7 +204,7 @@ final class FakeScenarioStage implements ScenarioStage {
         if (!areaLoaded(dimension, minX, minZ, maxX, maxZ)) {
             return OptionalInt.empty();
         }
-        int highest = SURFACE_Y;
+        int highest = voidWorld ? -65 : SURFACE_Y;
         for (BlockRegion region : obstructions) {
             if (region.max().x() >= minX && region.min().x() <= maxX && region.max().z() >= minZ
                     && region.min().z() <= maxZ) {
