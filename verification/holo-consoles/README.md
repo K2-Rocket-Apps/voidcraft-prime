@@ -42,4 +42,14 @@ Chat is cleared before each frame so it does not cover the console.
 
 ## Runs
 
-See the pull request that added this harness for the frames and video of each run.
+**2026-10-12, Xvfb + Mesa llvmpipe, 1280×720 at GUI scale 2: 16/16 both times.** In
+[`runs/2026-10-12/`](runs/2026-10-12/):
+
+- `before/`: the consoles as they were. This run was taken with only the `ship spawn` fix applied, so it is also
+  the first live proof that `ship spawn endeavour` builds her in `voidcraft:space` (ship#1 at cell(150000, 129, 2940),
+  288 components). Without that fix the survey refuses every site with "has no ground under it".
+- `after/`: the holographic consoles, on the branch's final commit, with `checks.txt` (the script's PASS lines),
+  `tour.txt` (every `HOLOTOUR` line) and `holo-consoles.mp4` (the whole run, scaled to 960 px).
+  - The two `/fill` cuts took out her warp-core room, so the breached frames show the ship at CRITICAL,
+    58 pieces of equipment offline and power at 0 %.
+  - They opened no breach the atmosphere tracks: Damage Control reads no tasks and no breaches.
