@@ -50,8 +50,11 @@ class ProductionVisualAssetsTest {
                 "grate", "catwalk", "structural_rib", "power_conduit", "coolant_conduit",
                 "thruster", "main_engine", "lift_engine", "helm_console"}) {
             String json = resource("models/block/" + model + ".json");
-            assertTrue(json.contains("\"elements\""), model);
-            assertTrue(json.contains("\"parent\": \"block/block\""), model);
+            // Not a plain cube: vanilla elements, or (since #460's bridge monitors, exported by Issue #424's
+            // Blockbench pipeline) a Voidcraft mesh, whose parent names vanilla's block model with its namespace.
+            assertTrue(json.contains("\"elements\"") || json.contains("\"voidcraft_mesh_v1\""), model);
+            assertTrue(json.contains("\"parent\": \"block/block\"")
+                    || json.contains("\"parent\": \"minecraft:block/block\""), model);
         }
         JsonObject grate = JsonParser.parseString(resource("models/block/grate.json")).getAsJsonObject();
         for (JsonElement element : grate.getAsJsonArray("elements")) {
@@ -60,7 +63,9 @@ class ProductionVisualAssetsTest {
             assertTrue(toY - fromY < 16, "grate element fills the block vertically");
         }
         String console = resource("models/block/helm_console.json");
-        assertTrue(console.contains("\"#top\""), "console top texture is unused");
+        // The interim element console (Issue #139) has its own top face; #460's exported mesh carries one texture.
+        assertTrue(console.contains("\"#top\"") || console.contains("\"voidcraft:block/helm_console\""),
+                "console top texture is unused");
         String life = resource("models/block/life_support_unit.json");
         assertTrue(life.contains("life_support_unit"), life);
         assertTrue(!life.contains("power_conduit"), life);
