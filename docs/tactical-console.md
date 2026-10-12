@@ -226,6 +226,11 @@ client on the Endeavour and asserts every answer from the server's own fire-resu
 
 ## Tractor beams
 
+> **Moved (ADR-0119).** The Tractor page described below is now the
+> [Operations console](decisions/0119-operations-console.md)'s whole screen, laid out the same way, with its own
+> **Next target** and **Release** keys. Tactical's pages are **Combat**, **Plot** and **Banks**, each on a tab at the
+> right end of the alert band and chosen with the number keys 1 to 3; the view selector key is gone.
+
 Issue #276 (tractor T4, [ADR-0072](decisions/0072-tractor-beam-simulation.md) D8 and
 [ADR-0073](decisions/0073-tractor-beam-presentation.md)) is the Tractor page: every emitter the
 readiness report carries, and its keys. Issue #289

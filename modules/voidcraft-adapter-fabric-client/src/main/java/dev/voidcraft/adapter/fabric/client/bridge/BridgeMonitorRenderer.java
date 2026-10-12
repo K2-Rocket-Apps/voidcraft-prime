@@ -157,6 +157,9 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
         if (station.role().equals(StationRoles.VIEWSCREEN)) {
             return new Profile("VIEWSCREEN", "VC / OPTICS", GREEN);
         }
+        if (station.role().equals(StationRoles.OPERATIONS)) {
+            return new Profile("OPERATIONS", "VC / TRACTOR", GOLD);
+        }
         return new Profile("ENGINEERING", "VC / SYSTEMS", AMBER);
     }
 
@@ -225,6 +228,15 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
             bar1 = "ALERT " + alert(w[BridgeMonitorWords.DAMAGE_ALERT]);
             bar2 = "REPAIR STATUS --";
             footer = "DETAILS  SEAT REQUIRED";
+        } else if (station.role().equals(StationRoles.OPERATIONS)) {
+            int emitters = clamp(w[BridgeMonitorWords.OPERATIONS_EMITTERS], 0, 99);
+            label = "TRACTOR EMITTERS";
+            metric = Integer.toString(emitters);
+            detail1 = "ALERT " + alert(w[BridgeMonitorWords.OPERATIONS_ALERT]);
+            detail2 = emitters > 0 ? "BEAMS READY" : "NO EMITTER FITTED";
+            bar1 = "EMITTERS " + fitted(emitters > 0 ? 1 : 0);
+            bar2 = "TARGET  SEAT REQUIRED";
+            footer = "BEAMS  SEAT REQUIRED";
         } else {
             label = "MAIN VIEW";
             metric = named(ViewerView.values(), w[BridgeMonitorWords.VIEWER_VIEW]);
@@ -302,6 +314,9 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
         }
         if (station.role().equals(StationRoles.DAMAGE_CONTROL)) {
             return second ? 0 : clamp(w[BridgeMonitorWords.DAMAGE_ALERT], 0, 2) * 500;
+        }
+        if (station.role().equals(StationRoles.OPERATIONS)) {
+            return second ? 0 : clamp(w[BridgeMonitorWords.OPERATIONS_EMITTERS], 0, 2) * 500;
         }
         return second ? liveSectors(w) * 1000 / 6
                 : (w[BridgeMonitorWords.VIEWER_CHOSEN] == 1 ? 1000 : 0);

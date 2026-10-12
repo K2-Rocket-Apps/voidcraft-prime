@@ -210,6 +210,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ConsoleChrome.fit(font, modeLine(mode), barWidth),
                 left, topPos + 24);
 
+        HoloChrome.band(graphics, left, topPos + GAUGE_Y - 23, barWidth, 2 * 23 + 10, PANEL_BORDER);
         // The reactor's two quantities as ring gauges: heat banded by severity, coolant a plain quantity.
         ConsoleState heatState = ConsoleBar.stateFor(heatPermille, HEAT_WARNING_PERMILLE, HEAT_CRITICAL_PERMILLE);
         Component heatLabel = heatState == ConsoleState.NORMAL || !accessibility.colorSafePalette()
@@ -242,6 +243,13 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 AlertPalette.levelArgb(shipAlert, accessibility));
 
         int right = leftPos + EngineeringConsoleLayout.RIGHT_X;
+        EngineeringConsoleLayout.AllocationRow lastRow = layout.allocationRows().get(ShieldRegion.values().length - 1);
+        int cardTop = topPos + layout.allocationHeadingY() - 5;
+        HoloChrome.card(graphics, font, right - 5, cardTop, EngineeringConsoleLayout.RIGHT_WIDTH + 10,
+                topPos + lastRow.top() + EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT + 2 - cardTop, null,
+                PANEL_BORDER);
+        HoloChrome.rule(graphics, right, topPos + layout.allocationHeadingY() + 10,
+                EngineeringConsoleLayout.RIGHT_WIDTH, PANEL_BORDER);
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                 Component.translatable("voidcraft.engineering.shield_allocation"), right,
                 topPos + layout.allocationHeadingY());

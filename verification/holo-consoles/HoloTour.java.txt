@@ -261,6 +261,26 @@ public final class HoloTour {
                 Direction.NORTH, new int[0]);
         console(client, "16-viewport", new double[] {4.0, 2.0, 11.5}, new int[] {5, 2, 11}, Direction.WEST,
                 new int[0]);
+        // ADR-0119: two tractor emitters set on her bridge roof, so Operations has beams to show.
+        add("17-emitters", 60, () -> {
+            command(client, String.format(Locale.ROOT, "setblock %d %d %d voidcraft:tractor_emitter[facing=north]",
+                    originX - 3, originY + 7, originZ + 15));
+            command(client, String.format(Locale.ROOT, "setblock %d %d %d voidcraft:tractor_emitter[facing=north]",
+                    originX + 3, originY + 7, originZ + 15));
+        });
+        // ADR-0119: the Operations console, her tractor beams, beside the Captain's.
+        console(client, "17-operations-console", new double[] {-1.5, 2.0, 11.2}, new int[] {-2, 2, 12},
+                Direction.NORTH, new int[] {BridgeStationBlockEntityIds.DESIGNATE_NEXT});
+        // Tactical's page tabs, chosen by the number keys a player presses.
+        add("18-tactical-tabs", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2}, new double[] {2.5, 2.5, 16.5}));
+        add("18-tactical-tabs", 30, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("18-tactical-plot", 30, () -> key(client, GLFW.GLFW_KEY_2));
+        add("18-tactical-plot", 2, () -> grab(client, "18-tactical-tab-plot"));
+        add("18-tactical-banks", 30, () -> key(client, GLFW.GLFW_KEY_3));
+        add("18-tactical-banks", 2, () -> grab(client, "18b-tactical-tab-banks"));
+        add("18-tactical-combat", 30, () -> key(client, GLFW.GLFW_KEY_1));
+        add("18-tactical-combat", 2, () -> grab(client, "18c-tactical-tab-combat"));
+        add("18-tactical-close", 6, () -> client.player.closeContainer());
         // A hole in her port side aft of the bridge, so Damage Control, Engineering and the MSD have work.
         add("20-breach", 60, () -> {
             listening = true;
@@ -413,9 +433,18 @@ public final class HoloTour {
         LOGGER.info("{} shot {}", TAG, name);
     }
 
+    /** Presses a key on the open screen, as a player does. */
+    private static void key(Minecraft client, int key) {
+        if (client.screen != null) {
+            boolean taken = client.screen.keyPressed(key, 0, 0);
+            LOGGER.info("{} key {} -> {}", TAG, key, taken);
+        }
+    }
+
     /** The console key ids, from {@code BridgeStationBlockEntity}. */
     private static final class BridgeStationBlockEntityIds {
         static final int TARGET_DOWN = 6;
+        static final int DESIGNATE_NEXT = 37;
         static final int HELM_FORWARD = 10;
         static final int HELM_ALL_STOP = 18;
         static final int SHIELDS_GREEN = 71;

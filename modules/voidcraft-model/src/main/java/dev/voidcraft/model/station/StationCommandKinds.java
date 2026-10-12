@@ -193,12 +193,12 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
-     * One tractor emitter's commanded mode (ADR-0072). Tactical's WEAPONS-domain control, and desired
+     * One tractor emitter's commanded mode (ADR-0072). A TRACTOR-domain control (Tactical and Operations), and desired
      * state: a newer mode for the same emitter supersedes an undrained older one, since the bus
      * coalesces per {@code (kind, target)} and the target is the emitter.
      */
     public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
-            "voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+            "voidcraft", "tractor.set_mode", CommandDomain.TRACTOR,
             CommandDisposition.DESIRED_STATE);
 
     /**
@@ -208,7 +208,7 @@ public final class StationCommandKinds {
      * Two settings in one tick still leave the newer standing, since they apply in order.
      */
     public static final StationCommandKind TRACTOR_SET_STRENGTH = new StationCommandKind(
-            "voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
+            "voidcraft", "tractor.set_strength", CommandDomain.TRACTOR,
             CommandDisposition.ACTION);
 
     /**
@@ -218,7 +218,7 @@ public final class StationCommandKinds {
      * emitter's standoff and range.
      */
     public static final StationCommandKind TRACTOR_SET_LENGTH = new StationCommandKind(
-            "voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
+            "voidcraft", "tractor.set_length", CommandDomain.TRACTOR,
             CommandDisposition.ACTION);
 
     /**
@@ -287,6 +287,18 @@ public final class StationCommandKinds {
     public static final StationCommandKind TARGETING_SET_TRACKS = new StationCommandKind(
             "voidcraft", "targeting.set_tracks", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * Operations designating the contact its tractor beams aim at (ADR-0119): the same per-seat designation
+     * {@link #TARGETING_SELECT} keeps, in the TRACTOR domain, so a seat that may work the beams can choose what
+     * they hold without holding WEAPONS.
+     */
+    public static final StationCommandKind TRACTOR_SELECT_TARGET = new StationCommandKind(
+            "voidcraft", "tractor.select_target", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
+
+    /** Operations letting go of its tractor designation (ADR-0119): {@link #TARGETING_RELEASE} for TRACTOR. */
+    public static final StationCommandKind TRACTOR_RELEASE_TARGET = new StationCommandKind(
+            "voidcraft", "tractor.release_target", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -324,6 +336,8 @@ public final class StationCommandKinds {
                 POINT_DEFENSE_SET_MODE_ALL,
                 TRACTOR_SET_MODE,
                 TRACTOR_SET_STRENGTH,
+                TRACTOR_SELECT_TARGET,
+                TRACTOR_RELEASE_TARGET,
                 VIEWSCREEN_REQUEST_VIEW,
                 HELM_SET_THROTTLE,
                 NAV_SET_AUTOPILOT,

@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.helm.ShipAttitude;
 import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -48,6 +50,25 @@ public record HelmConsoleSurface(GuiGraphics graphics, Font font) implements Hel
     @Override
     public void pip(int x, int y, int width, int height, boolean lit, int litArgb) {
         HoloChrome.pip(graphics, x, y, width, height, lit, litArgb);
+    }
+
+    @Override
+    public void group(int x, int y, int width, int height, int accentArgb) {
+        HoloChrome.band(graphics, x, y, width, height, accentArgb);
+    }
+
+    @Override
+    public void instruments(int x, int y, int width, int height, Optional<ShipAttitude> attitude, int accentArgb) {
+        if (height < 24) {
+            return;
+        }
+        int ball = Math.min(height / 2 - 1, 22);
+        int tapeWidth = width - 2 * ball - 10;
+        double heading = attitude.map(ShipAttitude::headingDegrees).orElse(Double.NaN);
+        HoloChrome.headingTape(graphics, font, x, y + (height - 20) / 2, tapeWidth, heading, accentArgb);
+        HoloChrome.attitude(graphics, x + width - ball - 2, y + height / 2, ball,
+                attitude.map(ShipAttitude::pitchDegrees).orElse(Double.NaN),
+                attitude.map(ShipAttitude::rollDegrees).orElse(Double.NaN), accentArgb);
     }
 
     @Override

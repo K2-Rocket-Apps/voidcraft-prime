@@ -1258,6 +1258,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        // ADR-0119: the Operations seat's own designation for its tractor beams, in the TRACTOR domain.
+        stationBus.register(new TargetSelectionHandler(ObserverDirectory.ofLedger(knowledge), targetSolutions,
+                targetDesignations, StationCommandKinds.TRACTOR_SELECT_TARGET));
+        stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations,
+                StationCommandKinds.TRACTOR_RELEASE_TARGET));
         // ADR-0106: the contacts a Tactical seat tracks beside its designation, each fed a lock.
         stationBus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));

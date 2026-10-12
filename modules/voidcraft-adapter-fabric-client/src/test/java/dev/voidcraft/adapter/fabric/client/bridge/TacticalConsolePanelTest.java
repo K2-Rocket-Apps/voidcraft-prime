@@ -585,12 +585,9 @@ class TacticalConsolePanelTest {
                 misfits);
         fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
                 misfits);
-        // Issue #272's view selector names the page a press shows next: every page's name, whole, and with
-        // the cue an engaged tractor beam adds to it (Issue #276).
+        // ADR-0119's page tabs: every page's name, whole, in its own tab.
         for (TacticalPage page : TacticalPage.values()) {
-            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(page.nameKey()), misfits);
-            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(TacticalPage.ENGAGED_LABEL_KEY,
-                    Component.translatable(page.nameKey())), misfits);
+            fit(font, TacticalConsolePanel.tabSlot(page.ordinal()), Component.translatable(page.nameKey()), misfits);
         }
         for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
             fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);

@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 public class HoloButton extends Button {
 
     private int accentRgb = HoloChrome.CYAN;
+    private boolean selected;
 
     /**
      * @param x left
@@ -49,10 +50,26 @@ public class HoloButton extends Button {
         return this;
     }
 
+    /**
+     * Marks the key as the one chosen of its row, a tab whose page is showing: it is drawn lit, as a hovered
+     * key is, with a bar of light under it.
+     *
+     * @param chosen whether it is the chosen one
+     * @return this key
+     */
+    public HoloButton selected(boolean chosen) {
+        this.selected = chosen;
+        return this;
+    }
+
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         HoloChrome.key(graphics, Minecraft.getInstance().font, getX(), getY(), getWidth(), getHeight(), getMessage(),
-                active, isHoveredOrFocused(), accentRgb);
+                active, isHoveredOrFocused() || selected, accentRgb);
+        if (selected) {
+            graphics.fill(getX() + 2, getY() + getHeight() + 1, getX() + getWidth() - 2, getY() + getHeight() + 2,
+                    HoloChrome.argb(0xFF, HoloChrome.hot(accentRgb, 0.5)));
+        }
     }
 
     /** Builds a {@link HoloButton}, or a {@link ConsoleButton}, as {@link Button.Builder} builds a plain one. */

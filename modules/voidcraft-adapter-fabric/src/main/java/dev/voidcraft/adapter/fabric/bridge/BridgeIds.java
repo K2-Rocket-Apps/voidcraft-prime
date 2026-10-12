@@ -41,6 +41,9 @@ public final class BridgeIds {
     /** Physical main-viewer console block, block entity, and menu (ADR-0078). */
     public static final ResourceLocation VIEWSCREEN_CONSOLE = id("viewscreen_console");
 
+    /** The Operations console (ADR-0119): the tractor beams' own console. */
+    public static final ResourceLocation OPERATIONS_CONSOLE = id("operations_console");
+
     private BridgeIds() {
     }
 
