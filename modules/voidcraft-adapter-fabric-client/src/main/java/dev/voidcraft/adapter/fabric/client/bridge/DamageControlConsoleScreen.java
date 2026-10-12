@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.DamageControlConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleBar;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -19,9 +20,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
- * A dark, glowing-hazard-orange sci-fi console screen for Damage Control: every open hazard and
- * repair task this ship currently has, every hull breach it still carries, the doors decompression
- * last decided about, and the intact equipment that is dark only because of damage elsewhere.
+ * A holographic, hazard-orange console screen for Damage Control: four count tiles across its top, then a
+ * card each for every open hazard and repair task this ship currently has (each with its severity as a
+ * gauge), every hull breach it still carries, the doors decompression last decided about, and the intact
+ * equipment that is dark only because of damage elsewhere.
  *
  * <p>Read-only. Per {@link DamageControlStationProjection}'s own javadoc, repair and
  * hazard-suppression work happens through direct physical tool interaction with the damaged block,
@@ -39,25 +41,34 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
 
     private static final int PANEL_BORDER = 0xFFFF8040;
     private static final int HEADING_COLOR = 0xFFFFCBA0;
+    private static final int ACCENT = 0xFF8040;
 
+    private static final int WIDTH = 340;
     private static final int ROW = ConsoleSpacing.COMPACT_ROW_HEIGHT;
-    private static final int GAP = 8;
-    private static final int MAX_DISPLAY_TASKS = 8;
+    private static final int PAD = ConsoleSpacing.PANEL_PADDING;
+    private static final int MAX_DISPLAY_TASKS = 7;
     private static final int MAX_DISPLAY_BREACHES = 3;
     private static final int MAX_DISPLAY_BULKHEADS = 3;
     private static final int MAX_DISPLAY_UNPOWERED = 3;
+    /** A task's severity gauge, right of its line. */
+    private static final int SEVERITY_WIDTH = 44;
 
-    private static final int HEADING_OFFSET = 8;
-    private static final int TASKS_LABEL_OFFSET = HEADING_OFFSET + 20;
-    private static final int TASKS_START_OFFSET = TASKS_LABEL_OFFSET + ROW;
-    private static final int BREACHES_LABEL_OFFSET = TASKS_START_OFFSET + MAX_DISPLAY_TASKS * ROW + GAP;
-    private static final int BREACHES_START_OFFSET = BREACHES_LABEL_OFFSET + ROW;
-    private static final int BULKHEADS_LABEL_OFFSET = BREACHES_START_OFFSET + MAX_DISPLAY_BREACHES * ROW + GAP;
-    private static final int BULKHEADS_START_OFFSET = BULKHEADS_LABEL_OFFSET + ROW;
-    private static final int UNPOWERED_LABEL_OFFSET = BULKHEADS_START_OFFSET + MAX_DISPLAY_BULKHEADS * ROW + GAP;
-    private static final int UNPOWERED_START_OFFSET = UNPOWERED_LABEL_OFFSET + ROW;
-    private static final int PANEL_HEIGHT =
-            UNPOWERED_START_OFFSET + MAX_DISPLAY_UNPOWERED * ROW + ConsoleSpacing.PANEL_PADDING;
+    private static final int HEADING_OFFSET = 7;
+    private static final int TILES_OFFSET = 26;
+    private static final int TILE_HEIGHT = 26;
+    private static final int CARD_GAP = 12;
+    /** Inside a card: the rows start under its tab and stop above its bottom edge. */
+    private static final int CARD_TOP_PAD = 8;
+    private static final int CARD_BOTTOM_PAD = 3;
+    private static final int TASKS_CARD_OFFSET = TILES_OFFSET + TILE_HEIGHT + CARD_GAP;
+    private static final int TASKS_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_TASKS * ROW + CARD_BOTTOM_PAD;
+    private static final int BREACHES_CARD_OFFSET = TASKS_CARD_OFFSET + TASKS_CARD_HEIGHT + CARD_GAP;
+    private static final int BREACHES_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_BREACHES * ROW + CARD_BOTTOM_PAD;
+    private static final int BULKHEADS_CARD_OFFSET = BREACHES_CARD_OFFSET + BREACHES_CARD_HEIGHT + CARD_GAP;
+    private static final int BULKHEADS_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_BULKHEADS * ROW + CARD_BOTTOM_PAD;
+    private static final int UNPOWERED_CARD_OFFSET = BULKHEADS_CARD_OFFSET + BULKHEADS_CARD_HEIGHT + CARD_GAP;
+    private static final int UNPOWERED_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_UNPOWERED * ROW + CARD_BOTTOM_PAD;
+    private static final int PANEL_HEIGHT = UNPOWERED_CARD_OFFSET + UNPOWERED_CARD_HEIGHT + PAD;
 
     /**
      * @param menu the synced menu
@@ -66,7 +77,7 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
      */
     public DamageControlConsoleScreen(DamageControlConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.damage_control_console.title"));
-        this.imageWidth = 280;
+        this.imageWidth = WIDTH;
         this.imageHeight = PANEL_HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
@@ -83,7 +94,7 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
 
         ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
 
-        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
+        int left = leftPos + PAD;
         int top = topPos + HEADING_OFFSET;
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
 
@@ -92,62 +103,97 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
                 .filter(DamageControlStationProjection::present);
         if (damageControl.isEmpty()) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 22,
                     ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
         DamageControlStationProjection projection = damageControl.get();
-
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                Component.translatable("voidcraft.damagecontrol.tasks"), left, topPos + TASKS_LABEL_OFFSET);
         List<DamageControlTaskProjection> tasks = projection.tasks();
         int totalTasks = tasks.size() + projection.omittedTasks();
+
+        // The four counts, as tiles across the top: what is open, at a glance.
+        int tileWidth = (imageWidth - 2 * PAD - 3 * 6) / 4;
+        tile(graphics, accessibility, left, "voidcraft.damagecontrol.tile.tasks", totalTasks, ConsoleState.WARNING);
+        tile(graphics, accessibility, left + (tileWidth + 6), "voidcraft.damagecontrol.tile.breaches",
+                projection.breachTotal(), ConsoleState.CRITICAL);
+        tile(graphics, accessibility, left + 2 * (tileWidth + 6), "voidcraft.damagecontrol.tile.doors",
+                projection.bulkheads().size(), ConsoleState.SELECTED);
+        tile(graphics, accessibility, left + 3 * (tileWidth + 6), "voidcraft.damagecontrol.tile.offline",
+                projection.unpoweredTotal(), ConsoleState.WARNING);
+
+        int cardWidth = imageWidth - 2 * PAD;
+        HoloChrome.card(graphics, font, left, topPos + TASKS_CARD_OFFSET, cardWidth, TASKS_CARD_HEIGHT,
+                Component.translatable("voidcraft.damagecontrol.tasks"), ACCENT);
+        int rowLeft = left + 6;
+        int tasksTop = topPos + TASKS_CARD_OFFSET + CARD_TOP_PAD;
         if (totalTasks == 0) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                    Component.translatable("voidcraft.damagecontrol.no_tasks"), left, topPos + TASKS_START_OFFSET);
+                    Component.translatable("voidcraft.damagecontrol.no_tasks"), rowLeft, tasksTop,
+                    ConsolePalette.stateArgb(ConsoleState.NORMAL, accessibility));
         } else {
             boolean truncated = totalTasks > MAX_DISPLAY_TASKS || tasks.size() < totalTasks;
             int listed = truncated ? Math.min(tasks.size(), MAX_DISPLAY_TASKS - 1) : tasks.size();
+            int textWidth = cardWidth - 12 - SEVERITY_WIDTH - 6;
             for (int i = 0; i < listed; i++) {
-                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(taskLine(tasks.get(i))), left,
-                        topPos + TASKS_START_OFFSET + i * ROW);
+                DamageControlTaskProjection task = tasks.get(i);
+                int y = tasksTop + i * ROW;
+                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                        ConsoleChrome.fit(font, taskLine(task), textWidth), rowLeft, y);
+                int permille = (int) Math.round(Math.max(0.0, Math.min(1.0, task.severity())) * 1000.0);
+                ConsoleState state = ConsoleBar.stateFor(permille, 340, 670);
+                HoloChrome.bar(graphics, left + cardWidth - 6 - SEVERITY_WIDTH, y + 2, SEVERITY_WIDTH, 4,
+                        ConsoleBar.filledWidth(SEVERITY_WIDTH, permille), ConsolePalette.stateArgb(state, accessibility));
             }
             if (truncated) {
                 ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                        Component.translatable("voidcraft.console.more_rows", totalTasks - listed), left,
-                        topPos + TASKS_START_OFFSET + listed * ROW);
+                        Component.translatable("voidcraft.console.more_rows", totalTasks - listed), rowLeft,
+                        tasksTop + listed * ROW);
             }
         }
 
         section(graphics, accessibility, "voidcraft.damagecontrol.hull_breaches",
                 DamageControlPresentation.breaches(projection, MAX_DISPLAY_BREACHES), left,
-                BREACHES_LABEL_OFFSET, BREACHES_START_OFFSET);
+                BREACHES_CARD_OFFSET, BREACHES_CARD_HEIGHT);
         section(graphics, accessibility, "voidcraft.damagecontrol.bulkheads",
                 DamageControlPresentation.bulkheads(projection, MAX_DISPLAY_BULKHEADS), left,
-                BULKHEADS_LABEL_OFFSET, BULKHEADS_START_OFFSET);
+                BULKHEADS_CARD_OFFSET, BULKHEADS_CARD_HEIGHT);
         section(graphics, accessibility, "voidcraft.damagecontrol.unpowered",
                 DamageControlPresentation.unpowered(projection, MAX_DISPLAY_UNPOWERED), left,
-                UNPOWERED_LABEL_OFFSET, UNPOWERED_START_OFFSET);
+                UNPOWERED_CARD_OFFSET, UNPOWERED_CARD_HEIGHT);
+    }
+
+    /** One count tile: a big figure, its name under it, lit in its state's colour while it is not zero. */
+    private void tile(GuiGraphics graphics, AccessibilityConfig accessibility, int x, String labelKey, int count,
+            ConsoleState whenOpen) {
+        int width = (imageWidth - 2 * PAD - 3 * 6) / 4;
+        int y = topPos + TILES_OFFSET;
+        int color = ConsolePalette.stateArgb(count > 0 ? whenOpen : ConsoleState.NORMAL, accessibility);
+        HoloChrome.card(graphics, font, x, y, width, TILE_HEIGHT, null, color);
+        Component figure = Component.translatable("voidcraft.damagecontrol.tile.count", count);
+        graphics.pose().pushPose();
+        graphics.pose().translate(x + 6, y + 4, 0.0f);
+        graphics.pose().scale(1.5f, 1.5f, 1.0f);
+        HoloChrome.glowText(graphics, font, figure, 0, 0, color);
+        graphics.pose().popPose();
+        Component label = ConsoleChrome.fit(font, Component.translatable(labelKey), width - 8);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT, label, x + width - 4 - font.width(label),
+                y + TILE_HEIGHT - 11);
     }
 
     private void section(GuiGraphics graphics, AccessibilityConfig accessibility, String titleKey,
-            List<DamageControlPresentation.Line> lines, int left, int labelOffset, int startOffset) {
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(Component.translatable(titleKey)), left,
-                topPos + labelOffset);
+            List<DamageControlPresentation.Line> lines, int left, int cardOffset, int cardHeight) {
+        int cardWidth = imageWidth - 2 * PAD;
+        HoloChrome.card(graphics, font, left, topPos + cardOffset, cardWidth, cardHeight,
+                Component.translatable(titleKey), ACCENT);
         for (int i = 0; i < lines.size(); i++) {
             DamageControlPresentation.Line line = lines.get(i);
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                    fitted(TacticalConsolePanel.componentOf(line.text())),
-                    left, topPos + startOffset + i * ROW,
+                    ConsoleChrome.fit(font, TacticalConsolePanel.componentOf(line.text()), cardWidth - 12),
+                    left + 6, topPos + cardOffset + CARD_TOP_PAD + i * ROW,
                     line.state() == ConsoleState.NORMAL
                             ? ConsolePalette.textArgb(ConsoleTypography.LABEL)
                             : ConsolePalette.stateArgb(line.state(), accessibility));
         }
-    }
-
-    /** A line cut to the panel's inner width with the client's own font, so nothing runs off its edge. */
-    private Component fitted(Component line) {
-        return ConsoleChrome.fit(font, line, imageWidth - 2 * ConsoleSpacing.PANEL_PADDING);
     }
 
     private static Component taskLine(DamageControlTaskProjection task) {

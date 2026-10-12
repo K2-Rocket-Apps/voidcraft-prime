@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -43,9 +44,9 @@ import net.minecraft.network.chat.Component;
  */
 public final class ViewerControlPanel {
 
-    private static final int KEY_BACK = 0xE0101820;
-    private static final int KEY_HOVER = 0xE01A2A3C;
-    private static final int KEY_BORDER = 0xFF3A5068;
+    private static final int KEY_BACK = 0xC0061826;
+    private static final int KEY_HOVER = 0xD00C3040;
+    private static final int KEY_BORDER = 0xA038A0C0;
     private static final int KEY_DISABLED_BACK = 0xB0101418;
     private static final int PREVIEW_FRAME = 0xFF6D8CA0;
     private static final int DIM = 0xFF6F7F8C;
@@ -170,7 +171,8 @@ public final class ViewerControlPanel {
         int accent = ConsolePalette.stateArgb(ConsoleState.SELECTED, config);
         int back = !enabled ? KEY_DISABLED_BACK : active ? fade(accent, 0.35) : hovered ? KEY_HOVER : KEY_BACK;
         graphics.fill(key.x(), key.y(), key.right(), key.bottom(), back);
-        graphics.renderOutline(key.x(), key.y(), key.width(), key.height(), active ? accent : KEY_BORDER);
+        HoloChrome.outline(graphics, key.x(), key.y(), key.width(), key.height(), 2,
+                active ? accent : hovered ? HoloChrome.argb(0xFF, HoloChrome.CYAN) : KEY_BORDER);
         if (active) {
             // A lit key is marked by more than its colour: a bar along its foot.
             graphics.fill(key.x() + 1, key.bottom() - 3, key.right() - 1, key.bottom() - 1, accent);

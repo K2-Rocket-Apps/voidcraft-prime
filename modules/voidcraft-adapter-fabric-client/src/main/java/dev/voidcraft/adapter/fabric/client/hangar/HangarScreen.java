@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.hangar;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.hangar.HangarMenu;
 import dev.voidcraft.client.hangar.HangarPanelLayout;
 import dev.voidcraft.model.hangar.HangarAction;
@@ -24,7 +26,6 @@ import net.minecraft.world.entity.player.Inventory;
 public final class HangarScreen extends AbstractContainerScreen<HangarMenu> {
 
     private static final int BORDER = 0xFFFFB02E;
-    private static final int FILL = 0xE0141414;
     private static final int TEXT = 0xFFF1EDE4;
     private static final int DIM = 0xFFB8B2A6;
     private static final int STATE = 0xFF60D678;
@@ -52,7 +53,7 @@ public final class HangarScreen extends AbstractContainerScreen<HangarMenu> {
         for (int i = 0; i < actions.size(); i++) {
             int index = i;
             HangarPanelLayout.Rect rect = layout.buttons().get(i);
-            actionButtons.add(addRenderableWidget(Button.builder(
+            actionButtons.add(addRenderableWidget(HoloButton.holo(
                             Component.translatable(actions.get(i).translationKey()), pressed -> choose(index))
                     .bounds(leftPos + rect.x(), topPos + rect.y(), rect.width(), rect.height())
                     .build()));
@@ -84,8 +85,7 @@ public final class HangarScreen extends AbstractContainerScreen<HangarMenu> {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, FILL);
-        graphics.renderOutline(leftPos, topPos, imageWidth, imageHeight, BORDER);
+        HoloChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, BORDER);
         int x = leftPos + HangarPanelLayout.PADDING;
         graphics.drawString(font, menu.panel().bay(), x, topPos + layout.titleY(), TEXT, false);
         graphics.drawString(font, Component.translatable("voidcraft.hangar.state_line",

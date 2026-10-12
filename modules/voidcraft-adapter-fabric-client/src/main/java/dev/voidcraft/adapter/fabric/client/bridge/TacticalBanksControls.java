@@ -91,18 +91,18 @@ final class TacticalBanksControls {
                     TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.fire", () -> mountId(index), press);
         }
         TacticalConsolePanel.Slot bankPageSlot = TacticalBanksPanel.bankPageSlot();
-        bankPageButton = add.apply(Button.builder(Component.empty(), button -> bankPage = next(bankPage, bankPages()))
+        bankPageButton = add.apply(HoloButton.holo(Component.empty(), button -> bankPage = next(bankPage, bankPages()))
                 .bounds(left + bankPageSlot.x(), top + bankPageSlot.y(), bankPageSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.page.banks.tooltip")))
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         TacticalConsolePanel.Slot mountPageSlot = TacticalBanksPanel.mountPageSlot();
-        mountPageButton = add.apply(Button.builder(Component.empty(),
+        mountPageButton = add.apply(HoloButton.holo(Component.empty(),
                         button -> mountPage = next(mountPage, mountPages()))
                 .bounds(left + mountPageSlot.x(), top + mountPageSlot.y(), mountPageSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.page.mounts.tooltip")))
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         all.add(bankPageButton);
         all.add(mountPageButton);
     }
@@ -236,7 +236,8 @@ final class TacticalBanksControls {
             if (resolved.isPresent()) {
                 press.accept(resolved.getAsInt());
             }
-        }).bounds(left + slot.x(), top + slot.y(), slot.width(), height).build());
+        }).bounds(left + slot.x(), top + slot.y(), slot.width(), height)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         all.add(button);
         return button;
     }

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.transit;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.transit.TurboliftMenu;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +30,6 @@ public final class TurboliftScreen extends AbstractContainerScreen<TurboliftMenu
     static final int HEADER = 34;
     static final int HEIGHT = HEADER + ROWS * (BUTTON_HEIGHT + 2) + 30;
     private static final int BORDER = 0xFF5FA8D3;
-    private static final int FILL = 0xE0101820;
     private static final int TEXT = 0xFFE8F1F8;
     private static final int DIM = 0xFF9FB3C2;
     private static final int HERE = 0xFFFFB02E;
@@ -63,16 +64,16 @@ public final class TurboliftScreen extends AbstractContainerScreen<TurboliftMenu
             TurboliftMenu.Shown stop = stops.get(index);
             int x = leftPos + 8 + (slot / ROWS) * (BUTTON_WIDTH + 8);
             int y = topPos + HEADER + (slot % ROWS) * (BUTTON_HEIGHT + 2);
-            Button button = Button.builder(Component.literal(stop.label()), pressed -> choose(index))
+            Button button = HoloButton.holo(Component.literal(stop.label()), pressed -> choose(index))
                     .bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT)
                     .build();
             button.active = index != menu.hereIndex();
             stopButtons.add(addRenderableWidget(button));
         }
         int footer = topPos + HEIGHT - 22;
-        previous = addRenderableWidget(Button.builder(Component.literal("◀"), pressed -> turn(-1))
+        previous = addRenderableWidget(HoloButton.holo(Component.literal("◀"), pressed -> turn(-1))
                 .bounds(leftPos + 8, footer, 20, BUTTON_HEIGHT).build());
-        next = addRenderableWidget(Button.builder(Component.literal("▶"), pressed -> turn(1))
+        next = addRenderableWidget(HoloButton.holo(Component.literal("▶"), pressed -> turn(1))
                 .bounds(leftPos + WIDTH - 28, footer, 20, BUTTON_HEIGHT).build());
         previous.visible = pages() > 1;
         next.visible = pages() > 1;
@@ -93,8 +94,7 @@ public final class TurboliftScreen extends AbstractContainerScreen<TurboliftMenu
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.fill(leftPos, topPos, leftPos + WIDTH, topPos + HEIGHT, FILL);
-        graphics.renderOutline(leftPos, topPos, WIDTH, HEIGHT, BORDER);
+        HoloChrome.panel(graphics, leftPos, topPos, WIDTH, HEIGHT, BORDER);
         graphics.drawString(font, Component.translatable("screen.voidcraft.turbolift.title"), leftPos + 8,
                 topPos + 8, TEXT, false);
         graphics.drawString(font, Component.translatable("voidcraft.turbolift.here",

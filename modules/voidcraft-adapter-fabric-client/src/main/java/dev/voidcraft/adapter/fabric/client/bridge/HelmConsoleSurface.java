@@ -41,6 +41,16 @@ public record HelmConsoleSurface(GuiGraphics graphics, Font font) implements Hel
     }
 
     @Override
+    public void bar(int x, int y, int width, int height, int filledWidth, int fillArgb) {
+        HoloChrome.bar(graphics, x, y, width, height, filledWidth, fillArgb);
+    }
+
+    @Override
+    public void pip(int x, int y, int width, int height, boolean lit, int litArgb) {
+        HoloChrome.pip(graphics, x, y, width, height, lit, litArgb);
+    }
+
+    @Override
     public int width(Component text) {
         return font.width(text);
     }
