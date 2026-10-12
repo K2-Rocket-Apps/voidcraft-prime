@@ -618,12 +618,14 @@ public final class StrakeHull {
         for (BlockCell door : INNER_DOOR) {
             ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
         }
-        ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
         ship.set(new BlockCell(-10, 1, 7), CONDUIT);
         ship.set(new BlockCell(-10, 1, 9), CONDUIT);
         // Airlock walls / deckhead so the lock reads as a room.
         for (int x = -12; x <= -10; x++) {
-            ship.set(new BlockCell(x, 1, 8), PLATING);
+            BlockCell floor = new BlockCell(x, 1, 8);
+            if (!floor.equals(AIRLOCK_CONTROLLER)) {
+                ship.set(floor, PLATING);
+            }
             ship.set(new BlockCell(x, 4, 8), WALL_PANEL);
             ship.set(new BlockCell(x, 2, 7), WALL_PANEL);
             ship.set(new BlockCell(x, 3, 7), WALL_PANEL);
@@ -635,6 +637,8 @@ public final class StrakeHull {
                 new BlockCell(-10, 4, 8), new BlockCell(-9, 4, 8))) {
             ship.set(cell, CONDUIT);
         }
+        // Controller last so no floor/wall pass can replace it.
+        ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
         for (BlockCell unit : LIFE_SUPPORT) {
             ship.set(unit, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK);
         }

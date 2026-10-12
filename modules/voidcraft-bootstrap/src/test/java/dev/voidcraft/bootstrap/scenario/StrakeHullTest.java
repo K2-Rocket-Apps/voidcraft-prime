@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.space.BlockCell;
@@ -27,6 +28,8 @@ class StrakeHullTest {
         assertEquals(WeaponTypes.PHASER_ARRAY_BLOCK, blocks.get(StrakeHull.STARBOARD_PHASER).type());
         assertEquals(WeaponTypes.PHASER_ARRAY_BLOCK, blocks.get(StrakeHull.AFT_PHASER).type());
         assertEquals(TractorTypes.EMITTER_BLOCK, blocks.get(StrakeHull.TRACTOR).type());
+        assertEquals(AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, blocks.get(StrakeHull.AIRLOCK_CONTROLLER).type(),
+                "airlock controller must survive every later fill pass");
         assertFalse(blocks.values().stream().anyMatch(p -> p.type().path().endsWith("_capital")),
                 "Strake must not carry capital-class blocks");
         assertFalse(blocks.values().stream()
