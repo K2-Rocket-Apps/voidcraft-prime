@@ -49,7 +49,21 @@ charge, combat loads are not ISOLATED, and the bow beam reaches ready.
 ```
 
 Live check: `scripts/strake-live-smoke.sh` (dedicated server). Real-client tour:
-`verification/strake-tour/capture.sh`.
+`verification/strake-tour/capture.sh` (eight frames: bow/port/stern/dorsal, bridge entry,
+captain and Helm viewscreens, engineering).
+
+## Honest remaining lint
+
+Live `/voidcraftdev lint` after a fresh spawn (not masked by the smoke script):
+
+- **Power / shields:** PASS — single generating network, consumers reachable, six balanced faces
+- **Propulsion:** PASS power-adjacent; WARN `propulsion.axis_limited` on several axes under the
+  lint's simultaneous full-authority probe (forward flight still moves her in live smoke)
+- **Atmosphere:** FAIL — sealed compartments PASS, but life-support is not assigned into every
+  published room, several voids have no door path from compartment 1, and the airlock controller
+  still lacks a published interior-door / vacuum-door route (`atmosphere.airlock_invalid`,
+  `access.no_airlock`). Survivability WARNs that some reactors / life-support / generators touch
+  no published compartment.
 
 ## Non-goals
 
