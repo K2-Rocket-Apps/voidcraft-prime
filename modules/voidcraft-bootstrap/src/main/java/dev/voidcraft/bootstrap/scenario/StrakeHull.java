@@ -93,7 +93,7 @@ public final class StrakeHull {
     public static final List<BlockCell> LIFE_SUPPORT =
             List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 2), new BlockCell(-6, 6, 0));
     public static final List<BlockCell> GRAVITY_GENERATORS =
-            List.of(new BlockCell(0, 1, -8), new BlockCell(0, 1, 16));
+            List.of(new BlockCell(3, 1, -8), new BlockCell(-3, 1, 16));
 
     public static final List<BlockCell> WARP_CORE = List.of(new BlockCell(-2, 2, -30), new BlockCell(2, 2, -30),
             new BlockCell(-2, 4, -30), new BlockCell(2, 4, -30));
@@ -190,9 +190,10 @@ public final class StrakeHull {
         spine(ship);
         sponsons(ship);
         bridge(ship);
-        midships(ship);
         engineering(ship);
+        // Power trunk last among structure fills so midships systems are not overwritten by conduit.
         power(ship);
+        midships(ship);
         outside(ship);
         return ship;
     }
@@ -334,6 +335,9 @@ public final class StrakeHull {
             ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
         }
         ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
+        // Feed the controller from the midships cross-branch without replacing it.
+        ship.set(new BlockCell(-9, 1, 7), CONDUIT);
+        ship.set(new BlockCell(-9, 1, 9), CONDUIT);
         for (int x = -11; x <= -9; x++) {
             for (int y = 2; y <= 3; y++) {
                 for (int z = 7; z <= 9; z++) {
@@ -368,12 +372,22 @@ public final class StrakeHull {
             ship.set(new BlockCell(0, 1, z), CONDUIT);
             ship.set(new BlockCell(0, 5, z), CONDUIT);
         }
-        // Cross branches to sponson gear and airlock.
+        // Cross branches to sponson gear; leave the airlock controller cell and gravity cells clear —
+        // midships() places those after this pass.
         for (int z : new int[] {-30, -6, 8, 10, 34}) {
             for (int x = -SPONSON; x <= SPONSON; x++) {
-                ship.set(new BlockCell(x, 1, z), CONDUIT);
+                BlockCell cell = new BlockCell(x, 1, z);
+                if (cell.equals(AIRLOCK_CONTROLLER) || GRAVITY_GENERATORS.contains(cell)) {
+                    continue;
+                }
+                ship.set(cell, CONDUIT);
             }
         }
+        // Feed gravity from the spine without replacing the generators.
+        ship.set(new BlockCell(1, 1, -8), CONDUIT);
+        ship.set(new BlockCell(2, 1, -8), CONDUIT);
+        ship.set(new BlockCell(-1, 1, 16), CONDUIT);
+        ship.set(new BlockCell(-2, 1, 16), CONDUIT);
         // Feed the bridge consoles.
         for (int x = -5; x <= 5; x++) {
             ship.set(new BlockCell(x, 1, 30), CONDUIT);
