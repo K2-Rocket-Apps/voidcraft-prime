@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -231,20 +232,12 @@ public final class StrakeTour {
 
     private static void lookAtBlueprint(Minecraft client, double fx, double fy, double fz,
             double lx, double ly, double lz) {
-        Ship ship = ValkyrienSkies.getShipManagingPos(client.level, originX, originY, originZ);
-        if (ship == null) {
-            for (Ship each : ValkyrienSkies.getShipsIntersecting(client.level,
-                    new AABBd(originX - 5, originY - 5, originZ - 5, originX + 5, originY + 5, originZ + 5))) {
-                ship = each;
-                break;
-            }
-        }
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
         Vector3d from = new Vector3d(originX + fx + 0.5, originY + fy, originZ + fz + 0.5);
         Vector3d look = new Vector3d(originX + lx + 0.5, originY + ly, originZ + lz + 0.5);
-        if (ship != null) {
-            Matrix4dc transform = VsClientShipTransforms.shipToWorld(ship);
-            transform.transformPosition(from);
-            transform.transformPosition(look);
+        if (transform.isPresent()) {
+            transform.get().transformPosition(from);
+            transform.get().transformPosition(look);
         }
         double dx = look.x - from.x;
         double dy = look.y - from.y;
