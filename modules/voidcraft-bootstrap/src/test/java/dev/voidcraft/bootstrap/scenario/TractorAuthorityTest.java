@@ -14,6 +14,7 @@ import dev.voidcraft.domain.tractor.TractorCommandOrigin;
 import dev.voidcraft.domain.tractor.TractorDesignations;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.tractor.TractorViews;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.alert.ShipAlert;
 import dev.voidcraft.model.alert.ShipAlertKind;
@@ -22,6 +23,15 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.crew.CrewActor;
+import dev.voidcraft.model.crew.CrewActorState;
+import dev.voidcraft.model.crew.CrewPriority;
+import dev.voidcraft.model.crew.CrewReachability;
+import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.crew.CrewTask;
+import dev.voidcraft.model.crew.CrewTaskId;
+import dev.voidcraft.model.crew.CrewTaskState;
+import dev.voidcraft.model.crew.CrewWork;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.MassProperties;
@@ -35,12 +45,15 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandDisposition;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationRole;
@@ -48,11 +61,13 @@ import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.persistence.crew.CrewCodec;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,6 +96,35 @@ class TractorAuthorityTest {
     private final Map<ShipKey, BlockCell> centres = new LinkedHashMap<>();
     private int plates;
     private long sequence;
+
+    @Test
+    @DisplayName("a pre-domain-move v1 crew tractor order restores and executes through the station pipeline")
+    void legacyCrewTractorOrderExecutes() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey source = source(harness);
+        long savedTick = harness.tick().tick();
+        ActorKey crew = new ActorKey(4_700_000_000_000_000_001L);
+        CrewActor actor = new CrewActor(crew, source, Set.of(StationRoles.TACTICAL), Set.of(), CrewActorState.ACTIVE,
+                0L, savedTick);
+        StationCommandKind oldKind = new StationCommandKind("voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+                CommandDisposition.DESIRED_STATE);
+        CrewTask legacyTask = CrewTask.posted(new CrewTaskId(1L), source, StationRoles.TACTICAL,
+                new CrewWork.StationOrder(oldKind, new CommandTarget.OnComponent(emitter(harness, source).emitter()),
+                        new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT)),
+                CrewPriority.of(500, 500), Optional.empty(), CrewReachability.REACHABLE,
+                "order:legacy-tractor-mode", 1L, savedTick);
+        CrewShipSnapshot v1 = new CrewShipSnapshot(source, 1L, savedTick, List.of(actor), List.of(legacyTask));
+        // A prior v1 writer encoded these enum names and the old WEAPONS domain into the same record layout.
+        CrewShipSnapshot restored = new CrewCodec().decode(new CrewCodec().encode(v1));
+
+        assertEquals(2, harness.crew.install(restored, harness.tick()), "the actor and order are restored");
+        harness.runUntil(null, 12, () -> harness.crew.endedOf(source).stream()
+                .anyMatch(task -> task.id().equals(legacyTask.id()) && task.state() == CrewTaskState.COMPLETED));
+
+        assertEquals(CrewTaskState.COMPLETED, harness.crew.endedOf(source).stream()
+                .filter(task -> task.id().equals(legacyTask.id())).findFirst().orElseThrow().state(),
+                "the restored order found the current TRACTOR handler and was applied");
+    }
 
     @Test
     @DisplayName("a Tactical seat under its own lease holds the other hull; its crew is told it is held, not by whom")
