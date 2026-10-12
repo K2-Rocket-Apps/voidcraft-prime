@@ -5,10 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.crew.CrewSystem;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.crew.CrewIdentities;
+import dev.voidcraft.model.crew.CrewPriority;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.crew.CrewTask;
+import dev.voidcraft.model.crew.CrewTaskId;
+import dev.voidcraft.model.crew.CrewReachability;
 import dev.voidcraft.model.crew.CrewTaskState;
 import dev.voidcraft.model.crew.CrewWork;
+import dev.voidcraft.model.station.CommandDisposition;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.time.TickStamp;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
@@ -37,7 +51,7 @@ class CrewCodecTest {
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
     private static final String FORMAT_V1 =
-            "68ee94aa4c69fcfa262e651b5b17e18fafc5c29339ac706d10aafeff9b70d813";
+            "fe02b9a210f8c2913c77e8178c750faaf1a92964f6763a9293cc75e548b8722b";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -77,7 +91,37 @@ class CrewCodecTest {
         describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(FORMAT_V1, digest, "the crew file shape changed; bump CrewCodec.VERSION first:\n" + shape);
+        assertEquals(FORMAT_V1, digest,
+                "the crew model shape changed; review byte compatibility before updating the schema pin:\n" + shape);
+    }
+
+    @Test
+    @DisplayName("v1 tractor orders keep working after their command domain moves from WEAPONS to TRACTOR")
+    void migratesLegacyTractorCommandDomains() {
+        List<CrewTask> tasks = List.of(
+                legacyTractorTask(1L, "order:tractor-mode", "tractor.set_mode",
+                        CommandDisposition.DESIRED_STATE,
+                        new CommandPayload.TractorModePayload(TractorMode.HOLD, TractorAim.BORESIGHT)),
+                legacyTractorTask(2L, "order:tractor-strength", "tractor.set_strength",
+                        CommandDisposition.ACTION, new CommandPayload.TractorStrengthPayload(250, false)),
+                legacyTractorTask(3L, "order:tractor-length", "tractor.set_length",
+                        CommandDisposition.ACTION, new CommandPayload.TractorLengthPayload(100, false)));
+        CrewShipSnapshot legacy = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), tasks);
+
+        CrewShipSnapshot restored = codec.decode(codec.encode(legacy));
+
+        assertEquals(List.of(StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
+                StationCommandKinds.TRACTOR_SET_LENGTH), restored.tasks().stream()
+                .map(task -> ((CrewWork.StationOrder) task.work()).kind()).toList());
+        assertEquals(1, CrewCodec.VERSION, "the name-encoded v1 data remains readable without a schema bump");
+    }
+
+    private static CrewTask legacyTractorTask(
+            long id, String sourceKey, String path, CommandDisposition disposition, CommandPayload payload) {
+        StationCommandKind legacyKind = new StationCommandKind("voidcraft", path, CommandDomain.WEAPONS, disposition);
+        return CrewTask.posted(new CrewTaskId(id), CrewSamples.SHIP, StationRoles.TACTICAL,
+                new CrewWork.StationOrder(legacyKind, new CommandTarget.OnComponent(new ComponentKey(id)), payload),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE, sourceKey, 1L, 10L);
     }
 
     @Test
