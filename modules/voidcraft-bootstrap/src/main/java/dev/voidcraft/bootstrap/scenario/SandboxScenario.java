@@ -10,6 +10,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
@@ -79,6 +80,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     static final int KEEPER_RETRY_TICKS = 120;
 
     static final String ENDEAVOUR = "Endeavour";
+    static final String STRAKE = "USS Strake";
     static final String DRONE = "Target Drone";
 
     @Override
@@ -105,15 +107,26 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena(ScenarioRun run) {
-        return capital(run).map(CoscoSandbox::arena).orElseGet(this::arena);
+        if (capital(run).isPresent()) {
+            return CoscoSandbox.arena(capital(run).orElseThrow());
+        }
+        if (strake(run)) {
+            return new ArenaPlan(-28, 28, -60, 160, 28);
+        }
+        return arena();
     }
 
     /**
-     * The capital hull this run commands, or empty when it commands the Endeavour. A ship id no capital
-     * hull answers to is the Endeavour's, exactly as before the Tempest.
+     * The capital hull this run commands, or empty when it commands the Endeavour or Strake. A ship id
+     * no capital hull answers to is a hand-authored command ship.
      */
     static Optional<HullProfile> capital(ScenarioRun run) {
         return run.context().request().ship().flatMap(HullProfile::byId);
+    }
+
+    /** Whether this run commands the USS Strake. */
+    static boolean strake(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.STRAKE.id())).orElse(false);
     }
 
     @Override
@@ -123,7 +136,7 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR);
+        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.STRAKE);
     }
 
     @Override
@@ -131,6 +144,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         Optional<HullProfile> capital = capital(run);
         if (capital.isPresent()) {
             return CoscoSandbox.script(run, capital.get());
+        }
+        if (strake(run)) {
+            return strakeScript(run);
         }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
@@ -201,6 +217,69 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
+     * The USS Strake's pad, build and fitting, and a setup engineer that caps her cores then stands down.
+     *
+     * @param run the sandbox run
+     * @return the setup and hold steps
+     */
+    private static List<ScenarioStep> strakeScript(ScenarioRun run) {
+        CrewedShip strake = new CrewedShip(STRAKE);
+        Keeper keeper = new Keeper(STRAKE,
+                List.of(new AirlockSite("starboard airlock", StrakeHull.AIRLOCK_CONTROLLER, Zone::strake)));
+        run.monitor(CombatSteps.narrator(strake));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(strake(strake));
+        steps.add(claims(STRAKE));
+        steps.add(keeper.find(strake));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
+            r.beat(STRAKE + " is yours: a STANDARD-class blade escort with phasers and a tractor under her keel."
+                    + " Board through the starboard airlock; every console is free.");
+            r.beat("Helm flies her. Tactical fires her bow beam, STANDARD phaser banks and the tractor."
+                    + " Engineering sets the cores and shield allocation.");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the Strake",
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> "the Strake is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /**
+     * The Strake's pad, build and fitting, cores capped, every console free.
+     *
+     * @param strake her crew record
+     * @return the setup steps
+     */
+    static List<ScenarioStep> strake(CrewedShip strake) {
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "strake-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+            return BlockRegion.between(new BlockCell(at.x() - 20, at.y() - 1, at.z() - 50),
+                    new BlockCell(at.x() + 20, at.y() - 1, at.z() + 50));
+        }));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, STRAKE,
+                r -> r.context().requireSite().cell(0, 1, 0),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> StrakeHull.blueprint(), StrakeHull.fitted()));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "strake-built", "announce the ship", r -> r.beat(
+                STRAKE + " built: " + StrakeHull.blueprint().size() + " blocks, "
+                        + r.context().systems().registry().recordsOf(strake.ship(r.context()).key()).size()
+                        + " components discovered, " + StrakeHull.CONSOLES + " consoles bound")));
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", strake,
+                EnumSet.of(CombatSteps.Station.ENGINEERING)));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "strake-cores", strake, CORE_CAP_WATTS));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
+                "stand the setup engineer down", r -> {
+                    ScenarioContext ctx = r.context();
+                    ctx.crew().release(strake.engineer(), ctx.now());
+                    strake.engineer = null;
+                    r.beat(STRAKE + ": the setup engineer stood down; every console is free");
+                }));
+        return steps;
+    }
+
+    /**
      * The Endeavour's pad, build and fitting, and the one moment anybody sits aboard her: a setup
      * engineer caps her cores and stands down, leaving every console free.
      *
@@ -246,6 +325,8 @@ public final class SandboxScenario implements ScenarioDefinition {
                 PowerTypes.BREAKER, 1,
                 ShieldEmitterTypes.EMITTER, 6,
                 WeaponTypes.BEAM_MOUNT, 1,
+                WeaponTypes.PHASER_ARRAY, 2,
+                TractorTypes.EMITTER, 1,
                 LauncherTypes.LAUNCHER_MOUNT, 1,
                 LauncherTypes.MAGAZINE, EndeavourHull.MAGAZINES.size(),
                 SensorTypes.SURVEY_ARRAY, 1,
@@ -308,6 +389,28 @@ public final class SandboxScenario implements ScenarioDefinition {
                 return OUTSIDE;
             }
             if (z >= 3.0 && z < 7.0 && y >= 1.5 && y < 4.5 && x >= -4.0 && x < -1.0) {
+                return INSIDE;
+            }
+            return ELSEWHERE;
+        }
+
+        /**
+         * Where a point stands relative to the USS Strake's starboard airlock.
+         *
+         * @param blueprint a point in her blueprint's frame
+         * @return the zone
+         */
+        static Zone strake(ModelPoint blueprint) {
+            double x = blueprint.x();
+            double y = blueprint.y();
+            double z = blueprint.z();
+            if (z >= 7.0 && z < 10.0 && y >= 1.5 && y < 4.0 && x >= -11.0 && x < -9.0) {
+                return LOCK;
+            }
+            if (z >= 6.0 && z < 11.0 && y >= -1.0 && y < 4.5 && x >= -14.0 && x < -11.0) {
+                return OUTSIDE;
+            }
+            if (z >= 6.0 && z < 11.0 && y >= 1.5 && y < 4.5 && x >= -9.0 && x < -5.0) {
                 return INSIDE;
             }
             return ELSEWHERE;

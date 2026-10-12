@@ -1,16 +1,17 @@
 name: Release
 
 # Publishes a playable mod jar as a GitHub Release every time a pull request is
-# merged into main.
+# merged into main, develop, or qa. Each branch is its own release channel:
+# tags encode the channel so run numbers never collide across branches.
 #
-# `push` to main rather than `pull_request: closed`, deliberately: every merge
-# method — merge commit, squash, rebase — lands as a push to main, and so does a
+# `push` rather than `pull_request: closed`, deliberately: every merge
+# method — merge commit, squash, rebase — lands as a push, and so does a
 # direct push, so this trigger is the superset that cannot miss a release. A
 # `pull_request` event would also run against a stale merge ref rather than the
 # branch state that actually shipped.
 on:
   push:
-    branches: [main]
+    branches: [main, develop, qa]
   workflow_dispatch:
 
 # The one workflow in this repository that is not read-only, and the reason is
@@ -25,9 +26,9 @@ permissions:
 # attempt to bypass the limit docs/RUNNERS.md sets. This workflow runs on
 # GitHub-hosted infrastructure (see the `runs-on` note below), so it never
 # occupies the 6-vCPU VM that group exists to protect. Its own group still
-# serialises releases against each other.
+# serialises releases per channel so develop/qa/main do not block each other.
 concurrency:
-  group: voidcraft-prime-release
+  group: voidcraft-prime-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -123,11 +124,21 @@ jobs:
 
           # One release per merge, so the tag carries the run number. The build
           # metadata makes it a SemVer prerelease of mod_version, which is what a
-          # 0.x development build honestly is.
-          tag="v${mod_version}-build.${GITHUB_RUN_NUMBER}"
+          # 0.x development build honestly is. develop and qa encode the channel
+          # in the tag so their run numbers never collide with main's.
+          channel="${GITHUB_REF_NAME}"
+          if [ "${channel}" = "main" ]; then
+            tag="v${mod_version}-build.${GITHUB_RUN_NUMBER}"
+            title_channel="build ${GITHUB_RUN_NUMBER}"
+          else
+            tag="v${mod_version}-${channel}.build.${GITHUB_RUN_NUMBER}"
+            title_channel="${channel} build ${GITHUB_RUN_NUMBER}"
+          fi
 
           {
             echo "tag=${tag}"
+            echo "channel=${channel}"
+            echo "title_channel=${title_channel}"
             echo "mod_version=${mod_version}"
             echo "jar=${jar}"
             echo "jar_name=$(basename "${jar}")"
@@ -143,6 +154,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ steps.identify.outputs.tag }}
+          CHANNEL: ${{ steps.identify.outputs.channel }}
           MINECRAFT_VERSION: ${{ steps.identify.outputs.minecraft_version }}
           LOADER_VERSION: ${{ steps.identify.outputs.loader_version }}
           FABRIC_API_VERSION: ${{ steps.identify.outputs.fabric_api_version }}
@@ -154,7 +166,7 @@ jobs:
           commit_subject="$(git log -1 --pretty=%s)"
 
           cat > "${notes_file}" <<NOTES
-          Automated build of \`main\` at [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}).
+          Automated build of \`${CHANNEL}\` at [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}).
 
           > ${commit_subject}
 
@@ -173,7 +185,7 @@ jobs:
 
           ## What this build is
 
-          A development build, not a finished game. It is published from every merge into \`main\` so the current state is always installable and testable — see [\`VISION.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/VISION.md) for exactly which systems are implemented, which are partial, and what each one's documented limits are. Worlds created with a development build are not guaranteed to survive a later one.
+          A development build, not a finished game. It is published from every merge into \`${CHANNEL}\` so that channel's current state is always installable and testable — see [\`VISION.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/VISION.md) for exactly which systems are implemented, which are partial, and what each one's documented limits are. Worlds created with a development build are not guaranteed to survive a later one.
 
           To exercise the implemented systems in game, start the server with \`-Dvoidcraft.devCommands=true\` and use \`/voidcraftdev\` as a permission-level-4 operator; the command tree does not exist without that flag. See [\`docs/dev-commands.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/dev-commands.md).
 
@@ -223,7 +235,7 @@ jobs:
           # download page would be the first dishonest thing in this repository.
           gh release create "${TAG}" \
             --target "${GITHUB_SHA}" \
-            --title "Voidcraft Prime ${MOD_VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --title "Voidcraft Prime ${MOD_VERSION} (${{ steps.identify.outputs.title_channel }})" \
             --notes-file "${NOTES_FILE}" \
             --prerelease \
             "${assets[@]}"

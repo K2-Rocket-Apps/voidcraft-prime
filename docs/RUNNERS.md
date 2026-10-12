@@ -127,9 +127,12 @@ is introduced for it.
 ## Release publishing
 
 `.github/workflows/release.yml` publishes a playable mod jar as a GitHub Release on
-every push to `main`, which is what every pull-request merge produces. It is the
-one Voidcraft workflow that departs from two rules above, and both departures are
-required by the rules themselves rather than exceptions to them:
+every push to `main`, `develop`, or `qa`. Each branch is its own release channel:
+`main` tags stay `v${mod_version}-build.N`; `develop` and `qa` encode the channel
+(`v${mod_version}-develop.build.N`, `v${mod_version}-qa.build.N`) so run numbers
+never collide. CI (`ci.yml`) also runs on pushes and pull requests to those three
+branches. It is the one Voidcraft workflow that departs from two rules above, and
+both departures are required by the rules themselves rather than exceptions to them:
 
 - **It runs on `ubuntu-latest`, not the self-hosted pool.** The supply-chain policy
   above states that a job needing a build, publish, signing, or deployment
@@ -142,9 +145,10 @@ required by the rules themselves rather than exceptions to them:
   organization secret; the job token is the whole credential.
 
 Because it does not occupy the shared VM, it declares its own concurrency group
-(`voidcraft-prime-release`) rather than `voidcraft-prime-shared-runner`. That is
-not a way around the one-active-workflow limit: the limit exists to protect the
-6-vCPU host, and this workflow never touches it.
+per channel (`voidcraft-prime-release-${{ github.ref_name }}`) rather than
+`voidcraft-prime-shared-runner`. That is not a way around the one-active-workflow
+limit: the limit exists to protect the 6-vCPU host, and this workflow never
+touches it. Per-channel groups keep a develop release from blocking qa or main.
 
 Two properties are worth keeping when this workflow changes:
 

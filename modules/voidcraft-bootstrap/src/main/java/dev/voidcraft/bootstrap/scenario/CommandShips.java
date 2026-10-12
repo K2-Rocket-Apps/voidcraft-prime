@@ -9,7 +9,15 @@ public final class CommandShips {
     /** The Endeavour: the patrol cruiser every console-by-hand scenario was built around. */
     public static final ShipOption ENDEAVOUR = new ShipOption("endeavour", "Endeavour",
             "patrol cruiser, 43 m, one deck: all six consoles on one bridge, a starboard airlock,"
-                    + " beam turret, torpedo tube and point defense");
+                    + " beam turret, light phaser banks, light tractor, torpedo tube and point defense");
+
+    /**
+     * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
+     * the capital hulls. See {@code docs/uss-strake.md}.
+     */
+    public static final ShipOption STRAKE = new ShipOption("strake", "USS Strake",
+            "blade escort, ~89 m, two decks, 9,319 blocks: full bridge, STANDARD phasers and tractor,"
+                    + " airlock, not a Cosco/Tempest profile");
 
     /**
      * The USS Cosco (Issue #279): the capital flagship, streamed in over about a minute and a half on

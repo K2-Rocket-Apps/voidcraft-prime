@@ -12,9 +12,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, qa]
   pull_request:
-    branches: [main]
+    branches: [main, develop, qa]
   workflow_dispatch:
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
