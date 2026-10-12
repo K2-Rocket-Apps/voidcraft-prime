@@ -6,6 +6,12 @@ failure tests, and real-client capture are documented in
 [`verification/issue-424-asset-pipeline/README.md`](../verification/issue-424-asset-pipeline/README.md).
 No Blockbench or Blender library is loaded by the mod at runtime.
 
+Issue #427's screens-only candidate extends that exporter with a bounded static mesh source for
+seven existing bridge monitors. Client models bake to ordinary quads from immutable prepared
+resources. [ADR-0118](decisions/0118-static-bridge-monitor-meshes.md) records the format and the
+narrow shared-resource boundary; [ADR-0117](decisions/0117-physical-bridge-monitor-readouts.md)
+records the public physical readouts.
+
 Decision date: **2026-08-10**. Issue #1 accepted the build baseline and archived executable dependency/API evidence in [ADR-0001](decisions/0001-toolchain-vs-physics-baseline.md). This proves resolution, compilation, locking, and classpath composition; it does not claim a successful Minecraft client, dedicated server, or physics simulation.
 
 ## Accepted initial pins

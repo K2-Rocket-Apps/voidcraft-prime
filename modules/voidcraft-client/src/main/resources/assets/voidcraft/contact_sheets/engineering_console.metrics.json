@@ -1,0 +1,11 @@
+{
+  "model": "engineering_console",
+  "quad_budget": 96,
+  "quads": 56,
+  "resolution": 64,
+  "texture_png_bytes": 498,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "engineering_console.png"
+  ]
+}

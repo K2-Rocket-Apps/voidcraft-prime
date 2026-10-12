@@ -70,6 +70,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        dev.voidcraft.adapter.fabric.client.model.StaticMeshModels.register();
         DecompressionClientNetworking.registerAll();
         // Issue #160's decompression presentation: the venting particle renderer and the
         // survival-cue HUD, both reading only what DecompressionClientNetworking above already
