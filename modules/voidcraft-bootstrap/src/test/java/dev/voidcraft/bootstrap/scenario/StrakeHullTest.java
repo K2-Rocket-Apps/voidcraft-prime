@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class StrakeHullTest {
 
     /** Committed block count of {@link StrakeHull#blueprint()}. */
-    static final int BLOCKS = 9_319;
+    static final int BLOCKS = 9_188;
 
     @Test
     void sheIsAboutTenThousandBlocksWithStandardPhasersAndTractor() {

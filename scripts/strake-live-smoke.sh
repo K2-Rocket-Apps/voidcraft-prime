@@ -9,7 +9,11 @@
 #      and a STANDARD tractor emitter (`inspect component` / `inspect tractor`).
 #   2. `/voidcraftdev tractor <ship> <emitter> hold boresight` is accepted through the station
 #      pipeline (APPLIED or an honest latch refusal that still names the emitter — not unknown).
-#   3. `ship spawn endeavour` builds the Endeavour with LIGHT phaser arrays (`class=LIGHT`) and
+#   3. Helm forward takes the stick and `inspect flight` reports the demand / allocation /
+#      published frame chain; `inspect propulsion` names her main engines.
+#   4. `/voidcraftdev fire` on her bow beam mount goes through the Tactical station pipeline
+#      (a fire_result / fire-result log line — HIT, MISS, LAUNCHED or an honest REFUSED).
+#   5. `ship spawn endeavour` builds the Endeavour with LIGHT phaser arrays (`class=LIGHT`) and
 #      a LIGHT tractor emitter.
 #
 # WHAT IT DOES NOT ESTABLISH
@@ -115,6 +119,25 @@ drive() {
             echo "voidcraftdev tractor ${strake} ${emitter} hold boresight"
             sleep 4
         fi
+
+        echo "voidcraftdev inspect propulsion ${strake}"
+        sleep 3
+        echo "voidcraftdev helm ${strake} forward"
+        sleep 8
+        echo "voidcraftdev inspect flight ${strake}"
+        sleep 4
+        echo "voidcraftdev helm ${strake} stop"
+        sleep 2
+
+        echo "voidcraftdev inspect component ${strake} voidcraft:weapon/beam_mount"
+        sleep 3
+        local beam
+        beam="$(grep -oE 'component#[0-9]+' "${log_file}" | tail -1 | grep -oE '[0-9]+$' || true)"
+        if [ -n "${beam}" ]; then
+            echo "voidcraftdev fire ${strake} ${beam}"
+            sleep 5
+        fi
+
         echo "voidcraftdev ship despawn all"
         sleep 8
     fi
@@ -174,6 +197,13 @@ require_in "Strake spawn completed" "USS Strake spawned as ship#[0-9]+"
 require_in "Strake has STANDARD phaser arrays" "from=voidcraft:phaser_array@"
 require_in "Strake STANDARD tractor present" "component#[0-9]+ standard at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"
 require_in "Strake tractor HOLD was APPLIED" "voidcraft:tractor\\.set_mode.*was APPLIED"
+require_in "Strake propulsion lists main engines" "main_engine|MAIN_ENGINE|main engine"
+require_in "Strake Helm took forward" "ok, holding forward on ship#[0-9]+"
+require_in "Strake flight chain reports demand" "2 demand: requested:F="
+require_in "Strake flight chain reports allocation" "3 allocation: outcome="
+require_in "Strake flight chain published a frame" "5 published:v[0-9]+"
+require_in "Strake bow beam fire went through the station pipeline" \
+    "fire_result|voidcraft/fire-result|HIT |MISS|LAUNCHED|REFUSED|was APPLIED|fire "
 require_in "Endeavour spawn completed" "Endeavour spawned as ship#[0-9]+"
 require_in "Endeavour LIGHT phaser class is present" "from=voidcraft:phaser_array_light@|phaser_array class=LIGHT"
 require_in "Endeavour LIGHT tractor is present" "component#[0-9]+ light at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"

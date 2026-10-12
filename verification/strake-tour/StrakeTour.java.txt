@@ -38,9 +38,9 @@ public final class StrakeTour {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/strake-tour");
     private static final String TAG = "STRAKETOUR";
 
-    /** StrakeHull reaches about x ±12 (sponsons), z -44..44. */
-    private static final int BLUEPRINT_MIN_X = -13;
-    private static final int BLUEPRINT_MIN_Z = -45;
+    /** StrakeHull reaches about x ±13 (sponsons), z -45..44 with engine pods. */
+    private static final int BLUEPRINT_MIN_X = -14;
+    private static final int BLUEPRINT_MIN_Z = -46;
 
     private static final List<Step> STEPS = new ArrayList<>();
 
@@ -208,17 +208,17 @@ public final class StrakeTour {
             client.options.hideGui = true;
             command(client, "gamemode spectator");
         });
-        exterior(client, "01-strake-bow-quarter", new double[] {-30, 16, 55}, new double[] {0, 4, 10});
-        exterior(client, "02-strake-port-beam", new double[] {40, 10, 0}, new double[] {0, 4, 0});
-        exterior(client, "03-strake-stern-high", new double[] {20, 24, -55}, new double[] {0, 5, -10});
-        exterior(client, "04-strake-dorsal", new double[] {0, 28, 8}, new double[] {0, 6, 0});
+        exterior(client, "01-strake-bow-quarter", new double[] {-28, 14, 62}, new double[] {0, 4, 20});
+        exterior(client, "02-strake-port-beam", new double[] {38, 12, 4}, new double[] {0, 4, 4});
+        exterior(client, "03-strake-stern-high", new double[] {18, 18, -62}, new double[] {0, 4, -20});
+        exterior(client, "04-strake-dorsal", new double[] {-6, 32, 6}, new double[] {0, 7, 6});
         add("creative", 20, () -> {
             client.options.hideGui = false;
             command(client, "gamemode creative");
         });
-        // Bridge standing cell is (0, 2, 32) in blueprint frame.
+        // Bridge standing cell is (0, 2, 32); viewscreen sits at z = 40.
         add("bridge", 40, () -> {
-            lookAtBlueprint(client, 0, 3.5, 32, 0, 5, 42);
+            lookAtBlueprint(client, 0, 3.2, 33, 0, 3.5, 40);
             command(client, "gamemode spectator");
             client.options.hideGui = true;
         });

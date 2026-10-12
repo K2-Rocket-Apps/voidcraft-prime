@@ -404,13 +404,13 @@ public final class SandboxScenario implements ScenarioDefinition {
             double x = blueprint.x();
             double y = blueprint.y();
             double z = blueprint.z();
-            if (z >= 7.0 && z < 10.0 && y >= 1.5 && y < 4.0 && x >= -11.0 && x < -9.0) {
+            if (z >= 7.0 && z < 10.0 && y >= 1.5 && y < 4.0 && x >= -12.0 && x < -10.0) {
                 return LOCK;
             }
-            if (z >= 6.0 && z < 11.0 && y >= -1.0 && y < 4.5 && x >= -14.0 && x < -11.0) {
+            if (z >= 6.0 && z < 11.0 && y >= -1.0 && y < 4.5 && x >= -15.0 && x < -12.0) {
                 return OUTSIDE;
             }
-            if (z >= 6.0 && z < 11.0 && y >= 1.5 && y < 4.5 && x >= -9.0 && x < -5.0) {
+            if (z >= 6.0 && z < 11.0 && y >= 1.5 && y < 4.5 && x >= -10.0 && x < -6.0) {
                 return INSIDE;
             }
             return ELSEWHERE;

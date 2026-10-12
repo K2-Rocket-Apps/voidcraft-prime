@@ -16,8 +16,8 @@ public final class CommandShips {
      * the capital hulls. See {@code docs/uss-strake.md}.
      */
     public static final ShipOption STRAKE = new ShipOption("strake", "USS Strake",
-            "blade escort, ~89 m, two decks, 9,319 blocks: full bridge, STANDARD phasers and tractor,"
-                    + " airlock, not a Cosco/Tempest profile");
+            "blade escort, ~89 m, spear nose and twin engine pods, 9,188 blocks: full bridge,"
+                    + " STANDARD phasers and tractor, airlock — not a Cosco/Tempest profile");
 
     /**
      * The USS Cosco (Issue #279): the capital flagship, streamed in over about a minute and a half on
