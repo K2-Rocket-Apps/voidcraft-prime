@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>engineering_console source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABuUlEQVR42u3Wx0oDURgF4HkJO/ZoVAQXgu9gX9lfwL6yg/2BTBU1M5OCJX1lf5kjV5gQSRhvZggkN2d9Npkv//3/o+mPSSTSecRTOcSSWURfMjCf0zCeUpDJdo6vsH10ia3DC2wenGNj/wzre6fYPbmWylp7vGjpHoRndBxNnR509I+gvW8Ybb1Dhay5a+BP5h2bKGSL+hsWIq9Yi39jLpTDbDCLmUAG0/40pnwpTN4kf7PV2BdWop8lmaYCgPiQ+XC+BEAGp+4BrA8pBlg2P7BkvEvhaL47HbdmAmEjjpAeQzASReDBhP/egExWSwDWmAuA4n/ZDkeJCbDGXACUG3M7HE2VJVhuzGVwlNwB4iOtMf8PRzkAa8wFgAyOMgB2t94OR2MRYhFiEWIRYhFiEWrgIuRmfETmFK5WMs3N+CgB4GZ8BI5SAJX2aJE5PZ+1kmluerQyO8Bpj1Z2B8j2aOV2QKU9WikAJz1aqR3AIsQixCLEIsQixCLUgEWonn4sAQhQBYB6OllVOYN8AgQgAAEIQAACsAixCPEJEIAABCAAzyDPIJ8AAQhAAAIQgAAsQixCfAIEaAiAH4FX9nGezYoPAAAAAElFTkSuQmCC"/>
+<text x="12" y="126" fill="#fff" font-size="10">engineering_console.png</text>
+</svg>

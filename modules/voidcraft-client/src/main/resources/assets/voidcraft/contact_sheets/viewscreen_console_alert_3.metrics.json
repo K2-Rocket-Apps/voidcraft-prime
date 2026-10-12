@@ -1,0 +1,11 @@
+{
+  "model": "viewscreen_console_alert_3",
+  "quad_budget": 96,
+  "quads": 56,
+  "resolution": 64,
+  "texture_png_bytes": 505,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "viewscreen_console_alert_3.png"
+  ]
+}
