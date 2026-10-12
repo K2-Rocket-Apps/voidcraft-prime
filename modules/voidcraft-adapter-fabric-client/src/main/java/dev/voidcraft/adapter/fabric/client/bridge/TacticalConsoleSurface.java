@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.sensor.LockIndicator;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.lock.LockTracker;
 import java.util.Objects;
@@ -38,6 +39,12 @@ public record TacticalConsoleSurface(GuiGraphics graphics, Font font) implements
     @Override
     public void text(ConsoleTypography role, Component text, int x, int y, int colorArgb) {
         ConsoleChrome.text(graphics, font, role, text, x, y, colorArgb);
+    }
+
+    @Override
+    public void section(int x, int y, int width, int height, int accentArgb) {
+        HoloChrome.band(graphics, x, y, width, height, accentArgb);
+        HoloChrome.rule(graphics, x, y + ConsoleSpacing.HEADING_ROW_HEIGHT - 1, width, accentArgb);
     }
 
     @Override

@@ -66,11 +66,14 @@ public record StationPermissions(
         table.put(StationRoles.HELM,
                 Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.VIEWSCREEN));
         table.put(StationRoles.TACTICAL,
-                Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.VIEWSCREEN));
+                Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.TRACTOR, CommandDomain.VIEWSCREEN));
         table.put(StationRoles.ENGINEERING, Set.of(CommandDomain.POWER, CommandDomain.VIEWSCREEN));
         table.put(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS, CommandDomain.VIEWSCREEN));
         table.put(StationRoles.DAMAGE_CONTROL, Set.of(CommandDomain.DAMAGE_CONTROL, CommandDomain.VIEWSCREEN));
         table.put(StationRoles.VIEWSCREEN, Set.of(CommandDomain.VIEWSCREEN));
+        // ADR-0119: the beams' own console. Tactical keeps TRACTOR too, so its server seats (towing scenarios,
+        // the dev tractor command) still work the beams.
+        table.put(StationRoles.OPERATIONS, Set.of(CommandDomain.TRACTOR, CommandDomain.VIEWSCREEN));
         return new StationPermissions(
                 table, Set.of(StationRoles.CAPTAIN), Set.of(StationRoles.DAMAGE_CONTROL));
     }

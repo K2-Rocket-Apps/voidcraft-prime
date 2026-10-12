@@ -566,6 +566,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (role.equals(StationRoles.VIEWSCREEN)) {
             return BridgeMonitorWords.viewscreen(status.shipAlertLevel(key), status.viewerStatus(key));
         }
+        if (role.equals(StationRoles.OPERATIONS)) {
+            int emitters = 0;
+            while (emitters < TacticalTractorButtons.SLOTS
+                    && status.tractorEmitterComponentKey(key, emitters + 1).isPresent()) {
+                emitters++;
+            }
+            return BridgeMonitorWords.operations(status.shipAlertLevel(key), emitters);
+        }
         return new int[BridgeMonitorWords.SIZE];
     }
 
@@ -942,6 +950,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (role.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            acknowledgement = handleOperationsButton(
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else {
             // Captain and Damage Control are read-only consoles: their whole detail travels the
             // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
@@ -1521,6 +1532,51 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Science's sensor-mode presets on the ship's primary array — the same one-mount
      * simplification {@link #handleTacticalButton} applies to weapons.
      */
+    /**
+     * The Operations console's keys (ADR-0119): the same tractor keys Tactical's page had, which aim at this
+     * seat's own designation, and its own Next Target and Release, which set that designation through the
+     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold.
+     *
+     * @return empty when the console is not bound to a ship, the key is not one of Operations', or there was
+     *     nothing to designate (said to the seat)
+     */
+    private Optional<CommandAcknowledgement> handleOperationsButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel) {
+        if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
+            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
+        }
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        ShipKey ship = host.ship().orElse(null);
+        if (source == null || ship == null) {
+            return Optional.empty();
+        }
+        StationCommandKind kind;
+        CommandPayload payload;
+        if (buttonId == BUTTON_TACTICAL_DESIGNATE_NEXT) {
+            Optional<Long> token = source.nextDesignationToken(session, ship, role);
+            if (token.isEmpty()) {
+                BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, "NO_CANDIDATE");
+                if (player instanceof ServerPlayer seated) {
+                    seated.displayClientMessage(
+                            Component.translatable("message.voidcraft.console.no_designation_candidate"), true);
+                }
+                return Optional.empty();
+            }
+            kind = StationCommandKinds.TRACTOR_SELECT_TARGET;
+            payload = new CommandPayload.TargetSelectionPayload(token.get(), java.util.OptionalInt.empty());
+        } else if (buttonId == BUTTON_TACTICAL_RELEASE_TARGET) {
+            kind = StationCommandKinds.TRACTOR_RELEASE_TARGET;
+            payload = new CommandPayload.TargetReleasePayload();
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                        host.station().orElseThrow(), CommandTarget.NONE, payload),
+                now));
+    }
+
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
@@ -1585,6 +1641,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.damage_control_console";
         } else if (role.equals(StationRoles.VIEWSCREEN)) {
             return "block.voidcraft.viewscreen_console";
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            return "block.voidcraft.operations_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -1603,6 +1661,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new DamageControlConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.VIEWSCREEN)) {
             return new ViewscreenConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            return new OperationsConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

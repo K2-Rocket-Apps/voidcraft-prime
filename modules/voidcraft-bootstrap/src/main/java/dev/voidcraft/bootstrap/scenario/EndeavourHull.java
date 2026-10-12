@@ -33,7 +33,8 @@ import java.util.List;
  *   <li><b>Bridge</b> ({@code z = 10..18}, four cells of headroom): a nine-by-four main viewscreen that
  *       is the front wall itself, deck to deckhead and side to side, backed by the nose (ADR-0083); Helm
  *       and Tactical facing it; the Captain's console behind them on the
- *       centreline with the viewscreen console beside it; Science and Damage Control to starboard;
+ *       centreline with the viewscreen console on one side of it and the Operations console (her tractor
+ *       beams, ADR-0119) on the other; Science and Damage Control to starboard;
  *       Engineering and an instrument viewport to port; windows down both sides.
  *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
  *       and an inner pressure door, with its controller in the lock's deck — and two life-support units
@@ -69,6 +70,7 @@ public final class EndeavourHull {
     static final BlockTypeId VIEWSCREEN = new BlockTypeId("voidcraft", "viewscreen");
     static final BlockTypeId HULL_CAMERA = new BlockTypeId("voidcraft", "hull_camera");
     static final BlockTypeId VIEWSCREEN_CONSOLE = new BlockTypeId("voidcraft", "viewscreen_console");
+    static final BlockTypeId OPERATIONS_CONSOLE = new BlockTypeId("voidcraft", "operations_console");
 
     /** The front wall of the bridge, and the last row of the main hull. */
     static final int FRONT = 19;
@@ -94,6 +96,8 @@ public final class EndeavourHull {
     public static final BlockCell BRIDGE_VIEWPORT = new BlockCell(5, 2, 11);
     /** The viewscreen console (ADR-0078): beside the Captain's, facing the main viewscreen. */
     public static final BlockCell VIEWER = new BlockCell(2, 2, 12);
+    /** The Operations console (ADR-0119): her tractor beams, beside the Captain's on the other side. */
+    public static final BlockCell OPERATIONS = new BlockCell(-2, 2, 12);
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -236,8 +240,8 @@ public final class EndeavourHull {
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
 
-    /** How many consoles the bridge and engineering carry: seven station consoles and the viewer's. */
-    public static final int CONSOLES = 8;
+    /** How many consoles the bridge and engineering carry: eight station consoles and the viewer's. */
+    public static final int CONSOLES = 9;
 
     private EndeavourHull() {
     }
@@ -426,6 +430,7 @@ public final class EndeavourHull {
         ship.set(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
         ship.set(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
         ship.set(VIEWER, VIEWSCREEN_CONSOLE, BlockFacing.NORTH);
+        ship.set(OPERATIONS, OPERATIONS_CONSOLE, BlockFacing.NORTH);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);

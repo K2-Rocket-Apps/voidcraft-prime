@@ -239,7 +239,8 @@ public final class SandboxScenario implements ScenarioDefinition {
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
-                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN),
+                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
+                        StationRoles.OPERATIONS),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,

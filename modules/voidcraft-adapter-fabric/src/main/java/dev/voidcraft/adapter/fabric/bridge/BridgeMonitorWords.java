@@ -66,6 +66,10 @@ public final class BridgeMonitorWords {
     public static final int VIEWER_CHOSEN = 6;
     public static final int VIEWER_SECTORS = 7;
 
+    // Operations (ADR-0119): public ship alert and how many tractor emitters she is fitted with; no target, no beam.
+    public static final int OPERATIONS_ALERT = 1;
+    public static final int OPERATIONS_EMITTERS = 2;
+
     private BridgeMonitorWords() {
     }
 
@@ -170,6 +174,23 @@ public final class BridgeMonitorWords {
         for (ViewerSector sector : ViewerSector.values()) {
             out[VIEWER_SECTORS + sector.ordinal()] = viewer.state(sector).ordinal();
         }
+        return out;
+    }
+
+    /**
+     * The Operations monitor (ADR-0119): the ship's public alert and the number of tractor emitters fitted,
+     * which is equipment presence of the kind Tactical's monitor already shows. What a beam holds is seat-scoped
+     * and never enters it.
+     *
+     * @param alert the ship's public alert level
+     * @param emitters tractor emitters fitted, counted by slot
+     * @return the thirteen words
+     */
+    public static int[] operations(int alert, int emitters) {
+        int[] out = new int[SIZE];
+        out[PRESENT] = 1;
+        out[OPERATIONS_ALERT] = alert;
+        out[OPERATIONS_EMITTERS] = Math.max(0, emitters);
         return out;
     }
 

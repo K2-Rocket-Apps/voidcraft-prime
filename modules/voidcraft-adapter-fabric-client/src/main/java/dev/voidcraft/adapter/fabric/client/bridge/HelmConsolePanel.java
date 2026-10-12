@@ -62,6 +62,8 @@ public final class HelmConsolePanel {
     static final int HEADING_Y = PAD;
     static final int ROWS_TOP = HEADING_Y + ConsoleSpacing.HEADING_ROW_HEIGHT + 4;
     static final int SECTION_GAP = 6;
+    /** Between the course rows and the flight instruments under them. */
+    static final int INSTRUMENT_GAP = 6;
     /** Where a row's bar starts, from the column's left edge: clear of its label. */
     static final int BAR_OFFSET = 120;
     /** The throttle's row among the readings: its bar is the throttle slider (task #35). */
@@ -318,6 +320,21 @@ public final class HelmConsolePanel {
                     x, top + ROWS_TOP, ConsolePalette.stateArgb(ConsoleState.DISABLED, config));
             return;
         }
+
+        // The readings in five groups, each on a band of its own: who holds her and how the stick is answered,
+        // where she is going, what the engines give, what helps or hinders them, and the course.
+        int accent = ConsoleAccent.HELM.borderArgb();
+        int[] groupRows = {3, 3, 3, 4};
+        int groupTop = top + ROWS_TOP;
+        for (int rows : groupRows) {
+            surface.group(x, groupTop - 1, COLUMN_WIDTH, rows * ROW, accent);
+            groupTop += rows * ROW;
+        }
+        surface.group(x, groupTop + SECTION_GAP - 1, COLUMN_WIDTH, 5 * ROW, accent);
+        // Under the course: her heading on a compass tape and her pitch and roll on an attitude ball.
+        int instrumentsTop = groupTop + SECTION_GAP + 5 * ROW + INSTRUMENT_GAP;
+        surface.instruments(x, instrumentsTop, COLUMN_WIDTH, top + PANEL_HEIGHT - PAD - instrumentsTop,
+                view.attitude(), accent);
 
         HelmNavView nav = view.nav();
         int y = top + ROWS_TOP;
@@ -781,6 +798,33 @@ public final class HelmConsolePanel {
          */
         default void pip(int x, int y, int width, int height, boolean lit, int litArgb) {
             rect(x, y, width, height, lit ? litArgb : ConsolePalette.BAR_TRACK);
+        }
+
+        /**
+         * Draws the band a group of readings stands on. Nothing unless the surface draws groups.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param accentArgb the console's accent
+         */
+        default void group(int x, int y, int width, int height, int accentArgb) {
+        }
+
+        /**
+         * Draws the flight instruments: a heading tape and an attitude ball from her attitude, empty when there
+         * is none. Nothing unless the surface draws instruments.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param attitude her attitude, when known
+         * @param accentArgb the console's accent
+         */
+        default void instruments(int x, int y, int width, int height, Optional<ShipAttitude> attitude,
+                int accentArgb) {
         }
 
         /**

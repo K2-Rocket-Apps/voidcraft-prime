@@ -32,6 +32,7 @@ public final class BridgeClientRegistrations {
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenMenuType(), ViewscreenFullscreenScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenConsoleMenuType(), ViewscreenConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.operationsMenuType(), OperationsConsoleScreen::new);
         BlockEntityRendererRegistry.register(
                 BridgeRegistrations.viewscreenBlockEntityType(), context -> new ViewscreenBlockEntityRenderer());
         BlockEntityRendererRegistry.register(
@@ -48,6 +49,8 @@ public final class BridgeClientRegistrations {
                 BridgeRegistrations.damageControlStationBlockEntityType(), context -> new BridgeMonitorRenderer());
         BlockEntityRendererRegistry.register(
                 BridgeRegistrations.viewscreenConsoleBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.operationsStationBlockEntityType(), context -> new BridgeMonitorRenderer());
         // The Master Systems Display's hologram (ADR-0084): its shaders load with every other core
         // shader, and the ship it keeps on the GPU between openings is released when the client leaves.
         HologramShaders.register();

@@ -43,8 +43,14 @@ public final class HoloChrome {
         return (Math.max(0, Math.min(255, alpha)) << 24) | (rgb & 0xFFFFFF);
     }
 
-    /** Mixes a colour toward white, for the hot core of a light line. */
-    static int hot(int rgb, double toWhite) {
+    /**
+     * Mixes a colour toward white, for the hot core of a light line.
+     *
+     * @param rgb the colour, {@code 0xRRGGBB}
+     * @param toWhite how far toward white, 0 to 1
+     * @return the mixed colour
+     */
+    public static int hot(int rgb, double toWhite) {
         int r = (rgb >> 16) & 0xFF;
         int g = (rgb >> 8) & 0xFF;
         int b = rgb & 0xFF;
@@ -372,9 +378,10 @@ public final class HoloChrome {
         if (active) {
             graphics.fill(x + 1, y + 2, x + 3, y + height - 2, argb(hovered ? 0xFF : 0xB0, hot(accent, 0.3)));
         }
-        Component fitted = ConsoleChrome.fit(font, label, width - 8);
+        // Two pixels either side, as vanilla's button: every console's key widths were measured to that inset.
+        Component fitted = ConsoleChrome.fit(font, label, width - 4);
         int textColor = active ? argb(0xFF, hovered ? 0xFFFFFF : hot(accent, 0.7)) : argb(0xFF, 0x7F8C96);
-        int textX = x + (width - font.width(fitted)) / 2 + 1;
+        int textX = x + (width - font.width(fitted) + 1) / 2;
         int textY = y + (height - 8) / 2;
         graphics.drawString(font, fitted, textX, textY, textColor, active && hovered);
     }
@@ -472,6 +479,154 @@ public final class HoloChrome {
         } else {
             graphics.fill(x, y, x + width, y + height, argb(0x22, CYAN));
             outline(graphics, x, y, width, height, 0, argb(0x40, CYAN));
+        }
+    }
+
+    /**
+     * A group band: a faint wash of light with a lit bar down its left edge and a tick at its right, which
+     * groups the readings drawn over it without a frame that would crowd them.
+     *
+     * @param graphics the surface
+     * @param x left
+     * @param y top
+     * @param width width
+     * @param height height
+     * @param accentRgb its hue
+     */
+    public static void band(GuiGraphics graphics, int x, int y, int width, int height, int accentRgb) {
+        int accent = accentRgb & 0xFFFFFF;
+        int strips = 12;
+        for (int i = 0; i < strips; i++) {
+            int x0 = x + width * i / strips;
+            int x1 = x + width * (i + 1) / strips;
+            graphics.fill(x0, y, x1, y + height, argb(0x1A * (strips - i) / strips + 0x06, accent));
+        }
+        graphics.fill(x - 3, y, x - 1, y + height, argb(0xE0, hot(accent, 0.3)));
+        graphics.fill(x + width - 4, y, x + width, y + 1, argb(0x90, accent));
+        graphics.fill(x + width - 1, y, x + width, y + 3, argb(0x90, accent));
+    }
+
+    /**
+     * A section header strip for a titled block: a lit underline the width of the block that fades out to
+     * the right, with a bright head under the title.
+     *
+     * @param graphics the surface
+     * @param x left
+     * @param y the underline's row
+     * @param width width
+     * @param accentRgb its hue
+     */
+    public static void rule(GuiGraphics graphics, int x, int y, int width, int accentRgb) {
+        int accent = accentRgb & 0xFFFFFF;
+        int strips = 16;
+        for (int i = 0; i < strips; i++) {
+            int x0 = x + width * i / strips;
+            int x1 = x + width * (i + 1) / strips;
+            graphics.fill(x0, y, x1, y + 1, argb(0xA0 * (strips - i) / strips, accent));
+        }
+        graphics.fill(x, y, x + 14, y + 1, argb(0xFF, hot(accent, 0.5)));
+    }
+
+    /**
+     * A heading tape: a compass strip 120 degrees wide centred on the heading, a tick every 5 degrees, a
+     * figure every 30, and the heading itself boxed over a marker in the middle.
+     *
+     * @param graphics the surface
+     * @param font the font
+     * @param x left
+     * @param y top
+     * @param width width
+     * @param heading the heading, degrees, or NaN when there is none (the tape is drawn empty)
+     * @param accentRgb its hue
+     */
+    public static void headingTape(GuiGraphics graphics, Font font, int x, int y, int width, double heading,
+            int accentRgb) {
+        int accent = accentRgb & 0xFFFFFF;
+        int height = 20;
+        graphics.fillGradient(x, y, x + width, y + height, argb(0x40, 0x020A12), argb(0x20, accent));
+        outline(graphics, x, y, width, height, 2, argb(0x80, accent));
+        if (Double.isNaN(heading)) {
+            return;
+        }
+        double span = 120.0;
+        int centre = x + width / 2;
+        int first = (int) Math.ceil((heading - span / 2) / 5.0) * 5;
+        for (int deg = first; deg <= heading + span / 2; deg += 5) {
+            int px = centre + (int) Math.round((deg - heading) / span * width);
+            if (px <= x + 1 || px >= x + width - 1) {
+                continue;
+            }
+            int mark = Math.floorMod(deg, 360);
+            int tall = mark % 30 == 0 ? 6 : mark % 10 == 0 ? 4 : 2;
+            graphics.fill(px, y + height - 1 - tall, px + 1, y + height - 1, argb(0xC0, accent));
+            if (mark % 30 == 0 && Math.abs(px - centre) > 14) {
+                String figure = Integer.toString(mark);
+                graphics.pose().pushPose();
+                graphics.pose().translate(px - font.width(figure) * 0.35f, y + 3.0f, 0.0f);
+                graphics.pose().scale(0.7f, 0.7f, 1.0f);
+                graphics.drawString(font, figure, 0, 0, argb(0xD0, hot(accent, 0.4)), false);
+                graphics.pose().popPose();
+            }
+        }
+        String now = Integer.toString((int) Math.round(heading) % 360);
+        int boxWidth = font.width(now) + 6;
+        graphics.fill(centre - boxWidth / 2, y + 1, centre + boxWidth / 2 + 1, y + 11, argb(0xF0, 0x03111C));
+        outline(graphics, centre - boxWidth / 2, y + 1, boxWidth + 1, 10, 1, argb(0xFF, hot(accent, 0.4)));
+        graphics.drawString(font, now, centre - font.width(now) / 2 + 1, y + 2, argb(0xFF, 0xFFFFFF), false);
+        graphics.fill(centre, y + 11, centre + 1, y + height - 1, argb(0xFF, hot(accent, 0.6)));
+    }
+
+    /**
+     * An attitude ball: the horizon tilted by the roll and lifted by the pitch, a pitch ladder at 10 and 20
+     * degrees, and the ship's own fixed symbol in the middle.
+     *
+     * @param graphics the surface
+     * @param cx centre x
+     * @param cy centre y
+     * @param radius its radius
+     * @param pitch pitch, degrees, nose up positive, or NaN when there is none
+     * @param roll roll, degrees, or NaN when there is none
+     * @param accentRgb its hue
+     */
+    public static void attitude(GuiGraphics graphics, int cx, int cy, int radius, double pitch, double roll,
+            int accentRgb) {
+        graphics.flush();
+        Matrix4f pose = graphics.pose().last().pose();
+        int accent = accentRgb & 0xFFFFFF;
+        try {
+            HoloDraw.normal();
+            BufferBuilder buffer = HoloDraw.begin();
+            HoloDraw.glow(buffer, pose, cx, cy, radius, argb(0x70, 0x020A12), argb(0x40, 0x020A12));
+            HoloDraw.end();
+            HoloDraw.additive();
+            buffer = HoloDraw.begin();
+            HoloDraw.circle(buffer, pose, cx, cy, radius, 0.6, argb(0xA0, accent));
+            if (!Double.isNaN(pitch) && !Double.isNaN(roll)) {
+                double r = Math.toRadians(-roll);
+                double cos = Math.cos(r);
+                double sin = Math.sin(r);
+                double scale = radius / 45.0;
+                for (int rung = -20; rung <= 20; rung += 10) {
+                    double offset = Math.max(-radius * 0.85, Math.min(radius * 0.85, (pitch - rung) * scale));
+                    double half = rung == 0 ? Math.sqrt(Math.max(0.0, radius * radius - offset * offset)) * 0.95
+                            : radius * 0.3;
+                    // A rung is a level line in her frame: rotate it by the roll about the centre.
+                    double ax = -half;
+                    double bx = half;
+                    double ay = offset;
+                    double by = offset;
+                    HoloDraw.line(buffer, pose, cx + ax * cos - ay * sin, cy + ax * sin + ay * cos,
+                            cx + bx * cos - by * sin, cy + bx * sin + by * cos, rung == 0 ? 0.8 : 0.4,
+                            argb(rung == 0 ? 0xFF : 0x80, rung == 0 ? hot(accent, 0.3) : accent));
+                }
+            }
+            int symbol = argb(0xFF, 0xFFC860);
+            HoloDraw.line(buffer, pose, cx - radius * 0.55, cy, cx - radius * 0.2, cy, 0.7, symbol);
+            HoloDraw.line(buffer, pose, cx + radius * 0.2, cy, cx + radius * 0.55, cy, 0.7, symbol);
+            HoloDraw.diamond(buffer, pose, cx, cy, 1.6, symbol);
+            HoloDraw.end();
+        } finally {
+            HoloDraw.restore();
         }
     }
 }

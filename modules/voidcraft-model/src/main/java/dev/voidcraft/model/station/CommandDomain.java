@@ -43,5 +43,11 @@ public enum CommandDomain {
      * zoomed (ADR-0078 D3). Every bridge role holds it, because the screen is on the wall for the whole
      * bridge; a request still needs the requesting seat's own lease.
      */
-    VIEWSCREEN
+    VIEWSCREEN,
+
+    /**
+     * Tractor emitters: mode, strength and tow length (ADR-0072, ADR-0081). Its own domain since ADR-0119 so
+     * the Operations console can work the beams without holding WEAPONS; Tactical keeps it as well.
+     */
+    TRACTOR
 }

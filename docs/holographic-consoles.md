@@ -39,6 +39,10 @@ colour-safe setting, as before.
   them, and its alarm, network and ship condition as lit status pills.
 - **Science** has its arrays and its contacts on two cards, and a radar glyph in its header.
 
+- **Operations** ([ADR-0119](decisions/0119-operations-console.md)) is the tractor beams' own console, in amber,
+  with its own physical monitor. **Tactical** lost its Tractor page and its one view selector: its pages (Combat,
+  Plot, Banks) are tabs at the right end of the alert band, chosen with a click or the number keys 1 to 3.
+
 ## Accessibility
 
 - **Reduced motion** stops the scan sweep and the radar beam. Nothing in the look flashes. The critical-alert

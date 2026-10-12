@@ -1,0 +1,11 @@
+{
+  "model": "operations_console_alert_2",
+  "quad_budget": 96,
+  "quads": 72,
+  "resolution": 64,
+  "texture_png_bytes": 458,
+  "texture_rgba_bytes": 16384,
+  "textures": [
+    "operations_console_alert_2.png"
+  ]
+}

@@ -37,6 +37,7 @@ public final class TargetReleaseHandler implements StationCommandHandler {
 
     private final ObserverDirectory observers;
     private final TargetDesignationRegistry designations;
+    private final StationCommandKind kind;
 
     /**
      * @param observers how a session becomes the seat that holds the designation
@@ -44,13 +45,27 @@ public final class TargetReleaseHandler implements StationCommandHandler {
      */
     public TargetReleaseHandler(
             ObserverDirectory observers, TargetDesignationRegistry designations) {
+        this(observers, designations, StationCommandKinds.TARGETING_RELEASE);
+    }
+
+    /**
+     * The same handler for another release kind: {@link StationCommandKinds#TRACTOR_RELEASE_TARGET}, the
+     * Operations seat letting go of its own designation (ADR-0119).
+     *
+     * @param observers how a seated actor becomes an observer
+     * @param designations where the standing selection is kept
+     * @param kind the kind this instance applies
+     */
+    public TargetReleaseHandler(
+            ObserverDirectory observers, TargetDesignationRegistry designations, StationCommandKind kind) {
         this.observers = Objects.requireNonNull(observers, "observers");
         this.designations = Objects.requireNonNull(designations, "designations");
+        this.kind = Objects.requireNonNull(kind, "kind");
     }
 
     @Override
     public StationCommandKind kind() {
-        return StationCommandKinds.TARGETING_RELEASE;
+        return kind;
     }
 
     @Override

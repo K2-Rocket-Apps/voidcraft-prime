@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>operations_console source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABkElEQVR42u2YMU5DMQyGXRR5eZ7ezh1g5RJciQGuwMpcMXRhg5GBA3ABrkAyMWCmRO0jJGky0OT9lipFz87gv479JZuX1zdlZlLV6C/ne9w9Ve3z6+ftPakqfcs50edH0T4fq6q0u7kKPmttdN88z2G9jDE0gDnniJl/fRcRUtUQ49f7ZkZI/q/EVTUrjvEBtUfglGyZeOwfX8YYEelegP0cShP3Md0fAZ9YKvGUOEP0gFg1lh6HIaZALvGUOGbkxEtihukBqVmfEgcgBBACCAGEAEJrBqHN+8N1eA+I3aeZmaZpit6nmZnsxW3Te8B/+0xufubOVu9mYmOitHyYmWzvArRwtHMuxHV9BGo5mpkPvncpgIhUc/SwPeCYS8ZQPeBYjh6iAlo4+tTuAlUCtHD0MBUAEAIIAYQAQgChtYKQu7yLlogtKJ8vZqLOK+KMVm6rF6D5Wbx3X/OzeO8+9AAIAAEgAASAAAAhgBBACD0AAkAACIAxiDGIMYgeAAEgAASAABAAIAQQAgihB6zEfgC5dCbxbXsbnAAAAABJRU5ErkJggg=="/>
+<text x="12" y="126" fill="#fff" font-size="10">operations_console.png</text>
+</svg>
