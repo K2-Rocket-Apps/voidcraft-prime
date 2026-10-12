@@ -101,4 +101,69 @@ class ArenaSurveyorTest {
         assertTrue(ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).isEmpty());
         assertEquals(4, refusals.size(), refusals.toString());
     }
+
+    @Test
+    void inOpenVoidThePadFloatsLevelWithTheAsker() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest inSpace = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 128.0, 0.5), 0f, REQUEST.player());
+        List<String> refusals = new ArrayList<>();
+        ArenaSite site = ArenaSurveyor.survey(stage, inSpace, PLAN, refusals).orElseThrow();
+        assertEquals(List.of(), refusals);
+        assertEquals(128, site.padY(), "with no ground anywhere the pad floats at the asker's own height");
+    }
+
+    @Test
+    void inOpenVoidAnAsteroidInTheFootprintIsStillBuiltAbove() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest inSpace = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 128.0, 0.5), 0f, REQUEST.player());
+        int[] first = ArenaSurveyor.candidates(inSpace, PLAN).get(0);
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 90, first[1]), new BlockCell(first[0] + 4, 140,
+                first[1] + 4)));
+        ArenaSite site = ArenaSurveyor.survey(stage, inSpace, PLAN, new ArrayList<>()).orElseThrow();
+        assertEquals(141, site.padY(), "a rock under the site is ground: the pad goes above it");
+    }
+
+    @Test
+    void inOpenVoidSpaceContentNotRealizedYetIsSteeredAround() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest inSpace = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 128.0, 0.5), 0f, REQUEST.player());
+        int[] first = ArenaSurveyor.candidates(inSpace, PLAN).get(0);
+        stage.reserve(BlockRegion.between(new BlockCell(first[0], 120, first[1]), new BlockCell(first[0] + 6, 140,
+                first[1] + 6)), "voidcraft:rock_7 (asteroid, 12 m away)");
+        List<String> refusals = new ArrayList<>();
+        ArenaSite site = ArenaSurveyor.survey(stage, inSpace, PLAN, refusals).orElseThrow();
+        assertEquals(List.of("arena at x=" + first[0] + " z=" + first[1] + " would be built through space content"
+                + " not realized yet: voidcraft:rock_7 (asteroid, 12 m away)"), refusals);
+        assertTrue(site.originX() != first[0] || site.originZ() != first[1]);
+    }
+
+    @Test
+    void inOpenVoidBelowTheBuildFloorIsRefused() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest under = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, -80.0, 0.5), 0f, REQUEST.player());
+        List<String> refusals = new ArrayList<>();
+        assertTrue(ArenaSurveyor.survey(stage, under, PLAN, refusals).isEmpty());
+        assertTrue(refusals.stream().allMatch(line -> line.endsWith("you are below the build floor")),
+                refusals.toString());
+    }
+
+    @Test
+    void inOpenVoidTooNearTheBuildLimitIsRefused() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.voidWorld(true);
+        ScenarioStartRequest high = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, 315.0, 0.5), 0f, REQUEST.player());
+        List<String> refusals = new ArrayList<>();
+        assertTrue(ArenaSurveyor.survey(stage, high, PLAN, refusals).isEmpty());
+        assertTrue(refusals.stream().allMatch(line -> line.contains("too close to the build limit")),
+                refusals.toString());
+    }
 }

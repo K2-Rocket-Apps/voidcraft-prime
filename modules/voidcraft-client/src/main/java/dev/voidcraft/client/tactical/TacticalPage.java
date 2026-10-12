@@ -1,12 +1,13 @@
 package dev.voidcraft.client.tactical;
 
 /**
- * What the Tactical console shows over its section boxes, in the order its view selector steps through
- * them (Issue #272, ADR-0071): the sections themselves, Issue #164's contact plot, the weapon banks, and
- * the tractor emitters (Issue #276, tractor T4).
+ * What the Tactical console shows over its section boxes (Issue #272, ADR-0071): the sections themselves,
+ * Issue #164's contact plot and the weapon banks. The tractor emitters (Issue #276) moved to the Operations
+ * console (ADR-0119).
  *
- * <p>The selector is one key, and a press moves to {@link #next()}. A new page is therefore one constant
- * appended here, its name in the lang file and its drawing. Which page is showing is the screen's own
+ * <p>Each page has a tab of its own on the title row, in this order, and the number keys choose them; {@link
+ * #next()} is the order a press steps through when there is one key. A new page is one constant appended here,
+ * its name in the lang file and its drawing. Which page is showing is the screen's own
  * state; choosing one sends nothing to the server. The conformal overlay view is not a page: it replaces
  * the whole panel, not the section boxes, and has its own key.
  */
@@ -19,22 +20,10 @@ public enum TacticalPage {
     PLOT("voidcraft.tactical.page.plot"),
 
     /** The weapon banks (Issue #272): a FIRE key per bank, the whole-ship keys and the mount list. */
-    BANKS("voidcraft.tactical.page.banks"),
+    BANKS("voidcraft.tactical.page.banks");
 
-    /** The tractor emitters (Issue #276): each one's state, what it holds, and its six keys. */
-    TRACTOR("voidcraft.tactical.page.tractor");
-
-    /** The selector key's tooltip: the page showing ({@code %1$s}) and the one a press shows ({@code %2$s}). */
-    public static final String SELECTOR_TOOLTIP_KEY = "voidcraft.tactical.page.tooltip";
-
-    /**
-     * The selector key's label while a tractor beam holds a hull ({@code %s} is the next page's name): the
-     * text cue an engaged beam puts on the view selector, on every page (ADR-0073).
-     */
-    public static final String ENGAGED_LABEL_KEY = "voidcraft.tactical.page.engaged";
-
-    /** The line the selector's tooltip gains while a tractor beam holds a hull. */
-    public static final String ENGAGED_TOOLTIP_KEY = "voidcraft.tactical.page.engaged.tooltip";
+    /** A page tab's tooltip (ADR-0119): the page's name ({@code %1$s}) and the number key that chooses it. */
+    public static final String TAB_TOOLTIP_KEY = "voidcraft.tactical.page.tab.tooltip";
 
     private final String nameKey;
 

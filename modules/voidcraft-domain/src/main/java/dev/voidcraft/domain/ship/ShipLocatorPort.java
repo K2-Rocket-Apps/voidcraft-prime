@@ -11,6 +11,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Which ship, if any, a piece of the world belongs to.
@@ -27,6 +28,15 @@ import java.util.Optional;
  */
 @CalledOn(ThreadRole.GAME)
 public interface ShipLocatorPort {
+
+    /**
+     * Active ship incarnations available for geometry whose bounds extend beyond the hull.
+     * A shield bubble can project hundreds of metres past a capital hull's bounding box, so
+     * a hull intersection query cannot discover every shield the path crosses.
+     */
+    default Set<ShipHandle> activeShips() {
+        return Set.of();
+    }
 
     /**
      * The ship whose shipyard claim owns the chunk containing a world position.

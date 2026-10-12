@@ -388,3 +388,38 @@ apply from: rootProject.file("gradle/conformance-evidence.gradle")
 apply from: rootProject.file("gradle/identity-persistence-evidence.gradle")
 apply from: rootProject.file("gradle/force-evidence.gradle")
 apply from: rootProject.file("gradle/weapon-combat-evidence.gradle")
+
+// Issue #424: keep editor sources and committed client assets in lockstep. The Python
+// exporter uses only the standard library and never runs inside Minecraft.
+tasks.register("testAssetPipeline", Exec) {
+    group = "verification"
+    description = "Runs deterministic export and seeded-defect tests."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "verification/issue-424-asset-pipeline", "-p", "test_*.py", "-v"
+}
+
+tasks.register("checkAssetPipeline", Exec) {
+    group = "verification"
+    description = "Fails when committed client assets differ from their Blockbench sources."
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry")
+    commandLine "python3", "scripts/asset_pipeline.py", "verify"
+}
+
+tasks.register("testMeshGeometry", Exec) {
+    group = "verification"
+    description = "Checks bounded mesh topology and intersection handling."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_mesh_geometry.py", "-v"
+}
+
+tasks.register("checkBridgeScreens", Exec) {
+    group = "verification"
+    description = "Checks the seven physical bridge monitor sources and exports."
+    dependsOn tasks.named("checkAssetPipeline")
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "verification/bridge-screens-only", "-p", "test_*.py", "-v"
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkBridgeScreens")
+}

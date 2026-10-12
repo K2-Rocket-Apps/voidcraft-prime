@@ -1,0 +1,305 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.client.space.SkyScene;
+import dev.voidcraft.client.space.SkySettings;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.celestial.SpaceLod;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.BlockState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #38 slice 2's live run. It must never be committed into the mod source
+ * tree: it lives in {@code verification/issue-38-space-content/} as a {@code .java.txt} so no build tool picks it
+ * up, and {@code scripts/space-realization-smoke.sh} copies it in for a run and removes it afterwards.
+ *
+ * <p>It reports what the <i>client actually holds, draws and can reach</i>: the sky the server last sent, what the
+ * client's own scene builder would draw from it, the blocks of the client's own level around the player, and what
+ * is in the framebuffer. Control file lines are {@code <sequence> <verb> [args...]}, executed once each in order:
+ *
+ * <pre>
+ *   sky tag         the objects in the sky and their level of detail, and what the scene builder draws
+ *   blocks tag x y z h  how many non-air blocks the client's level holds in the cube of half-extent h about a point
+ *   break tag       break the nearest solid block within reach (creative mode), as a player does
+ *   shot name       save a screenshot to screenshots/name.png, as F2 would
+ *   pixels tag      log the framebuffer: bright pixels, mean brightness, and a grid hash
+ *   report tag      log where the player is, in which dimension and game mode
+ *   hidegui on|off  hide or show the HUD, as F1 does
+ * </pre>
+ */
+public final class SpaceRealizationWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/space-realization-witness");
+    private static final String TAG = "REALIZATION-WITNESS";
+    private static final String CONTROL_FILE = "realization-witness-control.txt";
+    private static final int GRID_X = 80;
+    private static final int GRID_Y = 45;
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+
+    private SpaceRealizationWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SpaceRealizationWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "sky":
+                sky(client, tag);
+                return "sky";
+            case "blocks":
+                blocks(client, tag, Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), Integer.parseInt(parts[5]),
+                        Integer.parseInt(parts[6]));
+                return "blocks";
+            case "break":
+                return breakNearest(client, tag);
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT,
+                        "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s yaw=%.2f pitch=%.2f", TAG,
+                        tag, client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location(), client.gameMode.getPlayerMode(),
+                        net.minecraft.util.Mth.wrapDegrees(client.player.getYRot()), client.player.getXRot()));
+                return "reported";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    /**
+     * What the client holds of the objects in the sky, and what its own scene builder draws from it. The scene
+     * builder is the function the renderer emits from, so three builds say whether a SIMULATED object is drawn:
+     * the sky as it is, the sky with its SIMULATED entries removed, and the sky with them made ordinary glyphs.
+     * The first two must draw the same, and the third must draw one more body for each.
+     */
+    private static void sky(Minecraft client, String tag) {
+        SkyProjection sky = SkyProjectionClientState.current();
+        SkySettings settings = new SkySettings(true, false, 0.001, false, false, false);
+        List<CelestialProjection> without = new ArrayList<>();
+        List<CelestialProjection> asGlyphs = new ArrayList<>();
+        int simulated = 0;
+        for (CelestialProjection body : sky.bodies()) {
+            if (body.lod() == SpaceLod.SIMULATED) {
+                simulated++;
+                asGlyphs.add(new CelestialProjection(body.key(), body.kind(), body.direction(),
+                        body.angularRadiusRadians(), SpaceLod.NEAR_FIELD, body.appearance()));
+            } else {
+                without.add(body);
+                asGlyphs.add(body);
+            }
+        }
+        SkyScene.Frame real = SkyScene.build(sky, settings);
+        SkyScene.Frame removed = SkyScene.build(new SkyProjection(sky.available(), sky.revision(), without,
+                sky.truncated()), settings);
+        SkyScene.Frame glyphs = SkyScene.build(new SkyProjection(sky.available(), sky.revision(), asGlyphs,
+                sky.truncated()), settings);
+        String objects = sky.bodies().stream()
+                .filter(body -> body.kind() == CelestialKind.ASTEROID || body.kind() == CelestialKind.STATION
+                        || body.kind() == CelestialKind.DERELICT)
+                .map(body -> body.key() + ":" + body.lod().name())
+                .sorted().collect(Collectors.joining(","));
+        LOGGER.info(String.format(Locale.ROOT,
+                "%s SKY %s dimension=%s available=%s revision=%d received=%d total=%d simulated=%d drawn=%d "
+                        + "drawnWithoutSimulated=%d drawnIfGlyphs=%d sameDrawsWithoutSimulated=%s objects=%s",
+                TAG, tag, client.level.dimension().location(), sky.available(), sky.revision(),
+                SkyProjectionClientState.received(), sky.bodies().size(), simulated, real.bodyCount(),
+                removed.bodyCount(), glyphs.bodyCount(), real.draws().equals(removed.draws()),
+                objects.isEmpty() ? "-" : objects));
+    }
+
+    /** How many non-air blocks the client's own level holds around a point: what actually reached the client. */
+    private static void blocks(Minecraft client, String tag, int x, int y, int z, int radius) {
+        BlockPos centre = new BlockPos(x, y, z);
+        long solid = 0;
+        long voidcraft = 0;
+        long chests = 0;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    cursor.set(centre.getX() + dx, centre.getY() + dy, centre.getZ() + dz);
+                    BlockState state = client.level.getBlockState(cursor);
+                    if (!state.isAir()) {
+                        solid++;
+                        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                        if (id.startsWith("voidcraft:")) {
+                            voidcraft++;
+                        }
+                        if (id.equals("minecraft:chest")) {
+                            chests++;
+                        }
+                    }
+                }
+            }
+        }
+        LOGGER.info(String.format(Locale.ROOT, "%s BLOCKS %s radius=%d solid=%d voidcraft=%d chests=%d", TAG, tag, radius,
+                solid, voidcraft, chests));
+    }
+
+    /** Break the nearest solid block within reach, the way a creative player does, and say which. */
+    private static String breakNearest(Minecraft client, String tag) {
+        BlockPos centre = client.player.blockPosition();
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -4; dy <= 4; dy++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    cursor.set(centre.getX() + dx, centre.getY() + dy, centre.getZ() + dz);
+                    if (!client.level.getBlockState(cursor).isAir()) {
+                        double distance = client.player.position().distanceToSqr(cursor.getX() + 0.5,
+                                cursor.getY() + 0.5, cursor.getZ() + 0.5);
+                        if (distance < bestDistance) {
+                            bestDistance = distance;
+                            best = cursor.immutable();
+                        }
+                    }
+                }
+            }
+        }
+        if (best == null) {
+            LOGGER.info("{} BROKE {} none", TAG, tag);
+            return "nothing in reach";
+        }
+        // startDestroyBlock sends the player's action to the server, which destroyBlock alone does not; in creative
+        // mode it breaks the block at once, as a click does.
+        boolean broken = client.gameMode.startDestroyBlock(best, Direction.UP);
+        LOGGER.info(String.format(Locale.ROOT, "%s BROKE %s (%d, %d, %d) %s", TAG, tag, best.getX(), best.getY(),
+                best.getZ(), broken));
+        return "broke " + best.toShortString();
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long bright = 0;
+            double sum = 0;
+            double[] cell = new double[GRID_X * GRID_Y];
+            int[] cellCount = new int[GRID_X * GRID_Y];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int rgba = image.getPixelRGBA(x, y);
+                    double luma = 0.2126 * (rgba & 0xFF) + 0.7152 * ((rgba >> 8) & 0xFF)
+                            + 0.0722 * ((rgba >> 16) & 0xFF);
+                    sum += luma;
+                    if (luma > 40.0) {
+                        bright++;
+                    }
+                    int index = (y * GRID_Y / height) * GRID_X + (x * GRID_X / width);
+                    cell[index] += luma;
+                    cellCount[index]++;
+                }
+            }
+            long hash = 0xCBF29CE484222325L;
+            for (int i = 0; i < cell.length; i++) {
+                int level = cellCount[i] == 0 ? 0 : (int) (cell[i] / cellCount[i] / 16.0);
+                hash = (hash ^ level) * 0x100000001B3L;
+            }
+            LOGGER.info(String.format(Locale.ROOT, "%s PIXELS %s width=%d height=%d bright=%d meanLuma=%.3f grid=%016x",
+                    TAG, tag, width, height, bright, sum / ((double) width * height), hash));
+        } finally {
+            image.close();
+        }
+    }
+}

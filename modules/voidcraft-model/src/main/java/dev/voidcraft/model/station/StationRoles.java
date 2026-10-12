@@ -35,6 +35,12 @@ public final class StationRoles {
      */
     public static final StationRole VIEWSCREEN = new StationRole("voidcraft", "viewscreen");
 
+    /**
+     * Operations (ADR-0119): the tractor emitters, off the Tactical console so a gunner's console is weapons
+     * only. It holds {@link CommandDomain#TRACTOR} and {@link CommandDomain#VIEWSCREEN}, never WEAPONS.
+     */
+    public static final StationRole OPERATIONS = new StationRole("voidcraft", "operations");
+
     private StationRoles() {
     }
 
@@ -44,6 +50,6 @@ public final class StationRoles {
      * @return the six roles Issue #18 ships, and the viewer's console ADR-0078 adds
      */
     public static List<StationRole> builtIn() {
-        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN);
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS);
     }
 }

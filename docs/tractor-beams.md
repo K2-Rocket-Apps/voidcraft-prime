@@ -127,16 +127,16 @@ else's; the command carries no ship at all. `TractorPresets` is the one mapping 
 command, shared by the console's tractor view, `ScriptedCrew` (`tractor`, `tractorStrength`) and any
 future crew.
 
-At the console, a beam is operated from the Tactical console's **Tractor page** (Tractor T4, Issue
-#276): step the view selector on the designation row past Banks to Tractor. It shows the hull's first
+At the console, a beam is operated from the **Operations console** ([ADR-0119](decisions/0119-operations-console.md);
+until then it was the Tactical console's Tractor page, Tractor T4, Issue #276). Its **Next target** and **Release**
+keys set that seat's own designation, which is what an engage key aims at. It shows the hull's first
 two emitters, T1 and T2, each with its state, what it holds (by this seat's own contact token, or
 `UNKNOWN (no contact)`), the beam's length, strain, strength, power, heat and the reason it last
 refused or let go, and ten keys each: **Hold**, **Pull**, **Push**, **Release**, **-10%**, **+10%**,
 and (Issue #289) **Tow**, **Dock**, **-5 m** and **+5 m**. The engage keys aim at the seat's own
 designation when it has one and down the emitter's axis when it has none — the server's choice for the
 press, which the page reads from the server rather than guessing — and the page says which before you
-press. A towing emitter reads `TOW n m`, a docking one `DOCK n m` and then `DOCKED`. While any beam holds a
-hull the selector reads `TOW` on every page. The Helm's own console has a **Tow** row: `TOWING`,
+press. A towing emitter reads `TOW n m`, a docking one `DOCK n m` and then `DOCKED`. The Helm's own console has a **Tow** row: `TOWING`,
 `HELD`, both, or `—`. See [`tactical-console.md`](tactical-console.md) ("Tractor beams") and
 [`helm-console.md`](helm-console.md).
 

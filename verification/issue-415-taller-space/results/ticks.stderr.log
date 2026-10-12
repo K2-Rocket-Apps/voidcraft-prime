@@ -1,0 +1,13 @@
+shipped-384 r1: process CPU per tick 15483 us idle, 26550 us with 12064 chunks resident; server-thread CPU 15622 us
+up-1024 r1: process CPU per tick 14350 us idle, 29150 us with 12064 chunks resident; server-thread CPU 16183 us
+up-2096 r1: process CPU per tick 15800 us idle, 62950 us with 12064 chunks resident; server-thread CPU 21245 us
+full-4064 r1: process CPU per tick 14516 us idle, 135950 us with 12064 chunks resident; server-thread CPU 22118 us
+shipped-384 r2: process CPU per tick 14800 us idle, 26416 us with 12064 chunks resident; server-thread CPU 14680 us
+up-1024 r2: process CPU per tick 14583 us idle, 28216 us with 12064 chunks resident; server-thread CPU 15896 us
+up-2096 r2: process CPU per tick 14566 us idle, 45916 us with 12064 chunks resident; server-thread CPU 17916 us
+full-4064 r2: process CPU per tick 14283 us idle, 121083 us with 12064 chunks resident; server-thread CPU 21538 us
+shipped-384 r3: process CPU per tick 14366 us idle, 25616 us with 12064 chunks resident; server-thread CPU 13572 us
+up-1024 r3: process CPU per tick 14366 us idle, 25733 us with 12064 chunks resident; server-thread CPU 12565 us
+up-2096 r3: process CPU per tick 14650 us idle, 25350 us with 12064 chunks resident; server-thread CPU 13205 us
+full-4064 r3: process CPU per tick 14366 us idle, 127116 us with 12064 chunks resident; server-thread CPU 18868 us
+finished-0

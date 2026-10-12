@@ -1,0 +1,17 @@
+# Issue #415 Phase A: blueprint cost at the proposed generation 2 radius ceiling.
+# Tree: issue-38-slice-2 at 045e7e87 with ContentType.MAX_RADIUS_METRES patched to 320 in a scratch copy (Phase B Task 1).
+# Method: every 8th z-layer of each blueprint box is walked cell by cell with materialAt after one warm-up pass; the
+# per-cell time, the solid share and the totals are estimates from that sample, not a full pass. One JVM, -Xmx2g, a busy
+# host (other agents building and running clients at the same time), so the times are indicative to about a factor of two.
+# construct and heap are the first blueprint of each class and radius (class loading is in the first row).
+MAX_RADIUS_METRES=320
+class	radius	boxCells	constructMs	heapMB	layersSampled	nsPerCell	solidShareInSample	estimatedFullPassSeconds	examineTicksAt16384PerTick	estimatedBlocks	placeTicksAt2048PerTick
+ASTEROID	128	12349953	6.6	0.3	27	25.5	0.334	0.3	754	4120666	2013
+ASTEROID	200	46959963	0.0	0.0	42	25.3	0.334	1.2	2867	15683931	7659
+ASTEROID	320	190657533	0.0	0.0	66	26.5	0.341	5.0	11637	65097443	31786
+STATION	128	7816650	0.7	0.1	26	15.7	0.005	0.1	478	36514	18
+STATION	200	29612451	0.0	0.0	40	6.4	0.002	0.2	1808	56726	28
+STATION	320	118586625	0.0	0.0	64	6.2	0.001	0.7	7238	102460	51
+DERELICT	128	7816650	1.6	0.1	26	18.1	0.004	0.1	478	29906	15
+DERELICT	200	29612451	0.1	0.1	40	16.4	0.002	0.5	1808	46933	23
+DERELICT	320	118586625	0.1	0.1	64	8.6	0.001	1.0	7238	84974	42

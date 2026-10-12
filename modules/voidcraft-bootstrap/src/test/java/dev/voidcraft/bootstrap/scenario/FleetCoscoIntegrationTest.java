@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -13,12 +14,15 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * {@code scenario fleet ship cosco 2} in process: the USS Cosco, built as the sandbox builds her, against
+ * {@code scenario fleet ship cosco 2} (and {@code ship tempest 2}, Issue #337) in process: the capital hull,
+ * built as the sandbox builds her, against
  * a corvette dead ahead of her bow and a torpedo boat off her starboard bow. Each is laid on her skin on
  * its own side and level with it, not on the arena floor far below her rim. She stages with the player
  * at her main bridge's Tactical console; on the start the corvettes open fire and her shields take it.
@@ -28,9 +32,10 @@ class FleetCoscoIntegrationTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000c0f1");
 
-    @Test
-    void theCoscoFightsCorvettesLaidOnHerRim() {
-        CoscoHull hull = CoscoSandbox.plan().join();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void theCapitalHullFightsCorvettesLaidOnHerRim(HullProfile profile) {
+        CoscoHull hull = CoscoSandbox.plan(profile).join();
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
@@ -38,8 +43,9 @@ class FleetCoscoIntegrationTest {
         harness.step(null);
         List<String> started = manager.start("fleet", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
-                OptionalInt.of(2), Optional.of(CommandShips.COSCO.id())));
-        assertTrue(started.stream().anyMatch(line -> line.startsWith("Your ship: USS Cosco")), started.toString());
+                OptionalInt.of(2), Optional.of(profile.id())));
+        assertTrue(started.stream().anyMatch(line -> line.startsWith("Your ship: " + profile.shipKey())),
+                started.toString());
         ScenarioRun run = manager.active().orElseThrow();
 
         harness.runUntil(manager, 24_000,
@@ -47,13 +53,14 @@ class FleetCoscoIntegrationTest {
         String transcript = String.join("\n", stage.announcements());
         System.out.println(transcript);
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n" + transcript);
-        DogfightScenarioIntegrationTest.assertBeats(stage, "USS Cosco built:", "bus A and bus B run apart",
+        DogfightScenarioIntegrationTest.assertBeats(stage, profile.shipKey() + " built:", "bus A and bus B run apart",
                 "Corvette 1 on station dead ahead", "Corvette 2 on station off her starboard bow",
-                "2 corvettes stand round the USS Cosco", "you are on her main bridge at her Tactical console");
+                "2 corvettes stand round the " + profile.shipKey(),
+                "you are on her main bridge at her Tactical console");
 
         ScenarioContext ctx = run.context();
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-        ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
+        ScenarioShip cosco = ctx.ship(profile.shipKey());
         BlockRegion bounds = hull.bounds();
         // Corvette 1 stands ahead of her bow, and level with the rim it is laid on rather than on the
         // arena floor: in her own frame, past her foremost cell and above her keel.
@@ -71,7 +78,10 @@ class FleetCoscoIntegrationTest {
         assertTrue(bowInHers.x() - cosco.hullOrigin().x() < bounds.min().x() + 40,
                 "corvette 2 is off her starboard side: " + bowInHers);
         assertTrue(stage.boardedAt(PLAYER).isPresent(), "the player was put aboard her bridge");
-        assertTrue(stage.heldStill().isEmpty(), "task #54: held still while she was streamed in, let go once whole");
+        // Task #54: held still while she was streamed in, and let go once whole. Issue #340: unless her drydock clamps
+        // hold her, which they do for the Tempest, who is held where her build left her until something pushes her.
+        assertEquals(profile.clampedOnDrydock() ? Set.of(cosco.key()) : Set.of(), stage.heldStill(),
+                "who is held on a drydock");
         assertEquals(1, read.components(ahead.key(), WeaponTypes.BEAM_MOUNT).size(), "corvette 1's turret");
 
         // Every corvette is watched too: none of their fire may land on a corvette, its own or another's.
@@ -107,9 +117,10 @@ class FleetCoscoIntegrationTest {
      * each on a point of hers it can be laid level with, and none above the limit. Once all eight stand, the
      * run holds loaded only the ground the ships stand on.
      */
-    @Test
-    void eightCorvettesAreLaidUnderTheBuildLimit() {
-        CoscoSandbox.plan().join();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void eightCorvettesAreLaidUnderTheBuildLimit(HullProfile profile) {
+        CoscoSandbox.plan(profile).join();
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
@@ -117,11 +128,13 @@ class FleetCoscoIntegrationTest {
         harness.step(null);
         manager.start("fleet", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
-                OptionalInt.of(8), Optional.of(CommandShips.COSCO.id())));
+                OptionalInt.of(8), Optional.of(profile.id())));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 24_000, () -> stage.announcements().stream()
-                .anyMatch(line -> line.contains("USS Cosco built:")) || run.lifecycle().ended());
-        int top = 200;
+                .anyMatch(line -> line.contains(profile.shipKey() + " built:")) || run.lifecycle().ended());
+        // Low enough that her saucer's rim and nacelles stand above it: 200 for the Cosco, whose top stands near
+        // 250 over the fake stage's surface; half the Tempest's height above the surface for her.
+        int top = profile == HullProfile.COSCO ? 200 : FakeScenarioStage.SURFACE_Y + 50;
         stage.buildTop(top);
         harness.runUntil(manager, 24_000,
                 () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
@@ -129,12 +142,13 @@ class FleetCoscoIntegrationTest {
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n" + transcript);
         ScenarioContext ctx = run.context();
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-        ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
-        BlockRegion bounds = CoscoSandbox.plan().join().bounds();
+        ScenarioShip cosco = ctx.ship(profile.shipKey());
+        BlockRegion bounds = CoscoSandbox.plan(profile).join().bounds();
         double herTop = read.frame(cosco).orElseThrow()
                 .toWorld(cosco.local(new BlockCell(0, bounds.max().y(), 0)).centreInModel()).y();
         assertTrue(herTop > top, "her top stands above the lowered limit, so the test means something: " + herTop);
-        assertTrue(stage.heldStill().isEmpty(), "she was let go once whole");
+        assertEquals(profile.clampedOnDrydock() ? Set.of(cosco.key()) : Set.of(), stage.heldStill(),
+                "she was let go once whole, unless her drydock clamps hold her");
         for (int i = 0; i < 8; i++) {
             ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
             WorldPoint plate = read.frame(corvette).orElseThrow().toWorld(corvette.plateCentre().centreInModel());

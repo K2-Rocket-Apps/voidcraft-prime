@@ -122,7 +122,9 @@ public final class CrewGravityPacket {
      * @param held whether a field now holds them
      */
     public static void announce(ServerPlayer player, boolean held) {
-        player.displayClientMessage(
-                Component.translatable(held ? "voidcraft.gravity.engaged" : "voidcraft.gravity.released"), true);
+        // ADR-0107: in voidcraft:space there is no world gravity to fall back on.
+        String released = player.level().dimension().equals(dev.voidcraft.adapter.fabric.space.SpaceDimension.LEVEL)
+                ? "voidcraft.gravity.released_weightless" : "voidcraft.gravity.released";
+        player.displayClientMessage(Component.translatable(held ? "voidcraft.gravity.engaged" : released), true);
     }
 }

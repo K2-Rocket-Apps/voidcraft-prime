@@ -9,6 +9,7 @@ import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileSnapshotEvent;
+import dev.voidcraft.domain.projectile.ProjectileWorldDudEvent;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
@@ -84,6 +85,11 @@ public final class HookFanout {
             @Override
             public void onDud(dev.voidcraft.domain.projectile.ProjectileDudEvent event) {
                 each(all, hook -> hook.onDud(event));
+            }
+
+            @Override
+            public void onWorldDud(ProjectileWorldDudEvent event) {
+                each(all, hook -> hook.onWorldDud(event));
             }
         };
     }

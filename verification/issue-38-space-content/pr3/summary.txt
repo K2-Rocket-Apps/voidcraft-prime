@@ -1,0 +1,89 @@
+PASS stage A: the server exited cleanly -- status 0
+PASS stage A: the default pack and the operator's one curated rock (the fly phase's) booted with nothing refused: 4 types, 5 curated
+PASS stage A: a fresh world has no discoveries and an empty shared cap -- {'records': 0, 'players': 0, 'noLongerDeclared': 0, 'refusedAtCap': 0, 'used': 0, 'capacity': 65536}
+PASS stage A: the operator's one vessel is declared and bound to nothing -- {'declared': 1, 'bound': 0, 'tracked': 0, 'outside': 0, 'range': 20000}
+PASS stage A: `space objects inspect` names the field's push: 0.30 m/s^2 along a horizontal unit vector -- (0.3, 0.976, 0.217)
+PASS stage A: both real clients joined
+PASS stage A s1: A is a spectator in voidcraft:space, 400 m from the field, with a usable sky -- ceived=8 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s1: A's client received skies (so an empty answer is not an absent one) and was never told the hidden anomaly -- ension=voidcraft:space available=true received=8 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s1: B is a spectator in voidcraft:space, 400 m from the field, with a usable sky -- ceived=9 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s1: B's client received skies (so an empty answer is not an absent one) and was never told the hidden anomaly -- ension=voidcraft:space available=true received=9 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s1: the server has no discovery
+PASS stage A s1: `space objects near` lists the anomaly as hidden -- [18:59:59] [Server thread/INFO] (Minecraft) 13 object(s) within 1000 m of (150000.5, 128.5, 800.5), nearest first, at most 50 [18:59:59] [Server thread/INFO] (Minecraft) voidcraft:cradle_rocks/g2/292.
+PASS stage A s2: the server logs A's discovery once, on the tick of the teleport or the next -- bracket [1669, 1669], discovery 1669
+PASS stage A s2: A's own client holds the anomaly, SIMULATED inside the field, within a few ticks of the server's decision (not at the next refresh) -- held 1670, discovered at 1669
+PASS stage A s2: B's client has NEVER held it, and every sky B was sent was counted (nothing skipped) -- nsion=voidcraft:space available=true received=19 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=5 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s2: the server counts one discovery, A's, and none for B -- [19:00:17] [Server thread/INFO] (Minecraft) space discoveries: records=1 players=1 noLongerDeclared=0 refusedAtCap=0 durable=1/65536 | [19:00:17] [Server thread/INFO] (Minecraft)   SpaceWitnessA (acto
+PASS stage A s2: `space discoveries <A>` names the anomaly and `<B>` says B has found nothing
+PASS stage A s3: A's client received skies at 600 m from the centre -- AvailableTick=1129 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@2161
+PASS stage A s3: B's client received skies at 600 m from the centre -- eived=33 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=4 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A s3: A's sky holds the anomaly as a glyph (NEAR_FIELD or SHELL), B's holds nothing -- ('ANOMALY', 'NEAR_FIELD')
+PASS stage A s3: the glow is in A's framebuffer and not in B's, looking the same way -- A violet=70953, B violet=0
+PASS stage A s3: the screenshots were kept
+PASS stage A push: the field's centre is clear air
+PASS stage A push: no rock, station or wreck is within 140 m of the field's centre
+PASS stage A push: B's box holds water at its standing cell
+PASS stage A push: B had not held the anomaly when it was last asked before entering the field -- eived=46 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=0 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage A push: B discovers the field when it is put in its box, on the tick of the teleport or the next -- bracket [2793, 2793], discovery 2793
+PASS stage A push: and then B's own client holds it -- ulated=1 drawn=63 skiesSinceMark=17 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:SIMULATED heldSinceMark=voidcraft:cradle_current@2794
+PASS stage A push: the server counts two discoveries, one each -- [19:01:29] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=3/65536 | [19:01:29] [Server thread/INFO] (Minecraft)   SpaceWitnessB (acto
+PASS stage A push: the sampler read both players at least 14 times -- 16 and 16 samples
+PASS stage A push: A, weightless in the field, accelerates at 0.3 m/s^2 within 20% along the direction the server printed -- fitted 0.3000 m/s^2, initial 2.691 m/s over 74.1 m
+PASS stage A push: A's motion is along that direction (under 1 m across it, under 0.5 m vertically) -- across 0.020, vertical 0.000
+PASS stage A push: B, in water so not weightless, is not pushed (under 0.5 m in 15 s) -- moved 0.000 m
+PASS stage A push: A and B kept full health (20) -- [['[19:01:27] [Server thread/INFO] (Minecraft) SpaceWitnessA has the following entity data: 20.0f'], ['[19:01:28] [Server thread/INFO] (Minecraft) SpaceWitnessB has the following entity data: 20.0f'], ['[19:02:01] [Server thread/INFO] (Mine
+PASS stage A push: the control, A weightless outside the field, does not move (under 0.05 m in 15 s) -- moved 0.0000 m
+PASS stage A push: the server never rewound anyone, in the whole stage
+PASS stage A push: nobody suffocated, drowned or died
+PASS stage A push: the screenshots were kept
+PASS stage A vessel: a real ship was assembled in space
+PASS stage A vessel: the declared vessel was bound to that ship -- [19:02:38] [Server thread/INFO] (voidcraft/space) Voidcraft space: vessel voidcraft:harness_vessel bound to ship#1 [19:02:38] [Server thread/INFO] (Minecraft) b
+PASS stage A vessel: binding it again is harmless
+PASS stage A vessel: binding an undeclared vessel is refused and says what to do
+PASS stage A vessel: the ship resolves through the Ship API, tracked, with a pose and an extent -- [19:02:44] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000 | [19:02:44] [Server thread/INFO] (Minecraft)   voidcraft:harness_vessel declared ship#1 resolves at (1000000.5, 1
+PASS stage A vessel s6a: at 19,980 m the clients' skies agree with the 20,000 m naked-eye range -- A ('VESSEL', 'IMPOSTOR'), B ('VESSEL', 'IMPOSTOR')
+PASS stage A vessel s6b: at 20,040 m (A) and 19,980 m (B) the clients' skies agree with the 20,000 m naked-eye range -- A None, B ('VESSEL', 'IMPOSTOR')
+PASS stage A vessel s6c: A, standing on the plate, never held the vessel in any sky sent since it stepped aboard, while B, 19,980 m away, does -- A held {} objects {}; B {'voidcraft:harness_vessel': ('VESSEL', 'IMPOSTOR')}
+PASS stage A vessel s6d: unbound, the vessel drops out of B's sky and `space vessels` says it is unbound -- [19:03:34] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=0 tracked=0 outsideEnvelope=0 nakedEyeRange=20000 | [19:03:34] [Server thread/INFO] (Minecraft)   voidcraft:harness_vessel d
+PASS stage A vessel s6e: bound again, it is back in B's sky and `space vessels` resolves it -- [19:03:58] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000 | [19:03:58] [Server thread/INFO] (Minecraft)   voidcraft:harness_vessel d
+PASS stage A vessel: the screenshots were kept
+PASS stage A fly f0: before it moves, A (19,500 m west) holds the vessel and B (20,500 m east) does not -- A ('VESSEL', 'IMPOSTOR'), B None
+PASS stage A fly: nothing holds the rock before the ship comes, with both players 19 km away -- [19:04:22] [Server thread/INFO] (Minecraft) space activity: tick=6780 held=0/32 deferred=0 chunks=0/512 records=1/65536 realized=1 modified=0 unappliedGenerations=0 [19:04:22] [Server thread/INFO] (Mi
+PASS stage A fly: the fixture was given engines and the autopilot took the goto -- [19:04:29] [Server thread/INFO] (Minecraft) ok, autopilot GOTO on ship#1 to (1001500.0, 128.0, 1000000.0); any maneuver releases it. This bypasses the station lease a console would hold — see 'inspect
+PASS stage A fly: while the hull passed 150 m off its line the server held the rock ACTIVE with the cause HULL_RANGE, and built it (realized), with no player near -- polls 6, held in [2, 3, 4]
+PASS stage A fly: the ship really moved: the vessel's pose advanced by 1,000 m or more from where the vessel phase read it, never backwards -- from 1000000.5 to [1001029.7] over 6 polls
+PASS stage A fly f1: once it has moved on, A has lost the vessel and B holds it: the naked-eye range crossed by a moving hull, in both directions, and neither client skipped a sky -- A None, B ('VESSEL', 'IMPOSTOR')
+PASS stage A fly: once the hull is 650 m from the rock and the grace has passed, the rock is no longer held -- [19:05:18] [Server thread/INFO] (Minecraft) space activity: tick=7905 held=0/32 deferred=0 chunks=0/512 records=2/65536 realized=2 modified=0 unappliedGenerations=0 [19:05:18] [Server thread/INFO] (Mi
+PASS stage A fly: the vessel stayed tracked all the way (`space vessels` tracked=1 at the end) -- [19:05:19] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000 | [19:05:19] [Server thread/INFO] (Minecraft)   voidcraft:harness_vessel d
+PASS stage A reconnect: A joined the server twice -- 2 joins
+PASS stage A reconnect: A's new session was told the anomaly it discovered in the first usable sky it was sent after joining, and holds it -- SinceMark=8 firstAvailableTick=8901 firstAvailableReceived=2 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@8901
+PASS stage A reconnect: B's session is unchanged by it (the same objects of the new kinds in its sky before and after, no skipped sky) -- simulated=0 drawn=6 skiesSinceMark=42 firstAvailableTick=1129 firstAvailableReceived=2 firstAvailableKeys=- objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@7535
+PASS stage A reconnect: the server still counts the same discoveries after the reconnect -- [19:06:25] [Server thread/INFO] (Minecraft) space discoveries: records=2 players=2 noLongerDeclared=0 refusedAtCap=0 durable=5/65536 | [19:06:25] [Server thread/INFO] (Minecraft)   SpaceWitnessB (acto
+PASS stage A reconnect: the screenshot was kept
+PASS stage A: the server stopped on the console command and saved
+PASS stage A: the discovery and binding counts at the end are recorded for stage B -- {'records': 2, 'players': 2, 'noLongerDeclared': 0, 'refusedAtCap': 0, 'used': 5, 'capacity': 65536} {'declared': 1, 'bound': 1, 'tracked': 1, 'outside': 0, 'range': 20000}
+PASS stage B: the server exited cleanly -- status 0
+PASS stage B: the boot line reports the discoveries and bindings stage A ended with -- ('2', '2', '1') vs {'records': 2, 'players': 2, 'noLongerDeclared': 0, 'refusedAtCap': 0, 'used': 5, 'capacity': 65536} {'declared': 1, 'bound': 1, 'tracked': 1, 'outside': 0, 'range': 20000}
+PASS stage B: `space discoveries` lists them from the file -- {'records': 2, 'players': 2, 'noLongerDeclared': 0, 'refusedAtCap': 0, 'used': 5, 'capacity': 65536}
+PASS stage B: `space vessels` shows the vessel still declared and still bound to its ship (tracked or not depends on whether the ship is loaded yet, and is asserted after it is held loaded below) -- {'declared': 1, 'bound': 1, 'tracked': 1, 'outside': 0, 'range': 20000}
+PASS stage B sb1: A, discovered before the restart, was told the anomaly in the first usable sky it was sent (the file restored the discovery) and holds it -- inceMark=21 firstAvailableTick=9830 firstAvailableReceived=1 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:cradle_current:ANOMALY:NEAR_FIELD heldSinceMark=voidcraft:cradle_current@9830
+PASS stage B sb1: C, who has never discovered anything, holds nothing, in skies it was sent (at least two) and none it missed -- nsion=voidcraft:space available=true received=7 missed=0 total=64 simulated=0 drawn=64 skiesSinceMark=7 firstAvailableTick=10394 firstAvailableReceived=1 firstAvailableKeys=- objects=- heldSinceMark=-
+PASS stage B: C enters the field and the server records it on the tick of the teleport or the next -- bracket [10814, 10814], discovery 10814
+PASS stage B: and C's client holds it now, which it had not before -- lated=1 drawn=63 skiesSinceMark=5 firstAvailableTick=10394 firstAvailableReceived=1 firstAvailableKeys=- objects=voidcraft:cradle_current:ANOMALY:SIMULATED heldSinceMark=voidcraft:cradle_current@10815
+PASS stage B: the server counts one more discovery (C's), every earlier one kept -- [19:08:15] [Server thread/INFO] (Minecraft) space discoveries: records=3 players=3 noLongerDeclared=0 refusedAtCap=0 durable=6/65536 | [19:08:15] [Server thread/INFO] (Minecraft)   actor#2701918933873917070: 1 discovered | [19:08:15] [Serve
+PASS stage B: the bound ship resolves again once it is loaded -- [19:08:29] [Server thread/INFO] (Minecraft) space vessels: declared=1 bound=1 tracked=1 outsideEnvelope=0 nakedEyeRange=20000 | [19:08:29] [Server thread/INFO] (Minecraft)   voidcraft:harness_vessel declared ship#1 resolves at (1001502.5, 1
+PASS stage B: A, 19,980 m away, is told the vessel -- esSinceMark=7 firstAvailableTick=9830 firstAvailableReceived=1 firstAvailableKeys=voidcraft:cradle_current objects=voidcraft:harness_vessel:VESSEL:IMPOSTOR heldSinceMark=voidcraft:harness_vessel@11321
+PASS stage B: the screenshots were kept
+PASS stage C corrupt: the server booted and stopped cleanly -- status 0
+PASS stage C corrupt: the file is left byte for byte -- before 99258c499b95 after 99258c499b95
+PASS stage C corrupt: procedural placement is off and the log says why
+PASS stage C corrupt: the curated anomaly is still listed (hidden)
+PASS stage C newer schema 4: the server booted and stopped cleanly -- status 0
+PASS stage C newer schema 4: the file is left byte for byte -- before 3286cc000eee after 3286cc000eee
+PASS stage C newer schema 4: procedural placement is off and the log says why
+PASS stage C newer schema 4: the curated anomaly is still listed (hidden)
+PASS stage C schema 2: the server booted and stopped cleanly -- status 0
+PASS stage C schema 2: the hand-built file is read: one record, no discoveries, no bindings
+PASS stage C schema 2: `space activity` reports the record
+PASS stage C schema 2: nothing changed, so nothing was written: the file is left byte for byte -- before b023b175c1b2 after b023b175c1b2
+88 assertions, 88 passed, 0 failed

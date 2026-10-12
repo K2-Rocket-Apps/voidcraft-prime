@@ -48,6 +48,7 @@ public final class TargetSelectionHandler implements StationCommandHandler {
     private final ObserverDirectory observers;
     private final TargetSolutionService solutions;
     private final TargetDesignationRegistry designations;
+    private final StationCommandKind kind;
 
     /**
      * @param observers how a seated actor becomes an observer
@@ -58,14 +59,32 @@ public final class TargetSelectionHandler implements StationCommandHandler {
             ObserverDirectory observers,
             TargetSolutionService solutions,
             TargetDesignationRegistry designations) {
+        this(observers, solutions, designations, StationCommandKinds.TARGETING_SELECT);
+    }
+
+    /**
+     * The same handler for another designation kind: {@link StationCommandKinds#TRACTOR_SELECT_TARGET}, the
+     * Operations seat's own designation (ADR-0119), which the domain table admits without WEAPONS.
+     *
+     * @param observers how a seated actor becomes an observer
+     * @param solutions how a designation becomes a solution
+     * @param designations where the standing selection is kept
+     * @param kind the kind this instance applies
+     */
+    public TargetSelectionHandler(
+            ObserverDirectory observers,
+            TargetSolutionService solutions,
+            TargetDesignationRegistry designations,
+            StationCommandKind kind) {
         this.observers = Objects.requireNonNull(observers, "observers");
         this.solutions = Objects.requireNonNull(solutions, "solutions");
         this.designations = Objects.requireNonNull(designations, "designations");
+        this.kind = Objects.requireNonNull(kind, "kind");
     }
 
     @Override
     public StationCommandKind kind() {
-        return StationCommandKinds.TARGETING_SELECT;
+        return kind;
     }
 
     @Override

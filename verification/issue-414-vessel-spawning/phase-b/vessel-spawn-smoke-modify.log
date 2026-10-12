@@ -1,0 +1,16 @@
+[16:35:14] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 1 records, 0 for a generation this build lacks; 0 discoveries, 1 vessel bindings
+[16:35:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll1
+[16:35:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll1
+[16:35:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll2
+[16:35:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll2
+[16:35:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll3
+[16:35:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll3
+[16:35:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll4
+[16:35:26] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 348 blocks now, template 299 blocks
+[16:35:26] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll4
+[16:35:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-before
+[16:35:27] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 348 blocks now, template 299 blocks
+[16:35:27] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-before
+[16:35:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-after
+[16:35:40] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+[16:35:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-after

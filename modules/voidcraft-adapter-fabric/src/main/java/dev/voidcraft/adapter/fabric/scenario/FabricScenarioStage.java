@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -99,6 +100,10 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     /** The one active ship guard, if any. */
     private volatile Guard guard;
+
+    /** What answers {@link #reservedContent}: the space content runtime, once the server has one. */
+    private volatile BiFunction<DimensionKey, BlockRegion, Optional<String>> contentGuard =
+            (dimension, region) -> Optional.empty();
 
     /** One player kept off one volume. */
     private record Guard(UUID player, DimensionKey dimension, BlockRegion volume) {
@@ -253,6 +258,21 @@ public final class FabricScenarioStage implements ScenarioStage {
             }
         }
         return highest == Integer.MIN_VALUE ? OptionalInt.empty() : OptionalInt.of(highest);
+    }
+
+    /**
+     * Sets what {@link #reservedContent} asks: the space content runtime, which knows the objects a heightmap
+     * cannot see until they are realized.
+     *
+     * @param guard answers whether unrealized space content reaches into a volume
+     */
+    public void contentGuard(BiFunction<DimensionKey, BlockRegion, Optional<String>> guard) {
+        this.contentGuard = Objects.requireNonNull(guard, "guard");
+    }
+
+    @Override
+    public Optional<String> reservedContent(DimensionKey dimension, BlockRegion region) {
+        return contentGuard.apply(dimension, region);
     }
 
     @Override

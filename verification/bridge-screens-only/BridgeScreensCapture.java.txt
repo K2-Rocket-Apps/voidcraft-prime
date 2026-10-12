@@ -1,0 +1,555 @@
+package dev.voidcraft.adapter.fabric.client.bridgekit;
+
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.client.bridge.ShipMonitorHull;
+import dev.voidcraft.model.ship.ShipKey;
+import net.minecraft.core.BlockPos;
+import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-client evidence harness for the Issue #427 physical monitor subset. */
+public final class BridgeScreensCapture {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/bridge-kit");
+    private static final String TAG = "BRIDGESCREENS";
+    private static final String WORLD = "bridge-kit-capture";
+    private static final boolean REVIEW_WORLD = Boolean.getBoolean("voidcraft.bridgeKit.reviewWorld");
+    private static final String REVIEW_WORLD_NAME = System.getProperty(
+            "voidcraft.bridgeKit.reviewWorldName", "bridge-kit-review");
+    private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
+    private static final Pattern SHIP_KEY = Pattern.compile("ship#(\\d+)");
+    private static volatile boolean scenarioReady;
+    private static volatile int arenaX;
+    private static volatile int arenaY;
+    private static volatile int arenaZ;
+    private static volatile long shipKey = -1;
+    private static long engineShipId = -1;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static int attempts;
+    private static final Direction[] HORIZONTAL = {
+        Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST
+    };
+    private static final Direction[] ALL = Direction.values();
+    private static final String[] STATIONS = {
+        "helm_console", "engineering_console", "tactical_console", "science_console",
+        "captain_console", "damage_control_console", "viewscreen_console"
+    };
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static CompletableFuture<Void> reload;
+    private static int phase;
+    private static int delay;
+    private static boolean failed;
+    private static boolean monitorPreviewSaved;
+    private static int liveProofStage;
+    private static int liveProofWait;
+    private static volatile long liveProofReactor;
+    private static volatile String liveProofFailure;
+    private static int liveProofOriginalTarget;
+    private static BlockPos liveProofCell;
+    private static long liveProofHullCount;
+    private static long liveProofHullVersion;
+    private static int monitorTour;
+    private static final int[][] MONITOR_CELLS = {
+        {5, 2, 14}, {-2, 2, 16}, {2, 2, 16}, {-5, 2, 14},
+        {0, 2, 12}, {-5, 2, 11}, {2, 2, 12}
+    };
+    private static final String[] MONITOR_NAMES = {
+        "engineering", "helm", "tactical", "science", "captain", "damage-control", "viewscreen"
+    };
+
+    private BridgeScreensCapture() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(BridgeScreensCapture::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay || phase < 0 || phase >= 100) {
+                return;
+            }
+            for (String line : message.getString().split("\\n")) {
+                Matcher arena = ARENA.matcher(line);
+                if (arena.find()) {
+                    arenaX = Integer.parseInt(arena.group(1));
+                    arenaY = Integer.parseInt(arena.group(2));
+                    arenaZ = Integer.parseInt(arena.group(3));
+                }
+                if (line.contains("Endeavour is yours")) {
+                    scenarioReady = true;
+                }
+                if (line.startsWith("you are on")) {
+                    Matcher key = SHIP_KEY.matcher(line);
+                    if (key.find()) {
+                        shipKey = Long.parseLong(key.group(1));
+                    }
+                }
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase < 0 || phase >= 100) { return; }
+        if (delay > 0) { delay--; return; }
+        if (PENDING.get() != 0) { return; }
+        if (phase == 0) {
+            createWorld(client);
+        } else if (phase == 1) {
+            if (client.level == null || client.player == null) { return; }
+            command(client, "gamerule doDaylightCycle false");
+            command(client, "time set noon");
+            command(client, "voidcraftdev scenario sandbox ship endeavour");
+            advance(19, 100);
+        } else if (phase == 19) {
+            if (!scenarioReady) {
+                if (++attempts > 240) { fail("Endeavour did not finish"); }
+                delay = 10;
+                return;
+            }
+            command(client, String.format(Locale.ROOT, "tp @s %.1f %.1f %.1f 0 0",
+                    arenaX + 0.5, arenaY + 2.0, arenaZ + 14.5));
+            advance(20, 40);
+        } else if (phase == 20) {
+            locateEndeavour(client);
+        } else if (phase == 21) {
+            verifyEndeavourBridge(client);
+        } else if (phase == 32) {
+            reviewReady(client);
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        if (client.getSingleplayerServer() != null) {
+            fail("refusing to replace a running singleplayer world");
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.options.hideGui = true;
+        if (REVIEW_WORLD) {
+            if (!REVIEW_WORLD_NAME.matches("bridge-kit-review(?:-[A-Za-z0-9_-]{1,64})?")
+                    || Files.exists(client.gameDirectory.toPath().resolve("saves").resolve(REVIEW_WORLD_NAME))) {
+                fail("review world name must be safe, fresh, and unique: " + REVIEW_WORLD_NAME);
+                return;
+            }
+            if (!client.getWindow().isFullscreen()) {
+                client.getWindow().toggleFullScreen();
+            }
+        } else {
+            GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        }
+        LevelSettings settings = new LevelSettings(
+                "Bridge kit review", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                REVIEW_WORLD ? REVIEW_WORLD_NAME : WORLD, settings, new WorldOptions(427L, false, false),
+                registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        LOGGER.info("{} host renderer={}", TAG, GL11.glGetString(GL11.GL_RENDERER));
+        advance(1, 50);
+    }
+
+    private static void locateEndeavour(Minecraft client) {
+        Optional<Long> carrying = VsClientShipTransforms.shipCarrying(client.player);
+        if (carrying.isEmpty()) {
+            if (++attempts > 120) {
+                fail("the real sandbox Endeavour did not carry the player at its bridge");
+                return;
+            }
+            delay = 10;
+            return;
+        }
+        engineShipId = carrying.orElseThrow();
+        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(client.level, engineShipId);
+        if (extent.isEmpty()) {
+            delay = 10;
+            return;
+        }
+        BlockRegion bounds = extent.orElseThrow();
+        originX = bounds.min().x() + 13;
+        originY = bounds.min().y();
+        originZ = bounds.min().z() + 21;
+        command(client, "voidcraftdev ship here");
+        LOGGER.info("{} live powered Endeavour found engineShipId={} modelOrigin=({},{},{}) extent={}"
+                + " source=scenario sandbox ship endeavour", TAG, engineShipId, originX, originY, originZ, bounds);
+        attempts = 0;
+        advance(21, 35);
+    }
+
+    private static void verifyEndeavourBridge(Minecraft client) {
+        if (shipKey < 0) {
+            if (++attempts > 80) {
+                fail("server did not identify the actual ship key at the Endeavour bridge");
+                return;
+            }
+            delay = 5;
+            return;
+        }
+        net.minecraft.core.BlockPos helmPos = endeavourCell(-2, 2, 16);
+        if (!(client.level.getBlockEntity(helmPos) instanceof BridgeStationBlockEntity)
+                || !VsClientShipTransforms.shipOwningPlacedBlock(client.level, helmPos)
+                        .filter(owner -> owner == engineShipId).isPresent()) {
+            fail("Endeavour Helm is absent or not owned by the discovered live ship");
+            return;
+        }
+        long sharedViewKey = Long.MIN_VALUE;
+        int tiles = 0;
+        for (int x = -4; x <= 4; x++) {
+            for (int y = 2; y <= 5; y++) {
+                net.minecraft.core.BlockPos pos = endeavourCell(x, y, 19);
+                if (!(client.level.getBlockEntity(pos) instanceof ViewscreenBlockEntity screen)
+                        || !VsClientShipTransforms.shipOwningPlacedBlock(client.level, pos)
+                                .filter(owner -> owner == engineShipId).isPresent()) {
+                    fail("Endeavour main viewscreen tile is missing or outside ship ownership at " + pos);
+                    return;
+                }
+                if (screen.signal() != dev.voidcraft.model.viewscreen.ViewscreenSignalState.LIVE
+                        || screen.cameraCell().isEmpty()) {
+                    if (++attempts > 160) {
+                        fail("Endeavour viewscreen did not resolve a powered live camera feed: signal="
+                                + screen.signal() + " camera=" + screen.cameraCell());
+                        return;
+                    }
+                    delay = 5;
+                    return;
+                }
+                if (sharedViewKey == Long.MIN_VALUE) {
+                    sharedViewKey = screen.viewKey();
+                } else if (screen.viewKey() != sharedViewKey) {
+                    fail("Endeavour screen tiles do not share one pooled view key");
+                    return;
+                }
+                tiles++;
+            }
+        }
+        LOGGER.info("{} ENDEAVOUR_BRIDGE PASS poweredScenario=true ship#{} engineShipId={}"
+                + " helmShipOwned=true viewscreenTiles={} sharedViewKey={} feed=LIVE cameraCell=present",
+                TAG, shipKey, engineShipId, tiles, sharedViewKey);
+        attempts = 0;
+        if (REVIEW_WORLD) {
+            // Stand in front of the existing Engineering console for this one-model owner review.
+            endeavourCamera(client, 3.5, 3.62, 14.5, 5.375, 2.66, 14.5);
+            command(client, "gamemode creative");
+            client.options.hideGui = false;
+            advance(32, 40);
+            return;
+        }
+        advance(22, 10);
+    }
+
+    private static void reviewReady(Minecraft client) {
+        if (client.player == null || !client.player.getAbilities().instabuild
+                || VsClientShipTransforms.shipCarrying(client.player).filter(id -> id == engineShipId).isEmpty()) {
+            if (++attempts > 80) {
+                fail("owner review did not settle aboard the live powered Endeavour in Creative");
+            } else {
+                delay = 5;
+            }
+            return;
+        }
+        net.minecraft.core.BlockPos engineering = endeavourCell(5, 2, 14);
+        if (!(client.level.getBlockEntity(engineering) instanceof BridgeStationBlockEntity monitor)
+                || monitor.monitorReadout()[BridgeStationBlockEntity.IDX_PRESENT] != 1) {
+            if (++attempts > 100) {
+                fail("owner monitor has not received its genuine ship engineering readings");
+            } else {
+                delay = 5;
+            }
+            return;
+        }
+        if (!verifyLiveMonitors(client, engineering, monitor.monitorReadout())) {
+            return;
+        }
+        if (!client.getWindow().isFullscreen()) {
+            client.getWindow().toggleFullScreen();
+        }
+        client.options.hideGui = false;
+        client.setScreen(null);
+        if (!monitorPreviewSaved) {
+            monitorPreviewSaved = true;
+            shot(client, "engineering-monitor-owner-ready", 32);
+            return;
+        }
+        LOGGER.info("{} REVIEW_READY world={} ship={} engineShip={} fullscreen={}"
+                + " aboard=true creative=true viewscreenTiles=36"
+                + " return='/tp {} {} {}'",
+                TAG, REVIEW_WORLD_NAME, shipKey, engineShipId, client.getWindow().isFullscreen(),
+                arenaX, arenaY + 2, arenaZ + 14);
+        phase = 100;
+    }
+
+    private static boolean verifyLiveMonitors(Minecraft client, BlockPos engineering, int[] words) {
+        if (liveProofFailure != null) {
+            fail(liveProofFailure);
+            return false;
+        }
+        if (++liveProofWait > 240) {
+            fail("live monitor proof timed out at stage " + liveProofStage);
+            return false;
+        }
+        client.options.hideGui = true;
+        if (liveProofStage == 0) {
+            for (int i = 0; i < MONITOR_CELLS.length; i++) {
+                int[] cell = MONITOR_CELLS[i];
+                BlockPos at = endeavourCell(cell[0], cell[1], cell[2]);
+                if (!(client.level.getBlockEntity(at) instanceof BridgeStationBlockEntity station)
+                        || station.monitorReadout().length != 13 || station.monitorReadout()[0] != 1) {
+                    delay = 5;
+                    return false;
+                }
+                LOGGER.info("{} MONITOR role={} words={} cell={}", TAG, MONITOR_NAMES[i],
+                        java.util.Arrays.toString(station.monitorReadout()), at);
+            }
+            liveProofOriginalTarget = words[BridgeStationBlockEntity.ENG_IDX_TARGET];
+            PENDING.incrementAndGet();
+            client.getSingleplayerServer().execute(() -> {
+                try {
+                    List<Long> keys = BridgeStationBridge.statusSource().orElseThrow()
+                            .reactorComponentKeys(new ShipKey(shipKey));
+                    liveProofReactor = keys.get(0);
+                } catch (RuntimeException error) {
+                    liveProofFailure = "live reactor lookup failed: " + error;
+                } finally {
+                    PENDING.decrementAndGet();
+                }
+            });
+            proofAdvance(1);
+        } else if (liveProofStage == 1) {
+            command(client, "voidcraftdev reactor settarget " + shipKey + " " + liveProofReactor + " 350");
+            proofAdvance(2);
+        } else if (liveProofStage == 2) {
+            if (words[BridgeStationBlockEntity.ENG_IDX_TARGET] != 350
+                    || words[BridgeStationBlockEntity.ENG_IDX_CEILING] != 350) {
+                delay = 5;
+                return false;
+            }
+            LOGGER.info("{} LIVE_TELEMETRY changed target=350 ceiling=350 source=server-command", TAG);
+            proofAdvance(3);
+            shot(client, "live-monitor-reactor-350", 32);
+        } else if (liveProofStage == 3) {
+            command(client, "voidcraftdev reactor settarget " + shipKey + " " + liveProofReactor
+                    + " " + liveProofOriginalTarget);
+            proofAdvance(4);
+        } else if (liveProofStage == 4) {
+            if (words[BridgeStationBlockEntity.ENG_IDX_TARGET] != liveProofOriginalTarget
+                    || words[BridgeStationBlockEntity.ENG_IDX_CEILING] != liveProofOriginalTarget) {
+                delay = 5;
+                return false;
+            }
+            LOGGER.info("{} LIVE_TELEMETRY PASS restored target={} ceiling={}", TAG,
+                    liveProofOriginalTarget, words[BridgeStationBlockEntity.ENG_IDX_CEILING]);
+            proofAdvance(5);
+        } else if (liveProofStage == 5) {
+            ShipMonitorHull.Snapshot hull = ShipMonitorHull.snapshot(client.level, engineering);
+            if (!hull.drawable() || hull.points().isEmpty() || hull.shipId() != engineShipId) {
+                delay = 5;
+                return false;
+            }
+            liveProofHullCount = hull.occupiedBlocks();
+            liveProofHullVersion = hull.version();
+            BlockRegion extent = VsClientShipTransforms.blockExtent(client.level, engineShipId).orElseThrow();
+            for (int xx = extent.min().x(); xx <= extent.max().x() && liveProofCell == null; xx++) {
+                for (int zz = extent.min().z(); zz <= extent.max().z(); zz++) {
+                    BlockPos candidate = new BlockPos(xx, extent.max().y(), zz);
+                    if (client.level.getBlockState(candidate).isAir()) {
+                        liveProofCell = candidate;
+                        break;
+                    }
+                }
+            }
+            if (liveProofCell == null) {
+                fail("no empty hull-top cell for reversible actual-hull live proof");
+                return false;
+            }
+            LOGGER.info("{} ACTUAL_HULL baseline ship={} blocks={} points={} dimensions={}x{}x{}",
+                    TAG, hull.shipId(), hull.occupiedBlocks(), hull.points().size(),
+                    hull.sizeX(), hull.sizeY(), hull.sizeZ());
+            command(client, "setblock " + rawCell(liveProofCell) + " minecraft:stone");
+            proofAdvance(6);
+        } else if (liveProofStage == 6) {
+            ShipMonitorHull.Snapshot hull = ShipMonitorHull.snapshot(client.level, engineering);
+            if (!hull.drawable() || hull.version() <= liveProofHullVersion
+                    || hull.occupiedBlocks() != liveProofHullCount + 1) {
+                delay = 5;
+                return false;
+            }
+            LOGGER.info("{} ACTUAL_HULL added realBlock=true blocks={} previous={} version={}", TAG,
+                    hull.occupiedBlocks(), liveProofHullCount, hull.version());
+            liveProofHullVersion = hull.version();
+            command(client, "setblock " + rawCell(liveProofCell) + " minecraft:air");
+            proofAdvance(7);
+        } else if (liveProofStage == 7) {
+            ShipMonitorHull.Snapshot hull = ShipMonitorHull.snapshot(client.level, engineering);
+            if (!hull.drawable() || hull.version() <= liveProofHullVersion
+                    || hull.occupiedBlocks() != liveProofHullCount
+                    || !client.level.getBlockState(liveProofCell).isAir()) {
+                delay = 5;
+                return false;
+            }
+            LOGGER.info("{} ACTUAL_HULL PASS ship={} restoredBlocks={} version={} actualShip=true",
+                    TAG, hull.shipId(), hull.occupiedBlocks(), hull.version());
+            proofAdvance(8);
+        } else if (liveProofStage == 8) {
+            if (monitorTour == MONITOR_CELLS.length) {
+                endeavourCamera(client, 3.5, 3.62, 14.5, 5.375, 2.66, 14.5);
+                proofAdvance(10);
+                delay = 20;
+                return false;
+            }
+            int[] cell = MONITOR_CELLS[monitorTour];
+            BlockState state = client.level.getBlockState(endeavourCell(cell[0], cell[1], cell[2]));
+            Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            double targetX = cell[0] + 0.5 + facing.getStepX() * 0.1265625;
+            double targetZ = cell[2] + 0.5 + facing.getStepZ() * 0.1265625;
+            endeavourCamera(client, targetX + facing.getStepX() * 1.9, cell[1] + 1.62,
+                    targetZ + facing.getStepZ() * 1.9, targetX, cell[1] + 0.66, targetZ);
+            proofAdvance(9);
+            delay = 20;
+        } else if (liveProofStage == 9) {
+            String name = MONITOR_NAMES[monitorTour++];
+            proofAdvance(8);
+            shot(client, "live-role-" + name, 32);
+        } else if (liveProofStage == 10) {
+            return true;
+        }
+        return false;
+    }
+
+    private static void proofAdvance(int next) {
+        liveProofStage = next;
+        liveProofWait = 0;
+    }
+
+    private static String rawCell(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    private static net.minecraft.core.BlockPos endeavourCell(int x, int y, int z) {
+        return new net.minecraft.core.BlockPos(originX + x, originY + y, originZ + z);
+    }
+
+    private static void endeavourCamera(Minecraft client, double eyeX, double eyeY, double eyeZ,
+            double targetX, double targetY, double targetZ) {
+        Matrix4dc shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engineShipId)
+                .orElseThrow(() -> new IllegalStateException("live Endeavour render transform unavailable"));
+        Vector3d eye = shipToWorld.transformPosition(new Vector3d(originX + eyeX, originY + eyeY, originZ + eyeZ));
+        Vector3d target = shipToWorld.transformPosition(
+                new Vector3d(originX + targetX, originY + targetY, originZ + targetZ));
+        teleport(client, eye, target);
+    }
+
+    private static void teleport(Minecraft client, Vector3d eye, Vector3d target) {
+        double dx = target.x - eye.x;
+        double dy = target.y - eye.y;
+        double dz = target.z - eye.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                eye.x, eye.y - 1.62, eye.z, yaw, pitch));
+    }
+
+    private static void shot(Minecraft client, String name, int nextPhase) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} SHOT {} bytes={} path=screenshots/{}.png result={}", TAG, name,
+                    screenshotBytes(client, name), name, message.getString());
+            PENDING.decrementAndGet();
+            phase = nextPhase;
+        });
+    }
+
+    private static long screenshotBytes(Minecraft client, String name) {
+        try {
+            return java.nio.file.Files.size(client.gameDirectory.toPath().resolve("screenshots")
+                    .resolve(name + ".png"));
+        } catch (java.io.IOException ignored) {
+            return 0;
+        }
+    }
+
+    private static void command(Minecraft client, String value) {
+        if (client.player == null || client.player.connection == null) {
+            fail("no integrated-server command connection");
+            return;
+        }
+        client.player.connection.sendCommand(value);
+    }
+
+    private static void advance(int next, int ticks) {
+        if (failed) {
+            return;
+        }
+        phase = next;
+        delay = ticks;
+    }
+
+    private static void fail(String reason) {
+        if (failed) {
+            return;
+        }
+        LOGGER.error("{} FAILED {}", TAG, reason);
+        failed = true;
+        phase = -1;
+    }
+}

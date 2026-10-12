@@ -1,0 +1,148 @@
+PRE-CHANGE WORLD (the shipped 384 m dimension, y -64 to 319)
+  content: Voidcraft space content: types=1 regions=9 distributions=9 curated=1 addressable=21021 generation=1 fingerprint=67a1638ec04c4a2b refused=0
+  setblock at y 320: That position is out of this world | at y -65: That position is out of this world
+  an armor stand placed at y -200 (below the void line min_y - 64 = -128) survives: False
+  an armor stand at y 400 (above the old top) is present: True
+  block light at the old top: y319=15 y320=14 y325=9 y334=0 (the border section holds light data)
+  ship 1 shipyard anchor y: 128.5000000000002
+  space.dat 2ac47cbfe36d6e0e | space-objects.dat 2ee3b2b75b06aa5a
+
+== up-1024  steps [[-64, 1024]]
+  boot 0: type from datapack, y -64 to 959; heightmap chunks ignored (recomputed) by the server: 448; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 0
+    setblock at the new top: Changed the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    light from a glowstone at y 330 down across the old top: {'330': 15, '329': 14, '325': 10, '319': 4, '318': 3, '316': 1}
+    an armor stand at y -200 survives: False
+    a ship assembled after the change: shipyard anchor y 448.5, its blocks are in section(s) [28:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 65 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  a reboot on the last type changes nothing: True
+
+== sym-1024  steps [[-384, 1024]]
+  boot 0: type from datapack, y -384 to 639; heightmap chunks ignored (recomputed) by the server: 448; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 6
+      /height/40,40/motionBlocking: -64 -> -384
+      /height/40,40/oceanFloor: -64 -> -384
+      /height/40,40/worldSurface: -64 -> -384
+      /height/50,50/motionBlocking: -64 -> -384
+      /height/50,50/oceanFloor: -64 -> -384
+      /height/50,50/worldSurface: -64 -> -384
+    setblock at the new top: Changed the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    light from a glowstone at y 330 down across the old top: {'330': 15, '329': 14, '325': 10, '319': 4, '318': 3, '316': 1}
+    an armor stand at y -200 survives: True
+    a ship assembled after the change: shipyard anchor y 128.5, its blocks are in section(s) [8:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 64 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  a reboot on the last type changes nothing: True
+
+== jar-sym-1024  steps [[-384, 1024]]
+  boot 0: type from jar, y -384 to 639; heightmap chunks ignored (recomputed) by the server: 448; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 6
+      /height/40,40/motionBlocking: -64 -> -384
+      /height/40,40/oceanFloor: -64 -> -384
+      /height/40,40/worldSurface: -64 -> -384
+      /height/50,50/motionBlocking: -64 -> -384
+      /height/50,50/oceanFloor: -64 -> -384
+      /height/50,50/worldSurface: -64 -> -384
+    setblock at the new top: Changed the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    light from a glowstone at y 330 down across the old top: {'330': 15, '329': 14, '325': 10, '319': 4, '318': 3, '316': 1}
+    an armor stand at y -200 survives: True
+    a ship assembled after the change: shipyard anchor y 128.5, its blocks are in section(s) [8:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 64 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  a reboot on the last type changes nothing: True
+
+== up-2096  steps [[-64, 2096]]
+  boot 0: type from datapack, y -64 to 2031; heightmap chunks ignored (recomputed) by the server: 448; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 0
+    setblock at the new top: Changed the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    light from a glowstone at y 330 down across the old top: {'330': 15, '329': 14, '325': 10, '319': 4, '318': 3, '316': 1}
+    an armor stand at y -200 survives: False
+    a ship assembled after the change: shipyard anchor y 984.5, its blocks are in section(s) [61:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 132 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  a reboot on the last type changes nothing: True
+
+== chain  steps [[-64, 1024], [-64, 2096]]
+  boot 0: type from datapack, y -64 to 959; heightmap chunks ignored (recomputed) by the server: 448; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 0
+    setblock at the new top: Changed the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    light from a glowstone at y 330 down across the old top: {'330': 15, '329': 14, '325': 10, '319': 4, '318': 3, '316': 1}
+    an armor stand at y -200 survives: False
+    a ship assembled after the change: shipyard anchor y 448.5, its blocks are in section(s) [28:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 65 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  boot 1: type from datapack, y -64 to 2031; heightmap chunks ignored (recomputed) by the server: 0; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 9
+      /height/20,20/motionBlocking: 318 -> -17
+      /height/20,20/oceanFloor: 318 -> -17
+      /height/20,20/worldSurface: 318 -> -17
+      /height/40,40/motionBlocking: 331 -> 133
+      /height/40,40/oceanFloor: 331 -> 133
+      /height/40,40/worldSurface: 331 -> 133
+      /height/8,8/motionBlocking: 952 -> 444
+      /height/8,8/oceanFloor: 952 -> 444
+      /height/8,8/worldSurface: 952 -> 444
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 132 sections, heightmaps {'OCEAN_FLOOR': 52, 'MOTION_BLOCKING_NO_LEAVES': 52, 'MOTION_BLOCKING': 52, 'WORLD_SURFACE': 52}
+  a reboot on the last type changes nothing: True
+
+== shift-448  steps [[-128, 448]]
+  boot 0: type from datapack, y -128 to 319; heightmap chunks ignored (recomputed) by the server: 0; errors: 0; wrong-location 0; failed block entities 0
+    differences from the previous state, other than the type's own numbers: 12
+      /height/20,20/motionBlocking: 318 -> 254
+      /height/20,20/oceanFloor: 318 -> 254
+      /height/20,20/worldSurface: 318 -> 254
+      /height/40,40/motionBlocking: -64 -> -128
+      /height/40,40/oceanFloor: -64 -> -128
+      /height/40,40/worldSurface: -64 -> -128
+      /height/50,50/motionBlocking: -64 -> -128
+      /height/50,50/oceanFloor: -64 -> -128
+      /height/50,50/worldSurface: -64 -> -128
+      /height/8,8/motionBlocking: 320 -> 256
+      /height/8,8/oceanFloor: 320 -> 256
+      /height/8,8/worldSurface: 320 -> 256
+    setblock at the new top: Could not set the block | one above: That position is out of this world | at the new bottom: Changed the block | one below: That position is out of this world
+    stale light after breaking the old-top glowstone, y 317-335: none (all 0)
+    light up through the new sections after replacing it, y 319-334: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    an armor stand at y -200 survives: False
+    a ship assembled after the change: shipyard anchor y 96.5, its blocks are in section(s) [6:16]
+    the pre-change ship: shipyard anchor y 128.5, blocks in [8:16]
+    space.dat / space-objects.dat byte for byte as before: {'space.dat': True, 'space-objects.dat': True}
+    chunk (0,0) is stored with 29 sections, heightmaps {'OCEAN_FLOOR': 37, 'MOTION_BLOCKING_NO_LEAVES': 37, 'MOTION_BLOCKING': 37, 'WORLD_SURFACE': 37}
+  a reboot on the last type changes nothing: True
+
+== rollback-up (the world after up-1024, the dimension put back to 384 m)
+  heightmap chunks recomputed: 2332; errors other than Valkyrien Skies' data-fixer lines: 0; failed block entities 0
+    /scan/0,0: [-4:512, 19:512, 59:2049] -> [-4:512, 19:512]
+    /scan/2,2: [-4:1, 20:1] -> [-4:1]
+    /ships/2/shipyardScan: [28:16] -> []
+  ship 2: anchor y 448.5, blocks in section(s) []
+  ship 1: anchor y 128.5, blocks in section(s) [8:16]
+  the ship assembled after the change was at anchor y {'2': 448.5}
+
+== rollback-sym (the world after sym-1024, the dimension put back to 384 m)
+  heightmap chunks recomputed: 2332; errors other than Valkyrien Skies' data-fixer lines: 0; failed block entities 0
+    /scan/0,0: [-4:512, 19:512, 39:2049] -> [-4:512, 19:512]
+    /scan/2,2: [-24:1, 20:1] -> []
+  ship 2: anchor y 128.5, blocks in section(s) [8:16]
+  ship 1: anchor y 128.5, blocks in section(s) [8:16]
+  the ship assembled after the change was at anchor y {'2': 128.5}
+
+== fixture on fixture-shipped: 0 differences from the untrimmed pre-change world, heightmap chunks recomputed 0
+== fixture on fixture--384-1024: 6 differences from the untrimmed pre-change world, heightmap chunks recomputed 192

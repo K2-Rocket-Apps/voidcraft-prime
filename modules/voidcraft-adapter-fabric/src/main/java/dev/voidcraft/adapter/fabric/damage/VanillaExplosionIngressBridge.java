@@ -1,16 +1,22 @@
 package dev.voidcraft.adapter.fabric.damage;
 
 import dev.voidcraft.application.damage.ExternalExplosionIngress;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ExplosionDamageCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,6 +37,8 @@ public final class VanillaExplosionIngressBridge {
     private static int refusalsSinceWarning;
 
     private static volatile Runtime runtime;
+    private static final ThreadLocal<ShieldDetonation> SHIELD_DETONATION = new ThreadLocal<>();
+    private static final ThreadLocal<WorldWarhead> WORLD_WARHEAD = new ThreadLocal<>();
 
     private VanillaExplosionIngressBridge() {
     }
@@ -45,6 +53,77 @@ public final class VanillaExplosionIngressBridge {
     /** Clears the current server's ingress before another integrated world can start. */
     public static void uninstall() {
         runtime = null;
+        SHIELD_DETONATION.remove();
+        WORLD_WARHEAD.remove();
+    }
+
+    /**
+     * Called after vanilla moves a primed TNT, before it decrements the fuse. The application
+     * finds the first holding shell crossed by that movement; the same TNT then detonates at the
+     * exact shell point using Minecraft's ordinary explosion effects and block interaction.
+     */
+    public static boolean contactPrimedTnt(PrimedTnt tnt, WorldPoint from) {
+        Objects.requireNonNull(tnt, "tnt");
+        Objects.requireNonNull(from, "from");
+        if (!(tnt.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        Runtime active = runtime;
+        if (active == null || active.server() != level.getServer() || !level.getServer().isSameThread()) {
+            return false;
+        }
+        WorldPoint to = new WorldPoint(tnt.getX(), tnt.getY(), tnt.getZ());
+        var contacted = active.ingress().contactPrimedTnt(dimensionKeyOf(level), from, to);
+        if (contacted.isEmpty()) {
+            return false;
+        }
+        ExternalExplosionIngress.TntContact contact = contacted.orElseThrow();
+        if (!contact.submitted()) {
+            LOGGER.warn("primed TNT contacted shield {} but its authoritative damage request was refused",
+                    contact.ship());
+        }
+        WorldPoint point = contact.detonation();
+        tnt.setPos(point.x(), point.y(), point.z());
+        tnt.discard();
+        ShieldDetonation previous = SHIELD_DETONATION.get();
+        SHIELD_DETONATION.set(new ShieldDetonation(tnt, contact.ship(), contact.submitted()));
+        try {
+            level.explode(tnt, point.x(), point.y(), point.z(), 4.0F, Level.ExplosionInteraction.TNT);
+        } finally {
+            if (previous == null) {
+                SHIELD_DETONATION.remove();
+            } else {
+                SHIELD_DETONATION.set(previous);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Detonates an armed round at terrain with its native warhead energy and attacker. Minecraft
+     * still resolves ordinary terrain and entity effects; the synchronous explosion ingress uses
+     * this context only for nearby ship hull and shield damage.
+     */
+    public static void explodeWorldWarhead(
+            ServerLevel level, WorldPoint point, float radius, int energy,
+            Optional<DamageProvenance> provenance, ExplosionDamageCalculator calculator) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(point, "point");
+        Objects.requireNonNull(provenance, "provenance");
+        Objects.requireNonNull(calculator, "calculator");
+        WorldWarhead previous = WORLD_WARHEAD.get();
+        WORLD_WARHEAD.set(new WorldWarhead(level, point, radius,
+                new ExternalExplosionIngress.BlastOverride(energy, provenance)));
+        try {
+            level.explode(null, null, calculator, point.x(), point.y(), point.z(), radius,
+                    false, Level.ExplosionInteraction.TNT);
+        } finally {
+            if (previous == null) {
+                WORLD_WARHEAD.remove();
+            } else {
+                WORLD_WARHEAD.set(previous);
+            }
+        }
     }
 
     /**
@@ -59,7 +138,8 @@ public final class VanillaExplosionIngressBridge {
      * for the one that stalls the server thread.
      */
     public static void intercept(
-            ServerLevel level, double x, double y, double z, float radius, List<BlockPos> toBlow) {
+            ServerLevel level, Entity source, double x, double y, double z,
+            float radius, List<BlockPos> toBlow) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(toBlow, "toBlow");
         Runtime active = runtime;
@@ -71,9 +151,27 @@ public final class VanillaExplosionIngressBridge {
         for (BlockPos position : toBlow) {
             translated.add(cellOf(position));
         }
+        ShieldDetonation contact = SHIELD_DETONATION.get();
+        Optional<dev.voidcraft.model.ship.ShipKey> alreadyCharged =
+                source != null && contact != null && contact.source() == source && contact.submitted()
+                        ? Optional.of(contact.ship()) : Optional.empty();
+        WorldWarhead warhead = WORLD_WARHEAD.get();
+        boolean isWorldWarhead = source == null && warhead != null
+                && warhead.matches(level, x, y, z, radius);
         ExternalExplosionIngress.IngressResult result = active.ingress().intercept(
-                dimensionKeyOf(level), new WorldPoint(x, y, z), radius, translated);
+                dimensionKeyOf(level), new WorldPoint(x, y, z), radius, translated,
+                source instanceof PrimedTnt
+                        ? ExternalExplosionIngress.SourceKind.PRIMED_TNT
+                        : isWorldWarhead ? ExternalExplosionIngress.SourceKind.WORLD_WARHEAD
+                                : ExternalExplosionIngress.SourceKind.OTHER,
+                alreadyCharged,
+                isWorldWarhead ? Optional.of(warhead.override()) : Optional.empty());
         if (result.protectedBlockCount() == 0) {
+            // A blast can reach only a shield shell, with no ship blocks in vanilla's list.
+            // It still needs refusal diagnostics when its authoritative request cannot queue.
+            if (result.submittedShipCount() > 0 || result.refusedShipCount() > 0) {
+                report(level, x, y, z, radius, result, System.nanoTime() - startedNanos);
+            }
             return;
         }
         // The ingress removes ship cells and keeps every other entry in order, so what is left of
@@ -155,6 +253,20 @@ public final class VanillaExplosionIngressBridge {
         Runtime {
             Objects.requireNonNull(server, "server");
             Objects.requireNonNull(ingress, "ingress");
+        }
+    }
+
+    private record ShieldDetonation(Entity source, dev.voidcraft.model.ship.ShipKey ship, boolean submitted) {
+    }
+
+    private record WorldWarhead(
+            ServerLevel level, WorldPoint point, float radius,
+            ExternalExplosionIngress.BlastOverride override) {
+
+        boolean matches(ServerLevel current, double x, double y, double z, float blastRadius) {
+            return level == current && Double.compare(point.x(), x) == 0
+                    && Double.compare(point.y(), y) == 0 && Double.compare(point.z(), z) == 0
+                    && Float.compare(radius, blastRadius) == 0;
         }
     }
 }

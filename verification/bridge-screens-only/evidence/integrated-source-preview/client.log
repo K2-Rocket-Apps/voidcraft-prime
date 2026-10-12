@@ -1,0 +1,863 @@
+Picked up JAVA_TOOL_OPTIONS: -Dvoidcraft.bridgeKit.reviewWorld=true -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeKit.reviewWorldName=bridge-kit-review-20261012T051738Z-f9e64878
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+
+> Task :compileClientJava
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\.gradle\loom-cache\remapped_mods\loom_mappings_1_20_1_layered_hash_2198_v2\org\valkyrienskies\valkyrienskies-120-fabric\2.4.11\valkyrienskies-120-fabric-2.4.11.jar(/org/joml/primitives/AABBd.class): warning: [classfile] MethodParameters attribute introduced in version 52.0 class files is ignored in version 46.0 class files
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\GameRendererGravityMixin.java:40: warning: Unable to locate method mapping for @At(INVOKE.<target>) 'Lcom/mojang/blaze3d/systems/RenderSystem;setInverseViewRotationMatrix(Lorg/joml/Matrix3f;)V'
+    @Inject(method = "renderLevel",
+    ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\mixin\ClientLevelShipAnimateTickMixin.java:30: warning: Cannot find target for @Shadow method in net.minecraft.client.multiplayer.ClientLevel
+    @Shadow(remap = false)
+    ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\RenderSystemAccessor.java:19: warning: Unable to locate obfuscation mapping for @Accessor target shaderLightDirections
+    @Accessor("shaderLightDirections")
+    ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:35: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:37: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:39: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:41: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:43: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:45: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:47: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:49: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\TacticalPlotView.java:79: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(() -> {
+                ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\hud\TacticalOverlayView.java:147: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(draw);
+                ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\model\StaticMeshModel.java:84: warning: [deprecation] LOCATION_BLOCKS in TextureAtlas has been deprecated
+        return sprites.apply(new Material(TextureAtlas.LOCATION_BLOCKS, new ResourceLocation(texture)));
+                                                      ^
+C:\Users\kihi2024\.codex\worktrees\issue-427-bridge-kit\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\sensor\ScienceHud.java:149: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+            graphics.drawManaged(DRAW_PLOT);
+                    ^
+16 warnings
+
+> Task :processClientResources UP-TO-DATE
+> Task :clientClasses
+> Task :generateLog4jConfig UP-TO-DATE
+> Task :generateRemapClasspath UP-TO-DATE
+> Task :generateDLIConfig UP-TO-DATE
+> Task :configureLaunch UP-TO-DATE
+> Task :downloadAssets UP-TO-DATE
+> Task :configureClientLaunch UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+
+> Task :runClient
+Picked up JAVA_TOOL_OPTIONS: -Dvoidcraft.bridgeKit.reviewWorld=true -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeKit.reviewWorldName=bridge-kit-review-20261012T051738Z-f9e64878
+[01:18:22] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[01:18:23] [main/INFO] (FabricLoader) Loading 62 mods:
+	- fabric-api 0.92.6+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.14+1802ada577
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-blockrenderlayer-v1 1.1.42+1802ada577
+	- fabric-client-tags-api-v1 1.1.3+1802ada577
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.67+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.3.7+1802ada577
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.5+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-key-binding-api-v1 1.0.38+1802ada577
+	- fabric-keybindings-v0 0.2.36+df3654b377
+	- fabric-language-kotlin 1.11.0+kotlin.2.0.0
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-model-loading-api-v1 1.0.4+1802ada577
+	- fabric-models-v0 0.4.3+9386d8a777
+	- fabric-networking-api-v1 1.3.14+a158aa0477
+	- fabric-networking-v0 0.3.54+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.24+1802ada577
+	- fabric-registry-sync-v0 2.3.6+1802ada577
+	- fabric-renderer-api-v1 3.2.2+1802ada577
+	- fabric-renderer-indigo 1.5.3+85287f9f77
+	- fabric-renderer-registries-v1 3.2.47+df3654b377
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-rendering-v0 1.1.50+df3654b377
+	- fabric-rendering-v1 3.0.9+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-api-v1 2.0.9+1802ada577
+	- fabric-screen-handler-api-v1 1.3.33+1802ada577
+	- fabric-sound-api-v1 1.0.14+1802ada577
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.17.2
+	- forgeconfigapiport 8.0.3
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.0
+	- valkyrienskies 2.4.11
+	- voidcraft 0.1.0
+[01:18:23] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/C:/Users/kihi2024/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.3+mixin.0.8.7/3e535042688d1265447e52ad86950b7d9678a5fa/sponge-mixin-0.16.3+mixin.0.8.7.jar Service=Knot/Fabric Env=CLIENT
+[01:18:23] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[01:18:23] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_17
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport$Spell from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target net.mehvahdjukaar.moonlight.core.misc.FakeServerLevel was not found valkyrienskies-common.mixins.json:mod_compat.moonlight.MixinFakeServerLevel from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/sonicether/soundphysics/SoundPhysics (java.lang.ClassNotFoundException: com/sonicether/soundphysics/SoundPhysics)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/RenderContextImpl (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/RenderContextImpl)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.Chainable was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainable from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.ChainCollisionEntity was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainCollisionEntity from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.kinetics.base.BlockBreakingKineticBlockEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinBlockBreakingKineticTileEntity from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.contraptions.ControlledContraptionEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinControlledContraptionEntity from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.client.render.entity.ChainKnotEntityRenderer was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.client.MixinChainKnotEntityRenderer from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/foundation/render/BlockEntityRenderHelper (java.lang.ClassNotFoundException: com/simibubi/create/foundation/render/BlockEntityRenderHelper)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.foundation.render.BlockEntityRenderHelper was not found valkyrienskies-fabric.mixins.json:compat.create.client.MixinBlockEntityRenderHelper from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorBlockEntity was not found valkyrienskies-fabric.mixins.json:compat.create.client.MixinChainConveyorBlockEntity from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ContraptionHandlerClient (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ContraptionHandlerClient)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.contraptions.ContraptionHandlerClient was not found valkyrienskies-fabric.mixins.json:compat.create.client.MixinContraptionHandlerClient from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator (java.lang.ClassNotFoundException: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target io.github.fabricators_of_create.porting_lib.block.CullingBlockEntityIterator was not found valkyrienskies-fabric.mixins.json:compat.create.client.MixinCullingBlockEntityIterator from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.contraptions.glue.SuperGlueSelectionHandler was not found valkyrienskies-fabric.mixins.json:compat.create.client.MixinSuperGlueSelectionHandler from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: traben/entity_model_features/models/animation/EMFAnimationEntityContext (java.lang.ClassNotFoundException: traben/entity_model_features/models/animation/EMFAnimationEntityContext)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target traben.entity_model_features.models.animation.EMFAnimationEntityContext was not found valkyrienskies-fabric.mixins.json:compat.emf.MixinEMFAnimationEntityContext from mod valkyrienskies
+[01:18:24] [main/WARN] (FabricLoader/Mixin) Error loading class: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer (java.lang.ClassNotFoundException: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer)
+[01:18:24] [main/WARN] (FabricLoader/Mixin) @Mixin target me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer was not found valkyrienskies-fabric.mixins.json:compat.sodium.MixinSodiumWorldRenderer from mod valkyrienskies
+[01:18:25] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
+[01:18:26] [main/WARN] (PerfmonDisabled) Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[01:18:30] [Datafixer Bootstrap/INFO] (Minecraft) 188 Datafixer optimizations took 133 milliseconds
+[01:18:32] [Render thread/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[01:18:33] [Render thread/INFO] (Minecraft) Setting user: Player455
+[01:18:33] [Render thread/WARN] (voidcraft) Voidcraft developer commands are ENABLED (-Dvoidcraft.devCommands=true): /voidcraftdev is registered for permission-level-4 operators. Never set this on a server players other than developers can reach.
+[01:18:33] [Render thread/INFO] (voidcraft) Voidcraft Prime baseline initialised on the common entry point. Shield emitter type and physical bridge stations are registered.
+[01:18:34] [Render thread/INFO] (VSCoreProviderImpl) Initialized VSCore on Fabric!
+[01:18:34] [Render thread/ERROR] (Minecraft) No data fixer registered for valkyrienskies:ship_mounting_entity
+[01:18:34] [Render thread/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+[01:18:35] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT installed
+[01:18:35] [Render thread/INFO] (voidcraft/client) Voidcraft Prime baseline initialised on the client entry point. Bridge console screens, the shield impact renderer, the weapon beam renderer, the thruster exhaust renderer, the Science console readout, and the guided-weapon presentation receivers, projectile renderer, layered impact renderer, and the point-defense tracer receiver and renderer are registered.
+[01:18:35] [Render thread/INFO] (Indigo) [Indigo] Registering Indigo renderer!
+[01:18:35] [Render thread/INFO] (Minecraft) Backend library: LWJGL version 3.3.1 SNAPSHOT
+[01:18:37] [Render thread/INFO] (Minecraft) Reloading ResourceManager: vanilla, fabric (fabric-rendering-data-attachment-v1, fabric-networking-v0, fabric-particles-v1, fabric-registry-sync-v0, fabricloader, fabric-key-binding-api-v1, fabric-item-api-v1, fabric-blockrenderlayer-v1, fabric-block-view-api-v2, fabric-loot-tables-v1, fabric-dimensions-v1, fabric-transfer-api-v1, fabric-rendering-v0, fabric-convention-tags-v1, forgeconfigapiport, fabric-model-loading-api-v1, fabric-containers-v0, fabric-resource-conditions-api-v1, fabric-rendering-v1, fabric-networking-api-v1, fabric-screen-api-v1, fabric-rendering-fluids-v1, fabric-sound-api-v1, fabric-transitive-access-wideners-v1, fabric-client-tags-api-v1, fabric-message-api-v1, fabric-events-lifecycle-v0, fabric-renderer-api-v1, fabric-mining-level-api-v1, fabric-entity-events-v1, fabric-block-api-v1, fabric-item-group-api-v1, fabric-data-attachment-api-v1, fabric-crash-report-info-v1, fabric-content-registries-v0, fabric-game-rule-api-v1, fabric-resource-loader-v0, fabric-loot-api-v2, fabric-gametest-api-v1, fabric-events-interaction-v0, fabric-screen-handler-api-v1, fabric-recipe-api-v1, fabric-command-api-v1, fabric-object-builder-api-v1, fabric-lifecycle-events-v1, voidcraft, fabric-language-kotlin, fabric-api, fabric-models-v0, fabric-renderer-indigo, fabric-data-generation-api-v1, fabric-api-base, fabric-keybindings-v0, fabric-renderer-registries-v1, valkyrienskies, fabric-commands-v0, fabric-biome-api-v1, fabric-api-lookup-api-v1, fabric-command-api-v2)
+[01:18:37] [Worker-Main-9/INFO] (Minecraft) Found unifont_all_no_pua-15.0.06.hex, loading
+[01:18:37] [Realms Notification Availability checker #1/INFO] (Minecraft) Could not authorize you against Realms server: java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC
+[01:18:37] [Render thread/INFO] (Minecraft) Found new data pack fabric, loading it automatically
+[01:18:38] [Worker-Main-13/WARN] (Minecraft) Unable to load model: 'minecraft:valkyrienskies' referenced from: valkyrienskies:test_flap#facing=north: java.io.FileNotFoundException: minecraft:models/valkyrienskies.json
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_flap#facing=north:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_wing#facing=east:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_wing#facing=south:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_flap#inventory:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_flap#facing=west:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_wing#facing=up:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_wing#inventory:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:39] [Worker-Main-13/WARN] (Minecraft) Missing textures in model valkyrienskies:test_flap#facing=down:
+    minecraft:textures/atlas/blocks.png:valkyrienskies:test_wing
+[01:18:40] [Render thread/INFO] (Minecraft) Loaded 7 recipes
+[01:18:40] [Render thread/INFO] (Minecraft) Loaded 1271 advancements
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/aluminum' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/annealed_copper' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/beryllium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/charcoal' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/cobalt' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/constantan' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/electrum' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/gallium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/iridium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lead' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lithium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/magnetic_iron' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neodymium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neutronium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/nickel' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/opal' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/osmium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/polyethylene' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/silver' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tantalum' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tin' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/titanium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/uranium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/vanadium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/zinc' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_aluminum' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_beryllium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_cobalt' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_iridium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lead' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lithium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_magnetite' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_neodymium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_nickel' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_opal' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_osmium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_silver' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tantalite' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tin' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_titanium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_uranium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_vanadium' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_zinc' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'minecraft:carpets' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'hexcasting:slate_blocks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'hexcasting:amethyst_blocks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'immersive_weathering:leaf_piles' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'woodworks:leaf_piles' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create:windmill_sails' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:item_vaults' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:shipping_containers' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chiseled_travertine' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_wall' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_bricks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_bricks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_wall' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_bricks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_wall' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tiles' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_tiles' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_slab' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_wall' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_slabs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_bricks' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_slabs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_stairs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_slabs' doesn't exist!
+[01:18:40] [Render thread/WARN] (MassDatapackResolver) No specified tag 'simplest_compression:compressed_sand' doesn't exist!
+[01:18:41] [Render thread/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.963 ms
+[01:18:41] [Server thread/INFO] (Minecraft) Starting integrated minecraft server version 1.20.1
+[01:18:41] [Server thread/INFO] (Minecraft) Generating keypair
+[01:18:41] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for getLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[01:18:41] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for setLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[01:18:41] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+[01:18:42] [Server thread/INFO] (Fl) We are not using UDP, falling back to TCP
+[01:18:42] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+[01:18:43] [Render thread/INFO] (Minecraft) Preparing spawn area: 0%
+[01:18:43] [Render thread/INFO] (Minecraft) Preparing spawn area: 0%
+[01:18:43] [Render thread/INFO] (Minecraft) Preparing spawn area: 22%
+[01:18:44] [Render thread/INFO] (Minecraft) Preparing spawn area: 74%
+[01:18:44] [Render thread/INFO] (Minecraft) Time elapsed: 1624 ms
+[01:18:44] [Server thread/INFO] (voidcraft) Shield tuning profile 'standard': 1000 watt-ticks and 4 W of recharge per emitter
+[01:18:44] [Server thread/INFO] (voidcraft) Voidcraft damage protection: unclaimed ships are open to any attributed attacker (voidcraft.damage.unclaimed=open)
+[01:18:44] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[01:18:44] [Server thread/INFO] (voidcraft/space) Voidcraft space pinned this world to placement generation 2
+[01:18:44] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+[01:18:44] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[01:18:44] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[01:18:45] [Server thread/INFO] (Minecraft) Changing view distance to 12, from 10
+[01:18:45] [Server thread/INFO] (Minecraft) Changing simulation distance to 12, from 0
+[01:18:46] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT host renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+[01:18:46] [Render thread/WARN] (Minecraft) Missing sound for event: minecraft:item.goat_horn.play
+[01:18:46] [Render thread/WARN] (Minecraft) Missing sound for event: minecraft:entity.goat.screaming.horn_break
+[01:18:46] [Server thread/INFO] (Minecraft) Player455[local:E:4ad1cd87] logged in with entity id 1 at (5.5, -60.0, -7.5)
+[01:18:46] [Server thread/INFO] (Minecraft) Player455 joined the game
+[01:18:47] [Render thread/INFO] (Minecraft) OpenAL initialized on device OpenAL Soft on Speaker (Realtek(R) Audio)
+[01:18:47] [Render thread/INFO] (Minecraft) Sound engine started
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/aluminum' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/annealed_copper' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/beryllium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/charcoal' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/cobalt' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/constantan' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/electrum' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/gallium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/iridium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lead' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lithium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/magnetic_iron' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neodymium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neutronium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/nickel' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/opal' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/osmium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/polyethylene' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/silver' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tantalum' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tin' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/titanium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/uranium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/vanadium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/zinc' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_aluminum' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_beryllium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_cobalt' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_iridium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lead' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lithium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_magnetite' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_neodymium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_nickel' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_opal' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_osmium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_silver' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tantalite' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tin' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_titanium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_uranium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_vanadium' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_zinc' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'minecraft:carpets' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'hexcasting:slate_blocks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'hexcasting:amethyst_blocks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'immersive_weathering:leaf_piles' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'woodworks:leaf_piles' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create:windmill_sails' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:item_vaults' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:shipping_containers' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chiseled_travertine' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_wall' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_bricks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_bricks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_wall' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_bricks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_wall' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tiles' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_tiles' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_slab' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_wall' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_slabs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_bricks' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_slabs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_stairs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_slabs' doesn't exist!
+[01:18:48] [Render thread/WARN] (MassDatapackResolver) No specified tag 'simplest_compression:compressed_sand' doesn't exist!
+[01:18:48] [Render thread/INFO] (Minecraft) Loaded 2 advancements
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 2048x1024x4 minecraft:textures/atlas/blocks.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 256x256x4 minecraft:textures/atlas/signs.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 512x512x4 minecraft:textures/atlas/shield_patterns.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 512x512x4 minecraft:textures/atlas/banner_patterns.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 1024x1024x4 minecraft:textures/atlas/armor_trims.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 128x64x4 minecraft:textures/atlas/decorated_pot.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 256x256x4 minecraft:textures/atlas/chest.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 512x256x4 minecraft:textures/atlas/beds.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 512x256x4 minecraft:textures/atlas/shulker_boxes.png-atlas
+[01:18:48] [Render thread/WARN] (Minecraft) Shader rendertype_entity_translucent_emissive could not find sampler named Sampler2 in the specified shader program.
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 256x256x0 minecraft:textures/atlas/particles.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 256x256x0 minecraft:textures/atlas/paintings.png-atlas
+[01:18:48] [Render thread/INFO] (Minecraft) Created: 128x128x0 minecraft:textures/atlas/mob_effects.png-atlas
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Gamerule doDaylightCycle is now set to: false]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Gamerule doWeatherCycle is now set to: false]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Set the weather to clear]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Set the time to 6000]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Gamerule doDaylightCycle is now set to: false
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 729 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 297 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 286 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 286 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 702 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Successfully filled 275 block(s)]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -2, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -2, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -1, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -1, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 1, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 1, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -2, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -2, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -1, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -1, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 1, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 1, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 2, -56, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 2, -53, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 2, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 2, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -4, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 3, -55, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -4, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 3, -54, -12]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -9, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -9, -59, -6]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -6, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -6, -59, -6]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -3, -59, -6]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -59, -6]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 3, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 3, -59, -6]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 6, -59, -7]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 6, -59, -6]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Gamerule doWeatherCycle is now set to: false
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Set the weather to clear
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Set the time to 6000
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 729 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 297 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 286 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 286 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 702 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Successfully filled 275 block(s)
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -2, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -2, -54, -12
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 9, -59, -7]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -1, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -1, -54, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -54, -12
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 9, -59, -6]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 1, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 1, -54, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -2, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -2, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -1, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -1, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 1, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 1, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 2, -56, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 2, -53, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -55, -12
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -10, -59, -7]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 2, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -54, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 2, -54, -12
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 10, -59, -7]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -4, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 3, -55, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -4, -54, -12
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 3, -54, -12
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -10, -59, -5]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -9, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -9, -59, -6
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -59, 1]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -6, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -6, -59, -6
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 0, -59, 5]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -3, -59, -6
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -59, -7
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -5, -59, 2]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -59, -6
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 3, -59, -7
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Changed the block at 5, -59, 2]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 3, -59, -6
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 6, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 6, -59, -6
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 9, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 9, -59, -6
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -10, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 10, -59, -7
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -10, -59, -5
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -59, 1
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 0, -59, 5
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -5, -59, 2
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at 5, -59, 2
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Gave 1 [Captain's Chair] to Player455]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Gave 1 [Projection Pedestal] to Player455]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Gave 1 [Bridge Display Frame] to Player455]
+[01:18:50] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 0.000000, -59.000000, 7.000000]
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Gave 1 [Captain's Chair] to Player455
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Gave 1 [Projection Pedestal] to Player455
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Gave 1 [Bridge Display Frame] to Player455
+[01:18:50] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 0.000000, -59.000000, 7.000000
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=north,alert=0 quads=72 particle=voidcraft:block/helm_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=east,alert=0 quads=72 particle=voidcraft:block/helm_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=south,alert=0 quads=72 particle=voidcraft:block/helm_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=west,alert=0 quads=72 particle=voidcraft:block/helm_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=north,alert=1 quads=72 particle=voidcraft:block/helm_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=east,alert=1 quads=72 particle=voidcraft:block/helm_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=south,alert=1 quads=72 particle=voidcraft:block/helm_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=west,alert=1 quads=72 particle=voidcraft:block/helm_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=north,alert=2 quads=72 particle=voidcraft:block/helm_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=east,alert=2 quads=72 particle=voidcraft:block/helm_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=south,alert=2 quads=72 particle=voidcraft:block/helm_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=west,alert=2 quads=72 particle=voidcraft:block/helm_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=north,alert=3 quads=72 particle=voidcraft:block/helm_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=east,alert=3 quads=72 particle=voidcraft:block/helm_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=south,alert=3 quads=72 particle=voidcraft:block/helm_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=helm_console facing=west,alert=3 quads=72 particle=voidcraft:block/helm_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=north,alert=0 quads=56 particle=voidcraft:block/engineering_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=east,alert=0 quads=56 particle=voidcraft:block/engineering_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=south,alert=0 quads=56 particle=voidcraft:block/engineering_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=west,alert=0 quads=56 particle=voidcraft:block/engineering_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=north,alert=1 quads=56 particle=voidcraft:block/engineering_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=east,alert=1 quads=56 particle=voidcraft:block/engineering_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=south,alert=1 quads=56 particle=voidcraft:block/engineering_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=west,alert=1 quads=56 particle=voidcraft:block/engineering_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=north,alert=2 quads=56 particle=voidcraft:block/engineering_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=east,alert=2 quads=56 particle=voidcraft:block/engineering_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=south,alert=2 quads=56 particle=voidcraft:block/engineering_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=west,alert=2 quads=56 particle=voidcraft:block/engineering_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=north,alert=3 quads=56 particle=voidcraft:block/engineering_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=east,alert=3 quads=56 particle=voidcraft:block/engineering_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=south,alert=3 quads=56 particle=voidcraft:block/engineering_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=engineering_console facing=west,alert=3 quads=56 particle=voidcraft:block/engineering_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=north,alert=0 quads=72 particle=voidcraft:block/tactical_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=east,alert=0 quads=72 particle=voidcraft:block/tactical_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=south,alert=0 quads=72 particle=voidcraft:block/tactical_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=west,alert=0 quads=72 particle=voidcraft:block/tactical_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=north,alert=1 quads=72 particle=voidcraft:block/tactical_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=east,alert=1 quads=72 particle=voidcraft:block/tactical_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=south,alert=1 quads=72 particle=voidcraft:block/tactical_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=west,alert=1 quads=72 particle=voidcraft:block/tactical_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=north,alert=2 quads=72 particle=voidcraft:block/tactical_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=east,alert=2 quads=72 particle=voidcraft:block/tactical_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=south,alert=2 quads=72 particle=voidcraft:block/tactical_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=west,alert=2 quads=72 particle=voidcraft:block/tactical_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=north,alert=3 quads=72 particle=voidcraft:block/tactical_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=east,alert=3 quads=72 particle=voidcraft:block/tactical_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=south,alert=3 quads=72 particle=voidcraft:block/tactical_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=tactical_console facing=west,alert=3 quads=72 particle=voidcraft:block/tactical_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=north,alert=0 quads=56 particle=voidcraft:block/science_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=east,alert=0 quads=56 particle=voidcraft:block/science_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=south,alert=0 quads=56 particle=voidcraft:block/science_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=west,alert=0 quads=56 particle=voidcraft:block/science_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=north,alert=1 quads=56 particle=voidcraft:block/science_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=east,alert=1 quads=56 particle=voidcraft:block/science_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=south,alert=1 quads=56 particle=voidcraft:block/science_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=west,alert=1 quads=56 particle=voidcraft:block/science_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=north,alert=2 quads=56 particle=voidcraft:block/science_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=east,alert=2 quads=56 particle=voidcraft:block/science_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=south,alert=2 quads=56 particle=voidcraft:block/science_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=west,alert=2 quads=56 particle=voidcraft:block/science_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=north,alert=3 quads=56 particle=voidcraft:block/science_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=east,alert=3 quads=56 particle=voidcraft:block/science_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=south,alert=3 quads=56 particle=voidcraft:block/science_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=science_console facing=west,alert=3 quads=56 particle=voidcraft:block/science_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=north,alert=0 quads=56 particle=voidcraft:block/captain_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=east,alert=0 quads=56 particle=voidcraft:block/captain_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=south,alert=0 quads=56 particle=voidcraft:block/captain_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=west,alert=0 quads=56 particle=voidcraft:block/captain_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=north,alert=1 quads=56 particle=voidcraft:block/captain_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=east,alert=1 quads=56 particle=voidcraft:block/captain_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=south,alert=1 quads=56 particle=voidcraft:block/captain_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=west,alert=1 quads=56 particle=voidcraft:block/captain_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=north,alert=2 quads=56 particle=voidcraft:block/captain_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=east,alert=2 quads=56 particle=voidcraft:block/captain_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=south,alert=2 quads=56 particle=voidcraft:block/captain_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=west,alert=2 quads=56 particle=voidcraft:block/captain_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=north,alert=3 quads=56 particle=voidcraft:block/captain_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=east,alert=3 quads=56 particle=voidcraft:block/captain_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=south,alert=3 quads=56 particle=voidcraft:block/captain_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_console facing=west,alert=3 quads=56 particle=voidcraft:block/captain_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=north,alert=0 quads=72 particle=voidcraft:block/damage_control_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=east,alert=0 quads=72 particle=voidcraft:block/damage_control_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=south,alert=0 quads=72 particle=voidcraft:block/damage_control_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=west,alert=0 quads=72 particle=voidcraft:block/damage_control_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=north,alert=1 quads=72 particle=voidcraft:block/damage_control_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=east,alert=1 quads=72 particle=voidcraft:block/damage_control_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=south,alert=1 quads=72 particle=voidcraft:block/damage_control_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=west,alert=1 quads=72 particle=voidcraft:block/damage_control_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=north,alert=2 quads=72 particle=voidcraft:block/damage_control_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=east,alert=2 quads=72 particle=voidcraft:block/damage_control_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=south,alert=2 quads=72 particle=voidcraft:block/damage_control_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=west,alert=2 quads=72 particle=voidcraft:block/damage_control_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=north,alert=3 quads=72 particle=voidcraft:block/damage_control_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=east,alert=3 quads=72 particle=voidcraft:block/damage_control_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=south,alert=3 quads=72 particle=voidcraft:block/damage_control_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=damage_control_console facing=west,alert=3 quads=72 particle=voidcraft:block/damage_control_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=north,alert=0 quads=56 particle=voidcraft:block/viewscreen_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=east,alert=0 quads=56 particle=voidcraft:block/viewscreen_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=south,alert=0 quads=56 particle=voidcraft:block/viewscreen_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=west,alert=0 quads=56 particle=voidcraft:block/viewscreen_console
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=north,alert=1 quads=56 particle=voidcraft:block/viewscreen_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=east,alert=1 quads=56 particle=voidcraft:block/viewscreen_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=south,alert=1 quads=56 particle=voidcraft:block/viewscreen_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=west,alert=1 quads=56 particle=voidcraft:block/viewscreen_console_alert_1
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=north,alert=2 quads=56 particle=voidcraft:block/viewscreen_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=east,alert=2 quads=56 particle=voidcraft:block/viewscreen_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=south,alert=2 quads=56 particle=voidcraft:block/viewscreen_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=west,alert=2 quads=56 particle=voidcraft:block/viewscreen_console_alert_2
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=north,alert=3 quads=56 particle=voidcraft:block/viewscreen_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=east,alert=3 quads=56 particle=voidcraft:block/viewscreen_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=south,alert=3 quads=56 particle=voidcraft:block/viewscreen_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen_console facing=west,alert=3 quads=56 particle=voidcraft:block/viewscreen_console_alert_3
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=captain_chair default quads=64 particle=voidcraft:block/captain_chair
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=bridge_wall_frame default quads=16 particle=voidcraft:block/bridge_wall_frame
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=bridge_projector_pedestal default quads=72 particle=voidcraft:block/bridge_projector_pedestal
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=bridge_light_fixture default quads=40 particle=voidcraft:block/bridge_light_fixture
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=bridge_alert_light default quads=40 particle=voidcraft:block/bridge_alert_light
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ROOM_CONTRACT PASS screen_feed=4x2 frame_outside_feed=true rear_face_visible=true inset_occlusion=true light_block=15 physical_collision=true chair_outline=true chair_collision=true chair_ray_hit=true clear_aisle=1x13
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen facing=north quads=24 particle=voidcraft:block/viewscreen
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen facing=east quads=24 particle=voidcraft:block/viewscreen
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen facing=south quads=24 particle=voidcraft:block/viewscreen
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewscreen facing=west quads=24 particle=voidcraft:block/viewscreen
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewport facing=north quads=48 particle=voidcraft:block/viewport
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewport facing=east quads=48 particle=voidcraft:block/viewport
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewport facing=south quads=48 particle=voidcraft:block/viewport
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=viewport facing=west quads=48 particle=voidcraft:block/viewport
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=down quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=up quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=north quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=south quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=west quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MESH id=hull_camera facing=east quads=40 particle=voidcraft:block/hull_camera
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:helm_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:engineering_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:tactical_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:science_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:captain_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:damage_control_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:viewscreen_console resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:captain_chair resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:bridge_wall_frame resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:bridge_projector_pedestal resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:bridge_light_fixture resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:bridge_alert_light resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:viewscreen resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:viewport resolved=true
+[01:18:51] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ITEM id=voidcraft:hull_camera resolved=true
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT CREATIVE_TAB id=voidcraft:main voidcraft_entries=114
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT STATE_COVERAGE scene=bridge-world states=112 orientations=4 alert_levels=4
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT PROOF screen_front_plane=south,z=1.002 front_camera=(0,-59,-5) eye_height=1.62
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT PROOF overview_camera=(0,-59,7) display_distance_blocks=19 walkway_width_blocks=1
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT PROOF alerts=0,1,2,3 daytime=noon night=midnight
+[01:18:52] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT endeavour scenario requested for live bridge profile
+[01:18:52] [Server thread/INFO] (voidcraft-scenario) starting scenario sandbox as run 1 for fc74fe37-e9f9-3198-8e46-1eee97cacfa6
+[01:18:52] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step survey: find an empty arena and keep it loaded
+[01:18:52] [Render thread/INFO] (Minecraft) [System] [CHAT] Starting scenario: SANDBOX
+[01:18:52] [Render thread/INFO] (Minecraft) [System] [CHAT] your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and fight her yourself
+[01:18:52] [Render thread/INFO] (Minecraft) [System] [CHAT] Your ship: Endeavour - patrol cruiser, 43 m, one deck: all six consoles on one bridge, a starboard airlock, beam turret, torpedo tube and point defense
+[01:18:52] [Render thread/INFO] (Minecraft) [System] [CHAT] Phase: SETUP. Progress is announced as it happens; /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Arena: x=0 y=-59 z=-147 (41 x 157 blocks, pads at y=-60; 40 chunks kept loaded)
+[01:18:53] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Arena: x=0 y=-59 z=-147 (41 x 157 blocks, pads at y=-60; 40 chunks kept loaded)
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-pad: lay a packed-ice pad
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-assemble: Valkyrien Skies to assemble Endeavour's plate and Voidcraft to discover it
+[01:18:53] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 4 from a 7x7 minecraft:stone plate at 0 -59 -147 in minecraft:overworld
+[01:18:53] [Netty Server IO #1/INFO] (voidcraft/vs-packets) Valkyrien Skies packets are handed to the server thread (ADR-0080)
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour assembled as Endeavour=ship#1, plate centre cell(-28669952, 128, 12290047)
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-fit: fit Endeavour with its blocks
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour: committed 2356 blocks at hull origin cell(-28669952, 128, 12290047)
+[01:18:53] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-discovered: discovery to author Endeavour's components and consoles
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour shipyard narrowed from 49 chunks to 8
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-built: announce the ship
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step setup-engineer: Endeavour's crew take their stations
+[01:18:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Endeavour built: 2356 blocks, 288 components discovered, 8 consoles bound
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour: crew at engineering
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step endeavour-cores: Endeavour's engineer to cap every warp core at 450 W (#241)
+[01:18:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Endeavour: crew at engineering
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step setup-engineer-leaves: stand the setup engineer down
+[01:18:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour: the setup engineer stood down; every console is free
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step drone-place: measure where the drone stands
+[01:18:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Endeavour: the setup engineer stood down; every console is free
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step drone-pad: lay a packed-ice pad
+[01:18:54] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step target-drone-assemble: Valkyrien Skies to assemble Target Drone's plate and Voidcraft to discover it
+[01:18:55] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 5 from a 7x7 minecraft:stone plate at 0 -59 -27 in minecraft:overworld
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Target Drone assembled as Target Drone=ship#2, plate centre cell(-28665856, 128, 12290047)
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step target-drone-fit: fit Target Drone with its blocks
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Target Drone: committed 917 blocks at hull origin cell(-28665856, 128, 12290047)
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step target-drone-discovered: discovery to author Target Drone's components and consoles
+[01:18:55] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2062ms or 41 ticks behind
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Target Drone shipyard narrowed from 49 chunks to 4
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step claims: let the player damage both ships
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] damage claims scoped to scenario-1-sandbox for actor#1028543574998437798
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step airlock: find the airlock controllers
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step briefing: tell the player where everything is
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Endeavour is yours. Board through the starboard airlock at -6 -57 -142: walk up to the outer door and the lock cycles you in.
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it; Captain behind them, with the viewscreen console beside him (one click puts her bow, stern, either side, up, down or a chase view on the screen; the Captain's Viewer page does the same); Science and Damage Control to starboard; Engineering and a viewport to port. A second Engineering console stands by the warp core aft.
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the cores and shield allocation. Target Drone stands 90 m off her bow.
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Make the drone shoot back: /voidcraftdev fire 2 308   Cycle the lock by hand: /voidcraftdev airlock cycle 1 49 interior|exterior
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] Crews at stations. Phase: RUNNING
+[01:18:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Endeavour is yours. Board through the starboard airlock at -6 -57 -142: walk up to the outer door and the lock cycles you in.
+[01:18:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it; Captain behind them, with the viewscreen console beside him (one click puts her bow, stern, either side, up, down or a chase view on the screen; the Captain's Viewer page does the same); Science and Damage Control to starboard; Engineering and a viewport to port. A second Engineering console stands by the warp core aft.
+[01:18:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the cores and shield allocation. Target Drone stands 90 m off her bow.
+[01:18:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Make the drone shoot back: /voidcraftdev fire 2 308   Cycle the lock by hand: /voidcraftdev airlock cycle 1 49 interior|exterior
+[01:18:55] [Render thread/INFO] (Minecraft) [System] [CHAT] [SANDBOX] Crews at stations. Phase: RUNNING
+[01:18:55] [Server thread/INFO] (voidcraft-scenario) [SANDBOX] step yours: you to fly and fight the Endeavour
+[01:18:57] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 0.500000, -57.000000, -132.500000]
+[01:18:57] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 0.500000, -57.000000, -132.500000
+[01:18:59] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT live powered Endeavour found engineShipId=4 modelOrigin=(-28669952,128,12290047) extent=BlockRegion[min=cell(-28669965, 128, 12290026), max=cell(-28669939, 137, 12290073), cellCount=12960] source=scenario sandbox ship endeavour
+[01:18:59] [Render thread/INFO] (Minecraft) [System] [CHAT] you are on ship#1@3
+[01:19:01] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ENDEAVOUR_BRIDGE PASS poweredScenario=true ship#1 engineShipId=4 helmShipOwned=true viewscreenTiles=36 sharedViewKey=994270747124426782 feed=LIVE cameraCell=present
+[01:19:01] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 3.500000, -57.000000, -132.500000]
+[01:19:01] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 3.500000, -57.000000, -132.500000
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=engineering words=[1, 0, 450, 450, 0, 1000, 0, 0, 0, 0, 1, 4, 0] cell=BlockPos{x=-28669947, y=130, z=12290061}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=helm words=[1, 0, 1000, 444, 0, 0, 0, 1000, 0, 0, 0, 42, 4] cell=BlockPos{x=-28669954, y=130, z=12290063}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=tactical words=[1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0] cell=BlockPos{x=-28669950, y=130, z=12290063}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=science words=[1, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0] cell=BlockPos{x=-28669957, y=130, z=12290061}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=captain words=[1, 0, 0, 3, 1, 0, 1, 6, 0, 0, 0, 0, 0] cell=BlockPos{x=-28669952, y=130, z=12290059}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=damage-control words=[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] cell=BlockPos{x=-28669957, y=130, z=12290058}
+[01:19:03] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT MONITOR role=viewscreen words=[1, 0, 0, 3, 1, 0, 0, 4, 4, 4, 4, 4, 4] cell=BlockPos{x=-28669950, y=130, z=12290059}
+[01:19:03] [Render thread/INFO] (Minecraft) [System] [CHAT] setTarget component#119 -> 350W: ok, value=RUNNING
+[01:19:04] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT LIVE_TELEMETRY changed target=350 ceiling=350 source=server-command
+[01:19:04] [IO-Worker-20/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-monitor-reactor-350 bytes=1174316 path=screenshots/live-monitor-reactor-350.png result=Saved screenshot as live-monitor-reactor-350.png
+[01:19:04] [Render thread/INFO] (Minecraft) [System] [CHAT] setTarget component#119 -> 450W: ok, value=RUNNING
+[01:19:05] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT LIVE_TELEMETRY PASS restored target=450 ceiling=450
+[01:19:05] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ACTUAL_HULL baseline ship=4 blocks=2404 points=1123 dimensions=27x10x48
+[01:19:05] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -28669965, 137, 12290026]
+[01:19:05] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -28669965, 137, 12290026
+[01:19:05] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ACTUAL_HULL added realBlock=true blocks=2405 previous=2404 version=5
+[01:19:06] [Server thread/INFO] (Minecraft) [Player455: Changed the block at -28669965, 137, 12290026]
+[01:19:06] [Render thread/INFO] (Minecraft) [System] [CHAT] Changed the block at -28669965, 137, 12290026
+[01:19:07] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT ACTUAL_HULL PASS ship=4 restoredBlocks=2404 version=6 actualShip=true
+[01:19:07] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 3.473000, -57.000000, -132.500000]
+[01:19:07] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 3.473000, -57.000000, -132.500000
+[01:19:09] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-engineering bytes=598017 path=screenshots/live-role-engineering.png result=Saved screenshot as live-role-engineering.png
+[01:19:09] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to -1.500000, -57.000000, -132.527000]
+[01:19:09] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to -1.500000, -57.000000, -132.527000
+[01:19:10] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-helm bytes=711624 path=screenshots/live-role-helm.png result=Saved screenshot as live-role-helm.png
+[01:19:10] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 2.500000, -57.000000, -132.527000]
+[01:19:10] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 2.500000, -57.000000, -132.527000
+[01:19:11] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-tactical bytes=712115 path=screenshots/live-role-tactical.png result=Saved screenshot as live-role-tactical.png
+[01:19:11] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to -2.473000, -57.000000, -132.500000]
+[01:19:11] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to -2.473000, -57.000000, -132.500000
+[01:19:12] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-science bytes=754556 path=screenshots/live-role-science.png result=Saved screenshot as live-role-science.png
+[01:19:12] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 0.500000, -57.000000, -136.527000]
+[01:19:12] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 0.500000, -57.000000, -136.527000
+[01:19:14] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-captain bytes=1008930 path=screenshots/live-role-captain.png result=Saved screenshot as live-role-captain.png
+[01:19:14] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to -2.473000, -57.000000, -135.500000]
+[01:19:14] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to -2.473000, -57.000000, -135.500000
+[01:19:15] [IO-Worker-19/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-damage-control bytes=793955 path=screenshots/live-role-damage-control.png result=Saved screenshot as live-role-damage-control.png
+[01:19:15] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 2.500000, -57.000000, -136.527000]
+[01:19:15] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 2.500000, -57.000000, -136.527000
+[01:19:16] [IO-Worker-20/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT live-role-viewscreen bytes=1066415 path=screenshots/live-role-viewscreen.png result=Saved screenshot as live-role-viewscreen.png
+[01:19:16] [Server thread/INFO] (Minecraft) [Player455: Teleported Player455 to 3.500000, -57.000000, -132.500000]
+[01:19:16] [Render thread/INFO] (Minecraft) [System] [CHAT] Teleported Player455 to 3.500000, -57.000000, -132.500000
+[01:19:18] [IO-Worker-20/INFO] (voidcraft/bridge-kit) BRIDGEKIT SHOT engineering-monitor-owner-ready bytes=727188 path=screenshots/engineering-monitor-owner-ready.png result=Saved screenshot as engineering-monitor-owner-ready.png
+[01:19:18] [Render thread/INFO] (voidcraft/bridge-kit) BRIDGEKIT REVIEW_READY world=bridge-kit-review-20261012T051738Z-f9e64878 ship=1 engineShip=4 fullscreen=true aboard=true creative=true viewscreenTiles=36 gallery='/tp 0 -59 7' return='/tp 0 -57 -133'

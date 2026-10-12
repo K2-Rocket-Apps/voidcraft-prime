@@ -104,6 +104,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.navigation.NavigableContacts navigation;
     private dev.voidcraft.application.automation.EngageAllAutomation engagements;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
+    private dev.voidcraft.domain.crew.CrewSystem crew;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -260,6 +261,20 @@ public final class DevCommandContext {
      */
     public void attachCourseKeeper(dev.voidcraft.application.automation.CourseKeeper keeper) {
         this.courseKeeper = Objects.requireNonNull(keeper, "keeper");
+    }
+
+    /**
+     * Attaches ADR-0112's crew framework, which {@code crew} drives and {@code inspect crew} reads.
+     *
+     * @param crew the crew framework
+     */
+    public void attachCrew(dev.voidcraft.domain.crew.CrewSystem crew) {
+        this.crew = Objects.requireNonNull(crew, "crew");
+    }
+
+    /** @return the attached crew framework, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.crew.CrewSystem> crew() {
+        return java.util.Optional.ofNullable(crew);
     }
 
     /** @return the attached course keeper, if the composition root attached it */

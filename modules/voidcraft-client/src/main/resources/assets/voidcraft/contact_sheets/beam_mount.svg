@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140">
+<rect width="100%" height="100%" fill="#182027"/>
+<title>beam_mount source textures</title>
+<image x="12" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAz0lEQVR42s2TOQ4CMRAE5zecu8ByLUdAxs0PuPkBN28lIOAfg2olIwtZwloRELiD6dbMuN2WYtTWoNrRsNbVTFDXbNjQXKmp+XKshUpLv/ECnNdjvWwmet1O9babaRT39LAY6HE51NNqlPDUDL+f9xOeJgIguj+e7yaIjcg0oWZ4tPBsIoA9CRFiexI8tc9NuY4APutSs4fA44kAkGkOxgrgs67LWF5HAJ91XcbyxALYkxAh9jH2dzlIa+If5QAR8XTF1mWsif3vcpD2K8O/AHiU7PyxEYyhAAAAAElFTkSuQmCC"/>
+<text x="12" y="126" fill="#fff" font-size="10">beam_mount_front.png</text>
+<image x="132" y="10" width="96" height="96" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAz0lEQVR42s2TOQ4CMRAE5zecu8ByLUdAxs0PuPkBN28lIOAfg2olIwtZwloRELiD6dbMuN2WYtTWoNrRsNbVTFDXbNjQXKmp+XKshUpLv/ECnNdjvWwmet1O9babaRT39LAY6HE51NNqlPDUDL+f9xOeJgIguj+e7yaIjcg0oWZ4tPBsIoA9CRFiexI8tc9NuY4APutSs4fA44kAkGkOxgrgs67LWF5HAJ91XcbyxALYkxAh9jH2dzlIa+If5QAR8XTF1mWsif3vcpD2K8O/AHiU7PyxEYyhAAAAAElFTkSuQmCC"/>
+<text x="132" y="126" fill="#fff" font-size="10">beam_mount_side.png</text>
+</svg>

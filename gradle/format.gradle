@@ -159,6 +159,19 @@ def scannedPaths = [
     "verification/issue-126-repair-assets/README.md",
     "verification/issue-126-repair-assets/capture.sh",
     "verification/issue-126-repair-assets/RepairAssetPreview.java.txt",
+    // Issue #424's authored source, tests, and live capture harness. The screenshots and
+    // machine-written logs are evidence and stay outside this formatter's path list.
+    "art/blockbench/beam_mount",
+    "verification/issue-424-asset-pipeline/README.md",
+    "verification/issue-424-asset-pipeline/capture.sh",
+    "verification/issue-424-asset-pipeline/BeamMountPreview.java.txt",
+    "verification/issue-424-asset-pipeline/test_asset_pipeline.py",
+    // The block render audit, on the same footing: prose, a capture script, a layout script, and a
+    // harness this repository authors. Its output is attached to pull requests, not committed.
+    "verification/block-render-audit/README.md",
+    "verification/block-render-audit/capture.sh",
+    "verification/block-render-audit/compose.py",
+    "verification/block-render-audit/BlockRenderAudit.java.txt",
     "verification/issue-134-layered-hull/README.md",
     "verification/issue-134-layered-hull/capture.sh",
     "verification/issue-134-layered-hull/HullPreview.java.txt",
@@ -173,6 +186,9 @@ def scannedPaths = [
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
+    // Issue #415's guide and the Phase B live summaries: written by this issue, so held to the same whitespace rule.
+    "verification/issue-415-taller-space/README.md",
+    "verification/issue-415-taller-space/phase-b",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

@@ -12,6 +12,7 @@ import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalPage;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalSection;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -100,7 +101,7 @@ public final class TacticalConsolePanel {
      * Width of the shield colour control: room for its widest label, {@code Shields: UNKNOWN ▸}, with
      * the button's own margins, even measured at a full six pixels a character.
      */
-    public static final int SHIELD_COLOUR_BUTTON_WIDTH = 114;
+    public static final int SHIELD_COLOUR_BUTTON_WIDTH = 86;
 
     /** Room the lock indicator needs: its ring row and two detail lines. */
     static final int LOCK_CONTENT = LockIndicatorLayout.ROW_HEIGHT + 2 * LockIndicatorLayout.DETAIL_HEIGHT;
@@ -154,6 +155,19 @@ public final class TacticalConsolePanel {
          * @param colorArgb the colour
          */
         void text(ConsoleTypography role, Component text, int x, int y, int colorArgb);
+
+        /**
+         * Draws what a section stands on: its band, and a rule under its heading. Nothing unless the surface
+         * draws sections.
+         *
+         * @param x the section's left edge
+         * @param y its top edge, where its heading row starts
+         * @param width its width
+         * @param height its height, heading row included
+         * @param accentArgb the console's accent
+         */
+        default void section(int x, int y, int width, int height, int accentArgb) {
+        }
 
         /**
          * How wide a line of text would be drawn.
@@ -338,6 +352,22 @@ public final class TacticalConsolePanel {
         return new Slot(WIDTH - PAD - SHIELD_COLOUR_BUTTON_WIDTH, TITLE_Y, SHIELD_COLOUR_BUTTON_WIDTH);
     }
 
+    /** One page tab's width on the title row (ADR-0119): the widest page name, drawn whole. */
+    public static final int TAB_WIDTH = 46;
+
+    /**
+     * One page's tab (ADR-0119), in {@code TacticalPage} order, at the right end of the alert band under the
+     * title row, whose alerts stop short of the first tab. The tabs replace the one view selector that stepped
+     * through the pages, so any page is one press.
+     *
+     * @param index the page's ordinal
+     * @return its slot, relative to the panel's top-left corner
+     */
+    public static Slot tabSlot(int index) {
+        int count = TacticalPage.values().length;
+        return new Slot(WIDTH - PAD - (count - index) * (TAB_WIDTH + 2) + 2, ALERT_LINE_Y, TAB_WIDTH);
+    }
+
     /** The ENGAGE ALL key's width: its longer label drawn whole in the client's own font (ADR-0087). */
     public static final int ENGAGE_BUTTON_WIDTH = 72;
 
@@ -350,6 +380,7 @@ public final class TacticalConsolePanel {
     public static Slot engageSlot() {
         return new Slot(shieldColourSlot().x() - CELL_GAP / 2 - ENGAGE_BUTTON_WIDTH, TITLE_Y, ENGAGE_BUTTON_WIDTH);
     }
+
 
     /**
      * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it
@@ -596,6 +627,8 @@ public final class TacticalConsolePanel {
         for (Box box : BOXES) {
             TacticalSection section = view.section(box.id());
             Component heading = Component.translatable(section.id().titleKey());
+            surface.section(left + box.x(), top + box.y(), box.width(), box.bottom() - box.y(),
+                    ConsoleAccent.TACTICAL.borderArgb());
             surface.text(ConsoleTypography.LABEL, heading, left + box.x(), top + box.y() + 2,
                     ConsoleAccent.TACTICAL.headingArgb());
             if (box.id() == TacticalSection.Id.LOCK) {
@@ -629,7 +662,8 @@ public final class TacticalConsolePanel {
             drawCell(surface, conditionX, top + TITLE_Y, conditionRoom, lines.get(0).cells().get(0), config);
         }
         int x = left + LEFT_X;
-        int limit = left + WIDTH - PAD;
+        // The page tabs stand at the band's right end (ADR-0119); the alerts stop short of them.
+        int limit = left + tabSlot(0).x() - CELL_GAP;
         int y = top + ALERT_LINE_Y;
         if (engage.isPresent()) {
             // ADR-0087: what the automation is doing leads the band, so it is the first thing read.

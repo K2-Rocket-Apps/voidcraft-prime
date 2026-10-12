@@ -73,6 +73,43 @@ class ProductionHullDamagePipelineTest {
     }
 
     @Test
+    void sameTickShotCanClearTheSlagLeftByCapitalArmour() {
+        Fixture fx = fixture();
+        BlockCell cell = new BlockCell(0, 0, 0);
+        fx.hull.put(cell, block("capital_armor"));
+
+        DamagePlan first = fx.commands.resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle, 1L, CENTRE, 2_368)).orElseThrow();
+        assertEquals(List.of(new BlockMutation.SetBlock(cell, block("slag"))), first.mutations());
+        fx.commands.commit(DamageOrigin.SERVER, first, new TickStamp(1L)).orElseThrow();
+
+        DamagePlan second = fx.commands.resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle, 2L, CENTRE, 10)).orElseThrow();
+        assertEquals(List.of(new BlockMutation.RemoveBlock(cell)), second.mutations());
+        fx.commands.commit(DamageOrigin.SERVER, second, new TickStamp(1L)).orElseThrow();
+        assertFalse(fx.hull.sample(cell).orElseThrow().solid());
+    }
+
+    @Test
+    void stagedCapitalArmourReplacementStartsSlagAtFullIntegrity() {
+        Fixture fx = fixture();
+        BlockCell cell = new BlockCell(0, 0, 0);
+        fx.hull.put(cell, block("capital_armor"));
+
+        DamagePlan first = fx.commands.resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle, 1L, CENTRE, 2_368)).orElseThrow();
+        DamagePlan second = fx.commands.resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle, 2L, CENTRE, 10)).orElseThrow();
+        assertEquals(List.of(new BlockMutation.SetBlock(cell, block("slag"))), first.mutations());
+        assertEquals(2, second.integrityChanges().get(0).before());
+        assertEquals(List.of(new BlockMutation.RemoveBlock(cell)), second.mutations());
+
+        fx.commands.commit(DamageOrigin.SERVER, first, new TickStamp(1L)).orElseThrow();
+        fx.commands.commit(DamageOrigin.SERVER, second, new TickStamp(1L)).orElseThrow();
+        assertFalse(fx.hull.sample(cell).orElseThrow().solid());
+    }
+
+    @Test
     void reactiveDefeatProposesBoundedNextTickNeighbourDamageWithoutRecursion() {
         Fixture fx = fixture();
         fx.hull.put(new BlockCell(0, 0, 0), block("reactive_plate"));

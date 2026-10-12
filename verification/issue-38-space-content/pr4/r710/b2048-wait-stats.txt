@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-b2048-wait-stats
+space: observers=1 ships=0 activeSectors=1 registryRevision=38 bodies=5
+space content: types=4 regions=9 distributions=10 curated=140 addressable=21023 generation=2 procedural=on fingerprint=15605dfbdced47c8 revision=5
+space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
+space cost: samples=57 p50Us=108.6 p95Us=173.1 maxUs=337.5
+space sky: windowTicks=57 sent=1 bytes=1334 bytesPerTick=23.40 maxSkyBytes=1334 aggregateMaxTickBytes=1334
+server: last100Ticks msptP50=3.15 msptP95=3.52 msptMax=19.77 heapUsedMiB=7431 heapMaxMiB=12288
+server whole tick: samples=57 p50Ms=3.56 p95Ms=3.95 maxMs=20.16 over50Ms=0 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+server chunks loaded: minecraft:overworld=2209 minecraft:the_nether=0 minecraft:the_end=0 voidcraft:space=2401
+observer Pilot dimension=voidcraft:space x=60026.500 y=128.500 z=26.500 sector=sector(0,0,0)
+[Not Secure] [Server] S4-END-b2048-wait-stats

@@ -79,6 +79,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -86,7 +87,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -322,6 +325,10 @@ public final class VsShipAdapter {
     private final AtomicReference<DiagnosticForceAt> diagnosticForceAt = new AtomicReference<>();
     private final AtomicReference<Double> lastPhysTickDeltaSeconds =
             new AtomicReference<>(Double.NaN);
+    // ADR-0082 Amendment 2: how many times the physics callback below has fired, for the gate that holds a
+    // capital hull's queue drain back until the engine's own step has returned (VsCapitalDragState). The
+    // engine fires the callback at the start of every physics step, before any ship's physTick.
+    private final AtomicLong physicsFirings = new AtomicLong();
 
     private final Directory directory = new Directory();
     private final State state = new State();
@@ -591,6 +598,70 @@ public final class VsShipAdapter {
     }
 
     /**
+     * ADR-0107 D6: whether a player's box, moved {@code margin} metres in any of the six world
+     * directions, touches a ship's blocks. The server's mirror of the client's weightless contact
+     * probe: ship blocks live in the shipyard, so the box is taken into each nearby ship's frame (the
+     * axis-aligned bound of its transformed corners) and the level is asked about the shipyard
+     * cells there. A review found the drift check counting only world blocks and "aboard", so an
+     * honest player pushing off the outside of a hull was rewound for it.
+     *
+     * @param player the player
+     * @param margin how close counts as touching, metres
+     * @return whether they touch any ship's blocks
+     */
+    public boolean touchesShip(ServerPlayer player, double margin) {
+        Objects.requireNonNull(player, "player");
+        net.minecraft.world.phys.AABB box = player.getBoundingBox().inflate(margin);
+        org.joml.primitives.AABBd query = new org.joml.primitives.AABBd(
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(player.level(), query)) {
+            org.joml.Matrix4dc worldToShip = ship.getTransform().getWorldToShip();
+            org.joml.Vector3d corner = new org.joml.Vector3d();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < 8; i++) {
+                worldToShip.transformPosition(corner.set((i & 1) == 0 ? box.minX : box.maxX,
+                        (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ));
+                minX = Math.min(minX, corner.x);
+                minY = Math.min(minY, corner.y);
+                minZ = Math.min(minZ, corner.z);
+                maxX = Math.max(maxX, corner.x);
+                maxY = Math.max(maxY, corner.y);
+                maxZ = Math.max(maxZ, corner.z);
+            }
+            if (!player.level().noCollision(new net.minecraft.world.phys.AABB(minX, minY, minZ, maxX, maxY, maxZ))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * ADR-0107 D2: whether the player stands inside the voxel bound of a ship this adapter does not
+     * yet treat as active — one still loading, assembling, or reconciling. A review found such a
+     * crew read as "not aboard", which in space is vacuum, so they could die in the seconds a hull
+     * takes to load after a login.
+     *
+     * @param player the player
+     * @return whether a not-yet-active ship's bound holds them
+     */
+    public boolean insidePendingShip(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        for (Ship candidate : ValkyrienSkies.getShipsIntersecting(
+                player.level(), player.getX(), player.getY(), player.getZ())) {
+            VsShipRecord record = byEngineId.get(candidate.getId());
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The membership rule {@link #shipCarrying} applies to one candidate.
      *
      * @return the candidate's voxel volume when the point is aboard it, or {@code -1} when it is not an
@@ -751,7 +822,7 @@ public final class VsShipAdapter {
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
             keepPhysicsResident(ship, record);
-            disableCapitalAerodynamics(ship, record);
+            disableCapitalAerodynamics(ship, record, physicsFirings::get);
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -784,20 +855,30 @@ public final class VsShipAdapter {
 
     /**
      * ADR-0082: once a ship's voxel bound reaches the capital size, turns its Valkyrien Skies drag
-     * controller off, whose per-physics-step walk over the hull's blocks a capital hull cannot
+     * controller off, whose per-physics-step work over the hull's blocks a capital hull cannot
      * afford. Checked each reconciliation until done, so a hull that streams in is caught as its
-     * bound grows; one bound read per ship per tick until then, nothing after.
+     * bound grows; one bound read per ship per tick until then.
+     *
+     * <p>Amendment 2 (Issue #338): after that, each reconciliation looks the controller up again, switches
+     * it off again if the engine has replaced it, and empties up to one pass's budget of its block-change
+     * queue, which Valkyrien Skies fills for every block change and never empties while the controller is
+     * off, once the engine's own in-flight step has returned ({@link VsCapitalDragState}).
+     *
+     * @param ship the engine's ship
+     * @param record Voidcraft's record of it
+     * @param physicsFirings how many times the physics callback has fired in all
+     * @return whether this call switched a controller off
      */
-    private void disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record) {
-        if (record.aerodynamicsDisabled() || !VsCapitalAerodynamics.applies(ship.getShipAABB())) {
-            return;
+    static boolean disableCapitalAerodynamics(
+            LoadedServerShip ship, VsShipRecord record, LongSupplier physicsFirings) {
+        if (!record.capitalDrag().reconcile(ship.getShipAABB(), ship::getDragController, physicsFirings)) {
+            return false;
         }
-        VsCapitalAerodynamics.disable(ship.getDragController());
-        record.markAerodynamicsDisabled();
         AABBic voxels = ship.getShipAABB();
         LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
                 + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
                 voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
+        return true;
     }
 
     /**
@@ -1205,6 +1286,7 @@ public final class VsShipAdapter {
      * writes is one immutable result frame into a bounded ring.
      */
     private void onPhysicsTick(PhysLevel level, double delta) {
+        physicsFirings.incrementAndGet();
         lastPhysTickDeltaSeconds.set(delta);
         List<PhysicsShipView> views = physicsViews.get();
         DiagnosticForceAt diagnostic = diagnosticForceAt.get();
@@ -1867,6 +1949,11 @@ public final class VsShipAdapter {
     private final class Locator implements ShipLocatorPort {
 
         @Override
+        public Set<ShipHandle> activeShips() {
+            return directory.activeShips();
+        }
+
+        @Override
         public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
             Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(point, "point");
@@ -2225,15 +2312,35 @@ public final class VsShipAdapter {
                     VsBlockFacings.facingOf(state));
         }
 
+        // A Ship API commit is not a player's edit. Its writes go through Level.setBlock like anyone's, and
+        // LevelBlockChangeMixin used to queue every one of them as an authored change for the next tick: a
+        // damage plan, committed here without a structure event so a transaction that may still roll back
+        // publishes nothing (ShipBlockPort), published one anyway, a tick late. A hull under fire then had its
+        // component discovery restarted by every hit, and a phaser placed on it was never registered. A
+        // commit that notifies publishes its own event below, so the echo was only ever a duplicate.
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
-            return commit(plan, true);
+            return unobserved(() -> commit(plan, true));
         }
 
         @Override
         public ShipResult<CommittedPlan> commitWithoutStructureNotification(
                 BlockMutationPlan plan) {
-            return commit(plan, false);
+            return unobserved(() -> commit(plan, false));
+        }
+
+        private ShipResult<CommittedPlan> unobserved(Supplier<ShipResult<CommittedPlan>> commit) {
+            int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
+            PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
+            try {
+                return commit.get();
+            } finally {
+                if (depth == 0) {
+                    PROJECTED_STATE_MUTATION_DEPTH.remove();
+                } else {
+                    PROJECTED_STATE_MUTATION_DEPTH.set(depth);
+                }
+            }
         }
 
         private ShipResult<CommittedPlan> commit(

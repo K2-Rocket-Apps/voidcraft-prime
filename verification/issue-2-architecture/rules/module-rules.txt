@@ -10,6 +10,7 @@
 #   external        <module-id|*> <package-prefix>
 #   forbid          <module-id|*> <package-prefix> <code>
 #   permit          <module-id|*> <package-prefix>
+#   permit-test     <module-id|*> <package-prefix>
 #   signature-forbid <module-id|*> <package-prefix> <code>
 #
 # * "allowlist" modules may reference only their own package prefix, the
@@ -25,7 +26,9 @@
 #   or protected declaration, even when the module is permitted to use the type
 #   internally. This is what stops the VS adapter from handing a raw Valkyrien
 #   Skies object to a caller that is not allowed to name one.
-# * For one reference the longest matching "permit"/"forbid" prefix wins; at
+# * "permit-test" applies only under a module's own <source-root>/src/test/
+#   tree. A nested src/test/ under src/main/ does not grant the exception.
+# * For one reference the longest matching "permit"/"permit-test"/"forbid" prefix wins; at
 #   equal length a module-specific rule beats a "*" rule. Prefix matching is
 #   package-boundary aware, so "org.valkyrienskies" never matches
 #   "org.valkyrienskiesfoo".
@@ -174,6 +177,16 @@ forbid * org.valkyrienskies.core.internal   VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.core.impl       VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.mod.common      VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.mod.api_impl    VS_IMPLEMENTATION_PACKAGE
+# The one exception to the line above (ADR-0082 Amendment 2 D6, Issue #338; ADR-0001 and ADR-0002 point here).
+# It is meant for a test: VsCapitalDragRealControllerTest builds the pinned core release's drag controller to
+# prove, in a build, that the block-change queue the VS adapter drains is the queue the engine fills, and that
+# a disabled controller's physTick leaves it alone. The adapter's own code names no implementation class: it
+# finds that queue by shape on the live controller. A pin change that renames the class fails that test by name,
+# which is the point.
+# The longest prefix wins only for source under this module's own src/test tree. Production source and bytecode naming
+# Eh fail both architecture gates; test source can name that one class, but its sibling ...shadow.Ef and other modules
+# remain forbidden. Issue #390 tightened the original module-wide permit after the owner confirmed the exception.
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Eh
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
@@ -210,6 +223,9 @@ permit voidcraft-bootstrap             com.mojang
 forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
+# Static console mesh preparation reads shared resource interfaces; it never reads a server world.
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
 # ... and the mirror image: a server-side module that names client-only types
 # will classload them on a dedicated server.
 forbid voidcraft-adapter-vs            net.minecraft.client CLIENT_TYPE_ON_SERVER

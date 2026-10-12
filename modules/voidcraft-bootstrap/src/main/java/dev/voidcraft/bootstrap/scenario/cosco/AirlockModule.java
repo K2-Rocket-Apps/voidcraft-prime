@@ -197,6 +197,14 @@ public final class AirlockModule implements CoscoFeature {
                         continue;
                     }
                     CoscoBlocks.Block block = blockAt(u, v, w);
+                    if (u == 1 && block == null && (v == 0 || v == 1) && (w == 1 || w == 2)
+                            && c.get(cell.x(), cell.y(), cell.z()) != null) {
+                        // A skin one block thick in front of the outer door (a flank whose curve rounds to a lip on
+                        // some lengths): the lock cuts through it, so the door opens onto the pad.
+                        c.clear(cell.x(), cell.y(), cell.z());
+                        c.mark(cell.x(), cell.y(), cell.z(), SectionCanvas.MARK_EXEMPT);
+                        continue;
+                    }
                     if (u >= 1 && block == null) {
                         continue;
                     }

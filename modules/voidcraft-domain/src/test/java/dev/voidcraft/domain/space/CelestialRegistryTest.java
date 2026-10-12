@@ -2,6 +2,7 @@ package dev.voidcraft.domain.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialBody;
@@ -57,6 +58,95 @@ class CelestialRegistryTest {
     @BeforeEach
     void setUp() {
         registry = new CelestialRegistry(RegistryLimits.standard());
+    }
+
+    @Nested
+    @DisplayName("export")
+    class Export {
+
+        @Test
+        @DisplayName("systems() and bodies() return what was admitted, in admission order, for a save")
+        void exportsAdmittedContent() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            registry.addBody(earth());
+            assertEquals(List.of(solSystem()), registry.systems());
+            assertEquals(List.of(star(), earth()), registry.bodies());
+        }
+
+        @Test
+        @DisplayName("a quarantined body is not in bodies(), so a save adds quarantinedBodies() itself")
+        void quarantineIsSeparate() {
+            registry.load(List.of(solSystem()), List.of(star(), luna()));
+            assertEquals(List.of(star()), registry.bodies());
+            assertEquals(List.of(luna()), registry.quarantinedBodies());
+        }
+
+        @Test
+        @DisplayName("the exports are copies: mutating one cannot reach the registry")
+        void exportsAreCopies() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            assertThrows(UnsupportedOperationException.class, () -> registry.bodies().clear());
+            assertThrows(UnsupportedOperationException.class, () -> registry.systems().clear());
+        }
+    }
+
+    @Nested
+    @DisplayName("replicable keys")
+    class ReplicableKeys {
+
+        private final CelestialKey longPath =
+                new CelestialKey("voidcraft", "sol/" + "x".repeat(CelestialKey.MAX_REPLICABLE_PART_CHARS));
+        private final CelestialKey nonAscii = new CelestialKey("voidcraft", "sol/\u00e9ta");
+
+        @Test
+        @DisplayName("a key the sky wire cannot carry is refused at registration, not at the first send")
+        void refusedAtRegistration() {
+            // The sky codec refuses an over-long or non-ASCII key part. A review found the registry
+            // admitting one, persisting it, and every sky send near it throwing on the server thread
+            // after every restart.
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE,
+                    registry.addBody(CelestialBody.orbiting(longPath, CelestialKind.PLANET, SOL,
+                            OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L))
+                            .fault().orElseThrow().code());
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE,
+                    registry.defineSystem(new SystemDescriptor(nonAscii, CelestialPoint.ORIGIN,
+                            new SectorIndex(1, 0, 0), 100_000L)).fault().orElseThrow().code());
+            assertTrue(new CelestialKey("voidcraft",
+                    "p".repeat(CelestialKey.MAX_REPLICABLE_PART_CHARS)).isReplicable());
+        }
+
+        @Test
+        @DisplayName("at load the same key is quarantined and held, so the file keeps it for repair")
+        void quarantinedAtLoad() {
+            CelestialBody bad = CelestialBody.orbiting(longPath, CelestialKind.PLANET, SOL,
+                    OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L);
+            RegistryLoadReport report = registry.load(List.of(solSystem()), List.of(star(), bad));
+            assertEquals(SpaceFaultCode.KEY_NOT_REPLICABLE, report.quarantined().get(longPath).code());
+            assertEquals(List.of(bad), registry.quarantinedBodies());
+        }
+    }
+
+    @Nested
+    @DisplayName("refused systems")
+    class RefusedSystems {
+
+        @Test
+        @DisplayName("a system refused at load is held, so the next save does not delete it")
+        void refusedSystemIsHeld() {
+            // The same failure ADR-0025 D8 fixed for bodies: a world with more systems than a later,
+            // lower cap would otherwise lose the excess on its first save.
+            CelestialRegistry small = new CelestialRegistry(new RegistryLimits(1, 8, 4));
+            SystemDescriptor other = new SystemDescriptor(
+                    OTHER, CelestialPoint.ORIGIN, new SectorIndex(3, 0, 0), 100_000L);
+            RegistryLoadReport report = small.load(List.of(solSystem(), other), List.of(star()));
+            assertEquals(SpaceFaultCode.REGISTRY_FULL, report.refusedSystems().get(OTHER).code());
+            assertEquals(List.of(solSystem()), small.systems());
+            assertEquals(List.of(other), small.refusedSystems());
+        }
     }
 
     @Nested
@@ -341,6 +431,64 @@ class CelestialRegistryTest {
             assertTrue(registry.addBody(luna()).isAvailable());
             assertTrue(registry.quarantined().isEmpty());
             assertTrue(registry.positionOf(LUNA, 0L).isAvailable());
+        }
+    }
+
+    @Nested
+    @DisplayName("reload")
+    class Reload {
+
+        @Test
+        @DisplayName("reload replaces the content and the revision only ever grows")
+        void replacesContent() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            long first = registry.revision();
+            RegistryLoadReport report = registry.reload(List.of(solSystem()), List.of(star(), earth()));
+            assertEquals(2, registry.bodyCount());
+            assertEquals(2, report.bodiesAccepted());
+            assertTrue(registry.revision() > first);
+            long second = registry.revision();
+            registry.reload(List.of(solSystem()), List.of());
+            assertEquals(0, registry.bodyCount());
+            assertEquals(1, registry.systemCount());
+            assertTrue(registry.revision() > second);
+        }
+
+        @Test
+        @DisplayName("positions after a reload equal a fresh registry's, and the old memo is gone")
+        void positionsMatchAFreshRegistry() {
+            registry.defineSystem(solSystem());
+            registry.addBody(star());
+            registry.addBody(earth());
+            registry.positionOf(EARTH, 100L);
+            registry.reload(List.of(solSystem()), List.of(star(), earth()));
+            CelestialRegistry fresh = new CelestialRegistry(RegistryLimits.standard());
+            fresh.load(List.of(solSystem()), List.of(star(), earth()));
+            assertEquals(fresh.positionOf(EARTH, 100L).orElseThrow(), registry.positionOf(EARTH, 100L).orElseThrow());
+            assertEquals(fresh.worldPositionOf(EARTH, 100L, LAYOUT).orElseThrow(),
+                    registry.worldPositionOf(EARTH, 100L, LAYOUT).orElseThrow());
+        }
+
+        @Test
+        @DisplayName("quarantined bodies and refused systems of the earlier load are not carried over")
+        void clearsQuarantine() {
+            registry.load(List.of(solSystem()), List.of(luna()));
+            assertEquals(1, registry.quarantined().size());
+            registry.reload(List.of(solSystem()), List.of(star(), earth(), luna()));
+            assertTrue(registry.quarantined().isEmpty());
+            assertTrue(registry.refusedSystems().isEmpty());
+            assertEquals(3, registry.bodyCount());
+        }
+
+        @Test
+        @DisplayName("the sector index follows the reload")
+        void indexFollows() {
+            registry.defineSystem(solSystem());
+            registry.reload(List.of(), List.of());
+            assertTrue(registry.systemsAnchoredIn(SectorIndex.ORIGIN).isEmpty());
+            registry.reload(List.of(solSystem()), List.of());
+            assertEquals(List.of(SOL), registry.systemsAnchoredIn(SectorIndex.ORIGIN));
         }
     }
 }

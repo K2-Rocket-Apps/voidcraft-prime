@@ -47,10 +47,11 @@ public record LockTuning(
 
     /**
      * The balance this issue ships: a lock costs a second and a half of a classified solution,
-     * survives two seconds of interference, and is worth reacquiring for five.
+     * survives two seconds of interference, and is worth reacquiring for five. A seat holds up to eight
+     * at once, its designation and the contacts it tracks (ADR-0106).
      */
     public static final LockTuning DEFAULT =
-            new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 4);
+            new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 8);
 
     public LockTuning {
         requirePermille(acquireThresholdPermille, "acquireThresholdPermille");

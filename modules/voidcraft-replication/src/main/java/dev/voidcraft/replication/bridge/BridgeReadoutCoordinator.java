@@ -355,6 +355,8 @@ public final class BridgeReadoutCoordinator {
      * @param sensorsPermitted whether the seated role is granted the SENSORS domain
      * @param commandPermitted whether the seated role is granted the COMMAND domain, which is what
      *     entitles a seat to the whole-ship systems display (ADR-0061)
+     * @param tractorPermitted whether the seated role is granted the TRACTOR domain (ADR-0119), which entitles
+     *     a seat to its ship's tractor rows, and to nothing else of the Tactical readiness report
      */
     public record Observer(
             long id,
@@ -366,7 +368,29 @@ public final class BridgeReadoutCoordinator {
             boolean shieldsPermitted,
             boolean weaponsPermitted,
             boolean sensorsPermitted,
-            boolean commandPermitted) {
+            boolean commandPermitted,
+            boolean tractorPermitted) {
+
+        /**
+         * A scope from before the TRACTOR domain (ADR-0119): a seat that held WEAPONS worked the beams.
+         *
+         * @param id the observer's actor id, positive
+         * @param station the station this observer is seated at
+         * @param relation the observer's relationship to the ship
+         * @param flightPermitted FLIGHT
+         * @param powerPermitted POWER
+         * @param damageControlPermitted DAMAGE_CONTROL
+         * @param shieldsPermitted SHIELDS
+         * @param weaponsPermitted WEAPONS, and so TRACTOR
+         * @param sensorsPermitted SENSORS
+         * @param commandPermitted COMMAND
+         */
+        public Observer(long id, StationId station, ObserverRelation relation, boolean flightPermitted,
+                boolean powerPermitted, boolean damageControlPermitted, boolean shieldsPermitted,
+                boolean weaponsPermitted, boolean sensorsPermitted, boolean commandPermitted) {
+            this(id, station, relation, flightPermitted, powerPermitted, damageControlPermitted, shieldsPermitted,
+                    weaponsPermitted, sensorsPermitted, commandPermitted, weaponsPermitted);
+        }
 
         public Observer {
             Objects.requireNonNull(station, "station");

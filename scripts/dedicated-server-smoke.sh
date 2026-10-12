@@ -96,6 +96,17 @@ require_line() {
     fi
 }
 
+require_pattern() {
+    local description="$1"
+    local pattern="$2"
+    if grep -qE -- "${pattern}" "${log_file}"; then
+        echo "ok   ${description}"
+        echo "ok   ${description}" >> "${summary_file}"
+    else
+        fail "${description} (expected a line matching: ${pattern})"
+    fi
+}
+
 reject_line() {
     local description="$1"
     local pattern="$2"
@@ -151,6 +162,17 @@ test "${gradle_status}" -eq 0 || fail "runServer exited with status ${gradle_sta
 require_line "server finished starting" "For help, type \"help\""
 require_line "Voidcraft common entry point ran" "Voidcraft Prime baseline initialised on the common entry point"
 require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
+# Issue #38, ADR-0109: the space runtime boots content on a real dedicated server. The default pack
+# declares four types, nine regions, ten distributions and four curated objects, and the catalog must admit
+# every one of them; a pack edit that changes those numbers changes this line on purpose.
+require_pattern "space content booted from the default pack with nothing refused" \
+    "Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=[0-9]+ generation=2 fingerprint=[0-9a-f]{16} refused=0"
+require_pattern "a fresh world is pinned to generation 2 and its band fits the dimension" \
+    "Voidcraft space band: generation=2 y=-384\\.\\.639 \\(1024 m\\) dimension y=-384\\.\\.639 fits=true"
+reject_line "no space content refusal was logged" "Voidcraft space content refused"
+reject_line "space content did not fail to start" "Voidcraft space content did not start"
+reject_line "space objects were not left unpinned" "space-objects.dat could not be used"
+
 require_line "server stopped on the console command" "Stopping server"
 require_line "world saved during shutdown" "Saving worlds"
 

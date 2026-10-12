@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.scenario;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu;
 import dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerSession;
 import java.util.ArrayList;
@@ -22,9 +24,7 @@ public final class ScenarioPickerScreen extends AbstractContainerScreen<Scenario
     static final int HEADER = 30;
     static final int FOOTER = 30;
     private static final int BORDER = 0xFF5FA8D3;
-    private static final int FILL = 0xE0101820;
-    private static final int CARD = 0xC0182430;
-    private static final int CARD_SELECTED = 0xE0243A52;
+    private static final int CARD_SELECTED = 0x30FFB02E;
     private static final int TEXT = 0xFFE8F1F8;
     private static final int DIM = 0xFF9FB3C2;
     private static final int ACCENT = 0xFFFFB02E;
@@ -55,9 +55,9 @@ public final class ScenarioPickerScreen extends AbstractContainerScreen<Scenario
             cards.add(addRenderableWidget(card));
         }
         int footer = topPos + imageHeight - 24;
-        addRenderableWidget(Button.builder(Component.translatable("screen.voidcraft.scenario_picker.launch"),
+        addRenderableWidget(HoloButton.holo(Component.translatable("screen.voidcraft.scenario_picker.launch"),
                 pressed -> press(selected)).bounds(leftPos + WIDTH - 8 - 100, footer, 100, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.cancel"),
+        addRenderableWidget(HoloButton.holo(Component.translatable("gui.cancel"),
                 pressed -> press(ScenarioPickerSession.CANCEL_BUTTON)).bounds(leftPos + 8, footer, 80, 18).build());
     }
 
@@ -69,8 +69,7 @@ public final class ScenarioPickerScreen extends AbstractContainerScreen<Scenario
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.fill(leftPos, topPos, leftPos + WIDTH, topPos + imageHeight, FILL);
-        graphics.renderOutline(leftPos, topPos, WIDTH, imageHeight, BORDER);
+        HoloChrome.panel(graphics, leftPos, topPos, WIDTH, imageHeight, BORDER);
         graphics.drawString(font, Component.translatable("screen.voidcraft.scenario_picker.heading", menu.title()),
                 leftPos + 8, topPos + 8, TEXT, false);
         graphics.drawString(font, Component.translatable("screen.voidcraft.scenario_picker.hint"),
@@ -80,8 +79,10 @@ public final class ScenarioPickerScreen extends AbstractContainerScreen<Scenario
             int x = leftPos + 8;
             int y = topPos + HEADER + i * (CARD_HEIGHT + 4);
             boolean chosen = i == selected;
-            graphics.fill(x, y, x + WIDTH - 16, y + CARD_HEIGHT, chosen ? CARD_SELECTED : CARD);
-            graphics.renderOutline(x, y, WIDTH - 16, CARD_HEIGHT, chosen ? ACCENT : BORDER);
+            HoloChrome.card(graphics, font, x, y, WIDTH - 16, CARD_HEIGHT, null, (chosen ? ACCENT : BORDER) & 0xFFFFFF);
+            if (chosen) {
+                graphics.fill(x + 1, y + 1, x + WIDTH - 17, y + CARD_HEIGHT - 1, CARD_SELECTED);
+            }
             ScenarioPickerMenu.Option option = options.get(i);
             Component name = i == 0
                     ? Component.translatable("screen.voidcraft.scenario_picker.default", option.name())

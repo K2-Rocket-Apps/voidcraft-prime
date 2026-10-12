@@ -25,12 +25,14 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.QueuedDamage;
@@ -41,6 +43,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -53,6 +56,7 @@ import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -314,6 +318,131 @@ class WeaponSystemFireTest {
         List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
 
         assertTrue(submitted.isEmpty());
+    }
+
+    @Test
+    @DisplayName("a world block in front of own hull stops a beam at the block and reports the world hit")
+    void worldBlockBeforeOwnHullStopsBeam() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        WorldBlocks world = new WorldBlocks(hit(3.0, "stone", true));
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        List<WeaponFireEvent> effects = new ArrayList<>();
+        WeaponSystem observed = new WeaponSystem(registry, allocation, damage, ports, blocks,
+                NoForeignShips.INSTANCE, Optional.of(effects::add));
+        observed.useWorldBlocks(world);
+        observed.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        observed.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        assertTrue(observed.resolveFire(handle, stamp()).isEmpty(), "world terrain is not a ship damage request");
+        assertEquals(WeaponShotObserver.End.WORLD_BLOCK, shots.get(0).end());
+        assertTrue(shots.get(0).struck().isEmpty());
+        assertEquals(1, world.breakAttempts);
+        assertEquals(new ModelPoint(3.0, 0.5, 0.5), effects.get(0).endpointModel());
+        assertTrue(effects.get(0).hit());
+    }
+
+    @Test
+    @DisplayName("an own-hull boundary wins over a world block a fraction behind it")
+    void ownHullBoundaryWinsBeforeLaterWorldBlock() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        WorldBlocks world = new WorldBlocks(hit(5.00005, "stone", true));
+        weapons.useWorldBlocks(world);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        weapons.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        weapons.resolveFire(handle, stamp());
+
+        assertEquals(WeaponShotObserver.End.OWN_HULL, shots.get(0).end());
+        assertEquals(0, world.breakAttempts);
+    }
+
+    @Test
+    @DisplayName("a resistant world block stops a beam without accumulating partial damage")
+    void resistantWorldBlockStopsBeamWithoutBreaking() {
+        WorldBlocks world = new WorldBlocks(hit(3.0, "voidcraft:capital_armor", true));
+        weapons.useWorldBlocks(world);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        weapons.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        assertTrue(weapons.resolveFire(handle, stamp()).isEmpty());
+        assertEquals(WeaponShotObserver.End.WORLD_BLOCK, shots.get(0).end());
+        assertEquals(0, world.breakAttempts);
+    }
+
+    @Test
+    @DisplayName("a world block at the beam's range endpoint still receives the shot")
+    void worldBlockAtRangeEndpointIsNotMissed() {
+        WorldBlocks world = new WorldBlocks(hit(128.5, "stone", true));
+        weapons.useWorldBlocks(world);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        weapons.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        weapons.resolveFire(handle, stamp());
+
+        assertEquals(WeaponShotObserver.End.WORLD_BLOCK, shots.get(0).end());
+    }
+
+    @Test
+    @DisplayName("an unbreakable world block stops even a spinal shot without mutation")
+    void unbreakableWorldBlockStopsSpinalWithoutBreaking() {
+        WorldBlocks world = new WorldBlocks(hit(3.0, "stone", false));
+        weapons.useWorldBlocks(world);
+        ComponentRecord weapon = registerSpinal(FORWARD, readySpinalState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        assertTrue(weapons.resolveFire(handle, stamp()).isEmpty());
+        assertEquals(0, world.breakAttempts);
+    }
+
+    private static WorldBlockImpactPort.Hit hit(double x, String path, boolean breakable) {
+        String namespace = path.contains(":") ? path.substring(0, path.indexOf(':')) : "minecraft";
+        String name = path.contains(":") ? path.substring(path.indexOf(':') + 1) : path;
+        return new WorldBlockImpactPort.Hit(new WorldPoint(x, 0.5, 0.5),
+                0.0, new BlockCell((int) x, 0, 0), Optional.of(new BlockTypeId(namespace, name)), breakable);
+    }
+
+    private static final class WorldBlocks implements WorldBlockImpactPort {
+        private final Hit hit;
+        private int breakAttempts;
+
+        private WorldBlocks(Hit hit) {
+            this.hit = hit;
+        }
+
+        @Override
+        public Optional<Hit> firstHit(DimensionKey dimension, WorldPoint from, WorldPoint to) {
+            double entry = (hit.point().x() - from.x()) / (to.x() - from.x());
+            return Optional.of(new Hit(hit.point(), entry, hit.cell(), hit.blockType(), hit.breakable()));
+        }
+
+        @Override
+        public boolean breakBlock(DimensionKey dimension, Hit hit, Optional<DamageProvenance> provenance) {
+            breakAttempts++;
+            return true;
+        }
+
+        @Override
+        public void explode(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+                Optional<DamageProvenance> provenance) {
+            throw new AssertionError("energy weapons do not explode terrain");
+        }
     }
 
     @Test

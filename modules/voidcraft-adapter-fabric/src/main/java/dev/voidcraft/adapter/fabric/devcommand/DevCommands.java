@@ -100,6 +100,7 @@ public final class DevCommands {
                 .then(fireCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
+                .then(crewCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
@@ -255,7 +256,8 @@ public final class DevCommands {
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
-                .then(inspectNode("combat"));
+                .then(inspectNode("combat"))
+                .then(inspectNode("crew"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -459,14 +461,16 @@ public final class DevCommands {
     }
 
     /**
-     * {@code engage <ship> on|off [hostile|all]} (ADR-0087): ENGAGE ALL, as the Tactical console's key
-     * orders it but from no seat. The automation seats itself at the ship's own Helm and Tactical consoles
-     * on the next tick and fights through the station pipeline; {@code inspect combat <ship>} reads it.
+     * {@code engage <ship> on|off [hostile|all|pursue-<ship id>]} (ADR-0087, ADR-0106): ENGAGE ALL, or PURSUE &amp;
+     * DESTROY one ship, as the Tactical console's keys order them but from no seat. The automation seats itself at
+     * the ship's own Helm and Tactical consoles on the next tick and fights through the station pipeline;
+     * {@code inspect combat <ship>} reads it.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> engageCommands() {
         RequiredArgumentBuilder<CommandSourceStack, String> rulesArg =
                 Commands.argument("rules", StringArgumentType.word())
-                        .suggests((ctx, builder) -> builder.suggest("hostile").suggest("all").buildFuture())
+                        .suggests((ctx, builder) -> builder.suggest("hostile").suggest("all").suggest("pursue-")
+                                .buildFuture())
                         .executes(ctx -> runReporting(ctx, () -> {
                             DevCommandGateway gateway = requireGateway();
                             ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
@@ -484,6 +488,21 @@ public final class DevCommands {
                         }))
                         .then(rulesArg);
         return Commands.literal("engage").then(shipArgument("ship", modeArg));
+    }
+
+    /**
+     * {@code crew <ship> <verb> [arguments]}: enlists, dismisses, suspends or resumes a crew actor in ADR-0112's
+     * shared crew framework, or posts or cancels an order on its board. The framework decides what the crew then
+     * does, through the station pipeline; {@code inspect crew} shows why.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> crewCommands() {
+        return Commands.literal("crew").then(Commands.argument("ship", StringArgumentType.word())
+                .then(Commands.argument("request", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.crew(handle, StringArgumentType.getString(ctx, "request"));
+                        }))));
     }
 
     /**

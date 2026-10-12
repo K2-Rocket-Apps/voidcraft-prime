@@ -94,6 +94,33 @@ class IncrementalComponentDiscoveryTest {
     }
 
     @Test
+    void aBlockPlacedOnAShipUnderSustainedFireIsStillDiscovered() {
+        // The owner's Endeavour, close to the USS Cosco: every hit on her hull is a structure change, every
+        // tick, and a phaser placed on her meanwhile was never registered. A structure change used to restart
+        // the ship's discovery walk from the start of its region, so a walk that needed more than one tick's
+        // budget was restarted before it reached the new block, every tick, for as long as the fire went on.
+        Fixture fixture = fixtureWithOneShip();
+        drainDiscovery(fixture.discovery(), fixture.world().tick(), 31);
+        BlockCell hit = new BlockCell(0, 8, 0);
+        BlockCell farHit = new BlockCell(15, 8, 15);
+        fixture.world().authorBlockChange(fixture.first(), new BlockMutation.RemoveBlock(farHit));
+        fixture.world().authorBlockChange(
+                fixture.first(), new BlockMutation.SetBlock(FakeShipWorld.PLATE_HATCH, FakeShipWorld.STONE));
+        boolean present = true;
+        for (int tick = 0; tick < 200; tick++) {
+            present = !present;
+            fixture.world().authorBlockChange(fixture.first(), present
+                    ? new BlockMutation.SetBlock(hit, FakeShipWorld.STONE)
+                    : new BlockMutation.RemoveBlock(hit));
+            fixture.discovery().processDiscovery(fixture.world().tick(), 17);
+        }
+        assertFalse(fixture.registry().inRegion(fixture.first(), BlockRegion.of(FakeShipWorld.PLATE_HATCH))
+                .orElseThrow().isEmpty(), "the block placed under fire was discovered");
+        assertTrue(fixture.registry().inRegion(fixture.first(), BlockRegion.of(farHit)).orElseThrow().isEmpty(),
+                "and the block shot away under fire was removed");
+    }
+
+    @Test
     void coalescedPathologicalBurstConvergesToOfflineReconstructionOracle() {
         Fixture fixture = fixtureWithOneShip();
         drainDiscovery(fixture.discovery(), fixture.world().tick(), 31);

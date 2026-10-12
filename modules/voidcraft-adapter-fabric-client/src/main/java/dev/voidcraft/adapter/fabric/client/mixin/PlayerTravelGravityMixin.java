@@ -12,13 +12,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * ADR-0079: while a ship's artificial gravity holds the local player, their tick of movement is
  * resolved in that ship's frame by {@link CrewGravityClient#travel} instead of vanilla travel.
+ * ADR-0107: otherwise, in voidcraft:space, it is weightless drift.
  */
 @Mixin(Player.class)
 public abstract class PlayerTravelGravityMixin {
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
     private void voidcraft$travelInShipGravity(Vec3 input, CallbackInfo callback) {
-        if ((Object) this instanceof LocalPlayer local && CrewGravityClient.travel(local, input)) {
+        if ((Object) this instanceof LocalPlayer local
+                && (CrewGravityClient.travel(local, input)
+                        || dev.voidcraft.adapter.fabric.client.space.WeightlessClient.travel(local, input))) {
             callback.cancel();
         }
     }

@@ -1,7 +1,5 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
-import java.util.Objects;
-import java.util.function.Supplier;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -16,13 +14,15 @@ import net.minecraft.network.chat.Component;
  * had already been closed to the keyboard for that reason (a torpedo that seemed to launch on its own);
  * this is the same rule for every server-command key on every bridge console.
  *
+ * <p>It is drawn as light, as every console key is ({@link HoloButton}).
+ *
  * <p>Only activation is refused. The key still takes focus, so Tab and the arrow keys move through the
  * console as before, and a key it does not handle — {@code E}, {@code Esc} — still reaches the screen.
  */
-public final class ConsoleButton extends Button {
+public final class ConsoleButton extends HoloButton {
 
-    private ConsoleButton(int x, int y, int width, int height, Component label, OnPress onPress) {
-        super(x, y, width, height, label, onPress, Supplier::get);
+    ConsoleButton(int x, int y, int width, int height, Component label, OnPress onPress) {
+        super(x, y, width, height, label, onPress);
     }
 
     /**
@@ -42,50 +42,35 @@ public final class ConsoleButton extends Button {
         return false;
     }
 
-    /** Builds a {@link ConsoleButton}, as {@link Button.Builder} builds a plain one. */
-    public static final class Builder {
-        private final Component label;
-        private final OnPress onPress;
-        private Tooltip tooltip;
-        private int x;
-        private int y;
-        private int width = Button.DEFAULT_WIDTH;
-        private int height = Button.DEFAULT_HEIGHT;
+    /** Builds a {@link ConsoleButton}. */
+    public static final class Builder extends HoloButton.Builder {
 
         private Builder(Component label, OnPress onPress) {
-            this.label = Objects.requireNonNull(label, "label");
-            this.onPress = Objects.requireNonNull(onPress, "onPress");
+            super(label, onPress, true);
         }
 
-        /**
-         * @param left the key's left edge, screen pixels
-         * @param top the key's top edge, screen pixels
-         * @param keyWidth the key's width
-         * @param keyHeight the key's height
-         * @return this builder
-         */
+        @Override
         public Builder bounds(int left, int top, int keyWidth, int keyHeight) {
-            this.x = left;
-            this.y = top;
-            this.width = keyWidth;
-            this.height = keyHeight;
+            super.bounds(left, top, keyWidth, keyHeight);
             return this;
         }
 
-        /**
-         * @param hover the key's tooltip
-         * @return this builder
-         */
+        @Override
         public Builder tooltip(Tooltip hover) {
-            this.tooltip = hover;
+            super.tooltip(hover);
+            return this;
+        }
+
+        @Override
+        public Builder accent(int rgb) {
+            super.accent(rgb);
             return this;
         }
 
         /** @return the key */
+        @Override
         public ConsoleButton build() {
-            ConsoleButton button = new ConsoleButton(x, y, width, height, label, onPress);
-            button.setTooltip(tooltip);
-            return button;
+            return (ConsoleButton) super.build();
         }
     }
 }

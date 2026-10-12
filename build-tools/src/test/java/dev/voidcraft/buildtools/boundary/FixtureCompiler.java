@@ -35,6 +35,8 @@ final class FixtureCompiler {
             "package org.valkyrienskies.core.api.ships; public interface ServerShip { long getId(); }",
             "org/valkyrienskies/core/impl/ShipObjectServer.java",
             "package org.valkyrienskies.core.impl; public class ShipObjectServer { }",
+            "org/valkyrienskies/core/impl/shadow/Eh.java",
+            "package org.valkyrienskies.core.impl.shadow; public class Eh { }",
             "org/valkyrienskies/mod/api/VsApi.java",
             "package org.valkyrienskies.mod.api; "
                     + "public final class VsApi { "

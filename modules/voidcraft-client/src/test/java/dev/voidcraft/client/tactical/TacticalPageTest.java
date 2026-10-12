@@ -12,21 +12,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #272 (ADR-0071) and Issue #276 (tractor T4): the Tactical console's view selector steps Sections,
- * Plot, Banks, Tractor, and back to Sections; a page appended to {@link TacticalPage} joins that cycle with
+ * Issue #272 (ADR-0071), with the tractor page moved to Operations (ADR-0119): the Tactical pages are Sections,
+ * Plot and Banks, in that order and back to Sections; a page appended to {@link TacticalPage} joins that cycle with
  * no other change to the selector.
  */
 class TacticalPageTest {
 
     @Test
-    @DisplayName("the selector steps Sections, Plot, Banks, Tractor, then back to Sections")
+    @DisplayName("the pages are Sections, Plot and Banks, then back to Sections")
     void theSelectorStepsInOrder() {
-        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TRACTOR),
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS),
                 List.of(TacticalPage.values()), "the pages in the order the selector shows them");
         assertEquals(TacticalPage.PLOT, TacticalPage.SECTIONS.next());
         assertEquals(TacticalPage.BANKS, TacticalPage.PLOT.next());
-        assertEquals(TacticalPage.TRACTOR, TacticalPage.BANKS.next());
-        assertEquals(TacticalPage.SECTIONS, TacticalPage.TRACTOR.next());
+        assertEquals(TacticalPage.SECTIONS, TacticalPage.BANKS.next());
     }
 
     @Test

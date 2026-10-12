@@ -1,0 +1,5 @@
+name=m31 ship=tempest heap=4G cycles=40 drag=on
+started 2026-10-04T01:18:03Z load 2.06 2.13 2.50 1/116 13454
+head ba6da90a
+exit 1
+finished 2026-10-04T01:25:10Z load 2.36 2.47 2.60 1/117 15954

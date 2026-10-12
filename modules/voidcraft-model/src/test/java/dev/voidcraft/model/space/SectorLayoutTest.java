@@ -266,7 +266,21 @@ class SectorLayoutTest {
                             "ORBIT_PARENT_MISSING", "ORBIT_TOO_DEEP", "REGISTRY_FULL",
                             "SECTOR_AT_CAPACITY", "SAME_SECTOR", "TRANSITION_IN_PROGRESS",
                             "TRANSITION_UNKNOWN", "TRANSITION_STAGE_INVALID",
-                            "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED"),
+                            "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED", "KEY_NOT_REPLICABLE",
+                            // Issue #38: each has a producer in ContentCatalog (ADR-0109 D3).
+                            "UNKNOWN_TYPE", "UNKNOWN_REGION", "ADDRESSABLE_OVER_BUDGET", "NOT_IN_SLAB",
+                            // Issue #38: produced by ObjectPlanner.create for a generation this build lacks.
+                            "GENERATION_UNSUPPORTED",
+                            // Issue #38 slice 2: produced by ContentCatalog for a curated station or derelict
+                            // too small for its design.
+                            "RADIUS_BELOW_CLASS_MINIMUM",
+                            // Issue #38 slice 3: produced by ContentCatalog for a distribution of a class that is
+                            // not made of blocks, which only a curated entry can place.
+                            "CLASS_NOT_DISTRIBUTABLE",
+                            // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
+                            "BAND_NOT_IN_DIMENSION",
+                            // Issue #414: produced by ContentCatalog for a vessel that asks to be built.
+                            "VESSEL_TOO_LARGE", "UNKNOWN_BLOCK", "SITE_OVERLAPS_CONTENT"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

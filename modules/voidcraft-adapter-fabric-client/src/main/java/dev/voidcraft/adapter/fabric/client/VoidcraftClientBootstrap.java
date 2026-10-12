@@ -70,6 +70,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        dev.voidcraft.adapter.fabric.client.model.StaticMeshModels.register();
         DecompressionClientNetworking.registerAll();
         // Issue #160's decompression presentation: the venting particle renderer and the
         // survival-cue HUD, both reading only what DecompressionClientNetworking above already
@@ -82,6 +83,10 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        // Issue #37: the sky the server projects for this player in the space dimension.
+        dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
+        // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.
+        dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer.registerAll();
         net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);

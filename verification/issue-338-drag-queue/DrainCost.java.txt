@@ -1,0 +1,207 @@
+import dev.voidcraft.bootstrap.scenario.HullSource;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
+import java.lang.reflect.*;
+import java.util.*;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3i;
+import org.joml.primitives.AABBi;
+import org.joml.primitives.AABBic;
+
+/**
+ * Evidence harness for Issue #338 (ADR-0082 Amendment 2). It is not part of the mod and is not compiled by the
+ * build: {@code drain-cost.sh} copies it to a scratch directory, compiles it against the pinned Valkyrien Skies
+ * core jars and the project's own classes, and runs it.
+ *
+ * <p>It answers one question: what does it cost to turn a capital hull's drag controller back on to empty the
+ * block-change queue it keeps while it is off? It builds the real pinned controller (the final class the engine
+ * attaches to every ship), feeds it the USS Tempest's 243,707 blocks as block-change events in the order the
+ * scenario streams them, and calls the controller's own {@code physTick} the way the physics thread does:
+ * <ul>
+ *   <li>A: with the controller on while the hull streams in, one physics step per 5,461 changes (a third of the
+ *       streamed build's 16,384 changes a tick), until the voxel bound reaches the capital size, 2,000,000 cells.
+ *   <li>B: with the controller off, the rest of the hull queued, one physics step: what a disabled controller costs.
+ *   <li>C: the controller back on, one physics step with that backlog.
+ *   <li>D: the steps after it, nothing queued, the ship moving at the speed given as the first argument.
+ *   <li>E: a small backlog on the complete hull, as a periodic re-enable would find, and one step to drain it.
+ * </ul>
+ *
+ * <p><b>What it is not.</b> The physics body and level are stubs: a fixed velocity, an identity transform, a fixed
+ * air density, and zero for anything else the controller asks. Every block is a full cube, and it runs on one thread
+ * with no engine, so it measures the controller's own work and not the engine around it. Its figures are one run on
+ * the machine {@code evidence/} names. Phase C alone takes minutes.
+ */
+public class DrainCost {
+
+    static Object defaultFor(Class<?> type) {
+        if (type == boolean.class) return false;
+        if (type == int.class) return 0;
+        if (type == long.class) return 0L;
+        if (type == double.class) return 0.0;
+        if (type == float.class) return 0f;
+        if (type == String.class) return "minecraft:overworld";
+        if (Vector3dc.class.isAssignableFrom(type)) return new Vector3d();
+        if (type == Quaterniond.class || type.getName().equals("org.joml.Quaterniondc")) return new Quaterniond();
+        if (type == org.joml.Matrix3dc.class) return new org.joml.Matrix3d();
+        if (type == org.joml.Matrix4dc.class) return new org.joml.Matrix4d();
+        if (type.isInterface()) return proxy(type, null);
+        return null;
+    }
+
+    static Object proxy(Class<?> type, Map<String, Object> overrides) {
+        return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> {
+            if (overrides != null && overrides.containsKey(m.getName())) return overrides.get(m.getName());
+            if (m.getName().equals("toString")) return type.getSimpleName();
+            if (m.getName().equals("hashCode")) return System.identityHashCode(p);
+            if (m.getName().equals("equals")) return p == a[0];
+            return defaultFor(m.getReturnType());
+        });
+    }
+
+    public static void main(String[] args) throws Throwable {
+        double velocity = args.length > 0 ? Double.parseDouble(args[0]) : 10.0;
+        System.out.println("# " + Runtime.version() + ", " + Runtime.getRuntime().availableProcessors() + " CPUs, -Xmx"
+                + Runtime.getRuntime().maxMemory() / (1024 * 1024) + "m, " + System.getProperty("os.name") + " "
+                + System.getProperty("os.version"));
+        Class<?> eh = Class.forName("org.valkyrienskies.core.impl.shadow.Eh");
+        Object ctrl = eh.getConstructor().newInstance();
+        org.valkyrienskies.core.api.ships.DragController drag = (org.valkyrienskies.core.api.ships.DragController) ctrl;
+        Method add = null;
+        Constructor<?> newEvent = null;
+        for (Method m : eh.getDeclaredMethods()) {
+            if (Modifier.isPublic(m.getModifiers()) && m.getParameterCount() == 1 && !m.getParameterTypes()[0].isPrimitive()) {
+                for (Constructor<?> c : m.getParameterTypes()[0].getConstructors()) {
+                    Class<?>[] t = c.getParameterTypes();
+                    if (t.length == 3 && t[0] == org.joml.Vector3ic.class && t[2] == boolean.class) {
+                        add = m;
+                        newEvent = c;
+                    }
+                }
+            }
+        }
+        Class<?> solidState = Class.forName("org.valkyrienskies.core.api.physics.blockstates.SolidState");
+        Class<?> boxesShape = Class.forName("org.valkyrienskies.core.api.physics.blockstates.BoxesBlockShape");
+        Object shape = proxy(boxesShape, Map.of(
+                "getPositiveBoxes", List.of(new AABBi(0, 0, 0, 16, 16, 16)),
+                "getNegativeBoxes", List.of(),
+                "getCollisionPoints", List.of(),
+                "getBoundingBox", new AABBi(0, 0, 0, 16, 16, 16)));
+        Object solid = proxy(solidState, Map.of("getShape", shape, "getHardness", 1.0, "getFriction", 0.5,
+                "getElasticity", 0.1));
+        Object blockState = newEvent.getParameterTypes()[1].getConstructors()[0].newInstance(solid, null);
+
+        Class<?> physShipType = Class.forName("org.valkyrienskies.core.api.ships.PhysShip");
+        Class<?> physLevelType = Class.forName("org.valkyrienskies.core.api.world.PhysLevel");
+        Class<?> aeroType = Class.forName("org.valkyrienskies.core.api.util.AerodynamicUtils");
+        Class<?> transformType = Class.forName("org.valkyrienskies.core.api.ships.properties.ShipTransform");
+        Object transform = proxy(transformType, Map.of("getShipToWorldRotation", new Quaterniond(),
+                "getPositionInWorld", new Vector3d(0, 100, 0)));
+        Object ship = proxy(physShipType, Map.of("getVelocity", new Vector3d(velocity, 0, 0),
+                "isStatic", false, "getTransform", transform));
+        Object level = proxy(physLevelType, Map.of("getDimension", "minecraft:overworld",
+                "getAerodynamicUtils", proxy(aeroType, Map.of("getAirDensityForY", 1.225))));
+        Method physTick = eh.getMethod("physTick", physShipType, physLevelType);
+        Field boundField = eh.getField("b");
+
+        CoscoHull hull = new CoscoHull(HullProfile.TEMPEST);
+        List<int[]> blocks = new ArrayList<>();
+        for (HullSource.SectionKey key : hull.sections()) {
+            hull.fillSection(key, (x, y, z, type, facing) -> blocks.add(new int[] {x, y, z}));
+        }
+        System.out.println("hull blocks " + blocks.size());
+
+        long[] minMax = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        int pushed = 0;
+        int disabledAt = -1;
+        long enabledPhaseNanos = 0;
+        long worstStep = 0;
+        int steps = 0;
+        int perStep = 5461;
+        Throwable firstFailure = null;
+        // Phase A: the hull streams in while the controller is on, a physics step for every 5,461 changes.
+        for (int i = 0; i < blocks.size() && disabledAt < 0; i++) {
+            int[] b = blocks.get(i);
+            add.invoke(ctrl, newEvent.newInstance(new Vector3i(b[0], b[1], b[2]), blockState, false));
+            pushed++;
+            minMax[0] = Math.min(minMax[0], b[0]); minMax[1] = Math.min(minMax[1], b[1]); minMax[2] = Math.min(minMax[2], b[2]);
+            minMax[3] = Math.max(minMax[3], b[0]); minMax[4] = Math.max(minMax[4], b[1]); minMax[5] = Math.max(minMax[5], b[2]);
+            if (pushed % perStep == 0) {
+                boundField.set(ctrl, new AABBi((int) minMax[0], (int) minMax[1], (int) minMax[2], (int) minMax[3] + 1, (int) minMax[4] + 1, (int) minMax[5] + 1));
+                long t0 = System.nanoTime();
+                try {
+                    physTick.invoke(ctrl, ship, level);
+                } catch (InvocationTargetException failure) {
+                    if (firstFailure == null) { firstFailure = failure.getCause(); firstFailure.printStackTrace(System.out); }
+                }
+                long dt = System.nanoTime() - t0;
+                enabledPhaseNanos += dt;
+                worstStep = Math.max(worstStep, dt);
+                steps++;
+                long cells = (minMax[3] - minMax[0] + 1) * (minMax[4] - minMax[1] + 1) * (minMax[5] - minMax[2] + 1);
+                if (cells >= 2_000_000) {
+                    disabledAt = i;
+                }
+            }
+        }
+        System.out.printf("phase A (controller on while the hull streams in): %d blocks pushed (%.0f%% of the hull) before the bound reached 2,000,000 cells; %d physics steps took %.1f s in all, the worst %.1f ms%n",
+                pushed, 100.0 * pushed / blocks.size(), steps, enabledPhaseNanos / 1e9, worstStep / 1e6);
+        drag.disableDrag();
+        drag.disableLift();
+        drag.disableRotDrag();
+
+        // Phase B: the rest of the hull streams in with the controller off, and some damage and repair.
+        int backlog = 0;
+        for (int i = pushed; i < blocks.size(); i++) {
+            int[] b = blocks.get(i);
+            add.invoke(ctrl, newEvent.newInstance(new Vector3i(b[0], b[1], b[2]), blockState, false));
+            backlog++;
+            minMax[0] = Math.min(minMax[0], b[0]); minMax[1] = Math.min(minMax[1], b[1]); minMax[2] = Math.min(minMax[2], b[2]);
+            minMax[3] = Math.max(minMax[3], b[0]); minMax[4] = Math.max(minMax[4], b[1]); minMax[5] = Math.max(minMax[5], b[2]);
+        }
+        boundField.set(ctrl, new AABBi((int) minMax[0], (int) minMax[1], (int) minMax[2], (int) minMax[3] + 1, (int) minMax[4] + 1, (int) minMax[5] + 1));
+        long t0 = System.nanoTime();
+        physTick.invoke(ctrl, ship, level);
+        System.out.printf("phase B (controller off, %,d events queued): a physics step takes %.3f ms%n", backlog, (System.nanoTime() - t0) / 1e6);
+
+        // Phase C: switch it back on for one physics step to drain the backlog.
+        int churn = args.length > 1 ? Integer.parseInt(args[1]) : 0;
+        drag.enableDrag();
+        t0 = System.nanoTime();
+        try {
+            physTick.invoke(ctrl, ship, level);
+        } catch (InvocationTargetException failure) {
+            failure.getCause().printStackTrace(System.out);
+        }
+        System.out.printf("phase C (re-enabled): the first physics step, draining %,d events, takes %.1f ms%n", backlog, (System.nanoTime() - t0) / 1e6);
+        // The steps after it, with nothing queued: the walk alone, at a velocity of 'velocity' m/s.
+        long total = 0;
+        long worst = 0;
+        int n = 50;
+        for (int i = 0; i < n; i++) {
+            t0 = System.nanoTime();
+            try {
+                physTick.invoke(ctrl, ship, level);
+            } catch (InvocationTargetException failure) {
+                failure.getCause().printStackTrace(System.out);
+                break;
+            }
+            long dt = System.nanoTime() - t0;
+            total += dt;
+            worst = Math.max(worst, dt);
+        }
+        System.out.printf("phase D (re-enabled, nothing queued, moving at %.1f m/s): a physics step takes %.3f ms on average, %.3f ms at most (%d steps)%n",
+                velocity, total / 1e6 / n, worst / 1e6, n);
+        // Phase E: a small backlog on the complete hull, as a periodic re-enable would find.
+        for (int k : new int[] {1_000, 3_456, 10_000}) {
+            for (int i = 0; i < k; i++) {
+                int[] b = blocks.get((i * 37) % blocks.size());
+                add.invoke(ctrl, newEvent.newInstance(new Vector3i(b[0], b[1], b[2]), blockState, i % 2 == 0));
+            }
+            t0 = System.nanoTime();
+            physTick.invoke(ctrl, ship, level);
+            System.out.printf("phase E: a backlog of %,d events on the complete hull drains in %.1f ms%n", k, (System.nanoTime() - t0) / 1e6);
+        }
+    }
+}

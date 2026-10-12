@@ -74,6 +74,49 @@ final class BytecodeBoundaryCheckCliTest {
         assertTrue(rendered.contains("voidcraft-domain"), rendered);
     }
 
+    @Test
+    void rejectsThePinnedControllerInProductionBytecode(@TempDir Path work) throws IOException {
+        Path classes = FixtureCompiler.compile(work, Map.of(
+                "dev/voidcraft/adapter/vs/ProductionPeek.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "final class ProductionPeek {\n"
+                        + "    org.valkyrienskies.core.impl.shadow.Eh held;\n"
+                        + "}\n"));
+        Path report = work.resolve("production-boundary.txt");
+
+        int status = BytecodeBoundaryCheck.run(new String[] {
+            "--rules", rulesPath(),
+            "--classes", classes.toString(),
+            "--report", report.toString()
+        });
+
+        assertEquals(1, status);
+        String rendered = Files.readString(report, StandardCharsets.UTF_8);
+        assertTrue(rendered.contains("VS_IMPLEMENTATION_PACKAGE"), rendered);
+        assertTrue(rendered.contains("dev.voidcraft.adapter.vs.ProductionPeek"), rendered);
+    }
+
+    @Test
+    void permitsThePinnedControllerInTestBytecodeOnly(@TempDir Path work) throws IOException {
+        Path classes = FixtureCompiler.compile(work, Map.of(
+                "dev/voidcraft/adapter/vs/ControllerTest.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "final class ControllerTest {\n"
+                        + "    org.valkyrienskies.core.impl.shadow.Eh held;\n"
+                        + "}\n"));
+        Path report = work.resolve("test-boundary.txt");
+
+        int status = BytecodeBoundaryCheck.run(new String[] {
+            "--rules", rulesPath(),
+            "--classes", work.resolve("no-production-classes").toString(),
+            "--test-classes", classes.toString(),
+            "--report", report.toString()
+        });
+
+        assertEquals(0, status);
+        assertTrue(Files.readString(report, StandardCharsets.UTF_8).contains("violations: 0"));
+    }
+
     /**
      * The expectation below is written by hand, not generated from the tool's own
      * output. An expectation the tool produced would pass no matter what the tool

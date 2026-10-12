@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenBlockEntityRende
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenFullscreenScreen;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.minecraft.client.gui.screens.MenuScreens;
 
@@ -31,11 +32,32 @@ public final class BridgeClientRegistrations {
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenMenuType(), ViewscreenFullscreenScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenConsoleMenuType(), ViewscreenConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.operationsMenuType(), OperationsConsoleScreen::new);
         BlockEntityRendererRegistry.register(
                 BridgeRegistrations.viewscreenBlockEntityType(), context -> new ViewscreenBlockEntityRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.helmStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.engineeringStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.tacticalStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.scienceStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.captainStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.damageControlStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.viewscreenConsoleBlockEntityType(), context -> new BridgeMonitorRenderer());
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.operationsStationBlockEntityType(), context -> new BridgeMonitorRenderer());
         // The Master Systems Display's hologram (ADR-0084): its shaders load with every other core
         // shader, and the ship it keeps on the GPU between openings is released when the client leaves.
         HologramShaders.register();
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(ShipHologram::release));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> ShipMonitorHull.prune(client.level));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            ShipHologram.release();
+            ShipMonitorHull.release();
+        }));
     }
 }

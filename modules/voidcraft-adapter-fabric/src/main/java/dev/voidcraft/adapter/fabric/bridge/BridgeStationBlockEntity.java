@@ -34,7 +34,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
@@ -43,6 +45,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -369,6 +372,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_ENGAGE_ALL = 108;
 
+    /**
+     * Tactical: PURSUE &amp; DESTROY, or DISENGAGE while a pursuit runs, button id 39 (ADR-0106), beside the
+     * designate (37) and release (38) keys whose target it chases. The same order as
+     * ENGAGE ALL under {@code PURSUIT} rules: the automation chases the ship this seat has designated and fires only
+     * at it until it is destroyed, then holds station. Like ENGAGE ALL it keeps fighting when the crew member
+     * closes the console.
+     */
+    public static final int BUTTON_TACTICAL_PURSUE = 39;
+
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
     /** {@code voidcraft:sensor.set_mode} ACTIVE on the ship's primary array. */
@@ -400,6 +412,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final StationRole role;
     private final PhysicalStationHost host;
     private final SimpleContainerData data = statusData();
+    /** Each role publishes only its whitelisted, public, read-only block-face instrument. */
+    private final BridgeMonitorState monitor = new BridgeMonitorState();
     /** A Helm console's waypoint keypad: this console's own display, never ship state (Issue #283). */
     private final HelmKeypad keypad = new HelmKeypad();
 
@@ -457,7 +471,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        BridgeStationBridge.gateway().ifPresent(gateway -> {
+        BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
             StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
             BridgeStationDiagnostics.reportBinding(role, serverLevel, pos, binding);
@@ -467,6 +481,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             host.holdSeats(gateway, now);
             drainSelection(gateway, serverLevel, now);
             refreshData(gateway);
+            publishMonitor(serverLevel, monitorWords());
+        }, () -> {
+            clearData();
+            publishMonitor(serverLevel, new int[BridgeMonitorWords.SIZE]);
         });
     }
 
@@ -494,7 +512,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private void refreshData(StationGateway gateway) {
         host.ship().ifPresentOrElse(
-                shipKey -> BridgeStationBridge.statusSource().ifPresent(source -> {
+                shipKey -> BridgeStationBridge.statusSource().ifPresentOrElse(source -> {
                     if (role.equals(StationRoles.ENGINEERING)) {
                         writeEngineering(source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
@@ -511,8 +529,90 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         updateAlertLight(source.shipAlertLevel(shipKey));
                     }
                     writeViewer(source, shipKey);
-                }),
+                }, this::clearData),
                 this::clearData);
+    }
+
+    private int[] monitorWords() {
+        Optional<ShipKey> ship = host.ship();
+        Optional<BridgeStatusSource> source = BridgeStationBridge.statusSource();
+        if (ship.isEmpty() || source.isEmpty()) {
+            return new int[BridgeMonitorWords.SIZE];
+        }
+        ShipKey key = ship.orElseThrow();
+        BridgeStatusSource status = source.orElseThrow();
+        if (role.equals(StationRoles.ENGINEERING)) {
+            return BridgeMonitorWords.engineering(data::get);
+        }
+        if (role.equals(StationRoles.HELM)) {
+            return BridgeMonitorWords.helm(data::get);
+        }
+        if (role.equals(StationRoles.TACTICAL)) {
+            return BridgeMonitorWords.tactical(data::get, status.engageStatus(key).active(),
+                    status.primaryWeaponMountComponentKey(key).isPresent(),
+                    status.primaryLauncherMountComponentKey(key).isPresent(),
+                    status.primaryPointDefenseMountComponentKey(key).isPresent());
+        }
+        if (role.equals(StationRoles.SCIENCE)) {
+            return BridgeMonitorWords.science(data::get, status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.CAPTAIN)) {
+            return BridgeMonitorWords.captain(status.shipAlertLevel(key), status.viewerStatus(key),
+                    status.viewportStatus(key));
+        }
+        if (role.equals(StationRoles.DAMAGE_CONTROL)) {
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.VIEWSCREEN)) {
+            return BridgeMonitorWords.viewscreen(status.shipAlertLevel(key), status.viewerStatus(key));
+        }
+        if (role.equals(StationRoles.OPERATIONS)) {
+            int emitters = 0;
+            while (emitters < TacticalTractorButtons.SLOTS
+                    && status.tractorEmitterComponentKey(key, emitters + 1).isPresent()) {
+                emitters++;
+            }
+            return BridgeMonitorWords.operations(status.shipAlertLevel(key), emitters);
+        }
+        return new int[BridgeMonitorWords.SIZE];
+    }
+
+    private void publishMonitor(ServerLevel serverLevel, int[] publicWords) {
+        long tick = serverLevel.getGameTime();
+        monitor.observe(publicWords, tick);
+        if (monitor.shouldSend(tick)) {
+            monitor.sent(tick);
+            serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /** A defensive copy of this role's public instrument, never a mutable menu buffer. */
+    public int[] monitorReadout() {
+        return monitor.copy();
+    }
+
+    /** Tick of the latest server snapshot; used to identify a fresh or reset instrument. */
+    public long monitorLastUpdateTick() {
+        return monitor.lastUpdateTick();
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putIntArray("BridgeMonitor", monitor.copy());
+        tag.putLong("BridgeMonitorTick", monitor.lastUpdateTick());
+        return tag;
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        monitor.accept(tag.getIntArray("BridgeMonitor"), tag.getLong("BridgeMonitorTick"));
     }
 
     /** The ship's main viewer, on every console (ADR-0078 D4). */
@@ -535,8 +635,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < ENG_IDX_SELECTED && index < values.length; index++) {
-            data.set(index, values[index]);
+        for (int index = 0; index < ENG_IDX_SELECTED; index++) {
+            data.set(index, index < values.length ? values[index] : 0);
         }
         data.set(ENG_IDX_SELECTED, selection.index(reactors));
         data.set(ENG_IDX_COUNT, reactors.size());
@@ -696,6 +796,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return true;
     }
 
+    /** Whether this seat has designated a ship it can still see: what PURSUE &amp; DESTROY chases (ADR-0106). */
+    private boolean designatesSomething(SessionKey session, ShipHandle ship) {
+        return BridgeStationBridge.statusSource()
+                .flatMap(source -> source.designatedTarget(session, ship.ship(), StationRoles.TACTICAL))
+                .isPresent();
+    }
+
+    /** The rules this ship's ENGAGE ALL runs, or last ran, under, as this console's status source says. */
+    private Optional<dev.voidcraft.model.automation.EngagementRules> engageRules() {
+        return host.ship()
+                .flatMap(ship -> BridgeStationBridge.statusSource().map(source -> source.engageStatus(ship).rules()));
+    }
+
     /** Whether this ship's ENGAGE ALL holds its Helm and Tactical, as this console's status source says. */
     private boolean engageActive() {
         return host.ship()
@@ -786,9 +899,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
         // Helm or Tactical role, not only the two the automation sits at.
         boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        boolean pursueKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
-        if (viewerRequest.isEmpty() && !engageKey) {
+        // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
+        // everything, it takes the console back and orders the pursuit instead.
+        boolean pursuitRunning = pursueKey && engageActive() && engageRules()
+                .filter(rules -> rules == dev.voidcraft.model.automation.EngagementRules.PURSUIT).isPresent();
+        if (viewerRequest.isEmpty() && !engageKey && !pursueKey) {
             host.takeControls(gateway, session.get(), false, now);
         }
         if (viewerRequest.isPresent()) {
@@ -809,6 +927,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (role.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+        } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
+            // Nothing to pursue: say so, and take nothing from ENGAGE ALL by pressing it.
+            player.displayClientMessage(Component.translatable("message.voidcraft.console.pursue_no_target"), true);
+            acknowledgement = Optional.empty();
+        } else if (pursueKey) {
+            // The seat's own designation is the ship pursued; the automation reads it when the order drains.
+            acknowledgement = Optional.of(host.pressEngageAll(gateway, session.get(), handle.get(), pursuitRunning,
+                    dev.voidcraft.model.automation.EngagementRules.PURSUIT, NEXT_SEQUENCE.incrementAndGet(), now));
         } else if (engageKey) {
             // ENGAGE ALL while it is off; Disengage while it runs, which takes the console first and stands it
             // down, and whose off order is still sent so the seat's intent is on the record either way. The
@@ -824,6 +950,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (role.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            acknowledgement = handleOperationsButton(
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else {
             // Captain and Damage Control are read-only consoles: their whole detail travels the
             // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
@@ -1403,6 +1532,51 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Science's sensor-mode presets on the ship's primary array — the same one-mount
      * simplification {@link #handleTacticalButton} applies to weapons.
      */
+    /**
+     * The Operations console's keys (ADR-0119): the same tractor keys Tactical's page had, which aim at this
+     * seat's own designation, and its own Next Target and Release, which set that designation through the
+     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold.
+     *
+     * @return empty when the console is not bound to a ship, the key is not one of Operations', or there was
+     *     nothing to designate (said to the seat)
+     */
+    private Optional<CommandAcknowledgement> handleOperationsButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel) {
+        if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
+            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
+        }
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        ShipKey ship = host.ship().orElse(null);
+        if (source == null || ship == null) {
+            return Optional.empty();
+        }
+        StationCommandKind kind;
+        CommandPayload payload;
+        if (buttonId == BUTTON_TACTICAL_DESIGNATE_NEXT) {
+            Optional<Long> token = source.nextDesignationToken(session, ship, role);
+            if (token.isEmpty()) {
+                BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, "NO_CANDIDATE");
+                if (player instanceof ServerPlayer seated) {
+                    seated.displayClientMessage(
+                            Component.translatable("message.voidcraft.console.no_designation_candidate"), true);
+                }
+                return Optional.empty();
+            }
+            kind = StationCommandKinds.TRACTOR_SELECT_TARGET;
+            payload = new CommandPayload.TargetSelectionPayload(token.get(), java.util.OptionalInt.empty());
+        } else if (buttonId == BUTTON_TACTICAL_RELEASE_TARGET) {
+            kind = StationCommandKinds.TRACTOR_RELEASE_TARGET;
+            payload = new CommandPayload.TargetReleasePayload();
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                        host.station().orElseThrow(), CommandTarget.NONE, payload),
+                now));
+    }
+
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
@@ -1467,6 +1641,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.damage_control_console";
         } else if (role.equals(StationRoles.VIEWSCREEN)) {
             return "block.voidcraft.viewscreen_console";
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            return "block.voidcraft.operations_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -1485,6 +1661,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new DamageControlConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.VIEWSCREEN)) {
             return new ViewscreenConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.OPERATIONS)) {
+            return new OperationsConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

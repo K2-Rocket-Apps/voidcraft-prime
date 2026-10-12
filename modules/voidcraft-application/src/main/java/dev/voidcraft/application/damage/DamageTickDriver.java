@@ -70,6 +70,11 @@ public final class DamageTickDriver {
         engine.beginTick(Objects.requireNonNull(tick, "tick"));
     }
 
+    /** Refreshes admission frames for vanilla contacts while the simulation clock skips a tick. */
+    public void refreshExternalFrames() {
+        engine.refreshExternalFrames();
+    }
+
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public void resolve() {
         engine.resolveQueued();

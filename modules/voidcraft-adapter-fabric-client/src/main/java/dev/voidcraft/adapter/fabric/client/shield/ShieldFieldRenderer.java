@@ -60,7 +60,7 @@ import org.joml.Vector3f;
  * a short probe under her keel, and the bubble fades out just above it instead
  * ({@link ShieldBubbleGeometry#build(Matrix4dc, ShieldBubbleShape, List, Vector3d, double)}).
  *
- * <p><b>A capital hull lights where she is hit, not a bubble round her box</b> (ADR-0090). The bubble
+ * <p><b>A very large capital hull lights where she is hit</b> (ADR-0090). The bubble
  * encloses a hull's bounding box, and for the USS Cosco that ellipsoid stands hundreds of metres off her
  * skin: a hit lit a patch of it out beyond the corvette that fired, which read as the corvette's own
  * shield being struck, and nothing lit on her. So a ship whose bubble's longest radius exceeds
@@ -97,8 +97,8 @@ public final class ShieldFieldRenderer {
     /** How far below a ship's keel the renderer looks for ground she is resting on, in blocks. */
     static final int GROUND_PROBE_DEPTH = 12;
 
-    /** A bubble with a radius longer than this is drawn as a dome at each hit instead (ADR-0090). */
-    static final double LOCAL_DOME_ABOVE_METRES = 96.0;
+    /** Keep a capital ship's full field visible through Tempest's roughly 220 m longest radius. */
+    static final double LOCAL_DOME_ABOVE_METRES = 300.0;
 
     /** A local dome's radius. */
     static final double LOCAL_DOME_METRES = 14.0;
@@ -168,8 +168,7 @@ public final class ShieldFieldRenderer {
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
         List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
         for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
-            ModelVector radii = bubble.shape().radii();
-            if (Math.max(radii.x(), Math.max(radii.y(), radii.z())) > LOCAL_DOME_ABOVE_METRES) {
+            if (usesLocalDomes(bubble.shape())) {
                 for (ShieldBubbleSpec spec : bubble.ship().bubbles()) {
                     ShieldBubbleShape dome = domeAt(context.world(), bubble, spec);
                     List<ShieldBubbleSpec> one = List.of(spec);
@@ -216,6 +215,12 @@ public final class ShieldFieldRenderer {
             RenderSystem.disableBlend();
             poses.popPose();
         }
+    }
+
+    /** Only fields much larger than Tempest's use impact-local domes. */
+    static boolean usesLocalDomes(ShieldBubbleShape shape) {
+        ModelVector radii = shape.radii();
+        return Math.max(radii.x(), Math.max(radii.y(), radii.z())) > LOCAL_DOME_ABOVE_METRES;
     }
 
     /**

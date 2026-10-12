@@ -1,6 +1,6 @@
 # voidcraft budget specification check
 spec: voidcraft-budgets.txt
-specLines: 591
+specLines: 595
 declaredRuleCodes: 74
 approvedFindings: 0
 

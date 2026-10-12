@@ -1,0 +1,13 @@
+[23:18:59] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: draining the disabled drag controller's block-change queue for ship#1, up to 32768 events and 2.0 ms a tick, once 4 physics steps have passed
+[23:18:59] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 98 x 80 x 281 voxels
+[23:21:26] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=3236 meanms=37.820 p50ms=25.869 p95ms=91.002 p99ms=374.777 maxms=1033.261
+[23:23:01] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1923 meanms=27.895 p50ms=25.522 p95ms=38.658 p99ms=52.226 maxms=940.977
+[23:23:57] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 84672 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 84672 drained in all); the 49 ticks that removed any took 253 us on average and 505 us at most
+[23:24:31] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-1 ticks=1806 meanms=32.487 p50ms=26.877 p95ms=60.680 p99ms=89.208 maxms=1073.187
+[23:24:57] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 98496 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 183168 drained in all); the 57 ticks that removed any took 233 us on average and 525 us at most
+[23:25:55] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-2 ticks=1684 meanms=32.184 p50ms=27.295 p95ms=62.636 p99ms=89.168 maxms=137.161
+[23:25:57] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 93312 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 276480 drained in all); the 54 ticks that removed any took 239 us on average and 542 us at most
+[23:26:08] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=260 meanms=30.833 p50ms=28.390 p95ms=43.769 p99ms=67.419 maxms=77.442
+[23:26:21] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=261 meanms=27.879 p50ms=26.658 p95ms=34.555 p99ms=44.283 maxms=45.670
+[23:26:34] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=260 meanms=30.658 p50ms=28.313 p95ms=40.555 p99ms=86.879 maxms=201.855
+[23:26:35] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=20 meanms=44.344 p50ms=49.109 p95ms=71.440 p99ms=98.921 maxms=98.921

@@ -128,6 +128,27 @@ rather than dressed up as a command refusal.
 - Nothing here changes production gameplay. The command tree does not exist without
   `-Dvoidcraft.devCommands=true` and permission level 4.
 
+## Amendment: production takes the same dependency (Issue #414, 2026-10-10)
+
+[ADR-0111](0111-production-vessel-spawning-from-content.md) spawns a ship in production, from content, by the route this
+record accepted for developer testing. Four things change, and nothing else here does:
+
+- **D2 now covers production.** The assembler item's registry id and its behaviour are a dependency of a server that declares a
+  vessel with a `spawn`, not only of the developer suite. A release that renames the item or widens its footprint produces the
+  same named refusal (`ENGINE_REFUSED`, in `space vessels status` and the log) and the same warning, now in a server's log, and
+  the vessel waits; nothing already built is touched.
+- **The fixture is reached through a port.** `ShipConstructionPort` (`dev.voidcraft.domain.vessel`, beside the Ship API and not
+  in it, so [ADR-0006](0006-ship-api-coordinate-lifecycle-and-error-model.md)'s seven ports are unchanged) is implemented by
+  `VsShipConstruction` over `VsTestShipFixture`'s unchanged route, and by a fake world that models a hard stop. The scenario
+  framework still calls the fixture directly.
+- **The plate carries a label.** `assemble` sets the ship's slug (`vessel-<path>-r<revision>-<hash>`) in the same call as the
+  assembly, so no tick can see a spawned ship without it; the label is a recovery tag the engine saves with the ship, never the
+  ship's identity (D4 stands: a `ShipKey` is minted by discovery as for any ship).
+- **D3's footprint check and D5's refusals carry over unchanged**, and the spawner adds its own site check (chunks resident, no
+  block, ship or entity in the hull's volume plus 8 m) before it assembles anything.
+
+The command still needs `-Dvoidcraft.devCommands=true` to *despawn* a vessel; spawning one does not, because it is content.
+
 ## Rollback
 
 Delete `VsTestShipFixture`, `VsTestShipPlan`, `VsTestShipSpawn`, `VsTestShipSpawnException`,

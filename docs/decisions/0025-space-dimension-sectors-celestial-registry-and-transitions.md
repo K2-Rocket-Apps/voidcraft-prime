@@ -1,11 +1,16 @@
 # ADR-0025: One space dimension, a fixed sector lattice, a celestial registry, and staged transitions
 
-- **Status:** **Proposed** — sector, coordinate, orbit, registry, interest, transition,
-  persistence, replication, and fake-adapter prototype suites run on every `./gradlew build`.
+- **Status:** **Accepted** (2026-10-06) — acceptance criterion 6, the one that kept this record
+  Proposed, is met live: a Valkyrien Skies hull flown under the Helm at 100 km, across the 500 km
+  sector line and at the 6,500 km envelope, two real clients aboard, on the R710 reference server
+  (ADR-0003 D1), with precision, frame time, server tick and bytes measured; see
+  [`verification/issue-37-space-architecture/`](../../verification/issue-37-space-architecture/README.md#live-run-on-the-r710-reference-server).
   Two independent same-family reviews with different briefs found blockers that were fixed and
   re-verified by execution; see [`review/`](../../verification/issue-37-space-architecture/review/README.md).
-  **Not accepted**: acceptance criterion 6 is only partly met, and the honest gaps below say
-  which parts.
+  The repository owner waived cross-model review for this issue (2026-10-05). What is still not
+  built is in Honest gaps.
+- **Consumer:** [ADR-0109](0109-space-content-framework.md) is Issue #38's binding of this record to data-driven
+  content, placement, interest and a sky renderer.
 - **Decision date:** 2026-08-17
 - **Owner:** [Issue #37](https://github.com/CrazyMan28/voidcraft-prime/issues/37)
 - **Prerequisites:** [ADR-0001](0001-toolchain-vs-physics-baseline.md),
@@ -15,8 +20,9 @@
 - **Verification harness:** `SectorLayoutTest`, `SpaceTransitionTest`,
   `LargeCoordinatePrecisionTest`, `CelestialGeometryTest`, `CelestialRegistryTest`,
   `SectorActivityTest`, `SpaceInterestManagerTest`, `SpaceTransitionPipelineTest`,
-  `SpacePersistenceTest`, `SkyProjectorTest`, and `SpaceLargeCoordinateIntegrationTest`
-  on every `./gradlew build`
+  `SpacePersistenceTest`, `SkyProjectorTest`, `SkyProjectionCodecTest`, `SpaceSkyServiceTest`, and
+  `SpaceLargeCoordinateIntegrationTest` on every `./gradlew build`; `scripts/space-live-run.sh` live,
+  on the reference server with two clients
 
 ## Context
 
@@ -370,6 +376,46 @@ default position, not the origin's sky. A client cannot supply coordinates, so a
 observer with no server-held position has no sky, and the omission says exactly
 that.
 
+## Decision D9 — The space dimension is a running level, and it has no gravity
+
+Issue #37's live run needed D1's dimension to exist, so this record now binds the architecture to a
+running server rather than leaving it a prototype. The owner chose each of these (2026-10-05).
+
+- **`voidcraft:space` is a real dimension** (`data/voidcraft/dimension/space.json`): a flat
+  `minecraft:the_void` level with no layers, so space is never made of blocks. Players build there the
+  way they build anywhere, against blocks that already exist — a hull, a station — and the dimension
+  type fixes the time at midnight with the End's sky effects.
+- **No gravity, for hulls as well as for crew.** Valkyrien Skies reads gravity per dimension from
+  `vs_dimension_parameters`; `voidcraft_space.json` gives this one `[0, 0, 0]`. Without it, the first
+  earlier live runs' plate fell out of the sky. The Helm cancels gravity with a feed-forward, so it now asks
+  `DimensionGravity` rather than assuming the overworld's ten metres a second squared: in space there is
+  no weight to carry, and holding altitude becomes a hold that pushes either way — still asked for as
+  support rather than maneuver, so it never tips a Forward press out of the main engines' cone. Without
+  that, a hull climbed at about 9 m/s on a weight that was no longer there. The overworld, the Nether
+  and the End keep their gravity and their hover exactly as before (`FlightControllerTest`).
+- **The sky is a real wire, always on.** `SpaceSkyService` runs D6 for every player in space:
+  `SkyProjector` decides what each observer is sent and `SkyProjectionCodec` frames it on
+  `voidcraft:sky_projection` — directions and angular sizes as floats, keys capped at 64 ASCII
+  characters by `CelestialKey.MAX_REPLICABLE_PART_CHARS`, a strict decoder that refuses rather than
+  guesses. A settled observer is refreshed every 40 ticks, staggered per observer so a server full of
+  players does not send on one tick, and a sector or radius change resends at most every 10 ticks.
+  Leaving space sends an explicit omission.
+- **What a new world starts with is Sol**: the Sun and Earth on a 1 au orbit at 100,000:1
+  (`SolSeed`), seeded once; a world with saved space data is never reseeded. The celestial clock is the
+  overworld's game time. The data-driven environment that replaces this seed is Issue #38's.
+- **Persistence is D8's, wired:** `SpaceRuntime` boots the registry from `FileSpaceStore`, recovers
+  unsettled transitions, and saves when the contents change and on shutdown.
+- **Crew in space** — weightlessness, vacuum, the space suit, beds — is
+  [ADR-0107](0107-crew-in-space-weightlessness-vacuum-and-the-space-suit.md).
+
+Measured live on the R710 (ADR-0003 D1), two clients aboard a hull flown 300 m under the Helm at each
+rung: while the hull flew at about 10.5 m/s, the camera's frame-to-frame step relative to the deck had
+a p95 of 17–19 nm and a maximum of 65 nm, at 100 km, 500 km and 6,500 km alike — no rung worse than
+another, which is D2's bound holding on a real engine and a real renderer. The sky cost 4.5 bytes a tick per player near Sol and under one at
+the envelope; the space runtime's median cost was 12–64 µs a tick (p95 under 0.21 ms). Every shipyard
+claim the run logged (eleven Endeavours, in the overworld) was near x −28.6 million, z 12.3 million, far
+from the coordinates ships fly through, as D2 assumes; the space plates' own claims were not logged.
+
 ## Rejected options
 
 - **Per-system dimensions.** Every departure would need a cross-dimension ship
@@ -415,53 +461,37 @@ migrate. What it adds, and what a later issue inherits:
 
 ## Honest gaps
 
-- **No hull can actually change sector on the qualified engine.** D7's transition
-  is fully specified, fully tested, and fully unusable in production until
-  Valkyrien Skies publishes a teleport contract. This is the same shape as
-  ADR-0008 D5's split/merge fail-safe: a real policy with no live trigger, said
-  out loud.
-- **Acceptance criterion 6 is partly met, and this is the reason the record is
-  Proposed rather than Accepted.** The issue asks for "a moving ship plus two
-  clients at representative large coordinates with measured precision/render/
-  network behaviour". Precision is measured against real code. The rest is not:
-  this environment is headless, so the hull is *repositioned* to each waypoint
-  rather than flown under thrust with physics stepping, and the "two clients" are
-  two server-side observer positions with no client and no connection. A reviewer
-  was right that calling five teleports a flight overstated it, and the wording
-  here and in the prototype test has been corrected. Issues #12, #13, #18, and
-  #19 recorded the same class of absence.
-- **No chunk ticket is actually taken.** `SectorActivity` decides which sectors
-  *would* hold one. Wiring that to a Minecraft `TicketType` is platform work for
-  a later issue, and until it happens the chunk budget is a decision rather than
-  an enforcement.
-- **The interest figures are a container measurement, not reference hardware.**
-  No reference server is registered — the blocker VISION.md has carried since
-  ADR-0003 — so the percentiles above are a shape, not a gate, and nothing
-  asserts them.
-- **No rendering exists.** D6 specifies what a client is sent and why it is
-  drawable at any distance. Nothing draws it.
-- **Bandwidth is not measured.** The projection is bounded by construction (64
-  bodies maximum) and coalesced, but no byte count has been taken, so ADR-0003's
-  network budget is not yet checked against it.
-- **`FIELD` and `STATION` kinds have no behaviour.** They are registry vocabulary
-  a later content issue fills in.
-- **One pre-existing gate experiment fails on this branch and on `main`.**
-  `scripts/gate-failure-experiments.sh`'s `client-only-packaging` case does not
-  fail on its seeded defect. It concerns `voidcraft-adapter-fabric-client` and
-  `voidcraft-client`, which this issue does not touch; reproduced on the base
-  commit and written up in the verification README rather than left for CI.
-- **Nothing is wired.** No module outside these packages constructs a
-  `CelestialRegistry`, a `SectorActivity`, a `SpaceTransitionPipeline`, a
-  `SkyProjector`, or a `FileSpaceStore`; there is no binding in
-  `voidcraft-bootstrap`, `voidcraft-application`, or `voidcraft-adapter-vs`. That
-  is expected for an architecture issue — Issue #38 is the consumer — but it
-  means none of this has run inside a tick loop.
-- **Destination authorisation is a named seam, not code.** D7 says who owns it;
-  nothing enforces it yet, because nothing calls `prepare` in production.
-- **The codec re-implements the CRC-32 and version framing** that identity,
-  components, power, and shields each carry their own copy of. A reviewer noted
-  it is the fifth. Sharing it is a refactor across five subsystems' file formats
-  and does not belong in this issue.
+- **No hull can be relocated on the qualified engine.** A hull *flies* across a sector line — the
+  live run crossed 500,000 m under its own thrust and the sector bookkeeping followed — but D7's
+  transition, which relocates a hull, is fully specified, fully tested, and unusable in production
+  until Valkyrien Skies publishes a teleport contract. Same shape as ADR-0008 D5's split/merge
+  fail-safe: a real policy with no live trigger, said out loud.
+- **Nothing draws the sky yet.** Every client in space receives and decodes its projection (the live
+  run read it back off both clients: revision, body count, bytes), but no renderer puts the Sun or
+  Earth on screen. The live "render" measurements are frame time and camera precision against the
+  deck, not celestial drawing.
+- **The flights were flown by the Helm's autopilot**, driven by `/voidcraftdev helm … autopilot
+  goto`, and the players were put aboard with `/tp`. The ship flew under its own thrust with physics
+  stepping; nobody hand-flew it from a console.
+- **No chunk ticket is actually taken.** `SectorActivity` decides which sectors *would* hold one.
+  Wiring that to a Minecraft `TicketType` is platform work for a later issue, and until it happens the
+  chunk budget is a decision rather than an enforcement.
+- **One host, one run, no gate.** The live figures are from one reference-server run (ADR-0003 D1's
+  R710) and nothing in CI asserts them; ADR-0003's absolute gates still need a scheduled
+  `ref-server` job (#234). The interest microbenchmark below remains a container measurement.
+- **The R710 needs `sync-chunk-writes=false`.** With Minecraft's default, building a ship froze the
+  server for 20–38 s whenever players were online; see
+  [`live/r710-build-stall.md`](../../verification/issue-37-space-architecture/live/r710-build-stall.md).
+  It is server configuration, not code, and it trades a little durability on power loss; the owner
+  accepted that for the alpha's match-scoped worlds.
+- **`FIELD` and `STATION` kinds have no behaviour.** They are registry vocabulary a later content
+  issue fills in.
+- **Transitions are restored, never started.** `SpaceRuntime` recovers unsettled transitions at boot,
+  but nothing in production calls `prepare`, and destination authorisation is still a named seam, not
+  code.
+- **The codec re-implements the CRC-32 and version framing** that identity, components, power, and
+  shields each carry their own copy of. A reviewer noted it is the fifth. Sharing it is a refactor
+  across five subsystems' file formats and does not belong in this issue.
 
 ## Verification
 
@@ -481,6 +511,10 @@ Every suite runs on every `./gradlew build`.
 | Coalescing, omission, truncation disclosure | `SkyProjectorTest` |
 | Repositioned hull, two server-side observers, transition, dormant destination, unload, reconnect | `SpaceLargeCoordinateIntegrationTest` |
 | Save, restart, restore, recover, quarantine round trip | `SpacePersistenceTest.Restart` |
+| Sky wire format: bounds, strict decode, replicable keys | `SkyProjectionCodecTest` |
+| Sky service: seed and restore, boot recovery, departure omission, reconnect, sector resend, worst-case bandwidth | `SpaceSkyServiceTest` |
+| Helm in zero gravity: no weight support, hover as a maneuver, other dimensions unchanged | `FlightControllerTest` |
+| **Live:** a flown hull and two clients at 100 km, 500 km and 6,500 km; spacewalk; near/far skies; reconnect; save and restart at the envelope; 1/4/6 Endeavours fighting | `scripts/space-live-run.sh` on the R710, evidence in `verification/issue-37-space-architecture/live/r710-run8/` |
 
 Full evidence, including the measured output quoted above and the acceptance
 criteria mapping, is in

@@ -18,10 +18,10 @@ public final class HullRegistrations {
     public static final Block HULL_PLATE_BLOCK = block(MapColor.METAL, 5.0f, 12.0f);
     public static final Block BELT_ARMOR_BLOCK = block(MapColor.COLOR_GRAY, 12.0f, 24.0f);
     public static final Block SPALL_LINER_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 2.0f, 5.0f);
-    public static final Block STRUCTURAL_RIB_BLOCK = block(MapColor.METAL, 7.0f, 14.0f);
+    public static final Block STRUCTURAL_RIB_BLOCK = block(MapColor.METAL, 7.0f, 14.0f, true);
     public static final Block REACTIVE_PLATE_BLOCK = block(MapColor.COLOR_ORANGE, 4.0f, 10.0f);
-    public static final Block GRATE_BLOCK = block(MapColor.COLOR_GRAY, 2.0f, 4.0f);
-    public static final Block CATWALK_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 2.0f, 4.0f);
+    public static final Block GRATE_BLOCK = block(MapColor.COLOR_GRAY, 2.0f, 4.0f, true);
+    public static final Block CATWALK_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 2.0f, 4.0f, true);
     public static final Block WALL_PANEL_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 2.0f, 4.0f);
     public static final Block LIGHT_STRIP_BLOCK = new Block(BlockBehaviour.Properties.of()
             .mapColor(MapColor.COLOR_LIGHT_BLUE)
@@ -70,10 +70,18 @@ public final class HullRegistrations {
     }
 
     private static Block block(MapColor color, float strength, float resistance) {
-        return new Block(BlockBehaviour.Properties.of()
+        return block(color, strength, resistance, false);
+    }
+
+    private static Block block(MapColor color, float strength, float resistance, boolean openModel) {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops();
+        if (openModel) {
+            properties.noOcclusion();
+        }
+        return new Block(properties);
     }
 }

@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "systems": [
+    {
+      "id": "voidcraft:sol",
+      "origin": [0, 0, 0],
+      "anchor_sector": [0, 0, 0],
+      "metres_per_world_metre": 100000
+    }
+  ],
+  "bodies": [
+    {
+      "id": "voidcraft:sol",
+      "kind": "star",
+      "system": "voidcraft:sol",
+      "position": [0, 0, 0],
+      "radius_m": 696000000,
+      "appearance": "star_yellow"
+    },
+    {
+      "id": "voidcraft:sol/mercury",
+      "kind": "planet",
+      "system": "voidcraft:sol",
+      "orbit": {
+        "parent": "voidcraft:sol",
+        "radius_m": 57909050000,
+        "period_ticks": 5779,
+        "phase_ticks": 1500
+      },
+      "radius_m": 2439700,
+      "appearance": "rocky_grey"
+    },
+    {
+      "id": "voidcraft:sol/venus",
+      "kind": "planet",
+      "system": "voidcraft:sol",
+      "orbit": {
+        "parent": "voidcraft:sol",
+        "radius_m": 108208000000,
+        "period_ticks": 14756,
+        "phase_ticks": 9000
+      },
+      "radius_m": 6051800,
+      "appearance": "cloudy_pale"
+    },
+    {
+      "id": "voidcraft:sol/earth",
+      "kind": "planet",
+      "system": "voidcraft:sol",
+      "orbit": {
+        "parent": "voidcraft:sol",
+        "radius_m": 149597870700,
+        "period_ticks": 24000,
+        "phase_ticks": 0
+      },
+      "radius_m": 6371000,
+      "appearance": "ocean_blue"
+    },
+    {
+      "id": "voidcraft:sol/mars",
+      "kind": "planet",
+      "system": "voidcraft:sol",
+      "orbit": {
+        "parent": "voidcraft:sol",
+        "radius_m": 227939200000,
+        "period_ticks": 45000,
+        "phase_ticks": 20000
+      },
+      "radius_m": 3389500,
+      "appearance": "rocky_red"
+    }
+  ],
+  "types": [
+    {
+      "id": "voidcraft:rock",
+      "class": "asteroid",
+      "min_radius_m": 6,
+      "max_radius_m": 40,
+      "appearance": "rock_dark",
+      "individual_range_m": 4000
+    },
+    {
+      "id": "voidcraft:waystation",
+      "class": "station",
+      "min_radius_m": 28,
+      "max_radius_m": 44,
+      "appearance": "station_steel",
+      "individual_range_m": 8000
+    },
+    {
+      "id": "voidcraft:wreck",
+      "class": "derelict",
+      "min_radius_m": 16,
+      "max_radius_m": 26,
+      "appearance": "derelict_rust",
+      "individual_range_m": 6000
+    },
+    {
+      "id": "voidcraft:ion_current",
+      "class": "anomaly",
+      "min_radius_m": 96,
+      "max_radius_m": 96,
+      "appearance": "ion_current",
+      "individual_range_m": 8000
+    }
+  ],
+  "regions": [
+    {
+      "id": "voidcraft:cradle",
+      "centre": [150000, 0],
+      "radius_m": 3000
+    },
+    {
+      "id": "voidcraft:belt_a",
+      "centre": [3600000, 0],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_b",
+      "centre": [2545584, 2545584],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_c",
+      "centre": [0, 3600000],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_d",
+      "centre": [-2545584, 2545584],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_e",
+      "centre": [-3600000, 0],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_f",
+      "centre": [-2545584, -2545584],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_g",
+      "centre": [0, -3600000],
+      "radius_m": 25000
+    },
+    {
+      "id": "voidcraft:belt_h",
+      "centre": [2545584, -2545584],
+      "radius_m": 25000
+    }
+  ],
+  "distributions": [
+    {
+      "id": "voidcraft:cradle_rocks",
+      "region": "voidcraft:cradle",
+      "type": "voidcraft:rock",
+      "density_milli": 500,
+      "slots": 2,
+      "salt": 11
+    },
+    {
+      "id": "voidcraft:cradle_wrecks",
+      "region": "voidcraft:cradle",
+      "type": "voidcraft:wreck",
+      "density_milli": 20,
+      "slots": 2,
+      "salt": 31
+    },
+    {
+      "id": "voidcraft:belt_a_rocks",
+      "region": "voidcraft:belt_a",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 21
+    },
+    {
+      "id": "voidcraft:belt_b_rocks",
+      "region": "voidcraft:belt_b",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 22
+    },
+    {
+      "id": "voidcraft:belt_c_rocks",
+      "region": "voidcraft:belt_c",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 23
+    },
+    {
+      "id": "voidcraft:belt_d_rocks",
+      "region": "voidcraft:belt_d",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 24
+    },
+    {
+      "id": "voidcraft:belt_e_rocks",
+      "region": "voidcraft:belt_e",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 25
+    },
+    {
+      "id": "voidcraft:belt_f_rocks",
+      "region": "voidcraft:belt_f",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 26
+    },
+    {
+      "id": "voidcraft:belt_g_rocks",
+      "region": "voidcraft:belt_g",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 27
+    },
+    {
+      "id": "voidcraft:belt_h_rocks",
+      "region": "voidcraft:belt_h",
+      "type": "voidcraft:rock",
+      "density_milli": 350,
+      "slots": 4,
+      "salt": 28
+    }
+  ],
+  "curated": [
+    {
+      "id": "voidcraft:first_rock",
+      "type": "voidcraft:rock",
+      "at": [150300, 128, -200],
+      "radius_m": 24
+    },
+    {
+      "id": "voidcraft:cradle_station",
+      "type": "voidcraft:waystation",
+      "at": [150700, 140, 150],
+      "radius_m": 40
+    },
+    {
+      "id": "voidcraft:cradle_wreck",
+      "type": "voidcraft:wreck",
+      "at": [149600, 150, 250],
+      "radius_m": 22
+    },
+    {
+      "id": "voidcraft:cradle_current",
+      "type": "voidcraft:ion_current",
+      "at": [150000, 128, 400],
+      "radius_m": 96
+    }
+  ]
+}

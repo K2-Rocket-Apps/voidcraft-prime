@@ -317,6 +317,16 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        // ADR-0119: Operations has its own TRACTOR-domain designation kinds.
+        // Register the same production handlers for this test composition as well.
+        bus.register(new TargetSelectionHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetSolutions,
+                harness.targetDesignations, StationCommandKinds.TRACTOR_SELECT_TARGET));
+        bus.register(new TargetReleaseHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations,
+                StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        bus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
         // ADR-0071's two whole-armament kinds, composed as the live server composes them; the cascade
         // itself fires single mounts, as it always has.
         dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =

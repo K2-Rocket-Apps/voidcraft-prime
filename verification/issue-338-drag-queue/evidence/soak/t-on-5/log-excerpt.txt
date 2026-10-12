@@ -1,0 +1,56 @@
+[00:55:17] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: draining the disabled drag controller's block-change queue for ship#1, up to 32768 events and 2.0 ms a tick, once 4 physics steps have passed
+[00:55:17] [Server thread/INFO] (VsShipAdapter) ADR-0082: Valkyrien Skies aerodynamics off for ship#1 (engine ship 3), a capital hull of 134 x 73 x 259 voxels
+[00:55:53] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:54] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:55] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:56] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:57] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:58] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:55:59] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:00] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:01] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:02] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:03] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:04] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:05] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:06] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:07] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:08] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:09] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:10] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:11] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:12] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:13] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:14] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:15] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:16] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:17] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:18] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:19] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:20] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:21] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:22] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:23] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:24] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:25] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:26] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:27] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:28] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:29] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:30] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:31] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:32] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:33] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:34] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:35] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:36] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:37] [Server thread/WARN] ((VS Core) Burger Factory) Too many game frames in the game frame queue. Is the physics stage broken?
+[00:56:44] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=1471 meanms=27.161 p50ms=14.967 p95ms=62.184 p99ms=291.489 maxms=1508.559
+[00:58:18] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=1894 meanms=15.818 p50ms=14.644 p95ms=21.999 p99ms=28.619 maxms=424.473
+[00:58:30] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 8640 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 8640 drained in all); the 5 ticks that removed any took 323 us on average and 551 us at most
+[00:59:30] [Server thread/INFO] (voidcraft/vs-drag-queue) ADR-0082 Amendment 2: ship#1 drained 103680 block-change events in the last 1200 ticks (most in one tick 1728, limit reached 0 times, 112320 drained in all); the 60 ticks that removed any took 243 us on average and 551 us at most
+[00:59:48] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=soak-1 ticks=1805 meanms=15.609 p50ms=13.460 p95ms=25.156 p99ms=36.611 maxms=753.362
+[01:00:01] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-up ticks=260 meanms=15.379 p50ms=14.523 p95ms=20.784 p99ms=23.170 maxms=54.585
+[01:00:14] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-forward ticks=260 meanms=14.418 p50ms=13.792 p95ms=19.992 p99ms=22.970 maxms=23.775
+[01:00:27] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly-yawleft ticks=260 meanms=13.715 p50ms=13.031 p95ms=18.840 p99ms=22.338 maxms=37.345
+[01:00:28] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=stop ticks=21 meanms=32.646 p50ms=26.519 p95ms=50.131 p99ms=89.891 maxms=89.891

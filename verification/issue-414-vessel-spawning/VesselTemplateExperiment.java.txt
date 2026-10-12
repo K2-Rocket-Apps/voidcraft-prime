@@ -1,0 +1,522 @@
+package dev.voidcraft.bootstrap.space;
+
+import dev.voidcraft.bootstrap.scenario.Blueprint;
+import dev.voidcraft.bootstrap.scenario.EndeavourHull;
+import dev.voidcraft.bootstrap.scenario.EscapePodHull;
+import dev.voidcraft.bootstrap.scenario.ScenarioHulls;
+import dev.voidcraft.bootstrap.scenario.ShuttleHull;
+import dev.voidcraft.bootstrap.scenario.TenderHull;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * THROWAWAY experiment for Issue #414 (Phase A). It is not part of the mod and is not built by Gradle: it is
+ * compiled by run.sh into a scratch directory, against the repository's own compiled classes.
+ *
+ * <p>What it establishes, using the repository's real hulls:
+ * <ol>
+ *   <li>a hull is a deterministic function: two builds give the same canonical hash;
+ *   <li>a hull can be stored as data in the proposed template format (schema 1: palette + ordered set / fill /
+ *       remove operations) and read back to exactly the same cell-and-facing map;
+ *   <li>how many bytes that is, plain and gzipped (a jar entry is deflated);
+ *   <li>the quarter-turn the template applies at spawn agrees with {@code Blueprint.turned} for all four facings,
+ *       computed here from a rotation matrix rather than from Blueprint's own switch;
+ *   <li>the decoder's refusal reasons, one named reason per malformed input (the list Phase B's tests start from);
+ *   <li>the hand-written worked example parses, and what it holds.
+ * </ol>
+ * It does not establish that a hull so spawned works aboard (that is Phase B's live run), nor that Valkyrien Skies
+ * persists a custom slug (also Phase B's live run).
+ */
+public final class VesselTemplateExperiment {
+
+    static final int HALF_EXTENT = 64;
+    static final int MIN_Y = -32;
+    static final int MAX_Y = 127;
+    static final int MAX_OPS = 4096;
+    static final long MAX_OP_VOLUME_SUM = 100_000;
+    static final int MAX_BLOCKS = 25_000;
+
+    private VesselTemplateExperiment() {
+    }
+
+    /** One refusal, with the reason a player-facing message would carry. */
+    static final class Refused extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        Refused(String reason) {
+            super(reason);
+        }
+    }
+
+    // ------------------------------------------------------------------ encode
+
+    static String encode(String id, Map<BlockCell, Blueprint.Placement> blocks) {
+        TreeMap<String, Blueprint.Placement> byName = new TreeMap<>();
+        for (Blueprint.Placement placement : blocks.values()) {
+            byName.put(name(placement), placement);
+        }
+        Map<Blueprint.Placement, String> ids = new LinkedHashMap<>();
+        StringBuilder palette = new StringBuilder();
+        int next = 0;
+        for (Map.Entry<String, Blueprint.Placement> entry : byName.entrySet()) {
+            String key = "p" + next++;
+            ids.put(entry.getValue(), key);
+            if (palette.length() > 0) {
+                palette.append(',');
+            }
+            palette.append('"').append(key).append("\":{\"block\":\"").append(entry.getValue().type()).append('"');
+            entry.getValue().facing().ifPresent(f -> palette.append(",\"facing\":\"")
+                    .append(f.name().toLowerCase(Locale.ROOT)).append('"'));
+            palette.append('}');
+        }
+        List<String> ops = new ArrayList<>();
+        Map<Blueprint.Placement, Set<BlockCell>> groups = new LinkedHashMap<>();
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : blocks.entrySet()) {
+            groups.computeIfAbsent(entry.getValue(), unused -> new HashSet<>()).add(entry.getKey());
+        }
+        Comparator<BlockCell> order = Comparator.comparingInt(BlockCell::y).thenComparingInt(BlockCell::z)
+                .thenComparingInt(BlockCell::x);
+        List<Object[]> boxes = new ArrayList<>();
+        for (Map.Entry<Blueprint.Placement, Set<BlockCell>> group : groups.entrySet()) {
+            Set<BlockCell> remaining = new HashSet<>(group.getValue());
+            List<BlockCell> sorted = new ArrayList<>(remaining);
+            sorted.sort(order);
+            for (BlockCell cell : sorted) {
+                if (!remaining.contains(cell)) {
+                    continue;
+                }
+                int x1 = cell.x();
+                while (remaining.contains(new BlockCell(x1 + 1, cell.y(), cell.z()))) {
+                    x1++;
+                }
+                int z1 = cell.z();
+                while (rowIn(remaining, cell.x(), x1, cell.y(), z1 + 1, z1 + 1)) {
+                    z1++;
+                }
+                int y1 = cell.y();
+                while (rowIn(remaining, cell.x(), x1, y1 + 1, cell.z(), z1)) {
+                    y1++;
+                }
+                for (int y = cell.y(); y <= y1; y++) {
+                    for (int z = cell.z(); z <= z1; z++) {
+                        for (int x = cell.x(); x <= x1; x++) {
+                            remaining.remove(new BlockCell(x, y, z));
+                        }
+                    }
+                }
+                boxes.add(new Object[] {cell, new BlockCell(x1, y1, z1), ids.get(group.getKey())});
+            }
+        }
+        boxes.sort(Comparator.comparing((Object[] box) -> (BlockCell) box[0], order));
+        for (Object[] box : boxes) {
+            BlockCell low = (BlockCell) box[0];
+            BlockCell high = (BlockCell) box[1];
+            if (low.equals(high)) {
+                ops.add(String.format("{\"op\":\"set\",\"at\":[%d,%d,%d],\"with\":\"%s\"}", low.x(), low.y(),
+                        low.z(), box[2]));
+            } else {
+                ops.add(String.format("{\"op\":\"fill\",\"from\":[%d,%d,%d],\"to\":[%d,%d,%d],\"with\":\"%s\"}",
+                        low.x(), low.y(), low.z(), high.x(), high.y(), high.z(), box[2]));
+            }
+        }
+        return "{\"schema\":1,\"id\":\"" + id + "\",\"palette\":{" + palette + "},\"ops\":[" + String.join(",", ops)
+                + "]}";
+    }
+
+    private static boolean rowIn(Set<BlockCell> remaining, int x0, int x1, int y, int z0, int z1) {
+        for (int z = z0; z <= z1; z++) {
+            for (int x = x0; x <= x1; x++) {
+                if (!remaining.contains(new BlockCell(x, y, z))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static String name(Blueprint.Placement placement) {
+        return placement.type() + "#" + placement.facing().map(f -> f.name().toLowerCase(Locale.ROOT)).orElse("");
+    }
+
+    // ------------------------------------------------------------------ decode
+
+    @SuppressWarnings("unchecked")
+    static Map<BlockCell, Blueprint.Placement> decode(String text, String expectedId, int maxBlocks) throws Refused {
+        Object parsed;
+        try {
+            parsed = StrictJson.parse(text);
+        } catch (StrictJson.FormatException malformed) {
+            throw new Refused("not acceptable JSON: " + malformed.getMessage());
+        }
+        if (!(parsed instanceof Map<?, ?>)) {
+            throw new Refused("a template is one JSON object");
+        }
+        Map<String, Object> root = (Map<String, Object>) parsed;
+        for (String key : root.keySet()) {
+            if (!Set.of("schema", "id", "title", "palette", "ops").contains(key)) {
+                throw new Refused("unknown key \"" + key + "\"");
+            }
+        }
+        if (!Long.valueOf(1).equals(root.get("schema"))) {
+            throw new Refused("schema must be 1, got " + root.get("schema"));
+        }
+        if (!expectedId.equals(root.get("id"))) {
+            throw new Refused("id " + root.get("id") + " is not the key it is filed under, " + expectedId);
+        }
+        Object title = root.get("title");
+        if (title != null && (!(title instanceof String s) || s.length() > 64)) {
+            throw new Refused("title must be a string of at most 64 characters");
+        }
+        if (!(root.get("palette") instanceof Map<?, ?> rawPalette) || rawPalette.isEmpty() || rawPalette.size() > 64) {
+            throw new Refused("palette must be an object of 1 to 64 entries");
+        }
+        Map<String, Blueprint.Placement> palette = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : rawPalette.entrySet()) {
+            String key = (String) entry.getKey();
+            if (!key.matches("[a-z0-9_]{1,16}")) {
+                throw new Refused("palette key \"" + key + "\" is not 1 to 16 of a-z, 0-9, _");
+            }
+            Map<String, Object> value = (Map<String, Object>) entry.getValue();
+            for (String field : value.keySet()) {
+                if (!Set.of("block", "facing").contains(field)) {
+                    throw new Refused("palette \"" + key + "\" has unknown key \"" + field + "\"");
+                }
+            }
+            String block = (String) value.get("block");
+            if (block == null || !block.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                throw new Refused("palette \"" + key + "\" needs a block of the form namespace:path");
+            }
+            if (block.equals("minecraft:air")) {
+                throw new Refused("palette \"" + key + "\" is air; use a remove operation to empty a cell");
+            }
+            Optional<BlockFacing> facing = Optional.empty();
+            if (value.containsKey("facing")) {
+                try {
+                    facing = Optional.of(BlockFacing.valueOf(((String) value.get("facing")).toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException unknown) {
+                    throw new Refused("palette \"" + key + "\" has facing " + value.get("facing")
+                            + "; expected north, south, east, west, up or down");
+                }
+            }
+            String[] parts = block.split(":", 2);
+            palette.put(key, new Blueprint.Placement(new BlockTypeId(parts[0], parts[1]), facing));
+        }
+        if (!(root.get("ops") instanceof List<?> ops) || ops.isEmpty() || ops.size() > MAX_OPS) {
+            throw new Refused("ops must be an array of 1 to " + MAX_OPS + " operations");
+        }
+        Map<BlockCell, Blueprint.Placement> cells = new LinkedHashMap<>();
+        long volumeSum = 0;
+        Set<String> used = new HashSet<>();
+        int index = 0;
+        for (Object raw : ops) {
+            Map<String, Object> op = (Map<String, Object>) raw;
+            String kind = (String) op.get("op");
+            BlockCell low;
+            BlockCell high;
+            if ("set".equals(kind)) {
+                requireKeys(index, op, "op", "at", "with");
+                low = cell(index, op.get("at"));
+                high = low;
+            } else if ("fill".equals(kind)) {
+                requireKeys(index, op, "op", "from", "to", "with");
+                low = cell(index, op.get("from"));
+                high = cell(index, op.get("to"));
+            } else if ("remove".equals(kind)) {
+                requireKeys(index, op, "op", "from", "to");
+                low = cell(index, op.get("from"));
+                high = cell(index, op.get("to"));
+            } else {
+                throw new Refused("op " + index + " is \"" + kind + "\"; expected set, fill or remove");
+            }
+            BlockCell min = new BlockCell(Math.min(low.x(), high.x()), Math.min(low.y(), high.y()),
+                    Math.min(low.z(), high.z()));
+            BlockCell max = new BlockCell(Math.max(low.x(), high.x()), Math.max(low.y(), high.y()),
+                    Math.max(low.z(), high.z()));
+            long volume = (long) (max.x() - min.x() + 1) * (max.y() - min.y() + 1) * (max.z() - min.z() + 1);
+            volumeSum += volume;
+            if (volume > maxBlocks || volumeSum > MAX_OP_VOLUME_SUM) {
+                throw new Refused("op " + index + " covers " + volume + " cells; one operation may cover at most "
+                        + maxBlocks + " and the operations together at most " + MAX_OP_VOLUME_SUM);
+            }
+            Blueprint.Placement placement = null;
+            if (!"remove".equals(kind)) {
+                String with = (String) op.get("with");
+                placement = palette.get(with);
+                if (placement == null) {
+                    throw new Refused("op " + index + " uses palette entry \"" + with + "\", which is not declared");
+                }
+                used.add(with);
+            }
+            for (int x = min.x(); x <= max.x(); x++) {
+                for (int y = min.y(); y <= max.y(); y++) {
+                    for (int z = min.z(); z <= max.z(); z++) {
+                        BlockCell at = new BlockCell(x, y, z);
+                        if (placement == null) {
+                            cells.remove(at);
+                        } else {
+                            cells.put(at, placement);
+                        }
+                    }
+                }
+            }
+            index++;
+        }
+        for (String key : palette.keySet()) {
+            if (!used.contains(key)) {
+                throw new Refused("palette entry \"" + key + "\" is declared and never used");
+            }
+        }
+        if (cells.isEmpty()) {
+            throw new Refused("the operations leave no block");
+        }
+        if (cells.size() > maxBlocks) {
+            throw new Refused("the template places " + cells.size() + " blocks; at most " + maxBlocks);
+        }
+        return cells;
+    }
+
+    private static void requireKeys(int index, Map<String, Object> op, String... allowed) throws Refused {
+        Set<String> ok = Set.of(allowed);
+        for (String key : op.keySet()) {
+            if (!ok.contains(key)) {
+                throw new Refused("op " + index + " has unknown key \"" + key + "\"");
+            }
+        }
+        for (String key : allowed) {
+            if (!op.containsKey(key)) {
+                throw new Refused("op " + index + " is missing \"" + key + "\"");
+            }
+        }
+    }
+
+    private static BlockCell cell(int index, Object raw) throws Refused {
+        if (!(raw instanceof List<?> list) || list.size() != 3 || !list.stream().allMatch(Long.class::isInstance)) {
+            throw new Refused("op " + index + " has a coordinate that is not three integers");
+        }
+        long x = (Long) list.get(0);
+        long y = (Long) list.get(1);
+        long z = (Long) list.get(2);
+        if (Math.abs(x) > HALF_EXTENT || Math.abs(z) > HALF_EXTENT || y < MIN_Y || y > MAX_Y) {
+            throw new Refused("op " + index + " has a cell (" + x + ", " + y + ", " + z + ") outside x and z within "
+                    + HALF_EXTENT + " and y " + MIN_Y + ".." + MAX_Y + " of the plate centre");
+        }
+        return new BlockCell((int) x, (int) y, (int) z);
+    }
+
+    // ------------------------------------------------------------------ canonical hash and turns
+
+    static String hash(Map<BlockCell, Blueprint.Placement> cells) throws Exception {
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : cells.entrySet()) {
+            BlockCell c = entry.getKey();
+            lines.add(String.format("%d,%d,%d,%s,%s", c.y(), c.z(), c.x(), entry.getValue().type(),
+                    entry.getValue().facing().map(Enum::name).orElse("-")));
+        }
+        lines.sort(Comparator.naturalOrder());
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] sum = digest.digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            hex.append(String.format("%02x", sum[i]));
+        }
+        return hex.toString();
+    }
+
+    /** The quarter turn that takes +X to {@code forward}, from the rotation matrix, not Blueprint's switch. */
+    static Map<BlockCell, Blueprint.Placement> turned(Map<BlockCell, Blueprint.Placement> cells, BlockFacing forward) {
+        int fx = forward.stepX();
+        int fz = forward.stepZ();
+        Map<BlockCell, Blueprint.Placement> out = new LinkedHashMap<>();
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : cells.entrySet()) {
+            BlockCell c = entry.getKey();
+            BlockCell moved = new BlockCell(c.x() * fx - c.z() * fz, c.y(), c.x() * fz + c.z() * fx);
+            Optional<BlockFacing> facing = entry.getValue().facing().map(f -> {
+                if (f == BlockFacing.UP || f == BlockFacing.DOWN) {
+                    return f;
+                }
+                int nx = f.stepX() * fx - f.stepZ() * fz;
+                int nz = f.stepX() * fz + f.stepZ() * fx;
+                for (BlockFacing candidate : BlockFacing.values()) {
+                    if (candidate.stepY() == 0 && candidate.stepX() == nx && candidate.stepZ() == nz) {
+                        return candidate;
+                    }
+                }
+                throw new IllegalStateException("no facing for " + nx + "," + nz);
+            });
+            out.put(moved, new Blueprint.Placement(entry.getValue().type(), facing));
+        }
+        return out;
+    }
+
+    /** The direction +X must face for +Z to face {@code bow}: derived as (bz, -bx), not looked up. */
+    static BlockFacing plusXFor(BlockFacing bow) {
+        int fx = bow.stepZ();
+        int fz = -bow.stepX();
+        for (BlockFacing candidate : BlockFacing.values()) {
+            if (candidate.stepY() == 0 && candidate.stepX() == fx && candidate.stepZ() == fz) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException("not horizontal: " + bow);
+    }
+
+    // ------------------------------------------------------------------ main
+
+    static int gzipSize(String text) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+            gzip.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return out.size();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Map<String, java.util.function.Supplier<Blueprint>> hulls = new LinkedHashMap<>();
+        hulls.put("escape_pod", EscapePodHull::blueprint);
+        hulls.put("shuttle", ShuttleHull::blueprint);
+        hulls.put("target_drone", EndeavourHull::targetDrone);
+        hulls.put("warship", ScenarioHulls::warship);
+        hulls.put("tender", TenderHull::blueprint);
+        hulls.put("endeavour", EndeavourHull::blueprint);
+        int failures = 0;
+        System.out.println("== 1-3: determinism, round trip and size, for the repository's own hulls ==");
+        for (Map.Entry<String, java.util.function.Supplier<Blueprint>> hull : hulls.entrySet()) {
+            Map<BlockCell, Blueprint.Placement> a = hull.getValue().get().blocks();
+            Map<BlockCell, Blueprint.Placement> b = hull.getValue().get().blocks();
+            String ha = hash(a);
+            boolean deterministic = ha.equals(hash(b));
+            String id = "exp:" + hull.getKey();
+            String text = encode(id, a);
+            String again = encode(id, b);
+            Map<BlockCell, Blueprint.Placement> back;
+            String roundTrip;
+            try {
+                back = decode(text, id, 1_000_000);
+                roundTrip = back.equals(a) ? "identical" : "DIFFERENT";
+            } catch (Refused refused) {
+                roundTrip = "REFUSED: " + refused.getMessage();
+            }
+            boolean ok = deterministic && text.equals(again) && "identical".equals(roundTrip);
+            failures += ok ? 0 : 1;
+            System.out.printf(Locale.ROOT,
+                    "%s %-13s blocks=%-7d hash=%s deterministic=%s encodingDeterministic=%s roundTrip=%s"
+                            + " ops=%d bytes=%d gzip=%d%n",
+                    ok ? "PASS" : "FAIL", hull.getKey(), a.size(), ha, deterministic, text.equals(again), roundTrip,
+                    text.split("\\{\"op\"", -1).length - 1, text.getBytes(StandardCharsets.UTF_8).length,
+                    gzipSize(text));
+        }
+
+        System.out.println("== 4: the quarter turn, matrix form against Blueprint.turned ==");
+        for (BlockFacing forward : new BlockFacing[] {BlockFacing.EAST, BlockFacing.SOUTH, BlockFacing.WEST,
+                BlockFacing.NORTH}) {
+            for (String name : new String[] {"target_drone", "endeavour"}) {
+                Blueprint blueprint = hulls.get(name).get();
+                boolean same = turned(blueprint.blocks(), forward).equals(blueprint.turned(forward).blocks());
+                failures += same ? 0 : 1;
+                System.out.printf(Locale.ROOT, "%s turn %-9s toward %-5s%n", same ? "PASS" : "FAIL", name, forward);
+            }
+        }
+
+        System.out.println("== 4b: declared bow direction against HangarCraft.turnedBowToward (the shipped bow turn) ==");
+        java.lang.reflect.Method shipped = Class.forName("dev.voidcraft.bootstrap.scenario.HangarCraft")
+                .getDeclaredMethod("turnedBowToward", Blueprint.class, BlockFacing.class);
+        shipped.setAccessible(true);
+        for (BlockFacing bow : new BlockFacing[] {BlockFacing.SOUTH, BlockFacing.WEST, BlockFacing.NORTH,
+                BlockFacing.EAST}) {
+            Blueprint blueprint = hulls.get("endeavour").get();
+            Blueprint theirs = (Blueprint) shipped.invoke(null, blueprint, bow);
+            boolean same = turned(blueprint.blocks(), plusXFor(bow)).equals(theirs.blocks());
+            // And the bow itself: the cell one ahead of the hull's origin along +Z lands one step along the bow.
+            BlockCell ahead = turned(Map.of(new BlockCell(0, 0, 1), new Blueprint.Placement(
+                    new BlockTypeId("x", "y"), Optional.empty())), plusXFor(bow)).keySet().iterator().next();
+            boolean bowOk = ahead.x() == bow.stepX() && ahead.z() == bow.stepZ();
+            failures += same && bowOk ? 0 : 1;
+            System.out.printf(Locale.ROOT, "%s bow toward %-5s matches HangarCraft.turnedBowToward=%s bowStep=%s%n",
+                    same && bowOk ? "PASS" : "FAIL", bow, same, bowOk);
+        }
+
+        System.out.println("== 5: the decoder's named refusals ==");
+        String good = "{\"schema\":1,\"id\":\"exp:t\",\"palette\":{\"a\":{\"block\":\"minecraft:stone\"}},"
+                + "\"ops\":[{\"op\":\"set\",\"at\":[0,1,0],\"with\":\"a\"}]}";
+        String[][] negatives = {
+            {"unknown root key", good.replace("\"schema\":1", "\"schema\":1,\"extra\":2")},
+            {"schema 2", good.replace("\"schema\":1", "\"schema\":2")},
+            {"wrong id", good.replace("exp:t", "exp:other")},
+            {"undeclared palette entry", good.replace("\"with\":\"a\"", "\"with\":\"b\"")},
+            {"unused palette entry", good.replace("\"palette\":{", "\"palette\":{\"z\":{\"block\":\"minecraft:dirt\"},")},
+            {"coordinate out of range", good.replace("[0,1,0]", "[65,1,0]")},
+            {"fraction", good.replace("[0,1,0]", "[0.5,1,0]")},
+            {"air in the palette", good.replace("minecraft:stone", "minecraft:air")},
+            {"bad facing", good.replace("minecraft:stone\"", "minecraft:stone\",\"facing\":\"sideways\"")},
+            {"empty ops", good.replaceAll("\"ops\":\\[.*\\]", "\"ops\":[]")},
+            {"duplicate key", good.replace("\"schema\":1", "\"schema\":1,\"schema\":1")},
+            {"unknown op", good.replace("\"set\"", "\"paint\"")},
+            {"too many cells in one fill", good.replace("{\"op\":\"set\",\"at\":[0,1,0]",
+                    "{\"op\":\"fill\",\"from\":[-64,0,-64],\"to\":[64,127,64]")},
+        };
+        for (String[] negative : negatives) {
+            try {
+                decode(negative[1], "exp:t", MAX_BLOCKS);
+                failures++;
+                System.out.println("FAIL " + negative[0] + ": was accepted");
+            } catch (Refused refused) {
+                System.out.println("PASS " + negative[0] + " -> REFUSED: " + refused.getMessage());
+            }
+        }
+        try {
+            decode(good, "exp:t", MAX_BLOCKS);
+            System.out.println("PASS the minimal template is accepted");
+        } catch (Refused refused) {
+            failures++;
+            System.out.println("FAIL the minimal template was refused: " + refused.getMessage());
+        }
+
+        System.out.println("== 6: the worked example ==");
+        String skiff = Files.readString(Path.of(args[0]));
+        Map<BlockCell, Blueprint.Placement> cells = decode(skiff, "voidcraft:survey_skiff", MAX_BLOCKS);
+        Map<String, Integer> counts = new TreeMap<>();
+        int minX = 0;
+        int maxX = 0;
+        int minY = 0;
+        int maxY = 0;
+        int minZ = 0;
+        int maxZ = 0;
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : cells.entrySet()) {
+            counts.merge(entry.getValue().type().toString(), 1, Integer::sum);
+            BlockCell c = entry.getKey();
+            minX = Math.min(minX, c.x());
+            maxX = Math.max(maxX, c.x());
+            minY = Math.min(minY, c.y());
+            maxY = Math.max(maxY, c.y());
+            minZ = Math.min(minZ, c.z());
+            maxZ = Math.max(maxZ, c.z());
+        }
+        System.out.println("PASS survey_skiff parses: blocks=" + cells.size() + " hash=" + hash(cells)
+                + " bounds x " + minX + ".." + maxX + " y " + minY + ".." + maxY + " z " + minZ + ".." + maxZ);
+        System.out.println("     by block: " + counts);
+        boolean skiffRoundTrips = decode(encode("voidcraft:survey_skiff", cells), "voidcraft:survey_skiff", MAX_BLOCKS)
+                .equals(cells);
+        failures += skiffRoundTrips ? 0 : 1;
+        System.out.println((skiffRoundTrips ? "PASS" : "FAIL") + " survey_skiff re-encodes and decodes to itself");
+        System.out.println(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
+        System.exit(failures == 0 ? 0 : 1);
+    }
+}

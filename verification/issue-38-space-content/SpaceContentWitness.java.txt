@@ -1,0 +1,214 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialKind;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #38's live run. It must never be committed into the mod source
+ * tree: it lives in {@code verification/issue-38-space-content/} as a {@code .java.txt} so no build tool
+ * picks it up, and {@code scripts/space-content-smoke.sh} copies it in for a run and removes it afterwards.
+ *
+ * <p>It reports what the <i>client actually holds and draws</i>, which is what no server-side check can
+ * say: the sky projection the server last sent (from {@code SkyProjectionClientState}) and what is in the
+ * framebuffer. Control file lines are {@code <sequence> <verb> [args...]}, executed once each in order:
+ *
+ * <pre>
+ *   sky tag      log the last sky the server sent: counts by kind, the Cradle region's angular radius, and
+ *                the sorted keys of every region and asteroid in it
+ *   shot name    save a screenshot to screenshots/name.png, as F2 would
+ *   pixels tag   log the framebuffer: how many pixels are not near black, their mean brightness, and a hash
+ *                of an 80 by 45 grid of quantised brightness, so two shots can be told apart
+ *   report tag   log where the player is, in which dimension and game mode
+ *   hidegui on|off   hide or show the HUD, chat and toasts, as F1 does, so a shot shows only the sky
+ * </pre>
+ */
+public final class SpaceContentWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/space-content-witness");
+    private static final String TAG = "CONTENT-WITNESS";
+    private static final String CONTROL_FILE = "content-witness-control.txt";
+    private static final int GRID_X = 80;
+    private static final int GRID_Y = 45;
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+
+    private SpaceContentWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SpaceContentWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "sky":
+                sky(client, tag);
+                return "sky";
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT, "%s REPORT %s pos=(%.3f,%.3f,%.3f) dimension=%s mode=%s", TAG,
+                        tag, client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location(), client.gameMode.getPlayerMode()));
+                return "reported";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static void sky(Minecraft client, String tag) {
+        SkyProjection sky = SkyProjectionClientState.current();
+        long star = count(sky, CelestialKind.STAR);
+        long planet = count(sky, CelestialKind.PLANET) + count(sky, CelestialKind.MOON);
+        long field = count(sky, CelestialKind.FIELD);
+        long asteroid = count(sky, CelestialKind.ASTEROID);
+        String cradle = sky.bodies().stream()
+                .filter(body -> body.kind() == CelestialKind.FIELD && body.key().toString().equals("voidcraft:cradle"))
+                .map(body -> String.format(Locale.ROOT, "%.5f", body.angularRadiusRadians()))
+                .findFirst().orElse("none");
+        LOGGER.info(String.format(Locale.ROOT,
+                "%s SKY %s dimension=%s available=%s revision=%d received=%d total=%d star=%d planet=%d field=%d "
+                        + "asteroid=%d truncated=%d cradleAngular=%s fieldKeys=%s asteroidKeys=%s",
+                TAG, tag, client.level.dimension().location(), sky.available(), sky.revision(),
+                SkyProjectionClientState.received(), sky.bodies().size(), star, planet, field, asteroid,
+                sky.truncated(), cradle, keys(sky, CelestialKind.FIELD), keys(sky, CelestialKind.ASTEROID)));
+    }
+
+    private static long count(SkyProjection sky, CelestialKind kind) {
+        return sky.bodies().stream().filter(body -> body.kind() == kind).count();
+    }
+
+    private static String keys(SkyProjection sky, CelestialKind kind) {
+        List<String> keys = sky.bodies().stream().filter(body -> body.kind() == kind)
+                .map(CelestialProjection::key).map(Object::toString).sorted().collect(Collectors.toList());
+        return keys.isEmpty() ? "-" : String.join(",", keys);
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long bright = 0;
+            double sum = 0;
+            double[] cell = new double[GRID_X * GRID_Y];
+            int[] cellCount = new int[GRID_X * GRID_Y];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int rgba = image.getPixelRGBA(x, y);
+                    double luma = 0.2126 * (rgba & 0xFF) + 0.7152 * ((rgba >> 8) & 0xFF)
+                            + 0.0722 * ((rgba >> 16) & 0xFF);
+                    sum += luma;
+                    if (luma > 40.0) {
+                        bright++;
+                    }
+                    int index = (y * GRID_Y / height) * GRID_X + (x * GRID_X / width);
+                    cell[index] += luma;
+                    cellCount[index]++;
+                }
+            }
+            long hash = 0xCBF29CE484222325L;
+            for (int i = 0; i < cell.length; i++) {
+                int level = cellCount[i] == 0 ? 0 : (int) (cell[i] / cellCount[i] / 16.0);
+                hash = (hash ^ level) * 0x100000001B3L;
+            }
+            LOGGER.info(String.format(Locale.ROOT, "%s PIXELS %s width=%d height=%d bright=%d meanLuma=%.3f grid=%016x",
+                    TAG, tag, width, height, bright, sum / ((double) width * height), hash));
+        } finally {
+            image.close();
+        }
+    }
+}

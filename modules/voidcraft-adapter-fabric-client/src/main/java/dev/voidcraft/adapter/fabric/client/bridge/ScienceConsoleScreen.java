@@ -165,7 +165,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
-        }).bounds(x, y, width, BUTTON_HEIGHT).build();
+        }).bounds(x, y, width, BUTTON_HEIGHT).accent(0x40FFC0).build();
     }
 
     @Override
@@ -179,6 +179,13 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         int left = leftPos + ConsoleSpacing.PANEL_PADDING;
         int top = topPos + HEADING_OFFSET;
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
+        HoloChrome.radar(graphics, leftPos + imageWidth - 18, topPos + 12, 7, PANEL_BORDER);
+        // The two sections as cards of glass: the arrays and their modes, then the contacts and the solution.
+        int cardWidth = imageWidth - 2 * ConsoleSpacing.PANEL_PADDING + 8;
+        HoloChrome.card(graphics, font, left - 4, topPos + SENSORS_LABEL_OFFSET - 4, cardWidth,
+                ARRAYS_END_OFFSET - SENSORS_LABEL_OFFSET + 6, null, PANEL_BORDER);
+        HoloChrome.card(graphics, font, left - 4, topPos + CONTACTS_LABEL_OFFSET - 4, cardWidth,
+                SOLUTION_OFFSET + ConsoleSpacing.ROW_HEIGHT - CONTACTS_LABEL_OFFSET + 6, null, PANEL_BORDER);
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                 Component.translatable("voidcraft.science.sensors"), left, topPos + SENSORS_LABEL_OFFSET);

@@ -60,7 +60,8 @@ public final class TacticalReadinessCoordinator {
      *
      * @param components the component registry mounts are read from
      * @param allocation each hull's committed power allocation for the publishing tick
-     * @param entitled every crew observer, per ship; seats without {@code WEAPONS} receive nothing
+     * @param entitled every crew observer, per ship; seats with neither {@code WEAPONS} nor {@code TRACTOR}
+     *     receive nothing, and a seat with TRACTOR alone only its tractor rows
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @return how many reports were delivered this tick
@@ -80,7 +81,8 @@ public final class TacticalReadinessCoordinator {
      *
      * @param components the component registry mounts are read from
      * @param allocation each hull's committed power allocation for the publishing tick
-     * @param entitled every crew observer, per ship; seats without {@code WEAPONS} receive nothing
+     * @param entitled every crew observer, per ship; seats with neither {@code WEAPONS} nor {@code TRACTOR}
+     *     receive nothing, and a seat with TRACTOR alone only its tractor rows
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @param deferred observers to hold back this tick
@@ -102,7 +104,8 @@ public final class TacticalReadinessCoordinator {
      *
      * @param components the component registry mounts are read from
      * @param allocation each hull's committed power allocation for the publishing tick
-     * @param entitled every crew observer, per ship; seats without {@code WEAPONS} receive nothing
+     * @param entitled every crew observer, per ship; seats with neither {@code WEAPONS} nor {@code TRACTOR}
+     *     receive nothing, and a seat with TRACTOR alone only its tractor rows
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @param deferred observers to hold back this tick
@@ -125,7 +128,8 @@ public final class TacticalReadinessCoordinator {
      *
      * @param components the component registry the mounts are read from
      * @param allocation each hull's committed power allocation for the publishing tick
-     * @param entitled every crew observer, per ship; seats without {@code WEAPONS} receive nothing
+     * @param entitled every crew observer, per ship; seats with neither {@code WEAPONS} nor {@code TRACTOR}
+     *     receive nothing, and a seat with TRACTOR alone only its tractor rows
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @param deferred observers to hold back this tick
@@ -158,9 +162,11 @@ public final class TacticalReadinessCoordinator {
             ShipKey ship = Objects.requireNonNull(entry.getKey(), "ship");
             for (BridgeReadoutCoordinator.Observer observer : entry.getValue()) {
                 Objects.requireNonNull(observer, "observer");
-                if (!observer.weaponsPermitted()) {
+                if (!observer.weaponsPermitted() && !observer.tractorPermitted()) {
                     continue;
                 }
+                // ADR-0119: a seat that holds TRACTOR but not WEAPONS (Operations) is told its beams and no gun.
+                boolean armed = observer.weaponsPermitted();
                 ObserverShip key = new ObserverShip(observer.id(), ship);
                 if (!retained.add(key)) {
                     continue;
@@ -176,12 +182,14 @@ public final class TacticalReadinessCoordinator {
                 Optional<ModelPoint> target = Objects.requireNonNull(
                         targets.targetOf(ship, observer), "target");
                 TractorReadinessRows.Rows rows = Objects.requireNonNull(tractors.rowsOf(ship, observer), "rows");
-                Projected pair = new Projected(ship, target, rows);
+                Projected pair = new Projected(ship, armed ? target : Optional.empty(), rows, armed);
                 // Seats that share a target and see the same tractor rows share one report, as before.
                 TacticalReadinessProjection report = projected.computeIfAbsent(pair, seated -> {
-                    TacticalReadinessProjection armament = armaments.computeIfAbsent(new Armament(ship, target),
-                            hull -> projector.project(components, allocation.apply(ship), ship, true, target)
-                                    .orElseThrow());
+                    TacticalReadinessProjection armament = armed
+                            ? armaments.computeIfAbsent(new Armament(ship, target),
+                                    hull -> projector.project(components, allocation.apply(ship), ship, true, target)
+                                            .orElseThrow())
+                            : TacticalReadinessProjection.unarmed();
                     return rows.rows().isEmpty() && rows.omitted() == 0
                             ? armament
                             : armament.withTractors(rows.rows(), rows.omitted(), rows.omittedHolding());
@@ -314,6 +322,7 @@ public final class TacticalReadinessCoordinator {
     private record Armament(ShipKey ship, Optional<ModelPoint> target) {
     }
 
-    private record Projected(ShipKey ship, Optional<ModelPoint> target, TractorReadinessRows.Rows rows) {
+    private record Projected(ShipKey ship, Optional<ModelPoint> target, TractorReadinessRows.Rows rows,
+            boolean armed) {
     }
 }

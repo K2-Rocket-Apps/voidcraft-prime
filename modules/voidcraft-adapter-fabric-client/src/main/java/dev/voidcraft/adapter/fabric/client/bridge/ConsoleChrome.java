@@ -29,8 +29,9 @@ public final class ConsoleChrome {
     }
 
     /**
-     * Draws a console panel's dark background and its accent border, pulsing at critical ship
-     * alert unless the viewer has reduced flash — the same {@link BridgeAccessibleEffects} rule
+     * Draws a console panel as projected light ({@link HoloChrome#panel}): tinted glass and a
+     * chamfered accent frame, the frame pulsing at critical ship alert unless the viewer has reduced
+     * flash — the same {@link BridgeAccessibleEffects} rule
      * every bridge station already honoured before this helper existed.
      *
      * @param graphics the surface to draw on
@@ -44,13 +45,8 @@ public final class ConsoleChrome {
      */
     public static void panel(
             GuiGraphics graphics, int left, int top, int width, int height, int accentColor, int shipAlertOrdinal) {
-        int border = BridgeAccessibleEffects.borderColor(shipAlertOrdinal, accentColor);
-        int t = ConsoleSpacing.BORDER_THICKNESS;
-        graphics.fill(left, top, left + width, top + height, ConsolePalette.BACKGROUND);
-        graphics.fill(left, top, left + width, top + t, border);
-        graphics.fill(left, top + height - t, left + width, top + height, border);
-        graphics.fill(left, top, left + t, top + height, border);
-        graphics.fill(left + width - t, top, left + width, top + height, border);
+        HoloChrome.panel(graphics, left, top, width, height,
+                BridgeAccessibleEffects.borderColor(shipAlertOrdinal, accentColor));
     }
 
     /**
@@ -83,6 +79,10 @@ public final class ConsoleChrome {
     public static void text(
             GuiGraphics graphics, Font font, ConsoleTypography role, Component text, int x, int y, int colorArgb) {
         Objects.requireNonNull(role, "role");
+        if (role == ConsoleTypography.HEADING) {
+            HoloChrome.glowText(graphics, font, text, x, y, colorArgb);
+            return;
+        }
         graphics.drawString(font, text, x, y, colorArgb, role.emphasized());
     }
 
@@ -144,9 +144,8 @@ public final class ConsoleChrome {
         text(graphics, font, ConsoleTypography.LABEL, caption, x, y);
         int barY = y + ConsoleSpacing.GUTTER + 6;
         int barHeight = ConsoleSpacing.BAR_HEIGHT;
-        graphics.fill(x, barY, x + width, barY + barHeight, ConsolePalette.BAR_TRACK);
-        int filled = ConsoleBar.filledWidth(width, fillPermille);
-        graphics.fill(x, barY, x + filled, barY + barHeight, ConsolePalette.stateArgb(state, config));
+        HoloChrome.bar(graphics, x, barY, width, barHeight, ConsoleBar.filledWidth(width, fillPermille),
+                ConsolePalette.stateArgb(state, config));
     }
 
     /**
@@ -166,8 +165,7 @@ public final class ConsoleChrome {
         text(graphics, font, ConsoleTypography.LABEL, label, x, y);
         int barY = y + ConsoleSpacing.GUTTER + 6;
         int barHeight = ConsoleSpacing.BAR_HEIGHT;
-        graphics.fill(x, barY, x + width, barY + barHeight, ConsolePalette.BAR_TRACK);
-        int filled = ConsoleBar.filledWidth(width, fillPermille);
-        graphics.fill(x, barY, x + filled, barY + barHeight, ConsolePalette.INFO_FILL);
+        HoloChrome.bar(graphics, x, barY, width, barHeight, ConsoleBar.filledWidth(width, fillPermille),
+                ConsolePalette.INFO_FILL);
     }
 }

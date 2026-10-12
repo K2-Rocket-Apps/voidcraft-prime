@@ -61,6 +61,54 @@ final class CoscoZones {
         this.neckHigh = neckHigh;
     }
 
+    private int[] frameLow;
+    private int[] frameHigh;
+    private boolean[] frameServes;
+
+    /**
+     * Gives each secondary hull frame the decks its own stairs reach. A short hull has decks at the ends of a frame
+     * that none of its stairs climb to, and a frame whose hall fills it; those decks belong to the nearest frame
+     * whose stairs do reach them, so that a pressure zone is one body of air a walker can cross.
+     *
+     * @param low each frame's lowest deck floor
+     * @param high each frame's highest deck floor
+     * @param serves whether the frame has a stair, and so takes decks other frames cannot reach
+     */
+    void setFrameDecks(int[] low, int[] high, boolean[] serves) {
+        this.frameLow = low.clone();
+        this.frameHigh = high.clone();
+        this.frameServes = serves.clone();
+    }
+
+    /**
+     * Gives a frame whose stair has gone, and every deck it has, to the nearest frames whose stairs reach them.
+     *
+     * @param frame the frame
+     */
+    void absorbFrame(int frame) {
+        if (frameLow == null) {
+            return;
+        }
+        frameLow[frame] = Integer.MAX_VALUE;
+        frameHigh[frame] = Integer.MIN_VALUE;
+        frameServes[frame] = false;
+    }
+
+    private int frameAt(int frame, int floor) {
+        if (frameLow == null || floor >= frameLow[frame] && floor <= frameHigh[frame]) {
+            return frame;
+        }
+        for (int d = 1; d < frameLow.length; d++) {
+            for (int g : new int[] {frame - d, frame + d}) {
+                if (g >= 0 && g < frameLow.length && frameServes[g] && floor >= frameLow[g]
+                        && floor <= frameHigh[g]) {
+                    return g;
+                }
+            }
+        }
+        return frame;
+    }
+
     int neckLow() {
         return neckLow;
     }
@@ -98,13 +146,16 @@ final class CoscoZones {
         return switch (region) {
             case BRIDGE -> CORE;
             case SAUCER -> saucerZone(x, z);
-            case SECONDARY -> SECONDARY + secondary.zoneAt(z);
+            // A short hull's top deck lies under the neck's first floor where the hull rises toward the neck, and
+            // the stairs of its frames stop below it: that deck is the neck's, which the tower and the lifts reach.
+            case SECONDARY -> shape.tuning().compactPlan() && floor >= neckLow ? NECK
+                    : SECONDARY + frameAt(secondary.zoneAt(z), floor);
             case NACELLE_PORT -> NACELLE_PORT + portNacelle.zoneAt(z);
             case NACELLE_STARBOARD -> NACELLE_STARBOARD + starboardNacelle.zoneAt(z);
             case PYLON_PORT -> NACELLE_PORT + portNacelle.pylonZone();
             case PYLON_STARBOARD -> NACELLE_STARBOARD + starboardNacelle.pylonZone();
             case NECK -> floor >= neckHigh ? saucerZone(x, z)
-                    : floor < neckLow ? SECONDARY + secondary.zoneAt(z) : NECK;
+                    : floor < neckLow ? SECONDARY + frameAt(secondary.zoneAt(z), floor) : NECK;
         };
     }
 

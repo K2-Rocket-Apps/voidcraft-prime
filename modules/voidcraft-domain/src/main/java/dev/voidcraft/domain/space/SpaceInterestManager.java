@@ -1,5 +1,8 @@
 package dev.voidcraft.domain.space;
 
+import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.Visibility;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialProjection;
@@ -37,9 +40,12 @@ public final class SpaceInterestManager {
     private final CelestialRegistry registry;
     private final SectorLayout layout;
     private final LodPolicy lod;
+    private final ContentInterest content;
+    private final AppearanceTable appearances;
 
     /**
-     * An interest manager over one registry.
+     * An interest manager over one registry and no content: the celestial sky, each body with the
+     * default look for its kind.
      *
      * @param registry the authoritative registry
      * @param layout the sector lattice
@@ -47,9 +53,30 @@ public final class SpaceInterestManager {
      */
     public SpaceInterestManager(
             CelestialRegistry registry, SectorLayout layout, LodPolicy lod) {
+        this(registry, layout, lod, new ContentInterest(layout, lod), new AppearanceTable());
+    }
+
+    /**
+     * An interest manager over one registry and the content layered on it (ADR-0109 D5).
+     *
+     * @param registry the authoritative registry
+     * @param layout the sector lattice
+     * @param lod the detail thresholds and the projection cap
+     * @param content the content interest, whose entries are merged with the celestial ones and whose
+     *     installed catalog's {@code projectedPerObserver} further caps the list
+     * @param appearances the look of each celestial body that is not its kind's default
+     */
+    public SpaceInterestManager(
+            CelestialRegistry registry,
+            SectorLayout layout,
+            LodPolicy lod,
+            ContentInterest content,
+            AppearanceTable appearances) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.layout = Objects.requireNonNull(layout, "layout");
         this.lod = Objects.requireNonNull(lod, "lod");
+        this.content = Objects.requireNonNull(content, "content");
+        this.appearances = Objects.requireNonNull(appearances, "appearances");
     }
 
     /**
@@ -65,7 +92,23 @@ public final class SpaceInterestManager {
      */
     public SpaceResult<InterestSet> project(
             WorldPoint observer, int radiusSectors, long tick) {
+        return project(observer, radiusSectors, tick, Visibility.NONE);
+    }
+
+    /**
+     * The sky for one observer, given what the server has decided they may see (ADR-0109 D9): an anomaly they have
+     * not discovered is never built for them, and the ship they are aboard is never projected to them.
+     *
+     * @param observer the observer's authoritative world position
+     * @param radiusSectors how many sectors out to consider
+     * @param tick the server tick
+     * @param visibility this observer's discoveries and the ship they are aboard
+     * @return the interest set, or the reason there is none
+     */
+    public SpaceResult<InterestSet> project(
+            WorldPoint observer, int radiusSectors, long tick, Visibility visibility) {
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(visibility, "visibility");
         SpaceResult<SectorIndex> located = layout.sectorOf(observer);
         if (!located.isAvailable()) {
             return SpaceResult.unavailable(located.fault().orElseThrow());
@@ -83,12 +126,14 @@ public final class SpaceInterestManager {
                 }
             }
         }
+        projections.addAll(content.project(observer, radiusSectors, visibility).entries());
         projections.sort(Comparator
                 .comparingDouble(CelestialProjection::angularRadiusRadians).reversed()
                 .thenComparing(projection -> projection.key().toString()));
         int visible = projections.size();
-        if (visible > lod.maxProjectedBodies()) {
-            projections = new ArrayList<>(projections.subList(0, lod.maxProjectedBodies()));
+        int cap = Math.min(lod.maxProjectedBodies(), content.projectedPerObserver());
+        if (visible > cap) {
+            projections = new ArrayList<>(projections.subList(0, cap));
         }
         return SpaceResult.of(new InterestSet(projections, visible));
     }
@@ -123,7 +168,8 @@ public final class SpaceInterestManager {
         }
         WorldVector direction = separation.scaled(1.0 / distance);
         return Optional.of(new CelestialProjection(
-                bodyKey, body.kind(), unit(direction), angularRadius, level.get()));
+                bodyKey, body.kind(), unit(direction), angularRadius, level.get(),
+                appearances.of(bodyKey, body.kind())));
     }
 
     /**

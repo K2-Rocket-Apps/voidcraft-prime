@@ -4,9 +4,12 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -25,6 +28,17 @@ final class LayoutExterior {
     private final CoscoLayout layout;
     private final LayoutFit fit;
     private final Set<BlockCell> taken = new LinkedHashSet<>();
+
+    /**
+     * Every label a site was asked for and no cell took, with why its first candidate was refused: the attempts
+     * behind "named, never silent". A label a caller tries several candidate cells for (or asks again under, in a
+     * loop that numbers its sites as it places them) is only in {@link #refusals()} if none of its attempts
+     * placed it.
+     */
+    private final Map<String, String> attempted = new LinkedHashMap<>();
+
+    /** The labels some attempt placed. */
+    private final Set<String> placed = new HashSet<>();
 
     LayoutExterior(CoscoLayout layout, LayoutFit fit) {
         this.layout = layout;
@@ -130,12 +144,35 @@ final class LayoutExterior {
 
     private boolean site(CoscoLayout.ReservationKind kind, String label, BlockCell cell, BlockFacing out,
             boolean needsRay) {
-        if (cell == null || !skinFacing(cell, out) || !free(cell) || (needsRay && !clearRay(cell, out))) {
+        String why = cell == null ? "no skin cell found"
+                : !skinFacing(cell, out) ? "the skin there does not face " + out
+                : !free(cell) ? "the cell is taken or too near another fitting"
+                : needsRay && !clearRay(cell, out) ? "the line of fire is blocked by her own hull" : null;
+        if (why != null) {
+            attempted.putIfAbsent(label, label + (cell == null ? "" : " at " + cell) + ": " + why);
             return false;
         }
+        placed.add(label);
         taken.add(cell);
         fit.reserve(kind, label, cell, out, null, "exterior");
         return true;
+    }
+
+    /**
+     * The sites that were asked for and placed nowhere: each label with why its first candidate was refused, in
+     * the order they were first attempted. A site tried at several cells, or numbered by a loop that tries the
+     * next candidate under the same label, is here only if every try failed.
+     *
+     * @return the refusals
+     */
+    List<String> refusals() {
+        List<String> out = new ArrayList<>();
+        attempted.forEach((label, why) -> {
+            if (!placed.contains(label)) {
+                out.add(why);
+            }
+        });
+        return out;
     }
 
     /**
@@ -201,19 +238,40 @@ final class LayoutExterior {
     private AirlockModule fitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
         AirlockModule lock = tryFitted(name, anchor, out, along);
         if (lock == null) {
-            throw new IllegalStateException(name + ": the hull is not flat enough at " + anchor + " facing " + out);
+            throw new IllegalStateException(name + ": the hull is not flat enough at " + anchor + " facing " + out
+                    + " (" + refusals(anchor, out, along) + ")");
         }
         return lock;
     }
 
-    /** An airlock at a skin cell, nudged in or out a cell until its face is flat, or null. */
-    private AirlockModule tryFitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
-        for (int shift : new int[] {0, -1, 1}) {
+    /** Why each nudge of an airlock at an anchor was refused, for the message of a plan that cannot fit one. */
+    private String refusals(BlockCell anchor, BlockFacing out, BlockFacing along) {
+        StringBuilder why = new StringBuilder();
+        for (int shift : AIRLOCK_NUDGES) {
             BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
             int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
-            AirlockModule lock = new AirlockModule(name, a, out, along, zone);
-            if (flat(lock)) {
-                return lock;
+            why.append(why.length() == 0 ? "" : "; ").append(shift).append(": ")
+                    .append(flatness(new AirlockModule("probe", a, out, along, zone), false));
+        }
+        return why.toString();
+    }
+
+    /**
+     * An airlock at a skin cell, nudged in or out until its face is flat, or null. The nearest nudges come
+     * first, so a hull the first three suited is fitted as it always was; the farther ones are for a
+     * shorter hull, whose skin curves more sharply under a lock's face.
+     */
+    private AirlockModule tryFitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
+        // A lock with nothing in front of its face first, at the nearest nudge that has it; only when no nudge does,
+        // one with a skin one block thick in front, which the lock's own blocks overpaint.
+        for (boolean strict : new boolean[] {true, false}) {
+            for (int shift : AIRLOCK_NUDGES) {
+                BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
+                int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
+                AirlockModule lock = new AirlockModule(name, a, out, along, zone);
+                if (flat(lock, strict)) {
+                    return lock;
+                }
             }
         }
         return null;
@@ -239,20 +297,44 @@ final class LayoutExterior {
         throw new IllegalStateException(name + ": no flank flat enough near height " + height + " at x " + x);
     }
 
-    private boolean flat(AirlockModule lock) {
+    /** How far in or out an airlock is nudged from its skin cell, nearest first. */
+    private static final int[] AIRLOCK_NUDGES = {0, -1, 1, -2, 2, -3, 3};
+
+    private boolean flat(AirlockModule lock, boolean strict) {
+        return flatness(lock, strict) == null;
+    }
+
+    /**
+     * What stops an airlock standing at its anchor, or null when its face is flat and its pad and threshold clear.
+     *
+     * @param lock the lock
+     * @param strict whether any hull in front of the face stops it, rather than hull two blocks thick
+     */
+    private String flatness(AirlockModule lock, boolean strict) {
         for (int v = -1; v <= 2; v++) {
             for (int w = 1; w <= 3; w++) {
                 BlockCell face = lock.at(0, v, w);
                 BlockCell beyond = lock.at(1, v, w);
-                if (!inside(face.x(), face.y(), face.z()) || inside(beyond.x(), beyond.y(), beyond.z())) {
-                    return false;
+                if (!inside(face.x(), face.y(), face.z())) {
+                    return "face " + face + " is outside the hull";
+                }
+                // A lip one block thick (the impulse deck overshoots the saucer's rim by 0.4, which rounds to a
+                // block on some lengths) is overpainted by the lock's own blocks; anything thicker is hull.
+                BlockCell past = lock.at(2, v, w);
+                if (inside(beyond.x(), beyond.y(), beyond.z()) && (strict || inside(past.x(), past.y(), past.z()))) {
+                    return "cell " + beyond + " behind the face is still hull";
                 }
             }
         }
         BlockCell pad = lock.padStanding();
         BlockCell threshold = lock.innerThreshold();
-        return !inside(pad.x(), pad.y(), pad.z()) && !inside(pad.x(), pad.y() + 1, pad.z())
-                && layout.standable(threshold.x(), threshold.y(), threshold.z());
+        if (inside(pad.x(), pad.y(), pad.z()) || inside(pad.x(), pad.y() + 1, pad.z())) {
+            return "pad " + pad + " is inside the hull";
+        }
+        if (!layout.standable(threshold.x(), threshold.y(), threshold.z())) {
+            return "threshold " + threshold + " is not standable";
+        }
+        return null;
     }
 
     List<AirlockModule> secondaryAirlocks() {
@@ -298,8 +380,10 @@ final class LayoutExterior {
     void bayDoor(BoxRoom bay, int stern) {
         int floor = bay.lowFloor();
         // The largest opening the transom's flat face holds, up to twelve high and thirty-two wide, with
-        // a cell of transom all round it.
-        for (int height = 12; height >= 4; height--) {
+        // a cell of transom all round it, and never above the bay's own roof, where a shorter bay has the aft
+        // torpedo room.
+        int tallest = Math.min(12, bay.highFloor() + CoscoSpec.DECK_AIR - floor);
+        for (int height = tallest; height >= 4; height--) {
             for (int half = 16; half >= 3; half--) {
                 if (transomHolds(floor + 1, floor + height, half, stern)) {
                     HullDoor door = new HullDoor(layout, "Main shuttle bay door", BlockFacing.NORTH, -half, half - 1,
@@ -372,11 +456,22 @@ final class LayoutExterior {
         // Her two aft capital beams, outboard of the tubes on the same transom.
         for (int side : new int[] {1, -1}) {
             String name = side > 0 ? "Port" : "Starboard";
-            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " stern beam", BlockFacing.NORTH, 16,
+            List<BlockCell> starts = new ArrayList<>(List.of(
                     new BlockCell(side * 12, y, room.z0() - 6), new BlockCell(side * 14, y, room.z0() - 6),
                     new BlockCell(side * 12, y + 3, room.z0() - 6), new BlockCell(side * 10, y + 3, room.z0() - 6),
                     new BlockCell(side * 16, y, room.z0() - 6), new BlockCell(side * 11, y - 2, room.z0() - 6),
-                    new BlockCell(side * 13, y + 5, room.z0() - 6), new BlockCell(side * 18, y + 2, room.z0() - 6))) {
+                    new BlockCell(side * 13, y + 5, room.z0() - 6), new BlockCell(side * 18, y + 2, room.z0() - 6)));
+            if (layout.shape().tuning().compactPlan()) {
+                // A narrower transom is flat only nearer the centreline than those, so a compact hull searches
+                // the face outward from beside the tubes.
+                for (int rise : new int[] {0, 3, -2, 5, 2, -4, 6}) {
+                    for (int across : new int[] {6, 7, 8, 9, 5, 10, 4, 11, 12, 3}) {
+                        starts.add(new BlockCell(side * across, y + rise, room.z0() - 6));
+                    }
+                }
+            }
+            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " stern beam", BlockFacing.NORTH, 16,
+                    starts.toArray(new BlockCell[0]))) {
                 layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT) + " stern beam");
             }
         }
@@ -598,8 +693,12 @@ final class LayoutExterior {
                 BlockCell out = outermost(new BlockCell(x, (int) Math.floor(c.cy()), z), outboard, 20);
                 strip(CoscoLayout.ReservationKind.PHASER, side + " nacelle outboard phaser " + (++k), out, outboard,
                         0, 1);
+                // A short barrel's last mount would stand on the nacelle's tapering nose, where nothing behind the
+                // skin can carry a conduit to it: it keeps to the barrel.
+                int topZ = layout.shape().tuning().compactPlan()
+                        ? Math.min(z + 12, (int) Math.floor(c.capStartZ()) - 8) : z + 12;
                 BlockCell top = outermost(new BlockCell((int) Math.floor(c.cx()),
-                        (int) Math.ceil(c.cy() + c.radius()) + 3, z + 12), BlockFacing.UP, 20);
+                        (int) Math.ceil(c.cy() + c.radius()) + 3, topZ), BlockFacing.UP, 20);
                 site(CoscoLayout.ReservationKind.POINT_DEFENSE, side + " nacelle dorsal point defense " + k, top,
                         BlockFacing.UP, true);
                 BlockCell bottom = outermost(new BlockCell((int) Math.floor(c.cx()),
@@ -678,11 +777,19 @@ final class LayoutExterior {
         int mid = (int) Math.round(s.cy());
         for (int side : new int[] {1, -1}) {
             int k = 0;
-            for (int degrees = 26; degrees <= 44 && k < 16; degrees += 3) {
+            // A smaller saucer's forward shoulders are taken by the bow thrusters out to the Cosco's 44 degrees, so a
+            // compact plan carries on round the rim to find the room.
+            boolean compact = layout.shape().tuning().compactPlan();
+            int furthest = compact ? 70 : 44;
+            // The Cosco's plan stops at sixteen a side and finds eleven; a compact plan asks for the eleven.
+            int most = compact ? 11 : 16;
+            for (int degrees = 26; degrees <= furthest && k < most; degrees += 3) {
                 double bearing = side * Math.toRadians(degrees);
                 int x = (int) Math.floor(s.cx() + r * Math.sin(bearing));
-                for (int y : new int[] {mid - 3, mid, mid + 3}) {
-                    if (k < 16 && engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE,
+                for (int y : layout.shape().tuning().compactPlan()
+                        ? new int[] {mid - 3, mid, mid + 3, mid - 6, mid + 6, mid - 8, mid + 8}
+                        : new int[] {mid - 3, mid, mid + 3}) {
+                    if (k < most && engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE,
                             (side > 0 ? "Port" : "Starboard") + " shoulder retro engine " + (k + 1),
                             side > 0 ? "port shoulder retro" : "starboard shoulder retro",
                             new BlockCell(x, y, (int) Math.floor(s.cz() + r) + 4), BlockFacing.SOUTH, 90)) {
@@ -781,19 +888,17 @@ final class LayoutExterior {
                     outermost(new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3,
                             (int) Math.round(c.capStartZ()) - 10), BlockFacing.UP, 20), BlockFacing.UP, false);
         }
-        site(CoscoLayout.ReservationKind.SENSOR, "Aft sensor array", outermost(new BlockCell(0,
-                (int) Math.floor(shape.impulseDeck().roofY()) - 2, (int) Math.floor(s.cz() - s.radius()) - 4),
-                BlockFacing.NORTH, 20), BlockFacing.NORTH, false);
+        firstSite(CoscoLayout.ReservationKind.SENSOR, "Aft sensor array", BlockFacing.NORTH, 20,
+                aftStarts(new BlockCell(0, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                        (int) Math.floor(s.cz() - s.radius()) - 4), 0, 4, -4, 8, -8));
         site(CoscoLayout.ReservationKind.HULL_CAMERA, "Battle bridge camera", outermost(new BlockCell(0,
                 (int) Math.round(hull.dishY() + hull.dishRadius() + 3), (int) Math.ceil(hull.bowZ()) + 4),
                 BlockFacing.SOUTH, 20), BlockFacing.SOUTH, false);
         // A camera looking out of every face, for the viewscreen's one-click views (ADR-0078).
         int mid = (int) Math.round(s.cy());
-        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", BlockFacing.NORTH, 20,
-                new BlockCell(-6, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
-                        (int) Math.floor(s.cz() - s.radius()) - 4),
-                new BlockCell(5, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
-                        (int) Math.floor(s.cz() - s.radius()) - 4));
+        BlockCell[] aftCameraStarts = aftStarts(new BlockCell(-6, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                (int) Math.floor(s.cz() - s.radius()) - 4), -6, 5, -10, 9, -14, 13);
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", BlockFacing.NORTH, 20, aftCameraStarts);
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Ventral camera", BlockFacing.DOWN, 200,
                 new BlockCell(cx, 1, cz - 20), new BlockCell(cx + 6, 1, cz - 20), new BlockCell(cx, 1, cz - 30));
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Dorsal camera", BlockFacing.UP, 200,
@@ -805,6 +910,29 @@ final class LayoutExterior {
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Starboard camera", BlockFacing.WEST, 60,
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid + 5, cz),
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid - 5, cz));
+    }
+
+    /**
+     * Where a fitting that looks astern may stand. The Cosco's is the saucer's trailing rim, one start (the
+     * given one) and its mirror: {@code xs} beyond the first are only for a compact plan. A compact plan's name
+     * runs across that rim (see {@link #planDecals}) and the decal keeps fittings off it, so an aft sensor or
+     * camera would be refused there and the Tempest would have nothing looking astern. Her candidates are then
+     * the secondary hull's transom, above the engines, at the given offsets.
+     */
+    private BlockCell[] aftStarts(BlockCell saucerStart, int... xs) {
+        List<BlockCell> starts = new ArrayList<>();
+        starts.add(saucerStart);
+        if (layout.shape().tuning().compactPlan()) {
+            CoscoShape.Ellipsoid hull = layout.shape().secondary();
+            int stern = (int) Math.floor(hull.sternZ()) - 4;
+            for (double rise : new double[] {0.55, 0.35, 0.7}) {
+                int y = (int) Math.floor(hull.cy() + rise * hull.ry());
+                for (int x : xs) {
+                    starts.add(new BlockCell(x, y, stern));
+                }
+            }
+        }
+        return starts.toArray(new BlockCell[0]);
     }
 
     /**
@@ -854,6 +982,7 @@ final class LayoutExterior {
                 return true;
             }
         }
+        attempted.put(label, label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
@@ -865,6 +994,7 @@ final class LayoutExterior {
                 return true;
             }
         }
+        attempted.put(label, label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
@@ -934,29 +1064,51 @@ final class LayoutExterior {
         }
         // Dorsal: the saucer's crown, and the nacelles' backs.
         n = 0;
-        // Off to the sides of her crown, clear of her name and registry.
-        for (int degrees : new int[] {60, 120, 240, 300}) {
+        boolean compact = layout.shape().tuning().compactPlan();
+        // Off to the sides of her crown, clear of her name and registry. A short hull's field is nearly as tall as it
+        // is wide, so her crown emitters stand nearer her middle for her field to call them dorsal.
+        double inner = compact ? 0.50 : 0.65;
+        double outer = compact ? 0.55 : 0.70;
+        for (int degrees : compact ? new int[] {50, 90, 130, 230, 270, 310} : new int[] {60, 120, 240, 300}) {
             double b = Math.toRadians(degrees);
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
-                    BlockFacing.UP, 200, new BlockCell((int) Math.floor(s.cx() + 0.65 * r * Math.sin(b)), top,
-                            (int) Math.floor(s.cz() + 0.65 * r * Math.cos(b))),
-                    new BlockCell((int) Math.floor(s.cx() + 0.7 * r * Math.sin(b)), top,
-                            (int) Math.floor(s.cz() + 0.7 * r * Math.cos(b)) + 3)) ? 1 : 0;
+                    BlockFacing.UP, 200, new BlockCell((int) Math.floor(s.cx() + inner * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + inner * r * Math.cos(b))),
+                    new BlockCell((int) Math.floor(s.cx() + outer * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + outer * r * Math.cos(b)) + 3)) ? 1 : 0;
         }
         for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
             CoscoShape.Capsule c = plan.capsule();
+            // The Cosco's nacelles lie far enough aft for -100 to be on their backs; a shorter hull's are found by
+            // where the nacelle is.
+            int backZ = compact ? (int) Math.ceil(c.rearZ()) + 12 : -100;
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
                     BlockFacing.UP, 20,
-                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -100),
-                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -94)) ? 1 : 0;
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, backZ),
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, backZ + 6))
+                    ? 1 : 0;
         }
         // Ventral: along the keel.
         n = 0;
-        for (int z : new int[] {-120, -60, 0, 60, 120}) {
+        for (int z : compact ? keelStations(hull) : new int[] {-120, -60, 0, 60, 120}) {
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Ventral shield emitter " + (n + 1),
                     BlockFacing.DOWN, 200, new BlockCell(-3, 1, z), new BlockCell(2, 1, z + 3),
                     new BlockCell(-3, 1, z + 5)) ? 1 : 0;
         }
+    }
+
+    /**
+     * Five stations along the secondary hull's keel, from her stern to her bow. The decks along a short keel's belly
+     * are mostly one pressure zone, her lowest, so the stations lie where the ends of the hull put the zones behind the
+     * skin apart: a short hull's emitters back onto at least three zones all the same.
+     */
+    private static int[] keelStations(CoscoShape.Ellipsoid hull) {
+        double[] fractions = {-0.85, -0.62, -0.05, 0.55, 0.92};
+        int[] stations = new int[fractions.length];
+        for (int i = 0; i < stations.length; i++) {
+            stations[i] = (int) Math.round(hull.cz() + fractions[i] * hull.rz());
+        }
+        return stations;
     }
 
     private void rcs() {
@@ -1202,8 +1354,8 @@ final class LayoutExterior {
         CoscoShape shape = layout.shape();
         CoscoShape.Saucer s = shape.saucer();
         double moduleR = shape.bridgeModule().radius();
-        String name = CoscoSpec.NAME;
-        String registry = CoscoSpec.REGISTRY;
+        String name = layout.profile().lettering();
+        String registry = layout.profile().registry();
         // The saucer's top: the registry ahead of the bridge and the name behind it, as large as fits.
         int topScale = scaleFor(name, 2.0 * s.radius() * 0.62, 3);
         if (topScale > 0) {
@@ -1223,6 +1375,9 @@ final class LayoutExterior {
         // Both flanks of the secondary hull: the name large and the registry under it, forward of amidships.
         CoscoShape.Ellipsoid hull = shape.secondary();
         int flankScale = scaleFor(name, hull.rz() * 0.75, 2);
+        if (flankScale == 0 && shape.tuning().compactPlan()) {
+            compactFlankDecals(name, registry, hull);
+        }
         if (flankScale > 0) {
             double pz = 0.52;
             int zc = (int) Math.round(hull.cz() + pz * hull.rz());
@@ -1252,10 +1407,61 @@ final class LayoutExterior {
                 lockRight = Math.max(lockRight, -lock.box().min().x());
             }
         }
-        layout.decals.add(new HullLettering.Decal(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
-                lockLeft - 4 - HullLettering.width(name, 1), sternTop));
-        layout.decals.add(new HullLettering.Decal(registry, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
-                lockRight + 4, sternTop));
+        int nameWidth = HullLettering.width(name, 1);
+        boolean nameFitsBesideLock = !shape.tuning().compactPlan()
+                || -lockLeft + 4 + nameWidth <= (int) Math.floor(s.radius()) - 1;
+        if (nameFitsBesideLock) {
+            layout.decals.add(new HullLettering.Decal(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
+                    lockLeft - 4 - nameWidth, sternTop));
+            layout.decals.add(new HullLettering.Decal(registry, 1, HullLettering.Face.STERN,
+                    CoscoShape.Region.SAUCER, lockRight + 4, sternTop));
+        } else {
+            // A smaller saucer's trailing rim is too short to carry the name beside the lock and keep it on the
+            // hull, and her nacelles stand behind the rim beside it: the name runs across the rim above the lock,
+            // and the registry, which would stand behind a nacelle, is left to her other faces.
+            int lockTop = sternTop - HullLettering.height(1);
+            for (AirlockModule lock : layout.airlocks) {
+                if (lock.out() == BlockFacing.NORTH) {
+                    lockTop = Math.max(lockTop, lock.box().max().y());
+                }
+            }
+            // Two rows clear of the lock, above the pylons that stand behind the rim at the name's two ends.
+            int nameTop = lockTop + HullLettering.height(1) + 3;
+            layout.decals.add(centred(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER, 0, nameTop));
+            layout.notes.add("the registry is not painted on the stern: her nacelles stand behind the rim on either "
+                    + "side of the airlock, and the rim above it carries her name");
+        }
+    }
+
+    /**
+     * A short hull's flanks: the name is longer than the hull's flank forward of the airlock, so it runs along the
+     * flank above the airlock, where the hull is still a wall, and the registry under it.
+     */
+    private void compactFlankDecals(String name, String registry, CoscoShape.Ellipsoid hull) {
+        int airlockTop = Integer.MIN_VALUE;
+        int airlockBottom = Integer.MAX_VALUE;
+        for (AirlockModule lock : layout.airlocks) {
+            if (lock.name().startsWith("Secondary hull")) {
+                airlockTop = Math.max(airlockTop, lock.box().max().y());
+                airlockBottom = Math.min(airlockBottom, lock.box().min().y());
+            }
+        }
+        if (airlockTop == Integer.MIN_VALUE) {
+            layout.notes.add("the secondary hull's flanks carry no lettering: she has no secondary hull airlock to"
+                    + " set it above");
+            return;
+        }
+        int zc = (int) Math.round(hull.cz() + 0.05 * hull.rz());
+        int nameTop = airlockTop + 1 + HullLettering.height(1);
+        int registryTop = airlockBottom - 2;
+        for (HullLettering.Face face : new HullLettering.Face[] {HullLettering.Face.PORT,
+            HullLettering.Face.STARBOARD}) {
+            int centreRight = face.right(0, 0, zc);
+            layout.decals.add(new HullLettering.Decal(name, 1, face, CoscoShape.Region.SECONDARY,
+                    centreRight - HullLettering.width(name, 1) / 2, nameTop));
+            layout.decals.add(new HullLettering.Decal(registry, 1, face, CoscoShape.Region.SECONDARY,
+                    centreRight - HullLettering.width(registry, 1) / 2, registryTop));
+        }
     }
 
     private static int scaleFor(String text, double width, int max) {

@@ -1,0 +1,24 @@
+[16:39:04] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 1 records, 0 for a generation this build lacks; 0 discoveries, 2 vessel bindings
+[16:39:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll1
+[16:39:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll1
+[16:39:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll2
+[16:39:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll2
+[16:39:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll3
+[16:39:12] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll3
+[16:39:14] [Server thread/WARN] (voidcraft/vessel) vessel voidcraft:cradle_skiff_b r1 UNDECLARED ship#2: the declaration is gone or is at another revision; the ship stays
+[16:39:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-poll4
+[16:39:16] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 STANDING ship#1 at (150000.6, 130.6, 900.5), 337 blocks now, template 299 blocks
+[16:39:16] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 UNDECLARED ship#2
+[16:39:16] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-poll4
+[16:40:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-occupied
+[16:40:08] [Server thread/INFO] (Minecraft) VESSEL_OCCUPIED: a player is aboard ship#1
+[16:40:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-occupied
+[16:40:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-despawn
+[16:40:15] [Server thread/INFO] (voidcraft/space) Voidcraft space: vessel voidcraft:cradle_skiff unbound
+[16:40:15] [Server thread/INFO] (voidcraft/vessel) vessel voidcraft:cradle_skiff r1 REMOVED ship#1
+[16:40:15] [Server thread/INFO] (Minecraft) vessel voidcraft:cradle_skiff r1 REMOVED ship#1
+[16:40:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-despawn
+[16:40:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-BEGIN-after
+[16:40:31] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff r1 REMOVED, template 299 blocks
+[16:40:31] [Server thread/INFO] (Minecraft)   voidcraft:cradle_skiff_b r1 UNDECLARED ship#2
+[16:40:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] VESSEL-END-after

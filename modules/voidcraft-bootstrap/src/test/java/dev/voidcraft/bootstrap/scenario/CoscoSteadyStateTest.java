@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -28,7 +29,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * An idle USS Cosco stays as she is (Issue #279). On the owner's laptop her Captain's display flashed
@@ -50,9 +52,10 @@ class CoscoSteadyStateTest {
     /** Idle ticks watched. */
     static final int IDLE = 2_000;
 
-    @Test
-    void anIdleCoscoHoldsHerCondition() {
-        CoscoSandbox.plan().join();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void anIdleCapitalHullHoldsHerCondition(HullProfile profile) {
+        CoscoSandbox.plan(profile).join();
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
@@ -60,13 +63,13 @@ class CoscoSteadyStateTest {
         harness.step(null);
         manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
-                OptionalInt.empty(), Optional.of(CommandShips.COSCO.id())));
+                OptionalInt.empty(), Optional.of(profile.id())));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 20_000,
                 () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n"
                 + String.join("\n", stage.announcements()));
-        ShipKey ship = run.context().ship(CoscoSandbox.COSCO).key();
+        ShipKey ship = run.context().ship(profile.shipKey()).key();
 
         AlertLevel last = null;
         Set<String> lastKinds = null;
@@ -145,12 +148,12 @@ class CoscoSteadyStateTest {
         assertEquals(0, transitions, "her condition holds: " + log);
         assertEquals(0, supplyToggles, "POWER_SUPPLY_LOW holds");
         assertEquals(Map.of("console alert_level", 0, "breaker open", 0, "door open", 0), blockWrites,
-                "an idle Cosco writes no block state");
+                "an idle " + profile.shipKey() + " writes no block state");
 
         // A player at three of her airlocks' boarding pads in turn, and away again: the keeper cycles each
         // lock out to him and back, and her condition must not move for it.
-        var hull = CoscoSandbox.plan().join();
-        var cosco = run.context().ship(CoscoSandbox.COSCO);
+        var hull = CoscoSandbox.plan(profile).join();
+        var cosco = run.context().ship(profile.shipKey());
         var frame = new ScenarioReadouts(harness.systems).frame(cosco).orElseThrow();
         for (int lockIndex = 0; lockIndex < 3; lockIndex++) {
             var lock = hull.layout().airlocks().get(lockIndex);

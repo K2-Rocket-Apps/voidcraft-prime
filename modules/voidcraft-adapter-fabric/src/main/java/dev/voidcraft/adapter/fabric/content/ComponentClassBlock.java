@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * and key stats its item tooltip shows. Behaviourally it is exactly a {@link Block}; the class
  * itself is authored by discovery from the block's id, never from this object.
  */
-public final class ComponentClassBlock extends Block {
+public class ComponentClassBlock extends Block {
 
     private final ComponentClassTooltip tooltip;
 

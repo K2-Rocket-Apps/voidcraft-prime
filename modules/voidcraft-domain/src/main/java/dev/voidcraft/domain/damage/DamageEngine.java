@@ -92,6 +92,8 @@ public final class DamageEngine implements ShipLifecycleListener {
     private long submitObserverFailures;
     private long outcomeObserverFailures;
     private int roundRobinOffset;
+    private int interactionsThisTick;
+    private final Map<ShipKey, Long> attemptedHeadsThisTick = new LinkedHashMap<>();
 
     public DamageEngine(
             ShipDirectory directory,
@@ -263,6 +265,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         tick = Objects.requireNonNull(now, "now");
         resolved.clear();
         invalidationReservations.clear();
+        interactionsThisTick = 0;
+        attemptedHeadsThisTick.clear();
         serverBudget.beginTick(now);
         Set<ShipHandle> active = directory.activeShips();
         List<ShipHandle> ordered = active.stream()
@@ -305,10 +309,41 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
     }
 
-    /** Resolves at most one FIFO interaction per active ship under the global queue budget. */
+    /**
+     * Rebinds an already-open damage pipeline to moving ships on a skipped simulation tick.
+     * Vanilla explosions and TNT contacts still submit while the simulation clock is paused;
+     * opening a new pipeline tick here would reset its admission and staged work.
+     */
+    public void refreshExternalFrames() {
+        Set<ShipHandle> active = directory.activeShips();
+        Set<ShipKey> activeKeys = active.stream().map(ShipHandle::ship).collect(
+                java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        frames.keySet().removeIf(ship -> !activeKeys.contains(ship));
+        pipelines.keySet().removeIf(ship -> !activeKeys.contains(ship));
+        for (ShipHandle ship : active) {
+            DamagePipeline pipeline = pipelines.get(ship.ship());
+            var frame = shipState.frameOf(ship);
+            Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
+            if (pipeline == null || !pipeline.hull().handle().equals(ship)
+                    || !frame.isAvailable() || shieldVersion.isEmpty()) {
+                frames.remove(ship.ship());
+                continue;
+            }
+            long version = shieldVersion.orElseThrow();
+            ShipFrame placement = frame.orElseThrow();
+            frames.put(ship.ship(), new BoundFrame(ship, version, placement));
+            pipeline.bindFrame(ship, version, placement);
+        }
+    }
+
+    /** Resolves one FIFO interaction per active ship in this round under the global queue budget. */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public void resolveQueued() {
-        int remaining = state.config().maxInteractionsPerTick();
+        resolveRound();
+    }
+
+    private void resolveRound() {
+        int remaining = state.config().maxInteractionsPerTick() - interactionsThisTick;
         List<ShipKey> ordered = pipelines.keySet().stream()
                 .sorted(Comparator.comparingLong(ShipKey::value))
                 .toList();
@@ -328,6 +363,12 @@ public final class DamageEngine implements ShipLifecycleListener {
             if (next.isEmpty()) {
                 continue;
             }
+            long headId = next.orElseThrow().id();
+            if (Objects.equals(attemptedHeadsThisTick.get(ship), headId)) {
+                continue;
+            }
+            attemptedHeadsThisTick.put(ship, headId);
+            interactionsThisTick++;
             if (!serverBudget.fits(1)) {
                 serverBudget.countDeferred();
                 traceFault(next.orElseThrow(), DamageFaultCode.SERVER_BUDGET_DEFERRED,
@@ -367,7 +408,21 @@ public final class DamageEngine implements ShipLifecycleListener {
     @CalledIn(TickPhase.P8_COMMIT)
     public void commitResolved() {
         try {
-            commitResolvedPlans();
+            // A committed head exposes the next FIFO request. Resolve it against the newly
+            // committed hull and shield state, within the existing per-ship and server budgets.
+            // Planning an entire volley before any shield commit would use stale bank revisions.
+            while (true) {
+                int before = interactionsThisTick;
+                commitResolvedPlans();
+                invalidationReservations.clear();
+                if (interactionsThisTick >= state.config().maxInteractionsPerTick()) {
+                    break;
+                }
+                resolveRound();
+                if (interactionsThisTick == before) {
+                    break;
+                }
+            }
         } finally {
             // A listener that threw must not leave a committed plan in the queue to be re-run
             // against state it has already changed. Found by independent review.
@@ -380,7 +435,9 @@ public final class DamageEngine implements ShipLifecycleListener {
         resolved.sort(Comparator
                 .comparingLong((Resolved value) -> value.queued().request().ship().ship().value())
                 .thenComparingLong(value -> value.queued().id()));
-        for (Resolved value : List.copyOf(resolved)) {
+        List<Resolved> batch = List.copyOf(resolved);
+        resolved.clear();
+        for (Resolved value : batch) {
             ShipKey ship = value.queued().request().ship().ship();
             DamagePipeline pipeline = pipelines.get(ship);
             if (pipeline == null) {
@@ -620,20 +677,25 @@ public final class DamageEngine implements ShipLifecycleListener {
         // The target-local impact follows the target across a deferred/retried resolve. The source
         // and its heading are world facts, however: reprojecting their cached local forms through
         // a later target frame would make an old TNT blast rotate or translate with that ship.
-        WorldPoint origin = queued.request().origin();
+        WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT
+                ? bound.frame().toWorld(queued.localOrigin()) : queued.request().origin();
         Optional<WorldVector> incoming = queued.request().incoming();
         Optional<ShieldHitPlan> shieldHit = Optional.empty();
         Optional<PlannedShieldImpact> shieldImpact = Optional.empty();
         int absorbCap = 0;
         int bypassPermille = 1000;
-        if (queued.request().ingress() == DamageIngress.PRIMARY) {
+        if (queued.request().ingress() == DamageIngress.PRIMARY
+                || queued.request().ingress() == DamageIngress.PRIMED_TNT
+                || queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT) {
             var boundary = shields.resolveBoundary(
                     bound.ship(),
                     bound.version(),
                     origin,
                     impact,
                     ShieldHitCause.AUTHORITATIVE_IMPACT,
-                    queued.request().causeRef());
+                    queued.request().causeRef(),
+                    queued.request().ingress() == DamageIngress.PRIMED_TNT
+                            || queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT);
             if (!boundary.isAvailable()) {
                 return DamageResult.unavailable(mapShield(
                         boundary.fault().orElseThrow().code(), bound.ship()));
@@ -674,7 +736,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
-                impact,
+                queued.request().blastCentre().orElse(impact),
                 incoming,
                 queued.request().energy(),
                 absorbCap,
@@ -988,6 +1050,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         return switch (ingress) {
             case PRIMARY -> "origin did not cross an active shield envelope";
+            case PRIMED_TNT -> "primed TNT detonated inside the visible bubble or crossed no active field";
+            case PRIMED_TNT_SHIELD_CONTACT -> "primed TNT shield contact crossed no active field";
             case INTERNAL_SECONDARY -> "internal secondary bypassed shields";
             case LEGACY_EXTERNAL -> "legacy external request bypassed no active shield";
         };

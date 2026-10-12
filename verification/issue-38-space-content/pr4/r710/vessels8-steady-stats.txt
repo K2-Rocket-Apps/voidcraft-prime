@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-vessels8-steady-stats
+space: observers=1 ships=8 activeSectors=1 registryRevision=59 bodies=5
+space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 procedural=on fingerprint=07d9d8409d50ca4b revision=8
+space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
+space cost: samples=1200 p50Us=73.3 p95Us=347.1 maxUs=1782.8
+space sky: windowTicks=1230 sent=30 bytes=6480 bytesPerTick=5.27 maxSkyBytes=216 aggregateMaxTickBytes=216
+server: last100Ticks msptP50=30.18 msptP95=35.41 msptMax=37.36 heapUsedMiB=7907 heapMaxMiB=12288
+server whole tick: samples=1200 p50Ms=32.36 p95Ms=38.07 maxMs=96.29 over50Ms=13 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+server chunks loaded: minecraft:overworld=2209 minecraft:the_nether=0 minecraft:the_end=0 voidcraft:space=24956
+observer Pilot dimension=voidcraft:space x=2000.500 y=128.500 z=2000.500 sector=sector(0,0,0)
+[Not Secure] [Server] S4-END-vessels8-steady-stats

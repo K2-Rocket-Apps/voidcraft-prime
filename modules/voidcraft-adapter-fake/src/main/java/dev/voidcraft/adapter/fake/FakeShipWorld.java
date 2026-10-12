@@ -461,6 +461,14 @@ public final class FakeShipWorld {
         require(key).actors().put(Objects.requireNonNull(actor, "actor"), Objects.requireNonNull(cell, "cell"));
     }
 
+    /**
+     * @param key a ship
+     * @return whether any actor stands aboard it
+     */
+    boolean hasActors(ShipKey key) {
+        return !require(key).actors().isEmpty();
+    }
+
     public void removeActor(ShipKey key, ActorKey actor) {
         require(key).actors().remove(actor);
     }
@@ -817,6 +825,58 @@ public final class FakeShipWorld {
         ships.remove(key);
     }
 
+    /**
+     * Drops a ship as a killed process would: no lifecycle event, no retirement fence, nothing told to any listener.
+     * For a harness that models a hard stop and then builds the application again over this world.
+     *
+     * @param key the ship to drop
+     */
+    void forget(ShipKey key) {
+        ships.remove(Objects.requireNonNull(key, "key"));
+    }
+
+    /**
+     * Gives a ship a freshly minted key and nothing else, as the identity store does for a ship it re-discovers after
+     * a hard stop it never wrote a mapping for. Silent, like {@link #forget}.
+     *
+     * @param key the ship's current key
+     * @return the key it has now: the next one this world would have minted
+     */
+    ShipKey remint(ShipKey key) {
+        FakeShip old = require(key);
+        ShipKey fresh = new ShipKey(nextShipKey++);
+        FakeShip moved = new FakeShip(fresh, old.frame(), old.mass(), old.claim(), RESULT_RING_CAPACITY);
+        moved.blocks().putAll(old.blocks());
+        moved.facings().putAll(old.facings());
+        moved.actors().putAll(old.actors());
+        ships.remove(key);
+        ships.put(fresh, moved);
+        return fresh;
+    }
+
+    /**
+     * Exchanges the keys of two ships, the hazard ADR-0111 fact 5 names: after a hard stop the identity store mints the
+     * keys again from an older counter, and a key a stored record holds can name another ship. Silent, like
+     * {@link #remint}.
+     *
+     * @param a one ship's key
+     * @param b the other's
+     */
+    void swap(ShipKey a, ShipKey b) {
+        FakeShip first = require(a);
+        FakeShip second = require(b);
+        FakeShip movedFirst = new FakeShip(b, first.frame(), first.mass(), first.claim(), RESULT_RING_CAPACITY);
+        movedFirst.blocks().putAll(first.blocks());
+        movedFirst.facings().putAll(first.facings());
+        movedFirst.actors().putAll(first.actors());
+        FakeShip movedSecond = new FakeShip(a, second.frame(), second.mass(), second.claim(), RESULT_RING_CAPACITY);
+        movedSecond.blocks().putAll(second.blocks());
+        movedSecond.facings().putAll(second.facings());
+        movedSecond.actors().putAll(second.actors());
+        ships.put(b, movedFirst);
+        ships.put(a, movedSecond);
+    }
+
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
     public void moveToDimension(ShipKey key, DimensionKey dimension, WorldPoint at) {
         FakeShip ship = require(key);
@@ -1170,6 +1230,11 @@ public final class FakeShipWorld {
     }
 
     private final class Locator implements ShipLocatorPort {
+
+        @Override
+        public Set<ShipHandle> activeShips() {
+            return directory().activeShips();
+        }
 
         @Override
         public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {

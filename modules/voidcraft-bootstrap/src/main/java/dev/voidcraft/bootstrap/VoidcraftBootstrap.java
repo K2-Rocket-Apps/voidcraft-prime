@@ -22,6 +22,7 @@ import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
 import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.FabricWorldBlockImpact;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
@@ -61,6 +62,7 @@ import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
 import dev.voidcraft.bootstrap.sensor.TacticalPictureReplicationHook;
 import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
+import dev.voidcraft.bootstrap.scenario.ScenarioPhysicsPort;
 import dev.voidcraft.bootstrap.tractor.TractorBeamBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.FireResultReplicationHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
@@ -417,7 +419,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * How many locks one developer-console read reports before it caps. Eight seated crew at
      * {@code LockTuning.DEFAULT.maxLocksPerObserver()} apiece, so a fully crewed bridge fits.
      */
-    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 32;
+    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 64;
 
     /** How many lock reads one principal may make in a tick. */
     private static final int LOCK_INSPECTION_READS_PER_TICK = 4;
@@ -452,9 +454,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
+    private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
+    private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
+    /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
+    private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
+    /** Issue #414: the ships content declares, built once each; null when space did not start. */
+    private volatile dev.voidcraft.bootstrap.vessel.VesselRuntime vessels;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
+    /** ADR-0106: ships shot at answer their attackers. */
+    private volatile dev.voidcraft.application.automation.ReturnFireAutomation returnFires;
+    /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
+    private volatile dev.voidcraft.application.crew.CrewTickDriver crews;
+    private volatile dev.voidcraft.persistence.crew.CrewPersister crewPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -472,6 +487,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
+        dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
         dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         LauncherRegistrations.registerAll();
@@ -510,6 +528,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
             if (gravityHook != null) {
                 gravityHook.disconnect(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook lifeSupportHook = crewLifeSupport;
+            if (lifeSupportHook != null) {
+                lifeSupportHook.disconnect(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+            if (spaceRuntime != null) {
+                spaceRuntime.disconnect(handler.getPlayer());
             }
             dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
             if (doorHook != null) {
@@ -550,6 +576,100 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
+                            new dev.voidcraft.adapter.fabric.space.SpaceDiagnostics() {
+                                @Override
+                                public List<String> stats() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.stats();
+                                }
+
+                                @Override
+                                public List<String> resetStats() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.resetStats();
+                                }
+
+                                @Override
+                                public List<String> contentStatus() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.contentStatus();
+                                }
+
+                                @Override
+                                public List<String> contentReload() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.reloadContent();
+                                }
+
+                                @Override
+                                public List<String> objectsNear(double x, double y, double z, int radiusMetres,
+                                        int limit, Optional<java.util.UUID> asPlayer) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null
+                                            ? List.of()
+                                            : running.objectsNear(x, y, z, radiusMetres, limit, asPlayer);
+                                }
+
+                                @Override
+                                public List<String> inspect(String key, double x, double y, double z) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.inspect(key, x, y, z);
+                                }
+
+                                @Override
+                                public List<String> activity() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.activity();
+                                }
+
+                                @Override
+                                public List<String> verify(String key) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.verify(key);
+                                }
+
+                                @Override
+                                public List<String> discoveries(String player) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.discoveries(player);
+                                }
+
+                                @Override
+                                public List<String> vessels() {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.vessels();
+                                }
+
+                                @Override
+                                public List<String> bindVessel(String key, long ship) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.bindVessel(key, ship);
+                                }
+
+                                @Override
+                                public List<String> unbindVessel(String key) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.unbindVessel(key);
+                                }
+
+                                @Override
+                                public List<String> vesselSpawns() {
+                                    dev.voidcraft.bootstrap.vessel.VesselRuntime running = vessels;
+                                    return running == null
+                                            ? List.of("vessels: space did not start this run, so none is built")
+                                            : running.status();
+                                }
+
+                                @Override
+                                public List<String> despawnVessel(String key, int revision) {
+                                    dev.voidcraft.bootstrap.vessel.VesselRuntime running = vessels;
+                                    return running == null
+                                            ? List.of("refused: space did not start this run")
+                                            : running.despawn(key, revision);
+                                }
+                            }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
                     + "players other than developers can reach.", DEV_COMMANDS_PROPERTY);
@@ -877,6 +997,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
+        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(server);
+        weapons.useWorldBlocks(worldBlockImpact);
         weapons.useDistribution(helm);
         // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
         // already publishes, through the ledger, so no second publisher races the physics slot and no
@@ -1007,7 +1129,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addListener(magazineAssociation);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
-                ships.directory(), shields.fieldLookup());
+                ships.directory(), shields.fieldLookup(), worldBlockImpact);
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
         pointDefense.useInterference(interference);
@@ -1115,7 +1237,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state(),
                 // ADR-0095 D7: a mount lays on the part of a designated hull nearest its bore.
-                dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf));
+                dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf),
+                // ADR-0106: a tube is offered each tracked contact its seat's own lock guides.
+                java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
         // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
         // and the readiness report never walk a hull's components to find the port phasers.
@@ -1133,6 +1257,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        // ADR-0119: the Operations seat's own designation for its tractor beams, in the TRACTOR domain.
+        stationBus.register(new TargetSelectionHandler(ObserverDirectory.ofLedger(knowledge), targetSolutions,
+                targetDesignations, StationCommandKinds.TRACTOR_SELECT_TARGET));
+        stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations,
+                StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        // ADR-0106: the contacts a Tactical seat tracks beside its designation, each fed a lock.
+        stationBus.register(new dev.voidcraft.domain.station.TargetTracksHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
@@ -1184,8 +1316,33 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.automation.CourseKeeper(
                         new dev.voidcraft.application.automation.CourseKeeper.Ports(
                                 stationGateway, ships.directory(), knowledge, navigableContacts, helm));
-        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
+        // ADR-0106: a ship shot at answers her attackers from her own Tactical console while nobody else fights her;
+        // the crew, ENGAGE ALL and a kept course all outrank it.
+        dev.voidcraft.application.automation.ReturnFireAutomation returnFire =
+                new dev.voidcraft.application.automation.ReturnFireAutomation(
+                        new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(
+                                stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
+                                targetDesignations, weaponBanks, iff, engageAll));
+        // ADR-0112: crew actors act only through server seats at their ship's consoles and the repair gate a tool
+        // uses, and know only what their own seats are told. A crew seat's claim stands no automation down; a
+        // player's claim stands down both.
+        dev.voidcraft.application.crew.StationCrewActions crewActions =
+                new dev.voidcraft.application.crew.StationCrewActions(stationGateway, repairActions, ships.directory());
+        ContactProjector crewDisclosure = new ContactProjector(DecayPolicy.DEFAULT);
+        dev.voidcraft.domain.crew.CrewSystem crewSystem = new dev.voidcraft.domain.crew.CrewSystem(
+                dev.voidcraft.model.crew.CrewPolicy.standard(), dev.voidcraft.domain.crew.CrewRolePolicies.standard(),
+                crewActions, new dev.voidcraft.application.crew.CrewViews(
+                        stationGateway, ships.directory(), knowledge, crewDisclosure::projectContact));
+        dev.voidcraft.application.crew.CrewTickDriver crewDriver = new dev.voidcraft.application.crew.CrewTickDriver(
+                crewSystem, crewActions, new dev.voidcraft.application.crew.DamageControlCrewFeed(
+                        decompression::last, hazards::last, repairs), ships.directory());
+        ships.lifecycle().addLifecycleListener(crewDriver);
+        stations.addListener(crewDriver);
+        stationGateway.useLeaseYield(crewActions.over(
+                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire)));
         courseKeepers = courseKeeper;
+        returnFires = returnFire;
+        crews = crewDriver;
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
@@ -1249,13 +1406,119 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.blocks(), ships.proximity(), registry,
                         (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
                                 .labelAt(server, dimension, cell)));
+        // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
+        // not load leaves space off for this run and the file untouched, as every store below does.
+        try {
+            // ADR-0109 D11: a tracked vessel's ship is read through the Ship API ports only, here and nowhere else.
+            dev.voidcraft.application.space.VesselPoses vesselPoses = new dev.voidcraft.application.space.VesselPoses(
+                    ships.directory(), ships.state(), ships.blocks(),
+                    dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY);
+            space = dev.voidcraft.bootstrap.space.SpaceRuntime.start(server,
+                    new dev.voidcraft.bootstrap.space.SpaceRuntime.VesselShips() {
+                        @Override
+                        public Optional<ShipKey> aboard(net.minecraft.server.level.ServerPlayer player) {
+                            return ships.shipCarrying(player);
+                        }
+
+                        @Override
+                        public boolean exists(ShipKey ship) {
+                            return vesselPoses.exists(ship);
+                        }
+
+                        @Override
+                        public java.util.Map<ShipKey, dev.voidcraft.model.content.VesselPose> poses(
+                                java.util.Collection<ShipKey> wanted) {
+                            return vesselPoses.poses(wanted);
+                        }
+                    });
+            // ADR-0109 D7: a player's block change in a realized object marks it modified.
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install((x, y, z) -> {
+                dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                if (running != null) {
+                    running.onBlockTouched(x, y, z);
+                }
+            });
+            // Issue #414, ADR-0111: a vessel content declares with a spawn is built once, from its template, and
+            // found again by its label after a restart. Production, not a developer command: only the two commands
+            // that look at it and despawn it sit behind the developer flag. Its own failure to start leaves space
+            // running: the sky, the content and the saves of space do not depend on it.
+            dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = null;
+            try {
+                vesselRuntime = dev.voidcraft.bootstrap.vessel.VesselRuntime.start(server,
+                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft"),
+                        new dev.voidcraft.bootstrap.vessel.VesselRuntime.ShipPorts(ships.directory(), ships.state(),
+                                ships.blocks()),
+                        new dev.voidcraft.adapter.vs.VsShipConstruction(server, VsTestShipFixture.attachedTo(server),
+                                ships),
+                        new dev.voidcraft.bootstrap.vessel.AtmosphereArrivalHold(atmosphereGas),
+                        space.vesselBindings());
+                vessels = vesselRuntime;
+                space.onCatalog(vesselRuntime::onCatalog);
+            } catch (RuntimeException failure) {
+                vessels = null;
+                if (vesselRuntime != null) {
+                    try {
+                        vesselRuntime.shutdown();
+                    } catch (RuntimeException ignored) {
+                        // The runtime that failed to start is being put away; its own failure is the one reported.
+                    }
+                }
+                LOGGER.error("Voidcraft vessel spawning did not start; space runs without it this run", failure);
+            }
+        } catch (RuntimeException failure) {
+            space = null;
+            vessels = null;
+            LOGGER.error("Voidcraft space did not start; voidcraft/space.dat was left in place and "
+                    + "no sky will be sent this run", failure);
+        }
         // ADR-0079: artificial gravity holds the crew to the deck while a served generator's field
         // reaches them; the rule is CrewGravityService's, the hook tells each client its own state.
+        dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glowProjection =
+                new dev.voidcraft.bootstrap.presentation.EmissiveStateProjection(server, ships);
+        emissive = glowProjection;
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                glowProjection.forget(transition.after().ship());
+            }
+        });
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
+        // ADR-0107: the air a player breathes is the compartment their head is in, judged by
+        // ADR-0034's pressure and oxygen; outside every compartment, the dimension's own air.
+        crewLifeSupport = new dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook(ships,
+                new dev.voidcraft.application.lifesupport.CrewAir(ships.state(),
+                        new dev.voidcraft.application.lifesupport.CrewAir.Rooms() {
+                            @Override
+                            public Optional<dev.voidcraft.model.atmosphere.CompartmentLookup> lookup(
+                                    ShipKey ship) {
+                                // A published view exists from registration, empty until classified, and
+                                // gas is VACUUM until reconciled: a review found both read as "no air" on
+                                // a ship that had just loaded. Until the gas is reconciled, not known yet.
+                                if (!atmosphereGas.reconciled(ship)) {
+                                    return Optional.empty();
+                                }
+                                return atmosphere.published(ship)
+                                        .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup);
+                            }
+
+                            @Override
+                            public Optional<dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus> status(
+                                    ShipKey ship, dev.voidcraft.model.atmosphere.CompartmentId compartment) {
+                                return atmosphereGas.status(ship, compartment);
+                            }
+                        }),
+                placing::holds,
+                // ADR-0107 D5: crew breathing a compartment's air use up its oxygen.
+                (ship, breathed) -> atmosphereGas.respire(ship, breathed),
+                // ADR-0109 D10: what the ion currents push a weightless player at a place.
+                point -> {
+                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                    return running == null ? dev.voidcraft.model.space.WorldVector.ZERO
+                            : running.ionAcceleration(point);
+                });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
@@ -1484,6 +1747,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error("Voidcraft repair task state in {} could not be listed; files were left in place",
                     repairTaskDirectory, unreadableDirectory);
         }
+        Path crewDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("crew");
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = new dev.voidcraft.persistence.crew.CrewPersister(
+                new dev.voidcraft.persistence.crew.FileCrewStore(
+                        crewDirectory, new dev.voidcraft.persistence.crew.CrewCodec()));
+        try {
+            crewSaves.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft crew state {} in {} could not be read; a ship's file is set aside under that name",
+                    file, crewDirectory, failure));
+            crewSaves.reservePending(crewSystem);
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft crew state in {} could not be listed; files were left in place",
+                    crewDirectory, unreadableDirectory);
+        }
+        crewPersister = crewSaves;
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
@@ -1506,7 +1785,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // adapter only after the runtime has bound P3 frames, so any external blast enters the
         // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
         VanillaExplosionIngressBridge.install(
-                server, new ExternalExplosionIngress(ships.locator(), ships.state(), ships.blocks(), damageDriver));
+                server, new ExternalExplosionIngress(
+                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1590,6 +1870,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachNavigation(navigableContacts);
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
+            devContext.attachCrew(crewSystem);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1652,6 +1933,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
                 }
             });
+            // A scenario arena in voidcraft:space must not stand where a rock, station or wreck will be realized.
+            scenarioStage.contentGuard((dimension, region) -> {
+                dev.voidcraft.bootstrap.space.SpaceRuntime runtime = space;
+                return runtime == null ? java.util.Optional.empty() : runtime.contentIn(dimension, region);
+            });
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -1679,7 +1965,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
+    /** When this server tick began, for the whole-tick time {@code space stats} reports; the server thread's alone. */
+    private long tickStartedNanos;
+
     private void startTick(MinecraftServer server) {
+        tickStartedNanos = System.nanoTime();
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
@@ -1695,6 +1985,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             broadcast.publish(server, clock.scale().thousandths());
         }
         if (clock != null && !clock.advance()) {
+            // Vanilla TNT and VS physics continue on skipped simulation ticks. Keep the bubble
+            // index and the damage admission frame aligned with their current physical placement
+            // before entity ticks run; do not advance any shield or damage simulation work.
+            active.shields().refreshExternalFrames(active.ships().directory(), active.ships().state());
+            active.damageDriver().refreshExternalFrames();
             return;
         }
         active.persistence().drain(active.registry(), failure ->
@@ -1714,7 +2009,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.emergencyCablePersister().installPending(
                 active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
         active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
+        dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+        if (crew != null && crewSaves != null) {
+            // ADR-0112 D10: a ship's saved crew and work come back once she is active again.
+            crewSaves.installPending(crew.crew(), active.ships().directory().activeShips(), active.ships().tick());
+        }
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
+        // The published topology outbox has no polling production consumer. Retire published
+        // entries after the direct structure listeners and P2 consumers ran, before damage needs
+        // an exact-region reservation. Otherwise its 64 slots fill permanently during barrages.
+        active.tickDriver().acknowledgePublishedInvalidations();
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
@@ -1749,6 +2054,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // presses drain next tick like any seat's.
             spawns.tick(drained);
         }
+        dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = vessels;
+        if (vesselRuntime != null) {
+            // Issue #414: the ledger's completions and the vessel build's phases, beside the scenario framework's
+            // steps; its block commits wait for P8 in endTick.
+            vesselRuntime.tick();
+        }
         // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
         // presses its keys; what it submits drains next tick, as a console's presses do.
         active.engageAll().tick(drained, active.ships().tick());
@@ -1756,6 +2067,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (keeper != null) {
             // ADR-0091: every kept course's seat renewed, a lost target selected again.
             keeper.tick(active.ships().tick());
+        }
+        dev.voidcraft.application.automation.ReturnFireAutomation answering = returnFires;
+        if (answering != null) {
+            // ADR-0106: after ENGAGE ALL, so a ship it has just taken is not also answered.
+            answering.tick(active.ships().tick());
+        }
+        if (crew != null) {
+            // ADR-0112 D8: after every automation seat, so a crew seat never races one for a console; before the
+            // repair gate advances, so a repair a crew actor starts here advances this tick.
+            crew.tick(drained, active.ships().tick());
         }
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
@@ -1796,7 +2117,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.tractors().bind(active.ships().directory(), active.flight().pinned(active.ships().state()));
     }
 
+    /**
+     * The end of the tick, and the wall time the whole tick took from {@link #startTick}: vanilla tallies its own tick
+     * times before this event, so only this measure includes what Voidcraft does here (ADR-0109 D12).
+     */
     private void endTick(MinecraftServer server) {
+        try {
+            runEndTick(server);
+        } finally {
+            dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+            if (spaceRuntime != null && tickStartedNanos != 0L) {
+                spaceRuntime.recordWholeTick(System.nanoTime() - tickStartedNanos);
+            }
+        }
+    }
+
+    private void runEndTick(MinecraftServer server) {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
@@ -1806,6 +2142,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
         if (gravityHook != null) {
             gravityHook.tick(server);
+        }
+        // ADR-0107, after crew gravity so it sees who the field holds this tick.
+        dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook lifeSupportHook = crewLifeSupport;
+        if (lifeSupportHook != null) {
+            lifeSupportHook.tick(server);
+        }
+        // Issue #37, ADR-0025 D6: every player in voidcraft:space is sent the sky they are owed,
+        // from the positions the server holds. Every server tick, like crew gravity: a sky
+        // follows the player, not the slow-motion gate.
+        dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
+        if (spaceRuntime != null) {
+            spaceRuntime.tick(active.ships().directory(), active.ships().state());
         }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
@@ -1819,7 +2167,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P8 beside the expiring ones.
             active.powerDriver().solvePower(ship, active.ships().tick())
                     .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
-            active.powerDriver().solveThermal(ship, active.ships().tick());
+            var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
+            if (glow != null) {
+                glow.project(ship, thermal, active.powerDriver().published(ship.ship()));
+            }
             active.shieldDriver().step(ship, active.ships().tick());
             active.weapons().solve(ship, active.ships().tick());
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
@@ -1901,6 +2253,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.hazards().commitBlockDamage(ship.ship());
         }
         active.repairDriver().commit(active.ships().tick());
+        dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = vessels;
+        if (vesselRuntime != null) {
+            // ADR-0006 D5: a vessel's hull is committed in P8, where a repair is, within its per-tick budget.
+            vesselRuntime.commit();
+        }
         active.repairDriver().expireEmergencyCables(active.ships().tick());
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
@@ -1924,6 +2281,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.hazardPersister().saveDirty(active.hazards());
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
+        dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+        dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+        if (crew != null && crewSaves != null) {
+            crewSaves.saveDirty(crew.crew(), active.ships().tick());
+        }
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
         // frame is every seated, online crew member, and the coordinator decides which of them
@@ -1941,8 +2303,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // back any reader who was just sent their own report.
         active.tacticalPictures().publish(active.ships().directory().activeShips(),
                 active.scienceReplication().tacticalPictures(), active.ships().tick(), sentScience);
-        active.flight().publish(
-                active.ships().physics(), active.ships().directory(), active.ships().tick());
+        dev.voidcraft.domain.ship.ShipPhysicsPort physics = active.ships().physics();
+        dev.voidcraft.bootstrap.scenario.ScenarioManager scenarios = scenarioManager;
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+        if (scenarios != null || spawns != null) {
+            physics = new ScenarioPhysicsPort(physics, frame -> {
+                if (scenarios != null) {
+                    scenarios.beforeActuatorFrame(frame);
+                }
+                if (spawns != null) {
+                    spawns.beforeActuatorFrame(frame);
+                }
+            });
+        }
+        active.flight().publish(physics, active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
         // visibly doing — which nozzles are lit and how hard — on its own coalesced, rate-limited
         // cadence rather than every tick.
@@ -1971,8 +2345,35 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            emissive = null;
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
+            crewLifeSupport = null;
+            if (stoppingLifeSupport != null) {
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands. Guarded
+                // like every flush here, so a failure cannot skip the static cleanup below.
+                try {
+                    stoppingLifeSupport.flushAll();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
+                }
+            }
+            dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();
             crewDoors = null;
             courseKeepers = null;
+            returnFires = null;
+            crews = null;
+            crewPersister = null;
+            dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
+            space = null;
+            dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
+            vessels = null;
+            if (stoppingVessels != null) {
+                stoppingVessels.shutdown();
+            }
+            if (stoppingSpace != null) {
+                stoppingSpace.stop();
+            }
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             return;
@@ -2039,6 +2440,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft repair task persistence did not flush during shutdown", failure);
             }
             try {
+                dev.voidcraft.application.crew.CrewTickDriver crew = crews;
+                dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
+                if (crew != null && crewSaves != null) {
+                    crewSaves.saveAll(crew.crew(), active.ships().tick());
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);
+            }
+            try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.
                 active.damagePersistence().flush(active.damageDriver().state(), failure ->
@@ -2067,8 +2477,35 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            emissive = null;
+            dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
+            crewLifeSupport = null;
+            if (stoppingLifeSupport != null) {
+                // Fabric's SERVER_STOPPING runs before the player list is saved, so this lands. Guarded
+                // like every flush here, so a failure cannot skip the static cleanup below.
+                try {
+                    stoppingLifeSupport.flushAll();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
+                }
+            }
+            dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();
             crewDoors = null;
             courseKeepers = null;
+            returnFires = null;
+            crews = null;
+            crewPersister = null;
+            dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
+            space = null;
+            dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
+            vessels = null;
+            if (stoppingVessels != null) {
+                stoppingVessels.shutdown();
+            }
+            if (stoppingSpace != null) {
+                stoppingSpace.stop();
+            }
+            dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             simulationClock = null;

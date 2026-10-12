@@ -143,7 +143,105 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by sector activation and by the transition stages.
      */
-    SHIP_NOT_LOADED(FaultClass.TRANSIENT);
+    SHIP_NOT_LOADED(FaultClass.TRANSIENT),
+
+    /**
+     * A celestial key whose namespace or path is not ASCII or is longer than
+     * {@code CelestialKey.MAX_REPLICABLE_PART_CHARS}, so no client could be told about it.
+     *
+     * <p>Produced by system and body registration, and so by load, which quarantines the body or
+     * holds the system rather than dropping it (Issue #37).
+     */
+    KEY_NOT_REPLICABLE(FaultClass.DEGRADED),
+
+    /**
+     * A distribution or curated object names a content type the catalog does not hold.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38, ADR-0109 D3), which quarantines the
+     * element and reports it rather than refusing the pack.
+     */
+    UNKNOWN_TYPE(FaultClass.DEGRADED),
+
+    /**
+     * A distribution names a region the catalog does not hold.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     */
+    UNKNOWN_REGION(FaultClass.DEGRADED),
+
+    /**
+     * A distribution would take the catalog's expected object count past
+     * {@code ContentLimits.maxAddressableObjects}, and so is refused.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38).
+     */
+    ADDRESSABLE_OVER_BUDGET(FaultClass.DEGRADED),
+
+    /**
+     * A curated object's height would put part of it outside the world's band, where no block of that
+     * generation can exist, or a curated object or type is larger than the band's radius ceiling.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38, Issue #415).
+     */
+    NOT_IN_SLAB(FaultClass.DEGRADED),
+
+    /**
+     * A world is pinned to a placement generation this build does not implement, so procedural
+     * objects cannot be planned and curated ones continue alone.
+     *
+     * <p>Produced by {@code ObjectPlanner.create} (Issue #38, ADR-0109 D2).
+     */
+    GENERATION_UNSUPPORTED(FaultClass.DEGRADED),
+
+    /**
+     * A curated station or derelict whose radius is below the minimum its class can be built at.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 2): a ring, spokes and a hub do not
+     * fit in a few metres, and a blueprint refuses a radius it cannot honour.
+     */
+    RADIUS_BELOW_CLASS_MINIMUM(FaultClass.DEGRADED),
+
+    /**
+     * A distribution names a type of a class that is not made of blocks (an anomaly): such an object is placed by
+     * a curated entry only, because procedural placement is a disc in the build slab.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #38 slice 3).
+     */
+    CLASS_NOT_DISTRIBUTABLE(FaultClass.DEGRADED),
+
+    /**
+     * A world's pinned band does not lie inside the dimension the server actually has, so a block cannot exist
+     * where an object of that generation may be placed.
+     *
+     * <p>Reported by {@code SlabBand.requireContainedIn} (Issue #415, ADR-0113 D3), which the space runtime
+     * calls at boot. Block realization asks the same question through {@code RealizationWorld.holdsBand} and
+     * defers the object with the activation cause of the same name, which carries no fault.
+     */
+    BAND_NOT_IN_DIMENSION(FaultClass.DEGRADED),
+
+    /**
+     * A vessel template places more blocks than {@code ContentLimits.maxVesselBlocks}, so building it would cost the
+     * server minutes: a capital hull is a build of its own (ADR-0111 D9, D10).
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    VESSEL_TOO_LARGE(FaultClass.DEGRADED),
+
+    /**
+     * A vessel template names a block the running game does not have, which the engine would otherwise build as air and
+     * report success (ADR-0111 fact 10).
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    UNKNOWN_BLOCK(FaultClass.DEGRADED),
+
+    /**
+     * A vessel's hull would stand inside, or within 8 m of, a curated block-built object or another vessel's hull: a
+     * hull is a rigid body in the world, and one spawned inside a rock would be shoved out of it.
+     *
+     * <p>Produced by {@code ContentCatalog} admission (Issue #414).
+     */
+    SITE_OVERLAPS_CONTENT(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

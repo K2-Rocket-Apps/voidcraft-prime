@@ -1,0 +1,61 @@
+# capital hull on a dedicated server: tempest (sandbox)
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64
+# java: openjdk 17.0.20.1 (the script printed the sandbox JAVA_TOOL_OPTIONS banner on this line; not kept)
+# server heap -Xmx4G; idle window 90 s; each maneuver held 4 s
+ok   the server exited cleanly (gradle status 0)
+ok   the ship was built within the limit
+ok   the scenario stopped within five minutes
+setup: 185.0 s from the build command to the ship being the player's
+plan: USS Tempest planned in 6.9 s (off the server thread): 243,707 blocks, 134 x 85 x 259 bounds = 2,950,010 cells, 15 decks, 16,466 components
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest settled: compartments Topology[published=true, dirty=false, size=1538, maxInput=8192], power Topology[published=true, dirty=false, size=
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: 1009 of 1009 interior doors automatic (1506 presses, 0 ticks waiting for her compartments)
+beat: [Server thread/INFO] (voidcraft-scenario) [SANDBOX] USS Tempest: bus A and bus B run apart, 91 of 91 cross-ties open (347 throws); her power settled 5 ticks after; /voidcraftdev power breaker 1 <tie>
+
+server ticks by window (whole server tick: vanilla + Valkyrien Skies' server-thread work + Voidcraft):
+window             ticks     mean      p50      p95      p99       max  (ms)
+build               1494  110.237   15.464 1013.047 1018.472  1349.530
+idle                1805   15.965   14.836   22.536   34.643   104.032
+fly-up               380   15.345   14.528   21.595   31.956    34.897
+fly-forward          260   14.849   14.291   19.656   23.079    23.431
+fly-yawleft          260   14.792   13.871   20.886   24.265    29.102
+stop                  21   30.148   15.030   65.912   99.300    99.300
+ok   the idle window was measured
+ok   the three maneuver windows were measured
+
+pose at rest on her drydock (inspect flight line 9, every 5 s from the moment she is let go, before any helm command):
+  01:58:06 at (-0.10, -7.81, 197.03) heading 0.0 pitch -0.20 roll +0.00 deg
+  01:58:11 at (-0.09, -7.82, 196.86) heading 0.0 pitch -0.25 roll +0.01 deg
+  01:58:16 at (0.01, -7.83, 196.59) heading -0.1 pitch -0.34 roll +0.08 deg
+  01:58:21 at (0.01, -7.84, 196.55) heading -0.3 pitch -0.37 roll +0.03 deg
+  01:58:26 at (0.09, -7.84, 196.55) heading -0.4 pitch -0.37 roll +0.01 deg
+  01:58:31 at (0.19, -7.84, 196.55) heading -0.6 pitch -0.35 roll +0.00 deg
+  01:58:36 at (0.33, -7.83, 196.54) heading -0.8 pitch -0.33 roll +0.00 deg
+  01:58:41 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  01:58:46 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  01:58:51 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  01:58:56 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  01:59:01 at (0.38, -7.83, 196.54) heading -0.9 pitch -0.32 roll +0.00 deg
+  01:59:36 at (0.38, -7.83, 196.55) heading -0.9 pitch -0.33 roll +0.00 deg
+  01:59:46 at (0.37, -7.80, 196.52) heading -0.9 pitch -0.29 roll +0.02 deg
+  01:59:54 at (0.37, -7.80, 196.50) heading -0.9 pitch -0.27 roll +0.01 deg
+  01:59:59 at (0.36, -7.81, 196.54) heading -0.9 pitch -0.32 roll +0.02 deg
+
+heap: peak used 1078 MB, peak committed 1260 MB of -Xmx4G; 13 collections, 2.7 s total GC time (jstat, 5 s samples)
+process: peak resident set 2019 MB
+live set: 464 MB reachable after a full collection, with the ship idle
+
+thread CPU in the idle window (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):
+  Physics thread                                   mean   11.9 %  max   12.6 %  (9 samples)
+  Server thread                                    mean   10.3 %  max   11.6 %  (9 samples)
+  Thread-2                                         mean    8.0 %  max    8.1 %  (9 samples)
+  C2 CompilerThread1                               mean    6.1 %  max   18.4 %  (6 samples)
+  C2 CompilerThread0                               mean    3.1 %  max   13.5 %  (9 samples)
+  Worker-Main-10                                   mean    1.0 %  max    1.0 %  (1 samples)
+  Worker-Main-9                                    mean    0.8 %  max    0.8 %  (1 samples)
+  Worker-Main-2                                    mean    0.7 %  max    0.7 %  (1 samples)
+  Thread-11                                        mean    0.4 %  max    0.5 %  (9 samples)
+  Sweeper thread                                   mean    0.2 %  max    0.4 %  (4 samples)
+ok   no 'unexpected error:' in the server log
+ok   no 'Exception in server tick loop' in the server log
+ok   no 'NoClassDefFoundError' in the server log
+ok   no 'Failed to start the minecraft server' in the server log

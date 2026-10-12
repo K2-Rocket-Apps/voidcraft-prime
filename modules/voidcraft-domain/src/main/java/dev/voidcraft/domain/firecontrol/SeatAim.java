@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.firecontrol;
 
+import dev.voidcraft.domain.lock.LockRecord;
+import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.navigation.HullBoxes;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverDirectory;
@@ -61,8 +63,11 @@ public interface SeatAim {
      */
     Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick);
 
-    /** The most other hostiles one {@code EVERY_HOSTILE} press aims at beside the designation (ADR-0093). */
-    int MAX_OTHER_HOSTILES = 3;
+    /**
+     * The most other hostiles one {@code EVERY_HOSTILE} press aims at beside the designation (ADR-0093; raised by
+     * ADR-0106 so a fleet's every ship is under fire at once).
+     */
+    int MAX_OTHER_HOSTILES = 7;
 
     /**
      * The other hostiles one seat's own sensors hold, beside its designation, each solved exactly as a
@@ -76,6 +81,33 @@ public interface SeatAim {
      */
     default List<Target> hostiles(StationSession session, ShipHandle ship, TickStamp tick) {
         return List.of();
+    }
+
+    /**
+     * The contacts one seat tracks beside its designation (ADR-0106), each solved exactly as a designation is:
+     * what a {@code TRACKED} press spreads its fire over. The seat's own track list names them; one it no longer
+     * holds is left out.
+     *
+     * @param session the seat, as the pipeline resolved it
+     * @param ship the seat's own ship
+     * @param tick the current tick
+     * @return at most {@code TargetDesignationRegistry.MAX_TRACKS} targets, in the track list's order; none by
+     *     default
+     */
+    default List<Target> tracked(StationSession session, ShipHandle ship, TickStamp tick) {
+        return List.of();
+    }
+
+    /**
+     * Whether one seat holds a fire-control lock on a ship that can guide a round onto it (ADR-0106): whether a
+     * spread press may offer that ship to its tubes.
+     *
+     * @param session the seat
+     * @param target the ship
+     * @return true when the seat's lock on it guides; false by default
+     */
+    default boolean guiding(StationSession session, ShipKey target) {
+        return false;
     }
 
     /**
@@ -112,6 +144,29 @@ public interface SeatAim {
             TargetSolutionService solutions,
             ShipStatePort ships,
             HullBoxes hulls) {
+        return of(observers, designations, solutions, ships, hulls, Optional.empty());
+    }
+
+    /**
+     * The production resolver with hulls and locks (ADR-0106): a seat's tracked contacts are solved beside its
+     * designation, and a tube is offered any of them the seat's own lock guides.
+     *
+     * @param observers how a seated session becomes an observer
+     * @param designations every seat's standing designation and track list
+     * @param solutions how a designation becomes a solution
+     * @param ships each ship's current frame
+     * @param hulls where each ship's hull box is
+     * @param locks every seat's fire-control locks, empty when none are kept
+     * @return the resolver
+     */
+    static SeatAim of(
+            ObserverDirectory observers,
+            TargetDesignationRegistry designations,
+            TargetSolutionService solutions,
+            ShipStatePort ships,
+            HullBoxes hulls,
+            Optional<LockRegistry> locks) {
+        Objects.requireNonNull(locks, "locks");
         Objects.requireNonNull(observers, "observers");
         Objects.requireNonNull(designations, "designations");
         Objects.requireNonNull(solutions, "solutions");
@@ -159,6 +214,41 @@ public interface SeatAim {
                             .ifPresent(others::add);
                 }
                 return List.copyOf(others);
+            }
+
+            @Override
+            public List<Target> tracked(StationSession session, ShipHandle ship, TickStamp tick) {
+                Objects.requireNonNull(session, "session");
+                Objects.requireNonNull(ship, "ship");
+                Objects.requireNonNull(tick, "tick");
+                Optional<ObserverContext> observer = observerOn(session, ship);
+                if (observer.isEmpty()) {
+                    return List.of();
+                }
+                Optional<ContactToken> designated = designations.of(observer.get().id())
+                        .map(TargetDesignation::contact);
+                List<Target> each = new ArrayList<>();
+                for (ContactToken contact : designations.tracks(observer.get().id())) {
+                    if (designated.filter(contact::equals).isPresent()) {
+                        continue;
+                    }
+                    solved(observer.get(), new TargetDesignation(contact, OptionalInt.empty(), tick), ship, tick)
+                            .ifPresent(each::add);
+                }
+                return List.copyOf(each);
+            }
+
+            @Override
+            public boolean guiding(StationSession session, ShipKey target) {
+                Objects.requireNonNull(session, "session");
+                Objects.requireNonNull(target, "target");
+                if (locks.isEmpty()) {
+                    return false;
+                }
+                return observers.observerFor(session)
+                        .flatMap(observer -> locks.orElseThrow().of(observer.id(), target))
+                        .filter(LockRecord::guiding)
+                        .isPresent();
             }
 
             private Optional<ObserverContext> observerOn(StationSession session, ShipHandle ship) {

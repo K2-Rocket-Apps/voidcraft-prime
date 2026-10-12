@@ -101,14 +101,13 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private static SystemsDisplayMode lastMode = SystemsDisplayMode.OVERVIEW;
 
     private static final int PANEL_BORDER = 0xFFFFD060;
-    private static final int PANEL_FILL = 0xFF050910;
     private static final int TITLE_COLOR = 0xFFFFE0A0;
     private static final int DIM_TEXT = 0xFF8FA6BC;
     private static final int SECTION_COLOR = 0xFFFFC860;
-    private static final int CHIP_BACK = 0xB40A1220;
-    private static final int CHIP_HOVER = 0xC8101C30;
-    private static final int CHIP_ACTIVE = 0xD8142640;
-    private static final int CARD_BACK = 0xC00A1220;
+    private static final int CHIP_BACK = 0xB4061826;
+    private static final int CHIP_HOVER = 0xC80C2638;
+    private static final int CHIP_ACTIVE = 0xD8103450;
+    private static final int CARD_BACK = 0xC0061420;
     private static final int TRACK = 0xFF26303C;
     private static final int LINE = 10;
     private static final int BAR_ROW = 13;
@@ -203,10 +202,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         int shipAlert = alerts.map(a -> a.shipLevel().ordinal()).orElse(0);
         status = statusOf(ship, alerts);
         Rect panel = layout.panel();
-        ConsoleChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(), PANEL_BORDER, shipAlert);
         // Opaque, unlike the smaller consoles: the display fills most of the screen, and chat or the
         // world showing through it would read as marks on the hologram.
-        graphics.fill(panel.x() + 1, panel.y() + 1, panel.right() - 1, panel.bottom() - 1, PANEL_FILL);
+        HoloChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
+                BridgeAccessibleEffects.borderColor(shipAlert, PANEL_BORDER), true);
 
         Optional<ShipSystemsClientState.Received> received = ship.flatMap(ShipSystemsClientState::received);
         Optional<ShipSystemsProjection> systems = received.map(ShipSystemsClientState.Received::projection);
@@ -481,10 +480,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                     : ConsolePalette.stateArgb(chip.state(), accessibility);
             graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(),
                     active ? CHIP_ACTIVE : hover ? CHIP_HOVER : CHIP_BACK);
-            graphics.fill(rect.x(), rect.y(), rect.x() + 2, rect.bottom(), stateColour);
-            if (active) {
-                graphics.renderOutline(rect.x(), rect.y(), rect.width(), rect.height(), HoloDraw.fade(accent, 0.8));
-            }
+            HoloChrome.outline(graphics, rect.x(), rect.y(), rect.width(), rect.height(), 3,
+                    HoloDraw.fade(accent, active ? 0.9 : hover ? 0.6 : 0.3));
+            graphics.fill(rect.x(), rect.y() + 3, rect.x() + 2, rect.bottom() - 3, stateColour);
             int gauge = Math.max(4, Math.min(9, rect.height() / 2 - 3));
             int textWidth = rect.width() - 10 - 2 * gauge - 4;
             graphics.drawString(font, ShipSchematicView.fit(font, Component.translatable(chip.labelKey()), textWidth),
@@ -528,7 +526,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             Optional<Integer> contacts, int bubbleRgb, AccessibilityConfig accessibility) {
         int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
         graphics.fill(card.x(), card.y(), card.right(), card.bottom(), CARD_BACK);
-        graphics.fill(card.x(), card.y(), card.right(), card.y() + 2, accent);
+        HoloChrome.card(graphics, font, card.x(), card.y(), card.width(), card.height(), null, accent);
         int x = card.x() + 6;
         int width = card.width() - 12;
         int y = card.y() + 6;

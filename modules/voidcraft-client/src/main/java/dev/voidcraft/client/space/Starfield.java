@@ -1,0 +1,74 @@
+package dev.voidcraft.client.space;
+
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.content.ContentRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The client's own background stars (ADR-0109 D14).
+ *
+ * <p>The sky projection carries no star field and is empty past the envelope, so the stars cannot come
+ * from the server. They are generated here from a fixed seed, so every client and every world sees the
+ * same sky and nothing about them needs to be sent. A smaller field is a prefix of a larger one, so
+ * lowering the graphics setting removes stars and never rearranges them.
+ */
+public final class Starfield {
+
+    /** The fixed seed: the same stars for everyone. */
+    public static final long SEED = 0x5EED0F5BACEL;
+
+    /** The smallest star, in radians: about 0.02 degrees. */
+    public static final double MIN_RADIUS_RADIANS = 0.0004;
+
+    /** The largest star, in radians: about 0.06 degrees. */
+    public static final double MAX_RADIUS_RADIANS = 0.0010;
+
+    private static final Map<Long, List<SkyDraw.Point>> CACHE = new ConcurrentHashMap<>();
+
+    private Starfield() {
+    }
+
+    /**
+     * @param count how many stars
+     * @return that many stars in the default palette, the same list every time
+     * @throws IllegalArgumentException when {@code count} is negative
+     */
+    public static List<SkyDraw.Point> generate(int count) {
+        return generate(count, false);
+    }
+
+    /**
+     * @param count how many stars
+     * @param colorSafe whether to tint them from the colour-blind-safe palette
+     * @return that many stars, the same list every time for the same arguments
+     * @throws IllegalArgumentException when {@code count} is negative
+     */
+    public static List<SkyDraw.Point> generate(int count, boolean colorSafe) {
+        if (count < 0) {
+            throw new IllegalArgumentException("count must not be negative, got " + count);
+        }
+        return CACHE.computeIfAbsent(((long) count << 1) | (colorSafe ? 1L : 0L), key -> build(count, colorSafe));
+    }
+
+    private static List<SkyDraw.Point> build(int count, boolean colorSafe) {
+        List<SkyDraw.Point> stars = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long h = ContentRandom.mix(SEED ^ ((long) i << 20));
+            double y = 2.0 * ContentRandom.unit(ContentRandom.mix(h + 1)) - 1.0;
+            double angle = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 2));
+            double ring = Math.sqrt(Math.max(0.0, 1.0 - y * y));
+            double brightness = ContentRandom.unit(ContentRandom.mix(h + 3));
+            double size = ContentRandom.unit(ContentRandom.mix(h + 4));
+            stars.add(new SkyDraw.Point(
+                    new WorldVector(ring * Math.cos(angle), y, ring * Math.sin(angle)),
+                    MIN_RADIUS_RADIANS + (MAX_RADIUS_RADIANS - MIN_RADIUS_RADIANS) * size * size,
+                    SkyPalette.starTint(h + 5, colorSafe),
+                    (float) (0.2 + 0.8 * brightness * brightness * brightness),
+                    ContentRandom.unit(ContentRandom.mix(h + 6)) < 0.3));
+        }
+        return List.copyOf(stars);
+    }
+}

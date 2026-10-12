@@ -35,26 +35,26 @@ import java.util.Objects;
 public final class ConsolePalette {
 
     /** The dark console background every bridge station panel shares. */
-    public static final int BACKGROUND = 0xE6111820;
+    public static final int BACKGROUND = 0xE605121C;
 
     /** The unfilled track a bar or gauge draws under its fill. */
-    public static final int BAR_TRACK = 0xFF20262E;
+    public static final int BAR_TRACK = 0xFF0B2230;
 
     /** High-value readings: the number a crew member actually reads. */
-    public static final int TEXT_PRIMARY = 0xFFF0F4F8;
+    public static final int TEXT_PRIMARY = 0xFFE8FCFF;
 
     /** Restrained cyan/blue for system information: labels, secondary readouts. */
-    public static final int TEXT_INFO = 0xFF7FBFE0;
+    public static final int TEXT_INFO = 0xFF86DDF5;
 
     /** Units and the least important text on a row. */
-    public static final int TEXT_UNIT = 0xFF6F8CA0;
+    public static final int TEXT_UNIT = 0xFF58A2BC;
 
     /**
      * The fill colour for a gauge that reads a quantity rather than a severity (coolant reserve,
      * a fuel or charge level) — restrained cyan/blue for system information, never drawn from the
      * state ramp because running low is not, by itself, a warning.
      */
-    public static final int INFO_FILL = 0xFF3090D0;
+    public static final int INFO_FILL = 0xFF2BC8F0;
 
     private static final int SELECTED_DEFAULT = 0xFF60C0FF;
     private static final int SELECTED_SAFE = 0xFF56B4E9;

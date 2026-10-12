@@ -48,10 +48,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
-  | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267's live two-ship block-built TNT acceptance, with one real client under Xvfb: an external TNT drains a live DORSAL face and breaches nothing while it holds, a second collapses it, a later blast destroys roof stone through it, an inside-envelope TNT leaves a charged face alone, and the client's framebuffer changes round the impact (CI runs it on internal pull requests and manual dispatch as the `shield-boundary-tnt-live` job; [ADR-0064](docs/decisions/0064-generalized-shield-damage-boundary.md)) |
+  | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
+  | `scripts/world-block-weapons-smoke.sh` | Issue #410's dedicated-server and real-client check: a beam removes one ordinary glass world block, an unbreakable bedrock wall stops the next shot intact, and both authoritative tracer endpoints land at the wall. |
+  | `scripts/space-content-smoke.sh` | Issue #38's live acceptance for the space content ([ADR-0109](docs/decisions/0109-space-content-framework.md)), on a dedicated server with one real client under Xvfb. It decides, with PASS/FAIL per assertion: the default pack boots with nothing refused; a client teleported around the Cradle Field holds the dust (angular radius `atan(3000 / 10000)`) from afar, the dust and individual rocks at the rim, and only the rocks inside; its framebuffers show stars, the Sun's disc and corona, and four different images; the server's told set equals the client's asteroids exactly; and a restart changes no key, no fingerprint and no byte of `space-objects.dat`. Set `SPACE_CONTENT_EVIDENCE=1` to keep the screenshots under `verification/issue-38-space-content/pr1/`. Software rendering, so no frame time is recorded |
+  | `scripts/space-realization-smoke.sh` | Issue #38 slice 2's live acceptance for realized space content ([ADR-0109](docs/decisions/0109-space-content-framework.md) D6 to D8), on a dedicated server with one real client under Xvfb (display `:98`), judged by `scripts/space-realization-judge.py` with PASS/FAIL per assertion. A client in spectator is teleported to the Cradle's station, rock and wreck: each activates (`PLAYER_RANGE`) and is built, `space objects verify` finds every blueprint block in the world and the client's own level, the client is told `SIMULATED` and its scene builder draws no glyph, the wreck's chests hold loot; held 230 m out, beyond the client's view distance, the station's chunks stay loaded by tickets alone, and after the grace they lapse and the glyph returns; at a cap of one the protected object is never evicted while a second demand is deferred (once, warned once) and is evicted for it when only hysteresis holds it; a block a real client breaks marks the rock modified; the placer never exceeded its budget in a tick. A restart verifies the station and wreck (`RESTORED_FROM_SAVE`) and writes no block, checks the modified rock for chunks a crash lost and refills nothing (the one broken block stays missing), and leaves `space-objects.dat` byte for byte; a corrupt file and a newer-schema file are left byte for byte with procedural placement off. Set `SPACE_REALIZATION_EVIDENCE=1` to keep the screenshots under `verification/issue-38-space-content/pr2/`. Software rendering, so no frame time is recorded |
+  | `scripts/space-discovery-smoke.sh` | Issue #38 slice 3's live acceptance for per-player discovery, the ion current and vessels ([ADR-0109](docs/decisions/0109-space-content-framework.md) D8 to D11), on a dedicated server with **two real clients** under two Xvfb displays (`:97` and `:95`), judged by `scripts/space-discovery-judge.py` with PASS/FAIL per assertion. Two clients stand 400 m from the Cradle's hidden ion current: neither sky holds it; A steps into its 96 m field, the server logs the discovery within a tick or two of the teleport, A's client holds the key within a few ticks of that, **B's client never does** (and the witness counted every sky B was sent, so a skipped sky cannot hide a leak), and A's framebuffer shows the glow where B's, looking the same way, shows none. A suited survival player put at rest in the field accelerates at 0.3 m/s^2 within 20% (a quadratic fit of the server's own positions against the server tick), is not rewound, and a control outside the field does not move. A fixture ship is bound to a declared vessel and is held in both clients' skies at 19,980 m and gone at 20,040 m, never held by the player standing inside it, and follows an unbind and a rebind. A client stopped and started again is sent the anomaly in the first usable sky it is ever sent (the witness records it). A restart gives the same discoveries and binding, a new player is told nothing until they enter the field, and a corrupt, a schema 4 and a hand-built schema 2 `space-objects.dat` are each left byte for byte. Slice 4's `fly` phase (after `vessel`): the fixture hull is given engines and flown 1,500 m under its autopilot between A (19,500 m west of it) and B (20,500 m east), so the 20,000 m naked-eye range is crossed by a moving hull in both directions with no client missing a sky, and a curated rock 150 m off its line is held `ACTIVE` with the cause `HULL_RANGE` and built with no player within 19 km. Set `SPACE_DISCOVERY_EVIDENCE=1` to keep the screenshots under `verification/issue-38-space-content/pr3/`. Software rendering, so no frame time is recorded |
+  | `scripts/space-content-r710-run.sh` | Issue #38 slice 4's measurement of the framework on the reference server ([ADR-0109](docs/decisions/0109-space-content-framework.md) "Slice 4 as built"): a dedicated server in a directory and on a port of its own on the Proxmox VM, one real client under Xvfb `:96`, and the stats of every stage saved: idle, 32 and 64 active objects while building (sampled **a second at a time**) and standing, 24 fresh rocks built at each of four values of `realization_blocks_per_tick`, a flight of 100 m jumps a second, leaving, and what 8 and 32 standing vessels cost. It reads `space stats`' `server whole tick` line, the tick wall time to the end of Voidcraft's end-of-tick work (vanilla's own `server:` tally ends before it), and the G1 log, so a tick over 50 ms can be matched to a collection. Evidence in `verification/issue-38-space-content/pr4/r710/` (the framework and the old vessel stage) and `pr4/r710-vessels/` (the vessel sweep), every number of it printed by `pr4/analyze-r710.py`; it exits non-zero when a wait timed out or ADR-0003's network limits are exceeded, and notes where its whole-server tick targets are not met. `R710_STAGES` picks `framework`, `vessels` or `sweep`. |
+  | `scripts/space-renderer-matrix.sh` | Issue #38 slice 4's renderer matrix on this machine's **real GPU display** (`:0`: windows open on the desktop for about 40 minutes): vanilla, Sodium, Sodium with Iris with shaders off, and Iris with one named shader pack as an observation (ADR-0060 claims no shader pack). Mods and the pack are fetched into a scratch directory (`MATRIX_MODS`), never committed. For each: the loader's mod list and the GL renderer, the sky, a rock realized, the station, the ion current, fast and fancy graphics, render distances 2 and 32, a resource reload, two window sizes, x = 2,000,000, z = 2,000,000 and x = 29,999,000, with a lit-pixel count and a framebuffer hash at 12 of the steps and a frame time over 6 to 10 s at four of them. `MATRIX_EVIDENCE=1` keeps eight key frames of each as JPEG and every witness line in `verification/issue-38-space-content/pr4/matrix/`; the script exits non-zero when a variant's server did not exit cleanly, its client reported fewer than 12 pixel counts or no frame time, or a step failed. |
+  | `scripts/vessel-spawn-smoke.sh` | Issue #414's live acceptance for production vessel spawning ([ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md)), on a dedicated server with one real client under Xvfb (display `:100`), judged by `scripts/vessel-spawn-oracle.py` with PASS/FAIL per assertion across ten boots: a declared vessel appears once at its place holding the template's block count and the plate's; a graceful restart builds nothing and leaves the ledger byte for byte; a hit's holes stay open across a restart; a `kill -KILL` the moment a second vessel's intent is written ends with two ships (one each, none duplicated) and the first untouched; the keys survive a hard stop; five malformed declarations are refused by name beside two good ones; a despawn is refused with a player aboard and works once they leave. |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
-  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
+  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - **Independent review by a separate agent context is the review bar, and it is
@@ -80,6 +87,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - Keep the GitHub issue's dependency relationships accurate; do not use a stale `blocked` label as a substitute for native dependencies.
 
 ## Developer tooling
+
+- `python3 scripts/asset_pipeline.py export|verify` generates and checks Issue #424's
+  Blockbench sample assets; `./gradlew checkAssetPipeline` runs source/export drift
+  and seeded-defect tests on every build. See
+  [`verification/issue-424-asset-pipeline/README.md`](verification/issue-424-asset-pipeline/README.md)
+  for editing limits and the real-client screenshot harness.
 
 - `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
   published power, propulsion, atmosphere, shield, component, and station views. It reports
@@ -258,6 +271,35 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded instead. `verification/fleet-cosco/capture.sh`
   (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
   records the server with JFR.
+- `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
+  build the USS Tempest (Issue #337, [ADR-0110](docs/decisions/0110-capital-hull-profiles-and-the-uss-tempest.md)):
+  the Cosco's smaller sister, 243,707 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
+  offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
+  scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
+  of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
+  measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
+  `verification/uss-tempest/capture.sh` (57 checks, all twelve flight axes) and
+  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She is not let go after her
+  build (Issue #340, ADR-0110 D9 as amended): her drydock clamps (`DrydockClamp`) hold her level until the first thrust
+  is published for her, and her pylons stop four blocks short of her plating so she lifts clear of them.
+  `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` reads either hull's rest pose from a real dedicated server over
+  N boots and fails outside a 1.0 degree tolerance; `-Dvoidcraft.scenario.drydockClamp=off` (`CAPITAL_REST_CLAMP=off`)
+  restores the free release it was measured against. `docs/uss-tempest.md` ("Her rest pose") has the numbers.
+  `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
+  Since Issue #338 (ADR-0082 Amendment 2) the adapter also empties, up to 32,768 events or 2 ms a tick per ship and
+  never while the engine's own step could still be taking them (it waits for the physics callback to fire four times
+  after the disable), the block-change queue Valkyrien Skies keeps filling on a capital hull's disabled drag
+  controller. Bounded by argument, and measured over 829,440 block changes (about 11 minutes) on the Tempest: nothing
+  here ran for days. `-Dvoidcraft.capitalDragQueue=off` (or `false`) leaves the queue alone, as before;
+  `CAPITAL_SOAK_CYCLES=N CAPITAL_DRAG_QUEUE=<on|off> scripts/capital-hull-server-compare.sh <cosco|tempest> sandbox` places
+  and breaks a cube of plating N times on a real dedicated server and reports the queue, the live set and the physics
+  thread, with and without the drain (`docs/uss-tempest.md`, "The disabled controller's queue"), and
+  `verification/issue-338-drag-queue/drain-cost.sh` costs turning the controller back on instead. The adapter's own
+  code names no Valkyrien Skies implementation class (it finds the queue by shape on the live controller) but does
+  read a private field of one, which ADR-0082 D6 records as an exception to ADR-0001; `VsCapitalDragRealControllerTest`
+  is the one test that names the class, and `module-rules.txt` carries one `permit-test` line for it, which applies only
+  under `voidcraft-adapter-vs`'s own `src/test/` tree: a production class that names it fails both architecture gates
+  (Issue #390, after the owner confirmed the exception).
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
@@ -316,6 +358,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   pressing seat's lease says ([ADR-0100](docs/decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md);
   `EngageAllIntegrationTest` drives a two-bridge hull). `verification/engage-console/capture.sh` presses the key from a real client and
   counts what the console's screen draws, before and after.
+- `/voidcraftdev crew <ship> enlist|dismiss|suspend|disconnect|resume|order throttle|cancel ...` and
+  `/voidcraftdev inspect crew <ship>` drive and read Issue #44's shared crew framework
+  ([ADR-0112](docs/decisions/0112-shared-crew-work-framework.md)). Producers post tasks to a ship's board, an
+  enlisted actor of the right role takes one, and it acts only from a server seat at her consoles or through the
+  repair gate. It takes no console while anybody but the crew holds one of the same role on her, yields every
+  console of a role the moment anybody else claims one, and its own claim stands no automation down
+  (`StationCrewActions.over`). `inspect crew` names why each task was selected, rejected, retried or left, and
+  why each actor is idle. Boards persist under `<world>/voidcraft/crew/` (an unreadable file is set aside as
+  `.unreadable`). `CrewFrameworkIntegrationTest` is the in-process run on the Endeavour, and
+  `scripts/crew-work-smoke.sh` the live one: a crew Helm order carried out on the fixture cascade hull over two
+  dedicated-server boots; see [`docs/dev-commands.md`](docs/dev-commands.md) ("Crew work"). #45, #46 and #47 post
+  their work onto this board rather than writing their own loops.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
   beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod
@@ -383,6 +437,31 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
+- `voidcraft:space` is 1,024 m tall (y -384 to 639) and a placement generation owns its band (Issue #415,
+  [ADR-0113](docs/decisions/0113-a-taller-space-dimension.md)): `scripts/space-taller-migration-smoke.sh` crosses a
+  pre-change world to it, `scripts/space-taller-live-smoke.sh` (a real client) builds in the new range and checks that a
+  world whose band does not fit is refused, and `verification/issue-415-taller-space/` holds the measurement harness that
+  decided the height (re-run on another host: see its README).
+- `/voidcraftdev space go [x y z]` puts the player who runs it in `voidcraft:space` (the default arrival is in front of the
+  default pack's Cradle), and vanilla's `/execute in minecraft:overworld run tp @s ...` brings them back.
+- `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,
+  [ADR-0109](docs/decisions/0109-space-content-framework.md)) show and reload the data-driven space content: the
+  default pack in the jar plus an operator's `<world>/voidcraft/space-content.json`, validated strictly, placed
+  deterministically under a generation pinned in `space-objects.dat`, and projected to each player as directions
+  and apparent sizes. `objects near` and `objects inspect` report what is around you, at what level of detail, and
+  *why* an object is or is not told to an observer; since slice 2 `inspect` also says whether the object is held,
+  what its durable record holds, and where a derelict's chests are. `/voidcraftdev space activity` shows what is made
+  real: every held object with its state and cause, the caps against what is used, the placer's counters (the most blocks
+  it wrote in one tick against its budget), how often each cause has happened, and the last events, which include every
+  deferral and eviction with its cause. `/voidcraftdev space objects verify <key>` compares one object's blueprint with
+  the world, read only. Since slice 3, `/voidcraftdev space discoveries [player]` lists which player has discovered which
+  hidden ion current (and how full the shared durable cap is), and `/voidcraftdev space vessels [bind <key> <ship> | unbind
+  <key> | status | despawn <key> [revision]]` shows and sets the binding of a declared vessel to a ship, and shows and removes the vessels
+  the server builds itself from a template (Issue #414, [ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md):
+  one ship, built once, found again by its label, never rebuilt; `scripts/vessel-spawn-smoke.sh` is its live proof).
+  See [`docs/space-content.md`](docs/space-content.md) for the file format, the operational caps and
+  their ceilings, what refuses at them, and the honest gaps; the dedicated-server smoke asserts the content boots with
+  nothing refused.
 - **Client-side evidence harnesses** exist for judging things a test cannot: how something
   looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
   source tree to run and reverted afterwards, and is deliberately not part of the mod and not a
@@ -396,6 +475,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
   world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
   name, from a real development client.
+  `verification/block-render-audit/` photographs every registered `voidcraft:` block in-world, fails
+  on a block that bakes to the missing model or a `missingno` quad, logs each block's baked quad count,
+  and times a dense interior, a dense exterior and a solid mass of open models; run it against the
+  commit a model or texture change replaces (`TREE=<worktree>`) so the #424–#427 kits arrive with
+  their render cost measured.
   `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
   synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
   overlapping or misaligned text with the client's own font
@@ -429,6 +513,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
+  bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
+  [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its
+  real-client check, filmed: it spawns an Endeavour with `ship spawn` out in `voidcraft:space`, opens every console
+  (and again after cutting her hull open), and asserts each opened as its own screen.
 - The combat HUD is compact by default: the contact plot and one line for each of four contacts, drawn
   no larger than at GUI scale 2 ([ADR-0094](docs/decisions/0094-a-compact-combat-hud.md)). The **Combat
   HUD** key (H) cycles COMPACT, FULL (the whole paged legend) and OFF. Scenario alert beats go to
@@ -502,6 +591,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   block-entity ticker lists hold. See
   [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
   (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
+- `python3 scripts/render-visual-language.py` rebuilds Issue #139's interim block textures and the
+  models a cube cannot carry (grate, catwalk, rib, conduits, nozzles, consoles), then re-derives the
+  light and capital class variants. [`docs/visual-language.md`](docs/visual-language.md) describes that
+  interim pass; it is not the approved art direction and does not bind the #424–#427 3D kits. Reactor
+  heat and conduit load are written onto block light from the committed thermal view, at most 32 block
+  updates a tick.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

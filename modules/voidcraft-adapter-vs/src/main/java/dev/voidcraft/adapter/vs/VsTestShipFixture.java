@@ -548,13 +548,31 @@ public final class VsTestShipFixture {
      */
     public java.util.Optional<String> shipIntersecting(
             DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        return shipIntersecting(dimension, minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+    }
+
+    /**
+     * Whether a ship's world bounds reach into a box given in metres, a ship that merely touches it (its bounds end
+     * where the box begins) not counting: the engine's own test is inclusive, and a hull 8 m from another's must not
+     * read as inside the other's margin.
+     *
+     * @param dimension the dimension
+     * @param minX the box's lowest x
+     * @param minY the box's lowest y
+     * @param minZ the box's lowest z
+     * @param maxX the box's highest x
+     * @param maxY the box's highest y
+     * @param maxZ the box's highest z
+     * @return the ship's id, slug and world bounds, or empty when none reaches in
+     */
+    public java.util.Optional<String> shipIntersecting(
+            DimensionKey dimension, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
         ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
         if (level == null || shipWorld == null) {
             return java.util.Optional.empty();
         }
-        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(
-                minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(minX, minY, minZ, maxX, maxY, maxZ);
         for (ServerShip ship : shipWorld.getAllShips().getIntersecting(box,
                 ValkyrienSkies.api().getDimensionId(level))) {
             var bounds = ship.getWorldAABB();
@@ -587,6 +605,39 @@ public final class VsTestShipFixture {
         }
         ship.setSlug(slug);
         return true;
+    }
+
+    /**
+     * The ships carrying exactly this name, by engine id.
+     *
+     * <p>{@code getSlug} is on the public {@code ServerShip} API. The comparison is {@code equals}, never a prefix or a
+     * case fold: a label that finds a neighbour's ship would delete or adopt the wrong hull (ADR-0111 D6).
+     *
+     * @param slug the name
+     * @return the engine ids of every ship carrying it, in the engine's order
+     */
+    public List<Long> shipsNamed(String slug) {
+        Objects.requireNonNull(slug, "slug");
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        List<Long> found = new ArrayList<>();
+        if (shipWorld == null) {
+            return found;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (slug.equals(ship.getSlug())) {
+                found.add(ship.getId());
+            }
+        }
+        return found;
+    }
+
+    /**
+     * @param engineShipId the engine's ship id
+     * @return the name the engine holds for it, or empty when it has no such ship or the ship has no name
+     */
+    public java.util.Optional<String> slugOf(long engineShipId) {
+        ServerShip ship = engineShip(engineShipId);
+        return ship == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(ship.getSlug());
     }
 
     /**

@@ -1,0 +1,11 @@
+[Not Secure] [Server] S4-BEGIN-sweep-skiff-32-stats
+space: observers=1 ships=32 activeSectors=1 registryRevision=66 bodies=5
+space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 procedural=on fingerprint=4beb23ef96b17966 revision=9
+space content cache: cells=0/8192 hits=0 misses=0 hitRate=0.000 lastCellsVisited=0 cellCapHits=0
+space cost: samples=338 p50Us=58.6 p95Us=232.4 maxUs=947.1
+space sky: windowTicks=338 sent=8 bytes=1728 bytesPerTick=5.11 maxSkyBytes=216 aggregateMaxTickBytes=216
+server: last100Ticks msptP50=84.00 msptP95=101.54 msptMax=128.78 heapUsedMiB=10857 heapMaxMiB=12288
+server whole tick: samples=338 p50Ms=88.95 p95Ms=108.05 maxMs=142.99 over50Ms=338 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it)
+server chunks loaded: minecraft:overworld=2209 minecraft:the_nether=0 minecraft:the_end=0 voidcraft:space=91351
+observer Pilot dimension=voidcraft:space x=2000.500 y=128.500 z=2000.500 sector=sector(0,0,0)
+[Not Secure] [Server] S4-END-sweep-skiff-32-stats

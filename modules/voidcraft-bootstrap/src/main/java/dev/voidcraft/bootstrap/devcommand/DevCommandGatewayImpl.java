@@ -256,8 +256,19 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "combat" -> ctx.engagements()
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());
+            case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public String crew(ShipHandle ship, String request) {
+        return translating(() -> DevCrew.run(crewOf(), ship.ship(), request, ctx.tick()));
+    }
+
+    private dev.voidcraft.domain.crew.CrewSystem crewOf() {
+        return ctx.crew().orElseThrow(
+                () -> new DevCommandException("the crew framework is not composed on this server"));
     }
 
     @Override
@@ -315,19 +326,34 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 case "off" -> on = false;
                 default -> throw new DevCommandException("expected on or off, got '" + mode + "'");
             }
-            dev.voidcraft.model.automation.EngagementRules parsed = switch (rules.toLowerCase(java.util.Locale.ROOT)) {
-                case "hostile" -> dev.voidcraft.model.automation.EngagementRules.HOSTILE;
-                case "all" -> dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE;
-                default -> throw new DevCommandException("expected hostile or all, got '" + rules + "'");
-            };
+            String named = rules.toLowerCase(java.util.Locale.ROOT);
+            // ADR-0106: pursue-<ship id> chases and destroys that one ship.
+            java.util.Optional<dev.voidcraft.model.ship.ShipKey> pursue = java.util.Optional.empty();
+            if (named.startsWith("pursue-")) {
+                try {
+                    pursue = java.util.Optional.of(new dev.voidcraft.model.ship.ShipKey(
+                            Long.parseLong(named.substring("pursue-".length()))));
+                } catch (IllegalArgumentException malformed) {
+                    throw new DevCommandException("expected pursue-<ship id>, got '" + rules + "'");
+                }
+            }
+            dev.voidcraft.model.automation.EngagementRules parsed = pursue.isPresent()
+                    ? dev.voidcraft.model.automation.EngagementRules.PURSUIT
+                    : switch (named) {
+                        case "hostile" -> dev.voidcraft.model.automation.EngagementRules.HOSTILE;
+                        case "all" -> dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE;
+                        default -> throw new DevCommandException(
+                                "expected hostile, all or pursue-<ship id>, got '" + rules + "'");
+                    };
             dev.voidcraft.application.automation.EngageAllAutomation automation = ctx.engagements()
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"));
-            if (!automation.order(ship, on, parsed, actor, ctx.tick())) {
+            if (!automation.order(ship, on, parsed, actor, ctx.tick(), pursue)) {
                 throw new DevCommandException("refused, RATE_LIMITED: too many ENGAGE ALL orders are waiting");
             }
-            return "ENGAGE ALL " + (on ? "ON under " + parsed + " rules" : "OFF") + " ordered for ship#"
-                    + ship.ship().value() + "; it acts on the next tick. Read it with /voidcraftdev inspect combat "
-                    + ship.ship().value();
+            String what = on ? "ON under " + parsed + " rules"
+                    + pursue.map(target -> ", pursuing ship#" + target.value()).orElse("") : "OFF";
+            return "ENGAGE ALL " + what + " ordered for ship#" + ship.ship().value()
+                    + "; it acts on the next tick. Read it with /voidcraftdev inspect combat " + ship.ship().value();
         });
     }
 

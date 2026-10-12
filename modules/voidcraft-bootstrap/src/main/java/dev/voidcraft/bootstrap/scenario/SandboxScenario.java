@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.damage.DamageClaim;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
@@ -92,9 +93,9 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
-        return "your command ship - the USS Cosco, or the Endeavour - with every console on her bridge and nobody"
-                + " at them, and a target drone off her bow: board her through an airlock and fly and fight her"
-                + " yourself";
+        return "your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her"
+                + " bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and"
+                + " fight her yourself";
     }
 
     @Override
@@ -104,12 +105,15 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena(ScenarioRun run) {
-        return cosco(run) ? CoscoSandbox.arena() : arena();
+        return capital(run).map(CoscoSandbox::arena).orElseGet(this::arena);
     }
 
-    /** Whether this run commands the USS Cosco rather than the Endeavour. */
-    static boolean cosco(ScenarioRun run) {
-        return run.context().request().ship().filter(CommandShips.COSCO.id()::equals).isPresent();
+    /**
+     * The capital hull this run commands, or empty when it commands the Endeavour. A ship id no capital
+     * hull answers to is the Endeavour's, exactly as before the Tempest.
+     */
+    static Optional<HullProfile> capital(ScenarioRun run) {
+        return run.context().request().ship().flatMap(HullProfile::byId);
     }
 
     @Override
@@ -119,13 +123,14 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.COSCO, CommandShips.ENDEAVOUR);
+        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR);
     }
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
-        if (cosco(run)) {
-            return CoscoSandbox.script(run);
+        Optional<HullProfile> capital = capital(run);
+        if (capital.isPresent()) {
+            return CoscoSandbox.script(run, capital.get());
         }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
@@ -234,7 +239,8 @@ public final class SandboxScenario implements ScenarioDefinition {
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
-                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN),
+                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
+                        StationRoles.OPERATIONS),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,

@@ -27,6 +27,7 @@ abstract class ExplosionFinalizeMixin {
             }
             VanillaExplosionIngressBridge.intercept(
                     level,
+                    explosion.getDirectSourceEntity(),
                     access.voidcraft$x(),
                     access.voidcraft$y(),
                     access.voidcraft$z(),

@@ -76,6 +76,18 @@ public final class OrientationChoices {
         return List.copyOf(ordered);
     }
 
+    /** Returns a requested choice only when it belongs to the property's allowed directions. */
+    public static Optional<Direction> select(DirectionProperty property, Direction wanted) {
+        return choices(property).contains(wanted) ? Optional.of(wanted) : Optional.empty();
+    }
+
+    /** Applies a requested facing when it is allowed by the state's orientation property. */
+    public static Optional<BlockState> withFacing(BlockState state, Direction wanted) {
+        Optional<DirectionProperty> property = facingOf(state);
+        return property.filter(value -> value.getPossibleValues().contains(wanted))
+            .map(value -> state.setValue(value, wanted));
+    }
+
     /** What a block's facing does, which the dialog says in words. */
     public enum Meaning {
         /** A nozzle: the exhaust leaves this way and the hull is pushed the other. */

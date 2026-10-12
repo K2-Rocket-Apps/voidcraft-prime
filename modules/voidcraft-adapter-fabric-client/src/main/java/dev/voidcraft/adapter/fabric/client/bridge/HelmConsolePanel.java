@@ -62,6 +62,8 @@ public final class HelmConsolePanel {
     static final int HEADING_Y = PAD;
     static final int ROWS_TOP = HEADING_Y + ConsoleSpacing.HEADING_ROW_HEIGHT + 4;
     static final int SECTION_GAP = 6;
+    /** Between the course rows and the flight instruments under them. */
+    static final int INSTRUMENT_GAP = 6;
     /** Where a row's bar starts, from the column's left edge: clear of its label. */
     static final int BAR_OFFSET = 120;
     /** The throttle's row among the readings: its bar is the throttle slider (task #35). */
@@ -319,6 +321,21 @@ public final class HelmConsolePanel {
             return;
         }
 
+        // The readings in five groups, each on a band of its own: who holds her and how the stick is answered,
+        // where she is going, what the engines give, what helps or hinders them, and the course.
+        int accent = ConsoleAccent.HELM.borderArgb();
+        int[] groupRows = {3, 3, 3, 4};
+        int groupTop = top + ROWS_TOP;
+        for (int rows : groupRows) {
+            surface.group(x, groupTop - 1, COLUMN_WIDTH, rows * ROW, accent);
+            groupTop += rows * ROW;
+        }
+        surface.group(x, groupTop + SECTION_GAP - 1, COLUMN_WIDTH, 5 * ROW, accent);
+        // Under the course: her heading on a compass tape and her pitch and roll on an attitude ball.
+        int instrumentsTop = groupTop + SECTION_GAP + 5 * ROW + INSTRUMENT_GAP;
+        surface.instruments(x, instrumentsTop, COLUMN_WIDTH, top + PANEL_HEIGHT - PAD - instrumentsTop,
+                view.attitude(), accent);
+
         HelmNavView nav = view.nav();
         int y = top + ROWS_TOP;
         drawControl(surface, x, y, view);
@@ -562,8 +579,7 @@ public final class HelmConsolePanel {
                     : pips < PowerDistribution.BALANCED_PIPS ? ConsoleState.WARNING : ConsoleState.NORMAL, config);
             for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
                 Slot slot = powerPip(family, pip);
-                surface.rect(left + slot.x(), top + slot.y(), slot.width(), slot.height(),
-                        pip <= pips ? lit : ConsolePalette.BAR_TRACK);
+                surface.pip(left + slot.x(), top + slot.y(), slot.width(), slot.height(), pip <= pips, lit);
             }
             Component factor = Component.translatable("voidcraft.helm.power.factor",
                     String.format(Locale.ROOT, "%.2f", power.factor(family)));
@@ -621,8 +637,8 @@ public final class HelmConsolePanel {
         int barX = x + BAR_OFFSET;
         int barWidth = COLUMN_WIDTH - BAR_OFFSET;
         int barY = y + (ROW - ConsoleSpacing.BAR_HEIGHT) / 2 - 1;
-        surface.rect(barX, barY, barWidth, ConsoleSpacing.BAR_HEIGHT, ConsolePalette.BAR_TRACK);
-        surface.rect(barX, barY, ConsoleBar.filledWidth(barWidth, fillPermille), ConsoleSpacing.BAR_HEIGHT, fillArgb);
+        surface.bar(barX, barY, barWidth, ConsoleSpacing.BAR_HEIGHT, ConsoleBar.filledWidth(barWidth, fillPermille),
+                fillArgb);
     }
 
     private static void drawAssists(Surface surface, int x, int y, HelmConsoleView view) {
@@ -753,6 +769,63 @@ public final class HelmConsolePanel {
          * @param colorArgb the colour
          */
         void rect(int x, int y, int width, int height, int colorArgb);
+
+        /**
+         * Draws one bar: its track, and its fill from the left edge. Two {@link #rect}s unless the surface
+         * draws bars its own way.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the track's width
+         * @param height the height
+         * @param filledWidth how much of it is filled
+         * @param fillArgb the fill's colour
+         */
+        default void bar(int x, int y, int width, int height, int filledWidth, int fillArgb) {
+            rect(x, y, width, height, ConsolePalette.BAR_TRACK);
+            rect(x, y, filledWidth, height, fillArgb);
+        }
+
+        /**
+         * Draws one pip of a row, lit or dark. One {@link #rect} unless the surface draws pips its own way.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param lit whether it is lit
+         * @param litArgb its colour when lit
+         */
+        default void pip(int x, int y, int width, int height, boolean lit, int litArgb) {
+            rect(x, y, width, height, lit ? litArgb : ConsolePalette.BAR_TRACK);
+        }
+
+        /**
+         * Draws the band a group of readings stands on. Nothing unless the surface draws groups.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param accentArgb the console's accent
+         */
+        default void group(int x, int y, int width, int height, int accentArgb) {
+        }
+
+        /**
+         * Draws the flight instruments: a heading tape and an attitude ball from her attitude, empty when there
+         * is none. Nothing unless the surface draws instruments.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param attitude her attitude, when known
+         * @param accentArgb the console's accent
+         */
+        default void instruments(int x, int y, int width, int height, Optional<ShipAttitude> attitude,
+                int accentArgb) {
+        }
 
         /**
          * How wide a line draws.

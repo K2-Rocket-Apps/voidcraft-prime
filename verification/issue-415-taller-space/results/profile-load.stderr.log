@@ -1,0 +1,3 @@
+shipped-384: 2820 samples; top self [('VarHandleReferences$FieldInstanceReadWrite.compareAndSet', 260), ('PalettedContainer.swapPalette', 232), ('ThreadsKt$thread$thread$1.run', 212), ('CompletableFuture$BiApply.tryFire', 79), ('ForkJoinTask.compareAndSetForkJoinTaskTag', 78)]
+up-2096: 8342 samples; top self [('BlockPos2ObjectOpenHashMap.find', 2505), ('PalettedContainer.swapPalette', 1234), ('PalettedContainer.method_44345', 441), ('VarHandleReferences$FieldInstanceReadWrite.compareAndSet', 281), ('IntArraySet.findKey', 175)]
+finished-0

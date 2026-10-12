@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.tactical.TacticalBanksView;
@@ -34,6 +35,8 @@ final class TacticalBanksControls {
     private Button phasers;
     private Button pointDefenseAuto;
     private Button pointDefenseOff;
+    private Button pursue;
+    private Boolean pursuing;
     private Button bankPageButton;
     private Button mountPageButton;
     private int bankPage;
@@ -71,6 +74,12 @@ final class TacticalBanksControls {
         pointDefenseOff = key(add, left, top, TacticalBanksPanel.pointDefenseOffSlot(),
                 TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.pd_off_all",
                 () -> OptionalInt.of(TacticalBankButtons.POINT_DEFENSE_OFF_ALL), press);
+        // ADR-0106: PURSUE & DESTROY the seat's designation, shown above it in the page header.
+        pursue = key(add, left, top, TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
+                TacticalConsoleScreen.PURSUE_KEY,
+                () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE),
+                press);
+        pursuing = null;
         for (int row = 0; row < bankFire.length; row++) {
             int index = row;
             bankFire[row] = key(add, left, top, TacticalBanksPanel.bankFireSlot(row),
@@ -82,18 +91,18 @@ final class TacticalBanksControls {
                     TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.fire", () -> mountId(index), press);
         }
         TacticalConsolePanel.Slot bankPageSlot = TacticalBanksPanel.bankPageSlot();
-        bankPageButton = add.apply(Button.builder(Component.empty(), button -> bankPage = next(bankPage, bankPages()))
+        bankPageButton = add.apply(HoloButton.holo(Component.empty(), button -> bankPage = next(bankPage, bankPages()))
                 .bounds(left + bankPageSlot.x(), top + bankPageSlot.y(), bankPageSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.page.banks.tooltip")))
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         TacticalConsolePanel.Slot mountPageSlot = TacticalBanksPanel.mountPageSlot();
-        mountPageButton = add.apply(Button.builder(Component.empty(),
+        mountPageButton = add.apply(HoloButton.holo(Component.empty(),
                         button -> mountPage = next(mountPage, mountPages()))
                 .bounds(left + mountPageSlot.x(), top + mountPageSlot.y(), mountPageSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.page.mounts.tooltip")))
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         all.add(bankPageButton);
         all.add(mountPageButton);
     }
@@ -148,6 +157,22 @@ final class TacticalBanksControls {
         bankPageButton.setMessage(Component.translatable("voidcraft.tactical.banks.page", bankPage + 1, bankPages()));
         mountPageButton.setMessage(
                 Component.translatable("voidcraft.tactical.banks.page", mountPage + 1, mountPages()));
+    }
+
+    /**
+     * The PURSUE key reads DISENGAGE while a pursuit runs, and says what it does in its tooltip (ADR-0106).
+     *
+     * @param running whether this ship's ENGAGE ALL is running under pursuit rules
+     */
+    void pursuing(boolean running) {
+        if (pursue == null || Boolean.valueOf(running).equals(pursuing)) {
+            return;
+        }
+        pursuing = running;
+        pursue.setMessage(Component.translatable(running ? TacticalConsoleScreen.DISENGAGE_KEY
+                : TacticalConsoleScreen.PURSUE_KEY));
+        pursue.setTooltip(Tooltip.create(Component.translatable(running
+                ? TacticalConsoleScreen.PURSUE_DISENGAGE_TOOLTIP_KEY : TacticalConsoleScreen.PURSUE_TOOLTIP_KEY)));
     }
 
     /** @return the bank table's page, from 0 */
@@ -211,7 +236,8 @@ final class TacticalBanksControls {
             if (resolved.isPresent()) {
                 press.accept(resolved.getAsInt());
             }
-        }).bounds(left + slot.x(), top + slot.y(), slot.width(), height).build());
+        }).bounds(left + slot.x(), top + slot.y(), slot.width(), height)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         all.add(button);
         return button;
     }

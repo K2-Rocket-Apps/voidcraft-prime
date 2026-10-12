@@ -49,12 +49,22 @@ public final class WeaponRaycast {
      * @param localImpact the impact point in ship-local space, for diagnostics/tests
      * @param cell the solid cell that was hit
      * @param travelledCells how many cell-boundary crossings the ray took before hitting
+     * @param boundaryDistanceMetres distance to the first face of that cell, before the small
+     *     inward nudge used to make damage cell resolution stable
      */
-    public record Hit(WorldPoint worldImpact, ModelPoint localImpact, BlockCell cell, int travelledCells) {
+    public record Hit(
+            WorldPoint worldImpact,
+            ModelPoint localImpact,
+            BlockCell cell,
+            int travelledCells,
+            double boundaryDistanceMetres) {
         public Hit {
             Objects.requireNonNull(worldImpact, "worldImpact");
             Objects.requireNonNull(localImpact, "localImpact");
             Objects.requireNonNull(cell, "cell");
+            if (!Double.isFinite(boundaryDistanceMetres) || boundaryDistanceMetres < 0.0) {
+                throw new IllegalArgumentException("boundaryDistanceMetres must be finite and nonnegative");
+            }
         }
     }
 
@@ -228,7 +238,8 @@ public final class WeaponRaycast {
                 double margin = Math.min(BOUNDARY_MARGIN_METRES, (exitAt - enteredAt) / 2.0);
                 ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + margin));
                 return new Trace(
-                        Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled)), true);
+                        Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled, enteredAt)),
+                        true);
             }
         }
         return new Trace(Optional.empty(), true);

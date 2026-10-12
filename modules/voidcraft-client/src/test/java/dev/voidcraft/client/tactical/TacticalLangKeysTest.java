@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -69,6 +70,9 @@ class TacticalLangKeysTest {
         for (MunitionKind kind : MunitionKind.values()) {
             keys.add(key("voidcraft.tactical.munition", kind));
         }
+        for (FireOutcome outcome : FireOutcome.values()) {
+            keys.add(key("voidcraft.fire.outcome", outcome));
+        }
         for (PowerFeed feed : PowerFeed.values()) {
             keys.add(key("voidcraft.tactical.power", feed));
         }
@@ -95,13 +99,11 @@ class TacticalLangKeysTest {
         keys.add(ShieldColourControl.TOOLTIP_KEY);
         keys.add(ShieldColourControl.TOOLTIP_UNKNOWN_KEY);
         keys.add(ShieldColourControl.UNKNOWN_KEY);
-        // Issue #272's view selector names every page, and its tooltip names two of them.
+        // ADR-0119's page tabs name every page, and each tab's tooltip names its number key.
         for (TacticalPage page : TacticalPage.values()) {
             keys.add(page.nameKey());
         }
-        keys.add(TacticalPage.SELECTOR_TOOLTIP_KEY);
-        keys.add(TacticalPage.ENGAGED_LABEL_KEY);
-        keys.add(TacticalPage.ENGAGED_TOOLTIP_KEY);
+        keys.add(TacticalPage.TAB_TOOLTIP_KEY);
         // Issue #276's Tractor page: every state, fault, alarm and key word it builds from an enum.
         for (TractorFaultCode fault : TractorFaultCode.values()) {
             keys.add(key("voidcraft.tactical.tractor.fault", fault));

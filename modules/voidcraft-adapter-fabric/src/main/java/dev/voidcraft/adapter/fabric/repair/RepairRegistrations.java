@@ -15,8 +15,9 @@ import net.minecraft.world.level.material.MapColor;
 public final class RepairRegistrations {
 
     public static final Block HULL_PLATING_BLOCK = block(MapColor.METAL, 5.0f, 12.0f);
-    public static final Block POWER_CONDUIT_BLOCK = block(MapColor.COLOR_ORANGE, 2.5f, 8.0f);
-    public static final Block COOLANT_CONDUIT_BLOCK = block(MapColor.COLOR_LIGHT_BLUE, 2.5f, 8.0f);
+    public static final Block POWER_CONDUIT_BLOCK = new PowerConduitBlock(blockProperties(
+            MapColor.COLOR_ORANGE, 2.5f, 8.0f).noOcclusion());
+    public static final Block COOLANT_CONDUIT_BLOCK = block(MapColor.COLOR_LIGHT_BLUE, 2.5f, 8.0f, true);
     public static final Block EMERGENCY_CABLE_BLOCK = block(MapColor.COLOR_YELLOW, 1.5f, 4.0f);
 
     public static final Item COMPONENT_PARTS = new Item(new FabricItemSettings());
@@ -64,10 +65,22 @@ public final class RepairRegistrations {
     }
 
     private static Block block(MapColor color, float strength, float resistance) {
-        return new Block(BlockBehaviour.Properties.of()
+        return block(color, strength, resistance, false);
+    }
+
+    private static Block block(MapColor color, float strength, float resistance, boolean openModel) {
+        BlockBehaviour.Properties properties = blockProperties(color, strength, resistance);
+        if (openModel) {
+            properties.noOcclusion();
+        }
+        return new Block(properties);
+    }
+
+    private static BlockBehaviour.Properties blockProperties(MapColor color, float strength, float resistance) {
+        return BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops();
     }
 }

@@ -29,5 +29,30 @@ public enum CelestialKind {
     STATION,
 
     /** A navigation waypoint with no body — a jump point, a survey marker, a rendezvous. */
-    WAYPOINT
+    WAYPOINT,
+
+    /**
+     * One rock of a content region (ADR-0109). It is never a registry body: the registry's caps and
+     * its save-everything persistence suit stars and planets, not a hundred thousand rocks.
+     */
+    ASTEROID,
+
+    /**
+     * A wrecked station (ADR-0109): a block-built structure with salvage in it, drawn from afar as a dull
+     * lit disc. It is its own kind so a client and, later, a navigation display can tell a wreck from a
+     * working station.
+     */
+    DERELICT,
+
+    /**
+     * A field with an effect on whoever is in it (Issue #38 slice 3, ADR-0109 D10): drawn from afar as a faint glow,
+     * and only to a player who has entered it. It is never a registry body.
+     */
+    ANOMALY,
+
+    /**
+     * A ship that already exists, tracked by content (Issue #38 slice 3, ADR-0109 D11): drawn from afar as a small
+     * lit hull, to everyone within naked-eye range except the crew aboard it.
+     */
+    VESSEL
 }

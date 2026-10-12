@@ -1,0 +1,1 @@
+r2-m31: no 'aerodynamics off' line or no closed idle window in the log

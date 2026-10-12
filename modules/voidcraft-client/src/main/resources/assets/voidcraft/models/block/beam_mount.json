@@ -1,8 +1,77 @@
 {
-  "parent": "block/orientable",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#t1",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#t1",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#t0",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#t1",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#t1",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#t1",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      },
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ]
+    }
+  ],
   "textures": {
-    "top": "voidcraft:block/beam_mount_side",
-    "front": "voidcraft:block/beam_mount_front",
-    "side": "voidcraft:block/beam_mount_side"
+    "particle": "voidcraft:block/beam_mount_front",
+    "t0": "voidcraft:block/beam_mount_front",
+    "t1": "voidcraft:block/beam_mount_side"
   }
 }

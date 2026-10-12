@@ -1,0 +1,46 @@
+Issue #340. Output of scripts/capital-rest-pose.sh on a real headless dedicated server (a fresh boot and a fresh superflat world per run), on this VM
+(4 CPUs, 15 GB, JDK 17, shared with other work). Code: branch claude/issue-340-tempest-rest-pose, main code as of 9dfbcb4 (batch A: the same behaviour,
+before one javadoc comment changed).
+
+The Cosco, six runs, -Xmx6G. Her profile does not ask for clamps, so she is let go and waited for as before.
+
+======== as the script printed it ========
+# capital hull rest pose on a dedicated server: cosco, 6 runs, -Xmx6G, window 120 s every 4 s, fly after the window: yes, clamps on, 0 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg; anchor within 0.1 m of the first sample; speed <= 0.05 m/s; at rest within 60.0 s of the release; held (static) in every sample if the clamps hold her, free in every one if not; `up` lifts her
+
+run   setup    rest  pitch0   roll0 maxTilt   drift  dHead    vmax  held    rose   heap  lag  verdict
+  1  222.8s   16.6s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  226.8m  2694M   25  ok
+  2  222.7s   18.5s   +0.01   -0.00    0.06   0.04m   0.0  0.0000    no  224.8m  3737M    0  ok
+  3  240.5s   19.3s   +0.01   -0.00    0.05   0.04m   0.0  0.0000    no  224.4m  3421M    9  ok
+  4  224.4s   17.5s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  223.2m  3138M    8  ok
+  5  228.2s   17.9s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  225.5m  3858M    0  ok
+  6  283.4s   18.5s   -0.04   -0.00    0.07   0.03m   0.0  0.0000    no  227.7m  2680M   52  ok
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift = largest horizontal displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax = fastest speed (m/s) the engine reports after the first sample; held = static in every sample;
+rose = how far her anchor rose by the sample taken while `up` was held; heap = peak used (jstat, 5 s samples);
+lag = Valkyrien Skies' "Too many game frames in the game frame queue" warnings in the run (its physics thread behind the server).
+
+RESULT: all 6 runs inside the tolerance
+==> summary in /tmp/claude-0/issue-340/final/cosco/summary.txt
+
+======== re-read with the final summarizer ========
+# capital hull rest pose on a dedicated server: cosco, 6 runs, -Xmx6G, window 120 s every 4 s, fly after the window: yes, clamps on, 0 busy processes beside the server
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v64, JDK 17
+# tolerance: |pitch| and |roll| <= 1.0 deg; anchor within 0.1 m of the first sample; speed <= 0.05 m/s; at rest within 60.0 s of the release; held (static) in every sample if the clamps hold her, free in every one if not; `up` lifts her
+
+run   setup    rest  pitch0   roll0 maxTilt   drift  dHead    vmax  held    rose   heap  lag  verdict
+  1  222.8s   16.6s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  226.8m  2694M   25  ok
+  2  222.7s   18.5s   +0.01   -0.00    0.06   0.04m   0.0  0.0000    no  224.8m  3737M    0  ok
+  3  240.5s   19.3s   +0.01   -0.00    0.05   0.04m   0.0  0.0000    no  224.4m  3421M    9  ok
+  4  224.4s   17.5s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  223.2m  3138M    8  ok
+  5  228.2s   17.9s   -0.05   +0.00    0.07   0.03m   0.0  0.0000    no  225.5m  3858M    0  ok
+  6  283.4s   18.5s   -0.04   -0.00    0.07   0.03m   0.0  0.0000    no  227.7m  2680M   52  ok
+
+columns: setup = build command to the ship being the player's; rest = the scenario's own beat, seconds of server ticks after the release; pitch0/roll0 = first sample (deg); maxTilt = largest |pitch| or |roll| in the window;
+drift = largest horizontal displacement of her anchor from the first sample; dHead = largest heading change (deg); vmax = fastest speed (m/s) the engine reports after the first sample; held = static in every sample;
+rose = how far her anchor rose by the sample taken while `up` was held; heap = peak used (jstat, 5 s samples);
+lag = Valkyrien Skies' "Too many game frames in the game frame queue" warnings in the run (its physics thread behind the server).
+
+RESULT: all 6 runs inside the tolerance

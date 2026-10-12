@@ -1,0 +1,13 @@
+shipped-384 r1: save of 8463 chunks wall 8337 ms, process CPU 7790 ms, server thread CPU 984 ms; clean save 19 ms
+up-1024 r1: save of 8463 chunks wall 11348 ms, process CPU 10810 ms, server thread CPU 1867 ms; clean save 21 ms
+up-2096 r1: save of 8463 chunks wall 13379 ms, process CPU 25170 ms, server thread CPU 3771 ms; clean save 13 ms
+full-4064 r1: save of 8463 chunks wall 16480 ms, process CPU 61110 ms, server thread CPU 7144 ms; clean save 17 ms
+shipped-384 r2: save of 8463 chunks wall 11767 ms, process CPU 8720 ms, server thread CPU 883 ms; clean save 16 ms
+up-1024 r2: save of 8463 chunks wall 9360 ms, process CPU 12240 ms, server thread CPU 1978 ms; clean save 24 ms
+up-2096 r2: save of 8463 chunks wall 13889 ms, process CPU 25330 ms, server thread CPU 3639 ms; clean save 15 ms
+full-4064 r2: save of 8463 chunks wall 24069 ms, process CPU 60280 ms, server thread CPU 9320 ms; clean save 55 ms
+shipped-384 r3: save of 8463 chunks wall 12161 ms, process CPU 9890 ms, server thread CPU 1041 ms; clean save 14 ms
+up-1024 r3: save of 8463 chunks wall 11313 ms, process CPU 13800 ms, server thread CPU 2300 ms; clean save 18 ms
+up-2096 r3: save of 8463 chunks wall 24522 ms, process CPU 33500 ms, server thread CPU 4698 ms; clean save 44 ms
+full-4064 r3: save of 8463 chunks wall 19873 ms, process CPU 68910 ms, server thread CPU 8321 ms; clean save 21 ms
+finished-0

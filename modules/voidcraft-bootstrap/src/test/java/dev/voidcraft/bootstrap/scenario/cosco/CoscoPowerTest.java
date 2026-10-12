@@ -48,7 +48,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Her grid, solved by the power system the game runs (ADR-0012, ADR-0016): the production discovery
@@ -79,8 +80,8 @@ class CoscoPowerTest {
         final List<ComponentRecord> records;
         final PowerPublishedView view;
 
-        Grid() {
-            this(f -> true);
+        Grid(HullProfile profile) {
+            this(profile, f -> true);
         }
 
         /**
@@ -88,8 +89,8 @@ class CoscoPowerTest {
          *
          * @param keep which of the components discovery authors from her blocks she has
          */
-        Grid(java.util.function.Predicate<CoscoComponents.Found> keep) {
-            raster = CoscoRaster.of(CoscoSpec.LENGTH);
+        Grid(HullProfile profile, java.util.function.Predicate<CoscoComponents.Found> keep) {
+            raster = CoscoRaster.of(profile);
             registry = new ComponentRegistry(CoscoComponents.typeCatalog());
             PowerTopologyScheduler scheduler = new PowerTopologyScheduler(
                     List.of(PowerTopologyBudgets.tierS(), PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()),
@@ -109,7 +110,7 @@ class CoscoPowerTest {
                 power.onLifecycleTransition(t);
                 allocation.onLifecycleTransition(t);
             }
-            records = CoscoComponents.register(registry, SHIP, found().stream().filter(keep).toList());
+            records = CoscoComponents.register(registry, SHIP, found(profile).stream().filter(keep).toList());
             PowerPublishedView published = null;
             for (int i = 0; i < 10_000; i++) {
                 published = power.published(SHIP).orElse(null);
@@ -123,44 +124,44 @@ class CoscoPowerTest {
         }
     }
 
-    private static Grid grid;
-    private static List<CoscoComponents.Found> found;
+    private static final java.util.Map<HullProfile, Grid> GRIDS = new java.util.EnumMap<>(HullProfile.class);
+    private static final java.util.Map<HullProfile, List<CoscoComponents.Found>> FOUND =
+            new java.util.EnumMap<>(HullProfile.class);
 
-    /** @return every component discovery authors from her blocks, found once */
-    static synchronized List<CoscoComponents.Found> found() {
-        if (found == null) {
-            found = List.copyOf(CoscoComponents.discover(CoscoRaster.of(CoscoSpec.LENGTH)));
-        }
-        return found;
+    /** @return every component discovery authors from a hull's blocks, found once */
+    static synchronized List<CoscoComponents.Found> found(HullProfile profile) {
+        return FOUND.computeIfAbsent(profile, p -> List.copyOf(CoscoComponents.discover(CoscoRaster.of(p))));
     }
 
-    static synchronized Grid grid() {
-        if (grid == null) {
-            grid = new Grid();
-        }
-        return grid;
+    static synchronized Grid grid(HullProfile profile) {
+        return GRIDS.computeIfAbsent(profile, Grid::new);
     }
 
-    @Test
-    void herGeneratorsAndConduitsAreOneNetwork() {
-        Grid g = grid();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herGeneratorsAndConduitsAreOneNetwork(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        Grid g = grid(profile);
         long generators = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.GENERATOR)).count();
         long conduits = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.CONDUIT)).count();
         long ties = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.BREAKER)).count();
-        assertEquals(80, generators, "two plants of four capital cores and four of eight, and forty in the warp core");
-        assertTrue(conduits > 5_000, "she has a grid: " + conduits + " conduits");
-        assertTrue(ties >= 30, "a cross-tie in every zone: " + ties);
+        assertEquals(expect.reactorCores(), generators, "her capital cores: the plants' and the warp core's forty");
+        assertTrue(conduits > expect.minConduits(), "she has a grid: " + conduits + " conduits");
+        int zones = g.raster.hull.layout().zones().size();
+        assertTrue(ties >= zones, "a cross-tie in every pressure zone: " + ties + " ties, " + zones + " zones");
         assertEquals(1, g.view.aggregates().size(), "with her cross-ties closed as discovery places them, every"
                 + " generator, conduit and tie is one network: " + g.view.aggregates().size());
         PowerNetworkAggregates only = g.view.aggregates().values().iterator().next();
         assertEquals(generators + conduits + ties, only.nodeCount(), "no power block is left out of it");
-        assertEquals(80 * 4_096, only.generationCapacity(), "each capital core declares 4,096 W");
+        assertEquals(expect.reactorCores() * 4_096, only.generationCapacity(), "each capital core declares 4,096 W");
         assertTrue(g.view.isolated().isEmpty(), "no node is isolated: " + g.view.isolated().size());
     }
 
-    @Test
-    void everyPoweredThingAndEveryDoorTouchesTheGrid() {
-        Grid g = grid();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyPoweredThingAndEveryDoorTouchesTheGrid(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        Grid g = grid(profile);
         Map<BlockCell, PowerNetworkId> cells = new HashMap<>();
         for (Map.Entry<PowerNodeId, PowerNodeContribution> e : g.view.contributions().entrySet()) {
             PowerNetworkId network = g.view.networkOf().get(e.getKey());
@@ -185,18 +186,23 @@ class CoscoPowerTest {
                     c.offset(0, 0, 1), c.offset(0, 0, -1))) {
                 touches |= cells.containsKey(n);
             }
-            if (!touches && unfed.size() < 10) {
+            if (!touches) {
                 unfed.add(r.typeId().path() + " at " + c);
             }
         }
-        assertTrue(unfed.isEmpty(), "powered things no conduit touches: " + unfed);
-        assertTrue(checked.getOrDefault("atmosphere/door", 0) > 2_000, "her doors were checked: " + checked);
-        assertTrue(checked.getOrDefault("thruster/lift_engine", 0) > 500, "her engines were checked: " + checked);
+        assertEquals(expect.unpoweredLeaves(), new java.util.TreeSet<>(unfed),
+                "the powered things no conduit touches are exactly the leaves her plan names");
+        assertTrue(checked.getOrDefault("atmosphere/door", 0) > expect.minDoors(),
+                "her doors were checked: " + checked);
+        assertTrue(checked.getOrDefault("thruster/lift_engine", 0) > expect.minLiftEngines(),
+                "her engines were checked: " + checked);
     }
 
-    @Test
-    void herPlantsCarryEveryLoadAtOnceWithNothingShed() {
-        Grid g = grid();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herPlantsCarryEveryLoadAtOnceWithNothingShed(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        Grid g = grid(profile);
         AtmosphereTuning atmosphere = AtmosphereTuning.defaults();
         int reserved = 0;
         for (ComponentRecord r : g.records) {
