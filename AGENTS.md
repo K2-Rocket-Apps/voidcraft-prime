@@ -247,12 +247,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
-- `/voidcraftdev ship spawn <endeavour|drone> [x y z]` builds a whole Endeavour (or the target drone)
-  beside the player without starting, stopping or touching a running scenario or any ship it holds;
-  `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad and chunks.
-  `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+- `/voidcraftdev ship spawn <endeavour|drone|strake|tempest> [x y z]` builds a whole Endeavour, the
+  target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
+  or the Tempest beside the player without starting, stopping or touching a running scenario or any
+  ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
+  and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
-  `ShipSpawnServiceTest`.
+  `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
+  Endeavour LIGHT phasers/tractor on a dedicated server.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a

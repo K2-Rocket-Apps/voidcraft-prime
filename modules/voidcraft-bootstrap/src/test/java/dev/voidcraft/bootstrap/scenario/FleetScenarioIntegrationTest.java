@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -13,6 +14,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.space.BlockCell;
@@ -146,8 +148,12 @@ class FleetScenarioIntegrationTest {
                 "the torpedo boat launched at her\n" + String.join("\n", stage.announcements()));
 
         // The player takes her Tactical console and fights Corvette 1, dead ahead on her turret's line.
+        // W1 is no longer necessarily the nose beam once she also carries LIGHT phaser banks (slot order
+        // is by component key); fire the beam's own slot, the mount that bears on Corvette 1.
         dev.voidcraft.model.station.SessionKey tactical = playerAtTactical(harness, ctx, endeavour);
         ComponentKey beam = read.components(endeavour.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
+        int beamSlot = ArmamentSlots.slotOf(ctx.systems().registry(), endeavour.key(), FireMount.WEAPON, beam);
+        assertTrue(beamSlot > 0, "the nose beam is a numbered weapon slot");
         CrewedShip first = new CrewedShip(FleetScenario.name(0));
         int shots = 0;
         long sequence = 1;
@@ -156,7 +162,7 @@ class FleetScenarioIntegrationTest {
             if (run.lifecycle().ended()) {
                 break;
             }
-            firePrimary(harness, ctx, endeavour, tactical, sequence++);
+            fireWeaponSlot(harness, ctx, endeavour, tactical, sequence++, beamSlot);
             shots++;
             harness.runUntil(manager, 10, () -> false);
         }
@@ -222,10 +228,11 @@ class FleetScenarioIntegrationTest {
         return session;
     }
 
-    private static void firePrimary(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
-            dev.voidcraft.model.station.SessionKey session, long sequence) {
+    private static void fireWeaponSlot(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
+            dev.voidcraft.model.station.SessionKey session, long sequence, int slot) {
         var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
-                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(), ship.key());
+                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(
+                        ctx.systems().bridge(), ship.key(), slot);
         var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
         var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, sequence,
                 press.kind(), ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), press.target(),

@@ -78,6 +78,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         ENDEAVOUR("endeavour", SandboxScenario.ENDEAVOUR, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** The sandbox's shielded target drone, with its one beam turret. */
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
+        /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
+        STRAKE("strake", SandboxScenario.STRAKE, new ArenaPlan(-24, 24, -56, 56, 28)),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST));
 
@@ -362,6 +364,18 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.addAll(SandboxScenario.endeavour(endeavour));
                 steps.add(keeper.find(endeavour));
                 yield new Standing("the Endeavour is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case STRAKE -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip strake = new CrewedShip(SandboxScenario.STRAKE);
+                SandboxScenario.Keeper keeper = new SandboxScenario.Keeper(SandboxScenario.STRAKE,
+                        List.of(new SandboxScenario.AirlockSite("starboard airlock", StrakeHull.AIRLOCK_CONTROLLER,
+                                SandboxScenario.Zone::strake)));
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.strake(strake));
+                steps.add(keeper.find(strake));
+                yield new Standing("the Strake is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
             }
             case DRONE -> {

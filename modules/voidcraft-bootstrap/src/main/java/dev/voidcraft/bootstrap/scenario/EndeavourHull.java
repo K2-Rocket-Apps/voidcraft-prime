@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
@@ -8,8 +9,10 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
@@ -46,7 +49,8 @@ import java.util.List;
  *       where none of her is in its picture and nothing fires through it; four main engines aft; twenty-four lift
  *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
  *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
- *       six faces; and a point-defense mount on the dorsal spine.
+ *       six faces; a point-defense mount on the dorsal spine; a light phaser array on each beam
+ *       (Issue #271 LIGHT class, not capital); and a light tractor emitter under the keel.
  *   <li><b>The shape</b> ({@code exterior}): the bridge section is a saucer whose top is the bridge's
  *       own roof, windowed round its rim, with a dome over the bridge and impulse engines on its
  *       trailing edge; the engineering hull behind it has its edges cut back and a ridge that runs
@@ -231,6 +235,15 @@ public final class EndeavourHull {
     public static final BlockCell STARBOARD_EMITTER = new BlockCell(-8, 3, -4);
     public static final BlockCell DORSAL_EMITTER = new BlockCell(0, 7, 6);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 6);
+
+    /** Light phaser banks on each beam, exhausting outboard (ADR-0071 own-hull clearance). */
+    public static final BlockCell PORT_PHASER = new BlockCell(8, 4, 2);
+    public static final BlockCell STARBOARD_PHASER = new BlockCell(-8, 4, 2);
+    /** Light tractor under the keel, boresight down (matches CaptureScenario's Endeavour refit). */
+    public static final BlockCell LIGHT_TRACTOR = new BlockCell(1, 0, -4);
+
+    static final BlockTypeId PHASER_ARRAY_LIGHT =
+            GradedBlocks.variant(WeaponTypes.PHASER_ARRAY_BLOCK, ComponentGrade.LIGHT);
 
     /**
      * Her two artificial-gravity generators (ADR-0079), set into the keel under the conduit trunk
@@ -601,6 +614,13 @@ public final class EndeavourHull {
             ship.set(new BlockCell(x, 4, 22), CONDUIT);
         }
         ship.set(new BlockCell(1, 3, 24), CONDUIT);
+        // Light phaser banks on each beam at z = 2: across the deck, up the hull wall, onto the
+        // outboard face each array sits on (x = ±8), the same pattern that feeds the side emitters.
+        branch(ship, 2, -7, 7);
+        for (int y = 2; y <= 4; y++) {
+            ship.set(new BlockCell(-7, y, 2), CONDUIT);
+            ship.set(new BlockCell(7, y, 2), CONDUIT);
+        }
         cameraFeeds(ship);
     }
 
@@ -674,6 +694,9 @@ public final class EndeavourHull {
                 DORSAL_EMITTER, VENTRAL_EMITTER)) {
             ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
         }
+        ship.set(PORT_PHASER, PHASER_ARRAY_LIGHT, BlockFacing.EAST);
+        ship.set(STARBOARD_PHASER, PHASER_ARRAY_LIGHT, BlockFacing.WEST);
+        ship.set(LIGHT_TRACTOR, TractorTypes.EMITTER_LIGHT_BLOCK, BlockFacing.DOWN);
     }
 
     // ------------------------------------------------------------------ the target drone

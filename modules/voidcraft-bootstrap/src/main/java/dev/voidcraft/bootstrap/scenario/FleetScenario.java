@@ -134,14 +134,16 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena(ScenarioRun run) {
-        return SandboxScenario.capital(run).map(hull -> CoscoSandbox.fleetArena(hull, TORPEDO_STANDOFF))
-                .orElseGet(this::arena);
+        if (SandboxScenario.capital(run).isPresent()) {
+            return CoscoSandbox.fleetArena(SandboxScenario.capital(run).orElseThrow(), TORPEDO_STANDOFF);
+        }
+        return arena();
     }
 
-    /** The Endeavour first, as before; a capital hull when the player picks her or names her. */
+    /** The Endeavour first, as before; Strake and the capital hulls when the player picks one. */
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO, CommandShips.TEMPEST);
+        return List.of(CommandShips.ENDEAVOUR, CommandShips.STRAKE, CommandShips.COSCO, CommandShips.TEMPEST);
     }
 
     @Override
@@ -159,7 +161,9 @@ public final class FleetScenario implements ScenarioDefinition {
         int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
         Optional<HullProfile> capital = SandboxScenario.capital(run);
         boolean cosco = capital.isPresent();
-        String flagship = capital.map(HullProfile::shipKey).orElse(ENDEAVOUR);
+        boolean strake = SandboxScenario.strake(run);
+        String flagship = capital.map(HullProfile::shipKey)
+                .orElse(strake ? SandboxScenario.STRAKE : ENDEAVOUR);
         CrewedShip endeavour = new CrewedShip(flagship);
         SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
         CoscoHull[] hull = new CoscoHull[1];
@@ -174,6 +178,14 @@ public final class FleetScenario implements ScenarioDefinition {
             // Her own build, as the sandbox builds her: plan, streamed blocks, settled topology, doors and
             // split buses. The keeper is made once her plan is known.
             steps.addAll(CoscoSandbox.build(run, capital.get(), endeavour, hull, keeper));
+        } else if (strake) {
+            keeper[0] = new SandboxScenario.Keeper(SandboxScenario.STRAKE,
+                    List.of(new SandboxScenario.AirlockSite("starboard airlock", StrakeHull.AIRLOCK_CONTROLLER,
+                            SandboxScenario.Zone::strake)));
+            run.monitor(CombatSteps.narrator(endeavour));
+            run.monitor(r -> keeper[0].observe(r));
+            steps.add(ScenarioBuild.survey());
+            steps.addAll(SandboxScenario.strake(endeavour));
         } else {
             keeper[0] = new SandboxScenario.Keeper();
             run.monitor(CombatSteps.narrator(endeavour));
@@ -184,7 +196,7 @@ public final class FleetScenario implements ScenarioDefinition {
         for (int i = 0; i < count; i++) {
             int index = i;
             steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, flagship, hull[0], index), true)
-                    : corvette(index, ENDEAVOUR, r -> endeavourAim(r, index), false));
+                    : corvette(index, flagship, r -> endeavourAim(r, index), false));
         }
         // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
         steps.add(ScenarioBuild.keepGroundLoaded());
@@ -232,12 +244,29 @@ public final class FleetScenario implements ScenarioDefinition {
 
     // ------------------------------------------------------------------ setup
 
-    /** Where corvette {@code index} is laid on the Endeavour: the station's cell of her blueprint. */
+    /** Where corvette {@code index} is laid on the Endeavour or Strake: a skin cell of her blueprint. */
     private static WorldPoint endeavourAim(ScenarioRun run, int index) {
         ScenarioContext ctx = run.context();
-        ScenarioShip endeavour = ctx.ship(ENDEAVOUR);
-        return new ScenarioReadouts(ctx.systems()).world(endeavour, endeavour.local(STATIONS.get(index).aim()))
-                .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
+        boolean strake = SandboxScenario.strake(run);
+        String name = strake ? SandboxScenario.STRAKE : ENDEAVOUR;
+        ScenarioShip flagship = ctx.ship(name);
+        BlockCell aim = strake ? strakeAim(index) : STATIONS.get(index).aim();
+        return new ScenarioReadouts(ctx.systems()).world(flagship, flagship.local(aim))
+                .orElseThrow(() -> new ScenarioException(name + " has no readable frame"));
+    }
+
+    /** Skin cells on the Strake matching fleet station bearings. */
+    private static BlockCell strakeAim(int index) {
+        return switch (index % STATIONS.size()) {
+            case 0 -> new BlockCell(0, 3, StrakeHull.BOW);
+            case 1 -> new BlockCell(-StrakeHull.SPONSON, 3, 18);
+            case 2 -> new BlockCell(StrakeHull.SPONSON, 3, 7);
+            case 3 -> new BlockCell(StrakeHull.SPONSON, 3, -9);
+            case 4 -> new BlockCell(-StrakeHull.SPONSON, 3, 7);
+            case 5 -> new BlockCell(StrakeHull.SPONSON, 3, 18);
+            case 6 -> new BlockCell(0, 3, StrakeHull.STERN);
+            default -> new BlockCell(-StrakeHull.SPONSON, 3, -9);
+        };
     }
 
     /**

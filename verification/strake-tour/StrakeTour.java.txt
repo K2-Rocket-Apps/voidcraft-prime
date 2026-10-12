@@ -1,0 +1,265 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+
+/**
+ * TEMPORARY evidence harness: spawn the USS Strake and photograph her. Lives as
+ * {@code .java.txt}; {@code capture.sh} copies it in for one run and removes it afterwards.
+ */
+public final class StrakeTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/strake-tour");
+    private static final String TAG = "STRAKETOUR";
+
+    /** StrakeHull reaches about x ±13 (sponsons), z -45..44 with engine pods. */
+    private static final int BLUEPRINT_MIN_X = -14;
+    private static final int BLUEPRINT_MIN_Z = -46;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int awaited;
+    private static int stepIndex;
+    private static int shots;
+    private static long shipId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean spawnedReply;
+
+    private StrakeTour() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(StrakeTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                String text = message.getString();
+                for (String line : text.split("\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    if (line.contains("USS Strake spawned as ship#") || line.contains("Strake spawned as ship#")) {
+                        spawnedReply = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, AWAIT, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case AWAIT -> {
+                if (spawnedReply) {
+                    phase = Phase.FIND;
+                    waitTicks = 80;
+                } else if (++awaited > 3_600) {
+                    LOGGER.error("{} FAILED ship spawn strake never reported", TAG);
+                    phase = Phase.DONE;
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("strake-tour",
+                new LevelSettings("strake-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 40;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} command /voidcraftdev ship spawn strake", TAG);
+        command(client, "voidcraftdev ship spawn strake");
+        phase = Phase.AWAIT;
+        awaited = 0;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 200, at.y - 80, at.z - 200, at.x + 200, at.y + 80, at.z + 200))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            int dx = box.maxX() - box.minX();
+            int dz = box.maxZ() - box.minZ();
+            LOGGER.info("{} candidate aabb {}x{}z volume={}", TAG, dx, dz, biggestVolume);
+            // Strake is ~25 wide and ~89 long in shipyard cells.
+            if (dx >= 20 && dz >= 70) {
+                shipId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Strake ship {} origin=({},{},{})", TAG, shipId, originX, originY, originZ);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 100;
+                return;
+            }
+        }
+        if (++findAttempts > 180) {
+            LOGGER.error("{} FAILED no Strake-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    private static void script(Minecraft client) {
+        add("spectate", 20, () -> {
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+        });
+        exterior(client, "01-strake-bow-quarter", new double[] {-28, 14, 62}, new double[] {0, 4, 20});
+        exterior(client, "02-strake-port-beam", new double[] {38, 12, 4}, new double[] {0, 4, 4});
+        exterior(client, "03-strake-stern-high", new double[] {18, 18, -62}, new double[] {0, 4, -20});
+        exterior(client, "04-strake-dorsal", new double[] {-6, 32, 6}, new double[] {0, 7, 6});
+        add("creative", 20, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode creative");
+        });
+        // Bridge standing cell is (0, 2, 32); viewscreen sits at z = 40.
+        add("bridge", 40, () -> {
+            lookAtBlueprint(client, 0, 3.2, 33, 0, 3.5, 40);
+            command(client, "gamemode spectator");
+            client.options.hideGui = true;
+        });
+        add("05-bridge-view", 2, () -> grab(client, "05-strake-bridge-viewscreen"));
+    }
+
+    private static void exterior(Minecraft client, String name, double[] from, double[] look) {
+        add(name, 40, () -> lookAtBlueprint(client, from[0], from[1], from[2], look[0], look[1], look[2]));
+        add(name + "-shot", 2, () -> grab(client, name));
+    }
+
+    private static void lookAtBlueprint(Minecraft client, double fx, double fy, double fz,
+            double lx, double ly, double lz) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+        Vector3d from = new Vector3d(originX + fx + 0.5, originY + fy, originZ + fz + 0.5);
+        Vector3d look = new Vector3d(originX + lx + 0.5, originY + ly, originZ + lz + 0.5);
+        if (transform.isPresent()) {
+            transform.get().transformPosition(from);
+            transform.get().transformPosition(look);
+        }
+        double dx = look.x - from.x;
+        double dy = look.y - from.y;
+        double dz = look.z - from.z;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)));
+        float pitch = (float) (-Math.toDegrees(Math.atan2(dy, dist)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                from.x, from.y, from.z, yaw, pitch));
+    }
+
+    private static void add(String label, int delayTicks, Runnable action) {
+        STEPS.add(new Step(label, delayTicks, action));
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+
+    private static void command(Minecraft client, String line) {
+        client.player.connection.sendCommand(line);
+    }
+}

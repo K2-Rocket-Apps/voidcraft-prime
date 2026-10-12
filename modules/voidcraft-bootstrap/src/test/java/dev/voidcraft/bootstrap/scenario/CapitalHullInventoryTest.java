@@ -77,6 +77,7 @@ class CapitalHullInventoryTest {
     private static synchronized List<Hull> build() {
         List<Hull> hulls = new ArrayList<>();
         hulls.add(of("Endeavour", EndeavourHull.blueprint()));
+        hulls.add(of("USS Strake", StrakeHull.blueprint()));
         hulls.add(of("target drone", EndeavourHull.targetDrone()));
         hulls.add(of("Tender", TenderHull.blueprint()));
         hulls.add(of("shuttle", ShuttleHull.blueprint()));
