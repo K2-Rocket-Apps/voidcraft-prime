@@ -132,8 +132,8 @@ class StationReplicationTest {
         assertEquals(Set.of(CommandDomain.POWER, CommandDomain.VIEWSCREEN), engineering.domains());
         StationSubscription tactical = projector.subscriptionFor(
                 ObserverRelation.OWNER, Optional.of(StationRoles.TACTICAL), permissions);
-        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.VIEWSCREEN),
-                tactical.domains());
+        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.TRACTOR,
+                CommandDomain.VIEWSCREEN), tactical.domains());
         assertFalse(tactical.domains().contains(CommandDomain.POWER));
     }
 
@@ -161,7 +161,7 @@ class StationReplicationTest {
                 ObserverRelation.OWNER, Optional.of(StationRoles.TACTICAL), permissions);
         SubscriptionDelta moved = SubscriptionDelta.between(engineering, tactical);
         assertFalse(moved.resubscribeAll());
-        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS), moved.added());
+        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.TRACTOR), moved.added());
         assertEquals(Set.of(CommandDomain.POWER), moved.removed(), "the viewer's domain is kept across the move");
 
         assertTrue(SubscriptionDelta.between(tactical, tactical).empty());
@@ -173,8 +173,8 @@ class StationReplicationTest {
         StationSubscription tactical = projector.subscriptionFor(
                 ObserverRelation.OWNER, Optional.of(StationRoles.TACTICAL), permissions);
         SubscriptionDelta left = SubscriptionDelta.between(tactical, StationSubscription.NONE);
-        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.VIEWSCREEN),
-                left.removed());
+        assertEquals(Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.TRACTOR,
+                CommandDomain.VIEWSCREEN), left.removed());
         assertTrue(left.added().isEmpty());
         assertFalse(left.resubscribeAll());
         assertTrue(left.unsubscribeAll(), "the crew stream must stop, not only the domains");

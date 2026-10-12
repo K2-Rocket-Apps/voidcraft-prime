@@ -2,6 +2,12 @@ package dev.voidcraft.persistence.crew;
 
 import dev.voidcraft.model.crew.CrewIdentities;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.crew.CrewTask;
+import dev.voidcraft.model.crew.CrewWork;
+import dev.voidcraft.model.station.CommandDisposition;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -9,6 +15,8 @@ import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.zip.CRC32;
 
@@ -29,6 +37,14 @@ import java.util.zip.CRC32;
  * reported, never half-applied.
  */
 public final class CrewCodec {
+
+    private static final Map<StationCommandKind, StationCommandKind> LEGACY_COMMAND_KINDS = Map.of(
+            new StationCommandKind("voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+                    CommandDisposition.DESIRED_STATE), StationCommandKinds.TRACTOR_SET_MODE,
+            new StationCommandKind("voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
+                    CommandDisposition.ACTION), StationCommandKinds.TRACTOR_SET_STRENGTH,
+            new StationCommandKind("voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
+                    CommandDisposition.ACTION), StationCommandKinds.TRACTOR_SET_LENGTH);
 
     /** The schema this runtime writes and reads for a ship's roster and board. */
     public static final int VERSION = 1;
@@ -58,7 +74,26 @@ public final class CrewCodec {
      * @throws UnsupportedCrewSchemaException when it was written by a schema this runtime does not know
      */
     public CrewShipSnapshot decode(byte[] bytes) {
-        return unframe(bytes, CrewShipSnapshot.class, VERSION);
+        return migrateLegacyTractorCommandDomains(unframe(bytes, CrewShipSnapshot.class, VERSION));
+    }
+
+    private static CrewShipSnapshot migrateLegacyTractorCommandDomains(CrewShipSnapshot snapshot) {
+        List<CrewTask> tasks = snapshot.tasks().stream().map(CrewCodec::migrateLegacyTractorCommandDomain).toList();
+        return tasks.equals(snapshot.tasks()) ? snapshot
+                : new CrewShipSnapshot(
+                        snapshot.ship(), snapshot.revision(), snapshot.savedTick(), snapshot.actors(), tasks);
+    }
+
+    private static CrewTask migrateLegacyTractorCommandDomain(CrewTask task) {
+        if (!(task.work() instanceof CrewWork.StationOrder order)) {
+            return task;
+        }
+        StationCommandKind currentKind = LEGACY_COMMAND_KINDS.get(order.kind());
+        if (currentKind == null) {
+            return task;
+        }
+        CrewWork.StationOrder migrated = new CrewWork.StationOrder(currentKind, order.target(), order.payload());
+        return task.reported(migrated, task.priority(), task.location(), task.reachability(), task.sourceVersion());
     }
 
     /**
