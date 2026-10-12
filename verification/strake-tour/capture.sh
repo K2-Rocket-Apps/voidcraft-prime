@@ -96,7 +96,7 @@ process_group=""
 
 if ! grep -q 'STRAKETOUR DONE' "${log}"; then
     echo "FAIL: tour did not finish" >&2
-    grep -E 'STRAKETOUR|Exception|ERROR' "${log}" | tail -40 >&2
+    grep -E 'STRAKETOUR|Exception|ERROR|error:|BUILD FAILED|Compilation failed' "${log}" | tail -60 >&2
     exit 1
 fi
 
