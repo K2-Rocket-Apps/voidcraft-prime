@@ -66,6 +66,13 @@ import java.util.function.Function;
 public final class SandboxScenario implements ScenarioDefinition {
 
     static final int CORE_CAP_WATTS = 450;
+    /**
+     * Strake carries six STANDARD cores and a denser thruster fit than the Endeavour. At the
+     * Endeavour's 450 W cap the allocator PRIORITY-shed her lift/maneuvering bank even after every
+     * hardpoint was on the plant. 700 W stays under the STANDARD core's 1024 W rating and clears
+     * #241's overheat only when a core is driven harder than this by hand.
+     */
+    static final int STRAKE_CORE_CAP_WATTS = 700;
 
     /** Metres from the Endeavour's beam turret to the drone's face: inside a beam's 128 cells. */
     static final int DRONE_RANGE = 90;
@@ -216,6 +223,26 @@ public final class SandboxScenario implements ScenarioDefinition {
         });
     }
 
+    /** Damage claims for a lone command ship (Strake sandbox has no target drone). */
+    static ScenarioStep claimsShipOnly(String commandShip) {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "claims", "let the player damage the command ship", r -> {
+            ScenarioContext ctx = r.context();
+            Optional<UUID> player = ctx.request().player();
+            if (player.isEmpty()) {
+                r.beat("No player started this run, so nobody may damage the ship");
+                return;
+            }
+            ActorKey actor = ActorKeys.fromUuid(player.orElseThrow());
+            try {
+                ctx.systems().protection().scoped().grant(ctx.scope(), ctx.ship(commandShip).key(),
+                        new DamageClaim(actor, Set.of()), ctx.systems().protection().fileClaims());
+            } catch (IllegalStateException refused) {
+                throw new ScenarioException(refused.getMessage());
+            }
+            r.note("damage claims scoped to " + ctx.scope() + " for " + actor + " on " + commandShip);
+        });
+    }
+
     /**
      * The USS Strake's pad, build and fitting, and a setup engineer that caps her cores then stands down.
      *
@@ -231,7 +258,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
         steps.addAll(strake(strake));
-        steps.add(claims(STRAKE));
+        steps.add(claimsShipOnly(STRAKE));
         steps.add(keeper.find(strake));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
             r.beat(STRAKE + " is yours: a STANDARD-class blade escort with phasers and a tractor under her keel."
@@ -268,7 +295,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                         + " components discovered, " + StrakeHull.CONSOLES + " consoles bound")));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", strake,
                 EnumSet.of(CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "strake-cores", strake, CORE_CAP_WATTS));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "strake-cores", strake, STRAKE_CORE_CAP_WATTS));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
                 "stand the setup engineer down", r -> {
                     ScenarioContext ctx = r.context();

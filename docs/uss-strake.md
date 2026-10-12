@@ -7,22 +7,34 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **9,005** (`StrakeHullTest`) |
+| Blocks | **9,050** (`StrakeHullTest`) |
 | Class | STANDARD systems (Issue #271) — no capital, no light combat fit |
 | Shape | Spear nose, raised bridge blister, diamond sponsons, dorsal ridge, twin stern engine pods |
 | Length (ship-local) | `z = -44..44` (~89 m) |
-| Decks | Two (floor `y = 1`, Deck 2 at `y = 4`, bridge blister roof `y = 8`) |
+| Decks | Two (floor `y = 1`, Deck 2 at `y = 4` aft of the blister; bridge blister open to `y = 5`) |
 
 ## Systems
 
 - Full bridge: Helm, Tactical, Captain, Operations, Science, Damage Control, Engineering,
-  viewscreen console, main viewscreen, aft Engineering
+  viewscreen console, **main viewscreen** at `z = 38` (5×4, clear sightline from Helm/Tactical),
+  aft Engineering. Station blocks carry ADR-0117 physical monitor readouts.
 - Starboard airlock with keeper support in sandbox/spawn
-- Four STANDARD reactor cores, storage, breaker, conduit trunk
+- **Six** STANDARD reactor cores (sandbox/spawn capped at 700 W each), storage, breaker, conduit
+  trunk with **continuous face feeds** to every attached load (ADR-0016)
 - STANDARD `phaser_array` (port, starboard, aft), bow beam, launcher + magazines, point defense
 - STANDARD `tractor_emitter` under the keel
 - Six face shield emitters, search/survey arrays, six hull cameras
 - Main engines, lift engines, maneuvering thrusters, gravity generators, life support
+
+## Power topology (post-repair)
+
+`blueprint()` ends with `feeds()` after `outside()`, so midships/outside cannot orphan hardpoints.
+Every riser climbs unbroken from the keel spine at `y = 1` — a conduit at `y = 5` with a gap at
+`y = 2..4` is an island and carries no generation even when a static neighbour scan looks fine.
+
+`StrakeHullTest` asserts face-adjacent power nodes on every required hardpoint in the **final**
+blueprint. `StrakeReadinessIntegrationTest` builds her through the sandbox path and asserts
+shields charge, combat loads are not ISOLATED, and the bow beam reaches ready.
 
 ## Commands
 
@@ -32,8 +44,8 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
 /voidcraftdev ship spawn strake
 ```
 
-Live check: `scripts/strake-live-smoke.sh` (dedicated server; asserts Strake STANDARD phaser/tractor
-and Endeavour LIGHT phaser/tractor via `inspect`).
+Live check: `scripts/strake-live-smoke.sh` (dedicated server). Real-client tour:
+`verification/strake-tour/capture.sh`.
 
 ## Non-goals
 
