@@ -7,7 +7,7 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **9,050** (`StrakeHullTest`) |
+| Blocks | **9,177** (`StrakeHullTest`) |
 | Class | STANDARD systems (Issue #271) — no capital, no light combat fit |
 | Shape | Spear nose, raised bridge blister, diamond sponsons, dorsal ridge, twin stern engine pods |
 | Length (ship-local) | `z = -44..44` (~89 m) |
@@ -28,13 +28,15 @@ and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfi
 
 ## Power topology (post-repair)
 
-`blueprint()` ends with `feeds()` after `outside()`, so midships/outside cannot orphan hardpoints.
-Every riser climbs unbroken from the keel spine at `y = 1` — a conduit at `y = 5` with a gap at
-`y = 2..4` is an island and carries no generation even when a static neighbour scan looks fine.
+`blueprint()` restores `power()` after `midships`/`outside`, then `feeds()` stitches an unbroken
+keel path (with a `y = 2` bypass around floor loads) to every hardpoint, then prunes conduit
+islands that still have no face-path to a reactor. A conduit at `y = 5` with a gap at `y = 2..4`
+is an island and carries no generation even when a static neighbour scan looks fine (ADR-0016).
 
 `StrakeHullTest` asserts face-adjacent power nodes on every required hardpoint in the **final**
-blueprint. `StrakeReadinessIntegrationTest` builds her through the sandbox path and asserts
-shields charge, combat loads are not ISOLATED, and the bow beam reaches ready.
+blueprint and that every remaining conduit reaches a reactor. `StrakeReadinessIntegrationTest`
+builds her through the sandbox path and asserts shields charge, combat loads are not ISOLATED,
+and the bow beam reaches ready.
 
 ## Commands
 

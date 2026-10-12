@@ -16,7 +16,9 @@ import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +32,7 @@ import org.junit.jupiter.api.Test;
 class StrakeHullTest {
 
     /** Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes. */
-    static final int BLOCKS = 9_050;
+    static final int BLOCKS = 9_177;
 
     private static final Set<BlockTypeId> POWER_NODES = Set.of(
             PowerTypes.CONDUIT_BLOCK,
@@ -139,6 +141,42 @@ class StrakeHullTest {
         }
         assertTrue(orphaned.isEmpty(), "unfed hardpoints (no face-adjacent power node):\n  "
                 + String.join("\n  ", orphaned));
+    }
+
+    @Test
+    void everyConduitHasAFacePathToAReactor() {
+        Map<BlockCell, Blueprint.Placement> blocks = StrakeHull.blueprint().blocks();
+        Set<BlockCell> graph = new HashSet<>();
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : blocks.entrySet()) {
+            if (POWER_NODES.contains(entry.getValue().type())) {
+                graph.add(entry.getKey());
+            }
+        }
+        ArrayDeque<BlockCell> queue = new ArrayDeque<>();
+        Set<BlockCell> reachable = new HashSet<>();
+        for (BlockCell core : StrakeHull.WARP_CORE) {
+            assertTrue(graph.contains(core), "reactor missing at " + core);
+            queue.add(core);
+            reachable.add(core);
+        }
+        int[][] offs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (!queue.isEmpty()) {
+            BlockCell cell = queue.removeFirst();
+            for (int[] o : offs) {
+                BlockCell next = new BlockCell(cell.x() + o[0], cell.y() + o[1], cell.z() + o[2]);
+                if (graph.contains(next) && reachable.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        List<String> islands = new ArrayList<>();
+        for (BlockCell cell : graph) {
+            if (!reachable.contains(cell) && blocks.get(cell).type().equals(PowerTypes.CONDUIT_BLOCK)) {
+                islands.add(cell.toString());
+            }
+        }
+        assertTrue(islands.isEmpty(), "conduit islands with no path to a reactor:\n  "
+                + String.join("\n  ", islands));
     }
 
     @Test
