@@ -72,6 +72,21 @@ public interface ScenarioStage {
     OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
 
     /**
+     * Space content that is not built yet but would be built into a volume when it is realized: a curated or
+     * procedural object of {@code voidcraft:space} (a rock, a station, a wreck) whose bounds reach into it. A
+     * heightmap reads such an object as empty sky until it is realized, and realization then writes into any
+     * cell that is air, so a scenario built there would later have the object built through it.
+     *
+     * @param dimension the dimension
+     * @param region the block volume
+     * @return a description of the first such object, or empty when none reaches in (and always, in a
+     *     dimension with no space content)
+     */
+    default Optional<String> reservedContent(DimensionKey dimension, BlockRegion region) {
+        return Optional.empty();
+    }
+
+    /**
      * The first thing standing inside a volume that a heightmap cannot see: an entity other than
      * the named player, or a physics-engine ship whose world bounds reach into it.
      *

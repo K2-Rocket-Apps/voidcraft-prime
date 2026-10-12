@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.ViewscreenConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleAlertStrip;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -110,11 +111,8 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
         int keyX = leftPos + imageWidth - FULL_KEY_WIDTH - 6;
         boolean hover = mouseX >= keyX && mouseX < keyX + FULL_KEY_WIDTH && mouseY >= topPos + 3
                 && mouseY < topPos + 15;
-        graphics.fill(keyX, topPos + 3, keyX + FULL_KEY_WIDTH, topPos + 15, hover ? 0xE01A2A3C : 0xE0101820);
-        graphics.renderOutline(keyX, topPos + 3, FULL_KEY_WIDTH, 12, PANEL_BORDER);
-        Component fullKey = ConsoleChrome.fit(font, Component.translatable(ViewerKeys.FULL_VIEW), FULL_KEY_WIDTH - 4);
-        graphics.drawString(font, fullKey, keyX + (FULL_KEY_WIDTH - font.width(fullKey)) / 2, topPos + 5,
-                ConsolePalette.TEXT_PRIMARY, false);
+        HoloChrome.key(graphics, font, keyX, topPos + 3, FULL_KEY_WIDTH, 12,
+                Component.translatable(ViewerKeys.FULL_VIEW), true, hover, PANEL_BORDER);
         panel.render(graphics, font, mouseX, mouseY, status(), ship(), accessibility);
     }
 

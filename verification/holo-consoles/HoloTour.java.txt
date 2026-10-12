@@ -1,0 +1,424 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the holographic console redesign and for {@code ship spawn} in
+ * {@code voidcraft:space}. It must never be committed into the mod source tree; it lives in
+ * {@code verification/holo-consoles/} as a {@code .java.txt} and {@code capture.sh} copies it in for one run
+ * and takes it out again.
+ *
+ * <p>Everything it does is something a player types or clicks: it creates a world, types
+ * {@code /voidcraftdev space go}, then {@code /voidcraftdev ship spawn endeavour} out in space, looks at the
+ * Endeavour from outside, walks aboard, right-clicks each console with {@code MultiPlayerGameMode.useItemOn},
+ * presses console keys with {@code handleInventoryButtonClick} (the same two calls a mouse click makes), cuts
+ * a hole in her hull with {@code /fill} so Damage Control has work, and grabs Minecraft's own framebuffer.
+ */
+public final class HoloTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/holo-tour");
+    private static final String TAG = "HOLOTOUR";
+
+    // EndeavourHull's blueprint reaches x -10..10, y 0..7 and z -16..26 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+    private static volatile boolean spawnedReply;
+    private static int awaited;
+
+    private HoloTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HoloTour::tick);
+        // The server's own answers to the inspect commands the tour types, kept in the log beside
+        // the frames, so a key that did nothing says why.
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening && !overlay) {
+                for (String line : message.getString().split("\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    if (line.contains("[SPAWN] Endeavour spawned as ship#")) {
+                        spawnedReply = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, START, AWAIT, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SPACE -> {
+                LOGGER.info("{} command /voidcraftdev space go", TAG);
+                listening = true;
+                command(client, "voidcraftdev space go");
+                phase = Phase.START;
+                waitTicks = 100;
+            }
+            case START -> start(client);
+            case AWAIT -> {
+                if (spawnedReply) {
+                    LOGGER.info("{} spawn reported; looking for her", TAG);
+                    phase = Phase.FIND;
+                    waitTicks = 60;
+                } else if (++awaited > 3_000) {
+                    LOGGER.error("{} FAILED ship spawn endeavour never reported a spawned ship in space", TAG);
+                    phase = Phase.DONE;
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("holo-tour",
+                new LevelSettings("holo-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.SPACE;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} in {} at {}", TAG, client.level.dimension().location(), client.player.position());
+        LOGGER.info("{} command /voidcraftdev ship spawn endeavour", TAG);
+        command(client, "voidcraftdev ship spawn endeavour");
+        phase = Phase.AWAIT;
+        awaited = 0;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        int seen = 0;
+        // Only the Endeavour: the drone stands ~170 m from here, past the 128 m at which Valkyrien
+        // Skies sends a ship to a client at all.
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            seen++;
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
+                    box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+            // The whole blueprint: 21 wide and 43 long once the nose and the engines are on.
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                // Let her shields charge and settle before the tour.
+                waitTicks = 400;
+                return;
+            }
+        }
+        if (++findAttempts > 120) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("spectate", 20, () -> {
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+        });
+        exterior(client, "01-space-bow-quarter", new double[] {-26, 14, 46}, new double[] {0, 3, 8});
+        exterior(client, "02-space-starboard-beam", new double[] {-40, 7, 4}, new double[] {0, 3, 4});
+        exterior(client, "03-space-stern-high", new double[] {24, 22, -40}, new double[] {0, 4, -6});
+        add("creative", 20, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode creative");
+        });
+        console(client, "10-helm-console", new double[] {-1.5, 2.0, 15.2}, new int[] {-2, 2, 16}, Direction.NORTH,
+                new int[0]);
+        console(client, "11-tactical-console", new double[] {2.5, 2.0, 15.2}, new int[] {2, 2, 16},
+                Direction.NORTH, new int[] {BridgeStationBlockEntityIds.SHIELDS_GREEN});
+        console(client, "12-engineering-console", new double[] {4.0, 2.0, 14.5}, new int[] {5, 2, 14},
+                Direction.WEST, new int[] {BridgeStationBlockEntityIds.TARGET_DOWN});
+        console(client, "13-science-console", new double[] {-4.0, 2.0, 14.5}, new int[] {-5, 2, 14},
+                Direction.EAST, new int[] {BridgeStationBlockEntityIds.SCIENCE_ACTIVE});
+        console(client, "14-damage-control-nominal", new double[] {-4.0, 2.0, 11.5}, new int[] {-5, 2, 11},
+                Direction.EAST, new int[0]);
+        console(client, "15-captain-console", new double[] {0.5, 2.0, 11.2}, new int[] {0, 2, 12},
+                Direction.NORTH, new int[0]);
+        console(client, "16-viewport", new double[] {4.0, 2.0, 11.5}, new int[] {5, 2, 11}, Direction.WEST,
+                new int[0]);
+        // A hole in her port side aft of the bridge, so Damage Control, Engineering and the MSD have work.
+        add("20-breach", 60, () -> {
+            listening = true;
+            command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
+                    originX + 3, originY + 1, originZ + 1, originX + 11, originY + 4, originZ + 6));
+            command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
+                    originX - 2, originY + 1, originZ - 12, originX + 2, originY + 4, originZ - 6));
+        });
+        console(client, "21-damage-control-breached", new double[] {-4.0, 2.0, 11.5}, new int[] {-5, 2, 11},
+                Direction.EAST, new int[0]);
+        console(client, "22-engineering-breached", new double[] {4.0, 2.0, 14.5}, new int[] {5, 2, 14},
+                Direction.WEST, new int[0]);
+        console(client, "23-captain-breached", new double[] {0.5, 2.0, 11.2}, new int[] {0, 2, 12},
+                Direction.NORTH, new int[0]);
+        add("24-helm-again", 40, () -> stand(client, new double[] {-1.5, 2.0, 15.2}, new double[] {-1.5, 2.5, 16.5}));
+        add("24-helm-again", 30, () -> use(client, new int[] {-2, 2, 16}, Direction.NORTH));
+        add("24-helm-forward", 40, () -> press(client, BridgeStationBlockEntityIds.HELM_FORWARD));
+        add("24-helm-forward", 40, () -> grab(client, "24-helm-under-way"));
+        add("24-helm-stop", 60, () -> press(client, BridgeStationBlockEntityIds.HELM_ALL_STOP));
+        add("24-helm-close", 20, () -> client.player.closeContainer());
+    }
+
+    private static void exterior(Minecraft client, String name, double[] eye, double[] target) {
+        add(name, 60, () -> camera(client, eye, target));
+        add(name, 2, () -> grab(client, name));
+    }
+
+    private static void interior(Minecraft client, String name, double[] feet, double[] target) {
+        add(name, 40, () -> stand(client, feet, target));
+        add(name, 2, () -> grab(client, name));
+    }
+
+    private static void console(Minecraft client, String name, double[] feet, int[] cell, Direction face,
+            int[] presses) {
+        add(name, 40, () -> stand(client, feet, new double[] {cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5}));
+        add(name, 30, () -> use(client, cell, face));
+        add(name, 2, () -> {
+            LOGGER.info("{} {} opened {}", TAG, name, client.screen == null ? "NOTHING"
+                    : client.screen.getClass().getSimpleName() + " console=" + ConsoleScreens.isConsole(client.screen));
+            grab(client, name);
+        });
+        add(name + "-hover", 10, () -> hover(client));
+        add(name + "-hover", 2, () -> grab(client, name + "-hover"));
+        for (int id : presses) {
+            add(name + "-press-" + id, 30, () -> press(client, id));
+            add(name + "-pressed", 2, () -> grab(client, name + "-after-" + id));
+        }
+        add(name + "-close", 6, () -> client.player.closeContainer());
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void camera(Minecraft client, double[] eye, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, eye[0], eye[1], eye[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 0.0);
+    }
+
+    /** Puts the player's feet at a ship-local point, facing a ship-local target. */
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 1.62);
+    }
+
+    private static void teleport(Minecraft client, Vector3d at, Vector3d look, double eyeHeight) {
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + eyeHeight);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, pos, result);
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (id < 0 || client.player.containerMenu == null) {
+            return;
+        }
+        int container = client.player.containerMenu.containerId;
+        client.gameMode.handleInventoryButtonClick(container, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /** Puts the pointer over the open console's first key that can be pressed, as a hand on a mouse does. */
+    private static void hover(Minecraft client) {
+        if (client.screen == null) {
+            return;
+        }
+        for (net.minecraft.client.gui.components.events.GuiEventListener child : client.screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget && widget.active
+                    && widget.visible) {
+                double scale = client.getWindow().getGuiScale();
+                double x = (widget.getX() + widget.getWidth() / 2.0) * scale;
+                double y = (widget.getY() + widget.getHeight() / 2.0) * scale;
+                GLFW.glfwSetCursorPos(client.getWindow().getWindow(), x, y);
+                // Xvfb does not always echo a warp back as a move; tell the mouse handler where the pointer is.
+                try {
+                    java.lang.reflect.Field xpos = net.minecraft.client.MouseHandler.class.getDeclaredField("xpos");
+                    java.lang.reflect.Field ypos = net.minecraft.client.MouseHandler.class.getDeclaredField("ypos");
+                    xpos.setAccessible(true);
+                    ypos.setAccessible(true);
+                    xpos.setDouble(client.mouseHandler, x);
+                    ypos.setDouble(client.mouseHandler, y);
+                } catch (ReflectiveOperationException missing) {
+                    LOGGER.warn("{} could not place the pointer: {}", TAG, missing.toString());
+                }
+                LOGGER.info("{} hover {}", TAG, widget.getMessage().getString());
+                return;
+            }
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+
+    /** The console key ids, from {@code BridgeStationBlockEntity}. */
+    private static final class BridgeStationBlockEntityIds {
+        static final int TARGET_DOWN = 6;
+        static final int HELM_FORWARD = 10;
+        static final int HELM_ALL_STOP = 18;
+        static final int SHIELDS_GREEN = 71;
+        static final int SCIENCE_ACTIVE = 41;
+    }
+}

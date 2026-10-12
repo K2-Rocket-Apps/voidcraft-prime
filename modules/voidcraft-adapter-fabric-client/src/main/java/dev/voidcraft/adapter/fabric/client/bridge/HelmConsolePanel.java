@@ -562,8 +562,7 @@ public final class HelmConsolePanel {
                     : pips < PowerDistribution.BALANCED_PIPS ? ConsoleState.WARNING : ConsoleState.NORMAL, config);
             for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
                 Slot slot = powerPip(family, pip);
-                surface.rect(left + slot.x(), top + slot.y(), slot.width(), slot.height(),
-                        pip <= pips ? lit : ConsolePalette.BAR_TRACK);
+                surface.pip(left + slot.x(), top + slot.y(), slot.width(), slot.height(), pip <= pips, lit);
             }
             Component factor = Component.translatable("voidcraft.helm.power.factor",
                     String.format(Locale.ROOT, "%.2f", power.factor(family)));
@@ -621,8 +620,8 @@ public final class HelmConsolePanel {
         int barX = x + BAR_OFFSET;
         int barWidth = COLUMN_WIDTH - BAR_OFFSET;
         int barY = y + (ROW - ConsoleSpacing.BAR_HEIGHT) / 2 - 1;
-        surface.rect(barX, barY, barWidth, ConsoleSpacing.BAR_HEIGHT, ConsolePalette.BAR_TRACK);
-        surface.rect(barX, barY, ConsoleBar.filledWidth(barWidth, fillPermille), ConsoleSpacing.BAR_HEIGHT, fillArgb);
+        surface.bar(barX, barY, barWidth, ConsoleSpacing.BAR_HEIGHT, ConsoleBar.filledWidth(barWidth, fillPermille),
+                fillArgb);
     }
 
     private static void drawAssists(Surface surface, int x, int y, HelmConsoleView view) {
@@ -753,6 +752,36 @@ public final class HelmConsolePanel {
          * @param colorArgb the colour
          */
         void rect(int x, int y, int width, int height, int colorArgb);
+
+        /**
+         * Draws one bar: its track, and its fill from the left edge. Two {@link #rect}s unless the surface
+         * draws bars its own way.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the track's width
+         * @param height the height
+         * @param filledWidth how much of it is filled
+         * @param fillArgb the fill's colour
+         */
+        default void bar(int x, int y, int width, int height, int filledWidth, int fillArgb) {
+            rect(x, y, width, height, ConsolePalette.BAR_TRACK);
+            rect(x, y, filledWidth, height, fillArgb);
+        }
+
+        /**
+         * Draws one pip of a row, lit or dark. One {@link #rect} unless the surface draws pips its own way.
+         *
+         * @param x the left edge
+         * @param y the top edge
+         * @param width the width
+         * @param height the height
+         * @param lit whether it is lit
+         * @param litArgb its colour when lit
+         */
+        default void pip(int x, int y, int width, int height, boolean lit, int litArgb) {
+            rect(x, y, width, height, lit ? litArgb : ConsolePalette.BAR_TRACK);
+        }
 
         /**
          * How wide a line draws.

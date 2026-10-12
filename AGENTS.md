@@ -513,6 +513,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
+  bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
+  [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its
+  real-client check, filmed: it spawns an Endeavour with `ship spawn` out in `voidcraft:space`, opens every console
+  (and again after cutting her hull open), and asserts each opened as its own screen.
 - The combat HUD is compact by default: the contact plot and one line for each of four contacts, drawn
   no larger than at GUI scale 2 ([ADR-0094](docs/decisions/0094-a-compact-combat-hud.md)). The **Combat
   HUD** key (H) cycles COMPACT, FULL (the whole paged legend) and OFF. Scenario alert beats go to

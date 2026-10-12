@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenMenu;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -77,12 +78,12 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         super.init();
         int y = topPos + 28 + VIEW_HEIGHT + 4;
         int x = leftPos + (imageWidth - VIEW_WIDTH) / 2 + VIEW_WIDTH - 2 * ZOOM_BUTTON - 2;
-        addRenderableWidget(Button.builder(Component.translatable("voidcraft.viewscreen.zoom_out"),
+        addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.viewscreen.zoom_out"),
                         button -> setZoom(ViewZoom.out(zoom())))
                 .bounds(x, y, ZOOM_BUTTON, 14)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.viewscreen.zoom.tooltip")))
                 .build());
-        addRenderableWidget(Button.builder(Component.translatable("voidcraft.viewscreen.zoom_in"),
+        addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.viewscreen.zoom_in"),
                         button -> setZoom(ViewZoom.in(zoom())))
                 .bounds(x + ZOOM_BUTTON + 2, y, ZOOM_BUTTON, 14)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.viewscreen.zoom.tooltip")))

@@ -49,7 +49,8 @@ final class TacticalTractorControls {
                     if (live(row, kind)) {
                         press.accept(idOf(row + 1, kind));
                     }
-                }).bounds(left + slot.x(), top + slot.y(), slot.width(), TacticalTractorPanel.KEY_HEIGHT).build());
+                }).bounds(left + slot.x(), top + slot.y(), slot.width(), TacticalTractorPanel.KEY_HEIGHT)
+                        .accent(HoloChrome.CONSOLE_TACTICAL).build());
                 keys[emitter][kind.ordinal()] = button;
                 all.add(button);
             }

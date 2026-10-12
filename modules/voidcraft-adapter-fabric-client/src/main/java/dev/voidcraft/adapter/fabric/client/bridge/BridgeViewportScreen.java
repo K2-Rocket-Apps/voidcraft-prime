@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportMenu;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.joml.Matrix4f;
 
 /**
  * Issue #19's bounded external-view prototype, rendered as a procedural motion/attitude
@@ -26,8 +28,7 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeViewportMenu> {
 
-    private static final int PANEL_BG = 0xF00A0C10;
-    private static final int RING_TRACK = 0xFF20242C;
+    private static final int SCOPE = 0x40E0A0;
     private static final int RING_TOP = 24;
     private static final int RING_RADIUS = 48;
     private static final int SPEED_ROW = RING_TOP + 2 * RING_RADIUS + 8;
@@ -53,8 +54,8 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
         // the ship's condition, each on a row of its own.
         int centerX = leftPos + imageWidth / 2;
         int centerY = topPos + RING_TOP + RING_RADIUS;
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BG);
-        graphics.drawCenteredString(font, title, centerX, topPos + 8, 0xFF80FFC0);
+        HoloChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, 0xFF40E0A0);
+        HoloChrome.glowText(graphics, font, title, centerX - font.width(title) / 2, topPos + 7, 0xFF80FFC0);
 
         boolean present = menu.status(BridgeViewportBlockEntity.IDX_PRESENT) != 0;
         if (!present) {
@@ -121,22 +122,52 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
         return SystemsDisplayPresentation.keyOf("voidcraft.shields.region", region);
     }
 
+    /** The velocity scope: two rings, cross hairs and a tick every 30 degrees, drawn as light. */
     private void drawRing(GuiGraphics graphics, int centerX, int centerY, int radius) {
-        for (int angleDeg = 0; angleDeg < 360; angleDeg += 4) {
-            double radians = Math.toRadians(angleDeg);
-            int x = centerX + (int) Math.round(Math.cos(radians) * radius);
-            int y = centerY + (int) Math.round(Math.sin(radians) * radius);
-            graphics.fill(x, y, x + 1, y + 1, RING_TRACK);
+        graphics.flush();
+        Matrix4f pose = graphics.pose().last().pose();
+        try {
+            HoloDraw.additive();
+            BufferBuilder buffer = HoloDraw.begin();
+            HoloDraw.circle(buffer, pose, centerX, centerY, radius, 0.6, HoloChrome.argb(0x90, SCOPE));
+            HoloDraw.circle(buffer, pose, centerX, centerY, radius * 0.5, 0.4, HoloChrome.argb(0x50, SCOPE));
+            HoloDraw.line(buffer, pose, centerX - radius, centerY, centerX + radius, centerY, 0.3,
+                    HoloChrome.argb(0x40, SCOPE));
+            HoloDraw.line(buffer, pose, centerX, centerY - radius, centerX, centerY + radius, 0.3,
+                    HoloChrome.argb(0x40, SCOPE));
+            for (int tick = 0; tick < 12; tick++) {
+                double a = Math.toRadians(tick * 30.0);
+                double inner = tick % 3 == 0 ? radius - 6.0 : radius - 3.0;
+                HoloDraw.line(buffer, pose, centerX + Math.cos(a) * inner, centerY + Math.sin(a) * inner,
+                        centerX + Math.cos(a) * (radius + 2.0), centerY + Math.sin(a) * (radius + 2.0), 0.5,
+                        HoloChrome.argb(0xB0, SCOPE));
+            }
+            HoloDraw.glow(buffer, pose, centerX, centerY, 4.0, HoloChrome.argb(0xFF, 0x80FFC0),
+                    HoloChrome.argb(0x00, 0x80FFC0));
+            HoloDraw.end();
+        } finally {
+            HoloDraw.restore();
         }
-        graphics.fill(centerX - 1, centerY - 1, centerX + 1, centerY + 1, 0xFF80FFC0);
     }
 
+    /** The velocity vector: a line of light from the centre with a bright head. */
     private void drawVector(GuiGraphics graphics, int x0, int y0, int dx, int dz, int color) {
-        int steps = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-        for (int i = 0; i <= steps; i++) {
-            int x = x0 + dx * i / steps;
-            int y = y0 + dz * i / steps;
-            graphics.fill(x, y, x + 2, y + 2, color);
+        if (dx == 0 && dz == 0) {
+            return;
+        }
+        graphics.flush();
+        Matrix4f pose = graphics.pose().last().pose();
+        int rgb = color & 0xFFFFFF;
+        try {
+            HoloDraw.additive();
+            BufferBuilder buffer = HoloDraw.begin();
+            HoloDraw.line(buffer, pose, x0, y0, x0 + dx, y0 + dz, 2.0, HoloChrome.argb(0x30, rgb));
+            HoloDraw.line(buffer, pose, x0, y0, x0 + dx, y0 + dz, 0.8, HoloChrome.argb(0x40, rgb),
+                    HoloChrome.argb(0xFF, rgb));
+            HoloDraw.diamond(buffer, pose, x0 + dx, y0 + dz, 3.0, HoloChrome.argb(0xFF, rgb));
+            HoloDraw.end();
+        } finally {
+            HoloDraw.restore();
         }
     }
 

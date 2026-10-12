@@ -246,14 +246,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         button -> requestNextColour())
                 .bounds(leftPos + colourSlot.x(), topPos + colourSlot.y(), colourSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         coveredByOverlay.add(shieldColourButton);
         TacticalConsolePanel.Slot engageSlot = TacticalConsolePanel.engageSlot();
         engageButton = addRenderableWidget(ConsoleButton.command(Component.translatable(ENGAGE_KEY),
                         button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL))
                 .bounds(leftPos + engageSlot.x(), topPos + engageSlot.y(), engageSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         coveredByOverlay.add(engageButton);
         engageShown = null;
         refreshEngage();
@@ -316,7 +316,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             }
         }).bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(tooltip))
-                .build();
+                .accent(HoloChrome.CONSOLE_TACTICAL).build();
     }
 
     /** How many weapon rows the seat's readiness report lists: the slots the fire key can cycle through. */
@@ -473,10 +473,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** A button that changes only what this screen shows; it sends nothing to the server. */
     private Button localButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
             Button.OnPress action) {
-        return Button.builder(label, action)
+        return HoloButton.holo(label, action)
                 .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(tooltip))
-                .build();
+                .accent(HoloChrome.CONSOLE_TACTICAL).build();
     }
 
     /**
@@ -585,7 +585,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             }
         }).bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(tooltip))
-                .build());
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
     }
 
     @Override

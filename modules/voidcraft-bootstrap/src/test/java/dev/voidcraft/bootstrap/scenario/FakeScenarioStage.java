@@ -66,6 +66,7 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
+    private boolean voidWorld;
     private int buildTop = 320;
     private int nextPlate;
     int deleted;
@@ -103,6 +104,11 @@ final class FakeScenarioStage implements ScenarioStage {
     /** @return how many chunks were forced in the background */
     int forcedInBackground() {
         return forcedInBackground;
+    }
+
+    /** Empties every column, as {@code voidcraft:space} is: the heightmap reads the build floor everywhere. */
+    void voidWorld(boolean empty) {
+        this.voidWorld = empty;
     }
 
     void roofed(boolean roofed) {
@@ -165,6 +171,26 @@ final class FakeScenarioStage implements ScenarioStage {
         this.world = world;
     }
 
+    private final Map<BlockRegion, String> reserved = new LinkedHashMap<>();
+
+    /** Marks space content a heightmap cannot see yet, which the survey must keep its arena clear of. */
+    void reserve(BlockRegion region, String what) {
+        reserved.put(region, what);
+    }
+
+    @Override
+    public Optional<String> reservedContent(DimensionKey dimension, BlockRegion region) {
+        for (Map.Entry<BlockRegion, String> each : reserved.entrySet()) {
+            BlockRegion other = each.getKey();
+            if (other.max().x() >= region.min().x() && other.min().x() <= region.max().x()
+                    && other.max().y() >= region.min().y() && other.min().y() <= region.max().y()
+                    && other.max().z() >= region.min().z() && other.min().z() <= region.max().z()) {
+                return Optional.of(each.getValue());
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Puts something in the way, which the survey must steer around. */
     void obstruct(BlockRegion region) {
         obstructions.add(region);
@@ -198,7 +224,7 @@ final class FakeScenarioStage implements ScenarioStage {
         if (!areaLoaded(dimension, minX, minZ, maxX, maxZ)) {
             return OptionalInt.empty();
         }
-        int highest = SURFACE_Y;
+        int highest = voidWorld ? -65 : SURFACE_Y;
         for (BlockRegion region : obstructions) {
             if (region.max().x() >= minX && region.min().x() <= maxX && region.max().z() >= minZ
                     && region.min().z() <= maxZ) {

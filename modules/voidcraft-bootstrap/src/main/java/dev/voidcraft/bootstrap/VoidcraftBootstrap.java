@@ -1928,6 +1928,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
                 }
             });
+            // A scenario arena in voidcraft:space must not stand where a rock, station or wreck will be realized.
+            scenarioStage.contentGuard((dimension, region) -> {
+                dev.voidcraft.bootstrap.space.SpaceRuntime runtime = space;
+                return runtime == null ? java.util.Optional.empty() : runtime.contentIn(dimension, region);
+            });
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
