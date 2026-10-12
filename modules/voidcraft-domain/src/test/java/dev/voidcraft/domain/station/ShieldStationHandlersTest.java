@@ -221,6 +221,9 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SET_TRACKS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
+        // ADR-0119: tractor designations exist globally, but this suite does not exercise them.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SELECT_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_RELEASE_TARGET));
         bus.start();
 
         ship = admit();
