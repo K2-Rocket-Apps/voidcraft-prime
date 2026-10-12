@@ -1,8 +1,9 @@
 # ADR-0120: The Fleet Battle alpha match model
 
-- **Status:** **Accepted by the repository owner**, 2026-10-12. The owner chose each decision below from written
-  options in the Issue #311 session; the options they were offered and what they chose are recorded under
-  "Decision record".
+- **Status:** **Accepted by the repository owner**, 2026-10-12, for the choices under "Decision record": the owner
+  chose each of those from written options in the Issue #311 session. The remaining details, listed under
+  "Defaults the owner has not yet chosen", are **Proposed** until the owner approves this pull request or changes
+  them.
 - **Decision date:** 2026-10-12
 - **Owning issue:** [#311](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/311), the first issue on the
   Public Alpha critical path of roadmap [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335).
@@ -38,10 +39,10 @@ whether crew can die.
 
 | What | Measured | Source |
 |---|---|---|
-| Small scenario, start to outcome | 36.9 s (`damage-control`) to 68.9 s (`ambush`) | `verification/combat-scenarios/README.md` |
+| Small scenario, start to outcome | 36.9 s (`damage-control`) to 68.9 s (`ambush`), on the Resolute and raider hulls, not the Endeavour or Strake | `verification/combat-scenarios/README.md` |
 | Cosco fleet setup | 161 to 179 s, p95 tick 55.6 to 66.3 ms | `verification/fleet-cosco/README.md`, ADR-0097 |
 | Fleet battle time limit | 18,000 ticks (15 min) | `FleetScenario.MAX_BATTLE_TICKS` |
-| Station lease | 5 s | ADR-0018; `PhysicalStationHost` |
+| Station lease | 5 s (100 ticks) | `StationPolicy.standard()` |
 
 No measurement exists yet for four small hulls set up at once, or for a match with 2 or more human clients
 (no live run has ever had two humans in one fight). The time budgets below are therefore targets that #326
@@ -70,17 +71,23 @@ human side run the same rules.
 - **Sides:** exactly two.
 - **Ships per side:** 1 or 2, the same count on both sides. The match decides the count before setup from how many
   humans are queued (#322); 1 per side is the minimum.
-- **Seats:** every crew role the hull fits is offered to players: Captain, Helm, Tactical, Engineering, Science and
-  Damage Control, plus Operations if ADR-0119 is accepted. The viewscreen console is not a crew seat.
-- **Players:** minimum 1, maximum one human per crew seat across the match: 24 with six roles, 28 with
-  Operations.
+- **Seats:** a seat is one **crew console** the hull carries, not one role. Every crew console is offered to
+  players: Captain, Helm, Tactical, Operations, Science, Damage Control, and both Engineering consoles (bridge and
+  aft). That is 8 seats on the Endeavour and 8 on the Strake (`EndeavourHull`, `StrakeHull`, `docs/uss-strake.md`).
+  Both hulls already place an Operations console, so it is a seat whatever ADR-0119's status; if ADR-0119 is not
+  accepted, that console's seat goes with it. The viewscreen console is not a crew seat.
+- **Players:** minimum 1, maximum one human per seat: 32 with four hulls.
 - **Empty seats:** every seat no human holds is held by a **seated NPC crew member** (#336) through the same PHYSICAL
-  station pipeline as a player. A match ship never has an unmanned role while the match runs, except for the
-  respawn window in D10.
-- **NPC count:** at most one per seat, so at most 28 per match. That is under the ≤ 50 #336 is measured against.
+  station pipeline as a player. A seat is unmanned only in these windows:
+  - the 5 s reclaim grace after a human leaves, dies or disconnects (D10), during which a human who comes back keeps it;
+  - an NPC's 30 s respawn after the enemy kills it (D10).
+  When a seated human dies, their seat is released and an NPC reclaims it after the same 5 s grace. The human takes
+  any free or NPC-held seat when they respawn.
+- **NPC count:** at most one per seat, so at most 32 per match. That is under the ≤ 50 #336 is measured against.
 
-*Rationale.* Two ships per side gives friends separate ships, and four small hulls stay close to the five-ship load
-of `scenario fleet` that runs today.
+*Rationale.* Two ships per side gives friends separate ships, and four small hulls stay under the six-hull load of
+`scenario fleet` (the Endeavour against five corvettes) that runs today. A seat per console rather than per role
+because the pipeline leases consoles, so a second Engineering console is a second place a person can stand.
 
 *Implemented by:* #313, #316 (crew assignment and NPC fill), #336.
 
@@ -89,8 +96,10 @@ of `scenario fleet` that runs today.
 - **In:** the **Endeavour** (43 m, every console) and the **USS Strake** (STANDARD, about 10k blocks). Both sides
   draw from the same roster; #323 decides the pairings.
 - **Out:** the **USS Cosco** and the **USS Tempest**. The Cosco's fleet setup is 161 to 179 s with p95 ticks of
-  55.6 to 66.3 ms and a 6 GB client heap, and #294 (VS load freeze) and #295 (VS `collideWithShips` crash) are open.
-  The Tempest is generated by the same code at a quarter of the size and carries the same open issues.
+  55.6 to 66.3 ms, and its measured runs gave the client `-Xmx7G` (ADR-0097; `verification/uss-cosco/README.md`).
+  #294 (VS load freeze), #295 (VS `collideWithShips` crash), #296 (tick lag) and #297 (setup time) are open.
+  The Tempest is generated by the same code at about a fifth of the size (243,707 against 1,180,242 blocks,
+  `docs/uss-tempest.md`) and carries the same open VS issues.
 - **Out:** the corvettes, gunboats and torpedo boats. They carry at most a partial bridge (the gunboat has a Tactical
   and an Engineering console and no Helm, `ScenarioHulls.gunboat`), so they cannot offer the roles D2 promises a
   player. They stay available to developer scenarios.
@@ -109,12 +118,16 @@ A hull is added to the roster only by amending this record, after #323 shows it 
 | `MISSION_KILLED` | Cannot fight: #312 defines the measure (at least: no usable propulsion, or no weapon that can fire). It is decided from committed component, power and damage state, never from a hit counter. |
 | `DESTROYED` | The hull is broken beyond #312's structural threshold. |
 
-The states only move toward `DESTROYED` during a match. A mission-killed ship that is repaired back to fighting
-order becomes `OPERATIONAL` again: repair is a game mechanic and must matter.
+**Transitions.** `OPERATIONAL` and `MISSION_KILLED` move both ways: damage mission-kills a ship, and repair brings a
+mission-killed ship back to `OPERATIONAL` the moment it can fight again, **at any time during the match**. Its crew
+can repair it while a sister ship is still fighting, and bring it back into the battle. `DESTROYED` is terminal: a
+destroyed ship never returns in that match.
 
 **Match outcome:**
 
-1. A side is **out** when none of its ships is `OPERATIONAL`.
+1. When none of a side's ships is `OPERATIONAL`, that side's **60 s repair window** starts. If any of its ships
+   returns to `OPERATIONAL` within it, the window closes and the side fights on. If the window runs out, or every
+   ship of the side is `DESTROYED`, the side is **out**.
 2. When exactly one side is still in, that side **wins**.
 3. When both sides go out on the same Voidcraft tick, it is a **draw**.
 4. At the **time limit** (D6) with both sides in, it is a **draw**.
@@ -122,8 +135,11 @@ order becomes `OPERATIONAL` again: repair is a game mechanic and must matter.
 6. A match with **no human connected on either side for 60 s** ends as **abandoned**: it is reset and recorded with
    no winner. This is an operational rule, not a game outcome, and #313 may tune the 60 s.
 
-*Rationale.* "Last side operational" makes escorts and repair matter, unlike today's flagship-kill rule. A timer
-keeps a stalemate from holding the server.
+*Rationale.* "Last side operational" makes escorts and repair matter, unlike today's flagship-kill rule. The repair
+window makes Engineering and Damage Control matter to the end: without it, a 1-ship-per-side match would end on the
+first mission kill and repair would never decide one. The window is counted in Voidcraft ticks. If both windows
+are running when the time limit falls, rule 4 makes it a draw. A time limit keeps a stalemate from holding the
+server.
 
 *Implemented by:* #312 (ship states), #313 (outcome rule), #319 (results and record).
 
@@ -139,6 +155,12 @@ keeps a stalemate from holding the server.
   friendly-fire rules). Match code never reads them as the source of a side. Outside matches,
   `ScoreboardActorTeams` behaves as it does today.
 - Everything here is decided on the server. A client only renders the side it is told.
+
+*Rationale.* Sides on ships, not players, because a ship can be crewed entirely by NPCs (D1), and IFF, claims and
+station access are already per-ship questions. Today IFF is rebuilt from the teams of whoever is seated
+(`IffAssessor`), so an unseated ship has no side. A ship-owned side is decidable on the server without reading any
+player state, which is #311's multiplayer requirement. Scoreboard teams stay a mirror so vanilla nameplates and
+friendly fire agree with the match without becoming a second source of truth.
 
 *Implemented by:* #314 (sides, crew-gated consoles, match claims).
 
@@ -167,11 +189,18 @@ matches are deferred to #333, which ADR-0102 already places after M3.
   player cannot grief their own hull or repair by building.
 - **Inventory:** on joining, the player's own inventory is stored server-side and replaced with a role kit (#316).
   It is given back when the match ends or they leave. Nothing in the kit leaves the match.
-- **Death:** the player respawns at their own ship's spawn cell after 10 s. If their ship is `MISSION_KILLED` or
-  `DESTROYED` with no `OPERATIONAL` ship left on their side, they spectate until the match ends.
+- **Death:** the player respawns after 10 s at their own ship's spawn cell, so the crew of a mission-killed ship
+  respawn aboard and can repair her. If their ship is `DESTROYED`, they respawn aboard a sister ship of their side
+  that is not destroyed, and join her crew. If every ship of their side is destroyed, they spectate until the match
+  ends.
 - **Disconnect:** an NPC reclaims their seat after the 5 s grace (D10). If they rejoin while the match runs, they
   return to the same ship and side and can take any seat that is free or NPC-held.
 - #318 designs these rules; this record only fixes the policy.
+
+*Rationale.* Adventure mode is the owner's choice: it keeps consoles and repair tools working while stopping a player
+building or breaking their own hull. Storing the inventory means a match can never cost or gain a player items.
+Respawning aboard keeps a dead player in the fight and lets a mission-killed ship's crew get back to repairing her
+inside D4's window. Rejoining the same ship and side keeps a disconnect from changing the teams.
 
 *Implemented by:* #316, #318.
 
@@ -187,19 +216,31 @@ matches are deferred to #333, which ADR-0102 already places after M3.
 - Concurrent matches (#333).
 - Surrender and forfeit votes.
 
+*Rationale.* Each item is either a later milestone on #335 (M4, M5), a system the alpha's fight does not need, or a
+known risk (the capital hulls in D3). Boarding is out because #336 seats NPCs without walking or pathfinding, so a
+boarder would meet crew who cannot move to defend the ship.
+
+*Implemented by:* none in M1 to M3. The issues named above own each item.
+
 ### D10. NPC crew policy
 
 - **Damage: killable by the enemy side only.** An NPC crew member can be killed by an enemy-side player, or by
   ship damage whose provenance names an enemy-side ship (weapon hits, explosions it caused). Damage from its own side
   and damage with no attributable enemy source are refused. This needs a crew damage path that the alpha otherwise
-  would not have; #336 owns it.
+  would not have; #336 owns it. *Rationale:* the owner chose killable crew. Limiting it to the enemy side stops a
+  teammate griefing their own ship by killing its Helm, which is the main risk of killable NPCs.
 - **Respawn: 30 s**, at the NPC's seat if it is free, or at its standby cell if a human holds the seat. While it is
-  dead, its station is unmanned. That window is the tactical reason to target crew.
+  dead, its station is unmanned. That window is the tactical reason to target crew. *Rationale:* the owner's choice.
+  30 s is long enough to matter in a 15-minute match and short enough not to decide it alone.
 - **Vacating: the NPC stands at a standby cell** beside its console when a human takes the station. It stays visible
-  and reclaims the seat from there.
+  and reclaims the seat from there. *Rationale:* players can still see the crew, and reclaiming does not spawn a new
+  entity.
 - **Reclaim grace: 5 s**, the lease length. A human who clicks the console again within it keeps the seat.
+  *Rationale:* the lease already expires after 5 s, so the NPC reclaims exactly when the human's lease could no
+  longer be renewed, and no second timer is needed.
 - **Naming and appearance:** a nameplate of the form `Helm — Lt. Vance (AI)`, a uniform colour per role, and the
   side's colour or badge. The enemy learns who crews a station only by seeing the NPC (#336's disclosure rule).
+  *Rationale:* #336's requirement that players can see who controls each station. The form is #336's example.
 - **Bodiless automation outside matches is kept.** On a match ship, automation never opens a `SERVER` seat: every
   automated station is held by an NPC. **Outside matches** (survival play, scenarios), ENGAGE ALL and `CourseKeeper`
   keep their bodiless `SERVER` seats, as today. A player alone on a ship on a survival server can press ENGAGE ALL or
@@ -231,6 +272,22 @@ The owner was offered these options on 2026-10-12, with the recommendation first
 | 10b | Who and how fast | Enemies only, 30 s (rec.); anyone, 30 s; enemies only, 10 s | **Enemies only, 30 s** |
 | 10c | Vacating | Standby spot (rec.); despawn | **Standby spot** |
 | 10d | Ghost rule outside matches | Everywhere, with an NPC (rec.); match ships only, bodiless outside | **Match ships only**: "on my survival server they want to press buttons and leave consoles and it still stays, like ENGAGE ALL, Helm" |
+| 4a | Repair before a side is out | 60 s repair window (rec.); ends immediately; 30 s window | **60 s window**, and "other ships from each side can repair while the last ship is shooting": any mission-killed ship can return at any time |
+
+### Defaults the owner has not yet chosen
+
+These were written to complete the record. They are Proposed until the owner approves this pull request or changes
+them:
+
+- D2: a seat is a console (8 per hull, including the aft Engineering console).
+- D4 rule 6: a match with no human connected for 60 s ends as abandoned.
+- D5: the whole side model, including scoreboard teams as a derived mirror (it follows the issue's own statement).
+- D6: the 90 s setup target and 30 s of results (both offered with the "15 min" option, but not asked separately).
+- D7: one match per server (it follows the issue and ADR-0102).
+- D8: the 10 s respawn, respawning aboard a sister ship, inventory storage, and rejoining the same ship and side
+  (offered with "Adventure, kit, respawn aboard", but not asked separately).
+- D9: the exclusions, including boarding.
+- D10: the 5 s reclaim grace and the nameplate form.
 
 ## Consequences
 
@@ -238,7 +295,9 @@ The owner was offered these options on 2026-10-12, with the recommendation first
   side or by unattributed damage", and it gains a respawn test.
 - #336's Definition of Done no longer amends ADR-0087 or ADR-0091.
 - #323 balances mirror PvP matches over the Endeavour and the Strake.
-- #326 must measure D6's setup budget with four hulls, up to 28 NPCs, and two or more clients.
+- #312's state machine has a two-way edge between `OPERATIONAL` and `MISSION_KILLED`, and #313 runs D4's repair
+  window.
+- #326 must measure D6's setup budget with four hulls, up to 32 NPCs, and two or more clients.
 
 ## Alternatives rejected
 
@@ -247,3 +306,5 @@ The owner was offered these options on 2026-10-12, with the recommendation first
 - **Invulnerable NPCs.** Simpler and closes a griefing hole. Rejected by the owner; D10 limits the hole to the enemy
   side.
 - **No bodiless automation anywhere.** One code path. Rejected by the owner to keep survival play as it is.
+- **A side is out the moment it has no operational ship.** Simpler, but repair could never decide a match. Rejected by
+  the owner for the 60 s window.
