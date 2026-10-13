@@ -493,6 +493,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
+        // ADR-0124/0125: the physical chairs, their seat entity and the seat channel.
+        dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
@@ -511,6 +513,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            // ADR-0124: a seated player stands up before anything below closes their station, so they come back on
+            // the deck, and the seat (never saved) cannot outlive them.
+            dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairGateway().disconnect(handler.getPlayer());
@@ -1246,7 +1251,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, damage, registry, stationProtocol, HullImpactFeedbackTuning.defaults());
         ships.lifecycle().addLifecycleListener(hullImpactReplication);
         HelmCommands helmCommands = new HelmCommands(helm);
-        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
+        // ADR-0125: a single-seat ship's Conn holds the stick as a Helm does.
+        stationProtocol.addLeaseListener(
+                new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES));
         PowerCommands powerCommands =
                 new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =
@@ -1555,6 +1562,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
+        // ADR-0124 D5: a player stood up from a chair is put on the deck through her live frame, and told the
+        // ship-frame point exactly as a turbolift arrival is.
+        dev.voidcraft.adapter.fabric.seat.SeatRegistrations.install(
+                new dev.voidcraft.application.seat.SeatGateway(ships.locator(), ships.state(), ships.blocks()),
+                (player, stand) -> placing.placed(player, stand.ship(), stand.shipFeet()));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
@@ -2226,6 +2238,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        // ADR-0124: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
+        // seat's failsafe never wait for a slowed simulation.
+        dev.voidcraft.adapter.fabric.seat.SeatService.tick(server);
         // Every server tick, ahead of the slow-motion gate: players move at full speed under
         // ADR-0059, and the field that holds them has to follow them at the same speed.
         dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
@@ -2444,6 +2459,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
             crewGravity = null;
@@ -2592,6 +2608,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             emissive = null;

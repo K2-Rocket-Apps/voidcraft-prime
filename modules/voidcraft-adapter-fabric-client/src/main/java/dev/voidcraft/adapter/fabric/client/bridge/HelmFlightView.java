@@ -61,6 +61,20 @@ public final class HelmFlightView {
         allStop = key("key.voidcraft.helm.all_stop", GLFW.GLFW_KEY_X);
     }
 
+    /**
+     * The Helm's attitude and stop keys as held this tick, for a seated pilot (ADR-0125 D6), who flies with the
+     * same rebindable keys as the Helm's flight view rather than a second set bound over them.
+     *
+     * @return yaw left, yaw right, pitch up, pitch down, roll left, roll right, all stop
+     */
+    public static boolean[] attitudeKeysDown() {
+        if (yawLeft == null) {
+            return new boolean[7];
+        }
+        return new boolean[] {yawLeft.isDown(), yawRight.isDown(), pitchUp.isDown(), pitchDown.isDown(),
+            rollLeft.isDown(), rollRight.isDown(), allStop.isDown()};
+    }
+
     private static KeyMapping key(String name, int glfwKey) {
         return KeyBindingHelper.registerKeyBinding(new KeyMapping(name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
     }

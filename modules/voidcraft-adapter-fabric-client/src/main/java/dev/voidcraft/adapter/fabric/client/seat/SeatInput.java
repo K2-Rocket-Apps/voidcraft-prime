@@ -1,0 +1,331 @@
+package dev.voidcraft.adapter.fabric.client.seat;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.hud.OverlayContact;
+import dev.voidcraft.client.hud.OverlayContacts;
+import dev.voidcraft.client.seat.HoldTimer;
+import dev.voidcraft.client.seat.ReticlePicker;
+import dev.voidcraft.client.seat.StickComposer;
+import dev.voidcraft.contract.seat.SeatCommand;
+import dev.voidcraft.contract.seat.SeatPage;
+import dev.voidcraft.model.power.PowerFamily;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * A seated pilot's controls (ADR-0125 D6): turns held keys, the mouse and the wheel into seat requests, and keeps
+ * vanilla's own uses of those inputs out of the way while a Voidcraft seat is ridden.
+ *
+ * <p>Flight reuses the player's own movement bindings and the Helm's attitude bindings; every seat-only action has a
+ * mapping of its own on a key vanilla leaves free, because Minecraft gives one key to one mapping and a seat binding
+ * laid over a vanilla key would take that key from vanilla everywhere, not only in the seat. Chat, Escape and every
+ * screen keep working: any open screen pauses the seat's input.
+ *
+ * <p>Nothing here decides an outcome. Every press is a request the server answers through the station pipeline.
+ */
+public final class SeatInput {
+
+    /** The category every seat mapping is listed under in Controls. */
+    public static final String CATEGORY = "key.categories.voidcraft.seat";
+    /** How long the sneak key is held to stand up: 0.6 s. */
+    public static final int STAND_TICKS = 12;
+    /** How long the release key is held to give up control: 1 s. */
+    public static final int RELEASE_TICKS = 20;
+    /** How far one wheel notch moves the throttle lever, in permille. */
+    public static final int WHEEL_STEP_PERMILLE = 20;
+
+    private static KeyMapping mouseFlight;
+    private static KeyMapping freeLook;
+    private static KeyMapping throttleUp;
+    private static KeyMapping throttleDown;
+    private static KeyMapping targetReticle;
+    private static KeyMapping targetNext;
+    private static KeyMapping targetRelease;
+    private static KeyMapping fireGroup;
+    private static KeyMapping pointDefence;
+    private static KeyMapping release;
+    private static KeyMapping powerEngines;
+    private static KeyMapping powerShields;
+    private static KeyMapping powerWeapons;
+    private static KeyMapping powerBalance;
+    private static final KeyMapping[] SHIELD_FOCUS = new KeyMapping[ShieldRegion.values().length];
+    private static final HoldTimer STAND = new HoldTimer(STAND_TICKS);
+    private static final HoldTimer RELEASE = new HoldTimer(RELEASE_TICKS);
+
+    private static int[] lastStick = new int[6];
+    private static boolean pointDefenceOn = true;
+    private static int pendingThrottle;
+    private static int lastThrottle = -1;
+
+    private SeatInput() {
+    }
+
+    static void register() {
+        mouseFlight = key("mouse_flight", GLFW.GLFW_KEY_CAPS_LOCK);
+        freeLook = key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
+        throttleUp = key("throttle_up", GLFW.GLFW_KEY_R);
+        throttleDown = key("throttle_down", GLFW.GLFW_KEY_G);
+        targetReticle = key("target_reticle", GLFW.GLFW_KEY_Y);
+        targetNext = key("target_next", GLFW.GLFW_KEY_U);
+        targetRelease = key("target_release", GLFW.GLFW_KEY_J);
+        fireGroup = key("fire_group", GLFW.GLFW_KEY_B);
+        pointDefence = key("point_defence", GLFW.GLFW_KEY_O);
+        release = key("release", GLFW.GLFW_KEY_BACKSPACE);
+        powerEngines = key("power_engines", GLFW.GLFW_KEY_F6);
+        powerShields = key("power_shields", GLFW.GLFW_KEY_F7);
+        powerWeapons = key("power_weapons", GLFW.GLFW_KEY_F8);
+        powerBalance = key("power_balance", GLFW.GLFW_KEY_F9);
+        int[] numpad = {GLFW.GLFW_KEY_KP_8, GLFW.GLFW_KEY_KP_2, GLFW.GLFW_KEY_KP_4, GLFW.GLFW_KEY_KP_6,
+            GLFW.GLFW_KEY_KP_9, GLFW.GLFW_KEY_KP_3};
+        ShieldRegion[] regions = ShieldRegion.values();
+        for (int index = 0; index < regions.length; index++) {
+            SHIELD_FOCUS[index] = key("shield_" + regions[index].name().toLowerCase(java.util.Locale.ROOT),
+                    numpad[index % numpad.length]);
+        }
+    }
+
+    private static KeyMapping key(String name, int glfwKey) {
+        return KeyBindingHelper.registerKeyBinding(
+                new KeyMapping("key.voidcraft.seat." + name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
+    }
+
+    /**
+     * Before vanilla reads its key presses, a seated pilot's number keys choose a focus and their triggers fire;
+     * the presses are consumed so vanilla does not also change the hotbar slot, drop the held item or swing.
+     *
+     * @param minecraft the client
+     */
+    public static void beforeKeybinds(Minecraft minecraft) {
+        if (minecraft.screen != null || !SeatClientState.seated()) {
+            return;
+        }
+        Options options = minecraft.options;
+        for (int slot = 0; slot < options.keyHotbarSlots.length; slot++) {
+            while (options.keyHotbarSlots[slot].consumeClick()) {
+                SeatClientState.mode(SeatClientState.mode().orSlot(slot));
+            }
+        }
+        while (options.keyDrop.consumeClick()) {
+            // Nothing to drop from a chair.
+        }
+        while (options.keySwapOffhand.consumeClick()) {
+            // Hands are on the controls.
+        }
+        while (options.keyPickItem.consumeClick()) {
+            // Nothing to pick from a chair.
+        }
+        while (options.keyAttack.consumeClick()) {
+            List<SeatFireGroups.Group> groups = SeatFireGroups.of(readiness());
+            SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, group.button()));
+        }
+        while (options.keyUse.consumeClick()) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, TacticalBankButtons.TORPEDO_SALVO));
+        }
+    }
+
+    /**
+     * One wheel notch while seated moves the throttle lever instead of the hotbar.
+     *
+     * @param notches the wheel's notches, positive away from the pilot
+     * @return true when the seat took the scroll
+     */
+    public static boolean scrolled(double notches) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null || !SeatClientState.seated() || notches == 0.0) {
+            return false;
+        }
+        pendingThrottle += (int) Math.round(Math.signum(notches)) * WHEEL_STEP_PERMILLE;
+        return true;
+    }
+
+    /**
+     * The mouse would turn the seated pilot's head: with mouse flight on and free look not held, it moves the
+     * virtual stick instead.
+     *
+     * @param yawDelta the yaw the mouse asked for, in vanilla's turn units (0.15 of a degree)
+     * @param pitchDelta the pitch the mouse asked for, in the same units
+     * @return true when the stick took the movement
+     */
+    public static boolean turned(double yawDelta, double pitchDelta) {
+        if (!SeatClientState.mouseFlight() || SeatClientState.freeLook() || !SeatClientState.seated()) {
+            return false;
+        }
+        SeatClientState.stick().move(yawDelta * 0.15, pitchDelta * 0.15);
+        return true;
+    }
+
+    static void tick(Minecraft minecraft) {
+        SeatClientState.advanceTick();
+        LocalPlayer player = minecraft.player;
+        if (player == null || !SeatClientState.seated()) {
+            lastStick = new int[6];
+            lastThrottle = -1;
+            pendingThrottle = 0;
+            return;
+        }
+        Options options = minecraft.options;
+        boolean screenOpen = minecraft.screen != null;
+        // Standing up first, and even with a screen open: it is the one control that must always work.
+        if (STAND.tick(options.keyShift.isDown())) {
+            SeatNetworking.send(new SeatCommand.Stand());
+            return;
+        }
+        if (screenOpen) {
+            SeatClientState.freeLook(false);
+            return;
+        }
+        SeatClientState.freeLook(freeLook.isDown());
+        boolean held = RELEASE.tick(release.isDown());
+        if (held) {
+            SeatNetworking.send(new SeatCommand.Release());
+        } else if (RELEASE.tapped()) {
+            SeatNetworking.send(new SeatCommand.Take());
+        }
+        while (mouseFlight.consumeClick()) {
+            SeatClientState.toggleMouseFlight();
+        }
+        while (throttleUp.consumeClick()) {
+            pendingThrottle += 100;
+        }
+        while (throttleDown.consumeClick()) {
+            pendingThrottle -= 100;
+        }
+        while (fireGroup.consumeClick()) {
+            SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
+        }
+        while (pointDefence.consumeClick()) {
+            pointDefenceOn = !pointDefenceOn;
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, pointDefenceOn
+                    ? TacticalBankButtons.POINT_DEFENSE_AUTO_ALL : TacticalBankButtons.POINT_DEFENSE_OFF_ALL));
+        }
+        while (targetNext.consumeClick()) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL,
+                    BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT));
+        }
+        while (targetRelease.consumeClick()) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL,
+                    BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET));
+        }
+        while (targetReticle.consumeClick()) {
+            reticleTarget(player).ifPresent(token -> SeatNetworking.send(new SeatCommand.Designate(token)));
+        }
+        power(powerEngines, PowerFamily.ENGINES);
+        power(powerShields, PowerFamily.SHIELDS);
+        power(powerWeapons, PowerFamily.WEAPONS);
+        while (powerBalance.consumeClick()) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM, HelmNavKeys.POWER_BALANCE));
+        }
+        ShieldRegion[] regions = ShieldRegion.values();
+        for (int index = 0; index < regions.length; index++) {
+            while (SHIELD_FOCUS[index].consumeClick()) {
+                focusShields(regions, index);
+            }
+        }
+        sendThrottle();
+        sendStick(options);
+    }
+
+    private static void power(KeyMapping key, PowerFamily family) {
+        while (key.consumeClick()) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM, HelmNavKeys.powerSetId(family, 8)));
+        }
+    }
+
+    /** One region raised to high priority, every other lowered: Engineering's allocation keys, six presses. */
+    private static void focusShields(ShieldRegion[] regions, int focused) {
+        for (int index = 0; index < regions.length; index++) {
+            int button = BridgeStationBlockEntity.BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE + index * 2
+                    + (index == focused ? 1 : 0);
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.ENGINEERING, button));
+        }
+    }
+
+    private static void sendThrottle() {
+        if (pendingThrottle == 0) {
+            return;
+        }
+        int base = lastThrottle >= 0 ? lastThrottle : SeatHelmWords.throttlePermille().orElse(0);
+        int next = Math.max(0, Math.min(1000, base + pendingThrottle));
+        pendingThrottle = 0;
+        if (next != base || lastThrottle < 0) {
+            SeatNetworking.send(new SeatCommand.Throttle(next));
+        }
+        lastThrottle = next;
+    }
+
+    private static void sendStick(Options options) {
+        boolean[] helm = HelmFlightView.attitudeKeysDown();
+        if (helm[6]) {
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM,
+                    BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8));
+            SeatClientState.stick().centre();
+            lastStick = new int[6];
+            return;
+        }
+        StickComposer.Keys keys = new StickComposer.Keys(options.keyUp.isDown(), options.keyDown.isDown(),
+                options.keyLeft.isDown(), options.keyRight.isDown(), options.keyJump.isDown(),
+                options.keySprint.isDown(), helm[2], helm[3], helm[0], helm[1], helm[4], helm[5]);
+        int[] axes = StickComposer.compose(keys,
+                SeatClientState.mouseFlight() && !SeatClientState.freeLook() ? SeatClientState.stick() : null);
+        if (!Arrays.equals(axes, lastStick)) {
+            SeatNetworking.send(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));
+            lastStick = axes;
+        }
+    }
+
+    /** The contact nearest the reticle, from this seat's own disclosed picture. */
+    private static OptionalLong reticleTarget(LocalPlayer player) {
+        Optional<OverlayContacts> contacts = ScienceClientState.current().map(OverlayContacts::of);
+        if (contacts.isEmpty()) {
+            return OptionalLong.empty();
+        }
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0f);
+        List<ReticlePicker.Candidate> candidates = new ArrayList<>();
+        for (OverlayContact contact : contacts.get().contacts()) {
+            if (contact.positioned()) {
+                candidates.add(new ReticlePicker.Candidate(contact.token().value(),
+                        contact.positionX() - eye.x, contact.positionY() - eye.y, contact.positionZ() - eye.z));
+            }
+        }
+        return ReticlePicker.nearest(look.x, look.y, look.z, candidates);
+    }
+
+    /** @return the readiness report for the ship the local player is aboard */
+    static Optional<dev.voidcraft.contract.tactical.TacticalReadinessProjection> readiness() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.shipCarrying(player).flatMap(TacticalReadinessClientState::report);
+    }
+
+    /** @return how far through the stand-up hold the sneak key is, 0 to 1 */
+    public static double standProgress() {
+        return STAND.progress();
+    }
+
+    /** @return how far through the release hold the release key is, 0 to 1 */
+    public static double releaseProgress() {
+        return RELEASE.progress();
+    }
+}

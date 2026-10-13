@@ -243,6 +243,16 @@ public final class PhysicalStationHost {
     }
 
     /**
+     * Whether anybody is seated here at all: what a chair asks before it builds its occupant's status pages
+     * (ADR-0125 D5), so an empty chair costs nothing.
+     *
+     * @return true when at least one operator holds a session at this console
+     */
+    public boolean hasSeated() {
+        return !sessions.isEmpty();
+    }
+
+    /**
      * Renews the session and control lease of every operator still seated here.
      *
      * <p><b>Why a console has to do this every tick.</b> {@link StationPolicy#leaseTimeoutTicks} is

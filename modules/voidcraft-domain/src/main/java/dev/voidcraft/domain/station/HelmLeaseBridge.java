@@ -7,12 +7,14 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.LeaseEndReason;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Binds Helm's control token to the station lease for one role.
@@ -46,8 +48,15 @@ import java.util.Objects;
 @CalledOn(ThreadRole.GAME)
 public final class HelmLeaseBridge implements StationLeaseListener {
 
+    /**
+     * The roles a server grants the flight token to (ADR-0125): the Helm, and the Conn, whose one seat flies a
+     * single-seat craft. The first flight lease on a ship holds it.
+     */
+    public static final Set<StationRole> PILOT_ROLES =
+            Set.of(StationRoles.HELM, StationRoles.CONN);
+
     private final HelmCommands helm;
-    private final StationRole flightRole;
+    private final Set<StationRole> flightRoles;
     private final Map<ShipKey, Long> controlling = new LinkedHashMap<>();
     private long refusedBindings;
 
@@ -56,8 +65,23 @@ public final class HelmLeaseBridge implements StationLeaseListener {
      * @param flightRole the role whose lease grants flight control
      */
     public HelmLeaseBridge(HelmCommands helm, StationRole flightRole) {
+        this(helm, Set.of(Objects.requireNonNull(flightRole, "flightRole")));
+    }
+
+    /**
+     * A bridge for several flight roles: the Helm, and the single-seat Conn (ADR-0125), whose one seat
+     * holds the stick of a ship with no Helm console. The incumbency rule is unchanged across roles: the
+     * first flight lease on a ship holds the token, whichever of these roles it is.
+     *
+     * @param helm the Helm origin gate
+     * @param flightRoles the roles whose leases grant flight control; not empty
+     */
+    public HelmLeaseBridge(HelmCommands helm, Set<StationRole> flightRoles) {
         this.helm = Objects.requireNonNull(helm, "helm");
-        this.flightRole = Objects.requireNonNull(flightRole, "flightRole");
+        this.flightRoles = Set.copyOf(Objects.requireNonNull(flightRoles, "flightRoles"));
+        if (this.flightRoles.isEmpty()) {
+            throw new IllegalArgumentException("a flight lease bridge needs at least one flight role");
+        }
     }
 
     /**
@@ -86,7 +110,7 @@ public final class HelmLeaseBridge implements StationLeaseListener {
 
     @Override
     public void onLeaseGranted(ControlLease lease, ShipHandle ship, TickStamp tick) {
-        if (!lease.role().equals(flightRole)) {
+        if (!flightRoles.contains(lease.role())) {
             return;
         }
         long incumbent = controlling.getOrDefault(lease.ship(), 0L);
@@ -108,7 +132,7 @@ public final class HelmLeaseBridge implements StationLeaseListener {
     @Override
     public void onLeaseEnded(
             ControlLease lease, LeaseEndReason reason, ShipHandle ship, TickStamp tick) {
-        if (!lease.role().equals(flightRole)) {
+        if (!flightRoles.contains(lease.role())) {
             return;
         }
         // Revoke only when the ending lease is still the one control is bound to. An

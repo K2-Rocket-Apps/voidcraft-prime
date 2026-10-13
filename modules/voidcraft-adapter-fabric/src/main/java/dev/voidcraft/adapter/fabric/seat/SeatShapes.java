@@ -1,0 +1,64 @@
+package dev.voidcraft.adapter.fabric.seat;
+
+import java.util.EnumMap;
+import java.util.Map;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/**
+ * A chair's outline and collision, per half and facing: the plinth, the seat pan and the armrests below, the
+ * backrest and headrest above. Built once; never per query.
+ */
+final class SeatShapes {
+
+    private static final Map<Direction, VoxelShape> LOWER = new EnumMap<>(Direction.class);
+    private static final Map<Direction, VoxelShape> UPPER = new EnumMap<>(Direction.class);
+
+    static {
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            LOWER.put(facing, Shapes.or(
+                    box(facing, 3, 0, 3, 13, 2, 13),
+                    box(facing, 6, 2, 6, 10, 6, 10),
+                    box(facing, 1, 6, 1, 15, 9, 14),
+                    box(facing, 0, 9, 2, 2, 13, 13),
+                    box(facing, 14, 9, 2, 16, 13, 13),
+                    box(facing, 2, 9, 12, 14, 16, 16)));
+            UPPER.put(facing, Shapes.or(
+                    box(facing, 2, 0, 12, 14, 12, 16),
+                    box(facing, 4, 12, 13, 12, 16, 16)));
+        }
+    }
+
+    private SeatShapes() {
+    }
+
+    static VoxelShape seat(Direction facing) {
+        return LOWER.get(facing);
+    }
+
+    static VoxelShape back(Direction facing) {
+        return UPPER.get(facing);
+    }
+
+    /**
+     * A box drawn for a chair facing north (the occupant looks toward -Z, the back is at +Z), turned to
+     * {@code facing} about the cell's vertical centre line.
+     */
+    private static VoxelShape box(Direction facing, double x0, double y0, double z0, double x1, double y1, double z1) {
+        double[] a = turn(facing, x0, z0);
+        double[] b = turn(facing, x1, z1);
+        return Block.box(Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1,
+                Math.max(a[1], b[1]));
+    }
+
+    private static double[] turn(Direction facing, double x, double z) {
+        return switch (facing) {
+            case SOUTH -> new double[] {16 - x, 16 - z};
+            case WEST -> new double[] {z, 16 - x};
+            case EAST -> new double[] {16 - z, x};
+            default -> new double[] {x, z};
+        };
+    }
+}

@@ -610,8 +610,13 @@ public final class EngageAllAutomation implements LeaseYield {
                 .or(() -> firstStation(ship, StationRoles.TACTICAL));
         Optional<StationDescriptor> helmStation = firstStation(ship, StationRoles.HELM);
         if (tacticalStation.isEmpty() || helmStation.isEmpty()) {
-            refuse(ship, order, EngagementEnd.NO_STATIONS, now, "she has no "
-                    + (tacticalStation.isEmpty() ? "Tactical" : "Helm") + " console bound");
+            // ADR-0125: a single-seat ship has one Conn and no Helm or Tactical console. ENGAGE ALL's two server
+            // seats would take her only lease, and with it every system the pilot is flying, so it is refused there
+            // by name rather than as a missing console.
+            String missing = firstStation(ship, StationRoles.CONN).isPresent()
+                    ? "she is flown from a single-seat Conn, which ENGAGE ALL cannot hold beside its pilot"
+                    : "she has no " + (tacticalStation.isEmpty() ? "Tactical" : "Helm") + " console bound";
+            refuse(ship, order, EngagementEnd.NO_STATIONS, now, missing);
             return;
         }
         long slot = nextSlot;

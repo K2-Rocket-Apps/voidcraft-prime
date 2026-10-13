@@ -15,7 +15,10 @@
     "EntityTurnGravityMixin",
     "GameRendererGravityMixin",
     "GuiFlightViewMixin",
-    "PlayerTravelGravityMixin"
+    "PlayerTravelGravityMixin",
+    "MinecraftSeatMixin",
+    "MouseHandlerSeatMixin",
+    "EntityTurnSeatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

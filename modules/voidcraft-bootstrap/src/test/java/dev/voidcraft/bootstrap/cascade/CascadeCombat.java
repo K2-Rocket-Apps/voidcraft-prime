@@ -276,7 +276,7 @@ final class CascadeCombat {
         // player. Issue #31's CascadeClients waived this; the engagement does not.
         protocol = new StationProtocol(
                 stations, StationPolicy.standard(), StationPermissions.standard(), harness.world.proximity());
-        helmLeases = new HelmLeaseBridge(harness.helmCommands, StationRoles.HELM);
+        helmLeases = new HelmLeaseBridge(harness.helmCommands, HelmLeaseBridge.PILOT_ROLES);
         protocol.addLeaseListener(helmLeases);
         pointDefense = new PointDefenseSystem(
                 harness.registry, harness.allocation, harness.projectiles, harness.world.state());
