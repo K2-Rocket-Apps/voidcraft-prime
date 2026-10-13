@@ -119,12 +119,33 @@ class MatchOutcomeRuleTest {
     }
 
     @Test
-    void theArenaIsReadFromItsProperty() {
-        assertEquals(MatchArena.DEFAULT, MatchArena.parse(null));
-        MatchArena space = MatchArena.parse("voidcraft:space, 100, 64.5, -200");
-        assertEquals("voidcraft", space.dimension().namespace());
-        assertEquals(64.5, space.origin().y());
-        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse("overworld,1,2,3"));
-        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse("minecraft:overworld,1,two,3"));
+    void theArenaIsReadFromItsProperties() {
+        assertEquals(MatchArena.DEFAULT, MatchArena.parse(null, null, null));
+        assertEquals("voidcraft", MatchArena.DEFAULT.dimension().namespace(), "the default arena is in space");
+        assertEquals(160, MatchArena.DEFAULT.spawnGap(), "the owner's 160 m bow to bow");
+        assertEquals(200, MatchArena.DEFAULT.outOfBoundsTicks(), "the owner's 10 s outside");
+        MatchArena moved = MatchArena.parse("minecraft:overworld, 100, 64.5, -200", "96,64,128", "120");
+        assertEquals("minecraft", moved.dimension().namespace());
+        assertEquals(64.5, moved.centre().y());
+        assertEquals(96, moved.halfX());
+        assertEquals(128, moved.halfZ());
+        assertEquals(120, moved.spawnGap());
+        assertTrue(moved.edgeWarning() < 64, "the warning shrinks with a small volume");
+        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse("overworld,1,2,3", null, null));
+        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse("minecraft:overworld,1,two,3", null,
+                null));
+        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse(null, "10,10,10", null),
+                "a volume too small for a hull is refused");
+        assertThrows(IllegalArgumentException.class, () -> MatchArena.parse(null, null, "0"));
+    }
+
+    @Test
+    void depthInsideIsNegativeOutside() {
+        MatchArena arena = MatchArena.at(new dev.voidcraft.model.space.DimensionKey("voidcraft", "space"),
+                new dev.voidcraft.model.space.WorldPoint(0.5, 100.5, 0.5));
+        assertEquals(128.5, arena.depthInside(new dev.voidcraft.model.space.WorldPoint(0.5, 100.5, 0.5)), 1e-9,
+                "the centre is half the smallest extent from every face");
+        assertTrue(arena.depthInside(new dev.voidcraft.model.space.WorldPoint(0.5, 100.5, 300)) < 0);
+        assertEquals(-10.0, arena.depthInside(new dev.voidcraft.model.space.WorldPoint(0.5, 100.5, 267)), 1e-9);
     }
 }

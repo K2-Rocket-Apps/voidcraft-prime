@@ -531,6 +531,31 @@ public final class VsShipAdapter {
         return ++publishedFrameVersions;
     }
 
+    /**
+     * Marks a ship Voidcraft has just deleted through the engine's own command (Issue #315), once the engine confirms
+     * it holds no ship of that id at all, loaded or not. The ship then leaves the loaded set as any unloaded ship does
+     * (QUIESCING, SUSPENDED once her mapping is written) and is retired on the next sweep instead of after
+     * {@link #RETENTION_WINDOW_TICKS}: Valkyrien Skies publishes no deletion event, and the window exists only because
+     * an unloaded ship may come back, which a deleted one cannot.
+     *
+     * @param engineId the engine id Voidcraft deleted
+     * @return whether the adapter tracked that ship and the engine no longer has it; false leaves her on the window
+     */
+    public boolean retireDeleted(long engineId) {
+        VsShipRecord record = byEngineId.get(engineId);
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (record == null || shipWorld == null) {
+            return false;
+        }
+        for (var ship : shipWorld.getAllShips()) {
+            if (ship.getId() == engineId) {
+                return false;
+            }
+        }
+        record.markDeletedThroughEngine();
+        return true;
+    }
+
     /** The handle Voidcraft minted for an engine ship id, if it has one. */
     public Optional<ShipHandle> handleForEngineId(long engineId) {
         VsShipRecord record = byEngineId.get(engineId);
@@ -1099,9 +1124,13 @@ public final class VsShipAdapter {
             if (record.state() == ShipLifecycleState.RECONCILING && ticksInState >= RECONCILIATION_DEADLINE_TICKS) {
                 publish(record.transitionTo(
                         ShipLifecycleState.MISSING, LifecycleReason.RECONCILIATION_DEADLINE_EXPIRED, tick));
-            } else if (record.state() == ShipLifecycleState.SUSPENDED && ticksInState >= RETENTION_WINDOW_TICKS) {
-                publish(record.transitionTo(
-                        ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
+            } else if (record.state() == ShipLifecycleState.SUSPENDED
+                    && (ticksInState >= RETENTION_WINDOW_TICKS || record.deletedThroughEngine())) {
+                // Issue #315: a ship Voidcraft deleted, and that the engine confirmed it holds nowhere, cannot come
+                // back, so she does not wait out the window kept for a ship that might only be unloaded. Retiring her
+                // is what prunes every per-ship store keyed by her.
+                publish(record.transitionTo(ShipLifecycleState.RETIRED, record.deletedThroughEngine()
+                        ? LifecycleReason.DELETED_THROUGH_ENGINE : LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
                 byEngineId.remove(record.engineId());
                 byKey.remove(record.key());
                 // The two physics-thread maps are keyed by engine id and nothing else prunes them,

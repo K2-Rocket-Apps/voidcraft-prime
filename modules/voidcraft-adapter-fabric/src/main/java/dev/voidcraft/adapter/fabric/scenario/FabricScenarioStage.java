@@ -442,6 +442,68 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public boolean turnShip(ShipKey ship, double yawDegrees) {
+        return ships.turnShip(ship, yawDegrees);
+    }
+
+    @Override
+    public List<Long> engineShipsNamedWithPrefix(String prefix) {
+        return ships.shipsNamedWithPrefix(prefix);
+    }
+
+    @Override
+    public int engineShipCount() {
+        return ships.engineShipCount();
+    }
+
+    @Override
+    public int removeTaggedEntities(String tag, Optional<String> unless) {
+        Objects.requireNonNull(tag, "tag");
+        Objects.requireNonNull(unless, "unless");
+        List<net.minecraft.world.entity.Entity> doomed = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Player) && entity.getTags().contains(tag)
+                        && unless.map(spare -> !entity.getTags().contains(spare)).orElse(true)) {
+                    doomed.add(entity);
+                }
+            }
+        }
+        // Collected first and removed after: a level's entity list must not change while it is being iterated.
+        for (net.minecraft.world.entity.Entity entity : doomed) {
+            LOGGER.info("Voidcraft removed tagged entity {} ({}) at {}", entity.getStringUUID(),
+                    BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), entity.blockPosition());
+            entity.discard();
+        }
+        return doomed.size();
+    }
+
+    @Override
+    public int countTaggedEntities(String tag) {
+        Objects.requireNonNull(tag, "tag");
+        int count = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Player) && entity.getTags().contains(tag)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public List<Long> forcedChunks(DimensionKey dimension) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return List.of();
+        }
+        List<Long> chunks = new ArrayList<>();
+        level.getForcedChunks().forEach((long packed) -> chunks.add(packed));
+        return chunks;
+    }
+
+    @Override
     public Optional<ObserverSnapshot> captureObserver(UUID player) {
         ServerPlayer online = server.getPlayerList().getPlayer(player);
         if (online == null) {

@@ -20,10 +20,11 @@ import org.junit.jupiter.api.Test;
  */
 class MatchRuntimeFaultTest {
 
-    /** The standard staging with one step added once the arena is surveyed. */
+    /** The standard staging with one step added once the arena is taken. */
     private static MatchRuntime.Staging withStep(ScenarioStep injected) {
-        return (run, definition, slots) -> {
-            List<ScenarioStep> steps = new ArrayList<>(MatchRuntime.STANDARD_STAGING.steps(run, definition, slots));
+        return (run, definition, arena, slots) -> {
+            List<ScenarioStep> steps = new ArrayList<>(MatchRuntime.STANDARD_STAGING.steps(run, definition, arena,
+                    slots));
             steps.add(1, injected);
             return steps;
         };

@@ -231,6 +231,65 @@ public interface ScenarioStage {
     boolean deleteShip(PlateTicket ticket);
 
     /**
+     * Turns a ship about the vertical where she stands, through the physics engine's own supported command (Issue
+     * #315's spawn layout): a match hull is turned while she is still her plate, so her bow stays ship-local
+     * {@code +Z} and only her world orientation changes.
+     *
+     * @param ship the ship
+     * @param yawDegrees the right-handed rotation about world {@code +Y}, in degrees
+     * @return whether the engine had her to turn; a stage that cannot turn a ship answers false
+     */
+    default boolean turnShip(ShipKey ship, double yawDegrees) {
+        return false;
+    }
+
+    /**
+     * Every physics-engine ship, loaded or not, whose name begins with a prefix (Issue #315's crash sweep).
+     *
+     * @param prefix a name prefix, never blank
+     * @return their engine ids; empty when none, or when the stage cannot list them
+     */
+    default List<Long> engineShipsNamedWithPrefix(String prefix) {
+        return List.of();
+    }
+
+    /**
+     * Removes every loaded entity carrying a scoreboard tag, except those that also carry another (Issue #315: a
+     * match's crew, #336, carry the generic match tag and their own match's tag).
+     *
+     * <p>Reads every loaded entity once, so it is called by a reset or the crash sweep, never every tick.
+     *
+     * @param tag the tag an entity must carry to be removed
+     * @param unless a tag that spares an entity carrying it, or empty to spare none
+     * @return how many were removed
+     */
+    default int removeTaggedEntities(String tag, Optional<String> unless) {
+        return 0;
+    }
+
+    /**
+     * @param tag a scoreboard tag
+     * @return how many loaded entities carry it
+     */
+    default int countTaggedEntities(String tag) {
+        return 0;
+    }
+
+    /**
+     * @param dimension a dimension
+     * @return every chunk forced in it now, by anyone, packed as {@link ForcedChunks} packs them; empty when the
+     *     dimension is not loaded
+     */
+    default List<Long> forcedChunks(DimensionKey dimension) {
+        return List.of();
+    }
+
+    /** @return how many ships the physics engine holds, loaded or not; -1 when the stage cannot say */
+    default int engineShipCount() {
+        return -1;
+    }
+
+    /**
      * Where a player stands now, without recording anything: for a scenario that reacts to where its
      * player walks, as an airlock that cycles when someone steps up to it does.
      *

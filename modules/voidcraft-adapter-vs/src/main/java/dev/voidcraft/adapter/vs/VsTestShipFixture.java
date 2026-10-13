@@ -665,13 +665,85 @@ public final class VsTestShipFixture {
     }
 
     /**
+     * Turns a ship this fixture created about the vertical through Valkyrien Skies' own {@code /vs teleport} command,
+     * leaving her where she stands (Issue #315's spawn layout).
+     *
+     * <p>Valkyrien Skies 2.4.11 publishes no rotation API, exactly as it publishes no creation or deletion API; its
+     * teleport command is the supported way, it is what an operator would type, and it is reached exactly as
+     * {@link #delete} reaches {@code /vs delete}: by engine id, from a suppressed permission-4 source. The command
+     * takes the ship's world position (her centre of mass, which for a plate just assembled is the plate's centre) and
+     * euler angles in degrees; only the yaw is set, and her linear and angular velocity are set to zero. A hull is
+     * turned while she is still her plate, before any blueprint is committed, so her own frame keeps her bow along
+     * ship-local {@code +Z} and only her world orientation changes.
+     *
+     * @param engineShipId the engine's ship id
+     * @param yawDegrees the right-handed rotation about world {@code +Y} to give her, in degrees
+     * @return whether the engine still had the ship to turn
+     */
+    public boolean turn(long engineShipId, double yawDegrees) {
+        if (!server.isSameThread()) {
+            throw new VsTestShipSpawnException("a test ship may only be turned from the server thread");
+        }
+        if (!Double.isFinite(yawDegrees)) {
+            throw new IllegalArgumentException("yaw must be finite, not " + yawDegrees);
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return false;
+        }
+        var at = ship.getTransform().getPositionInWorld();
+        String command = String.format(java.util.Locale.ROOT,
+                "vs teleport @v[id=%d] %.6f %.6f %.6f 0 %.6f 0 0 0 0 0 0 0", engineShipId, at.x(), at.y(), at.z(),
+                yawDegrees);
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withSuppressedOutput().withPermission(4), command);
+        LOGGER.info("Voidcraft developer test ship {} turned to yaw {} degrees about ({}, {}, {})", engineShipId,
+                yawDegrees, at.x(), at.y(), at.z());
+        return engineShip(engineShipId) != null;
+    }
+
+    /**
+     * The ships whose name begins with a prefix, by engine id: the crash sweep's way to find a match's ships after a
+     * server died mid-match (Issue #315). Unlike {@link #shipsNamed}, a prefix is wanted here, and the caller passes
+     * one only Voidcraft's match runtime ever names ships with.
+     *
+     * @param prefix the name prefix, never blank
+     * @return the engine ids of every ship whose slug starts with it, in the engine's order
+     */
+    public List<Long> shipsNamedWithPrefix(String prefix) {
+        Objects.requireNonNull(prefix, "prefix");
+        if (prefix.isBlank()) {
+            throw new IllegalArgumentException("a blank prefix would name every ship");
+        }
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        List<Long> found = new ArrayList<>();
+        if (shipWorld == null) {
+            return found;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            String slug = ship.getSlug();
+            if (slug != null && slug.startsWith(prefix)) {
+                found.add(ship.getId());
+            }
+        }
+        return found;
+    }
+
+    /** @return how many ships the engine holds, loaded or not */
+    public int shipCount() {
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        return shipWorld == null ? 0 : shipWorld.getAllShips().size();
+    }
+
+    /**
      * Deletes a ship through Valkyrien Skies' own {@code /vs delete} command.
      *
      * <p>Valkyrien Skies 2.4.11 publishes no deletion API, exactly as it publishes no creation API;
      * its command is the supported way, and it is what an operator would type. The ship is named by
-     * its engine id, which unlike a slug is unique. Deletion retires the ship in
-     * Voidcraft on the next lifecycle reconciliation, which removes its projectiles, sessions, and
-     * every per-ship store keyed by it.
+     * its engine id, which unlike a slug is unique. Deletion does not by itself retire the ship in
+     * Voidcraft: she leaves the loaded set and waits out the adapter's retention window, unless the
+     * caller also asks {@code VsShipAdapter.retireDeleted} (Issue #315), which retires her once she is
+     * suspended and so prunes every per-ship store keyed by her.
      *
      * @param engineShipId the engine's ship id
      * @return whether the ship is gone afterwards

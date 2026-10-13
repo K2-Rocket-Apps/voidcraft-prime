@@ -20,11 +20,11 @@ IDLE -> STAGING -> COUNTDOWN -> LIVE -> ENDED -> RESETTING -> IDLE
 | State | What happens | Leaves when | Watchdog |
 |---|---|---|---|
 | `IDLE` | Nothing is held. A tick costs one field read. | an operator starts a match | none |
-| `STAGING` | The arena is surveyed beside the configured origin and kept loaded; each slot's ship is built on its pad by the same steps the sandbox and `ship spawn` use; a setup engineer caps her cores and stands down. | every ship stands | each step's own, and 3 minutes in all |
+| `STAGING` | The fixed arena is taken and each spawn checked clear (Issue #315); each slot's ship is built where she spawns, with no pad, by the same steps the sandbox and `ship spawn` use, side B turned to face side A; a setup engineer caps her cores and stands down; the spawn chunks are let go. | every ship stands | each step's own, and 3 minutes in all |
 | `COUNTDOWN` | The built battlefield waits; participants hear the count. | 10 s | 10 s + 10 s |
 | `LIVE` | The fight. ADR-0120 D4 decides it from each ship's ADR-0121 combat status. | VICTORY, DRAW or ABANDONED | time limit + repair window + 10 s |
 | `ENDED` | The result is held on screen. | 30 s | 30 s |
-| `RESETTING` | Everything the match took is given back at once (each ship deleted and its deletion verified); then it waits for Voidcraft's directory to let go of each. | no match ship is still loaded | 10 s, then IDLE with what is left reported |
+| `RESETTING` | Everything the match took is given back at once (each ship deleted and its deletion verified, crew entities removed); a ship still there is asked again, up to 3 times; then it waits until the arena is verified clean: no ship named for the match, no chunk it forced, no crew entity, no per-ship record of its ships. | the arena is clean | 10 s, then IDLE with what is left reported |
 
 ### How it ends
 
@@ -44,8 +44,29 @@ A ship whose hull is gone counts as `DESTROYED`. Every ship starts the live matc
 
 `MatchDefinition.alphaFleetBattle(n)` is the first definition: one ship a side is a mirror of Endeavours; two a side
 gives each side an Endeavour and a USS Strake. Ships are named by hull, side and slot (`Endeavour A1`, `Strake B2`).
-Side A's line stands at the arena origin and side B's 240 blocks south of it, slots 80 blocks apart. Every hull carries
-8 crew consoles, so 8 seats (ADR-0120 D2). #323 decides the real pairings.
+Side A's bows point south and side B's north, slot 1 of A facing slot 1 of B with **160 m** between the two bows, slots
+80 blocks apart along x (Issue #315, [ADR-0124](decisions/0124-fixed-match-arena-reset-and-crash-sweep.md) D3). Every
+hull carries 8 crew consoles, so 8 seats (ADR-0120 D2). #323 decides the real pairings.
+
+### The arena
+
+Every match is fought in one fixed arena, by default in `voidcraft:space` at x = z = 40,000, y = 128: a play volume of
+513 × 257 × 513 blocks, checked once when the server starts. `/vcmatch status` says whether it is ready and, if not, why
+(`ARENA_HOLDS_CONTENT`, `ARENA_TOO_SMALL`, ...). There is no gravity there, so ships are built where they spawn and no
+pad is laid; side B's hulls are turned to face side A by Valkyrien Skies' own `/vs teleport`, while each is still her
+plate, so her bow stays the axis her Helm flies.
+
+- **Bounds.** A ship within 32 m of the volume's edge: her own crew are told and an `ARENA BOUNDARY` alert lights on
+  her consoles. Outside it: she has **10 s** to come back, then she counts as out of the fight (as a mission kill does,
+  so her side's 60 s repair window opens) until she is back inside. Her own combat status is not changed.
+- **Moving the arena.** `-Dvoidcraft.match.arena=<namespace:path>,<x>,<y>,<z>`,
+  `-Dvoidcraft.match.arena.halfExtents=<x>,<y>,<z>` and `-Dvoidcraft.match.arena.spawnGap=<metres>`, until #324.
+- **A server that dies mid-match.** What a match assembles and forces is written to
+  `<world>/voidcraft/match/arena-ledger.properties` as it happens. On the next start, before any match may begin, the
+  crash sweep deletes the match's ships (and any ship named `voidcraft-match-…`), removes every entity tagged
+  `voidcraft.match.crew`, removes the per-ship records of the dead match's ships, releases the chunks it forced, and
+  logs one `match crash sweep:` line naming what it removed. A crew entity in a chunk that loads later is removed as it
+  loads.
 
 ### Participants
 
@@ -92,9 +113,8 @@ It has its own permission node, `voidcraft.match.operator`, which resolves to va
 | `/vcmatch abort` | Ends the match from any state. It always reaches `IDLE`: from `RESETTING` at once, from anything else through a reset. |
 | `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. |
 
-The arena is searched for beside `-Dvoidcraft.match.arena=<namespace:path>,<x>,<y>,<z>`, by default
-`minecraft:overworld,2048.5,100,2048.5`. In a dimension with no ground (`voidcraft:space`) the pads float at `y`. #315
-replaces this with a fixed arena and a crash sweep.
+The arena is fixed (see "The arena" above); `/vcmatch start` is refused while the crash sweep runs and while the arena
+is refused.
 
 The log names every transition (`voidcraft-match`: `match 2: COUNTDOWN -> LIVE (countdown complete)`) and every result
 with its cause (`match 2 result: VICTORY for Side B, DEFEAT for Side A: every ship of Side A is DESTROYED (...)`).
@@ -120,6 +140,14 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
   `assertNothingLeft`; and abandonment), `MatchRuntimeFaultTest` (a throwing step, a stalled step, a stalled staging, an
   exception in the live tick), `MatchRuntimeAbortTest` (abort from every state), `MatchRuntimeIdleCostTest` (the idle
   budget) and `MatchCommandsTest` (the command, its node, and that it is not the developer suite).
+- `MatchArenaIntegrationTest` (Issue #315): bow-to-bow spawns for every slot within 5 degrees and exactly 160 m apart;
+  a ship warned near the edge, counted out after 10 s outside and back when she returns; ten consecutive matches each
+  leaving 0 ships, 0 forced chunks, 0 crew entities and 0 per-ship records; the reset's retried deletion; the crash
+  sweep after a server killed mid-match (and with its ledger lost); and each arena refusal. `MatchArenaLayoutTest`
+  covers the named turn, the layout, the bounds and the ledger file.
+- `scripts/arena-crash-recovery-smoke.sh` is #315's live check: a match killed with `kill -KILL` and swept on the next
+  boot, ten matches with the world's save growth measured, and, with one real client, a ship flown out of the volume
+  and #294 re-run.
 - `scripts/match-loop-smoke.sh` is the live check: a dedicated server with no developer flag, two consecutive matches
   started at the console, each reaching `ENDED` and `IDLE`, with `forceload query` back to its baseline and no ship
   active after each.
@@ -129,7 +157,6 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 | Missing | Owner |
 |---|---|
 | Crew assignment beyond the interim deal (sides, IFF, claims and console access are #314's, done) | #316 |
-| A fixed arena, crash recovery of a half-built arena | #315 |
 | Seats offered to players, NPC crew in every unheld seat | #316, #336 |
 | Bot crew that fight | #317 |
 | Spawning, death, respawn and rejoin aboard; role kits and stored inventories | #318 |

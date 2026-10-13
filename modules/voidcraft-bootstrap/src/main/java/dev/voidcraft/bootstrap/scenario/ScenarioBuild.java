@@ -11,6 +11,7 @@ import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -148,6 +149,93 @@ public final class ScenarioBuild {
                         + (loading.value == null ? "" : ", waiting for its chunks to load (" + loading.value + ")")
                         + (refusals.isEmpty() ? "" : "; refused so far: " + String.join("; ", refusals)))
                 .asStaging();
+    }
+
+    /** Blocks of clear space a fixed arena's spawn must have round the hull that will stand there. */
+    public static final int SPAWN_CLEARANCE = 8;
+
+    /**
+     * Takes a fixed arena instead of surveying for one (Issue #315, ADR-0124 D1): the site is where it was
+     * configured, every ship is built where the layout puts her, and the step only makes sure each spawn is clear.
+     * Each spawn's footprint, plus {@value #SPAWN_CLEARANCE} blocks, is force-loaded in the background and, once
+     * loaded, must hold no entity, no other ship and no space content that would be realized into it. Anything there
+     * fails the step by name: a fixed arena has nowhere else to go, so it never moves.
+     *
+     * <p>The chunks are held until {@link #releaseSpawns()} lets them go once every ship stands: a built ship keeps
+     * the chunks her physics needs loaded by herself (ADR-0030, as amended), so nothing else of the arena stays
+     * forced.
+     *
+     * @param dimension the arena's dimension
+     * @param centre its centre block; a ship's plate offset {@code (dx, dz)} is built at {@code centre + (dx, 0, dz)}
+     * @param plan the play volume as offsets from the centre
+     * @param footprints the world blocks each ship will cover
+     * @return the step
+     */
+    public static ScenarioStep fixedArena(DimensionKey dimension, BlockCell centre, ArenaPlan plan,
+            List<BlockRegion> footprints) {
+        List<BlockRegion> clear = new ArrayList<>();
+        for (BlockRegion print : footprints) {
+            clear.add(BlockRegion.between(print.min().offset(-SPAWN_CLEARANCE, -SPAWN_CLEARANCE, -SPAWN_CLEARANCE),
+                    print.max().offset(SPAWN_CLEARANCE, SPAWN_CLEARANCE, SPAWN_CLEARANCE)));
+        }
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "arena", "take the fixed arena and check every spawn is clear",
+                SURVEY_TIMEOUT,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    ctx.site(new ArenaSite(dimension, centre.x(), centre.y() - 1, centre.z(), plan));
+                    List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
+                    ctx.resources().hold("arena force-load", () -> {
+                        ctx.arenaChunks().forEach(ctx.stage()::release);
+                        ctx.arenaChunks(List.of());
+                    });
+                    for (BlockRegion region : clear) {
+                        forced.add(ctx.stage().forceLoadInBackground(dimension, region.min().x(), region.min().z(),
+                                region.max().x(), region.max().z()));
+                        ctx.arenaChunks(forced);
+                    }
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    for (BlockRegion region : clear) {
+                        if (!ctx.stage().areaLoaded(dimension, region.min().x(), region.min().z(), region.max().x(),
+                                region.max().z())) {
+                            return StepOutcome.CONTINUE;
+                        }
+                    }
+                    for (BlockRegion region : clear) {
+                        Optional<String> content = ctx.stage().reservedContent(dimension, region);
+                        if (content.isPresent()) {
+                            return StepOutcome.fail("ARENA_SPAWN_RESERVED: " + content.orElseThrow()
+                                    + " would be built into the spawn " + region);
+                        }
+                        Optional<String> inTheWay = ctx.stage().obstruction(dimension, region, Optional.empty());
+                        if (inTheWay.isPresent()) {
+                            return StepOutcome.fail("ARENA_SPAWN_OCCUPIED: " + inTheWay.orElseThrow()
+                                    + " is in the spawn " + region);
+                        }
+                    }
+                    int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
+                    run.beat("Arena: " + ctx.requireSite() + " in " + dimension + ", " + clear.size()
+                            + " spawns clear (" + chunks + " chunks loaded to check them)");
+                    return StepOutcome.DONE;
+                },
+                run -> "the spawns' chunks have not all loaded").asStaging();
+    }
+
+    /**
+     * Lets go of the chunks {@link #fixedArena} forced to check the spawns, once every ship stands: she keeps what
+     * her own physics needs loaded (ADR-0030), so the match holds no arena chunk of its own while it is fought.
+     *
+     * @return the step
+     */
+    public static ScenarioStep releaseSpawns() {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "arena-release", "let go of the spawns' chunks", run -> {
+            ScenarioContext ctx = run.context();
+            int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
+            ctx.arenaChunks().forEach(ctx.stage()::release);
+            ctx.arenaChunks(List.of());
+            run.note("released the " + chunks + " chunks the spawns were checked in; each ship keeps her own loaded");
+        }).asStaging();
     }
 
     /**
@@ -412,6 +500,56 @@ public final class ScenarioBuild {
                 },
                 run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
         return steps;
+    }
+
+    /**
+     * Turns a ship that is still her plate so her bow faces {@code bow}, then waits until her own frame says she does,
+     * within {@link SpawnOrientation#TOLERANCE_DEGREES} (Issue #315's spawn layout). Placed between her assembly and
+     * her fitting, so the turn moves 49 plate blocks rather than a hull, and every block committed after it lands in
+     * her own frame, bow along ship-local {@code +Z}, as every other build does.
+     *
+     * <p>A ship already facing south (yaw 0) is not turned; her orientation is still checked.
+     *
+     * @param phase setup or running
+     * @param label the step's label
+     * @param name the ship's scenario name
+     * @param bow where her bow should point
+     * @return the step
+     */
+    public static ScenarioStep turn(ScenarioLifecycle phase, String label, String name, BlockFacing bow) {
+        double yaw = SpawnOrientation.yawDegrees(bow);
+        Holder<Double> error = new Holder<>();
+        return ScenarioStep.of(phase, label, "turn " + name + " so her bow faces " + bow.name().toLowerCase(
+                java.util.Locale.ROOT), 200,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    error.value = null;
+                    if (yaw != 0.0 && !ctx.stage().turnShip(ctx.ship(name).key(), yaw)) {
+                        throw new ScenarioException(name + " could not be turned to face " + bow
+                                + ": the engine did not have her to turn");
+                    }
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+                    if (handle.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    var frame = ctx.systems().state().frameOf(handle.orElseThrow());
+                    if (!frame.isAvailable()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    error.value = SpawnOrientation.errorDegrees(
+                            frame.orElseThrow().toWorld(dev.voidcraft.model.helm.FlightController.FORWARD), bow);
+                    if (error.value > SpawnOrientation.TOLERANCE_DEGREES) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    run.note(String.format(java.util.Locale.ROOT, "%s faces %s, %.2f degrees off", name, bow,
+                            error.value));
+                    return StepOutcome.DONE;
+                },
+                run -> name + " never faced " + bow + (error.value == null ? " (no frame read)"
+                        : String.format(java.util.Locale.ROOT, " (%.1f degrees off)", error.value))).asStaging();
     }
 
     /**
