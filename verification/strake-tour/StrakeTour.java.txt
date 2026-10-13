@@ -216,13 +216,19 @@ public final class StrakeTour {
             client.options.hideGui = false;
             command(client, "gamemode creative");
         });
-        // Bridge standing cell is (0, 2, 32); viewscreen sits at z = 40.
-        add("bridge", 40, () -> {
-            lookAtBlueprint(client, 0, 3.2, 33, 0, 3.5, 40);
+        // Bridge standing / Captain look toward the main viewscreen at z = 38.
+        add("bridge-entry", 40, () -> {
+            lookAtBlueprint(client, 0, 3.2, 28, 0, 3.5, 38);
             command(client, "gamemode spectator");
             client.options.hideGui = true;
         });
-        add("05-bridge-view", 2, () -> grab(client, "05-strake-bridge-viewscreen"));
+        add("05-bridge-entry", 2, () -> grab(client, "05-strake-bridge-entry"));
+        add("captain-view", 40, () -> lookAtBlueprint(client, 0, 3.4, 31, 0, 3.6, 38));
+        add("06-captain-viewscreen", 2, () -> grab(client, "06-strake-captain-viewscreen"));
+        add("helm-view", 40, () -> lookAtBlueprint(client, -2, 3.4, 34, 0, 3.6, 38));
+        add("07-helm-viewscreen", 2, () -> grab(client, "07-strake-helm-viewscreen"));
+        add("engineering", 40, () -> lookAtBlueprint(client, 2, 3.5, -26, 0, 3.0, -30));
+        add("08-engineering", 2, () -> grab(client, "08-strake-engineering"));
     }
 
     private static void exterior(Minecraft client, String name, double[] from, double[] look) {

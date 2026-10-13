@@ -15,8 +15,11 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The <i>USS Strake</i>: an original ~10k-block STANDARD-class blade escort.
@@ -36,7 +39,7 @@ import java.util.List;
  *       Captain, Operations and the viewscreen console behind; Science and Damage Control to
  *       starboard; Engineering and a viewport to port.
  *   <li><b>Midships</b>: starboard airlock through the sponson, life support, gravity, power trunk.
- *   <li><b>Engineering</b> ({@code z = -36..-20}): four STANDARD reactor cores, storage, breaker,
+ *   <li><b>Engineering</b> ({@code z = -36..-20}): six STANDARD reactor cores, storage, breaker,
  *       second Engineering console.
  *   <li><b>Outside</b>: STANDARD phaser arrays on each beam, bow beam and launcher, dorsal PD,
  *       STANDARD tractor under the keel, six face shield emitters, main/lift/maneuvering thrusters,
@@ -86,7 +89,11 @@ public final class StrakeHull {
     public static final BlockCell ENGINEERING_AFT = new BlockCell(0, 2, -28);
     public static final BlockCell BRIDGE_STANDING = new BlockCell(0, 2, 32);
 
-    public static final int SCREEN_Z = 40;
+    /**
+     * Main viewscreen plane: set into the forward bridge bulkhead so Helm, Tactical and the Captain
+     * look straight into a continuous five-by-four face (ADR-0083 pattern on a STANDARD hull).
+     */
+    public static final int SCREEN_Z = 38;
     public static final int SCREEN_HALF_WIDTH = 2;
     public static final int SCREEN_LOW = 2;
     public static final int SCREEN_HIGH = 5;
@@ -94,13 +101,29 @@ public final class StrakeHull {
     public static final BlockCell AIRLOCK_CONTROLLER = new BlockCell(-10, 1, 8);
     public static final List<BlockCell> OUTER_DOOR = List.of(new BlockCell(-13, 2, 8), new BlockCell(-13, 3, 8));
     public static final List<BlockCell> INNER_DOOR = List.of(new BlockCell(-9, 2, 8), new BlockCell(-9, 3, 8));
+    /**
+     * Deckhead feed for both door leaves (Endeavour pattern): over the outer door, across the lock,
+     * over the inner door, then down the aft-forward corner into the y=1 trunk so the run is not an
+     * island (ADR-0016).
+     */
+    public static final List<BlockCell> AIRLOCK_DECKHEAD_RUN = List.of(
+            new BlockCell(-13, 4, 8), new BlockCell(-12, 4, 8), new BlockCell(-11, 4, 8),
+            new BlockCell(-10, 4, 8), new BlockCell(-9, 4, 8), new BlockCell(-9, 4, 7));
     public static final List<BlockCell> LIFE_SUPPORT =
-            List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 2), new BlockCell(-6, 2, 0));
+            List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 2), new BlockCell(-6, 2, 6));
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(3, 1, -8), new BlockCell(-3, 1, 16));
 
-    public static final List<BlockCell> WARP_CORE = List.of(new BlockCell(-2, 2, -30), new BlockCell(2, 2, -30),
-            new BlockCell(-2, 4, -30), new BlockCell(2, 4, -30));
+    /**
+     * Six STANDARD reactor cores: four on the column at {@code z = -30} and a second pair at
+     * {@code z = -28}. Four at the 450 W sandbox/spawn cap could not serve every attached load once
+     * the face feeds brought phasers, sensors, emitters and thrusters onto the plant (PRIORITY shed
+     * left shields and sensors at 0 W). Six at 450 W is 2.7 kW — still STANDARD cores, no class change.
+     */
+    public static final List<BlockCell> WARP_CORE = List.of(
+            new BlockCell(-2, 2, -30), new BlockCell(2, 2, -30),
+            new BlockCell(-2, 4, -30), new BlockCell(2, 4, -30),
+            new BlockCell(-2, 2, -28), new BlockCell(2, 2, -28));
     public static final List<BlockCell> STORAGE =
             List.of(new BlockCell(-2, 2, -34), new BlockCell(2, 2, -34), new BlockCell(0, 2, -34));
     public static final BlockCell BREAKER = new BlockCell(0, 2, -32);
@@ -142,7 +165,7 @@ public final class StrakeHull {
     /** Console count announced after build (bridge + aft engineering). */
     public static final int CONSOLES = 10;
 
-    private static final int BRIDGE_BULKHEAD = 26;
+    public static final int BRIDGE_BULKHEAD = 26;
     private static final int ENGINEERING_BULKHEAD = -20;
 
     private StrakeHull() {
@@ -158,14 +181,15 @@ public final class StrakeHull {
         if (z >= 43) {
             return 0;
         }
-        if (z >= 40) {
+        if (z >= 41) {
             return 1;
         }
+        // Keep the viewscreen plane inside the spear skin (SCREEN_HALF_WIDTH = 2).
         if (z >= 37) {
-            return 2;
+            return 3;
         }
         if (z >= 34) {
-            return 3;
+            return 4;
         }
         if (z >= 30) {
             return 5;
@@ -262,7 +286,30 @@ public final class StrakeHull {
         power(ship);
         midships(ship);
         outside(ship);
+        // Midships floor plating and outside skins punch the trunk; restore it before feeds.
+        power(ship);
+        engineering(ship);
+        // Hardpoint feeds run last so midships/outside cannot orphan weapons, sensors or emitters
+        // (ADR-0016: attached loads need a face-adjacent power node).
+        feeds(ship);
+        clearCommandSightline(ship);
+        pruneOrphanConduits(ship);
         return ship;
+    }
+
+    /** Removes any conduit that landed in the Helm→viewscreen air volume after feed stitches. */
+    private static void clearCommandSightline(Blueprint ship) {
+        for (int z = BRIDGE_BULKHEAD + 1; z < SCREEN_Z; z++) {
+            for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
+                for (int y = 2; y <= SCREEN_HIGH; y++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    Blueprint.Placement placement = ship.blocks().get(cell);
+                    if (placement != null && placement.type().equals(CONDUIT)) {
+                        ship.clear(cell);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -407,20 +454,32 @@ public final class StrakeHull {
                     continue;
                 }
                 // Keep a structural lattice so she stays dense and reads as a warship, not a tube.
-                boolean pillar = Math.floorMod(x, 3) == 0 && Math.floorMod(z, 4) == 0;
+                // Never leave pillars on the bridge sightline to the main viewscreen.
+                boolean onBridgeSight = z >= BRIDGE_BULKHEAD && z < SCREEN_Z && Math.abs(x) <= SCREEN_HALF_WIDTH;
+                boolean pillar = !onBridgeSight && Math.floorMod(x, 3) == 0 && Math.floorMod(z, 4) == 0;
                 if (pillar) {
                     continue;
                 }
                 int top = roofAt(z);
                 for (int y = 2; y <= top - 1; y++) {
-                    // Keep the deck-2 floor layer; clear living volume around it.
-                    if (y == 4) {
+                    // Bridge blister: clear the deck-2 slab so standing crew have headroom and a
+                    // clear view of the screen. Elsewhere keep y=4 as a structural deck.
+                    if (y == 4 && z < BRIDGE_BULKHEAD) {
                         continue;
                     }
                     // Narrower clear on deck 2 — leave side casemates filled.
-                    if (y >= 5 && Math.abs(x) >= half - 2) {
+                    if (y >= 5 && Math.abs(x) >= half - 2 && z < BRIDGE_BULKHEAD) {
                         continue;
                     }
+                    ship.clear(new BlockCell(x, y, z));
+                }
+            }
+        }
+        // Force a command corridor through the spear taper: interiorPrimary fails near the tip, so
+        // carve the Helm/Tactical/Captain eye-line to the screen by hand.
+        for (int z = BRIDGE_BULKHEAD + 1; z < SCREEN_Z; z++) {
+            for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
+                for (int y = 2; y <= SCREEN_HIGH; y++) {
                     ship.clear(new BlockCell(x, y, z));
                 }
             }
@@ -468,12 +527,8 @@ public final class StrakeHull {
                     ship.set(new BlockCell(x, 4, z), Math.abs(x) <= 1 ? GRATE : CATWALK);
                 } else if (z < BRIDGE_BULKHEAD) {
                     ship.set(new BlockCell(x, 4, z), Math.abs(x) == 0 ? CATWALK : PLATING);
-                } else {
-                    // Bridge blister: open volume — only a narrow catwalk spine.
-                    if (Math.abs(x) <= 1) {
-                        ship.set(new BlockCell(x, 4, z), CATWALK);
-                    }
                 }
+                // Bridge blister: no deck-2 slab — the carve already opened y=2..5 for standing crew.
             }
         }
     }
@@ -493,13 +548,41 @@ public final class StrakeHull {
     }
 
     private static void detailing(Blueprint ship) {
-        // Solid dorsal ridge — a continuous blade, no fence posts.
-        for (int z = -24; z <= 38; z++) {
+        // Solid dorsal ridge — a continuous blade with armour shoulders for silhouette depth.
+        for (int z = -30; z <= 40; z++) {
             int top = roofAt(z);
             ship.set(new BlockCell(0, top + 1, z), HULL_PLATE);
-            if (z >= 18 && z <= 36) {
+            if (z >= -20 && z <= 36) {
                 ship.set(new BlockCell(-1, top + 1, z), PLATING);
                 ship.set(new BlockCell(1, top + 1, z), PLATING);
+            }
+            if (z >= 8 && z <= 28) {
+                ship.set(new BlockCell(-1, top, z), ARMOUR);
+                ship.set(new BlockCell(1, top, z), ARMOUR);
+            }
+        }
+        // Armour belt along the midships waterline — depth on the long flat flanks. Never replace
+        // a conduit cell: the y=1 cross-branches are the only path out to the sponsons.
+        for (int z = -28; z <= 28; z++) {
+            int half = halfWidthAt(z);
+            if (half < 5) {
+                continue;
+            }
+            for (int side : new int[] {-1, 1}) {
+                BlockCell skin = new BlockCell(side * half, 2, z);
+                if (!ship.blocks().containsKey(skin) || !ship.blocks().get(skin).type().equals(CONDUIT)) {
+                    ship.set(skin, ARMOUR);
+                }
+                BlockCell shoulder = new BlockCell(side * half, 3, z);
+                if (!ship.blocks().containsKey(shoulder) || !ship.blocks().get(shoulder).type().equals(CONDUIT)) {
+                    ship.set(shoulder, HULL_PLATE);
+                }
+            }
+        }
+        // Neck fairing where the blister steps down into the blade.
+        for (int z = 20; z <= 26; z++) {
+            for (int x = -5; x <= 5; x++) {
+                placeIfAir(ship, new BlockCell(x, 6, z), Math.abs(x) <= 1 ? HULL_PLATE : PLATING);
             }
         }
         // Casemate shoulders only where the bridge steps down into the blade.
@@ -585,9 +668,35 @@ public final class StrakeHull {
         ship.set(DAMAGE_CONTROL, ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.EAST);
         ship.set(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
         ship.set(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
+        // Command deck floor: dark plate under the stations. Leave the keel conduit spine and the
+        // cross-branches at y=1 alone — they are the only feed into the blister.
+        for (int z = BRIDGE_BULKHEAD + 1; z < SCREEN_Z; z++) {
+            for (int x = -halfWidthAt(z) + 1; x <= halfWidthAt(z) - 1; x++) {
+                if (x == 0) {
+                    continue;
+                }
+                BlockCell cell = new BlockCell(x, 1, z);
+                if (ship.blocks().containsKey(cell) && ship.blocks().get(cell).type().equals(CONDUIT)) {
+                    continue;
+                }
+                ship.set(cell, HULL_PLATE);
+            }
+        }
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
+            }
+        }
+        // Screen bezel: hull plate either side, light lintel, so the face reads as a viewscreen
+        // rather than a hole in the spear.
+        for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
+            ship.set(new BlockCell(-(SCREEN_HALF_WIDTH + 1), y, SCREEN_Z), HULL_PLATE);
+            ship.set(new BlockCell(SCREEN_HALF_WIDTH + 1, y, SCREEN_Z), HULL_PLATE);
+        }
+        for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
+            ship.set(new BlockCell(x, SCREEN_HIGH + 1, SCREEN_Z), LIGHT);
+            if (x != 0 && x != -1) {
+                ship.set(new BlockCell(x, SCREEN_LOW - 1, SCREEN_Z), HULL_PLATE);
             }
         }
         // Bridge side windows into the blister.
@@ -598,9 +707,11 @@ public final class StrakeHull {
                 ship.set(new BlockCell(half, y, z), WINDOW);
             }
         }
-        // Light frame over the viewscreen.
-        for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
-            ship.set(new BlockCell(x, SCREEN_HIGH + 1, SCREEN_Z), LIGHT);
+        // Deckhead lights over Helm, Tactical and the Captain.
+        for (int z : new int[] {34, 32, 30}) {
+            placeIfAir(ship, new BlockCell(-3, 6, z), LIGHT);
+            placeIfAir(ship, new BlockCell(3, 6, z), LIGHT);
+            placeIfAir(ship, new BlockCell(0, 7, z), LIGHT);
         }
     }
 
@@ -611,24 +722,27 @@ public final class StrakeHull {
         for (BlockCell door : INNER_DOOR) {
             ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
         }
-        ship.set(new BlockCell(-10, 1, 7), CONDUIT);
-        ship.set(new BlockCell(-10, 1, 9), CONDUIT);
-        // Airlock walls / deckhead so the lock reads as a room.
+        // Airlock walls so the lock reads as a room. Never replace the y=1 cross-branch with
+        // plating — that was severing the sponson trunk into gen=0 islands.
         for (int x = -12; x <= -10; x++) {
             BlockCell floor = new BlockCell(x, 1, 8);
-            if (!floor.equals(AIRLOCK_CONTROLLER)) {
+            if (!floor.equals(AIRLOCK_CONTROLLER) && !isPowerNode(ship, floor)) {
                 ship.set(floor, PLATING);
             }
-            ship.set(new BlockCell(x, 4, 8), WALL_PANEL);
             ship.set(new BlockCell(x, 2, 7), WALL_PANEL);
             ship.set(new BlockCell(x, 3, 7), WALL_PANEL);
             ship.set(new BlockCell(x, 2, 9), WALL_PANEL);
             ship.set(new BlockCell(x, 3, 9), WALL_PANEL);
         }
-        // Deckhead conduit so both door leaves feed (same lesson as the Endeavour).
-        for (BlockCell cell : List.of(new BlockCell(-13, 4, 8), new BlockCell(-12, 4, 8), new BlockCell(-11, 4, 8),
-                new BlockCell(-10, 4, 8), new BlockCell(-9, 4, 8))) {
+        // Deckhead + corner riser into the y=1 trunk (both door leaves need their own face feed).
+        for (BlockCell cell : AIRLOCK_DECKHEAD_RUN) {
             ship.set(cell, CONDUIT);
+        }
+        for (int y = 1; y <= 4; y++) {
+            ship.set(new BlockCell(-9, y, 7), CONDUIT);
+        }
+        for (int x = -13; x <= -9; x++) {
+            ship.set(new BlockCell(x, 1, 8), CONDUIT);
         }
         // Controller last so no floor/wall pass can replace it.
         ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
@@ -670,14 +784,22 @@ public final class StrakeHull {
                 ship.set(cell, CONDUIT);
             }
         }
-        // Vertical feeds onto the reactor stack and breaker.
+        // Vertical feeds onto the reactor stacks and breaker.
+        for (int z : new int[] {-30, -28}) {
+            for (int x : new int[] {-2, 0, 2}) {
+                ship.set(new BlockCell(x, 1, z), CONDUIT);
+                ship.set(new BlockCell(x, 3, z), CONDUIT);
+            }
+        }
         for (int x : new int[] {-2, 0, 2}) {
-            ship.set(new BlockCell(x, 1, -30), CONDUIT);
-            ship.set(new BlockCell(x, 3, -30), CONDUIT);
             ship.set(new BlockCell(x, 1, -34), CONDUIT);
         }
         ship.set(new BlockCell(0, 1, -32), CONDUIT);
         ship.set(new BlockCell(0, 3, -32), CONDUIT);
+        // Cross-branch through the second reactor pair.
+        for (int x = -2; x <= 2; x++) {
+            ship.set(new BlockCell(x, 1, -28), CONDUIT);
+        }
         // Twin engine pods: floor run out the pylons, then up beside each main engine.
         for (int side : new int[] {-1, 1}) {
             for (int z = STERN - 1; z <= STERN + 10; z++) {
@@ -698,12 +820,194 @@ public final class StrakeHull {
             ship.set(new BlockCell(x, 1, 30), CONDUIT);
             ship.set(new BlockCell(x, 1, 34), CONDUIT);
         }
-        // Bow weapons sit on the spear tip — feed them from the spine.
-        for (int z = 38; z <= BOW; z++) {
+        // Bow weapons sit on the spear tip — feed them from the spine. Never write y=2 on the
+        // viewscreen plane: that punch-through made the main screen unreadable from the bridge.
+        for (int z = SCREEN_Z + 1; z <= BOW; z++) {
             ship.set(new BlockCell(0, 1, z), CONDUIT);
             ship.set(new BlockCell(0, 2, z), CONDUIT);
             ship.set(new BlockCell(-1, 1, z), CONDUIT);
         }
+        ship.set(new BlockCell(0, 1, SCREEN_Z), CONDUIT);
+        ship.set(new BlockCell(-1, 1, SCREEN_Z), CONDUIT);
+    }
+
+    /**
+     * Face feeds for every attached load placed by {@link #outside()} / {@link #midships()}.
+     * Runs last so later placement passes cannot leave a hardpoint two cells from the trunk.
+     *
+     * <p>Every riser is continuous from the keel spine at {@code y = 1}: a conduit at {@code y = 5}
+     * with a gap at {@code y = 2..4} is an island and looks face-adjacent in a static scan but
+     * carries no generation (ADR-0016).
+     */
+    private static void feeds(Blueprint ship) {
+        // Port / starboard phaser banks: climb the sponson wall onto the array face (y=3).
+        for (int side : new int[] {-1, 1}) {
+            int outer = side * SPONSON;
+            int inner = side * (SPONSON - 1);
+            for (int y = 1; y <= 3; y++) {
+                ship.set(new BlockCell(inner, y, 10), CONDUIT);
+            }
+            ship.set(new BlockCell(outer, 2, 10), CONDUIT);
+        }
+        // Aft phaser + aft emitter: unbroken climb from the keel, then a stair of conduits on the
+        // next stern row so the emitter cell (which replaces the climb at y=5) stays on the plant.
+        for (int y = 1; y <= 3; y++) {
+            ship.set(new BlockCell(0, y, STERN - 1), CONDUIT);
+        }
+        for (int y = 1; y <= 5; y++) {
+            ship.set(new BlockCell(0, y, STERN), CONDUIT);
+        }
+        ship.set(new BlockCell(0, 6, STERN - 1), CONDUIT);
+        // Sensors on the blister roof: climb at x=3 (inboard of the blister windows at ±half),
+        // then across the roof. Never the command centerline — that blocked the viewscreen live.
+        for (int x = 0; x <= 3; x++) {
+            placeFeed(ship, new BlockCell(x, 1, 34));
+        }
+        for (int y = 1; y <= 8; y++) {
+            placeFeed(ship, new BlockCell(3, y, 34));
+        }
+        for (int x = 3; x >= -1; x--) {
+            placeFeed(ship, new BlockCell(x, 7, 34));
+            placeFeed(ship, new BlockCell(x, 8, 34));
+        }
+        // Re-assert after bridge() lights / windows cannot leave the arrays dark.
+        placeFeed(ship, new BlockCell(-1, 7, 34));
+        placeFeed(ship, new BlockCell(1, 7, 34));
+        placeFeed(ship, new BlockCell(0, 7, 34));
+        placeFeed(ship, new BlockCell(0, 8, 34));
+        // Point defense and dorsal emitter / camera on the ridge.
+        for (int z : new int[] {4, 8, 14}) {
+            for (int y = 1; y <= 8; y++) {
+                ship.set(new BlockCell(0, y, z), CONDUIT);
+            }
+        }
+        ship.set(new BlockCell(0, 9, 8), CONDUIT);
+        // Side shield emitters: spur from the keel at z=-4 (power() has no cross-branch there).
+        for (int side : new int[] {-1, 1}) {
+            for (int x = 0; x <= SPONSON; x++) {
+                ship.set(new BlockCell(side * x, 1, -4), CONDUIT);
+            }
+            ship.set(new BlockCell(side * (SPONSON - 1), 2, -4), CONDUIT);
+            ship.set(new BlockCell(side * SPONSON, 2, -4), CONDUIT);
+        }
+        // Forward emitter beside the bow beam.
+        for (int y = 1; y <= 3; y++) {
+            ship.set(new BlockCell(1, y, BOW), CONDUIT);
+        }
+        ship.set(new BlockCell(1, 3, BOW - 1), CONDUIT);
+        // Every hardpoint gets an unbroken keel path. Specialized climbs above are not enough when
+        // a spur sits on a z-row with no cross-branch (life support at z=2/4) or a y=5 island
+        // between the bulkheads (dorsal thrusters) — those look adjacent and still carry no gen.
+        for (BlockCell cell : LIFE_SUPPORT) {
+            stitchToKeel(ship, cell);
+        }
+        for (BlockCell cell : GRAVITY_GENERATORS) {
+            stitchToKeel(ship, cell);
+        }
+        for (BlockCell cell : LIFT_ENGINES) {
+            stitchToKeel(ship, cell);
+        }
+        for (BlockCell cell : MANEUVERING) {
+            stitchToKeel(ship, cell);
+        }
+        for (BlockCell cell : MAIN_ENGINES) {
+            stitchToKeel(ship, cell);
+        }
+        for (CameraMount camera : CAMERAS) {
+            stitchToKeel(ship, camera.cell());
+        }
+        stitchToKeel(ship, TRACTOR);
+        stitchToKeel(ship, BEAM);
+        stitchToKeel(ship, LAUNCHER);
+        stitchToKeel(ship, POINT_DEFENSE);
+        stitchToKeel(ship, PORT_PHASER);
+        stitchToKeel(ship, STARBOARD_PHASER);
+        stitchToKeel(ship, AFT_PHASER);
+        stitchToKeel(ship, SURVEY_ARRAY);
+        stitchToKeel(ship, SEARCH_ARRAY);
+        for (BlockCell emitter : List.of(FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER, STARBOARD_EMITTER,
+                DORSAL_EMITTER, VENTRAL_EMITTER)) {
+            stitchToKeel(ship, emitter);
+        }
+        // Re-assert the viewscreen after every feed pass — nothing may punch through it.
+        for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
+            for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
+                ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
+            }
+        }
+        // Re-assert hardpoints that feeds must touch but never replace.
+        ship.set(BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.SOUTH);
+        ship.set(LAUNCHER, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.SOUTH);
+        for (BlockCell magazine : MAGAZINES) {
+            ship.set(magazine, LauncherTypes.MAGAZINE_BLOCK);
+        }
+        ship.set(SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
+        ship.set(SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
+        ship.set(POINT_DEFENSE, PointDefenseTypes.MOUNT_BLOCK, BlockFacing.UP);
+        ship.set(PORT_PHASER, WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.EAST);
+        ship.set(STARBOARD_PHASER, WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.WEST);
+        ship.set(AFT_PHASER, WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.NORTH);
+        ship.set(TRACTOR, TractorTypes.EMITTER_BLOCK, BlockFacing.DOWN);
+        for (CameraMount camera : CAMERAS) {
+            ship.set(camera.cell(), HULL_CAMERA, camera.facing());
+        }
+        for (BlockCell engine : MAIN_ENGINES) {
+            ship.set(engine, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
+        }
+        for (BlockCell engine : LIFT_ENGINES) {
+            ship.set(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
+        }
+        for (BlockCell cell : MANEUVERING) {
+            if (cell.z() >= BOW - 1) {
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+            } else if (cell.y() >= 6) {
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.UP);
+            } else if (cell.x() > 0) {
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.EAST);
+            } else {
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+            }
+        }
+        for (BlockCell emitter : List.of(FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER, STARBOARD_EMITTER,
+                DORSAL_EMITTER, VENTRAL_EMITTER)) {
+            ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
+        }
+        for (BlockCell unit : LIFE_SUPPORT) {
+            ship.set(unit, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK);
+        }
+        for (BlockCell generator : GRAVITY_GENERATORS) {
+            ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
+        }
+        for (BlockCell door : OUTER_DOOR) {
+            ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
+        }
+        for (BlockCell door : INNER_DOOR) {
+            ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
+        }
+        for (BlockCell cell : AIRLOCK_DECKHEAD_RUN) {
+            ship.set(cell, CONDUIT);
+        }
+        for (int y = 1; y <= 4; y++) {
+            ship.set(new BlockCell(-9, y, 7), CONDUIT);
+        }
+        for (int x = -13; x <= -9; x++) {
+            if (!new BlockCell(x, 1, 8).equals(AIRLOCK_CONTROLLER)) {
+                ship.set(new BlockCell(x, 1, 8), CONDUIT);
+            }
+        }
+        ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
+        // Bridge consoles and the screen frame lights again — feeds must not bury the command deck.
+        bridge(ship);
+        // bridge() windows/lights can overwrite the sensor wall climb; put the roof feed back.
+        for (int y = 1; y <= 8; y++) {
+            placeFeed(ship, new BlockCell(3, y, 34));
+        }
+        for (int x = 3; x >= -1; x--) {
+            placeFeed(ship, new BlockCell(x, 7, 34));
+            placeFeed(ship, new BlockCell(x, 8, 34));
+        }
+        ship.set(SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
+        ship.set(SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
     }
 
     private static void outside(Blueprint ship) {
@@ -743,6 +1047,200 @@ public final class StrakeHull {
                 DORSAL_EMITTER, VENTRAL_EMITTER)) {
             ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
         }
+        for (BlockCell door : OUTER_DOOR) {
+            ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
+        }
+        for (BlockCell door : INNER_DOOR) {
+            ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
+        }
+        for (BlockCell cell : AIRLOCK_DECKHEAD_RUN) {
+            ship.set(cell, CONDUIT);
+        }
+        for (int y = 1; y <= 4; y++) {
+            ship.set(new BlockCell(-9, y, 7), CONDUIT);
+        }
+        for (int x = -13; x <= -9; x++) {
+            if (!new BlockCell(x, 1, 8).equals(AIRLOCK_CONTROLLER)) {
+                ship.set(new BlockCell(x, 1, 8), CONDUIT);
+            }
+        }
+        ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
+    }
+
+    /**
+     * Lays an unbroken conduit path from the keel spine to a face-adjacent cell of {@code load}.
+     * Floor run first (x then z as needed), then a vertical climb — never a floating y=5 spur.
+     *
+     * @param ship the blueprint
+     * @param load the attached load cell (not overwritten here)
+     */
+    private static void stitchToKeel(Blueprint ship, BlockCell load) {
+        int spineZ = Math.max(STERN - 1, Math.min(BOW - 1, load.z()));
+        placeFeed(ship, new BlockCell(0, 1, spineZ));
+        placeFeed(ship, new BlockCell(0, 2, spineZ));
+        int zStep = Integer.compare(load.z(), spineZ);
+        for (int z = spineZ; z != load.z(); z += zStep) {
+            placeFeed(ship, new BlockCell(0, 1, z + zStep));
+            placeFeed(ship, new BlockCell(0, 2, z + zStep));
+        }
+        placeFeed(ship, new BlockCell(0, 1, load.z()));
+        placeFeed(ship, new BlockCell(0, 2, load.z()));
+        int xStep = Integer.compare(load.x(), 0);
+        if (xStep != 0) {
+            for (int x = xStep; x != load.x(); x += xStep) {
+                placeFeed(ship, new BlockCell(x, 1, load.z()));
+                // y=2 bypass: lift engines and other y=1 loads sit on the floor run and would
+                // otherwise break face-adjacency through their own cells. If y=2 is a reserved
+                // hardpoint (e.g. life support), step up to y=3 so the run stays continuous.
+                BlockCell bypass = new BlockCell(x, 2, load.z());
+                if (reservedHardpoint(bypass)) {
+                    placeFeed(ship, new BlockCell(x, 3, load.z()));
+                    placeFeed(ship, new BlockCell(x - xStep, 3, load.z()));
+                    placeFeed(ship, new BlockCell(x + xStep, 3, load.z()));
+                    placeFeed(ship, new BlockCell(x, 2, load.z() + 1));
+                    placeFeed(ship, new BlockCell(x, 2, load.z() - 1));
+                } else {
+                    placeFeed(ship, bypass);
+                }
+            }
+        }
+        if (load.y() > 1) {
+            placeFeed(ship, new BlockCell(load.x(), 1, load.z()));
+            // Climb beside the command corridor when the load sits on the bridge centerline.
+            int climbX = load.x();
+            if (inCommandSightline(new BlockCell(0, 3, load.z())) && Math.abs(load.x()) <= SCREEN_HALF_WIDTH) {
+                climbX = load.x() >= 0 ? 4 : -4;
+                for (int x = 0; x != climbX; x += Integer.compare(climbX, 0)) {
+                    placeFeed(ship, new BlockCell(x + Integer.compare(climbX, 0), 1, load.z()));
+                }
+            }
+            placeFeed(ship, new BlockCell(climbX, 2, load.z()));
+            for (int y = 2; y < load.y(); y++) {
+                placeFeed(ship, new BlockCell(climbX, y, load.z()));
+            }
+            placeFeed(ship, new BlockCell(load.x(), load.y() - 1, load.z()));
+            if (climbX != load.x()) {
+                for (int x = climbX; x != load.x(); x += Integer.compare(load.x(), climbX)) {
+                    placeFeed(ship, new BlockCell(x + Integer.compare(load.x(), climbX), load.y() - 1, load.z()));
+                }
+            }
+            // Outboard face feed for skin-mounted loads (hull cameras at |x| = SPONSON+1).
+            placeFeed(ship, new BlockCell(load.x() - xStep, load.y(), load.z()));
+        } else {
+            // Floor load: feed from above so the load cell itself is never the only bridge.
+            placeFeed(ship, new BlockCell(load.x(), 2, load.z()));
+        }
+    }
+
+    /**
+     * Places a conduit feed cell without overwriting reactors, storage, breakers, the viewscreen,
+     * or other hardpoints that must remain their authored block type.
+     */
+    private static void placeFeed(Blueprint ship, BlockCell cell) {
+        if (reservedHardpoint(cell)) {
+            return;
+        }
+        if (cell.z() == SCREEN_Z && Math.abs(cell.x()) <= SCREEN_HALF_WIDTH
+                && cell.y() >= SCREEN_LOW && cell.y() <= SCREEN_HIGH) {
+            return;
+        }
+        // Keep the command sightline air — y=1 keel under the deck is fine.
+        if (inCommandSightline(cell)) {
+            return;
+        }
+        ship.set(cell, CONDUIT);
+    }
+
+    /** Standing eye-line from Helm/Tactical/Captain to the main viewscreen. */
+    private static boolean inCommandSightline(BlockCell cell) {
+        return cell.z() > BRIDGE_BULKHEAD && cell.z() < SCREEN_Z
+                && Math.abs(cell.x()) <= SCREEN_HALF_WIDTH
+                && cell.y() >= 2 && cell.y() <= SCREEN_HIGH;
+    }
+
+    private static boolean reservedHardpoint(BlockCell cell) {
+        if (WARP_CORE.contains(cell) || STORAGE.contains(cell) || cell.equals(BREAKER)
+                || cell.equals(AIRLOCK_CONTROLLER) || GRAVITY_GENERATORS.contains(cell)
+                || LIFE_SUPPORT.contains(cell) || LIFT_ENGINES.contains(cell)
+                || MANEUVERING.contains(cell) || MAIN_ENGINES.contains(cell)
+                || cell.equals(TRACTOR) || cell.equals(BEAM) || cell.equals(LAUNCHER)
+                || MAGAZINES.contains(cell) || cell.equals(POINT_DEFENSE)
+                || cell.equals(PORT_PHASER) || cell.equals(STARBOARD_PHASER) || cell.equals(AFT_PHASER)
+                || cell.equals(SURVEY_ARRAY) || cell.equals(SEARCH_ARRAY)
+                || cell.equals(FORWARD_EMITTER) || cell.equals(AFT_EMITTER)
+                || cell.equals(PORT_EMITTER) || cell.equals(STARBOARD_EMITTER)
+                || cell.equals(DORSAL_EMITTER) || cell.equals(VENTRAL_EMITTER)) {
+            return true;
+        }
+        for (CameraMount camera : CAMERAS) {
+            if (camera.cell().equals(cell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Drops conduit cells that have no face-path to a reactor. Midships/outside can leave gen=0
+     * islands that lint reports as {@code power.network_no_generator}; attached loads on those
+     * islands would also be dark. Production face-adjacency (ADR-0016) is the rule.
+     *
+     * @param ship the finished blueprint
+     */
+    private static void pruneOrphanConduits(Blueprint ship) {
+        Set<BlockCell> graph = new HashSet<>();
+        for (var entry : ship.blocks().entrySet()) {
+            if (isPowerNodeType(entry.getValue().type())) {
+                graph.add(entry.getKey());
+            }
+        }
+        ArrayDeque<BlockCell> queue = new ArrayDeque<>();
+        Set<BlockCell> reachable = new HashSet<>();
+        for (BlockCell core : WARP_CORE) {
+            if (graph.contains(core)) {
+                queue.add(core);
+                reachable.add(core);
+            }
+        }
+        int[][] offs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (!queue.isEmpty()) {
+            BlockCell cell = queue.removeFirst();
+            for (int[] o : offs) {
+                BlockCell next = new BlockCell(cell.x() + o[0], cell.y() + o[1], cell.z() + o[2]);
+                if (graph.contains(next) && reachable.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        List<BlockCell> orphans = new ArrayList<>();
+        for (BlockCell cell : graph) {
+            if (!reachable.contains(cell)
+                    && ship.blocks().get(cell).type().equals(CONDUIT)) {
+                orphans.add(cell);
+            }
+        }
+        for (BlockCell orphan : orphans) {
+            // Floor-height orphans become plating so the deck stays solid; others open to air.
+            if (orphan.y() == 1) {
+                ship.set(orphan, PLATING);
+            } else {
+                ship.clear(orphan);
+            }
+        }
+    }
+
+    private static boolean isPowerNode(Blueprint ship, BlockCell cell) {
+        Blueprint.Placement placement = ship.blocks().get(cell);
+        return placement != null && isPowerNodeType(placement.type());
+    }
+
+    private static boolean isPowerNodeType(BlockTypeId type) {
+        return type.equals(CONDUIT)
+                || type.equals(PowerTypes.REACTOR_CORE_BLOCK)
+                || type.equals(PowerTypes.GENERATOR_BLOCK)
+                || type.equals(PowerTypes.STORAGE_BLOCK)
+                || type.equals(PowerTypes.BREAKER_BLOCK)
+                || type.equals(PowerTypes.CONSUMER_BLOCK);
     }
 
     /** A hull camera site. */

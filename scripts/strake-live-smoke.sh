@@ -7,19 +7,21 @@
 #
 #   1. `ship spawn strake` builds the USS Strake and discovery finds STANDARD phaser arrays
 #      and a STANDARD tractor emitter (`inspect component` / `inspect tractor`).
-#   2. `/voidcraftdev tractor <ship> <emitter> hold boresight` is accepted through the station
+#   2. `inspect power` / `inspect shield` / `inspect condition` answer (topology is live; not only
+#      discovery). In-process `StrakeReadinessIntegrationTest` is the hard gate for feed + charge.
+#   3. `/voidcraftdev tractor <ship> <emitter> hold boresight` is accepted through the station
 #      pipeline (APPLIED or an honest latch refusal that still names the emitter — not unknown).
-#   3. Helm forward takes the stick and `inspect flight` reports the demand / allocation /
+#   4. Helm forward takes the stick and `inspect flight` reports the demand / allocation /
 #      published frame chain; `inspect propulsion` names her main engines.
-#   4. `/voidcraftdev fire` on her bow beam mount goes through the Tactical station pipeline
+#   5. `/voidcraftdev fire` on her bow beam mount goes through the Tactical station pipeline
 #      (a fire_result / fire-result log line — HIT, MISS, LAUNCHED or an honest REFUSED).
-#   5. `ship spawn endeavour` builds the Endeavour with LIGHT phaser arrays (`class=LIGHT`) and
+#   6. `ship spawn endeavour` builds the Endeavour with LIGHT phaser arrays (`class=LIGHT`) and
 #      a LIGHT tractor emitter.
 #
 # WHAT IT DOES NOT ESTABLISH
 #
-#   Client framebuffers, hull motion under tractor load, or capital-class gear. In-process pins
-#   live in StrakeHullTest and EndeavourLightGearTest.
+#   Client framebuffers, hull motion under tractor load, or capital-class gear. Face-adjacency and
+#   readiness pins live in StrakeHullTest and StrakeReadinessIntegrationTest.
 #
 # Usage: scripts/strake-live-smoke.sh
 # Exit:  0 only when every assertion below holds.
@@ -95,7 +97,8 @@ drive() {
 
     echo "voidcraftdev ship spawn strake ${plate_x} ${plate_y} ${plate_z}"
     wait_for_line 'USS Strake spawned as ship#[0-9]+|Strake spawned as ship#[0-9]+' 360 || true
-    sleep 5
+    # Plant + shield charge need wall-clock settle; discovery alone is not readiness.
+    sleep 25
     echo "voidcraftdev ship spawned"
     wait_for_line 'spawned ships:|ship spawn' 60 || true
     sleep 2
@@ -109,12 +112,25 @@ drive() {
     printf 'STRAKE %s\n' "${strake:-}" >> "${summary_file}"
 
     if [ -n "${strake}" ]; then
+        echo "voidcraftdev lint ${strake}"
+        sleep 5
+        echo "voidcraftdev inspect power ${strake}"
+        sleep 4
+        echo "voidcraftdev inspect reactor ${strake}"
+        sleep 4
+        echo "voidcraftdev inspect shield ${strake}"
+        sleep 4
+        echo "voidcraftdev inspect condition ${strake}"
+        sleep 3
         echo "voidcraftdev inspect component ${strake} voidcraft:weapon/phaser_array"
+        sleep 3
+        echo "voidcraftdev inspect component ${strake} voidcraft:sensor/search_array"
         sleep 3
         echo "voidcraftdev inspect tractor ${strake}"
         sleep 3
         local emitter
-        emitter="$(grep -oE 'component#[0-9]+' "${log_file}" | tail -1 | grep -oE '[0-9]+$' || true)"
+        emitter="$(grep -oE 'component#[0-9]+ standard at=' "${log_file}" | tail -1 \
+            | grep -oE 'component#[0-9]+' | grep -oE '[0-9]+$' || true)"
         if [ -n "${emitter}" ]; then
             echo "voidcraftdev tractor ${strake} ${emitter} hold boresight"
             sleep 4
@@ -125,7 +141,7 @@ drive() {
         echo "voidcraftdev inspect propulsion ${strake}"
         sleep 4
         echo "voidcraftdev helm ${strake} forward"
-        sleep 10
+        sleep 15
         echo "voidcraftdev inspect flight ${strake}"
         sleep 4
         echo "voidcraftdev helm ${strake} stop"
@@ -201,10 +217,25 @@ require_in() {
 test "${status}" -eq 0 || fail "runServer exited with status ${status}"
 require_in "developer commands enabled" "Voidcraft developer commands are ENABLED"
 require_in "Strake spawn completed" "USS Strake spawned as ship#[0-9]+"
+# Exact inspector prefixes — do not match space "generation=" or tractor alarm=NOMINAL.
+require_in "Strake lint answered" "LINT_JSON|complete=(true|false)|\\[PASS\\]|\\[FAIL\\]|\\[WARN\\]"
+require_in "Strake inspect power answered" "power: networks="
+require_in "Strake has a single power network" "power: networks=1 isolated=0"
+require_in "Strake power network has generation" "gen=[1-9][0-9]*"
+require_in "Strake lint power networks have generation" \
+    '"code":"power.networks_generated","message":"all published power networks contain generation"'
+require_in "Strake inspect reactor answered" "reactors=6 worstAlarm="
+require_in "Strake inspect shield answered" "shield: revision=|field:"
+require_in "Strake shield faces present" "FORWARD|AFT|PORT|STARBOARD|DORSAL|VENTRAL"
+require_in "Strake six shield faces charged" \
+    "FORWARD:charge=|AFT:charge=|PORT:charge=|STARBOARD:charge=|DORSAL:charge=|VENTRAL:charge="
+require_in "Strake inspect condition answered" "condition: (NOMINAL|CAUTION) at tick"
+require_in "Strake fresh condition is not CRITICAL" "condition: (NOMINAL|CAUTION) at tick [0-9]+, "
 require_in "Strake has STANDARD phaser arrays" "from=voidcraft:phaser_array@"
+require_in "Strake search array discovered" "from=voidcraft:search_array@"
 require_in "Strake STANDARD tractor present" "component#[0-9]+ standard at=.*forward=\\(0\\.0,-1\\.0,0\\.0\\)"
 require_in "Strake tractor HOLD was APPLIED" "voidcraft:tractor\\.set_mode.*was APPLIED"
-require_in "Strake main engines discovered" "voidcraft:thruster/main_engine|from=voidcraft:main_engine@"
+require_in "Strake main engines discovered" "from=voidcraft:main_engine@"
 require_in "Strake propulsion inspect answered" "propulsion: outcome="
 require_in "Strake Helm took forward" "ok, holding forward on ship#[0-9]+"
 require_in "Strake flight chain reports demand" "2 demand: requested:F="
@@ -212,6 +243,10 @@ require_in "Strake flight chain reports allocation" "3 allocation: outcome="
 require_in "Strake flight chain published a frame" "5 published:v[0-9]+"
 require_in "Strake forward burn had feasible actuators" \
     "3 allocation: outcome=(SATURATED|ACHIEVED) feasible=[1-9][0-9]*"
+require_in "Strake body was not pinned static under thrust" \
+    "7 body: static=false sleeping=(true|false) speed .* across the step that held F="
+require_in "Strake kinematics reported under burn" "8 kinematicsOf: "
+require_in "Strake pose reported under burn" "9 pose: at "
 require_in "Strake bow beam fire was APPLIED" \
     "weapon\\.request_fire for component#[0-9]+ on ship#[0-9]+ was APPLIED"
 require_in "Endeavour spawn completed" "Endeavour spawned as ship#[0-9]+"
