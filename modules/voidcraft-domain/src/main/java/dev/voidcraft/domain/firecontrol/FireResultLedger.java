@@ -854,7 +854,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     public static FireRefusal refusalOf(StationFaultCode code) {
         return switch (Objects.requireNonNull(code, "code")) {
             case NOT_AUTHENTICATED, NO_CONTROL_LEASE, WRONG_CONTEXT -> FireRefusal.NOT_AT_CONSOLE;
-            case NO_PERMISSION -> FireRefusal.NOT_PERMITTED;
+            case NO_PERMISSION, NOT_CREW -> FireRefusal.NOT_PERMITTED;
             case RATE_LIMITED -> FireRefusal.RATE_LIMITED;
             case SHIP_NOT_LOADED, LIFECYCLE_BUSY, LIFECYCLE_INVALIDATED -> FireRefusal.SHIP_UNAVAILABLE;
             case TARGET_UNAVAILABLE -> FireRefusal.MOUNT_UNAVAILABLE;

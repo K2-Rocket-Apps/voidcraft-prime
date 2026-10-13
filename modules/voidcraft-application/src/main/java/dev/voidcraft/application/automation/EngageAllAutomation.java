@@ -9,6 +9,7 @@ import dev.voidcraft.domain.firecontrol.WeaponBankIndex;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.lock.LockRecord;
 import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
@@ -211,6 +212,7 @@ public final class EngageAllAutomation implements LeaseYield {
      * @param registry the components, read for an energy mount's reach when the banks change
      * @param orders the orders the Tactical key's drain applied
      * @param fireResults what became of each seat's bank fires, for {@code inspect combat}
+     * @param sides the side of every match ship: a ship of her own side is never chosen, pursued or held (Issue #314)
      */
     public record Ports(
             StationGateway gateway,
@@ -225,7 +227,17 @@ public final class EngageAllAutomation implements LeaseYield {
             WeaponBankIndex banks,
             ComponentRegistry registry,
             EngagementOrders orders,
-            FireResultLedger fireResults) {
+            FireResultLedger fireResults,
+            MatchSides sides) {
+
+        /** The ports outside any match: no ship has a side. */
+        public Ports(StationGateway gateway, StationRegistry stations, ShipDirectory directory, ShipStatePort state,
+                KnowledgeLedger knowledge, LockRegistry locks, TargetDesignationRegistry designations,
+                NavigableContacts navigation, HelmSystem helm, WeaponBankIndex banks, ComponentRegistry registry,
+                EngagementOrders orders, FireResultLedger fireResults) {
+            this(gateway, stations, directory, state, knowledge, locks, designations, navigation, helm, banks,
+                    registry, orders, fireResults, MatchSides.NONE);
+        }
 
         public Ports {
             Objects.requireNonNull(gateway, "gateway");
@@ -241,6 +253,7 @@ public final class EngageAllAutomation implements LeaseYield {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(orders, "orders");
             Objects.requireNonNull(fireResults, "fireResults");
+            Objects.requireNonNull(sides, "sides");
         }
     }
 
@@ -555,6 +568,7 @@ public final class EngageAllAutomation implements LeaseYield {
         // ADR-0106: a pursuit's one ship, the developer's or the ordering seat's own designation.
         Optional<ShipKey> pursued = order.rules() == EngagementRules.PURSUIT
                 ? order.pursue().or(() -> designatedShip(order.requester())).filter(target -> !target.equals(ship))
+                        .filter(target -> !ports.sides().sameSide(target, ship))
                 : Optional.empty();
         if (order.rules() == EngagementRules.PURSUIT && pursued.isEmpty()) {
             if (running != null) {
@@ -790,7 +804,8 @@ public final class EngageAllAutomation implements LeaseYield {
         }
         if (record.isPresent() && SEEN.contains(record.orElseThrow().state())) {
             engagement.pursuedSeenAt = now.tick();
-            if (relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY).isPresent()) {
+            if (relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY).isPresent()
+                    || ports.sides().sameSide(target.ship, engagement.ship.ship())) {
                 if (engagement.pursued != null) {
                     targetLost(engagement, now, "#" + target.token.value() + " now reads FRIENDLY");
                     return;
@@ -889,6 +904,11 @@ public final class EngageAllAutomation implements LeaseYield {
                 continue;
             }
             if (pursuit && !record.target().equals(engagement.pursued)) {
+                continue;
+            }
+            // Issue #314: a ship of her own side is never a target, whatever her sensors have classified it as. The
+            // side is server state about the match, not a sensor fact, so it is checked before the disclosure is.
+            if (ports.sides().sameSide(record.target(), engagement.ship.ship())) {
                 continue;
             }
             Optional<IffRelation> relation = relationOf(record);

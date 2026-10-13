@@ -6,6 +6,10 @@
   `DecoyContactMergeTest`, `WeaponSystemFireTest`, `ProjectileSystemTest`, `IffOverlayPipelineTest`,
   `IffBootstrapWiringTest`, `LeadSolutionTest`, `FireControlMountTest` and `TacticalOverlayTest` on every
   `./gradlew build`.
+- **Amended by:** [ADR-0123](0123-match-sides-crew-gated-consoles-and-side-claims.md) D2 (Issue #314): when a match
+  owns either ship of a pair, the match side is the allegiance, not the scoreboard. Two ships of one side are
+  `FRIENDLY` with nobody seated, and a hit between them is not remembered as an attack. Outside a match, D2 is
+  unchanged.
 - **Decision date:** 2026-09-23
 - **Owner:** [Issue #224](https://github.com/CrazyMan28/voidcraft-prime/issues/224), the follow-up to #216
 - **Prerequisites:** [ADR-0028](0028-beam-spinal-weapon-power-heat-and-fire-resolution.md),

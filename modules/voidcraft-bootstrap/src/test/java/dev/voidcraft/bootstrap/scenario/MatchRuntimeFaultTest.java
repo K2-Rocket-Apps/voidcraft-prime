@@ -119,6 +119,8 @@ class MatchRuntimeFaultTest {
         assertEquals(0, rig.stage.liveShips(), "ships");
         assertEquals(0, rig.harness.roster.size(), "enlisted crew");
         assertEquals(0, rig.harness.protection.scoped().size(), "scoped damage claims");
+        assertEquals(0, rig.harness.sides.ships(), "match sides (Issue #314)");
+        assertEquals(0, rig.harness.sides.crew(), "match crew (Issue #314)");
         assertEquals(0, rig.harness.scenarioDamage.size(), "damage watches");
         assertEquals(0, rig.people.holding(), "held game modes");
         assertEquals(0, rig.harness.world.directory().activeShips().size(), "ships in the directory");

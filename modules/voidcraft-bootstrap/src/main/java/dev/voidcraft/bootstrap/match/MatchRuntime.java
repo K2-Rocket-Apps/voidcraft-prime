@@ -17,6 +17,9 @@ import dev.voidcraft.bootstrap.scenario.ScenarioStep;
 import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
 import dev.voidcraft.bootstrap.scenario.StepOutcome;
 import dev.voidcraft.domain.combat.ShipCombatStatusListener;
+import dev.voidcraft.domain.match.MatchSideRegistry;
+import dev.voidcraft.domain.match.SideId;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.combat.ShipCombatStatusChange;
@@ -25,6 +28,8 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -62,6 +67,11 @@ import org.slf4j.LoggerFactory;
  * exception anywhere in this runtime's tick all move the match to {@code RESETTING} with the cause logged; an
  * exception during the reset ends it in {@code IDLE} with the problem recorded. Nothing here throws into the server
  * tick, and nothing here is left half-alive.
+ *
+ * <p><b>Sides and crew</b> (Issue #314, ADR-0123). Each ship is put on her slot's side in {@link MatchSideRegistry}
+ * the tick she first stands, and each participant is made the crew of the ship their slot assignment names, so IFF,
+ * damage protection, station access and ENGAGE ALL all read the match's allegiance from the moment a ship exists. The
+ * reset empties the registry before it deletes a ship.
  *
  * <p><b>Cost.</b> Idle, a tick is one field read. Live, it reads at most four ships' statuses and each participant's
  * connection; it scans no ship.
@@ -198,6 +208,10 @@ public final class MatchRuntime implements MatchControl {
         final Map<String, Slot> byName = new LinkedHashMap<>();
         final List<String> problems = new ArrayList<>();
         final java.util.Set<UUID> heldModes = new LinkedHashSet<>();
+        /** Each participant's slot (Issue #314): the ship they crew once she stands. */
+        final Map<UUID, Slot> crewOf;
+        /** The ships already put on their side. */
+        final java.util.Set<ShipKey> sided = new LinkedHashSet<>();
         MatchState state = MatchState.STAGING;
         long stateSince;
         boolean staged;
@@ -224,6 +238,7 @@ public final class MatchRuntime implements MatchControl {
             this.run = run;
             this.stateSince = now;
             slots.forEach(slot -> byName.put(slot.name(), slot));
+            this.crewOf = assignCrew(this.people, definition, this.slots);
         }
 
         String title() {
@@ -343,7 +358,9 @@ public final class MatchRuntime implements MatchControl {
         lines.add("Participants: " + online + " of " + current.people.size() + " connected");
         for (ScenarioShip ship : current.run.context().ships()) {
             Slot slot = current.byName.get(ship.name());
-            lines.add("  " + (slot == null ? "?" : slot.side().title()) + " " + ship + " " + standing(ship).status());
+            long crew = slot == null ? 0 : current.crewOf.values().stream().filter(slot::equals).count();
+            lines.add("  " + (slot == null ? "?" : slot.side().title()) + " " + ship + " " + standing(ship).status()
+                    + ", crew " + crew + (current.sided.contains(ship.key()) ? "" : " (side not yet assigned)"));
         }
         if (current.state == MatchState.STAGING) {
             current.run.currentStep().ifPresent(step -> lines.add("Staging: " + step.label() + " - "
@@ -419,6 +436,7 @@ public final class MatchRuntime implements MatchControl {
         }
         if (current.state != MatchState.RESETTING) {
             holdConnected(current);
+            assignSides(current);
         }
         long inState = now - current.stateSince;
         switch (current.state) {
@@ -567,6 +585,10 @@ public final class MatchRuntime implements MatchControl {
             }
             run.cleaningUp();
         });
+        // Issue #314: the match's sides and crew go first, before any of its ships is deleted, so nothing is left
+        // judged by a match that no longer holds the ship.
+        guard(current, "clear the match's sides and crew", () -> systems.sides().clear());
+        current.sided.clear();
         guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
         guard(current, "revoke scoped claims", () -> systems.protection().scoped().revokeScope(ctx.scope()));
         current.problems.addAll(ctx.resources().releaseAll());
@@ -761,6 +783,88 @@ public final class MatchRuntime implements MatchControl {
         }
     }
 
+    // ------------------------------------------------------------------ sides and crew (Issue #314)
+
+    /**
+     * Each participant's slot until the queue and crew assignment (#322, #316) choose them: dealt in the order the
+     * match was started with, side A then side B, and within a side to each of its ships in turn, so the sides differ
+     * by at most one participant and so do a side's ships.
+     */
+    static Map<UUID, Slot> assignCrew(List<UUID> people, MatchDefinition definition, List<Slot> slots) {
+        Map<UUID, Slot> crew = new LinkedHashMap<>();
+        MatchSide[] sides = MatchSide.values();
+        int perSide = definition.shipsPerSide();
+        for (int i = 0; i < people.size(); i++) {
+            MatchSide side = sides[i % sides.length];
+            int index = (i / sides.length) % perSide + 1;
+            UUID person = people.get(i);
+            slots.stream().filter(slot -> slot.side() == side && slot.index() == index).findFirst()
+                    .ifPresent(slot -> crew.put(person, slot));
+        }
+        return crew;
+    }
+
+    /**
+     * Puts every ship that now stands on her side, and her crew aboard her, the first tick she stands: a ship is a
+     * match ship, with her consoles offered only to her crew, from the moment she exists. At most four ships, each
+     * a set lookup once she is sided.
+     */
+    private void assignSides(Match current) {
+        for (ScenarioShip ship : current.run.context().ships()) {
+            if (current.sided.contains(ship.key())) {
+                continue;
+            }
+            Slot slot = current.byName.get(ship.name());
+            if (slot == null) {
+                continue;
+            }
+            systems.sides().assignShip(ship.key(), sideId(slot.side()));
+            current.sided.add(ship.key());
+            for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
+                if (member.getValue().equals(slot)) {
+                    systems.sides().assignCrew(ActorKeys.fromUuid(member.getKey()), ship.key());
+                    tellOne(current, member.getKey(), "[" + current.title() + "] You crew " + slot.name() + " ("
+                            + slot.side().title() + "). Her consoles are yours; the other side's are not.");
+                }
+            }
+            LOGGER.info("match {}: {} is on {} (ship#{})", current.number, slot.name(), slot.side().title(),
+                    ship.key().value());
+        }
+    }
+
+    /** @return the registry's name for a match side */
+    public static SideId sideId(MatchSide side) {
+        return new SideId(side.name());
+    }
+
+    /**
+     * Whether a world block is part of the match's battlefield: inside its surveyed arena, while there is a match.
+     * The Fabric block guard asks this, and separately whether the block belongs to a match ship (Issue #314).
+     *
+     * @param dimension the block's dimension
+     * @param cell the block
+     * @return true inside the arena of a match that holds the server
+     */
+    public boolean guardsArena(DimensionKey dimension, BlockCell cell) {
+        Match current = match;
+        if (current == null) {
+            return false;
+        }
+        return current.run.context().site()
+                .filter(site -> site.dimension().equals(dimension))
+                .map(site -> site.volume().contains(cell))
+                .orElse(false);
+    }
+
+    /**
+     * @param person a participant
+     * @return the slot they crew, while there is a match
+     */
+    public Optional<Slot> crewSlotOf(UUID person) {
+        Match current = match;
+        return current == null ? Optional.empty() : Optional.ofNullable(current.crewOf.get(person));
+    }
+
     // ------------------------------------------------------------------ participants
 
     /**
@@ -799,6 +903,14 @@ public final class MatchRuntime implements MatchControl {
             return;
         }
         announceTo(current, line);
+    }
+
+    private void tellOne(Match current, UUID person, String line) {
+        try {
+            participants.tell(person, line);
+        } catch (RuntimeException broken) {
+            LOGGER.error("match {}: could not tell {}", current.number, person, broken);
+        }
     }
 
     private void announceTo(Match current, String line) {

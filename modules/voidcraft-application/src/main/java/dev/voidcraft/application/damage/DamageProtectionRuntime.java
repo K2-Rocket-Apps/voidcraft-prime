@@ -1,5 +1,6 @@
 package dev.voidcraft.application.damage;
 
+import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.ProtectionVerdict;
 import java.nio.file.Path;
@@ -38,9 +39,18 @@ public final class DamageProtectionRuntime {
      * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
      */
     public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed) {
+        this(file, unclaimed, MatchSides.NONE);
+    }
+
+    /**
+     * @param file the operator's claim file
+     * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
+     * @param sides the side of every match ship, which is her claim while the file does not name her (Issue #314)
+     */
+    public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed, MatchSides sides) {
         this.file = Objects.requireNonNull(file, "file");
         this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
-        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed);
+        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed, sides);
         this.policy = hit -> invalidFile ? ProtectionVerdict.deny(INVALID_FILE_REASON) : configured.evaluate(hit);
     }
 

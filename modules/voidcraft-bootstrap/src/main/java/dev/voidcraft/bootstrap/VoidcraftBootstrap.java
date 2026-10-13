@@ -810,9 +810,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
         // ADR-0067 D6: a ship no claim names can be fought unless the operator says otherwise
         // (-Dvoidcraft.damage.unclaimed=protected). A claim always decides for the ship it names.
+        // Issue #314, ADR-0123: the side of every match ship and who crews each, written only by the match runtime.
+        // Protection, IFF, station access and ENGAGE ALL all read this one assignment; outside a match it is empty
+        // and each of them behaves as before.
+        dev.voidcraft.domain.match.MatchSideRegistry matchSides = new dev.voidcraft.domain.match.MatchSideRegistry();
         DamageProtectionRuntime protection = new DamageProtectionRuntime(
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft/damage-claims.txt"),
-                dev.voidcraft.application.damage.UnclaimedShips.fromSystemProperty());
+                dev.voidcraft.application.damage.UnclaimedShips.fromSystemProperty(), matchSides);
         LOGGER.info("Voidcraft damage protection: unclaimed ships are {} ({}={})",
                 protection.unclaimed() == dev.voidcraft.application.damage.UnclaimedShips.OPEN
                         ? "open to any attributed attacker" : "protected",
@@ -1084,7 +1088,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // scoreboard team. The sweep and the decoy merge ask it per observation; the reduction
         // decides whether the observer's tier may hold the answer.
         IffAssessor iff = new IffAssessor(knowledge, lockRegistry, targetDesignations,
-                new ScoreboardActorTeams(server), IffTuning.DEFAULTS);
+                new ScoreboardActorTeams(server), matchSides, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
         SensorSweep sensorSweep = new SensorSweep(
                 knowledge,
@@ -1231,7 +1235,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
         StationRegistry stations = new StationRegistry();
         StationProtocol stationProtocol = new StationProtocol(
-                stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity());
+                stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity(),
+                Optional.empty(), matchSides);
         // Issue #158: a committed hull hit reaches a client as a located spark/flash, coarse enough
         // that a hidden receiver learns nothing beyond what a visible one could already see, plus a
         // system name sent only to a seat holding DAMAGE_CONTROL on the struck ship. It changes
@@ -1343,7 +1348,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.application.automation.EngageAllAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, navigableContacts, helm, weaponBanks, registry, engagementOrders,
-                                fireResultLedger));
+                                fireResultLedger, matchSides));
         // ADR-0091: a course a pilot set keeps flying when they stand up; the keeper's seat yields it back
         // to the crew, and to ENGAGE ALL's own seat, with the course still flying.
         dev.voidcraft.application.automation.CourseKeeper courseKeeper =
@@ -1841,7 +1846,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                 ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                 scenarioDamage, airlocks, ships::tick,
-                new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus);
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus,
+                matchSides);
         FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
             @Override
             public ScenarioStage.PlateTicket spawnPlate(
@@ -1911,6 +1917,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             matchRuntime = null;
             LOGGER.error("Voidcraft match runtime did not start; /vcmatch is unavailable this run", failure);
         }
+        // Issue #314, ADR-0123 D5: while a match holds the server, nobody breaks or places a block in its arena or on
+        // one of its ships, whatever their game mode.
+        dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(new dev.voidcraft.bootstrap.match.MatchBlockRule(
+                () -> matchRuntime, matchSides, ships.locator()));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -2468,6 +2478,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
+            dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
             return;
         }
         try {
@@ -2614,6 +2625,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install(null);
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
+            dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

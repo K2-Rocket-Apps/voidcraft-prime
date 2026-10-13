@@ -3,6 +3,7 @@ package dev.voidcraft.domain.iff;
 import dev.voidcraft.domain.damage.DamageSubmitObserver;
 import dev.voidcraft.domain.lock.LockRecord;
 import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -52,6 +53,13 @@ import java.util.Set;
  *   <li><b>Neutral</b> — none of the above.
  * </ul>
  *
+ * <p><b>Inside a match the side decides allegiance</b> (Issue #314, ADR-0120 D5). When a match owns either ship, the
+ * scoreboard is not read for the pair: two ships the match put on one side are friendly whoever is seated, or nobody,
+ * and a match ship is never friendly by scoreboard team to a ship of the other side or to a ship no match owns.
+ * Conduct still decides everything else, and a hit one ship lands on another of its own side is not remembered as an
+ * attack: protection refuses it as friendly fire, and it must not turn an ally hostile for return fire. Outside a
+ * match nothing here changes.
+ *
  * <p>The answer is per observer <em>ship</em>, not per seat, so the Science and Tactical officers
  * on one bridge never disagree about who is shooting at them. Disclosure stays where it was:
  * {@code TruthReduction} withholds the relation below the tier the matrix grants it, so a contact
@@ -76,6 +84,7 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
     private final LockRegistry locks;
     private final TargetDesignationRegistry designations;
     private final ActorTeams teams;
+    private final MatchSides sides;
     private final IffTuning tuning;
 
     /** Last tick each attacker hit each victim, oldest first so the cap forgets the stalest. */
@@ -105,10 +114,29 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
             TargetDesignationRegistry designations,
             ActorTeams teams,
             IffTuning tuning) {
+        this(ledger, locks, designations, teams, MatchSides.NONE, tuning);
+    }
+
+    /**
+     * @param ledger the seated observers, which say who crews which ship
+     * @param locks every live fire-control lock
+     * @param designations what each seat has designated
+     * @param teams the scoreboard team of each actor, read only for ships no match owns
+     * @param sides the side of every match ship (Issue #314)
+     * @param tuning how long and how many attacks are remembered
+     */
+    public IffAssessor(
+            KnowledgeLedger ledger,
+            LockRegistry locks,
+            TargetDesignationRegistry designations,
+            ActorTeams teams,
+            MatchSides sides,
+            IffTuning tuning) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.locks = Objects.requireNonNull(locks, "locks");
         this.designations = Objects.requireNonNull(designations, "designations");
         this.teams = Objects.requireNonNull(teams, "teams");
+        this.sides = Objects.requireNonNull(sides, "sides");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
     }
 
@@ -116,7 +144,7 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
      * Remembers that one ship fired on another.
      *
      * <p>A request with no provenance names no shooter and is not remembered, nor is a hull's own
-     * round landing on itself.
+     * round landing on itself, nor a round one match ship fires on another of her own side.
      */
     @Override
     public void onDamageSubmitted(DamageRequest request, TickStamp tick) {
@@ -132,7 +160,7 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
         }
         ShipKey attacker = source.orElseThrow();
         ShipKey victim = request.ship().ship();
-        if (attacker.equals(victim)) {
+        if (attacker.equals(victim) || sides.sameSide(attacker, victim)) {
             return;
         }
         ShipPair pair = new ShipPair(attacker, victim);
@@ -256,7 +284,12 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
      * @return the relation
      */
     public IffRelation assess(ShipKey target, ShipKey observerShip) {
-        if (sharesTeam(target, observerShip)) {
+        if (sides.owns(target) || sides.owns(observerShip)) {
+            // Issue #314: inside a match the side is the allegiance, and the scoreboard is only its mirror.
+            if (sides.sameSide(target, observerShip)) {
+                return IffRelation.FRIENDLY;
+            }
+        } else if (sharesTeam(target, observerShip)) {
             return IffRelation.FRIENDLY;
         }
         Long lastAttack = attacks.get(new ShipPair(target, observerShip));

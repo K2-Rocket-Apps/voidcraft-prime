@@ -380,7 +380,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `MatchRuntime` stages two sides of Endeavours (and Strakes) by the sandbox's own builds, counts down, decides
   ADR-0120 D4's outcome from ADR-0121's ship status, holds the result 30 s and resets to IDLE by itself; every participant
   is told everything and held in Adventure, never Creative. `-Dvoidcraft.match.arena=<dim>,<x>,<y>,<z>` moves where it
-  surveys for an arena until #315. See [`docs/fleet-battle.md`](docs/fleet-battle.md); the in-process proof is
+  surveys for an arena until #315. Since Issue #314 ([ADR-0123](docs/decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md))
+  each ship is on a side and each participant crews one ship (`MatchSideRegistry`). IFF reads allies `FRIENDLY`, a
+  ship's consoles refuse anyone but her crew as `NOT_CREW`, her side is her damage claim (`FRIENDLY_FIRE`,
+  `NOT_IN_MATCH`), and `MatchBlockGuard` stops every player breaking or placing on match ships and in the arena;
+  `MatchSidesIntegrationTest` is the in-process proof. See [`docs/fleet-battle.md`](docs/fleet-battle.md); the in-process proof is
   `MatchRuntimeIntegrationTest` and its Fault, Abort and IdleCost siblings, and `scripts/match-loop-smoke.sh` the live one.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`

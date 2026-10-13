@@ -9,6 +9,7 @@ import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.match.MatchSideRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
@@ -62,6 +63,7 @@ import java.util.function.Supplier;
  * @param tractors tractor links, which {@code scenario tow} waits on (ADR-0072)
  * @param atmosphere compartment gas, which holds a streamed hull's air until she has arrived (Issue #279)
  * @param combat whether each ship is still in the fight (Issue #312), which decides a fleet battle
+ * @param sides the side of every match ship and who crews each (Issue #314), written only by the match runtime
  */
 public record ScenarioSystems(
         StationGateway gateway,
@@ -89,7 +91,8 @@ public record ScenarioSystems(
         ShipBuildProgress build,
         TractorSystem tractors,
         CompartmentAtmosphereSystem atmosphere,
-        ShipCombatStatusSystem combat) {
+        ShipCombatStatusSystem combat,
+        MatchSideRegistry sides) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -118,6 +121,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(tractors, "tractors");
         Objects.requireNonNull(atmosphere, "atmosphere");
         Objects.requireNonNull(combat, "combat");
+        Objects.requireNonNull(sides, "sides");
     }
 
     /** @return the current server tick */

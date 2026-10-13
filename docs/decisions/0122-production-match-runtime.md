@@ -105,6 +105,10 @@ The runtime grants no damage claims. Unclaimed ships are open by default (`-Dvoi
 claims derived from sides are #314's. The reset still revokes the match's claim scope, so a claim #314 files under it
 is given back.
 
+*Amended by [ADR-0123](0123-match-sides-crew-gated-consoles-and-side-claims.md) (Issue #314).* The runtime now puts
+each ship on her side and each participant aboard one ship in `MatchSideRegistry`. A match ship's side is her claim,
+so she is no longer an unclaimed ship. The reset clears the registry before it deletes a ship.
+
 ### D6. Automatic reset
 
 `ENDED` holds the result for 30 s; then, and on any failure or abort, the reset gives back everything at once, each
