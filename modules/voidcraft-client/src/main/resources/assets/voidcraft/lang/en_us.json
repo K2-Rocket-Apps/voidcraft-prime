@@ -1045,6 +1045,8 @@
   "voidcraft.tactical.region_short.starboard": "Stbd",
   "voidcraft.tactical.region_short.dorsal": "Dorsal",
   "voidcraft.tactical.region_short.ventral": "Ventral",
+  "voidcraft.ship_alert.ship_destroyed": "SHIP DESTROYED",
+  "voidcraft.ship_alert.mission_killed": "OUT OF THE FIGHT",
   "voidcraft.ship_alert.hull_breach": "HULL BREACH",
   "voidcraft.ship_alert.torpedo_incoming": "TORPEDO INCOMING",
   "voidcraft.ship_alert.shields_collapsed": "SHIELDS COLLAPSED",

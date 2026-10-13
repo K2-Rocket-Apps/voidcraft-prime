@@ -29,6 +29,7 @@ import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.condition.ComponentConditionLedger;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -82,6 +83,7 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.repair.RepairInventoryPort;
 import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
+import dev.voidcraft.domain.sensor.CombatStatusTruthContributor;
 import dev.voidcraft.domain.sensor.ComponentTruthContributor;
 import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.HullExtentSource;
@@ -343,6 +345,7 @@ final class ScenarioHarness {
     final BridgeAlertSystem bridgeAlerts;
     final ComponentConditionLedger conditionLedger;
     final ShipConditionSystem shipConditions;
+    final ShipCombatStatusSystem combatStatus;
     final ShipConditionSystem.BreachCells breachCells;
     private final java.util.Map<ShipKey, dev.voidcraft.model.condition.ShipCondition> handedConditions =
             new java.util.LinkedHashMap<>();
@@ -602,6 +605,20 @@ final class ScenarioHarness {
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        // ADR-0068's ledger and Issue #312's combat status, composed as VoidcraftBootstrap composes them:
+        // before the sweep, whose classification scans disclose whether a contact is still in the fight.
+        conditionLedger = new ComponentConditionLedger(registry);
+        registry.addCommitListener(conditionLedger);
+        world.lifecycle().addLifecycleListener(conditionLedger);
+        combatStatus = new ShipCombatStatusSystem(new ShipCombatStatusSystem.Sources(registry, conditionLedger,
+                allocation::last, allocation::networkAt,
+                ship -> world.directory().resolve(ship).isAvailable()
+                        ? world.blocks().occupiedBlockCountOf(world.directory().resolve(ship).orElseThrow())
+                        : java.util.OptionalInt.empty()));
+        registry.addCommitListener(combatStatus);
+        world.lifecycle().addLifecycleListener(combatStatus);
+        world.blocks().addStructureListener(combatStatus);
+        damage.addOutcomeObserver(combatStatus);
         SensorSuiteIndex sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
@@ -614,7 +631,8 @@ final class ScenarioHarness {
                 knowledge,
                 sensorSuites,
                 sensorWorld,
-                PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots)),
+                PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots),
+                        new CombatStatusTruthContributor(combatStatus::status)),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
         targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
@@ -762,11 +780,8 @@ final class ScenarioHarness {
                 dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire)));
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
-        // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
-        // tallies kept by registry events, and the bridge view's level taken from it.
-        conditionLedger = new ComponentConditionLedger(registry);
-        registry.addCommitListener(conditionLedger);
-        world.lifecycle().addLifecycleListener(conditionLedger);
+        // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition and the bridge view's
+        // level taken from it.
         breachCells = new ShipConditionSystem.BreachCells() {
             @Override
             public List<BlockCell> first(ShipKey ship, int limit) {
@@ -782,7 +797,8 @@ final class ScenarioHarness {
         shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
                 bridgeAlertEntries, propulsion::solutionOf, registry, Optional.of(conditionLedger),
                 allocation::last, breachCells, shieldPower::last, reactors::last, repairs::destroyedBlockCells,
-                ship -> InterferenceBand.NONE, tractors::heldStrain), () -> world.tick().tick());
+                ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record),
+                () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,
@@ -794,7 +810,7 @@ final class ScenarioHarness {
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
-                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas);
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus);
     }
 
     TickStamp tick() {
@@ -951,6 +967,13 @@ final class ScenarioHarness {
         }
         time("P9 tractors.commit", () -> tractors.commit(tick));
         time("P9 flight.commit", () -> flight.commit(world.directory(), tick));
+        time("P9 combatStatus.tick", () -> {
+            List<ShipKey> active = new ArrayList<>();
+            for (ShipHandle ship : world.directory().activeShips()) {
+                active.add(ship.ship());
+            }
+            combatStatus.tick(tick.tick(), active);
+        });
         time("P10 refreshAlerts", () -> refreshAlerts(tick));
         time("P10 flight.publish", () -> flight.publish(world.physics(), world.directory(), tick));
         time("fake physics", () -> simulatePhysics());

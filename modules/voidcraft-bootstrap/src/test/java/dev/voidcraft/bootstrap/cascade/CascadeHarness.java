@@ -1077,6 +1077,24 @@ final class CascadeHarness {
     }
 
     /**
+     * Runs until the boat's tube has been served its launch power (Issue #239), as a crew waits for the
+     * console to read ARMED; bounded, so a tube nothing can serve fails the launch that follows by name.
+     */
+    void armTorpedoTube() {
+        for (int i = 0; i < 40 && !torpedoTubePowered(); i++) {
+            run(1);
+        }
+    }
+
+    private boolean torpedoTubePowered() {
+        return registry.get(torpedoLauncher, attacker).value()
+                .flatMap(ComponentRecord::extension)
+                .filter(LauncherExtension.class::isInstance)
+                .map(extension -> ((LauncherExtension) extension).state().powered())
+                .orElse(false);
+    }
+
+    /**
      * Queues one torpedo down the boat's bearing through the production command path.
      *
      * @param sequence the launch command's sequence number

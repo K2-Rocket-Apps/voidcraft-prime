@@ -13,9 +13,8 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
-import dev.voidcraft.model.component.ComponentKey;
-import dev.voidcraft.model.power.PowerConsumerShare;
-import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.combat.ShipCombatRecord;
+import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.ShipKey;
@@ -46,10 +45,13 @@ import java.util.UUID;
  * her turret round. Their scripted gunners fire in turn, one shot every {@link #FIRE_GAP_TICKS},
  * for as long as they can.
  *
- * <p>A corvette is out of the fight when its turret can no longer be powered or is gone. Its power
- * runs down its centre line ({@link ScenarioHulls#corvette}), so a beam down its axis or across its
- * middle cuts it. The <i>Endeavour</i> is lost when her last warp core is. Both are read from
- * committed state; the scenario decides only when a corvette's gunner presses Fire.
+ * <p>Who is in the fight is the server's own answer (Issue #312, ADR-0121): a corvette is out once
+ * its combat status is not {@code OPERATIONAL} — none of its weapons can fire or be powered to, or its
+ * generators or hull are gone — and back in if that changes. Its power runs down its centre line
+ * ({@link ScenarioHulls#corvette}), so a beam down its axis or across its middle cuts it. The
+ * <i>Endeavour</i> is lost when she is {@code DESTROYED}, or {@code MISSION_KILLED} for longer than
+ * ADR-0120 D4's repair window ({@link #REPAIR_WINDOW_TICKS}): her crew may still bring her back inside
+ * it. The scenario decides only when a corvette's gunner presses Fire.
  *
  * <p>The corvettes are light hulls (Issue #271, ADR-0070): light cores, a light turret and a light
  * emitter. A light core is coolable at its whole declared output, so unlike every standard core in
@@ -67,8 +69,11 @@ public final class FleetScenario implements ScenarioDefinition {
     /** How often the battle is scored. */
     static final int SCORE_PERIOD_TICKS = 10;
 
-    /** Consecutive scores a turret must be starved before its corvette is called out: half a second. */
-    static final int STARVED_CHECKS = 3;
+    /**
+     * How long the <i>Endeavour</i> may be mission-killed before the battle is lost: ADR-0120 D4's 60 s
+     * repair window, in which her crew can bring her back into the fight.
+     */
+    static final int REPAIR_WINDOW_TICKS = 1_200;
 
     /** How long one battle step runs before renewing itself, inside a step's longest timeout. */
     static final int HOLD_TICKS = 5_000;
@@ -522,8 +527,8 @@ public final class FleetScenario implements ScenarioDefinition {
         final int count;
         final String flagship;
         final boolean[] out;
-        final int[] starved;
         long startedAt;
+        long flagshipOutSince = Long.MIN_VALUE;
         long lastShot = Long.MIN_VALUE / 2;
         int next;
         int shots;
@@ -534,7 +539,6 @@ public final class FleetScenario implements ScenarioDefinition {
             this.count = count;
             this.flagship = flagship;
             this.out = new boolean[count];
-            this.starved = new int[count];
         }
 
         int disabled() {
@@ -559,16 +563,17 @@ public final class FleetScenario implements ScenarioDefinition {
         long now = run.elapsedTicks();
         if (now % SCORE_PERIOD_TICKS == 0) {
             for (int i = 0; i < corvettes.size(); i++) {
-                if (battle.out[i]) {
-                    continue;
-                }
-                Optional<String> why = outOfTheFight(ctx, corvettes.get(i), STATIONS.get(i).torpedoBoat());
-                battle.starved[i] = why.isPresent() ? battle.starved[i] + 1 : 0;
-                boolean gone = why.isPresent() && why.orElseThrow().contains("destroyed");
-                if (why.isPresent() && (battle.starved[i] >= STARVED_CHECKS || gone)) {
-                    battle.out[i] = true;
-                    run.beat(name(i) + " is OUT of the fight: " + why.orElseThrow() + " ("
-                            + battle.disabled() + " of " + battle.count + ")");
+                ShipKey key = corvettes.get(i).ship(ctx).key();
+                Optional<ShipCombatRecord> record = ctx.systems().combat().record(key);
+                boolean gone = !ctx.systems().directory().resolve(key).isAvailable();
+                boolean out = gone || record.map(held -> !held.status().inTheFight()).orElse(false);
+                if (out != battle.out[i]) {
+                    battle.out[i] = out;
+                    run.beat(out
+                            ? name(i) + " is OUT of the fight: " + (gone ? "its hull is gone"
+                                    : record.orElseThrow().status() + ", " + record.orElseThrow().cause().describe())
+                                    + " (" + battle.disabled() + " of " + battle.count + ")"
+                            : name(i) + " is BACK in the fight (" + battle.disabled() + " of " + battle.count + ")");
                 }
             }
             battle.lastScore = endeavour + " " + read.shieldSummary(endeavour.ship(ctx).key());
@@ -578,11 +583,29 @@ public final class FleetScenario implements ScenarioDefinition {
                         hullReport(read, endeavour.ship(ctx).key())));
                 return StepOutcome.DONE;
             }
-            if (read.generators(endeavour.ship(ctx).key()).isEmpty()) {
-                run.outcome(String.format(Locale.ROOT, "DEFEAT: the %s's last warp core is gone after %d s, with"
-                        + " %d of %d corvettes disabled", endeavour, (now - battle.startedAt) / 20, battle.disabled(),
-                        battle.count));
+            ShipKey flagship = endeavour.ship(ctx).key();
+            Optional<ShipCombatRecord> her = ctx.systems().combat().record(flagship);
+            ShipCombatStatus status = her.map(ShipCombatRecord::status).orElse(ShipCombatStatus.OPERATIONAL);
+            if (status == ShipCombatStatus.DESTROYED) {
+                run.outcome(String.format(Locale.ROOT, "DEFEAT: the %s is destroyed after %d s (%s), with %d of %d"
+                        + " corvettes disabled", endeavour, (now - battle.startedAt) / 20,
+                        her.orElseThrow().cause().describe(), battle.disabled(), battle.count));
                 return StepOutcome.DONE;
+            }
+            if (status == ShipCombatStatus.MISSION_KILLED) {
+                if (battle.flagshipOutSince == Long.MIN_VALUE) {
+                    battle.flagshipOutSince = now;
+                    run.beat(endeavour + " is OUT of the fight: " + her.orElseThrow().cause().describe() + ". Repair"
+                            + " her within " + REPAIR_WINDOW_TICKS / 20 + " s.");
+                } else if (now - battle.flagshipOutSince >= REPAIR_WINDOW_TICKS) {
+                    run.outcome(String.format(Locale.ROOT, "DEFEAT: the %s was out of the fight for %d s (%s), with"
+                            + " %d of %d corvettes disabled", endeavour, REPAIR_WINDOW_TICKS / 20,
+                            her.orElseThrow().cause().describe(), battle.disabled(), battle.count));
+                    return StepOutcome.DONE;
+                }
+            } else if (battle.flagshipOutSince != Long.MIN_VALUE) {
+                battle.flagshipOutSince = Long.MIN_VALUE;
+                run.beat(endeavour + " is BACK in the fight.");
             }
             if (now - battle.startedAt >= MAX_BATTLE_TICKS) {
                 run.outcome(String.format(Locale.ROOT, "UNDECIDED after %d s: %d of %d corvettes disabled; %s",
@@ -638,40 +661,6 @@ public final class FleetScenario implements ScenarioDefinition {
         return corvette.launcher(ctx)
                 .map(tube -> new ScenarioReadouts(ctx.systems()).launcherReady(corvette.ship(ctx).key(), tube))
                 .orElse(false);
-    }
-
-    /**
-     * Why a corvette's turret cannot fight right now, read from committed state: it is gone, or it
-     * has spent its charge and asks for power that the allocation serves none of. A full turret asks
-     * for nothing and can still fire, so it is never starved; the battle calls a corvette out only
-     * once it has been starved at {@link #STARVED_CHECKS} scores in a row.
-     *
-     * @return the reason, or empty while it can still fight
-     */
-    static Optional<String> outOfTheFight(ScenarioContext ctx, CrewedShip corvette, boolean torpedoBoat) {
-        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-        ShipKey ship = corvette.ship(ctx).key();
-        if (!read.allocationReadable(ship)) {
-            return Optional.empty();
-        }
-        Optional<ComponentKey> turret = torpedoBoat ? corvette.launcher(ctx) : corvette.weapon(ctx);
-        if (turret.isEmpty()) {
-            return Optional.of(torpedoBoat ? "its torpedo tube is destroyed" : "its beam turret is destroyed");
-        }
-        if (!torpedoBoat
-                && (read.weaponReady(ship, turret.orElseThrow()) || read.weaponCooling(ship, turret.orElseThrow()))) {
-            return Optional.empty();
-        }
-        Optional<PowerConsumerShare> share = read.share(ship, turret.orElseThrow());
-        if (share.isEmpty() || share.orElseThrow().demand() == 0 || share.orElseThrow().served() > 0) {
-            return Optional.empty();
-        }
-        if (read.generators(ship).isEmpty()) {
-            return Optional.of("both its warp cores are destroyed");
-        }
-        return Optional.of(share.orElseThrow().reason() == PowerShedReason.ISOLATED
-                ? "its power line is cut; the turret is isolated from its warp cores"
-                : "its turret is served 0 W (" + share.orElseThrow().reason() + ")");
     }
 
     private static String hullReport(ScenarioReadouts read, ShipKey endeavour) {

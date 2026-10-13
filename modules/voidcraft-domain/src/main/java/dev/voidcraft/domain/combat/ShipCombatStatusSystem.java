@@ -258,7 +258,10 @@ public final class ShipCombatStatusSystem
         } else if (event instanceof ComponentEvent.Removed removed) {
             ComponentRecord record = removed.record();
             if (relevant(record)) {
-                capabilityOf(record).filter(ignored -> SystemFamily.core(record.typeId()))
+                // A core component of a capability, or any power component: a cut conduit is what removes
+                // intact equipment's power, and is named when it does.
+                capabilityOf(record).filter(capability -> SystemFamily.core(record.typeId())
+                                || capability == CombatCapability.POWER)
                         .ifPresent(capability -> remember(record, capability));
                 dirty.add(record.ship());
             }
@@ -453,25 +456,29 @@ public final class ShipCombatStatusSystem
         int generatorsInstalled = 0;
         int generatorsIntact = 0;
         List<LostEquipment> generatorRows = new ArrayList<>();
+        List<LostEquipment> powerPath = new ArrayList<>();
         ComponentConditionLedger.FamilyCondition power =
                 sources.ledger().families(ship).get(SystemFamily.POWER);
         if (power != null) {
             generatorsInstalled = power.coreInstalled();
             generatorsIntact = power.coreInstalled() - power.coreLost();
             for (ComponentConditionLedger.Impaired impaired : power.impaired()) {
-                if (impaired.core() && impaired.lost()) {
-                    generatorRows.add(new LostEquipment(impaired.component(), impaired.type(), impaired.cell(),
-                            CombatCapability.POWER, lossOf(impaired.state()), state.strikeOn(impaired.component())));
+                if (impaired.lost()) {
+                    (impaired.core() ? generatorRows : powerPath).add(new LostEquipment(impaired.component(),
+                            impaired.type(), impaired.cell(), CombatCapability.POWER, lossOf(impaired.state()),
+                            state.strikeOn(impaired.component())));
                 }
             }
         }
-        generatorRows.addAll(state.removedOf(CombatCapability.POWER));
+        for (LostEquipment gone : state.removedOf(CombatCapability.POWER)) {
+            (SystemFamily.core(gone.type()) ? generatorRows : powerPath).add(gone);
+        }
         readings.put(CombatCapability.POWER, new ShipCombatStatusRules.Reading(
                 generatorsIntact > 0 && (anySupply || !powerKnown), generatorsIntact > 0, generatorRows));
 
         ShipCombatRecord before = state.record;
         ShipCombatStatusRules.Derived derived = ShipCombatStatusRules.derive(new ShipCombatStatusRules.Inputs(
-                before, now, readings, generatorsInstalled, generatorsIntact, state.blocks));
+                before, now, readings, generatorsInstalled, generatorsIntact, state.blocks, powerPath));
         ShipCombatRecord next = derived.record();
         if (before.status() == ShipCombatStatus.OPERATIONAL && next.status() == ShipCombatStatus.MISSION_KILLED
                 && !derived.lostToDamage()) {

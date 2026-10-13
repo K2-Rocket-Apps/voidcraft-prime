@@ -5,6 +5,7 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.BridgeReadoutCadence;
+import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.condition.ShipCondition;
@@ -158,7 +159,8 @@ public final class ShipConditionSystem {
                 sources.destroyedBlocks().apply(ship),
                 overheated(registry, ship),
                 Objects.requireNonNull(sources.jamming().apply(ship), "band"),
-                Objects.requireNonNull(sources.tractorHeld().apply(ship), "tractorHeld"));
+                Objects.requireNonNull(sources.tractorHeld().apply(ship), "tractorHeld"),
+                Objects.requireNonNull(sources.combat().apply(ship), "combat"));
     }
 
     private static List<ComponentKey> overheated(ComponentRegistry registry, ShipKey ship) {
@@ -220,6 +222,7 @@ public final class ShipConditionSystem {
      * @param jamming the band of interference against each ship's own suite
      * @param tractorHeld the strain fraction of the tractor beam holding each ship hardest, empty when
      *     none holds it (ADR-0072 D10)
+     * @param combat each ship's combat status record (Issue #312), empty where none is derived
      */
     public record Sources(
             BridgeAlertSystem bridge,
@@ -232,7 +235,8 @@ public final class ShipConditionSystem {
             Function<ShipKey, Optional<ReactorThermalView>> reactors,
             Function<ShipKey, List<BlockCell>> destroyedBlocks,
             Function<ShipKey, InterferenceBand> jamming,
-            Function<ShipKey, Optional<Double>> tractorHeld) {
+            Function<ShipKey, Optional<Double>> tractorHeld,
+            Function<ShipKey, Optional<ShipCombatRecord>> combat) {
 
         public Sources {
             Objects.requireNonNull(bridge, "bridge");
@@ -246,6 +250,37 @@ public final class ShipConditionSystem {
             Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
             Objects.requireNonNull(jamming, "jamming");
             Objects.requireNonNull(tractorHeld, "tractorHeld");
+            Objects.requireNonNull(combat, "combat");
+        }
+
+        /**
+         * The sources of a server with no combat status: every source before Issue #312.
+         */
+        public Sources(
+                BridgeAlertSystem bridge,
+                Function<ShipKey, Optional<PropulsionSolution>> propulsion,
+                ComponentRegistry registry,
+                Optional<ComponentConditionLedger> ledger,
+                Function<ShipKey, Optional<PowerAllocationView>> allocation,
+                BreachCells breaches,
+                Function<ShipKey, Optional<ShieldPowerView>> shields,
+                Function<ShipKey, Optional<ReactorThermalView>> reactors,
+                Function<ShipKey, List<BlockCell>> destroyedBlocks,
+                Function<ShipKey, InterferenceBand> jamming,
+                Function<ShipKey, Optional<Double>> tractorHeld) {
+            this(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors, destroyedBlocks,
+                    jamming, tractorHeld, ship -> Optional.empty());
+        }
+
+        /**
+         * These sources, reading each ship's combat status record as well (Issue #312).
+         *
+         * @param status each ship's record
+         * @return the sources
+         */
+        public Sources withCombat(Function<ShipKey, Optional<ShipCombatRecord>> status) {
+            return new Sources(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors,
+                    destroyedBlocks, jamming, tractorHeld, status);
         }
 
         /**

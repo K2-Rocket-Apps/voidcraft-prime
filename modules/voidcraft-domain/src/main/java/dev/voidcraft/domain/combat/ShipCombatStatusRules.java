@@ -3,6 +3,7 @@ package dev.voidcraft.domain.combat;
 import dev.voidcraft.model.combat.CombatCapability;
 import dev.voidcraft.model.combat.CombatStatusCause;
 import dev.voidcraft.model.combat.DestructionKind;
+import dev.voidcraft.model.combat.EquipmentLoss;
 import dev.voidcraft.model.combat.LostEquipment;
 import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.combat.ShipCombatStatus;
@@ -76,6 +77,9 @@ public final class ShipCombatStatusRules {
      * @param generatorsInstalled generators registered on her now, lost or not
      * @param generatorsIntact of those, the ones neither destroyed nor inoperative
      * @param blocks her hull's block count now, empty when it cannot be counted
+     * @param powerPath power components between her generators and her equipment that are lost (a cut
+     *     conduit, a destroyed breaker): reported with any capability lost for want of power, since they are
+     *     what removed it
      */
     public record Inputs(
             ShipCombatRecord previous,
@@ -83,15 +87,30 @@ public final class ShipCombatStatusRules {
             Map<CombatCapability, Reading> readings,
             int generatorsInstalled,
             int generatorsIntact,
-            OptionalInt blocks) {
+            OptionalInt blocks,
+            List<LostEquipment> powerPath) {
 
         public Inputs {
             Objects.requireNonNull(previous, "previous");
             readings = Map.copyOf(Objects.requireNonNull(readings, "readings"));
             Objects.requireNonNull(blocks, "blocks");
+            powerPath = List.copyOf(Objects.requireNonNull(powerPath, "powerPath"));
             if (generatorsInstalled < 0 || generatorsIntact < 0 || generatorsIntact > generatorsInstalled) {
                 throw new IllegalArgumentException("generator counts are inconsistent");
             }
+        }
+
+        /**
+         * Everything one derivation reads, with no power component lost.
+         */
+        public Inputs(
+                ShipCombatRecord previous,
+                long tick,
+                Map<CombatCapability, Reading> readings,
+                int generatorsInstalled,
+                int generatorsIntact,
+                OptionalInt blocks) {
+            this(previous, tick, readings, generatorsInstalled, generatorsIntact, blocks, List.of());
         }
 
         Reading reading(CombatCapability capability) {
@@ -163,15 +182,29 @@ public final class ShipCombatStatusRules {
         for (CombatCapability capability : lost) {
             rows.put(capability, inputs.reading(capability).equipment());
         }
-        List<LostEquipment> equipment = new ArrayList<>();
-        int omitted = 0;
+        List<LostEquipment> listed = new ArrayList<>();
+        boolean unpowered = false;
         for (List<LostEquipment> each : rows.values()) {
             for (LostEquipment row : each) {
-                if (equipment.size() < CombatStatusCause.MAX_EQUIPMENT) {
-                    equipment.add(row);
-                } else {
-                    omitted++;
+                listed.add(row);
+                unpowered |= row.loss() == EquipmentLoss.UNPOWERED;
+            }
+        }
+        if (unpowered) {
+            // Intact equipment lost for want of power: what cut it off is named too.
+            for (LostEquipment cut : inputs.powerPath()) {
+                if (listed.stream().noneMatch(row -> row.component().equals(cut.component()))) {
+                    listed.add(cut);
                 }
+            }
+        }
+        List<LostEquipment> equipment = new ArrayList<>();
+        int omitted = 0;
+        for (LostEquipment row : listed) {
+            if (equipment.size() < CombatStatusCause.MAX_EQUIPMENT) {
+                equipment.add(row);
+            } else {
+                omitted++;
             }
         }
         CombatStatusCause cause = new CombatStatusCause(lost, destruction, blocks, peak, equipment, omitted);

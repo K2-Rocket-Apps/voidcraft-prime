@@ -16,6 +16,7 @@ import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
@@ -349,7 +350,9 @@ public final class ReturnFireAutomation implements LeaseYield {
             Optional<ContactRecord> record = knowledge.of(attacker);
             if (record.isEmpty() || !SEEN.contains(record.orElseThrow().state())
                     || relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY)
-                            .isPresent()) {
+                            .isPresent()
+                    || outOfTheFight(record.orElseThrow())) {
+                // Issue #312: a ship her sensors show out of the fight is not answered, however hard it hit her.
                 continue;
             }
             answered.add(record.orElseThrow());
@@ -514,6 +517,16 @@ public final class ReturnFireAutomation implements LeaseYield {
 
     private static ObserverId observerOf(SessionKey session) {
         return new ObserverId(session.session());
+    }
+
+    /** Whether the seat's own sensors show a contact out of the fight (Issue #312). */
+    private static boolean outOfTheFight(ContactRecord record) {
+        for (BelievedField believed : record.believed()) {
+            if (believed.field() == KnowledgeField.COMBAT_STATUS && ShipCombatStatus.disclosesOut(believed.value())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Optional<IffRelation> relationOf(ContactRecord record) {

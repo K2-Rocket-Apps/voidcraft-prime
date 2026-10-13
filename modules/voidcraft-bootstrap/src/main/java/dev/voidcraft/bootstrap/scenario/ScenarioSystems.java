@@ -6,6 +6,7 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
 import dev.voidcraft.domain.atmosphere.AirlockSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
+import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -60,6 +61,7 @@ import java.util.function.Supplier;
  * @param build how much of a new ship discovery, the atmosphere mirror and the topologies still owe (Issue #270)
  * @param tractors tractor links, which {@code scenario tow} waits on (ADR-0072)
  * @param atmosphere compartment gas, which holds a streamed hull's air until she has arrived (Issue #279)
+ * @param combat whether each ship is still in the fight (Issue #312), which decides a fleet battle
  */
 public record ScenarioSystems(
         StationGateway gateway,
@@ -86,7 +88,8 @@ public record ScenarioSystems(
         Supplier<TickStamp> clock,
         ShipBuildProgress build,
         TractorSystem tractors,
-        CompartmentAtmosphereSystem atmosphere) {
+        CompartmentAtmosphereSystem atmosphere,
+        ShipCombatStatusSystem combat) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -114,6 +117,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(build, "build");
         Objects.requireNonNull(tractors, "tractors");
         Objects.requireNonNull(atmosphere, "atmosphere");
+        Objects.requireNonNull(combat, "combat");
     }
 
     /** @return the current server tick */

@@ -111,6 +111,7 @@ import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.condition.ComponentConditionLedger;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
@@ -214,6 +215,7 @@ import dev.voidcraft.domain.station.ReactorScramHandler;
 import dev.voidcraft.domain.station.ReactorSetTargetHandler;
 import dev.voidcraft.domain.station.ReactorShutdownHandler;
 import dev.voidcraft.application.sensor.SensorTickDriver;
+import dev.voidcraft.domain.sensor.CombatStatusTruthContributor;
 import dev.voidcraft.domain.sensor.ComponentTruthContributor;
 import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.HullExtentSource;
@@ -296,6 +298,9 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
 import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
 import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
+import dev.voidcraft.persistence.combat.CombatStatusCodec;
+import dev.voidcraft.persistence.combat.CombatStatusPersister;
+import dev.voidcraft.persistence.combat.FileCombatStatusStore;
 import dev.voidcraft.persistence.hazard.FileHazardStore;
 import dev.voidcraft.persistence.hazard.HazardCodec;
 import dev.voidcraft.persistence.hazard.HazardPersister;
@@ -1030,6 +1035,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
         SpoofOverlay spoofOverlay = new SpoofOverlay();
         ComponentTruthContributor componentTruth =
                 new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
+        // kept by registry commit events rather than by walking a ship's components.
+        ComponentConditionLedger conditionLedger = new ComponentConditionLedger(registry);
+        registry.addCommitListener(conditionLedger);
+        ships.lifecycle().addLifecycleListener(conditionLedger);
+        // Issue #312 (ADR-0121): whether each ship is still in the fight, derived from what changed. Built
+        // before the sensor sweep, because a classification scan discloses the one bit of it an enemy may
+        // learn; the match runtime (#313) listens to its changes.
+        ShipCombatStatusSystem combatStatus = new ShipCombatStatusSystem(new ShipCombatStatusSystem.Sources(
+                registry,
+                conditionLedger,
+                allocation::last,
+                allocation::networkAt,
+                ship -> ships.directory().resolve(ship).isAvailable()
+                        ? ships.blocks().occupiedBlockCountOf(ships.directory().resolve(ship).orElseThrow())
+                        : java.util.OptionalInt.empty()));
+        registry.addCommitListener(combatStatus);
+        ships.lifecycle().addLifecycleListener(combatStatus);
+        ships.blocks().addStructureListener(combatStatus);
+        damage.addOutcomeObserver(combatStatus);
         SensorSuiteIndex sensorSuites =
                 new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         // One view, three readers: the sweep, the electronic-warfare solve, and the decoy
@@ -1058,7 +1083,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorSuites,
                 sensorWorld,
                 PhysicalTruthAssembler.of(
-                        componentTruth, new ShieldTruthContributor(shieldSnapshots)),
+                        componentTruth, new ShieldTruthContributor(shieldSnapshots),
+                        new CombatStatusTruthContributor(combatStatus::status)),
                 componentTruth,
                 discoveredSubsystems,
                 spoofOverlay,
@@ -1345,11 +1371,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         crews = crewDriver;
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
-        // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
-        // kept by registry commit events rather than by walking a ship's components.
-        ComponentConditionLedger conditionLedger = new ComponentConditionLedger(registry);
-        registry.addCommitListener(conditionLedger);
-        ships.lifecycle().addLifecycleListener(conditionLedger);
         ShipConditionSystem.BreachCells breachCells = new ShipConditionSystem.BreachCells() {
             @Override
             public java.util.List<dev.voidcraft.model.space.BlockCell> first(
@@ -1373,7 +1394,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors::last,
                 repairs::destroyedBlockCells,
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
-                tractors::heldStrain),
+                tractors::heldStrain).withCombat(combatStatus::record),
                 () -> ships.tick().tick());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
@@ -1720,6 +1741,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error("Voidcraft hazard state in {} could not be listed; files were left in place",
                     hazardDirectory, unreadableDirectory);
         }
+        Path combatStatusDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("combat-status");
+        CombatStatusPersister combatStatusPersister = new CombatStatusPersister(
+                new FileCombatStatusStore(combatStatusDirectory, new CombatStatusCodec()));
+        try {
+            combatStatusPersister.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft combat status file {} in {} could not be read; it was left in place",
+                    file, combatStatusDirectory, failure));
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft combat status in {} could not be listed; files were left in place",
+                    combatStatusDirectory, unreadableDirectory);
+        }
         Path emergencyCableDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("emergency-cables");
@@ -1779,7 +1813,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
                 locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults, tractors,
-                tractorBeams, engageAll);
+                tractorBeams, engageAll, combatStatus, combatStatusPersister);
 
         // Minecraft's explosion finalizer is a direct world-block mutation path. Install the
         // adapter only after the runtime has bound P3 frames, so any external blast enters the
@@ -1881,7 +1915,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                     ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                     scenarioDamage, airlocks, ships::tick,
-                    new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas);
+                    new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus);
             FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
                 @Override
                 public ScenarioStage.PlateTicket spawnPlate(
@@ -2006,6 +2040,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // persisted breaches are staged onto whichever ships have become tracked since.
         active.atmospherePersister().installPending(active.atmosphere(), active.atmosphereGas());
         active.hazardPersister().installPending(active.hazards());
+        active.combatStatusPersister().installPending(active.combatStatus());
         active.emergencyCablePersister().installPending(
                 active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
         active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
@@ -2271,6 +2306,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // entries are cleared before P10 can publish them, heat is written back, and alerts are raised.
         active.tractors().commit(active.ships().tick());
         active.flight().commit(active.ships().directory(), active.ships().tick());
+        // Issue #312, after every commit of the tick and before it is saved or published: whether each
+        // ship whose state changed is still in the fight.
+        java.util.List<ShipKey> activeKeys = new java.util.ArrayList<>();
+        for (var ship : active.ships().directory().activeShips()) {
+            activeKeys.add(ship.ship());
+        }
+        active.combatStatus().tick(active.ships().tick().tick(), activeKeys);
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
         active.shieldPersister().saveDirty(active.shields());
@@ -2279,6 +2321,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.reactorPersister().saveDirty(active.reactors());
         active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
         active.hazardPersister().saveDirty(active.hazards());
+        active.combatStatusPersister().saveDirty(active.combatStatus());
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
         dev.voidcraft.application.crew.CrewTickDriver crew = crews;
@@ -2433,6 +2476,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.hazardPersister().saveDirty(active.hazards());
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft hazard persistence did not flush during shutdown", failure);
+            }
+            try {
+                active.combatStatusPersister().saveDirty(active.combatStatus());
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft combat status persistence did not flush during shutdown", failure);
             }
             try {
                 active.repairTaskPersister().saveDirty(active.repairs());
@@ -2636,6 +2684,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             FireResultReplicationHook fireResults,
             TractorSystem tractors,
             TractorBeamBroadcastHook tractorBeams,
-            dev.voidcraft.application.automation.EngageAllAutomation engageAll) {
+            dev.voidcraft.application.automation.EngageAllAutomation engageAll,
+            ShipCombatStatusSystem combatStatus,
+            CombatStatusPersister combatStatusPersister) {
     }
 }

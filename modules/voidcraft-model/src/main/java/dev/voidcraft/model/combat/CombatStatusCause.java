@@ -49,6 +49,42 @@ public record CombatStatusCause(
     }
 
     /**
+     * One line for logs, scenario beats and developer inspection: what is lost, why, and from what.
+     *
+     * @return the description
+     */
+    public String describe() {
+        StringBuilder out = new StringBuilder();
+        destruction.ifPresent(kind -> out.append(kind == DestructionKind.CORE_LOSS
+                ? "every generator lost" : "hull broken: " + blocks + " of " + peakBlocks + " blocks left"));
+        if (!lost.isEmpty()) {
+            if (out.length() > 0) {
+                out.append("; ");
+            }
+            List<String> names = new java.util.ArrayList<>();
+            for (CombatCapability capability : CombatCapability.values()) {
+                if (lost.contains(capability)) {
+                    names.add(capability.name().toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+            out.append(String.join(", ", names)).append(" lost");
+        }
+        if (out.length() == 0) {
+            return "nothing lost";
+        }
+        for (int index = 0; index < equipment.size(); index++) {
+            LostEquipment each = equipment.get(index);
+            out.append(index == 0 ? ": " : ", ").append(each.type().path()).append(' ').append(each.component())
+                    .append(' ').append(each.loss());
+            each.struck().flatMap(StrikeProvenance::sourceShip).ifPresent(ship -> out.append(" by ").append(ship));
+        }
+        if (equipmentOmitted > 0) {
+            out.append(" and ").append(equipmentOmitted).append(" more");
+        }
+        return out.toString();
+    }
+
+    /**
      * The status this cause amounts to.
      *
      * @return destroyed when a rule destroyed her, mission-killed when anything is lost, else operational
