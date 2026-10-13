@@ -671,7 +671,8 @@ final class CascadeEngagement {
             }
             var extension = (dev.voidcraft.model.launcher.LauncherExtension) record.orElseThrow()
                     .extension().orElseThrow();
-            if (extension.state().cooldownRemainingTicks() == 0) {
+            // What the console reads as ARMED: off its cycle, and served its launch power (Issue #239).
+            if (extension.state().cooldownRemainingTicks() == 0 && extension.state().powered()) {
                 return true;
             }
             harness.run(1);

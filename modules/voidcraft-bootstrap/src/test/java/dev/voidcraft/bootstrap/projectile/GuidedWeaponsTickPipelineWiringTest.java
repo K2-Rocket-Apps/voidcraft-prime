@@ -207,7 +207,10 @@ class GuidedWeaponsTickPipelineWiringTest {
                         ComponentOperatingState.OPERATIONAL,
                         Optional.of(new LauncherExtension(
                                 LauncherTypes.LAUNCHER_MOUNT, MunitionKind.MISSILE,
-                                new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL))),
+                                // Served its launch power by an earlier tick's allocation (Issue
+                                // #239): this test proves the phase order, not the power chain,
+                                // which LauncherFireIntegrationTest drives through a breaker.
+                                new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true))),
                         ComponentCause.FIXTURE,
                         tick)
                 .orElseThrow()

@@ -651,4 +651,18 @@ public interface DevCommandGateway {
     default List<String> shipDespawn(String which) {
         throw new DevCommandGatewayException("ships cannot be spawned on this server");
     }
+
+    /**
+     * Returns one ship's authoritative combat status (ADR-0121) to a fresh, operational record: nothing
+     * fielded, nothing lost, her structure counted again from what she holds now. It is the way back
+     * from a status that should not stand, after a hand edit or a fixture rebuilt the hull; it changes no
+     * block, component or power state. {@code inspect status} reads the record before and after.
+     *
+     * @param ship the ship
+     * @return what was done
+     * @throws DevCommandGatewayException when the combat status is not composed on this server
+     */
+    default String combatStatusReset(ShipHandle ship) {
+        throw new DevCommandGatewayException("the combat status is not composed on this server");
+    }
 }

@@ -31,6 +31,22 @@ import java.util.Set;
 public enum ShipAlertKind {
 
     /**
+     * The ship is destroyed (Issue #312, ADR-0121): every generator she carried is lost, or her hull is
+     * broken past the structural threshold. Terminal, so it outranks everything, and announced to
+     * everyone aboard: there is no seat a destroyed ship's crew can fight from.
+     */
+    SHIP_DESTROYED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * The ship is out of the fight (Issue #312, ADR-0121): her weapons, propulsion or power are lost.
+     * Each occurrence names one lost core component, or none when only power is lost; what to repair to
+     * bring her back is Damage Control's and Engineering's, and it is announced to everyone aboard.
+     */
+    MISSION_KILLED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /**
      * The hull has been opened by committed damage: raised as an event when a plan removes hull, and
      * held as a condition for as long as the ship carries a durable breach cell.
      */

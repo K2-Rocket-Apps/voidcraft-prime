@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -995,8 +996,8 @@ public final class CombatSteps {
      * destroyed or served nothing, no generation serves the launcher's network, and the allocation
      * was actually read — a ship whose allocation cannot be read is not dark, it is unknown.
      *
-     * <p>"Unpowered" alone is not "cannot fire": #239 lets an unpowered tube launch, and a spinal
-     * mount keeps the charge it already holds. So this is only the first half of disabled;
+     * <p>"Unpowered" alone is not "cannot fire": a spinal mount keeps the charge it already holds.
+     * (A tube no longer launches unpowered since Issue #239.) So this is only the first half of disabled;
      * {@link #awaitDisabled} adds the halves that actually stop the next round and the next beam.
      *
      * @param ctx the context
@@ -1024,7 +1025,9 @@ public final class CombatSteps {
      *       still held has been spent — by its own gunner pressing Fire, through the pipeline — and a
      *       last Fire press is rejected;
      *   <li>its gunner's contact on the enemy has aged out of the plot;
-     *   <li>its gunner's Launch press is refused at the console for want of a designation.
+     *   <li>its gunner's Launch press is refused at the console for want of a designation;
+     *   <li>and the server's own combat status (Issue #312) says it is out of the fight, which is what the
+     *       outcome names.
      * </ol>
      *
      * @param label the step label
@@ -1121,7 +1124,14 @@ public final class CombatSteps {
                         return StepOutcome.fail(side + " is dark but its gunner's Launch was not refused for want of a"
                                 + " designation: " + launchPress.value.describe());
                     }
-                    run.outcome(side + " DISABLED: launcher and array unpowered ("
+                    // Issue #312: the outcome is the server's own answer. Everything above is what the crew
+                    // saw; the ship is called disabled once her combat status says she is out of the fight.
+                    Optional<ShipCombatRecord> status = ctx.systems().combat().record(ship);
+                    if (status.isEmpty() || status.orElseThrow().status().inTheFight()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    run.outcome(side + " DISABLED: " + status.orElseThrow().status() + ", "
+                            + status.orElseThrow().cause().describe() + "; launcher and array unpowered ("
                             + read.generators(ship).size() + " warp core(s) left), " + beam.value
                             + ", contact on " + enemy + " lost, Launch refused NO_DESIGNATION");
                     return StepOutcome.DONE;
@@ -1136,7 +1146,8 @@ public final class CombatSteps {
                             + " W, array " + side.array(ctx).map(a -> read.served(ship, a)).orElse(0)
                             + " W, spinal " + side.weapon(ctx).map(m -> read.weaponState(ship, m)).orElse("destroyed")
                             + ", beam " + (beam.value == null ? "not yet refused" : beam.value)
-                            + ", still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key());
+                            + ", still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key())
+                            + ", combat status " + ctx.systems().combat().status(ship);
                 });
     }
 

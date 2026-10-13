@@ -162,6 +162,9 @@ public final class DisclosureMatrix {
     /** A field disclosed as a two-state coarse value: under way, or not. */
     private static final int MOTION_BUCKETS = 2;
 
+    /** {@link KnowledgeField#COMBAT_STATUS}'s two states: in the fight (bucket 0), or out of it (bucket 1). */
+    public static final int COMBAT_STATUS_BUCKETS = 2;
+
     private static DisclosureMatrix approved() {
         EnumMap<KnowledgeField, FieldDisclosure> rows = new EnumMap<>(KnowledgeField.class);
         // Detection. What a contact is at all, and where to point a camera.
@@ -224,6 +227,11 @@ public final class DisclosureMatrix {
                 0, 0, 1);
         put(rows, KnowledgeField.INTERNAL_LAYOUT, absent(), absent(), exact(), sensors(), 8,
                 0, 0, 1);
+
+        // Issue #312: whether a contact is still in the fight, at the tier that tells whether it is
+        // armed. Two buckets: in the fight, or out of it. Which state, and why, are never disclosed.
+        put(rows, KnowledgeField.COMBAT_STATUS, absent(), coarse(), coarse(), none(), 1,
+                COMBAT_STATUS_BUCKETS, 0, 0);
         return new DisclosureMatrix(rows);
     }
 

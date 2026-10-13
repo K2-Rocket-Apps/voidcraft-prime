@@ -244,6 +244,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "airlock" -> DevInspections.airlock(ctx, ship.ship());
             case "hazard" -> DevInspections.hazard(ctx, ship.ship());
             case "condition" -> DevInspections.condition(ctx, ship.ship());
+            case "status" -> DevInspections.combatStatus(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());
@@ -259,6 +260,22 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public String combatStatusReset(ShipHandle ship) {
+        return translating(() -> {
+            var combat = combatStatusOf();
+            String before = combat.status(ship.ship()).name();
+            combat.reset(ship.ship(), ctx.tick().tick());
+            return "combat status of " + ship.ship() + " reset (was " + before
+                    + "); her structure is counted again on the next derivation";
+        });
+    }
+
+    private dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatusOf() {
+        return ctx.combatStatus().orElseThrow(
+                () -> new DevCommandException("the combat status is not composed on this server"));
     }
 
     @Override

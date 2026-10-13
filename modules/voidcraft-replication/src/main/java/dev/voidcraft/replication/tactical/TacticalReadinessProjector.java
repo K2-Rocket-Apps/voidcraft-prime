@@ -449,6 +449,9 @@ public final class TacticalReadinessProjector {
                 BankHold hold = switch (row.blocking().orElseThrow()) {
                     case ON_COOLDOWN -> BankHold.COOLING;
                     case OVERHEATED -> BankHold.OVERHEATED;
+                    // Issue #239: a tube no network reaches has no power; one coming off its cycle or
+                    // served short is charging. The ordnance row words it the same way (NO PWR / CHARGE).
+                    case UNPOWERED -> row.power() == PowerFeed.UNFED ? BankHold.NO_POWER : BankHold.COOLING;
                     case MAGAZINE_EMPTY, LAUNCHER_UNKNOWN -> BankHold.RELOADING;
                     case INOPERATIVE, OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> BankHold.OFFLINE;
                 };

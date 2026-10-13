@@ -94,5 +94,13 @@ public enum KnowledgeField {
     STRUCTURAL_WEAKNESS,
 
     /** The contact's compartment layout. Gated. */
-    INTERNAL_LAYOUT
+    INTERNAL_LAYOUT,
+
+    /**
+     * Whether the contact is still in the fight (Issue #312): a two-bucket coarse value, in the fight
+     * or out of it, never which of mission-killed or destroyed and never why. Disclosed from a
+     * classification scan up, like whether it carries weapons. Appended last so every ordinal a
+     * contact payload already carries keeps its meaning.
+     */
+    COMBAT_STATUS
 }

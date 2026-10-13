@@ -213,7 +213,7 @@ class LauncherClassTest {
         return registry.registerGraded(ship, LauncherTypes.LAUNCHER_MOUNT, grade, placement(y), grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, chambered,
-                        new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL))),
+                        new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true))),
                 ComponentCause.FIXTURE, new TickStamp(0L)).orElseThrow();
     }
 

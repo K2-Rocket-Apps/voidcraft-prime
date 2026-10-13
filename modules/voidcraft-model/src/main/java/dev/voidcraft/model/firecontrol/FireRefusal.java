@@ -22,7 +22,10 @@ public enum FireRefusal {
     COOLDOWN,
     /** The capacitor holds less than one shot, and power is reaching it. */
     NO_CHARGE,
-    /** The capacitor holds less than one shot, and no power is reaching it. */
+    /**
+     * The capacitor holds less than one shot, and no power is reaching it; or (Issue #239) a tube was
+     * not served its launch power.
+     */
     NO_POWER,
     /** The mount has tripped on heat and will not fire until it cools. */
     OVERHEATED,

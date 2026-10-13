@@ -53,6 +53,23 @@ public final class PhysicalTruthAssembler {
     }
 
     /**
+     * The production assembly with Issue #312's combat status: physical components, the shield bank,
+     * and whether each ship is still in the fight.
+     *
+     * @param components the component contributor
+     * @param shields the shield contributor
+     * @param combat the combat status contributor
+     * @return the assembler
+     */
+    public static PhysicalTruthAssembler of(
+            ComponentTruthContributor components, ShieldTruthContributor shields, CombatStatusTruthContributor combat) {
+        return new PhysicalTruthAssembler(List.of(
+                Objects.requireNonNull(components, "components"),
+                Objects.requireNonNull(shields, "shields"),
+                Objects.requireNonNull(combat, "combat")));
+    }
+
+    /**
      * Everything the server knows about one candidate that this sweep could disclose.
      *
      * @param candidate the ship, with the kinematics the sweep measured

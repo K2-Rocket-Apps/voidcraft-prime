@@ -11,7 +11,9 @@ import java.nio.ByteBuffer;
 import java.util.Objects;
 
 /**
- * Codec for {@link LauncherExtension}: schema 1 is fixed-width big-endian ints.
+ * Codec for {@link LauncherExtension}: fixed-width big-endian ints. Schema 1 is the munition kind,
+ * heat, cooldown and alarm; schema 2 adds the {@code powered} flag (Issue #239). A schema 1 payload
+ * is still read, as an unpowered tube, which the next allocation serves again.
  *
  * <p>Unlike {@code WeaponExtensionCodec}, which serves two mount types (beam and spinal) and so
  * takes the type id as a constructor argument to validate against, this codec serves exactly one
@@ -21,7 +23,8 @@ import java.util.Objects;
  */
 public final class LauncherExtensionCodec implements ComponentExtensionCodec {
 
-    private static final int LENGTH = Integer.BYTES * 4;
+    private static final int VERSION_1_LENGTH = Integer.BYTES * 4;
+    private static final int LENGTH = Integer.BYTES * 5;
 
     @Override
     public ComponentTypeId typeId() {
@@ -44,27 +47,38 @@ public final class LauncherExtensionCodec implements ComponentExtensionCodec {
         buffer.putInt(launcher.state().heat());
         buffer.putInt(launcher.state().cooldownRemainingTicks());
         buffer.putInt(alarmCode(launcher.state().alarmLevel()));
+        buffer.putInt(launcher.state().powered() ? 1 : 0);
         return buffer.array();
     }
 
     @Override
     public ComponentExtension decode(byte[] payload, int schemaVersion) {
         Objects.requireNonNull(payload, "payload");
-        if (schemaVersion != LauncherExtension.SCHEMA_VERSION) {
+        if (schemaVersion != 1 && schemaVersion != LauncherExtension.SCHEMA_VERSION) {
             throw new IllegalArgumentException(
                     "unsupported launcher extension schema " + schemaVersion
-                            + "; this codec reads version " + LauncherExtension.SCHEMA_VERSION);
+                            + "; this codec reads versions 1 and " + LauncherExtension.SCHEMA_VERSION);
         }
-        if (payload.length != LENGTH) {
-            throw new IllegalArgumentException(
-                    "launcher extension payload must be " + LENGTH + " bytes, got " + payload.length);
+        int expected = schemaVersion == 1 ? VERSION_1_LENGTH : LENGTH;
+        if (payload.length != expected) {
+            throw new IllegalArgumentException("launcher extension schema " + schemaVersion
+                    + " payload must be " + expected + " bytes, got " + payload.length);
         }
         ByteBuffer buffer = ByteBuffer.wrap(payload);
         MunitionKind kind = kindFor(buffer.getInt());
         int heat = buffer.getInt();
         int cooldown = buffer.getInt();
         ThermalAlarmLevel alarm = alarmFor(buffer.getInt());
-        return new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, kind, new LauncherState(heat, cooldown, alarm));
+        boolean powered = false;
+        if (schemaVersion != 1) {
+            int flag = buffer.getInt();
+            if (flag != 0 && flag != 1) {
+                throw new IllegalArgumentException("unknown launcher powered flag " + flag);
+            }
+            powered = flag == 1;
+        }
+        return new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, kind,
+                new LauncherState(heat, cooldown, alarm, powered));
     }
 
     private static int kindCode(MunitionKind kind) {

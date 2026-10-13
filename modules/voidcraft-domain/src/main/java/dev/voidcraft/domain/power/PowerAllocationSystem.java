@@ -36,6 +36,7 @@ import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
+import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
@@ -45,6 +46,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -203,6 +205,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      */
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * The network a load at a cell attaches to in the topology the most recent P5 solve used: the
+     * network that would serve it (Issue #312 reads it to decide whether intact equipment can still be
+     * powered). Read from the index that solve already built, so it costs a cell lookup.
+     *
+     * @param ship the ship
+     * @param cell the load's ship-local cell
+     * @return the network, empty when nothing conducting touches the cell or the ship was never solved
+     */
+    public Optional<PowerNetworkId> networkAt(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(cell, "cell");
+        PowerAllocator.Index index = indexes.get(Objects.requireNonNull(ship, "ship"));
+        return index == null ? Optional.empty() : Optional.ofNullable(index.attached(cell));
     }
 
     /**

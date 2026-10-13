@@ -4,6 +4,7 @@
   chose each of those from written options in the Issue #311 session. The remaining details, listed under
   "Defaults the owner has not yet chosen", are **Proposed** until the owner approves this pull request or changes
   them.
+- **Measured by:** [ADR-0121](0121-authoritative-ship-combat-status.md) (#312) defines D4's per-ship states.
 - **Decision date:** 2026-10-12
 - **Owning issue:** [#311](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/311), the first issue on the
   Public Alpha critical path of roadmap [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335).

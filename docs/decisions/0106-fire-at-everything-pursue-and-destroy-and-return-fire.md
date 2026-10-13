@@ -1,6 +1,8 @@
 # ADR-0106: Fire at everything at once, PURSUE & DESTROY one ship, and return fire
 
 - **Status:** **Accepted**
+- **Amended by:** [ADR-0121](0121-authoritative-ship-combat-status.md) D9: a pursuit stands down as TARGET DESTROYED
+  when its target is out of the fight, and return fire does not answer a ship out of it.
 - **Decision date:** 2026-10-05
 - **Owning issue:** #269 (the owner's combat requests). The owner's report, from the USS Cosco against five
   Endeavours: "it just flies around and fires at 1 ship where their phaser can reach all … I need it to lock on to

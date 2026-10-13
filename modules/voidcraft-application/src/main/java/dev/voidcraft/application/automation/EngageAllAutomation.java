@@ -26,6 +26,7 @@ import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementPhase;
 import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.automation.TargetScore;
+import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.firecontrol.AimMode;
@@ -798,6 +799,22 @@ public final class EngageAllAutomation implements LeaseYield {
                 dropTarget(engagement, now);
                 return;
             }
+            if (outOfTheFight(record.orElseThrow())) {
+                // Issue #312: her sensors show it out of the fight. She stops firing at it this tick rather
+                // than at the next evaluation, and takes it again only if her sensors show it back in.
+                if (engagement.pursued != null) {
+                    targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
+                            + ") is out of the fight");
+                    return;
+                }
+                engagement.targetsEngaged++;
+                engagement.decide(now, String.format(Locale.ROOT, "ceased fire on #%d: her sensors show it out of"
+                        + " the fight after %d s under fire; %d done so far", target.token.value(),
+                        (now.tick() - target.chosenAt) / 20, engagement.targetsEngaged));
+                dropTarget(engagement, now);
+                engagement.lastEvaluated = Long.MIN_VALUE / 2;
+                return;
+            }
             engagement.targetRange = OptionalDouble.of(
                     record.orElseThrow().estimate().position().distanceTo(WaypointGeometry.shipPosition(frame)));
             return;
@@ -854,6 +871,7 @@ public final class EngageAllAutomation implements LeaseYield {
         TargetScore bestArmedScore = null;
         int allowed = 0;
         int unclassified = 0;
+        int outOfTheFight = 0;
         int visited = 0;
         boolean pursuit = engagement.pursued != null;
         // ADR-0106: every contact the rules allow, nearest first, becomes the Tactical seat's track list, so each is
@@ -886,6 +904,12 @@ public final class EngageAllAutomation implements LeaseYield {
             }
             Set<KnowledgeField> disclosed = DisclosureMatrix.INSTANCE.disclosedAt(record.tier(), grants);
             if (!disclosed.contains(KnowledgeField.ESTIMATED_POSITION)) {
+                continue;
+            }
+            if (outOfTheFight(record)) {
+                // Issue #312: out of the fight on the seat's own evidence. Never chosen, tracked or fired at;
+                // a pursuit that reaches here has nothing left to pursue.
+                outOfTheFight++;
                 continue;
             }
             allowed++;
@@ -929,7 +953,9 @@ public final class EngageAllAutomation implements LeaseYield {
                 record.estimate().position().distanceTo(here)).thenComparingLong(record -> record.token().value()));
         track(engagement, tracked, now);
         if (pursuit && best == null) {
-            if (!ports.directory().resolve(engagement.pursued).isAvailable()) {
+            if (outOfTheFight > 0) {
+                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is out of the fight");
+            } else if (!ports.directory().resolve(engagement.pursued).isAvailable()) {
                 targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is destroyed");
             } else if (now.tick() - engagement.observingSince >= FIRST_LOOK_TICKS
                     && now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
@@ -967,7 +993,8 @@ public final class EngageAllAutomation implements LeaseYield {
             if (engagement.phase != EngagementPhase.COMPLETE) {
                 engagement.phase = EngagementPhase.COMPLETE;
                 engagement.decide(now, "ENGAGEMENT COMPLETE: her sensors hold no contact her " + engagement.rules
-                        + " rules allow; holding station and watching");
+                        + " rules allow" + (outOfTheFight > 0 ? " that is still in the fight (" + outOfTheFight
+                                + " out of it)" : "") + "; holding station and watching");
                 submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
                         new CommandPayload.TargetReleasePayload(), Purpose.RELEASE, now);
@@ -1231,6 +1258,15 @@ public final class EngageAllAutomation implements LeaseYield {
         return field(record, KnowledgeField.IFF_RELATION)
                 .filter(value -> value instanceof DisclosedValue.Bucket)
                 .flatMap(value -> IffRelation.of((DisclosedValue.Bucket) value));
+    }
+
+    /**
+     * Whether the seat's own sensors show a contact out of the fight (Issue #312): the one bit of a ship's
+     * combat status a classification scan discloses. Not disclosed is not evidence, so a contact this seat
+     * has only detected is still a target.
+     */
+    private static boolean outOfTheFight(ContactRecord record) {
+        return field(record, KnowledgeField.COMBAT_STATUS).filter(ShipCombatStatus::disclosesOut).isPresent();
     }
 
     private static Optional<DisclosedValue> field(ContactRecord record, KnowledgeField field) {

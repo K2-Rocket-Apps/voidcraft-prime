@@ -98,6 +98,7 @@ public final class DevCommandContext {
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
     private final DevStationCommands stationCommands = new DevStationCommands();
     private dev.voidcraft.domain.condition.ShipConditionSystem conditions;
+    private dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatus;
     private dev.voidcraft.domain.repair.RepairSystem repairs;
     private dev.voidcraft.domain.tractor.TractorSystem tractors;
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
@@ -222,6 +223,21 @@ public final class DevCommandContext {
     /** @return the attached tractor inspector, if the composition root attached one */
     public java.util.Optional<dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector> tractorInspector() {
         return java.util.Optional.ofNullable(tractorInspector);
+    }
+
+    /**
+     * Attaches ADR-0121's authoritative combat status for {@code inspect status} and {@code status reset}.
+     * Built after this context in the composition root, so attached once rather than passed in.
+     *
+     * @param combatStatus the combat status system
+     */
+    public void attachCombatStatus(dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatus) {
+        this.combatStatus = Objects.requireNonNull(combatStatus, "combatStatus");
+    }
+
+    /** @return the attached combat status, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.domain.combat.ShipCombatStatusSystem> combatStatus() {
+        return java.util.Optional.ofNullable(combatStatus);
     }
 
     /** @return the attached ship condition, if the composition root attached one */

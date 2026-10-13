@@ -54,10 +54,44 @@ class DevStationCommandsTest {
                 .byCapability(harness.ship(), LauncherTypes.MAGAZINE_CAPABILITY).get(0).key();
     }
 
+    /**
+     * The rig's tube is registered clear of its trunk (see {@code DevFixtureRig}), so no allocation
+     * ever serves it. These cases establish the path, not the weapon, so the tube is put in the state
+     * an allocation that served it would leave; {@code LauncherFireIntegrationTest} drives that power
+     * chain itself, through a breaker, and {@link #theRigsIsolatedTubeIsRefusedForWantOfPower} shows
+     * what this rig's tube does without it.
+     */
+    private void tubeServed() {
+        var record = harness.context().registry().get(launcher, harness.ship()).orElseThrow();
+        var tube = (dev.voidcraft.model.launcher.LauncherExtension) record.extension().orElseThrow();
+        harness.context().registry().update(launcher, harness.ship(), record.revision(), record.health(),
+                record.operatingState(), java.util.Optional.of(tube.withState(new dev.voidcraft.model.launcher
+                        .LauncherState(tube.state().heat(), tube.state().cooldownRemainingTicks(),
+                                tube.state().alarmLevel(), true))),
+                dev.voidcraft.model.component.ComponentCause.EXPLICIT_MUTATION, harness.currentTick())
+                .orElseThrow();
+    }
+
+    @Test
+    @DisplayName("Issue #239: the rig's isolated tube is served nothing and is refused for want of power")
+    void theRigsIsolatedTubeIsRefusedForWantOfPower() {
+        bindTactical();
+        int roundsBefore = roundsLoaded();
+        harness.serveLaunchers();
+        assertTrue(fire(launcher, Optional.of(harness.handle())).startsWith("ACCEPTED"));
+        harness.advanceTick();
+        List<CommandAcknowledgement> drained = drain();
+        assertEquals(1, drained.size());
+        assertEquals(CommandStatus.REJECTED, drained.get(0).status(), drained.get(0).toString());
+        assertEquals(Optional.of(StationFaultCode.INSUFFICIENT_RESOURCE), drained.get(0).reason());
+        assertEquals(roundsBefore, roundsLoaded(), "a refused launch spends no round");
+    }
+
     @Test
     @DisplayName("a fire is admitted by the station bus, applied by the launcher handler, and launches a round")
     void aFireTravelsTheProductionPipeline() {
         StationDescriptor tactical = bindTactical();
+        tubeServed();
         int roundsBefore = roundsLoaded();
 
         String submitted = fire(launcher, Optional.of(harness.handle()));
@@ -92,6 +126,7 @@ class DevStationCommandsTest {
     @DisplayName("a guided round with no target is refused by the launcher itself, a tick later, and costs nothing")
     void aGuidedLaunchWithoutATargetIsTheLaunchersRefusal() {
         bindTactical();
+        tubeServed();
         int roundsBefore = roundsLoaded();
 
         assertTrue(fire(launcher, Optional.empty()).startsWith("ACCEPTED"),
