@@ -336,7 +336,7 @@ Strake hulls, every unheld seat crewed by a visible NPC, last side operational w
 server. It runs single-server first ([ADR-0102](docs/decisions/0102-cluster-topology-and-repository-authority.md)).
 
 - [ ] **M1 — Playable internal multiplayer match.** #311 match model (ADR-0120, accepted), #312 ship combat status
-  (ADR-0121), #313 match runtime, #314 sides, #315 arena and reset, #336 embodied NPC crew, #316 crew assignment,
+  (ADR-0121), #313 match runtime (ADR-0122), #314 sides, #315 arena and reset, #336 embodied NPC crew, #316 crew assignment,
   #317 bot crew, #318 player lifecycle, #319 results; exit gate #320 (multi-client live match, two in a row, NPC crew
   visible).
 - [ ] **M2 — Closed alpha.** #321 licence and distribution, #322 lobby and queue, #323 roster and balance, #324

@@ -453,6 +453,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
+    /** Issue #313: the server's one match; composed in production, with or without the dev flag. */
+    private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
@@ -578,6 +580,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.register(dispatcher));
+        // Issue #313, ADR-0122: /vcmatch start|abort|status. Not a developer command: its own permission node, no dev
+        // flag. It reaches whichever runtime the running server composed.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.match.MatchCommands.register(dispatcher,
+                        () -> Optional.ofNullable(matchRuntime)));
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
@@ -1823,6 +1830,86 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, new ExternalExplosionIngress(
                         ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()));
 
+        // ADR-0058's scenario building blocks: the production systems a scripted run acts through and the stage,
+        // the few world operations no Voidcraft system owns. Composed whatever the dev-commands flag says, because
+        // the match runtime (Issue #313, ADR-0122) builds its ships with them; the developer scenarios, hangars and
+        // ship spawns that also use them are still composed only behind the flag, below.
+        damage.addCommitObserver(scenarioDamage);
+        VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
+        ScenarioSystems scenarioSystems = new ScenarioSystems(
+                stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
+                shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
+                ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
+                scenarioDamage, airlocks, ships::tick,
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus);
+        FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
+            @Override
+            public ScenarioStage.PlateTicket spawnPlate(
+                    DimensionKey dimension, int centreX, int centreY, int centreZ) {
+                try {
+                    var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
+                            centreZ));
+                    return new ScenarioStage.PlateTicket(
+                            spawned.engineShipId(), centreX, centreY, centreZ);
+                } catch (VsTestShipSpawnException refused) {
+                    throw new ScenarioStageException(refused.getMessage(), refused);
+                }
+            }
+
+            @Override
+            public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
+                for (var active : ships.directory().activeShips()) {
+                    if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
+                            .isPresent()) {
+                        return Optional.of(active.ship());
+                    }
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean nameShip(ShipKey ship, String name) {
+                return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
+            }
+
+            @Override
+            public boolean holdStill(ShipKey ship, boolean still) {
+                return ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
+            }
+
+            @Override
+            public boolean deleteShip(long engineShipId) {
+                return scenarioShips.delete(engineShipId);
+            }
+
+            @Override
+            public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
+                    int maxX, int maxY, int maxZ) {
+                return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
+            }
+
+            @Override
+            public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
+                return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
+            }
+        });
+        // A scenario arena in voidcraft:space must not stand where a rock, station or wreck will be realized.
+        scenarioStage.contentGuard((dimension, region) -> {
+            dev.voidcraft.bootstrap.space.SpaceRuntime runtime = space;
+            return runtime == null ? java.util.Optional.empty() : runtime.contentIn(dimension, region);
+        });
+        // Issue #313, ADR-0122: the server's one match, composed in production. Its operator command, /vcmatch, has
+        // its own permission node and needs no developer flag.
+        try {
+            matchRuntime = new dev.voidcraft.bootstrap.match.MatchRuntime(scenarioSystems, scenarioStage,
+                    new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server),
+                    dev.voidcraft.bootstrap.match.MatchArena.parse(
+                            System.getProperty(dev.voidcraft.bootstrap.match.MatchArena.PROPERTY)));
+        } catch (RuntimeException failure) {
+            matchRuntime = null;
+            LOGGER.error("Voidcraft match runtime did not start; /vcmatch is unavailable this run", failure);
+        }
+
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
                     registry,
@@ -1907,73 +1994,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
-            // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
-            // the same gateway and console keys a player uses; the stage is the few world
-            // operations no Voidcraft system owns.
-            damage.addCommitObserver(scenarioDamage);
-            VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
-            ScenarioSystems scenarioSystems = new ScenarioSystems(
-                    stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
-                    shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
-                    ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                    scenarioDamage, airlocks, ships::tick,
-                    new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus);
-            FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
-                @Override
-                public ScenarioStage.PlateTicket spawnPlate(
-                        DimensionKey dimension, int centreX, int centreY, int centreZ) {
-                    try {
-                        var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
-                                centreZ));
-                        return new ScenarioStage.PlateTicket(
-                                spawned.engineShipId(), centreX, centreY, centreZ);
-                    } catch (VsTestShipSpawnException refused) {
-                        throw new ScenarioStageException(refused.getMessage(), refused);
-                    }
-                }
-
-                @Override
-                public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
-                    for (var active : ships.directory().activeShips()) {
-                        if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
-                                .isPresent()) {
-                            return Optional.of(active.ship());
-                        }
-                    }
-                    return Optional.empty();
-                }
-
-                @Override
-                public boolean nameShip(ShipKey ship, String name) {
-                    return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
-                }
-
-                @Override
-                public boolean holdStill(ShipKey ship, boolean still) {
-                    return ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
-                }
-
-                @Override
-                public boolean deleteShip(long engineShipId) {
-                    return scenarioShips.delete(engineShipId);
-                }
-
-                @Override
-                public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
-                        int maxX, int maxY, int maxZ) {
-                    return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
-                }
-
-                @Override
-                public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
-                    return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
-                }
-            });
-            // A scenario arena in voidcraft:space must not stand where a rock, station or wreck will be realized.
-            scenarioStage.contentGuard((dimension, region) -> {
-                dev.voidcraft.bootstrap.space.SpaceRuntime runtime = space;
-                return runtime == null ? java.util.Optional.empty() : runtime.contentIn(dimension, region);
-            });
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -2078,6 +2098,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // the drain, reading last tick's committed state; what they submit drains next tick,
             // exactly as a console's presses do.
             scenarios.tick(drained);
+        }
+        dev.voidcraft.bootstrap.match.MatchRuntime matchTick = matchRuntime;
+        if (matchTick != null) {
+            // Issue #313: the match advances where a scenario does, reading last tick's committed state; idle, it
+            // costs one field read.
+            matchTick.tick(drained);
         }
         dev.voidcraft.bootstrap.scenario.HangarService hangars = hangarService;
         if (hangars != null) {
@@ -2351,10 +2377,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.ship.ShipPhysicsPort physics = active.ships().physics();
         dev.voidcraft.bootstrap.scenario.ScenarioManager scenarios = scenarioManager;
         dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
-        if (scenarios != null || spawns != null) {
+        dev.voidcraft.bootstrap.match.MatchRuntime matchFrames = matchRuntime;
+        if (scenarios != null || spawns != null || matchFrames != null) {
             physics = new ScenarioPhysicsPort(physics, frame -> {
                 if (scenarios != null) {
                     scenarios.beforeActuatorFrame(frame);
+                }
+                if (matchFrames != null) {
+                    matchFrames.beforeActuatorFrame(frame);
                 }
                 if (spawns != null) {
                     spawns.beforeActuatorFrame(frame);
@@ -2389,6 +2419,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
+            matchRuntime = null;
             crewGravity = null;
             emissive = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -2424,6 +2455,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return;
         }
         try {
+            dev.voidcraft.bootstrap.match.MatchRuntime stoppingMatch = matchRuntime;
+            matchRuntime = null;
+            if (stoppingMatch != null) {
+                try {
+                    stoppingMatch.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft match cleanup failed during shutdown", failed);
+                }
+            }
             ScenarioManager scenarios = scenarioManager;
             scenarioManager = null;
             if (scenarios != null) {

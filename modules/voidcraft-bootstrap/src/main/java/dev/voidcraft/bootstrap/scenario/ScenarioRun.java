@@ -51,7 +51,7 @@ public final class ScenarioRun {
     private String failure = "";
     private boolean startRequested;
 
-    ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
+    public ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
         this.definition = Objects.requireNonNull(definition, "definition");
         this.context = Objects.requireNonNull(context, "context");
         this.startTick = startTick;
@@ -59,7 +59,7 @@ public final class ScenarioRun {
     }
 
     /** Asks the definition for this run's script and checks its shape. */
-    void begin() {
+    public void begin() {
         List<ScenarioStep> script = List.copyOf(definition.script(this));
         boolean running = false;
         java.util.Set<String> labels = new java.util.HashSet<>();
@@ -132,7 +132,7 @@ public final class ScenarioRun {
     }
 
     /**
-     * Announces a significant moment to whoever started the run, and records it.
+     * Announces a significant moment to the run's audience ({@link ScenarioContext#announce}), and records it.
      *
      * @param text the moment, in a watcher's words
      */
@@ -142,7 +142,7 @@ public final class ScenarioRun {
         if (beats.size() > MAX_BEATS) {
             beats.remove(0);
         }
-        context.stage().announce(context.request().player(), line);
+        context.announce(line);
     }
 
     /**
@@ -187,7 +187,7 @@ public final class ScenarioRun {
     }
 
     /** Gives the active scenario its frame before the physics bridge receives it. */
-    void observeActuatorFrame(ActuatorFrame frame) {
+    public void observeActuatorFrame(ActuatorFrame frame) {
         if (lifecycle.advancing() || lifecycle.ended()) {
             for (var observer : List.copyOf(actuatorObservers)) {
                 observer.accept(frame);
@@ -209,7 +209,7 @@ public final class ScenarioRun {
      *
      * @param tick the server tick
      */
-    void tick(long tick) {
+    public void tick(long tick) {
         lastTick = tick;
         if (!lifecycle.advancing()) {
             // An ended run keeps its battlefield for inspection, seats and locks included, so its
@@ -366,7 +366,7 @@ public final class ScenarioRun {
      *
      * @param reason what
      */
-    void broke(String reason) {
+    public void broke(String reason) {
         if (lifecycle.advancing()) {
             failWith(reason);
         }
@@ -377,7 +377,7 @@ public final class ScenarioRun {
      *
      * @param reason why
      */
-    void cancel(String reason) {
+    public void cancel(String reason) {
         if (lifecycle.advancing()) {
             lifecycle = ScenarioLifecycle.CANCELLED;
             failure = reason;
@@ -403,11 +403,11 @@ public final class ScenarioRun {
         return true;
     }
 
-    void cleaningUp() {
+    public void cleaningUp() {
         lifecycle = ScenarioLifecycle.CLEANUP;
     }
 
-    void cleaned() {
+    public void cleaned() {
         lifecycle = ScenarioLifecycle.CLEANED;
     }
 

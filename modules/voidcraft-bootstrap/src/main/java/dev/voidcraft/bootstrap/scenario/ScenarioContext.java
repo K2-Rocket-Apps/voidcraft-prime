@@ -30,13 +30,14 @@ public final class ScenarioContext {
     private List<ScenarioStage.ForcedChunks> arenaChunks = List.of();
     private boolean observed;
     private final int size;
+    private java.util.function.Consumer<String> audience;
 
     ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
             ScenarioStartRequest request) {
         this(runNumber, scope, systems, stage, request, 0);
     }
 
-    ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
+    public ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
             ScenarioStartRequest request, int size) {
         this.size = size;
         this.runNumber = runNumber;
@@ -45,6 +46,26 @@ public final class ScenarioContext {
         this.stage = Objects.requireNonNull(stage, "stage");
         this.request = Objects.requireNonNull(request, "request");
         this.crew = new ScriptedCrew(systems, runNumber);
+        this.audience = line -> stage.announce(request.player(), line);
+    }
+
+    /**
+     * Tells the run's audience something: by default whoever started it, through the stage. A match (Issue #313)
+     * tells every participant instead ({@link #audience}).
+     *
+     * @param line what to say
+     */
+    public void announce(String line) {
+        audience.accept(Objects.requireNonNull(line, "line"));
+    }
+
+    /**
+     * Replaces who {@link #announce} tells.
+     *
+     * @param audience what each announcement is handed to
+     */
+    public void audience(java.util.function.Consumer<String> audience) {
+        this.audience = Objects.requireNonNull(audience, "audience");
     }
 
     /** @return this server's run counter at the time the run started */

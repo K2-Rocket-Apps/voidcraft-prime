@@ -1,0 +1,838 @@
+package dev.voidcraft.bootstrap.match;
+
+import dev.voidcraft.application.match.MatchControl;
+import dev.voidcraft.application.match.MatchParticipantPort;
+import dev.voidcraft.application.match.MatchRefusedException;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.bootstrap.scenario.ArenaPlan;
+import dev.voidcraft.bootstrap.scenario.CrewedShip;
+import dev.voidcraft.bootstrap.scenario.ScenarioBuild;
+import dev.voidcraft.bootstrap.scenario.ScenarioContext;
+import dev.voidcraft.bootstrap.scenario.ScenarioDefinition;
+import dev.voidcraft.bootstrap.scenario.ScenarioLifecycle;
+import dev.voidcraft.bootstrap.scenario.ScenarioRun;
+import dev.voidcraft.bootstrap.scenario.ScenarioShip;
+import dev.voidcraft.bootstrap.scenario.ScenarioStartRequest;
+import dev.voidcraft.bootstrap.scenario.ScenarioStep;
+import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
+import dev.voidcraft.bootstrap.scenario.StepOutcome;
+import dev.voidcraft.domain.combat.ShipCombatStatusListener;
+import dev.voidcraft.model.combat.ShipCombatRecord;
+import dev.voidcraft.model.combat.ShipCombatStatus;
+import dev.voidcraft.model.combat.ShipCombatStatusChange;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.UUID;
+import java.util.function.IntFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The server's one match (Issue #313, ADR-0122): a production object, composed whether or not
+ * {@code -Dvoidcraft.devCommands} is set, that takes a match from {@link MatchState#STAGING} through
+ * {@link MatchState#COUNTDOWN}, {@link MatchState#LIVE} and {@link MatchState#ENDED} to {@link MatchState#RESETTING}
+ * and back to {@link MatchState#IDLE} by itself.
+ *
+ * <p><b>What it reuses.</b> Staging is a {@link ScenarioRun}: the arena survey, pads, plates, blueprints and
+ * discovery of ADR-0058's framework, with its per-step watchdogs, and with everything the run takes recorded in its
+ * {@code ScenarioResources} to give back newest first. The match never touches a developer scenario's manager, its
+ * run counter, its observer or its arena guard: its runs are numbered from {@link #RUN_BASE}.
+ *
+ * <p><b>Who it answers to.</b> Its participants, not whoever typed the command: every announcement goes to each of
+ * them, each is put in Adventure for the match and given their own game mode back after it (ADR-0120 D8), and
+ * nobody is ever put in Creative. The operator gets the command's reply lines.
+ *
+ * <p><b>Faults.</b> A step that throws or stalls past its watchdog, a state that outlives its own watchdog, and an
+ * exception anywhere in this runtime's tick all move the match to {@code RESETTING} with the cause logged; an
+ * exception during the reset ends it in {@code IDLE} with the problem recorded. Nothing here throws into the server
+ * tick, and nothing here is left half-alive.
+ *
+ * <p><b>Cost.</b> Idle, a tick is one field read. Live, it reads at most four ships' statuses and each participant's
+ * connection; it scans no ship.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class MatchRuntime implements MatchControl {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-match");
+
+    /**
+     * Match runs are numbered from here, clear of scenario runs (from 1), spawns (500,000), hangar runs, shells and
+     * captures (1,000,000 to 3,000,000), whose plan ids are all {@code ScenarioBuild.PLAN_ID} less their run number.
+     */
+    public static final int RUN_BASE = 4_000_000;
+
+    /** Blocks between slots on one side, along x. */
+    static final int SLOT_SPACING = 80;
+    /** Blocks between the two sides' lines, along z. */
+    static final int SIDE_SEPARATION = 240;
+    /** The game mode participants hold during a match (ADR-0120 D8). */
+    static final String MATCH_GAME_MODE = "adventure";
+    /** The shortest and longest time limit an operator may set. */
+    static final int MIN_TIME_LIMIT_SECONDS = 10;
+    static final int MAX_TIME_LIMIT_SECONDS = 3_600;
+    /** Slack every state's watchdog allows past its own length. */
+    static final int WATCHDOG_SLACK_TICKS = 200;
+
+    /** One ship slot of a match: her name, side and hull, and where on the arena she stands. */
+    public record Slot(String name, MatchSide side, MatchHull hull, int index, int dx, int dz) {
+        public Slot {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(side, "side");
+            Objects.requireNonNull(hull, "hull");
+        }
+    }
+
+    /**
+     * The steps that stage a match, given its slots: the arena survey and each ship's build by default. A seam for
+     * a later arena (#315) and for tests that inject a fault.
+     */
+    @FunctionalInterface
+    public interface Staging {
+        /**
+         * @param run the staging run
+         * @param definition the match
+         * @param slots every ship to build
+         * @return the setup steps, survey first
+         */
+        List<ScenarioStep> steps(ScenarioRun run, MatchDefinition definition, List<Slot> slots);
+    }
+
+    /** ADR-0122's staging: survey an empty arena, then build every slot's ship on its pad. */
+    public static final Staging STANDARD_STAGING = (run, definition, slots) -> {
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        for (Slot slot : slots) {
+            steps.addAll(slot.hull().build(new CrewedShip(slot.name()), "slot-" + slot.side().name().toLowerCase(
+                    Locale.ROOT) + slot.index(), slot.dx(), slot.dz()));
+        }
+        return steps;
+    };
+
+    private final ScenarioSystems systems;
+    private final ScenarioStage stage;
+    private final MatchParticipantPort participants;
+    private final MatchArena arena;
+    private final Staging staging;
+    private final IntFunction<MatchDefinition> definitions;
+    private Match match;
+    private int matches;
+    private String last = "";
+    private List<String> lastProblems = List.of();
+    private long faults;
+
+    /**
+     * @param systems the production systems a match acts through
+     * @param stage the world operations no Voidcraft system owns
+     * @param participants the players taking part
+     * @param arena where the survey looks for the arena
+     * @param staging how a match is staged
+     * @param definitions the definition for a number of ships a side
+     */
+    public MatchRuntime(ScenarioSystems systems, ScenarioStage stage, MatchParticipantPort participants,
+            MatchArena arena, Staging staging, IntFunction<MatchDefinition> definitions) {
+        this.systems = Objects.requireNonNull(systems, "systems");
+        this.stage = Objects.requireNonNull(stage, "stage");
+        this.participants = Objects.requireNonNull(participants, "participants");
+        this.arena = Objects.requireNonNull(arena, "arena");
+        this.staging = Objects.requireNonNull(staging, "staging");
+        this.definitions = Objects.requireNonNull(definitions, "definitions");
+        systems.combat().addListener(statusListener());
+    }
+
+    /**
+     * The production runtime: ADR-0122's staging and the alpha fleet battle.
+     *
+     * @param systems the production systems
+     * @param stage the world
+     * @param participants the players
+     * @param arena where to stage
+     */
+    public MatchRuntime(ScenarioSystems systems, ScenarioStage stage, MatchParticipantPort participants,
+            MatchArena arena) {
+        this(systems, stage, participants, arena, STANDARD_STAGING, MatchDefinition::alphaFleetBattle);
+    }
+
+    // ------------------------------------------------------------------ the one match
+
+    /** One match: its definition, participants, staging run, ships, and where it is. */
+    private final class Match {
+        final int number;
+        final MatchDefinition definition;
+        final List<UUID> people;
+        final List<Slot> slots;
+        final ScenarioRun run;
+        final Map<String, Slot> byName = new LinkedHashMap<>();
+        final List<String> problems = new ArrayList<>();
+        final java.util.Set<UUID> heldModes = new LinkedHashSet<>();
+        MatchState state = MatchState.STAGING;
+        long stateSince;
+        boolean staged;
+        MatchOutcomeRule rule;
+        long liveSince;
+        long lastConnected;
+        MatchResult result;
+        String resetCause = "";
+        boolean released;
+
+        Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now) {
+            this.number = number;
+            this.definition = definition;
+            this.people = List.copyOf(people);
+            this.slots = List.copyOf(slots);
+            this.run = run;
+            this.stateSince = now;
+            slots.forEach(slot -> byName.put(slot.name(), slot));
+        }
+
+        String title() {
+            return definition.title() + " " + number;
+        }
+    }
+
+    // ------------------------------------------------------------------ operator surface
+
+    @Override
+    public List<String> start(List<UUID> who, OptionalInt shipsPerSide, OptionalInt timeLimitSeconds,
+            String operator) {
+        Objects.requireNonNull(who, "participants");
+        Objects.requireNonNull(shipsPerSide, "shipsPerSide");
+        Objects.requireNonNull(timeLimitSeconds, "timeLimitSeconds");
+        Objects.requireNonNull(operator, "operator");
+        if (match != null) {
+            throw new MatchRefusedException("match " + match.number + " is " + match.state
+                    + " and holds the server (one match per server, ADR-0120 D7); /vcmatch abort ends it");
+        }
+        MatchDefinition definition;
+        try {
+            definition = definitions.apply(shipsPerSide.orElse(1));
+        } catch (IllegalArgumentException refused) {
+            throw new MatchRefusedException(refused.getMessage());
+        }
+        if (timeLimitSeconds.isPresent()) {
+            int seconds = timeLimitSeconds.getAsInt();
+            if (seconds < MIN_TIME_LIMIT_SECONDS || seconds > MAX_TIME_LIMIT_SECONDS) {
+                throw new MatchRefusedException("a time limit is " + MIN_TIME_LIMIT_SECONDS + " to "
+                        + MAX_TIME_LIMIT_SECONDS + " s, not " + seconds);
+            }
+            definition = definition.withTimeLimitTicks(seconds * 20);
+        }
+        List<UUID> people = List.copyOf(new LinkedHashSet<>(who));
+        int number = ++matches;
+        List<Slot> slots = slots(definition);
+        long now = systems.now().tick();
+        ScenarioContext context = new ScenarioContext(RUN_BASE + number, "match-" + number, systems, stage,
+                new ScenarioStartRequest(arena.dimension(), arena.origin(), 0f, Optional.empty()), 0);
+        MatchDefinition settled = definition;
+        ScenarioRun run = new ScenarioRun(new StagingRun(settled, slots, staging), context, now);
+        Match started = new Match(number, settled, people, slots, run, now);
+        context.audience(this::announceRaw);
+        try {
+            run.begin();
+        } catch (RuntimeException broken) {
+            matches--;
+            throw new MatchRefusedException("the match could not be staged: " + broken.getMessage());
+        }
+        match = started;
+        LOGGER.info("match {}: IDLE -> STAGING ({}, {} ship(s) a side, time limit {} s, {} participant(s), arena {},"
+                + " started by {})", number, settled.id(), settled.shipsPerSide(), settled.timeLimitTicks() / 20,
+                people.size(), arena, operator);
+        for (UUID person : people) {
+            try {
+                if (participants.holdGameMode(person, MATCH_GAME_MODE).isPresent()) {
+                    started.heldModes.add(person);
+                }
+            } catch (RuntimeException broken) {
+                LOGGER.error("match {}: could not set {}'s game mode", number, person, broken);
+            }
+        }
+        announce(started, "STAGING: building " + slots.size() + " ships (" + settled.seats() + " seats) for "
+                + people.size() + " participant(s). Everyone is in Adventure for the match.");
+        List<String> lines = new ArrayList<>();
+        lines.add("Match " + number + " (" + settled.title() + ") is STAGING: " + settled.shipsPerSide()
+                + " ship(s) a side, " + settled.timeLimitTicks() / 20 + " s time limit, " + people.size()
+                + " participant(s), arena " + arena + ".");
+        lines.add("It runs to its end and resets by itself; /vcmatch status follows it, /vcmatch abort ends it.");
+        return lines;
+    }
+
+    @Override
+    public List<String> abort(String operator) {
+        Objects.requireNonNull(operator, "operator");
+        Match current = match;
+        if (current == null) {
+            return List.of("no match to abort; the runtime is IDLE");
+        }
+        MatchState from = current.state;
+        LOGGER.info("match {}: abort by {} in {}", current.number, operator, from);
+        if (from == MatchState.RESETTING) {
+            finishReset(current, "aborted by " + operator + " while resetting");
+            return List.of("Match " + current.number + " was RESETTING; aborted to IDLE"
+                    + (current.problems.isEmpty() ? "." : " with: " + String.join("; ", current.problems)));
+        }
+        if (current.result == null) {
+            current.result = new MatchResult(MatchResult.Kind.ABORTED, Optional.empty(),
+                    "aborted by " + operator + " in " + from, systems.now().tick());
+        }
+        beginReset(current, "aborted by " + operator + " in " + from);
+        return List.of("Match " + current.number + " aborted from " + from + "; it is RESETTING and returns to IDLE"
+                + " once its ships are gone.");
+    }
+
+    @Override
+    public List<String> status() {
+        Match current = match;
+        List<String> lines = new ArrayList<>();
+        if (current == null) {
+            lines.add("Match: IDLE (" + matches + " match(es) run since the server started)");
+            lines.add("Active ships: " + systems.directory().activeShips().size());
+            if (!last.isEmpty()) {
+                lines.add("Last: " + last);
+            }
+            if (!lastProblems.isEmpty()) {
+                lines.add("Last reset left: " + String.join("; ", lastProblems));
+            }
+            return lines;
+        }
+        long now = systems.now().tick();
+        lines.add(String.format(Locale.ROOT, "Match %d (%s): %s for %.1f s", current.number,
+                current.definition.title(), current.state, (now - current.stateSince) / 20.0));
+        long online = current.people.stream().filter(this::online).count();
+        lines.add("Participants: " + online + " of " + current.people.size() + " connected");
+        for (ScenarioShip ship : current.run.context().ships()) {
+            Slot slot = current.byName.get(ship.name());
+            lines.add("  " + (slot == null ? "?" : slot.side().title()) + " " + ship + " " + standing(ship).status());
+        }
+        if (current.state == MatchState.STAGING) {
+            current.run.currentStep().ifPresent(step -> lines.add("Staging: " + step.label() + " - "
+                    + step.description()));
+        }
+        if (current.state == MatchState.LIVE && current.rule != null) {
+            long left = current.definition.timeLimitTicks() - (now - current.liveSince);
+            lines.add(String.format(Locale.ROOT, "Time left: %.1f s", Math.max(0, left) / 20.0));
+            for (MatchSide side : MatchSide.values()) {
+                current.rule.windowSince(side).ifPresent(since -> lines.add(String.format(Locale.ROOT,
+                        "%s repair window: %.1f s left", side.title(),
+                        Math.max(0, current.definition.repairWindowTicks() - (now - since)) / 20.0)));
+            }
+        }
+        if (current.result != null) {
+            lines.add("Result: " + current.result.describe());
+        }
+        if (!current.resetCause.isEmpty()) {
+            lines.add("Reset: " + current.resetCause);
+        }
+        return lines;
+    }
+
+    // ------------------------------------------------------------------ the tick
+
+    /**
+     * Advances the match by one Voidcraft tick, in P3 after the station drain (where scenarios advance).
+     *
+     * @param drained this tick's station drain answers, which a setup engineer's presses read
+     */
+    public void tick(List<CommandAcknowledgement> drained) {
+        Match current = match;
+        if (current == null) {
+            return;
+        }
+        try {
+            advance(current, drained);
+        } catch (RuntimeException broken) {
+            faults++;
+            LOGGER.error("match {}: {} threw", current.number, current.state, broken);
+            String cause = "fault in " + current.state + ": " + broken.getClass().getSimpleName() + ": "
+                    + broken.getMessage();
+            if (current.state == MatchState.RESETTING) {
+                current.problems.add(cause);
+                finishReset(current, cause);
+            } else {
+                fail(current, cause);
+            }
+        }
+    }
+
+    private void advance(Match current, List<CommandAcknowledgement> drained) {
+        long now = systems.now().tick();
+        if (current.state != MatchState.RESETTING) {
+            current.run.context().crew().observe(drained);
+            current.run.tick(now);
+            if (current.run.lifecycle() == ScenarioLifecycle.FAILED) {
+                fail(current, current.run.failure());
+                return;
+            }
+        }
+        long inState = now - current.stateSince;
+        switch (current.state) {
+            case STAGING -> {
+                if (current.staged) {
+                    toCountdown(current, now);
+                } else if (inState >= current.definition.stagingWatchdogTicks()) {
+                    fail(current, "staging stalled: still " + current.run.currentStep().map(step -> step.label()
+                            + " (" + step.description() + ")").orElse("unfinished") + " after "
+                            + current.definition.stagingWatchdogTicks() + " ticks");
+                }
+            }
+            case COUNTDOWN -> {
+                requireShips(current, "before the match went live");
+                long left = current.definition.countdownTicks() - inState;
+                if (left <= 0) {
+                    goLive(current, now);
+                } else if (left % 20 == 0 && (left <= 100 || left % 200 == 0)) {
+                    announce(current, "The match goes LIVE in " + left / 20 + " s.");
+                }
+                watchdog(current, inState, current.definition.countdownTicks());
+            }
+            case LIVE -> {
+                if (current.people.stream().anyMatch(this::online)) {
+                    current.lastConnected = now;
+                }
+                List<MatchOutcomeRule.Standing> ships = standings(current);
+                Optional<MatchResult> decided = current.rule.evaluate(now, ships);
+                if (decided.isEmpty() && now - current.lastConnected >= current.definition.abandonTicks()) {
+                    decided = Optional.of(new MatchResult(MatchResult.Kind.ABANDONED, Optional.empty(),
+                            "no participant was connected for " + current.definition.abandonTicks() / 20 + " s",
+                            now));
+                }
+                if (decided.isPresent()) {
+                    end(current, decided.orElseThrow(), now);
+                } else {
+                    watchdog(current, inState, current.definition.timeLimitTicks()
+                            + current.definition.repairWindowTicks());
+                }
+            }
+            case ENDED -> {
+                if (inState >= current.definition.resultsTicks()) {
+                    beginReset(current, "results shown for " + current.definition.resultsTicks() / 20 + " s");
+                }
+            }
+            case RESETTING -> {
+                List<String> left = remainingShips(current);
+                if (left.isEmpty()) {
+                    finishReset(current, current.resetCause);
+                } else if (inState >= current.definition.resetWatchdogTicks()) {
+                    current.problems.add("still present after " + current.definition.resetWatchdogTicks()
+                            + " ticks: " + String.join(", ", left));
+                    finishReset(current, current.resetCause);
+                }
+            }
+            case IDLE -> throw new IllegalStateException("an IDLE runtime holds no match");
+        }
+    }
+
+    private void watchdog(Match current, long inState, long length) {
+        if (inState >= length + WATCHDOG_SLACK_TICKS) {
+            fail(current, current.state + " outlived its watchdog (" + (length + WATCHDOG_SLACK_TICKS) + " ticks)");
+        }
+    }
+
+    private void toCountdown(Match current, long now) {
+        requireShips(current, "before the countdown");
+        transition(current, MatchState.COUNTDOWN, now, "every ship is built");
+        announce(current, String.format(Locale.ROOT, "COUNTDOWN: %d ships stand. The match goes LIVE in %d s.",
+                current.run.context().ships().size(), current.definition.countdownTicks() / 20));
+    }
+
+    private void goLive(Match current, long now) {
+        // ADR-0121 D1: each ship starts the match on a fresh record, whatever staging did to her.
+        for (ScenarioShip ship : current.run.context().ships()) {
+            systems.combat().reset(ship.key(), now);
+        }
+        current.liveSince = now;
+        current.lastConnected = now;
+        current.rule = new MatchOutcomeRule(now, current.definition.timeLimitTicks(),
+                current.definition.repairWindowTicks());
+        transition(current, MatchState.LIVE, now, "countdown complete");
+        announce(current, String.format(Locale.ROOT, "LIVE: the last side with a ship in the fight wins."
+                + " Time limit %d s; a side with no ship operational has %d s to repair one.",
+                current.definition.timeLimitTicks() / 20, current.definition.repairWindowTicks() / 20));
+    }
+
+    private void end(Match current, MatchResult result, long now) {
+        current.result = result;
+        transition(current, MatchState.ENDED, now, result.kind().name());
+        LOGGER.info("match {} result: {} (verdicts {})", current.number, result.describe(), result.verdicts());
+        announce(current, "ENDED: " + result.describe() + ". The arena resets in "
+                + current.definition.resultsTicks() / 20 + " s.");
+    }
+
+    private void fail(Match current, String cause) {
+        LOGGER.warn("match {}: FAILED in {}: {}", current.number, current.state, cause);
+        if (current.result == null) {
+            current.result = new MatchResult(MatchResult.Kind.FAILED, Optional.empty(), cause,
+                    systems.now().tick());
+        }
+        announce(current, "The match failed and resets: " + cause);
+        beginReset(current, "failed in " + current.state + ": " + cause);
+    }
+
+    private void transition(Match current, MatchState to, long now, String why) {
+        LOGGER.info("match {}: {} -> {} ({})", current.number, current.state, to, why);
+        current.state = to;
+        current.stateSince = now;
+    }
+
+    // ------------------------------------------------------------------ the reset
+
+    /**
+     * Gives back everything the match took, at once and every part of it whatever another part does: its crews'
+     * seats, its scoped claims, its ships, pads and force-loads newest first, and its participants' game modes.
+     * The match then waits in {@code RESETTING} until its ships are gone from the directory.
+     */
+    private void beginReset(Match current, String cause) {
+        long now = systems.now().tick();
+        if (current.state != MatchState.RESETTING) {
+            transition(current, MatchState.RESETTING, now, cause);
+        }
+        current.resetCause = cause;
+        release(current);
+    }
+
+    private void release(Match current) {
+        if (current.released) {
+            return;
+        }
+        current.released = true;
+        ScenarioRun run = current.run;
+        ScenarioContext ctx = run.context();
+        guard(current, "cancel the staging run", () -> {
+            if (run.lifecycle().advancing()) {
+                run.cancel(current.resetCause);
+            }
+            run.cleaningUp();
+        });
+        guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
+        guard(current, "revoke scoped claims", () -> systems.protection().scoped().revokeScope(ctx.scope()));
+        current.problems.addAll(ctx.resources().releaseAll());
+        guard(current, "close the staging run", run::cleaned);
+        for (UUID person : current.heldModes) {
+            guard(current, "give " + person + " their game mode back", () -> {
+                if (!participants.restoreGameMode(person)) {
+                    LOGGER.info("match {}: {} is offline; their game mode is given back when they rejoin",
+                            current.number, person);
+                }
+            });
+        }
+        current.heldModes.clear();
+    }
+
+    private void guard(Match current, String what, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException failed) {
+            LOGGER.error("match {}: could not {}", current.number, what, failed);
+            current.problems.add(what + ": " + failed.getMessage());
+        }
+    }
+
+    private void finishReset(Match current, String cause) {
+        try {
+            release(current);
+        } finally {
+            transition(current, MatchState.IDLE, systems.now().tick(), cause);
+            last = "match " + current.number + " " + (current.result == null ? "reset" : current.result.describe());
+            lastProblems = List.copyOf(current.problems);
+            match = null;
+            if (lastProblems.isEmpty()) {
+                announce(current, "Reset complete; the server is ready for the next match.");
+            } else {
+                LOGGER.warn("match {}: reset left {}", current.number, lastProblems);
+                announce(current, "Reset finished with " + lastProblems.size() + " problem(s): "
+                        + String.join("; ", lastProblems));
+            }
+        }
+    }
+
+    /** Gives back everything because the server is stopping. Best effort: the world is saving. */
+    public void shutdown() {
+        Match current = match;
+        if (current == null) {
+            return;
+        }
+        if (current.result == null) {
+            current.result = new MatchResult(MatchResult.Kind.ABORTED, Optional.empty(), "the server stopped",
+                    systems.now().tick());
+        }
+        current.resetCause = "the server stopped";
+        finishReset(current, "the server stopped");
+    }
+
+    // ------------------------------------------------------------------ reading the ships
+
+    private List<MatchOutcomeRule.Standing> standings(Match current) {
+        List<MatchOutcomeRule.Standing> ships = new ArrayList<>(current.slots.size());
+        for (ScenarioShip ship : current.run.context().ships()) {
+            Slot slot = current.byName.get(ship.name());
+            if (slot != null) {
+                MatchOutcomeRule.Standing read = standing(ship);
+                ships.add(new MatchOutcomeRule.Standing(ship.name(), slot.side(), read.status(), read.cause()));
+            }
+        }
+        return ships;
+    }
+
+    private MatchOutcomeRule.Standing standing(ScenarioShip ship) {
+        if (gone(ship.key())) {
+            return new MatchOutcomeRule.Standing(ship.name(), MatchSide.A, ShipCombatStatus.DESTROYED,
+                    "her hull is gone");
+        }
+        Optional<ShipCombatRecord> record = systems.combat().record(ship.key());
+        ShipCombatStatus status = record.map(ShipCombatRecord::status).orElse(ShipCombatStatus.OPERATIONAL);
+        String cause = status == ShipCombatStatus.OPERATIONAL ? ""
+                : record.map(held -> held.cause().describe()).orElse("");
+        return new MatchOutcomeRule.Standing(ship.name(), MatchSide.A, status, cause);
+    }
+
+    private void requireShips(Match current, String when) {
+        if (current.run.context().ships().size() != current.slots.size()) {
+            throw new IllegalStateException(current.run.context().ships().size() + " of " + current.slots.size()
+                    + " ships stand " + when);
+        }
+        for (ScenarioShip ship : current.run.context().ships()) {
+            if (gone(ship.key())) {
+                throw new IllegalStateException(ship.name() + " was lost " + when);
+            }
+        }
+    }
+
+    private List<String> remainingShips(Match current) {
+        List<String> left = new ArrayList<>();
+        for (ScenarioShip ship : current.run.context().ships()) {
+            if (!gone(ship.key())) {
+                left.add(ship.toString());
+            }
+        }
+        return left;
+    }
+
+    /** Whether a ship is gone for good: retired, or no longer known. A ship merely unloaded is not gone. */
+    private boolean gone(ShipKey ship) {
+        ShipResult<ShipLifecycleState> state = systems.directory().stateOf(ship);
+        if (state.isAvailable()) {
+            return state.orElseThrow() == ShipLifecycleState.RETIRED;
+        }
+        return state.fault().map(fault -> fault.code() == FaultCode.SHIP_UNKNOWN).orElse(false);
+    }
+
+    private ShipCombatStatusListener statusListener() {
+        return change -> {
+            Match current = match;
+            if (current == null || current.state != MatchState.LIVE) {
+                return;
+            }
+            Optional<ScenarioShip> ship = current.run.context().ships().stream()
+                    .filter(each -> each.key().equals(change.after().ship())).findFirst();
+            if (ship.isEmpty()) {
+                return;
+            }
+            announce(current, describe(ship.orElseThrow(), current.byName.get(ship.orElseThrow().name()), change));
+        };
+    }
+
+    private static String describe(ScenarioShip ship, Slot slot, ShipCombatStatusChange change) {
+        String who = (slot == null ? "" : slot.side().title() + "'s ") + ship.name();
+        return switch (change.after().status()) {
+            case OPERATIONAL -> who + " is BACK in the fight";
+            case MISSION_KILLED -> who + " is OUT of the fight: MISSION_KILLED, " + change.after().cause().describe();
+            case DESTROYED -> who + " is DESTROYED: " + change.after().cause().describe();
+        };
+    }
+
+    // ------------------------------------------------------------------ participants
+
+    private boolean online(UUID person) {
+        return participants.online(person);
+    }
+
+    private void announce(Match current, String text) {
+        announceTo(current, "[" + current.title() + "] " + text);
+    }
+
+    /** What a staging run's beats are told to: already titled by the run. */
+    private void announceRaw(String line) {
+        Match current = match;
+        if (current == null) {
+            LOGGER.info("{}", line);
+            return;
+        }
+        announceTo(current, line);
+    }
+
+    private void announceTo(Match current, String line) {
+        LOGGER.info("{}", line);
+        for (UUID person : current.people) {
+            try {
+                participants.tell(person, line);
+            } catch (RuntimeException broken) {
+                LOGGER.error("match {}: could not tell {}", current.number, person, broken);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the staging run
+
+    /** Dispatches a P10 frame to the staging run before the physics bridge consumes it. */
+    public void beforeActuatorFrame(ActuatorFrame frame) {
+        Match current = match;
+        if (current != null && current.state != MatchState.RESETTING) {
+            current.run.observeActuatorFrame(frame);
+        }
+    }
+
+    private static List<Slot> slots(MatchDefinition definition) {
+        List<Slot> slots = new ArrayList<>();
+        for (MatchSide side : MatchSide.values()) {
+            List<MatchHull> hulls = definition.sides().get(side);
+            for (int i = 0; i < hulls.size(); i++) {
+                MatchHull hull = hulls.get(i);
+                slots.add(new Slot(hull.title() + " " + side.name() + (i + 1), side, hull, i + 1, i * SLOT_SPACING,
+                        side == MatchSide.A ? 0 : SIDE_SEPARATION));
+            }
+        }
+        return slots;
+    }
+
+    /** The room a definition's arena needs: each side's line of slots, and the gap between the lines. */
+    static ArenaPlan arenaFor(MatchDefinition definition) {
+        int last = (definition.shipsPerSide() - 1) * SLOT_SPACING;
+        return new ArenaPlan(-40, last + 40, -60, SIDE_SEPARATION + 60, 28);
+    }
+
+    /** A match's staging as a scenario run: the build, then a hold the runtime watches over. */
+    private final class StagingRun implements ScenarioDefinition {
+        private final MatchDefinition definition;
+        private final List<Slot> slots;
+        private final Staging staging;
+
+        StagingRun(MatchDefinition definition, List<Slot> slots, Staging staging) {
+            this.definition = definition;
+            this.slots = slots;
+            this.staging = staging;
+        }
+
+        @Override
+        public String id() {
+            return "match-" + definition.id();
+        }
+
+        @Override
+        public String title() {
+            return definition.title();
+        }
+
+        @Override
+        public String summary() {
+            return "a match's arena and ships";
+        }
+
+        @Override
+        public ArenaPlan arena() {
+            return arenaFor(definition);
+        }
+
+        /** The match guards no one player's hands: Adventure does that for every participant (ADR-0120 D8). */
+        @Override
+        public boolean guardsArena() {
+            return false;
+        }
+
+        @Override
+        public boolean keepsBattlefield() {
+            return false;
+        }
+
+        @Override
+        public List<ScenarioStep> script(ScenarioRun run) {
+            List<ScenarioStep> steps = new ArrayList<>(staging.steps(run, definition, slots));
+            steps.add(ScenarioBuild.keepGroundLoaded());
+            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "match-staged", "hand the battlefield to the match",
+                    r -> {
+                        Match current = match;
+                        if (current != null && current.run == r) {
+                            current.staged = true;
+                        }
+                    }));
+            // The battlefield stands until the runtime resets it: a SETUP step that renews itself before its own
+            // watchdog, so the run keeps its crews seated and its monitors running and never announces a phase.
+            int hold = ScenarioStep.MAX_TIMEOUT_TICKS - 1;
+            steps.add(new ScenarioStep("match-holds", "the match to run on this battlefield",
+                    ScenarioLifecycle.SETUP, ScenarioStep.MAX_TIMEOUT_TICKS, r -> { },
+                    r -> r.stepElapsedTicks() >= hold ? StepOutcome.goTo("match-holds") : StepOutcome.CONTINUE,
+                    r -> "the match holds this battlefield", false));
+            return steps;
+        }
+    }
+
+    // ------------------------------------------------------------------ for tests and diagnostics
+
+    /** @return the match's state */
+    public MatchState state() {
+        Match current = match;
+        return current == null ? MatchState.IDLE : current.state;
+    }
+
+    /** @return the match's result once it has one */
+    public Optional<MatchResult> result() {
+        Match current = match;
+        return current == null ? Optional.empty() : Optional.ofNullable(current.result);
+    }
+
+    /** @return the last finished match in one line, empty before the first */
+    public String last() {
+        return last;
+    }
+
+    /** @return what the last reset could not give back */
+    public List<String> lastProblems() {
+        return lastProblems;
+    }
+
+    /** @return the match's staging run, while there is a match */
+    public Optional<ScenarioRun> run() {
+        Match current = match;
+        return current == null ? Optional.empty() : Optional.of(current.run);
+    }
+
+    /** @return the match's slots, while there is a match */
+    public List<Slot> slots() {
+        Match current = match;
+        return current == null ? List.of() : current.slots;
+    }
+
+    /**
+     * @param name a match ship's name
+     * @return her side, while there is a match
+     */
+    public Optional<MatchSide> sideOf(String name) {
+        Match current = match;
+        return current == null ? Optional.empty()
+                : Optional.ofNullable(current.byName.get(name)).map(Slot::side);
+    }
+
+    /** @return how many exceptions the runtime's tick has caught */
+    public long faults() {
+        return faults;
+    }
+
+    /** @return the tick the current state began, while there is a match */
+    public OptionalLong stateSince() {
+        Match current = match;
+        return current == null ? OptionalLong.empty() : OptionalLong.of(current.stateSince);
+    }
+}
