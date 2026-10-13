@@ -34,6 +34,7 @@ import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNetworkId;
+import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
@@ -93,11 +94,16 @@ public final class ShipCombatStatusSystem
     /** The most ships derived in one tick. */
     public static final int DERIVATIONS_PER_TICK = 16;
 
-    /** The soonest a hull's blocks are counted again after the last count. */
-    public static final int RECOUNT_INTERVAL_TICKS = 20;
+    /** The soonest a hull's blocks are counted again after the last count: two seconds. */
+    public static final int RECOUNT_INTERVAL_TICKS = 40;
 
-    /** How long an allocation may stay unsolvable before power is judged unknown rather than waited for. */
-    public static final int UNSOLVABLE_PATIENCE_TICKS = 40;
+    /**
+     * The most hull counts taken in one tick, across every ship. A count reads the hull's resident
+     * sections (bounded by the adapter), so it is budgeted on its own rather than spent with every
+     * derivation: a ship whose count is not due derives on what she was last counted at.
+     */
+    public static final int RECOUNTS_PER_TICK = 1;
+
 
     /** The most struck components remembered per ship for provenance. */
     static final int MAX_STRIKES_PER_SHIP = 256;
@@ -112,6 +118,7 @@ public final class ShipCombatStatusSystem
     private final Set<ShipKey> retired = new LinkedHashSet<>();
     private final List<ShipCombatStatusListener> listeners = new CopyOnWriteArrayList<>();
     private long derivations;
+    private int recountsLeft;
     private long lastTickNanos;
     private long listenerFailures;
 
@@ -193,17 +200,13 @@ public final class ShipCombatStatusSystem
             }
         }
         int budget = DERIVATIONS_PER_TICK;
+        recountsLeft = RECOUNTS_PER_TICK;
         Iterator<ShipKey> each = dirty.iterator();
         while (budget > 0 && each.hasNext()) {
             ShipKey ship = each.next();
             Ship state = ships.get(ship);
             if (state == null || !state.active || state.record == null) {
                 each.remove();
-                continue;
-            }
-            if (state.unsolvableSince != Long.MIN_VALUE && now - state.unsolvableSince < UNSOLVABLE_PATIENCE_TICKS) {
-                // Her topology is being rebuilt this instant (it is for a tick or two after every hit):
-                // what the networks deliver is not known yet, so she waits rather than read nothing.
                 continue;
             }
             each.remove();
@@ -232,6 +235,13 @@ public final class ShipCombatStatusSystem
         state.record = ShipCombatRecord.fresh(ship, now);
         state.pendingSince = Long.MIN_VALUE;
         state.removed.clear();
+        state.struck.clear();
+        state.withdrawnGenerators = 0;
+        state.rebaseline = false;
+        state.unsolvableSince = Long.MIN_VALUE;
+        state.topologyVersion = Long.MIN_VALUE;
+        state.supplied = Set.of();
+        state.blocks = OptionalInt.empty();
         state.structureDirty = true;
         state.countedAt = Long.MIN_VALUE / 2;
         dirty.add(ship);
@@ -257,6 +267,16 @@ public final class ShipCombatStatusSystem
             }
         } else if (event instanceof ComponentEvent.Removed removed) {
             ComponentRecord record = removed.record();
+            Ship withdrawnFrom = ships.get(record.ship());
+            if (withdrawnFrom != null && SystemFamily.of(record.typeId()) == SystemFamily.POWER
+                    && SystemFamily.core(record.typeId()) && intact(record.operatingState())
+                    && !withdrawnFrom.struck.containsKey(record.key())) {
+                // A generator taken out whole and never struck is a refit, not a loss: it neither counts
+                // as lost nor towards the most generators she has carried.
+                withdrawnFrom.withdrawnGenerators++;
+                dirty.add(record.ship());
+                return;
+            }
             if (relevant(record)) {
                 // A core component of a capability, or any power component: a cut conduit is what removes
                 // intact equipment's power, and is named when it does.
@@ -301,6 +321,11 @@ public final class ShipCombatStatusSystem
         Ship state = ships.get(change.ship().ship());
         if (state != null) {
             state.structureDirty = true;
+            if (change.plan().isEmpty()) {
+                // Built or dismantled by hand rather than by a Voidcraft commit (damage, repair, a build):
+                // what she is now is her new whole, not a hull broken down to it.
+                state.rebaseline = true;
+            }
         }
     }
 
@@ -430,31 +455,31 @@ public final class ShipCombatStatusSystem
 
     private void derive(ShipKey ship, Ship state, long now) {
         derivations++;
-        if (state.structureDirty && now - state.countedAt >= RECOUNT_INTERVAL_TICKS) {
+        boolean rebaselined = false;
+        if (state.structureDirty && now - state.countedAt >= RECOUNT_INTERVAL_TICKS && recountsLeft > 0) {
+            recountsLeft--;
             state.blocks = sources.blockCount().apply(ship);
             state.countedAt = now;
             state.structureDirty = false;
+            rebaselined = state.rebaseline && state.blocks.isPresent();
+            state.rebaseline = false;
         }
+        // A view the solver could not solve (a topology rebuilt this instant, as it is for a tick or two
+        // after any hit) says nothing about what the networks deliver: power is unknown, not absent.
         Optional<PowerAllocationView> view = sources.allocation().apply(ship)
                 .filter(PowerAllocationView::solvable);
-        Map<PowerNetworkId, Boolean> supplied = new HashMap<>();
         boolean powerKnown = view.isPresent();
-        boolean anySupply = false;
-        if (view.isPresent()) {
-            for (PowerNetworkFlow flow : view.orElseThrow().flows().values()) {
-                boolean on = flow.generation() > 0 || flow.storageDischarge() > 0;
-                supplied.put(flow.network(), on);
-                anySupply |= on;
-            }
-        }
+        Set<PowerNetworkId> supplied = view.map(each -> suppliedNetworks(ship, each)).orElse(Set.of());
+        boolean anySupply = !supplied.isEmpty();
         Powered powered = cell -> !powerKnown || sources.networkAt().apply(ship, cell)
-                .map(network -> supplied.getOrDefault(network, false)).orElse(false);
+                .map(supplied::contains).orElse(false);
 
         Map<CombatCapability, ShipCombatStatusRules.Reading> readings = new EnumMap<>(CombatCapability.class);
         readings.put(CombatCapability.WEAPONS, weapons(ship, state, powered));
         readings.put(CombatCapability.PROPULSION, propulsion(ship, state, powered));
         int generatorsInstalled = 0;
         int generatorsIntact = 0;
+        int generatorsInoperative = 0;
         List<LostEquipment> generatorRows = new ArrayList<>();
         List<LostEquipment> powerPath = new ArrayList<>();
         ComponentConditionLedger.FamilyCondition power =
@@ -463,6 +488,9 @@ public final class ShipCombatStatusSystem
             generatorsInstalled = power.coreInstalled();
             generatorsIntact = power.coreInstalled() - power.coreLost();
             for (ComponentConditionLedger.Impaired impaired : power.impaired()) {
+                if (impaired.core() && impaired.state() == ComponentOperatingState.INOPERATIVE) {
+                    generatorsInoperative++;
+                }
                 if (impaired.lost()) {
                     (impaired.core() ? generatorRows : powerPath).add(new LostEquipment(impaired.component(),
                             impaired.type(), impaired.cell(), CombatCapability.POWER, lossOf(impaired.state()),
@@ -477,9 +505,24 @@ public final class ShipCombatStatusSystem
                 generatorsIntact > 0 && (anySupply || !powerKnown), generatorsIntact > 0, generatorRows));
 
         ShipCombatRecord before = state.record;
+        ShipCombatRecord previous = before;
+        if (rebaselined && before.peakBlocks() > state.blocks.getAsInt()) {
+            previous = new ShipCombatRecord(ship, before.status(), before.since(), before.cause(), before.fielded(),
+                    before.generatorsFielded(), state.blocks.getAsInt());
+        }
+        int withdrawn = state.withdrawnGenerators;
+        state.withdrawnGenerators = 0;
         ShipCombatStatusRules.Derived derived = ShipCombatStatusRules.derive(new ShipCombatStatusRules.Inputs(
-                before, now, readings, generatorsInstalled, generatorsIntact, state.blocks, powerPath));
+                previous, now, readings, generatorsInstalled, generatorsIntact, generatorsInoperative, withdrawn,
+                state.blocks, powerPath));
         ShipCombatRecord next = derived.record();
+        if (!powerKnown && before.status() == ShipCombatStatus.MISSION_KILLED
+                && next.status() == ShipCombatStatus.OPERATIONAL) {
+            // With power unknown she reads as powered, which is not evidence she is back: she stays out until
+            // the networks are solved again (a solved view re-derives her), keeping what she latched.
+            next = new ShipCombatRecord(ship, before.status(), before.since(), before.cause(), next.fielded(),
+                    next.generatorsFielded(), next.peakBlocks());
+        }
         if (before.status() == ShipCombatStatus.OPERATIONAL && next.status() == ShipCombatStatus.MISSION_KILLED
                 && !derived.lostToDamage()) {
             if (state.pendingSince == Long.MIN_VALUE) {
@@ -490,7 +533,8 @@ public final class ShipCombatStatusSystem
                 next = new ShipCombatRecord(ship, before.status(), before.since(), before.cause(),
                         next.fielded(), next.generatorsFielded(), next.peakBlocks());
             }
-        } else {
+        } else if (powerKnown || next.status() != ShipCombatStatus.OPERATIONAL) {
+            // An unknown read does not end a grace: only a solved one that shows her powered does.
             state.pendingSince = Long.MIN_VALUE;
         }
         if (!next.equals(before)) {
@@ -500,7 +544,7 @@ public final class ShipCombatStatusSystem
                 publish(new ShipCombatStatusChange(before, next, now));
             }
         }
-        if (next.status() == ShipCombatStatus.OPERATIONAL && state.pendingSince == Long.MIN_VALUE) {
+        if (next.status() == ShipCombatStatus.OPERATIONAL && state.pendingSince == Long.MIN_VALUE && powerKnown) {
             // Nothing is lost, so nothing removed is owed a report any more.
             state.removed.clear();
         }
@@ -528,10 +572,11 @@ public final class ShipCombatStatusSystem
                 continue;
             }
             intact = true;
-            if (canFire(mount, fed, powered)) {
+            Optional<EquipmentLoss> cannot = cannotFire(mount, fed, powered);
+            if (cannot.isEmpty()) {
                 available = true;
             } else {
-                rows.add(row(mount, CombatCapability.WEAPONS, EquipmentLoss.UNPOWERED, state));
+                rows.add(row(mount, CombatCapability.WEAPONS, cannot.orElseThrow(), state));
             }
         }
         rows.addAll(state.removedOf(CombatCapability.WEAPONS));
@@ -559,27 +604,50 @@ public final class ShipCombatStatusSystem
     }
 
     /**
-     * Whether an intact mount can fire now or be powered to: a capacitor holding a shot, or a tube its
-     * last allocation served (Issue #239), counts even with nothing behind it; otherwise a network
-     * delivering power must reach it. A tube needs an intact magazine feeding it a round its class can
-     * fire, empty or not, since an empty magazine reloads by itself.
+     * Why an intact mount cannot fire now or be powered to, empty when it can: a capacitor holding a shot,
+     * or a tube its last allocation served (Issue #239), counts even with nothing behind it; otherwise a
+     * network delivering power must reach it. A tube also needs an intact magazine feeding it a round its
+     * class can fire, empty or not, since an empty magazine reloads by itself.
      */
-    private static boolean canFire(ComponentRecord mount, Map<ComponentKey, ComponentRecord> fed, Powered powered) {
+    private static Optional<EquipmentLoss> cannotFire(
+            ComponentRecord mount, Map<ComponentKey, ComponentRecord> fed, Powered powered) {
         Optional<ComponentExtension> extension = mount.extension();
         if (extension.orElse(null) instanceof WeaponExtension weapon) {
             WeaponTuning tuning = WeaponTuning.forKind(weapon.kind(), mount.grade());
-            return weapon.state().capacitorCharge() >= tuning.shotEnergyCost() || powered.at(mount.placement().cell());
+            return weapon.state().capacitorCharge() >= tuning.shotEnergyCost() || powered.at(mount.placement().cell())
+                    ? Optional.empty() : Optional.of(EquipmentLoss.UNPOWERED);
         }
         if (extension.orElse(null) instanceof LauncherExtension tube) {
             ComponentRecord magazine = fed.get(mount.key());
             if (!LauncherTuning.chambers(tube.chamberedKind(), mount.grade()) || magazine == null
                     || !(magazine.extension().orElse(null) instanceof MagazineExtension loaded)
                     || !LauncherTuning.chambers(loaded.loadedKind(), mount.grade())) {
-                return false;
+                return Optional.of(EquipmentLoss.NO_MAGAZINE);
             }
-            return tube.state().powered() || powered.at(mount.placement().cell());
+            return tube.state().powered() || powered.at(mount.placement().cell())
+                    ? Optional.empty() : Optional.of(EquipmentLoss.UNPOWERED);
         }
-        return powered.at(mount.placement().cell());
+        return powered.at(mount.placement().cell()) ? Optional.empty() : Optional.of(EquipmentLoss.UNPOWERED);
+    }
+
+    /**
+     * The networks of one solved allocation that can power a load: generating, discharging storage, or
+     * holding stored energy to discharge (a battery-only network serves no idle load, so it discharges
+     * nothing until something asks).
+     */
+    private Set<PowerNetworkId> suppliedNetworks(ShipKey ship, PowerAllocationView view) {
+        Set<PowerNetworkId> supplied = new HashSet<>();
+        for (PowerNetworkFlow flow : view.flows().values()) {
+            if (flow.generation() > 0 || flow.storageDischarge() > 0) {
+                supplied.add(flow.network());
+            }
+        }
+        for (Map.Entry<PowerNodeId, Integer> stored : view.storedEnergy().entrySet()) {
+            if (stored.getValue() > 0) {
+                sources.networkOfNode().apply(ship, stored.getKey()).ifPresent(supplied::add);
+            }
+        }
+        return supplied;
     }
 
     /**
@@ -620,12 +688,7 @@ public final class ShipCombatStatusSystem
         }
         boolean wasWaiting = state.unsolvableSince != Long.MIN_VALUE;
         state.unsolvableSince = Long.MIN_VALUE;
-        Set<PowerNetworkId> supplied = new HashSet<>();
-        for (PowerNetworkFlow flow : last.flows().values()) {
-            if (flow.generation() > 0 || flow.storageDischarge() > 0) {
-                supplied.add(flow.network());
-            }
-        }
+        Set<PowerNetworkId> supplied = suppliedNetworks(ship, last);
         boolean changed = last.topologyVersion() != state.topologyVersion || !supplied.equals(state.supplied);
         state.topologyVersion = last.topologyVersion();
         state.supplied = supplied;
@@ -702,6 +765,8 @@ public final class ShipCombatStatusSystem
         private long unsolvableSince = Long.MIN_VALUE;
         private long topologyVersion = Long.MIN_VALUE;
         private Set<PowerNetworkId> supplied = Set.of();
+        private int withdrawnGenerators;
+        private boolean rebaseline;
         private boolean structureDirty = true;
         private long countedAt = Long.MIN_VALUE / 2;
         private OptionalInt blocks = OptionalInt.empty();
@@ -738,13 +803,15 @@ public final class ShipCombatStatusSystem
      * @param allocation each ship's most recent committed allocation
      * @param networkAt the network a load at a ship-local cell attaches to in that allocation's topology
      * @param blockCount a hull's block count, empty when it cannot be counted within the adapter's bound
+     * @param networkOfNode the network a power node (a battery) belongs to in the published topology
      */
     public record Sources(
             ComponentRegistry registry,
             ComponentConditionLedger ledger,
             Function<ShipKey, Optional<PowerAllocationView>> allocation,
             BiFunction<ShipKey, BlockCell, Optional<PowerNetworkId>> networkAt,
-            Function<ShipKey, OptionalInt> blockCount) {
+            Function<ShipKey, OptionalInt> blockCount,
+            BiFunction<ShipKey, PowerNodeId, Optional<PowerNetworkId>> networkOfNode) {
 
         public Sources {
             Objects.requireNonNull(registry, "registry");
@@ -752,6 +819,19 @@ public final class ShipCombatStatusSystem
             Objects.requireNonNull(allocation, "allocation");
             Objects.requireNonNull(networkAt, "networkAt");
             Objects.requireNonNull(blockCount, "blockCount");
+            Objects.requireNonNull(networkOfNode, "networkOfNode");
+        }
+
+        /**
+         * Sources that cannot place a battery on its network: stored energy then counts for nothing.
+         */
+        public Sources(
+                ComponentRegistry registry,
+                ComponentConditionLedger ledger,
+                Function<ShipKey, Optional<PowerAllocationView>> allocation,
+                BiFunction<ShipKey, BlockCell, Optional<PowerNetworkId>> networkAt,
+                Function<ShipKey, OptionalInt> blockCount) {
+            this(registry, ledger, allocation, networkAt, blockCount, (ship, node) -> Optional.empty());
         }
     }
 }

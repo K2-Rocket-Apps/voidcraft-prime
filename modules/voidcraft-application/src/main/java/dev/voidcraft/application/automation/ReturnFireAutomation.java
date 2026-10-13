@@ -95,6 +95,13 @@ public final class ReturnFireAutomation implements LeaseYield {
     public static final int SALVO_EVERY_TICKS = 40;
     /** How long after an attacker's last hit she stops answering it: it has stopped shooting. */
     public static final int CEASE_TICKS = 200;
+
+    /**
+     * Issue #312: a ship her sensors show out of the fight is still answered while it keeps hitting her,
+     * within this many ticks of its last hit. Out of the fight means it cannot fight a battle (it may have
+     * lost only its drives), not that it cannot shoot.
+     */
+    public static final int STILL_FIRING_TICKS = 60;
     /**
      * How long a new seat may take to see any of its attackers before it gives up: a seat's first sweeps take
      * several seconds to fill its picture.
@@ -351,8 +358,10 @@ public final class ReturnFireAutomation implements LeaseYield {
             if (record.isEmpty() || !SEEN.contains(record.orElseThrow().state())
                     || relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY)
                             .isPresent()
-                    || outOfTheFight(record.orElseThrow())) {
-                // Issue #312: a ship her sensors show out of the fight is not answered, however hard it hit her.
+                    || (outOfTheFight(record.orElseThrow())
+                            && now.tick() - attackers.get(attacker) > STILL_FIRING_TICKS)) {
+                // Issue #312: a ship her sensors show out of the fight is answered only while it is still hitting
+                // her; a wreck that has stopped is left alone.
                 continue;
             }
             answered.add(record.orElseThrow());

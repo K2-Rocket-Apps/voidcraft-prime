@@ -614,7 +614,8 @@ final class ScenarioHarness {
                 allocation::last, allocation::networkAt,
                 ship -> world.directory().resolve(ship).isAvailable()
                         ? world.blocks().occupiedBlockCountOf(world.directory().resolve(ship).orElseThrow())
-                        : java.util.OptionalInt.empty()));
+                        : java.util.OptionalInt.empty(),
+                (ship, node) -> power.published(ship).flatMap(published -> published.networkOf(node))));
         registry.addCommitListener(combatStatus);
         world.lifecycle().addLifecycleListener(combatStatus);
         world.blocks().addStructureListener(combatStatus);

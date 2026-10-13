@@ -31,8 +31,9 @@ import java.util.Set;
  *       can fire or be powered to, no thruster that can be powered, or no network delivering power. It
  *       moves both ways: the moment every fielded capability is available again she is OPERATIONAL
  *       (ADR-0120 D4).
- *   <li><b>DESTROYED</b>, terminal, when every generator she ever carried is destroyed, inoperative or
- *       gone ({@link DestructionKind#CORE_LOSS}), or when she has lost at least
+ *   <li><b>DESTROYED</b>, terminal, when every generator she ever carried is destroyed or lost with its
+ *       block ({@link DestructionKind#CORE_LOSS}); one that is only inoperative is repairable and does not
+ *       count, nor does one her crew took out whole. Or when she has lost at least
  *       {@link #STRUCTURAL_LOSS_PERMILLE}‰ of the most blocks her hull has held, once that is at least
  *       {@link #MIN_PEAK_BLOCKS} ({@link DestructionKind#STRUCTURAL}).
  * </ul>
@@ -76,6 +77,9 @@ public final class ShipCombatStatusRules {
      * @param readings each capability's reading; a capability absent from the map has nothing
      * @param generatorsInstalled generators registered on her now, lost or not
      * @param generatorsIntact of those, the ones neither destroyed nor inoperative
+     * @param generatorsInoperative of those, the ones inoperative: repairable, so they keep her from core loss
+     * @param generatorsWithdrawn generators removed whole since the last derivation (a refit, not a loss),
+     *     which no longer count towards the most she has carried
      * @param blocks her hull's block count now, empty when it cannot be counted
      * @param powerPath power components between her generators and her equipment that are lost (a cut
      *     conduit, a destroyed breaker): reported with any capability lost for want of power, since they are
@@ -87,6 +91,8 @@ public final class ShipCombatStatusRules {
             Map<CombatCapability, Reading> readings,
             int generatorsInstalled,
             int generatorsIntact,
+            int generatorsInoperative,
+            int generatorsWithdrawn,
             OptionalInt blocks,
             List<LostEquipment> powerPath) {
 
@@ -95,7 +101,8 @@ public final class ShipCombatStatusRules {
             readings = Map.copyOf(Objects.requireNonNull(readings, "readings"));
             Objects.requireNonNull(blocks, "blocks");
             powerPath = List.copyOf(Objects.requireNonNull(powerPath, "powerPath"));
-            if (generatorsInstalled < 0 || generatorsIntact < 0 || generatorsIntact > generatorsInstalled) {
+            if (generatorsInstalled < 0 || generatorsIntact < 0 || generatorsInoperative < 0 || generatorsWithdrawn < 0
+                    || generatorsIntact + generatorsInoperative > generatorsInstalled) {
                 throw new IllegalArgumentException("generator counts are inconsistent");
             }
         }
@@ -110,7 +117,7 @@ public final class ShipCombatStatusRules {
                 int generatorsInstalled,
                 int generatorsIntact,
                 OptionalInt blocks) {
-            this(previous, tick, readings, generatorsInstalled, generatorsIntact, blocks, List.of());
+            this(previous, tick, readings, generatorsInstalled, generatorsIntact, 0, 0, blocks, List.of());
         }
 
         Reading reading(CombatCapability capability) {
@@ -152,13 +159,14 @@ public final class ShipCombatStatusRules {
                 fielded.add(capability);
             }
         }
-        int generatorsFielded = Math.max(previous.generatorsFielded(), inputs.generatorsInstalled());
+        int generatorsFielded = Math.max(
+                Math.max(0, previous.generatorsFielded() - inputs.generatorsWithdrawn()), inputs.generatorsInstalled());
         int peak = Math.max(previous.peakBlocks(), inputs.blocks().orElse(-1));
         int blocks = inputs.blocks().isPresent() ? inputs.blocks().getAsInt()
                 : Math.min(previous.cause().blocks(), peak);
 
         Optional<DestructionKind> destruction = Optional.empty();
-        if (generatorsFielded > 0 && inputs.generatorsIntact() == 0) {
+        if (generatorsFielded > 0 && inputs.generatorsIntact() == 0 && inputs.generatorsInoperative() == 0) {
             destruction = Optional.of(DestructionKind.CORE_LOSS);
         } else if (inputs.blocks().isPresent() && peak >= MIN_PEAK_BLOCKS
                 && (long) (peak - blocks) * 1000L >= (long) peak * STRUCTURAL_LOSS_PERMILLE) {
@@ -187,7 +195,7 @@ public final class ShipCombatStatusRules {
         for (List<LostEquipment> each : rows.values()) {
             for (LostEquipment row : each) {
                 listed.add(row);
-                unpowered |= row.loss() == EquipmentLoss.UNPOWERED;
+                unpowered |= row.loss() == EquipmentLoss.UNPOWERED && row.capability() != CombatCapability.POWER;
             }
         }
         if (unpowered) {

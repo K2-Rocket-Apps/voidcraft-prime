@@ -75,6 +75,7 @@ class ShipCombatStatusSystemTest {
     private int generation = 1_000;
     private long topologyVersion = 1L;
     private OptionalInt blocks = OptionalInt.empty();
+    private boolean solvable = true;
     private long now;
 
     @BeforeEach
@@ -202,7 +203,7 @@ class ShipCombatStatusSystemTest {
         tick(ShipCombatStatusSystem.POWER_GRACE_TICKS);
         ShipCombatRecord record = system.record(SHIP).orElseThrow();
         assertEquals(ShipCombatStatus.MISSION_KILLED, record.status());
-        assertEquals(Set.of(tube.key()), keys(record.cause().equipment(), EquipmentLoss.UNPOWERED));
+        assertEquals(Set.of(tube.key()), keys(record.cause().equipment(), EquipmentLoss.NO_MAGAZINE));
     }
 
     @Test
@@ -342,6 +343,75 @@ class ShipCombatStatusSystemTest {
         assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP));
     }
 
+    @Test
+    @DisplayName("a hull dismantled by hand is her new whole: only what a Voidcraft commit took counts as broken")
+    void dismantlingByHandRebaselines() {
+        fit();
+        blocks = OptionalInt.of(200);
+        tick(1);
+        blocks = OptionalInt.of(80);
+        structureChanged(Optional.empty());
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS + 1);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP), "taken apart by hand, not broken");
+        assertEquals(80, system.record(SHIP).orElseThrow().peakBlocks());
+        blocks = OptionalInt.of(40);
+        structureChanged();
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS + 1);
+        assertEquals(ShipCombatStatus.DESTROYED, system.status(SHIP), "half of what she now is, shot away");
+    }
+
+    @Test
+    @DisplayName("a generator taken out whole is a refit, not a core loss: a new one brings her back")
+    void refitIsNotCoreLoss() {
+        fit();
+        tick(1);
+        ComponentRecord generator = registry.get(generatorKey(), SHIP).orElseThrow();
+        registry.remove(generator.key(), SHIP, generator.revision(), ComponentCause.DISCOVERY, stamp())
+                .orElseThrow();
+        tick(1);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, system.status(SHIP), "without a plant she cannot fight");
+        assertEquals(0, system.record(SHIP).orElseThrow().generatorsFielded(), "the one taken out no longer counts");
+        register(PowerTypes.GENERATOR, new BlockCell(6, 0, 0), generator());
+        tick(1);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP), "the new plant brings her back");
+    }
+
+    @Test
+    @DisplayName("an inoperative generator is repairable: mission-killed, not destroyed, and repair restores her")
+    void inoperativeGeneratorIsNotCoreLoss() {
+        fit();
+        tick(1);
+        ComponentRecord live = registry.get(generatorKey(), SHIP).orElseThrow();
+        registry.update(live.key(), SHIP, live.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.INOPERATIVE, live.extension(), ComponentCause.DAMAGE, stamp()).orElseThrow();
+        tick(1);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, system.status(SHIP));
+        ComponentRecord broken = registry.get(live.key(), SHIP).orElseThrow();
+        registry.update(broken.key(), SHIP, broken.revision(), new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL, broken.extension(), ComponentCause.REPAIR, stamp()).orElseThrow();
+        tick(1);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP));
+    }
+
+    @Test
+    @DisplayName("power unknown for a moment is not evidence she is back in the fight")
+    void unknownPowerDoesNotRestore() {
+        fit();
+        tick(1);
+        generation = 0;
+        topologyVersion++;
+        tick(ShipCombatStatusSystem.POWER_GRACE_TICKS + 2);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, system.status(SHIP));
+        solvable = false;
+        tick(5);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, system.status(SHIP), "an unsolvable view restores nothing");
+        assertEquals(1, changes.size());
+        solvable = true;
+        generation = 1_000;
+        tick(1);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP), "a solved view with power does");
+    }
+
     // ------------------------------------------------------------------ cost
 
     @Test
@@ -417,11 +487,16 @@ class ShipCombatStatusSystemTest {
                 ComponentOperatingState.DESTROYED, live.extension(), ComponentCause.DAMAGE, stamp()).orElseThrow();
     }
 
+    /** A structural change a Voidcraft commit made: damage, here. */
     private void structureChanged() {
+        structureChanged(Optional.of(new dev.voidcraft.model.block.PlanId(now)));
+    }
+
+    private void structureChanged(Optional<dev.voidcraft.model.block.PlanId> plan) {
         system.onStructureChanged(new dev.voidcraft.model.block.ShipStructureChange(
                 new dev.voidcraft.model.ship.ShipHandle(SHIP, dev.voidcraft.model.ship.ShipEpoch.INITIAL),
                 dev.voidcraft.model.space.BlockRegion.of(new BlockCell(0, 0, 0)),
-                dev.voidcraft.model.block.StructureChangeKind.values()[0], stamp(), Optional.empty()));
+                dev.voidcraft.model.block.StructureChangeKind.values()[0], stamp(), plan));
     }
 
     private void tick(int ticks) {
@@ -435,7 +510,8 @@ class ShipCombatStatusSystemTest {
     }
 
     private PowerAllocationView view() {
-        return new PowerAllocationView(SHIP, topologyVersion, PowerDegradeReason.NONE,
+        return new PowerAllocationView(SHIP, topologyVersion,
+                solvable ? PowerDegradeReason.NONE : PowerDegradeReason.values()[1],
                 Map.of(GRID, new PowerNetworkFlow(GRID, generation, 0, 0, 0, generation, 0)),
                 Map.of(), Map.of(), Map.of(), 0);
     }

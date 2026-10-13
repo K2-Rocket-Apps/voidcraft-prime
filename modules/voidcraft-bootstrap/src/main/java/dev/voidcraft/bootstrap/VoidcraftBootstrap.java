@@ -1050,7 +1050,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation::networkAt,
                 ship -> ships.directory().resolve(ship).isAvailable()
                         ? ships.blocks().occupiedBlockCountOf(ships.directory().resolve(ship).orElseThrow())
-                        : java.util.OptionalInt.empty()));
+                        : java.util.OptionalInt.empty(),
+                (ship, node) -> power.published(ship).flatMap(published -> published.networkOf(node))));
         registry.addCommitListener(combatStatus);
         ships.lifecycle().addLifecycleListener(combatStatus);
         ships.blocks().addStructureListener(combatStatus);

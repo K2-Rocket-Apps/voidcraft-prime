@@ -43,8 +43,13 @@ public final class FileCombatStatusStore implements CombatStatusStore {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, PREFIX + "*" + SUFFIX)) {
             for (Path file : files) {
                 try {
-                    result.add(StoredShip.loaded(
-                            file.getFileName().toString(), codec.decode(Files.readAllBytes(file))));
+                    ShipCombatRecord record = codec.decode(Files.readAllBytes(file));
+                    String expected = PREFIX + record.ship().value() + SUFFIX;
+                    if (!expected.equals(file.getFileName().toString())) {
+                        throw new CorruptCombatStatusDataException(
+                                file.getFileName() + " holds the record of " + record.ship());
+                    }
+                    result.add(StoredShip.loaded(file.getFileName().toString(), record));
                 } catch (CorruptCombatStatusDataException | UnsupportedCombatStatusSchemaException failure) {
                     result.add(StoredShip.unreadable(file.getFileName().toString(), failure));
                 } catch (IOException failure) {
@@ -79,6 +84,24 @@ public final class FileCombatStatusStore implements CombatStatusStore {
             Files.deleteIfExists(file(Objects.requireNonNull(ship, "ship")));
         } catch (IOException failure) {
             throw new UncheckedIOException("failed to delete combat status", failure);
+        }
+    }
+
+    /**
+     * The ship a file in this store is named for.
+     *
+     * @param name a file name
+     * @return the ship, empty when the name is not one this store writes
+     */
+    public static java.util.Optional<ShipKey> shipNamedBy(String name) {
+        if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.of(new ShipKey(
+                    Long.parseLong(name.substring(PREFIX.length(), name.length() - SUFFIX.length()))));
+        } catch (IllegalArgumentException malformed) {
+            return java.util.Optional.empty();
         }
     }
 

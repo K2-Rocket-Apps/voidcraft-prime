@@ -125,6 +125,30 @@ class CombatStatusPersistenceTest {
         assertEquals(0, reader.loadAll((name, failure) -> reported[0] = name));
         assertEquals("ship-41.dat", reported[0]);
         assertArrayEquals(garbage, Files.readAllBytes(file));
+
+        // Her ship becomes active and is derived and changed: nothing is written over the unreadable file.
+        ShipCombatStatusSystem system = system();
+        system.onLifecycleTransition(transition(1L, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE));
+        system.install(killed());
+        system.reset(SHIP, 5L);
+        assertEquals(0, reader.saveDirty(system), "a ship whose file could not be read is never written");
+        assertArrayEquals(garbage, Files.readAllBytes(file));
+        system.onLifecycleTransition(transition(2L, ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED));
+        assertEquals(0, reader.saveDirty(system));
+        assertArrayEquals(garbage, Files.readAllBytes(file), "nor deleted");
+    }
+
+    @Test
+    @DisplayName("a file holding another ship's record is refused, not installed onto the wrong ship")
+    void misnamedFileIsUnreadable() throws Exception {
+        Files.createDirectories(directory);
+        Files.write(directory.resolve("ship-99.dat"), new CombatStatusCodec().encode(killed()));
+        CombatStatusPersister reader = new CombatStatusPersister(
+                new FileCombatStatusStore(directory, new CombatStatusCodec()));
+        String[] reported = new String[1];
+        assertEquals(0, reader.loadAll((name, failure) -> reported[0] = name));
+        assertEquals("ship-99.dat", reported[0]);
+        assertEquals(Set.of(new ShipKey(99L)), reader.unreadableShips());
     }
 
     private static ShipCombatRecord killed() {

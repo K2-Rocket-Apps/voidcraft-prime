@@ -801,7 +801,7 @@ public final class EngageAllAutomation implements LeaseYield {
             }
             if (outOfTheFight(record.orElseThrow())) {
                 // Issue #312: her sensors show it out of the fight. She stops firing at it this tick rather
-                // than at the next evaluation, and never comes back to it: a wreck is not a target.
+                // than at the next evaluation, and takes it again only if her sensors show it back in.
                 if (engagement.pursued != null) {
                     targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
                             + ") is out of the fight");

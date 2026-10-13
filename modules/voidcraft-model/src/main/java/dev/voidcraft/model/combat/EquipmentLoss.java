@@ -13,5 +13,8 @@ public enum EquipmentLoss {
     REMOVED,
 
     /** It is intact, but no network that could power it delivers any power. */
-    UNPOWERED
+    UNPOWERED,
+
+    /** A launcher, intact, with no intact magazine feeding it a round its class can fire. */
+    NO_MAGAZINE
 }

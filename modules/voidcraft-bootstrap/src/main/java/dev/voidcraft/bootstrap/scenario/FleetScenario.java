@@ -577,19 +577,20 @@ public final class FleetScenario implements ScenarioDefinition {
                 }
             }
             battle.lastScore = endeavour + " " + read.shieldSummary(endeavour.ship(ctx).key());
-            if (battle.disabled() == battle.count) {
-                run.outcome(String.format(Locale.ROOT, "VICTORY: the %s disabled all %d corvette%s in %d s; %s",
-                        endeavour, battle.count, battle.count == 1 ? "" : "s", (now - battle.startedAt) / 20,
-                        hullReport(read, endeavour.ship(ctx).key())));
-                return StepOutcome.DONE;
-            }
             ShipKey flagship = endeavour.ship(ctx).key();
             Optional<ShipCombatRecord> her = ctx.systems().combat().record(flagship);
             ShipCombatStatus status = her.map(ShipCombatRecord::status).orElse(ShipCombatStatus.OPERATIONAL);
+            // Her destruction is read first: a corvette going out on the score she is destroyed does not win it.
             if (status == ShipCombatStatus.DESTROYED) {
                 run.outcome(String.format(Locale.ROOT, "DEFEAT: the %s is destroyed after %d s (%s), with %d of %d"
                         + " corvettes disabled", endeavour, (now - battle.startedAt) / 20,
                         her.orElseThrow().cause().describe(), battle.disabled(), battle.count));
+                return StepOutcome.DONE;
+            }
+            if (battle.disabled() == battle.count) {
+                run.outcome(String.format(Locale.ROOT, "VICTORY: the %s disabled all %d corvette%s in %d s; %s",
+                        endeavour, battle.count, battle.count == 1 ? "" : "s", (now - battle.startedAt) / 20,
+                        hullReport(read, endeavour.ship(ctx).key())));
                 return StepOutcome.DONE;
             }
             if (status == ShipCombatStatus.MISSION_KILLED) {
