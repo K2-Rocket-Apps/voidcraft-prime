@@ -129,8 +129,9 @@ class ShipAlertProjectorTest {
 
         assertEquals(ShipAlertProjection.Scope.HUD, projection.scope());
         assertEquals(AlertLevel.CRITICAL, projection.shipLevel());
-        // HELD BY TRACTOR BEAM is announced too (ADR-0072 D10): a hull being hauled is felt on the deck.
-        assertEquals(List.of(ShipAlertKind.HULL_BREACH, ShipAlertKind.SHIELDS_COLLAPSED, ShipAlertKind.TRACTOR_HELD,
+        // HELD BY TRACTOR BEAM is announced too (ADR-0072 D10): a hull being hauled is felt on the deck. So is
+        // a ship out of the fight or destroyed (Issue #312): there is no seat it can still be fought from.
+        assertEquals(List.of(ShipAlertKind.SHIP_DESTROYED, ShipAlertKind.MISSION_KILLED, ShipAlertKind.HULL_BREACH, ShipAlertKind.SHIELDS_COLLAPSED, ShipAlertKind.TRACTOR_HELD,
                 ShipAlertKind.SHIELDS_HIT, ShipAlertKind.POINT_DEFENSE_ENGAGING),
                 projection.entries().stream().map(ShipAlertEntry::kind).toList(), "worst first, announced only");
         assertEquals(0, projection.rolledUp(), "seated-only kinds are not rolled up either; they are not counted");

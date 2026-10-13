@@ -249,4 +249,26 @@ class DisclosureMatrixTest {
                 KnowledgeField.SIZE_BAND,
                 KnowledgeField.MOTION_STATE), basic);
     }
+
+    @Test
+    @DisplayName("Issue #312: whether a contact is in the fight is one coarse bit, from a classification scan up")
+    void combatStatusIsOneBitFromBetterUp() {
+        FieldDisclosure row = DisclosureMatrix.INSTANCE.row(KnowledgeField.COMBAT_STATUS);
+        assertEquals(DisclosurePrecision.ABSENT, row.precisionAt(ScanTier.BASIC),
+                "a bare detection is not told whether a contact is out");
+        assertEquals(DisclosurePrecision.COARSE, row.precisionAt(ScanTier.BETTER));
+        assertEquals(DisclosurePrecision.COARSE, row.precisionAt(ScanTier.DEEP),
+                "a deep scan is told no more of it: never which state, never why");
+        assertEquals(2, row.coarseScale(), "two buckets: in the fight, or out of it");
+        assertEquals(1, row.maximumEntries());
+        assertTrue(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.BETTER, NO_GRANTS)
+                .contains(KnowledgeField.COMBAT_STATUS), "no role gate: any crew that classified it may know");
+        assertFalse(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.BASIC, SCIENCE)
+                .contains(KnowledgeField.COMBAT_STATUS));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                        KnowledgeField.COMBAT_STATUS, DisclosurePrecision.COARSE, new DisclosedValue.Bucket(2, 3)),
+                "a finer value than the bit is refused at the boundary");
+        DisclosureMatrix.requireCompatible(KnowledgeField.COMBAT_STATUS, DisclosurePrecision.COARSE,
+                new DisclosedValue.Bucket(1, 2));
+    }
 }

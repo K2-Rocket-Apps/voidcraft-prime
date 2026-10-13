@@ -36,8 +36,7 @@ public enum ShipAlertKind {
      * everyone aboard: there is no seat a destroyed ship's crew can fight from.
      */
     SHIP_DESTROYED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
-            CommandDomain.COMMAND, CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER,
-            CommandDomain.DAMAGE_CONTROL),
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
 
     /**
      * The ship is out of the fight (Issue #312, ADR-0121): her weapons, propulsion or power are lost.
@@ -45,8 +44,7 @@ public enum ShipAlertKind {
      * bring her back is Damage Control's and Engineering's, and it is announced to everyone aboard.
      */
     MISSION_KILLED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.ANNOUNCED,
-            CommandDomain.COMMAND, CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER,
-            CommandDomain.DAMAGE_CONTROL),
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
 
     /**
      * The hull has been opened by committed damage: raised as an event when a plan removes hull, and
