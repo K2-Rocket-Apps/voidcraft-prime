@@ -36,7 +36,8 @@ import org.junit.jupiter.api.Test;
  * The USS Strake, built block by block through the sandbox, weighed by her own blocks and driven through
  * the same station pipeline a crew uses: she accelerates, turns and strafes on her own engines; her bow
  * beam and her torpedo tube fire at a drone ahead of her and strike its shield; and each face of her own
- * shield bank takes an injected impact (the shield system's test hook, not a drone's fire). Nothing here is a hard-coded success path: each
+ * shield bank takes an injected impact (the shield system's test hook, not a drone's fire). Nothing
+ * here is a hard-coded success path: each
  * assertion reads committed server state after the production systems have run.
  */
 class StrakeSystemsIntegrationTest {

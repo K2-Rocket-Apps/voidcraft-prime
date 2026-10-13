@@ -25,7 +25,8 @@ import java.util.Set;
  * power node on the generating network, and lays the cheapest unbroken run of conduit through cells
  * that are already hidden structure (hull liner, wing and nacelle core, nose and stern core) to the
  * nearest powered node. It never writes into interior air a crew member walks through, never onto
- * the outer skin (but for the one row of keel-corner cells under a wing root, see {@link #routable}), and never over a cell that is reserved for equipment; if no such run exists it
+ * the outer skin (but for the one row of keel-corner cells under a wing root, see {@link #routable}),
+ * and never over a cell that is reserved for equipment; if no such run exists it
  * throws, naming the load, rather than leaving the load dark.
  */
 final class StrakePower {
