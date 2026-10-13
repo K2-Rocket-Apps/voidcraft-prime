@@ -31,5 +31,8 @@ public enum LeaseEndReason {
     SHIP_FENCED,
 
     /** The station itself was unbound — the console was destroyed or rebuilt. */
-    STATION_REMOVED
+    STATION_REMOVED,
+
+    /** The holder is no longer the crew of the match ship the station is on (Issue #314, ADR-0123 D3). */
+    NOT_CREW
 }

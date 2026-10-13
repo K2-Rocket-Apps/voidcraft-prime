@@ -165,4 +165,28 @@ class StationMembershipTest {
         sides.clear();
         assertTrue(open(RAIDER_SESSION, RAIDER, helm, StationAccessMode.PHYSICAL).isAvailable());
     }
+
+    @Test
+    @DisplayName("a crew member taken off her crew is not renewed in her seat: the session closes and the Helm is free")
+    void aDismissedCrewMemberLosesTheSeatOnRenewal() {
+        match();
+        open(PILOT_SESSION, PILOT, helm, StationAccessMode.PHYSICAL).orElseThrow();
+        protocol.acquire(PILOT_SESSION, tick).orElseThrow();
+        assertTrue(protocol.touch(PILOT_SESSION, tick).isAvailable(), "her crew is renewed");
+        sides.dismissCrew(PILOT);
+        assertEquals(StationFaultCode.NOT_CREW, protocol.touch(PILOT_SESSION, tick).fault().orElseThrow().code());
+        assertTrue(protocol.session(PILOT_SESSION).isEmpty(), "the seat is closed");
+        assertEquals(0, protocol.leasesAt(helm.id()).size(), "and the Helm is free for her crew");
+        // The un-migrated power-switch path asks for membership too, not only a session and a lease.
+        StationDescriptor engineering = registry.bind(SHIP_KEY, StationRoles.ENGINEERING, BRIDGE.offset(0, 0, 1),
+                ControlSharing.SHARED, tick);
+        crew.place(CAPTAIN, BRIDGE.offset(0, 0, 1));
+        open(CAPTAIN_CHAIR, CAPTAIN, engineering, StationAccessMode.PHYSICAL).orElseThrow();
+        protocol.acquire(CAPTAIN_CHAIR, tick).orElseThrow();
+        StationSwitchAuthority switches = new StationSwitchAuthority(protocol);
+        assertTrue(switches.maySwitch(CAPTAIN, SHIP_KEY));
+        sides.dismissCrew(CAPTAIN);
+        assertTrue(!protocol.admitted(protocol.session(CAPTAIN_CHAIR).orElseThrow()));
+        assertTrue(!switches.maySwitch(CAPTAIN, SHIP_KEY), "nor may she throw a breaker through a seat she still holds");
+    }
 }

@@ -51,7 +51,11 @@ public final class DamageProtectionRuntime {
         this.file = Objects.requireNonNull(file, "file");
         this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
         ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed, sides);
-        this.policy = hit -> invalidFile ? ProtectionVerdict.deny(INVALID_FILE_REASON) : configured.evaluate(hit);
+        // Issue #314: a file that never parsed names no ship, so it cannot speak for a match ship either; her side
+        // still decides, and an operator's typo does not turn every match into one nobody can damage.
+        this.policy = hit -> invalidFile && !sides.owns(hit.ship().ship())
+                ? ProtectionVerdict.deny(INVALID_FILE_REASON)
+                : configured.evaluate(hit);
     }
 
     /** @return what a ship no claim names answers */

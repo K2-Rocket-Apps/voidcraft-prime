@@ -17,8 +17,10 @@ import java.util.Optional;
  * exactly what it did before #314: IFF to conduct and scoreboard teams, protection to the claim file, stations to the
  * descriptor, residency and proximity checks.
  *
- * <p>Server state only. Every query is a hash lookup on an immutable snapshot, so a damage hit resolved off the game
- * thread reads a whole assignment or the one before it, never half of one.
+ * <p>Server state only. Every query is a hash lookup on an immutable snapshot, so no single query sees half a write.
+ * A verdict that asks two questions (the victim's side, then the shooter's) may read two snapshots if a write lands
+ * between them; every write today is on the game thread, where verdicts are made too, and a clear landing between
+ * them can only turn an answer into a refusal ({@code NOT_IN_MATCH}), never into an allow.
  */
 public interface MatchSides {
 

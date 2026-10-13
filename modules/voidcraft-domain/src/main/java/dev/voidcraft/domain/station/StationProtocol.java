@@ -270,6 +270,13 @@ public final class StationProtocol implements StationBindingListener {
         if (session == null || session.state() == SessionState.CLOSED) {
             return StationResult.unavailable(StationFaultCode.NOT_AUTHENTICATED);
         }
+        if (!admitted(session)) {
+            // Issue #314: a crew member taken off this ship is not renewed in her seat. The console's per-tick
+            // renewal is where a held lease would otherwise live on, so the session closes here and its leases end.
+            closeSession(key, tick, LeaseEndReason.NOT_CREW);
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.NOT_CREW, session.ship(), session.station()));
+        }
         StationSession refreshed = session.seenAt(tick.tick());
         sessions.put(key, refreshed);
         for (StationId station : Set.copyOf(leasesBySession.getOrDefault(key, Set.of()))) {
@@ -765,6 +772,19 @@ public final class StationProtocol implements StationBindingListener {
             listener.onLeaseGranted(lease, ship, tick);
         }
         return StationResult.of(lease);
+    }
+
+    /**
+     * Whether a session's actor may still sit where it sits: always outside a match, and inside one only her crew or
+     * a server seat (Issue #314). A membership question alone, without the proximity check, for callers that hold a
+     * session and must not act through it once its actor is taken off her crew.
+     *
+     * @param session the session
+     * @return true when its actor is admitted to its ship's stations
+     */
+    public boolean admitted(StationSession session) {
+        Objects.requireNonNull(session, "session");
+        return session.access() == StationAccessMode.SERVER || crew.admits(session.ship(), session.actor());
     }
 
     private boolean entitledToTakeOver(StationSession session) {

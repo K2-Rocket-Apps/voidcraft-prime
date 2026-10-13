@@ -75,7 +75,14 @@ that method guards:
 - a handover's successor;
 - every command's stage 7.
 
-So a crew member reassigned to another ship loses this ship's consoles on their next press. The physical console
+So a crew member reassigned to another ship loses this ship's consoles on their next press.
+
+A seat's renewal (`touch`, which a physical console calls every tick) also asks. A session whose actor is no longer
+her crew is closed there, and its leases end as `LeaseEndReason.NOT_CREW`. Otherwise a crew member taken off a ship
+while seated would keep renewing her Helm lease. `StationSwitchAuthority`, the un-migrated power-switch path, asks
+`StationProtocol.admitted` too.
+
+The physical console
 shows "Station refused: you are not this ship's crew (NOT_CREW)" on the action bar, and a fire press it refuses
 reads as `NOT_PERMITTED`.
 
@@ -109,18 +116,42 @@ damage verdict. A tractor asks the same policy (ADR-0072 D9), so a tractor beam 
 The match grants nothing through `ScopedDamageClaims`. Its sides are its claims, and clearing them at the reset is
 revoking them.
 
+A claims file that never parsed still refuses every other ship (`CLAIMS_FILE_INVALID`), but not a match ship. A
+file that names nothing cannot speak for her, and an operator's typo must not turn every match into one nobody can
+damage.
+
+`/voidcraftdev damage inject` names the victim as its own source ship, so it is refused on a match ship as
+`FRIENDLY_FIRE`. A harness that needs to put a match ship out of the fight destroys components in committed state,
+as `MatchRuntimeIntegrationTest` does, or fires from the other side.
+
 ### D5. Blocks: nobody breaks or places on a match ship or in its arena
 
-`MatchBlockGuard` (Fabric adapter) registers `PlayerBlockBreakEvents.BEFORE`, `AttackBlockCallback` and
-`UseBlockCallback`. It refuses breaking, and placing a `BlockItem`, wherever its rule says. `MatchBlockRule`
-(bootstrap) is that rule: while a match holds the server, every block in its surveyed arena and every block a match
-ship owns (`ShipLocatorPort.shipOwningPlacedBlock`).
+`MatchBlockGuard` (Fabric adapter) refuses, wherever its rule says:
+
+| What | Where it is caught |
+|---|---|
+| Breaking a block | `PlayerBlockBreakEvents.BEFORE`, `AttackBlockCallback` |
+| Placing a block from any block item | `BlockItemPlaceMixin`, at `BlockItem.place`, judged where the block really goes after `updatePlacementContext`. It covers scaffolding and a door's upper half, and treats a bed's four neighbours as part of its placement. |
+| Pouring a fluid from a bucket, by a player or a dispenser | `BucketItemEmptyMixin`, at `BucketItem.emptyContents` |
+| Lighting a fire with flint and steel or a fire charge | `UseBlockCallback` |
+| An explosion breaking the arena's world blocks | `ExplosionFinalizeMixin` takes them out of its list (`MatchBlockGuard.spare`) |
+
+A match ship's own blocks are also judged by damage protection, which refuses anything from outside the match.
+
+`MatchBlockRule` (bootstrap) is the rule: while a match holds the server, every block in its surveyed arena and
+every block a match ship owns (`ShipLocatorPort.shipOwningPlacedBlock`).
 
 - **It covers every player.** That includes a bystander in Survival and an operator in Creative, not only
   participants in Adventure.
-- **It refuses only breaking and placing.** Using a console, a door or a repair tool on a block is not placing a
-  block, so the station pipeline and the repair gate still decide those (ADR-0120 D8).
-- **It costs nothing outside a match.** Idle, every callback is one field read.
+- **It refuses only these changes.** Placement runs only after the clicked block's own use has declined the click,
+  so a player holding plating can still open a console, a door or a turbolift. Repair tools are not block items, so
+  the station pipeline and the repair gate still decide those (ADR-0120 D8).
+- **Not guarded:**
+  - a piston outside the arena pushing into it;
+  - fire or fluid spreading in from outside;
+  - an empty bucket picking up a fluid.
+- **It costs nothing outside a match.** `Rule.holding()` is one field read, and no block is looked up while it is
+  false.
 
 ### D6. ENGAGE ALL never targets its own side
 
@@ -145,10 +176,11 @@ naming one. The side is server state about the match, not a sensor fact, so this
   - `IffMatchSidesTest` (3): allies with nobody seated are `FRIENDLY` both ways; an ally's lock and round never
     read hostile and are not remembered; the scoreboard is not read for match ships, and is read again after the
     reset.
-  - `StationMembershipTest` (7): `NOT_CREW` on open (Helm and Captain's chair) for an enemy and for a bystander; crew
+  - `StationMembershipTest` (8), with a dismissed crew member's renewal closing her seat and freeing the Helm, and
+    the power-switch path refusing her: `NOT_CREW` on open (Helm and Captain's chair) for an enemy and for a bystander; crew
     and server seats are admitted; a Captain taken off her crew is refused the takeover and fails stage 7; a handover
     to a non-crew successor is refused; a cleared match admits anyone.
-  - `MatchSideClaimsTest` (6): two allies hit the enemy from their own ships under both unclaimed settings;
+  - `MatchSideClaimsTest` (7), with an invalid claims file leaving match ships to their sides: two allies hit the enemy from their own ships under both unclaimed settings;
     `FRIENDLY_FIRE`, own hull included; the source ship decides; outsiders and the environment get `NOT_IN_MATCH`;
     the file speaks first; a cleared match answers as before.
   - `EngageAllIntegrationTest.alliesOfOneMatchSideNeverEngageEachOtherUnderWeaponsFree`: under WEAPONS_FREE, with no
@@ -159,13 +191,30 @@ naming one. The side is server state about the match, not a sensor fact, so this
     engine, and their friendly fire takes none. Side B's player is refused side A's Helm and Captain's chair as
     `NOT_CREW`, and side A's own player is seated. Both hulls and the arena are guarded and the world beyond is not.
     The reset empties the registry and releases every block.
-  - `MatchBlockGuardTest` (1); `MatchRuntimeFaultTest.assertNothingLeft` now also checks the registry is empty.
+  - `MatchBlockGuardTest` (2); `MatchRuntimeFaultTest.assertNothingLeft` now also checks the registry is empty.
   - Unchanged and passing: `IffAssessorTest`, `IffBootstrapWiringTest`, `StationProtocolTest`,
     `StationAuthorityIntegrationTest`, `DamageProtectionPoliciesTest`, `ScopedDamageClaimsTest`,
     `TractorProtectionPoliciesTest` and the match runtime tests.
 - **Not run:** any live client. The block guard's Fabric callbacks and the console's action-bar line are proved
   only through the rule they call. A live two-client check belongs to the M1 multi-client harness issue, as #314
   says.
+
+- **Review:** one independent review by a separate agent context of the same model family (not cross-model; the
+  owner did not ask for one), with a security and authority brief. It found no blocker, one major and five minors,
+  and it judged console authority, damage verdicts, IFF, the registry's lifecycle and the off-thread reads sound.
+  - **Major:** the block guard covered only block items in the clicked cell and its neighbour, so buckets, fire,
+    scaffolding, a door's upper half and explosions from outside got past it. Fixed by D5's mixins and explosion
+    filter.
+  - **Minor, fixed:**
+    - holding a block item stopped a player opening a console (placement is now judged after the block's own use);
+    - a dismissed crew member kept renewing her lease (D3);
+    - an invalid claims file disabled every match (D4).
+  - **Minor, documented:**
+    - `damage inject` on match ships (D4);
+    - the snapshot wording (`MatchSides`).
+  - Every fix was re-run: `StationMembershipTest`, `MatchSideClaimsTest`, `MatchBlockGuardTest`,
+    `MatchSidesIntegrationTest` and `./gradlew build`. The mixins themselves run only in a live game, so they are
+    proved by the build's mixin application and not by a test that places a block.
 
 ## Alternatives considered
 

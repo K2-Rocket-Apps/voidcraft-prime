@@ -35,6 +35,12 @@ public final class MatchBlockRule implements MatchBlockGuard.Rule {
     }
 
     @Override
+    public boolean holding() {
+        MatchRuntime match = runtime.get();
+        return match != null && match.state() != MatchState.IDLE;
+    }
+
+    @Override
     public boolean guards(DimensionKey dimension, BlockCell cell) {
         MatchRuntime match = runtime.get();
         if (match == null || match.state() == MatchState.IDLE) {

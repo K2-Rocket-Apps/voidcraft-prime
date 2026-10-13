@@ -139,4 +139,21 @@ class MatchSideClaimsTest {
         assertEquals(DamageProtectionPolicies.UNCONFIGURED_REASON,
                 policy(UnclaimedShips.PROTECTED).evaluate(fromStation(A2, ALICE, A1)).reason());
     }
+
+    @Test
+    @DisplayName("a claims file that never parsed refuses every other ship but leaves a match ship to her side")
+    void anInvalidFileDoesNotStopAMatch(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temporary)
+            throws java.io.IOException {
+        match();
+        java.nio.file.Path claims = temporary.resolve("damage-claims.txt");
+        java.nio.file.Files.writeString(claims, "this is not a claim\n");
+        DamageProtectionRuntime runtime = new DamageProtectionRuntime(claims, UnclaimedShips.OPEN, sides);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, runtime::reload);
+        assertTrue(runtime.failedClosed());
+        assertTrue(runtime.policy().evaluate(fromStation(B1, ALICE, A1)).allowed());
+        assertEquals(DamageProtectionPolicies.FRIENDLY_FIRE_REASON,
+                runtime.policy().evaluate(fromStation(A2, ALICE, A1)).reason());
+        assertEquals(DamageProtectionRuntime.INVALID_FILE_REASON,
+                runtime.policy().evaluate(fromStation(OUTSIDER, ALICE, A1)).reason(), "every other ship fails closed");
+    }
 }

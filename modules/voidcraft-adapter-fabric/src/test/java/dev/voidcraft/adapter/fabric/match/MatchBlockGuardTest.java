@@ -25,4 +25,20 @@ class MatchBlockGuardTest {
         assertFalse(MatchBlockGuard.guards(rule, new DimensionKey("voidcraft", "space"), held));
         assertFalse(MatchBlockGuard.guards(null, OVERWORLD, held), "no rule installed: nothing is guarded");
     }
+
+    @Test
+    void aRuleThatHoldsNothingIsNeverAskedPerBlock() {
+        MatchBlockGuard.Rule idle = new MatchBlockGuard.Rule() {
+            @Override
+            public boolean guards(DimensionKey dimension, BlockCell cell) {
+                throw new AssertionError("asked per block while holding nothing");
+            }
+
+            @Override
+            public boolean holding() {
+                return false;
+            }
+        };
+        assertFalse(MatchBlockGuard.guards(idle, OVERWORLD, new BlockCell(0, 64, 0)));
+    }
 }

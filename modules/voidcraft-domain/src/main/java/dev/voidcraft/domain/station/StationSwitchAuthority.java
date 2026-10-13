@@ -41,7 +41,8 @@ public final class StationSwitchAuthority implements PowerSwitchAuthority {
         for (StationSession session : protocol.sessionsOf(ship)) {
             if (session.state() != SessionState.OPEN
                     || !session.actor().equals(actor)
-                    || !protocol.permissions().allows(session.role(), CommandDomain.POWER)) {
+                    || !protocol.permissions().allows(session.role(), CommandDomain.POWER)
+                    || !protocol.admitted(session)) {
                 continue;
             }
             Optional<ControlLease> lease = protocol.leaseOf(session.key());
