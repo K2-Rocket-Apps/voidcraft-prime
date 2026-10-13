@@ -187,6 +187,7 @@ class StationMembershipTest {
         assertTrue(switches.maySwitch(CAPTAIN, SHIP_KEY));
         sides.dismissCrew(CAPTAIN);
         assertTrue(!protocol.admitted(protocol.session(CAPTAIN_CHAIR).orElseThrow()));
-        assertTrue(!switches.maySwitch(CAPTAIN, SHIP_KEY), "nor may she throw a breaker through a seat she still holds");
+        assertTrue(!switches.maySwitch(CAPTAIN, SHIP_KEY),
+                "nor may she throw a breaker through a seat she still holds");
     }
 }

@@ -54,9 +54,10 @@ import java.util.Set;
  * </ul>
  *
  * <p><b>Inside a match the side decides allegiance</b> (Issue #314, ADR-0120 D5). When a match owns either ship, the
- * scoreboard is not read for the pair: two ships the match put on one side are friendly whoever is seated, or nobody,
- * and a match ship is never friendly by scoreboard team to a ship of the other side or to a ship no match owns.
- * Conduct still decides everything else, and a hit one ship lands on another of its own side is not remembered as an
+ * scoreboard is not read for the pair: two ships the match put on one side are friendly whoever is seated, or nobody;
+ * two ships it put on opposite sides are hostile from the start, before either fires or locks; and a match ship is
+ * never friendly by scoreboard team to a ship no match owns, whose relation conduct decides as before. Conduct
+ * decides everything else, and a hit one ship lands on another of its own side is not remembered as an
  * attack: protection refuses it as friendly fire, and it must not turn an ally hostile for return fire. Outside a
  * match nothing here changes.
  *
@@ -288,6 +289,10 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
             // Issue #314: inside a match the side is the allegiance, and the scoreboard is only its mirror.
             if (sides.sameSide(target, observerShip)) {
                 return IffRelation.FRIENDLY;
+            }
+            if (sides.owns(target) && sides.owns(observerShip)) {
+                // ADR-0123 D2: the other side of the match is the enemy from the start, before it fires or locks.
+                return IffRelation.HOSTILE;
             }
         } else if (sharesTeam(target, observerShip)) {
             return IffRelation.FRIENDLY;

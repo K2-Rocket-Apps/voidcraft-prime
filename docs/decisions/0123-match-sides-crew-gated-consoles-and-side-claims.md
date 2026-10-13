@@ -2,6 +2,8 @@
 
 - **Status:** **Proposed**, 2026-10-13, for the owner to accept with the Issue #314 pull request.
 - **Decision date:** 2026-10-13
+- **Owner's choices (2026-10-13):** an alternating crew deal (D1), friendly fire refused and reported (D4), tractors
+  on allies refused (D4), and enemy-side ships `HOSTILE` from the start (D2).
 - **Owning issue:** [#314](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/314), on the M1 critical path of
   roadmap #335.
 - **Implements:** [ADR-0120](0120-fleet-battle-alpha-match-model.md) D5 (sides belong to ships) and D8's "players
@@ -56,9 +58,16 @@ then differ by at most one player, and so do a side's ships.
 
 ### D2. IFF reads the side
 
-When a match owns either ship of a pair, `IffAssessor` does not read the scoreboard for that pair. Two ships of one
-side are `FRIENDLY` whoever is seated, including nobody. A match ship is never friendly by scoreboard team to a ship
-of the other side, or to a ship no match owns. Conduct still decides everything else.
+When a match owns either ship of a pair, `IffAssessor` does not read the scoreboard for that pair:
+
+- **Same side.** The two ships are `FRIENDLY` whoever is seated, including nobody.
+- **Opposite sides.** The two ships are `HOSTILE` from the start, before either fires or locks. Every participant is
+  told the sides, so a crew's console knows it too. With this, ENGAGE ALL's HOSTILE rules engage the enemy at once
+  (the owner's choice).
+- **A match ship and a ship no match owns.** The pair is never friendly by scoreboard team, and conduct decides as
+  before.
+
+As ever, `TruthReduction` decides whether an observer's scan tier may hold the relation.
 
 A hit one ship lands on another ship of her own side is not remembered as an attack. Protection refuses it (D4), and
 it must not turn an ally `HOSTILE` for return fire (ADR-0106). The vanilla scoreboard is not written: ADR-0120 D5
@@ -173,7 +182,7 @@ naming one. The side is server state about the match, not a sensor fact, so this
 
 - `./gradlew build`, with:
   - `MatchSideRegistryTest` (3): sides and crew, a side never changes, the bounds, the reset.
-  - `IffMatchSidesTest` (3): allies with nobody seated are `FRIENDLY` both ways; an ally's lock and round never
+  - `IffMatchSidesTest` (3): allies with nobody seated are `FRIENDLY` both ways, and the other side `HOSTILE`; an ally's lock and round never
     read hostile and are not remembered; the scoreboard is not read for match ships, and is read again after the
     reset.
   - `StationMembershipTest` (8), with a dismissed crew member's renewal closing her seat and freeing the Helm, and
@@ -223,7 +232,7 @@ naming one. The side is server state about the match, not a sensor fact, so this
   side is already the fact the claim would restate.
 - **Folding the refusal into `WRONG_CONTEXT`.** It would hide the one reason a player at a console can act on. The
   side it reveals is public within the match.
-- **Making enemy-side ships `HOSTILE` outright.** Not asked for, and it would change what ENGAGE ALL's HOSTILE rules
-  pick before #317 decides what bots do. Conduct still makes an enemy hostile the moment it fires or locks.
+- **Leaving enemy-side ships to conduct.** Offered with the issue's narrower wording ("same-side ships are
+  FRIENDLY"); the owner chose `HOSTILE` from the start, because the sides are known to everyone.
 - **Mirroring sides into scoreboard teams now.** ADR-0120 D5 makes it optional, and only nameplate colour needs it.
   It is left to whichever issue wants nameplates.

@@ -72,9 +72,9 @@ class MatchSidesIntegrationTest {
         assertTrue(told(rig, BOB, "You crew Endeavour B1 (Side B)"));
         rig.until(MatchState.LIVE, COUNTDOWN + 5);
 
-        // IFF: the enemy is never friendly, whoever is on which scoreboard team.
-        assertFalse(rig.harness.iff.assess(b1, a1) == IffRelation.FRIENDLY);
-        assertFalse(rig.harness.iff.assess(a1, b1) == IffRelation.FRIENDLY);
+        // IFF: the other side is HOSTILE from the start, before anybody has fired.
+        assertEquals(IffRelation.HOSTILE, rig.harness.iff.assess(b1, a1));
+        assertEquals(IffRelation.HOSTILE, rig.harness.iff.assess(a1, b1));
 
         // Damage: both of side A's humans hit side B; side A's own hull is friendly fire, refused and named.
         assertTrue(rig.harness.protection.policy().evaluate(probe(b1, ALICE, a1)).allowed());

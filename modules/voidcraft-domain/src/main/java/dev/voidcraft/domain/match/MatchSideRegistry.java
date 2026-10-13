@@ -12,8 +12,8 @@ import java.util.Optional;
  * emptied by its reset (Issue #314).
  *
  * <p>One writer (the game thread) and many readers: every write publishes a new immutable snapshot, so a reader on
- * another thread never sees half a write (see {@link MatchSides} for what two consecutive reads may see). Bounded by what a match holds:
- * at most {@link #MAX_SHIPS} ships and {@link #MAX_CREW} crew, and a write past either is refused.
+ * another thread never sees half a write (see {@link MatchSides} for what two consecutive reads may see). Bounded by
+ * what a match holds: at most {@link #MAX_SHIPS} ships and {@link #MAX_CREW} crew, and a write past either is refused.
  */
 public final class MatchSideRegistry implements MatchSides {
 

@@ -67,8 +67,8 @@ Each ship is on her slot's side from the tick she stands, and each participant c
 are dealt in the order the match was started with: side A, then side B, alternately, and within a side to each ship
 in turn. Each one is told which ship they crew. From that one server assignment:
 
-- **IFF.** Two ships of one side read `FRIENDLY`, even with nobody seated aboard either. The scoreboard is not read for
-  a match ship.
+- **IFF.** Two ships of one side read `FRIENDLY`, even with nobody seated aboard either. Ships of opposite sides read
+  `HOSTILE` from the start. The scoreboard is not read for a match ship.
 - **Consoles.** A ship's consoles seat only her crew, and server seats acting for her. Anyone else is refused with
   "you are not this ship's crew" (`NOT_CREW`), on sitting down, on a Captain's takeover and on every press.
 - **Damage.** Her side is her claim. The other side may hit her. Her own side is refused as `FRIENDLY_FIRE` and

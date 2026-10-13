@@ -56,14 +56,14 @@ class IffMatchSidesTest {
     }
 
     @Test
-    @DisplayName("two bot-crewed allies with nobody seated read FRIENDLY both ways; the enemy does not")
+    @DisplayName("two bot-crewed allies with nobody seated read FRIENDLY both ways; the other side HOSTILE")
     void alliesAreFriendlyWithNobodySeated() {
         match();
         assertEquals(0, fixture.ledger.all().size(), "no player, no seat: allegiance comes from the ship alone");
         assertEquals(IffRelation.FRIENDLY, assess(A2, A1, 1L));
         assertEquals(IffRelation.FRIENDLY, assess(A1, A2, 1L));
-        assertEquals(IffRelation.NEUTRAL, assess(B1, A1, 1L));
-        assertEquals(IffRelation.NEUTRAL, assess(A1, B1, 1L));
+        assertEquals(IffRelation.HOSTILE, assess(B1, A1, 1L), "the other side is the enemy before it does anything");
+        assertEquals(IffRelation.HOSTILE, assess(A1, B1, 1L));
         assertEquals(IffRelation.NEUTRAL, assess(OUTSIDER, A1, 1L), "a ship outside the match has no side");
     }
 
@@ -96,7 +96,7 @@ class IffMatchSidesTest {
         teams.put(outside.actor(), "blue");
         assertEquals(IffRelation.FRIENDLY, assess(B1, A1, 1L), "before the match, the scoreboard decides");
         match();
-        assertNotEquals(IffRelation.FRIENDLY, assess(B1, A1, 2L));
+        assertEquals(IffRelation.HOSTILE, assess(B1, A1, 2L));
         assertNotEquals(IffRelation.FRIENDLY, assess(OUTSIDER, A1, 2L));
         assertNotEquals(IffRelation.FRIENDLY, assess(A1, OUTSIDER, 2L));
         sides.clear();
