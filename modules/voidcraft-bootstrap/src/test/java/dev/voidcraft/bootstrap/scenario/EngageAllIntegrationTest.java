@@ -1050,7 +1050,10 @@ class EngageAllIntegrationTest {
         // Every hostile is tracked and locked, not only the designation.
         run(harness, hostiles, 400, () -> inspect(harness, hunter).contains("tracks: 3"));
         assertTrue(inspect(harness, hunter).contains("tracks: 3"), "all three tracked: " + inspect(harness, hunter));
-        run(harness, hostiles, 200, () -> false);
+        // A torpedo landing on a target can break its lock for a moment while it is re-acquired, so the
+        // three locks are waited for (within the bound) rather than sampled at one tick.
+        run(harness, hostiles, 400,
+                () -> harness.lockRegistry.all().stream().filter(lock -> lock.guiding()).count() >= 3);
         assertTrue(harness.lockRegistry.all().stream().filter(lock -> lock.guiding()).count() >= 3,
                 "and locked: " + harness.lockRegistry.all());
 

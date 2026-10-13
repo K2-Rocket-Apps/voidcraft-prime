@@ -177,7 +177,9 @@ class LauncherPowerHeatMathTest {
      * between each. Mirrors WeaponPowerHeatMathTest's fireAtMaxLegalCadenceUntilRefused.
      */
     private static SustainedLaunchOutcome launchAtMaxLegalCadenceUntilRefused(LauncherTuning tuning, int maxCycles) {
-        LauncherState state = LauncherState.initial();
+        // Served its launch power before the first launch (Issue #239), as every cycle below is.
+        LauncherState state = LauncherPowerHeatMath.chargeTick(
+                LauncherState.initial(), tuning, tuning.launchPowerWatts()).next();
         boolean reachedWarning = false;
         boolean reachedDamaging = false;
         for (int cycle = 0; cycle < maxCycles; cycle++) {
