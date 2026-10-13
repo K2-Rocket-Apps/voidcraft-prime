@@ -1,44 +1,74 @@
 # USS Strake
 
-An original hand-authored STANDARD-class blade escort between the *Endeavour* (~2.3k blocks)
-and the capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfile` sibling and
-**not** an Endeavour saucer/nacelle copy.
+An original hand-authored STANDARD-class **blade escort** between the *Endeavour* (~2.3k blocks) and the
+capital *USS Tempest* (~244k). She is **not** a Cosco/Tempest `HullProfile` sibling and **not** an Endeavour
+saucer/nacelle copy. Record: [ADR-0122](decisions/0122-uss-strake-redesign.md).
 
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **9,154** (`StrakeHullTest`) |
-| Class | STANDARD systems (Issue #271) — no capital, no light combat fit |
-| Shape | Spear nose, raised bridge blister, diamond sponsons, dorsal ridge, twin stern engine pods |
-| Length (ship-local) | `z = -44..44` (~89 m) |
-| Decks | Two (floor `y = 1`, Deck 2 at `y = 4` aft of the blister; bridge blister open to `y = 5`) |
+| Blocks | **10,782** (`StrakeHullTest`) |
+| Class | STANDARD systems (Issue #271): no capital block, no light combat fit |
+| Shape | Spear bow, swept delta wings ending in blade nacelles, sculpted white command blister, dorsal fin |
+| Extent (ship-local) | x -20..20, y 0..14, z -47..52 (about 99 m long, 41 m across the nacelles) |
+| Mass (block-weighed, 1,000 kg a block) | 10,782 t (10,782,000 kg) |
+| Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft) |
+
+## What she looks like
+
+`StrakeShape` lofts her from a table: a primary hull whose cross-section is a rounded lozenge (a superellipse),
+tapering to a needle bow at z = 52 and a narrow stern at z = -46; a command blister that swells over the bridge;
+two delta wings swept back from the hull; a blade nacelle on each wingtip, radius 2.8 swelling aft and running out
+to a point forward; and a dorsal fin that rises to a tip aft. Her skin is three ordinary hull materials
+(`StrakeSkin`): flat off-white `hull_marking_light` paint on the upper surfaces, grey `hull_plating` on the flanks
+and nacelles, dark `belt_armor` on the belly, leading edges and nose, with near-black `hull_marking` trim and her
+name, **STRAKE**, painted along both wings. Corridor lamps and the nacelle "warp strips" are vanilla `sea_lantern`
+(as the Endeavour's collectors are vanilla blocks). Red and green navigation glass marks the wing tips.
 
 ## Systems
 
-- Full bridge: Helm, Tactical, Captain, Operations, Science, Damage Control, Engineering,
-  viewscreen console, **main viewscreen** at `z = 38` (5×4, clear sightline from Helm/Tactical),
-  aft Engineering. Station blocks carry ADR-0117 physical monitor readouts.
-- Starboard airlock with keeper support in sandbox/spawn
-- **Six** STANDARD reactor cores (sandbox/spawn capped at 450 W each — 2.7 kW plant), storage,
-  breaker, conduit trunk with **continuous face feeds** to every attached load (ADR-0016)
-- STANDARD `phaser_array` (port, starboard, aft), bow beam, launcher + magazines, point defense
-- STANDARD `tractor_emitter` under the keel
-- Six face shield emitters, search/survey arrays, six hull cameras
-- Main engines, lift engines, maneuvering thrusters, gravity generators, life support
+- **Bridge** (z = 22..34): Helm and Tactical on the front row facing a seven-by-four main viewscreen set into the
+  forward bulkhead (z = 35) with a lit lintel; Captain, Operations and the viewscreen console behind them; Science
+  and Damage Control to starboard; Engineering and an instrument viewport to port. The corridor from the doorway to
+  the screen is air above deck height; `StrakeHullTest` fails if anything stands at eye height in it.
+  Side glazing and a clerestory under the blister look out to port and starboard.
+- **Main hall** (z = -14..20): life support, gravity, the starboard airlock with its keeper, ribs and lamps and
+  skylights.
+- **Engineering** (z = -38..-16): six STANDARD reactor cores in two three-high towers either side of the aisle
+  (sandbox/spawn capped at 450 W each, a 2.7 kW plant), a three-block storage bank, a **breaker in series on the main
+  bus**, and the second Engineering console.
+- **Power**: real conduit, routed by `StrakePower` (see below).
+- **Weapons**: bow beam mount in the needle tip; torpedo launcher and two magazines buried in the nose core (a round
+  never tests its own hull); three STANDARD `phaser_array` (port and starboard nacelle, stern); a STANDARD
+  `tractor_emitter` under the keel; point defense on the command blister.
+- **Sensors and eyes**: search and survey arrays on the blister brow; six hull cameras (bow, stern, both nacelles,
+  dorsal, ventral).
+- **Shields**: six face emitters (forward, aft, port, starboard, dorsal, ventral).
+- **Propulsion**: four main engines on each nacelle (drive), four retro engines on the wing edges (brake), 50 lift
+  engines in the keel centred on her centre of mass, sixteen maneuvering thrusters (twelve lateral, four dorsal).
+- **Life support**: four units in the hull and one in the airlock's wall; two gravity generators.
+- **Airlock**: starboard housing at z = 17..19 with a pressure door at each end.
 
-## Power topology (post-repair)
+## Power: how it is made, and what proves it
 
-`blueprint()` restores `power()` after `midships`/`outside`, then `feeds()` stitches an unbroken
-keel path (with a `y = 2` bypass around floor loads) to every hardpoint, then prunes conduit
-islands that still have no face-path to a reactor. Sensor climbs stay off the command centerline
-(`x = 3`); `clearCommandSightline` removes any conduit that still lands in the Helm→viewscreen
-air volume. A conduit at `y = 5` with a gap at `y = 2..4` is an island and carries no generation
-even when a static neighbour scan looks fine (ADR-0016).
+The old Strake spawned with degraded systems because eight passes had each assumed the last had not undone them.
+Now:
 
-`StrakeHullTest` asserts face-adjacent power nodes on every required hardpoint in the **final**
-blueprint, that every remaining conduit reaches a reactor, and that the command sightline is
-clear. `StrakeReadinessIntegrationTest` builds her through the sandbox path and asserts shields
-charge, combat loads are not ISOLATED, and the bow beam reaches ready.
+1. Equipment is placed; every cell that holds equipment is recorded (`Builder.place`).
+2. The main bus, the reactor towers' conduit columns, the deck rows and the lock's feeds are laid explicitly.
+3. `StrakePower` floods the generating network from the reactors, then for every load with no face-adjacent powered
+   node lays the cheapest unbroken run of conduit through *hidden* structure (hull liner, wing and nacelle core, nose
+   core, never interior air, never a reserved cell, and no outer skin cell but one row of keel-corner cells under a wing root; the airlock's own feed is laid explicitly beside its housing). If no run exists it **throws** and names
+   the load.
+4. `Builder.verify` throws if any equipment cell was overwritten by a later pass.
+
+Tests: `StrakeHullTest` (every load has a face-adjacent node *on the network that reaches a reactor*, no conduit is an
+island, the breaker is in series, no mount faces a wall, the interior is two sealed rooms each with life support, every
+console and the airlock can be walked to, the sightline is clear, she is not a filled box and fits her arena),
+`StrakeReadinessIntegrationTest` (production discovery: shields charge, no load isolated, condition NOMINAL, the beam
+charges) and `StrakeSystemsIntegrationTest` (she lifts off, hovers, flies, stops, turns and strafes under gravity; her
+beam hits a drone and her torpedo tube launches; each of six shield faces absorbs a hit and an overload collapses one face only; the
+breaker splits the network; her lift bank is centred on her centre of mass and out-pushes her weight).
 
 ## Commands
 
@@ -48,23 +78,38 @@ charge, combat loads are not ISOLATED, and the bow beam reaches ready.
 /voidcraftdev ship spawn strake
 ```
 
-Live check: `scripts/strake-live-smoke.sh` (dedicated server). Real-client tour:
-`verification/strake-tour/capture.sh` (eight frames: bow/port/stern/dorsal, bridge entry,
-captain and Helm viewscreens, engineering).
+Live checks: `scripts/strake-live-smoke.sh` (dedicated server). Real-client tour:
+`verification/strake-tour/capture.sh [dir]` writes 19 frames (bow quarter, both beams, stern, dorsal, front, rear, a low
+cinematic, the nacelle engines, the bridge from above, bridge entry, captain and helm viewscreen, bridge consoles,
+bridge looking aft, main hall, airlock, engineering, the reactor towers). `STRAKE_FILM=1` also films a flythrough to
+`strake-tour.mp4`; `STRAKE_PASS=off` runs with the viewscreen's hull-camera pass off; `STRAKE_REMESH=1` rebuilds every
+render section first (a diagnostic).
 
-## Honest remaining lint
+## Honest remaining lint and limits
 
-Live `/voidcraftdev lint` after a fresh spawn (not masked by the smoke script):
+See `docs/decisions/0122-uss-strake-redesign.md` and the pull request's report for the verification record. Known:
 
-- **Power / shields:** PASS — single generating network, consumers reachable, six balanced faces
-- **Propulsion:** PASS power-adjacent; WARN `propulsion.axis_limited` on several axes under the
-  lint's simultaneous full-authority probe (forward flight still moves her in live smoke)
-- **Atmosphere:** FAIL — sealed compartments PASS, but life-support is not assigned into every
-  published room, several voids have no door path from compartment 1, and the airlock controller
-  still lacks a published interior-door / vacuum-door route (`atmosphere.airlock_invalid`,
-  `access.no_airlock`). Survivability WARNs that some reactors / life-support / generators touch
-  no published compartment.
+- `/voidcraftdev lint` reports the airlock as invalid while her controller is parked: the lint reads the airlock's
+  published rows, which for a parked controller carry no layout (`ShipLintAtmosphere`, `ShipLintAccessibility`). It is a
+  lint gap, not a hull defect: run the lint while a cycle is in progress.
+- Her bridge, main hall and engineering are one pressure room joined by open doorways; the survivability checks
+  (`reactors_one_room`, `life_support_one_room`) therefore fail, as they do for the Endeavour. Splitting them with
+  automatic blast doors needs the scripted Damage Control step the Cosco's sandbox runs.
+- She is a heavy hull: 8 main engines give her about 1.9 m/s^2 forward, her turns are slow (STANDARD 250 kN thrusters
+  on a 10,782,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
 
-## Non-goals
+## Real-client evidence and a Valkyrien Skies rendering caveat
 
-No new colors or textures — existing `voidcraft:` blocks only. No Cosco generator / `ScaleTuning`.
+`verification/strake-tour/captures/` holds the 20 stills and the 85 s flythrough (`strake-tour.mp4`) of the final hull,
+taken by `verification/strake-tour/capture.sh` from a real development client under Xvfb (software rendering).
+
+While building the tour, one or two 16x16 hull sections of a ship built *while a client is watching* were missing on
+that client. They are in the server's active-chunk set but not the client's (measured: the client's
+`ClientShip.getActiveChunksSet()` held 40 of the server's 42 chunks), so Valkyrien Skies never adds them to the render
+list. The blocks are present on the client (census 10,782), it is not the viewscreen pass, smart culling, a stale mesh
+or a neighbour chunk. Leaving the ship's load distance and coming back resends the whole ship and fixes it, which the
+tour does (`STRAKE_RELOAD`, default on). This is a Valkyrien Skies client-sync behaviour, not a property of the
+hull, and no Voidcraft code works around it: a player who sees a missing slab of a freshly built ship should walk away
+and come back.
+
+The airlock still (`17-airlock`) is a poor frame: it shows the lock's inner wall, not the doors.

@@ -299,8 +299,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "strake-pad"), r -> {
             BlockCell at = r.context().requireSite().cell(dx, 1, dz);
-            return BlockRegion.between(new BlockCell(at.x() - 20, at.y() - 1, at.z() - 50),
-                    new BlockCell(at.x() + 20, at.y() - 1, at.z() + 50));
+            return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 52),
+                    new BlockCell(at.x() + 24, at.y() - 1, at.z() + 56));
         }));
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(dx, 1, dz),
@@ -468,13 +468,16 @@ public final class SandboxScenario implements ScenarioDefinition {
             double x = blueprint.x();
             double y = blueprint.y();
             double z = blueprint.z();
-            if (z >= 7.0 && z < 10.0 && y >= 1.5 && y < 4.0 && x >= -12.0 && x < -10.0) {
+            double row = StrakeHull.AIRLOCK_Z;
+            if (z >= row && z < row + 1.0 && y >= 1.5 && y < 4.0 && x >= -9.0 && x < -7.0) {
                 return LOCK;
             }
-            if (z >= 6.0 && z < 11.0 && y >= -1.0 && y < 4.5 && x >= -15.0 && x < -12.0) {
+            // Each doorway counts as the side it opens from: a player standing in the outer door
+            // is still outside, and one standing in the inner door is still inside.
+            if (z >= row - 2.0 && z < row + 3.0 && y >= -1.0 && y < 4.5 && x >= -15.0 && x < -9.0) {
                 return OUTSIDE;
             }
-            if (z >= 6.0 && z < 11.0 && y >= 1.5 && y < 4.5 && x >= -10.0 && x < -6.0) {
+            if (z >= row - 2.0 && z < row + 3.0 && y >= 1.5 && y < 4.5 && x >= -7.0 && x < -3.0) {
                 return INSIDE;
             }
             return ELSEWHERE;

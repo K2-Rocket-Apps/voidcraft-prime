@@ -3,6 +3,11 @@
 # Photographs the USS Strake from a real development client after /voidcraftdev ship spawn strake.
 # Copies StrakeTour.java.txt into the client tree for one run and restores afterwards.
 #
+# With STRAKE_FILM=1 it also films a flythrough (exterior orbit, bridge, main hall, engineering) from the
+# Xvfb display with ffmpeg and writes strake-tour.mp4 beside the screenshots.
+#
+# STRAKE_PASS=off runs the client with the viewscreen's hull-camera pass off.
+#
 # Usage: verification/strake-tour/capture.sh [output-dir]
 set -uo pipefail
 
@@ -28,6 +33,8 @@ rm -f "${log}" "${out}"/*.png
 bootstrap_backup="$(mktemp)"
 cp "${bootstrap}" "${bootstrap_backup}"
 process_group=""
+xvfb_pid=""
+ffmpeg_pid=""
 
 restore() {
     if [ -n "${process_group}" ]; then
@@ -38,6 +45,8 @@ restore() {
     rm -f "${harness}"
     cp "${bootstrap_backup}" "${bootstrap}"
     rm -f "${bootstrap_backup}"
+    [ -n "${ffmpeg_pid}" ] && { kill -INT "${ffmpeg_pid}" 2>/dev/null; wait "${ffmpeg_pid}" 2>/dev/null; }
+    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
 }
 trap restore EXIT
 
@@ -64,13 +73,26 @@ renderDistance:12
 narrator:0
 OPTIONS
 
+film="${STRAKE_FILM:-0}"
 launcher=(./gradlew runClient --no-daemon --console=plain -Dvoidcraft.devCommands=true)
+export STRAKE_FILM="${film}"
+export STRAKE_REMESH="${STRAKE_REMESH:-0}"
+# STRAKE_PASS=off turns the main viewscreen's hull-camera pass off (every panel shows its status field).
+if [ "${STRAKE_PASS:-on}" = "off" ]; then
+    export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dvoidcraft.viewscreen.pass=off"
+fi
+xvfb_pid=""
 if [ -z "${DISPLAY:-}" ] || [ "${FORCE_XVFB:-0}" = "1" ]; then
-    if command -v xvfb-run >/dev/null 2>&1; then
-        echo "==> using xvfb-run"
-        launcher=(xvfb-run -a --server-args="-screen 0 1280x720x24" "${launcher[@]}")
+    if command -v Xvfb >/dev/null 2>&1; then
+        display_number="${STRAKE_DISPLAY:-99}"
+        echo "==> using Xvfb :${display_number}"
+        Xvfb ":${display_number}" -screen 0 1280x720x24 >/dev/null 2>&1 &
+        xvfb_pid=$!
+        export DISPLAY=":${display_number}"
+        sleep 2
     fi
 fi
+ffmpeg_pid=""
 
 set -m
 ("${launcher[@]}" >"${log}" 2>&1) &
@@ -80,6 +102,18 @@ set +m
 
 deadline=$((SECONDS + timeout_seconds))
 while [ "${SECONDS}" -lt "${deadline}" ]; do
+    if [ "${film}" = "1" ] && [ -z "${ffmpeg_pid}" ] && grep -q 'STRAKETOUR VIDEO START' "${log}" 2>/dev/null; then
+        ffmpeg -y -loglevel error -f x11grab -draw_mouse 0 -video_size 1280x720 -framerate 20 -i "${DISPLAY}" \
+            -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p "${out}/strake-tour.mp4" &
+        ffmpeg_pid=$!
+        echo "==> filming"
+    fi
+    if [ -n "${ffmpeg_pid}" ] && grep -q 'STRAKETOUR VIDEO STOP' "${log}" 2>/dev/null; then
+        kill -INT "${ffmpeg_pid}" 2>/dev/null
+        wait "${ffmpeg_pid}" 2>/dev/null
+        ffmpeg_pid=""
+        echo "==> film written"
+    fi
     if grep -qE 'STRAKETOUR DONE|STRAKETOUR FAILED' "${log}" 2>/dev/null; then
         break
     fi
@@ -103,14 +137,26 @@ fi
 mkdir -p "${out}"
 copied=0
 for name in \
-    01-strake-bow-quarter \
-    02-strake-port-beam \
-    03-strake-stern-high \
-    04-strake-dorsal \
-    05-strake-bridge-entry \
-    06-strake-captain-viewscreen \
-    07-strake-helm-viewscreen \
-    08-strake-engineering
+    01-bow-quarter \
+    02-port-beam \
+    03-starboard-beam \
+    03c-starboard-high \
+    04-stern-high \
+    05-dorsal \
+    06-front \
+    07-rear \
+    08-low-cinematic \
+    09-nacelle-engines \
+    10-bridge-from-above \
+    11-bridge-entry \
+    12-captain-viewscreen \
+    13-helm-viewscreen \
+    14-bridge-consoles \
+    15-bridge-looking-aft \
+    16-main-hall \
+    17-airlock \
+    18-engineering \
+    19-reactor-towers
 do
     src="run/screenshots/${name}.png"
     if [ -s "${src}" ]; then

@@ -263,14 +263,14 @@ public final class FleetScenario implements ScenarioDefinition {
     /** Skin cells on the Strake matching fleet station bearings. */
     private static BlockCell strakeAim(int index) {
         return switch (index % STATIONS.size()) {
-            case 0 -> new BlockCell(0, 3, StrakeHull.BOW);
-            case 1 -> new BlockCell(-StrakeHull.SPONSON, 3, 18);
-            case 2 -> new BlockCell(StrakeHull.SPONSON, 3, 7);
-            case 3 -> new BlockCell(StrakeHull.SPONSON, 3, -9);
-            case 4 -> new BlockCell(-StrakeHull.SPONSON, 3, 7);
-            case 5 -> new BlockCell(StrakeHull.SPONSON, 3, 18);
-            case 6 -> new BlockCell(0, 3, StrakeHull.STERN);
-            default -> new BlockCell(-StrakeHull.SPONSON, 3, -9);
+            case 0 -> new BlockCell(0, 4, StrakeHull.BOW);
+            case 1 -> new BlockCell(StrakeHull.flank(-1, 4, 23), 4, 23);
+            case 2 -> new BlockCell(StrakeHull.flank(1, 4, -4), 4, -4);
+            case 3 -> new BlockCell(StrakeHull.flank(1, 4, -20), 4, -20);
+            case 4 -> new BlockCell(StrakeHull.flank(-1, 4, -4), 4, -4);
+            case 5 -> new BlockCell(StrakeHull.flank(1, 4, 23), 4, 23);
+            case 6 -> new BlockCell(0, 4, StrakeHull.STERN);
+            default -> new BlockCell(StrakeHull.flank(-1, 4, -20), 4, -20);
         };
     }
 
