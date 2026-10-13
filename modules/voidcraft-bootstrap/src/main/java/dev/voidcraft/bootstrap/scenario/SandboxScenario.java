@@ -482,6 +482,31 @@ public final class SandboxScenario implements ScenarioDefinition {
             }
             return ELSEWHERE;
         }
+
+        /**
+         * Where a point stands relative to the Halcyon's port airlock: a one-cell lock at {@code x = 3, z = -1}
+         * between her inner hatch ({@code x = 2}) and her outer hatch ({@code x = 4}), her deck at {@code y = 1}.
+         *
+         * @param blueprint a point in her blueprint's frame
+         * @return the zone
+         */
+        static Zone halcyon(ModelPoint blueprint) {
+            double x = blueprint.x();
+            double y = blueprint.y();
+            double z = blueprint.z();
+            if (z >= -1.0 && z < 0.0 && y >= 0.5 && y < 3.0 && x >= 3.0 && x < 4.0) {
+                return LOCK;
+            }
+            // Each doorway counts as the side it opens from: a player standing in the outer door
+            // is still outside, and one standing in the inner door is still inside.
+            if (z >= -3.0 && z < 2.0 && y >= -2.0 && y < 3.5 && x >= 4.0 && x < 9.0) {
+                return OUTSIDE;
+            }
+            if (z >= -3.0 && z < 2.0 && y >= 0.5 && y < 3.5 && x >= 0.0 && x < 3.0) {
+                return INSIDE;
+            }
+            return ELSEWHERE;
+        }
     }
 
     /**

@@ -80,6 +80,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
         STRAKE("strake", SandboxScenario.STRAKE, new ArenaPlan(-24, 24, -56, 56, 28)),
+        /** The Halcyon-class runabout (ADR-0125): one Conn seat runs the whole ship. */
+        HALCYON("halcyon", HalcyonHull.SHIP_NAME, HalcyonHull.ARENA),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST));
 
@@ -411,6 +413,18 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                                 ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
                 yield new Standing("the drone stands; /voidcraftdev ship despawn " + number + " takes it away", "",
                         "it");
+            }
+            case HALCYON -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                SandboxScenario.Keeper keeper = new SandboxScenario.Keeper(HalcyonHull.SHIP_NAME,
+                        List.of(new SandboxScenario.AirlockSite("port airlock", HalcyonHull.AIRLOCK_CONTROLLER,
+                                SandboxScenario.Zone::halcyon)));
+                run.monitor(keeper::observe);
+                CrewedShip halcyon = new CrewedShip(HalcyonHull.SHIP_NAME);
+                steps.addAll(HalcyonHull.build(halcyon, "", 0, 0));
+                steps.add(keeper.find(halcyon));
+                yield new Standing("the Halcyon is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her port airlock cycles as you walk up to it; her Conn seat runs every system.", "her");
             }
             case TEMPEST -> {
                 HullProfile profile = HullProfile.TEMPEST;

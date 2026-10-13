@@ -1,0 +1,460 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The Halcyon-class runabout (ADR-0125, plan §8): a fast, light, single-seat escort flown, fought and run from one
+ * Conn seat.
+ *
+ * <p>Nothing here is a fixture or a stand-in. Every system is an ordinary light-class block (Issue #271, ADR-0070)
+ * that production discovery authors exactly as it would for a craft built by hand, and every load is fed through
+ * conduit the hull routes to it. Her one seat is a {@code voidcraft:conn_seat}, whose role holds every command
+ * domain, so one pilot works her helm, weapons, shields, power, sensors and airlock through the ordinary station
+ * pipeline. Repairs still need a body: the pilot stands up and walks to the damage.
+ *
+ * <p>Coordinates are relative to the assembler plate's centre: {@code y = 0} is the belly, {@code +Z} the bow,
+ * {@code +X} port (ADR-0062), {@code +Y} up. She is eleven wide (with her nacelles), six high and twenty-three long:
+ *
+ * <ul>
+ *   <li><b>Cockpit</b> ({@code z = 6..10}): the Conn seat on the centreline under a wraparound canopy of viewport
+ *       panels forward, over and to either side, with a clear deck in front of the seat to stand up into.
+ *   <li><b>Cabin</b> ({@code z = -3..5}): a port-side airlock (one cell between an inner and an outer pressure door,
+ *       its controller in the lock's deck), the light life-support unit and the gravity generator.
+ *   <li><b>Engineering</b> ({@code z = -9..-5}), behind a bulkhead with a walk-through doorway: three light reactor
+ *       cores and storage in the deck.
+ *   <li><b>Chin</b> ({@code z = 11}): two light phaser arrays either side of a light torpedo launcher and its two
+ *       magazines, all facing the bow, so her weapons bear where she points.
+ *   <li><b>Nacelles</b> ({@code x = ±5}): structure carrying four of her ten light lift engines. They are hull, not a
+ *       warp drive; Voidcraft has none, and the Halcyon claims none.
+ *   <li><b>Every axis</b>: two light main engines astern, two reversing thrusters at the bow, a strafing thruster at
+ *       each corner, two in the roof, six light shield emitters (one toward each face) and a point-defence mount
+ *       aft on the roof; a search array looking forward from under the chin and a survey array under the belly.
+ * </ul>
+ */
+public final class HalcyonHull {
+
+    /** Her scenario name. */
+    public static final String SHIP_NAME = "Halcyon";
+    /**
+     * The open air she needs: her hull is x -5..5, z -10..11 and five high, and her pad x -8..8, z -13..14. The
+     * extra height leaves her room to lift off the pad before anyone flies her.
+     */
+    static final ArenaPlan ARENA = new ArenaPlan(-10, 10, -16, 16, 16);
+
+    static final BlockTypeId PLATING = ScenarioHulls.PLATING;
+    static final BlockTypeId WINDOW = AtmosphereTypes.VIEWPORT_PANEL;
+    static final BlockTypeId LIGHT = ScenarioHulls.LIGHT_STRIP;
+    static final BlockTypeId CONDUIT = PowerTypes.CONDUIT_BLOCK;
+    /** The Conn seat and its backrest (ADR-0124). */
+    public static final BlockTypeId CONN_SEAT = new BlockTypeId("voidcraft", "conn_seat");
+    public static final BlockTypeId CONN_SEAT_BACK = new BlockTypeId("voidcraft", "conn_seat_back");
+
+    private static BlockTypeId light(BlockTypeId standard) {
+        return GradedBlocks.variant(standard, ComponentGrade.LIGHT);
+    }
+
+    /** The outermost hull cell either side of the centreline, the nacelles aside. */
+    static final int HALF_WIDTH = 4;
+    /** The nacelles' column either side. */
+    static final int NACELLE = 5;
+    static final int BOW = 10;
+    static final int CHIN = 11;
+    static final int STERN = -10;
+    static final int ROOF = 4;
+    /** The bulkhead between the cabin and engineering. */
+    static final int BULKHEAD = -4;
+    /** The first cockpit row: the canopy covers it and everything forward. */
+    static final int CANOPY_FROM = 6;
+
+    /** Her one seat, facing the bow. */
+    public static final BlockCell CONN = new BlockCell(0, 1, 7);
+    public static final BlockCell CONN_BACK = new BlockCell(0, 2, 7);
+
+    /**
+     * Her plant: three light cores (384 W each, ADR-0070), which carry her whole fit at once, point defence's 400 W
+     * included, measured in process (ADR-0125). The first is the one her network is traced from.
+     */
+    public static final List<BlockCell> REACTORS = List.of(new BlockCell(-1, 0, -7), new BlockCell(-1, 0, -6),
+            new BlockCell(1, 0, -6));
+    public static final BlockCell REACTOR = REACTORS.get(0);
+    public static final BlockCell BATTERY = new BlockCell(1, 0, -7);
+    public static final BlockCell LIFE_SUPPORT = new BlockCell(-3, 1, 2);
+    public static final BlockCell GRAVITY = new BlockCell(-3, 1, -2);
+
+    public static final BlockCell AIRLOCK_CONTROLLER = new BlockCell(3, 0, -1);
+    public static final List<BlockCell> OUTER_HATCH = List.of(new BlockCell(4, 1, -1), new BlockCell(4, 2, -1));
+    public static final List<BlockCell> INNER_HATCH = List.of(new BlockCell(2, 1, -1), new BlockCell(2, 2, -1));
+
+    public static final List<BlockCell> PHASERS = List.of(new BlockCell(-2, 1, CHIN), new BlockCell(2, 1, CHIN));
+    public static final BlockCell LAUNCHER = new BlockCell(0, 1, CHIN);
+    public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 1, CHIN), new BlockCell(1, 1, CHIN));
+    public static final BlockCell POINT_DEFENSE = new BlockCell(1, ROOF, -9);
+    public static final BlockCell SEARCH_ARRAY = new BlockCell(0, 0, CHIN);
+    public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 0, -3);
+
+    public static final BlockCell FORWARD_EMITTER = new BlockCell(-1, 0, 9);
+    public static final BlockCell AFT_EMITTER = new BlockCell(-1, 0, -9);
+    public static final BlockCell PORT_EMITTER = new BlockCell(HALF_WIDTH, 0, 4);
+    public static final BlockCell STARBOARD_EMITTER = new BlockCell(-HALF_WIDTH, 0, 4);
+    public static final BlockCell DORSAL_EMITTER = new BlockCell(-1, ROOF, 0);
+    public static final BlockCell VENTRAL_EMITTER = new BlockCell(1, 0, -3);
+    public static final List<BlockCell> EMITTERS = List.of(FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER,
+            STARBOARD_EMITTER, DORSAL_EMITTER, VENTRAL_EMITTER);
+
+    public static final List<BlockCell> MAIN_ENGINES = List.of(new BlockCell(-2, 2, STERN), new BlockCell(2, 2, STERN));
+    public static final List<BlockCell> LIFT_ENGINES = List.of(new BlockCell(-NACELLE, 0, -8),
+            new BlockCell(NACELLE, 0, -8), new BlockCell(-NACELLE, 0, -3), new BlockCell(NACELLE, 0, -3),
+            new BlockCell(-3, 0, 8), new BlockCell(3, 0, 8), new BlockCell(-3, 0, 3), new BlockCell(3, 0, 3),
+            new BlockCell(-3, 0, -6), new BlockCell(3, 0, -6));
+    /** Strafe and yaw: one at each end of each side, exhausting outboard; the aft pair in the nacelles' flanks. */
+    public static final List<BlockCell> SIDE_THRUSTERS = List.of(new BlockCell(-HALF_WIDTH, 2, 9),
+            new BlockCell(HALF_WIDTH, 2, 9), new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
+    /** Astern: at the bow either side of the canopy, exhausting forward. */
+    public static final List<BlockCell> REVERSE_THRUSTERS =
+            List.of(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW));
+    /** Down: in the roof, exhausting up. */
+    public static final List<BlockCell> DOWN_THRUSTERS =
+            List.of(new BlockCell(-2, ROOF, -6), new BlockCell(2, ROOF, -6));
+
+    private HalcyonHull() {
+    }
+
+    /** @return what discovery must author before the Halcyon counts as built */
+    static ScenarioBuild.Fitted fitted() {
+        return ScenarioBuild.fitted(List.of(StationRoles.CONN),
+                PowerTypes.GENERATOR, REACTORS.size(),
+                PowerTypes.STORAGE, 1,
+                ShieldEmitterTypes.EMITTER, EMITTERS.size(),
+                WeaponTypes.PHASER_ARRAY, PHASERS.size(),
+                LauncherTypes.LAUNCHER_MOUNT, 1,
+                LauncherTypes.MAGAZINE, MAGAZINES.size(),
+                PointDefenseTypes.MOUNT, 1,
+                SensorTypes.SEARCH_ARRAY, 1,
+                SensorTypes.SURVEY_ARRAY, 1,
+                ThrusterTypes.MAIN_ENGINE, MAIN_ENGINES.size(),
+                ThrusterTypes.LIFT_ENGINE, LIFT_ENGINES.size(),
+                ThrusterTypes.MANEUVERING_THRUSTER,
+                SIDE_THRUSTERS.size() + REVERSE_THRUSTERS.size() + DOWN_THRUSTERS.size(),
+                AtmosphereTypes.LIFE_SUPPORT, 1,
+                AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
+                AtmosphereTypes.DOOR, OUTER_HATCH.size() + INNER_HATCH.size(),
+                GravityGeneratorTypes.GENERATOR, 1);
+    }
+
+    /**
+     * Her pad, her build and her announcement, at an offset from the arena origin. Nobody boards her to set her
+     * up: her one light core runs under its rating (ADR-0070), so no engineer caps it (#241 is the standard core's).
+     *
+     * @param halcyon her crew record, whose name is her scenario name
+     * @param prefix put before every label; empty for a lone Halcyon
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @return the setup steps
+     */
+    static List<ScenarioStep> build(CrewedShip halcyon, String prefix, int dx, int dz) {
+        String name = halcyon.name();
+        String pad = prefix.isEmpty() ? "halcyon-pad" : prefix + "-halcyon-pad";
+        String built = prefix.isEmpty() ? "halcyon-built" : prefix + "-halcyon-built";
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, pad, r -> {
+            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
+            return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 13),
+                    new BlockCell(at.x() + 8, at.y() - 1, at.z() + 14));
+        }));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name, r -> r.context().requireSite().cell(dx, 1, dz),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint(), fitted()));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, built, "announce the ship",
+                r -> r.beat(name + " built: " + blueprint().size() + " blocks, "
+                        + r.context().systems().registry().recordsOf(halcyon.ship(r.context()).key()).size()
+                        + " components discovered; her Conn seat is free")));
+        return steps;
+    }
+
+    /**
+     * The Halcyon's blocks.
+     *
+     * @return the blueprint, relative to the plate centre, bow along {@code +Z}
+     */
+    public static Blueprint blueprint() {
+        Builder builder = new Builder();
+        builder.structure();
+        builder.equipment();
+        builder.power();
+        builder.dress();
+        builder.verify();
+        return builder.ship;
+    }
+
+    /** The loads the hull feeds: every powered piece of equipment. */
+    static List<BlockCell> loads() {
+        List<BlockCell> loads = new ArrayList<>();
+        loads.add(LIFE_SUPPORT);
+        loads.add(GRAVITY);
+        loads.add(AIRLOCK_CONTROLLER);
+        loads.addAll(OUTER_HATCH);
+        loads.addAll(INNER_HATCH);
+        loads.addAll(PHASERS);
+        loads.add(LAUNCHER);
+        loads.addAll(MAGAZINES);
+        loads.add(POINT_DEFENSE);
+        loads.add(SEARCH_ARRAY);
+        loads.add(SURVEY_ARRAY);
+        loads.addAll(EMITTERS);
+        loads.addAll(MAIN_ENGINES);
+        loads.addAll(LIFT_ENGINES);
+        loads.addAll(SIDE_THRUSTERS);
+        loads.addAll(REVERSE_THRUSTERS);
+        loads.addAll(DOWN_THRUSTERS);
+        return loads;
+    }
+
+    private static final class Builder {
+
+        final Blueprint ship = new Blueprint();
+        final Map<BlockCell, BlockTypeId> equipment = new LinkedHashMap<>();
+
+        void structure() {
+            // Belly: the whole body, then the chin.
+            ship.fill(new BlockCell(-HALF_WIDTH, 0, STERN), new BlockCell(HALF_WIDTH, 0, BOW), PLATING);
+            ship.fill(new BlockCell(-2, 0, CHIN), new BlockCell(2, 0, CHIN), PLATING);
+            // Side walls, three cells of headroom.
+            ship.fill(new BlockCell(-HALF_WIDTH, 1, STERN), new BlockCell(-HALF_WIDTH, 3, BOW - 1), PLATING);
+            ship.fill(new BlockCell(HALF_WIDTH, 1, STERN), new BlockCell(HALF_WIDTH, 3, BOW - 1), PLATING);
+            // Stern and bow walls; the bow's upper rows are the canopy's front.
+            ship.fill(new BlockCell(-3, 1, STERN), new BlockCell(3, 3, STERN), PLATING);
+            ship.fill(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW), PLATING);
+            ship.fill(new BlockCell(-3, 2, BOW), new BlockCell(-3, 3, BOW), PLATING);
+            ship.fill(new BlockCell(3, 2, BOW), new BlockCell(3, 3, BOW), PLATING);
+            ship.fill(new BlockCell(-2, 2, BOW), new BlockCell(2, 3, BOW), WINDOW);
+            // Roof, with the canopy over the cockpit.
+            ship.fill(new BlockCell(-HALF_WIDTH, ROOF, STERN), new BlockCell(HALF_WIDTH, ROOF, BOW), PLATING);
+            ship.fill(new BlockCell(-3, ROOF, CANOPY_FROM), new BlockCell(3, ROOF, BOW - 1), WINDOW);
+            // The canopy's sides.
+            ship.fill(new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM), new BlockCell(-HALF_WIDTH, 3, BOW - 1), WINDOW);
+            ship.fill(new BlockCell(HALF_WIDTH, 2, CANOPY_FROM), new BlockCell(HALF_WIDTH, 3, BOW - 1), WINDOW);
+            // The bulkhead to engineering, with a doorway on the centreline.
+            ship.fill(new BlockCell(-3, 1, BULKHEAD), new BlockCell(3, 3, BULKHEAD), PLATING);
+            ship.clear(new BlockCell(0, 1, BULKHEAD));
+            ship.clear(new BlockCell(0, 2, BULKHEAD));
+            // Nacelles: a column of hull either side aft, from the belly to the second deck row.
+            ship.fill(new BlockCell(-NACELLE, 0, STERN), new BlockCell(-NACELLE, 2, -2), PLATING);
+            ship.fill(new BlockCell(NACELLE, 0, STERN), new BlockCell(NACELLE, 2, -2), PLATING);
+            // The airlock's walls: the lock is one cell (x = 3, z = -1) between the two hatches, and the inner
+            // hatch stands in a short wall of its own, with a lintel over it.
+            ship.fill(new BlockCell(2, 1, 0), new BlockCell(3, 3, 0), PLATING);
+            ship.fill(new BlockCell(2, 1, -2), new BlockCell(3, 3, -2), PLATING);
+            ship.fill(new BlockCell(2, 3, -1), new BlockCell(3, 3, -1), PLATING);
+        }
+
+        void equipment() {
+            place(CONN, CONN_SEAT, BlockFacing.SOUTH);
+            place(CONN_BACK, CONN_SEAT_BACK, BlockFacing.SOUTH);
+            for (BlockCell core : REACTORS) {
+                place(core, light(PowerTypes.REACTOR_CORE_BLOCK), null);
+            }
+            place(BATTERY, light(PowerTypes.STORAGE_BLOCK), null);
+            place(LIFE_SUPPORT, light(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK), null);
+            place(GRAVITY, GravityGeneratorTypes.GENERATOR_BLOCK, null);
+            place(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, null);
+            for (BlockCell door : OUTER_HATCH) {
+                place(door, AtmosphereTypes.PRESSURE_DOOR, null);
+            }
+            for (BlockCell door : INNER_HATCH) {
+                place(door, AtmosphereTypes.PRESSURE_DOOR, null);
+            }
+            for (BlockCell phaser : PHASERS) {
+                place(phaser, light(WeaponTypes.PHASER_ARRAY_BLOCK), BlockFacing.SOUTH);
+            }
+            place(LAUNCHER, light(LauncherTypes.LAUNCHER_MOUNT_BLOCK), BlockFacing.SOUTH);
+            for (BlockCell magazine : MAGAZINES) {
+                place(magazine, light(LauncherTypes.MAGAZINE_BLOCK), null);
+            }
+            place(POINT_DEFENSE, light(PointDefenseTypes.MOUNT_BLOCK), BlockFacing.UP);
+            place(SEARCH_ARRAY, light(SensorTypes.SEARCH_ARRAY_BLOCK), BlockFacing.SOUTH);
+            place(SURVEY_ARRAY, light(SensorTypes.SURVEY_ARRAY_BLOCK), BlockFacing.DOWN);
+            for (BlockCell emitter : EMITTERS) {
+                place(emitter, light(ShieldEmitterTypes.EMITTER_BLOCK), null);
+            }
+            // The facing is where the exhaust goes (ADR-0046): mains aft, lifts down, the rest outboard.
+            for (BlockCell engine : MAIN_ENGINES) {
+                place(engine, light(ThrusterTypes.MAIN_ENGINE_BLOCK), BlockFacing.NORTH);
+            }
+            for (BlockCell engine : LIFT_ENGINES) {
+                place(engine, light(ThrusterTypes.LIFT_ENGINE_BLOCK), BlockFacing.DOWN);
+            }
+            BlockTypeId thruster = light(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK);
+            for (BlockCell cell : SIDE_THRUSTERS) {
+                place(cell, thruster, cell.x() < 0 ? BlockFacing.WEST : BlockFacing.EAST);
+            }
+            for (BlockCell cell : REVERSE_THRUSTERS) {
+                place(cell, thruster, BlockFacing.SOUTH);
+            }
+            for (BlockCell cell : DOWN_THRUSTERS) {
+                place(cell, thruster, BlockFacing.UP);
+            }
+        }
+
+        private void place(BlockCell cell, BlockTypeId type, BlockFacing facing) {
+            if (facing == null) {
+                ship.set(cell, type);
+            } else {
+                ship.set(cell, type, facing);
+            }
+            equipment.put(cell, type);
+        }
+
+        /**
+         * A spine of conduit from the reactor, then for each load the shortest run through plain hull to the
+         * network, so every load touches conduit the reactor feeds. Conduit only ever replaces plating: never a
+         * window, never equipment, never open deck.
+         */
+        void power() {
+            for (int z = STERN + 1; z <= BOW - 1; z++) {
+                BlockCell cell = new BlockCell(0, 0, z);
+                if (!equipment.containsKey(cell)) {
+                    ship.set(cell, CONDUIT);
+                }
+            }
+            for (BlockCell load : loads()) {
+                feed(load);
+            }
+        }
+
+        private void feed(BlockCell load) {
+            if (touchesConduit(load)) {
+                return;
+            }
+            Deque<BlockCell> queue = new ArrayDeque<>();
+            Map<BlockCell, BlockCell> cameFrom = new HashMap<>();
+            Set<BlockCell> seen = new HashSet<>();
+            for (BlockCell next : neighbours(load)) {
+                if (plain(next)) {
+                    queue.add(next);
+                    seen.add(next);
+                }
+            }
+            while (!queue.isEmpty()) {
+                BlockCell cell = queue.poll();
+                if (touchesConduit(cell)) {
+                    for (BlockCell step = cell; step != null; step = cameFrom.get(step)) {
+                        ship.set(step, CONDUIT);
+                    }
+                    return;
+                }
+                for (BlockCell next : neighbours(cell)) {
+                    if (plain(next) && seen.add(next)) {
+                        cameFrom.put(next, cell);
+                        queue.add(next);
+                    }
+                }
+            }
+            throw new IllegalStateException("Halcyon: no conduit route reaches the load at " + load);
+        }
+
+        private boolean touchesConduit(BlockCell cell) {
+            for (BlockCell next : neighbours(cell)) {
+                Blueprint.Placement placed = ship.blocks().get(next);
+                if (placed != null && placed.type().equals(CONDUIT)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean plain(BlockCell cell) {
+            Blueprint.Placement placed = ship.blocks().get(cell);
+            return placed != null && placed.type().equals(PLATING) && !equipment.containsKey(cell);
+        }
+
+        void dress() {
+            // Ceiling lights over the cabin and engineering, a strip along each nacelle.
+            for (BlockCell cell : List.of(new BlockCell(-2, ROOF, 2), new BlockCell(2, ROOF, 2),
+                    new BlockCell(-2, ROOF, -2), new BlockCell(2, ROOF, -2), new BlockCell(0, ROOF, -7))) {
+                if (plain(cell)) {
+                    ship.set(cell, LIGHT);
+                }
+            }
+            for (int z = STERN + 1; z <= -3; z += 2) {
+                for (int side : new int[] {-NACELLE, NACELLE}) {
+                    BlockCell cell = new BlockCell(side, 2, z);
+                    if (plain(cell)) {
+                        ship.set(cell, LIGHT);
+                    }
+                }
+            }
+        }
+
+        /** Fails loudly if any equipment was overwritten or any load is left dark. */
+        void verify() {
+            for (Map.Entry<BlockCell, BlockTypeId> entry : equipment.entrySet()) {
+                Blueprint.Placement placed = ship.blocks().get(entry.getKey());
+                if (placed == null || !placed.type().equals(entry.getValue())) {
+                    throw new IllegalStateException("Halcyon: " + entry.getValue() + " at " + entry.getKey()
+                            + " was overwritten");
+                }
+            }
+            Set<BlockCell> network = connectedConduit(REACTOR);
+            for (BlockCell load : loads()) {
+                boolean fed = false;
+                for (BlockCell next : neighbours(load)) {
+                    fed |= network.contains(next);
+                }
+                if (!fed) {
+                    throw new IllegalStateException(
+                            "Halcyon: the load at " + load + " is not on the reactor's network");
+                }
+            }
+        }
+
+        /** Every conduit cell connected to the conduit beside {@code source}. */
+        Set<BlockCell> connectedConduit(BlockCell source) {
+            Set<BlockCell> network = new HashSet<>();
+            Deque<BlockCell> queue = new ArrayDeque<>();
+            for (BlockCell next : neighbours(source)) {
+                Blueprint.Placement placed = ship.blocks().get(next);
+                if (placed != null && placed.type().equals(CONDUIT) && network.add(next)) {
+                    queue.add(next);
+                }
+            }
+            while (!queue.isEmpty()) {
+                for (BlockCell next : neighbours(queue.poll())) {
+                    Blueprint.Placement placed = ship.blocks().get(next);
+                    if (placed != null && placed.type().equals(CONDUIT) && network.add(next)) {
+                        queue.add(next);
+                    }
+                }
+            }
+            return network;
+        }
+    }
+
+    static List<BlockCell> neighbours(BlockCell cell) {
+        return List.of(new BlockCell(cell.x() + 1, cell.y(), cell.z()), new BlockCell(cell.x() - 1, cell.y(), cell.z()),
+                new BlockCell(cell.x(), cell.y() + 1, cell.z()), new BlockCell(cell.x(), cell.y() - 1, cell.z()),
+                new BlockCell(cell.x(), cell.y(), cell.z() + 1), new BlockCell(cell.x(), cell.y(), cell.z() - 1));
+    }
+}

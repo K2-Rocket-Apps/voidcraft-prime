@@ -226,7 +226,8 @@ final class ScenarioHarness {
             EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
             EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN,
             EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN,
-            EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS);
+            EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS,
+            HalcyonHull.CONN_SEAT, StationRoles.CONN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
@@ -236,7 +237,8 @@ final class ScenarioHarness {
             StationRoles.SCIENCE, ControlSharing.SHARED,
             StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE,
             StationRoles.VIEWSCREEN, ControlSharing.SHARED,
-            StationRoles.OPERATIONS, ControlSharing.SHARED);
+            StationRoles.OPERATIONS, ControlSharing.SHARED,
+            StationRoles.CONN, ControlSharing.EXCLUSIVE);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -670,7 +672,7 @@ final class ScenarioHarness {
         stationProtocol = new StationProtocol(stations, StationPolicy.standard(), StationPermissions.standard(),
                 world.proximity(), Optional.empty(), sides);
         helmCommands = new HelmCommands(helm);
-        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
+        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES));
         PowerCommands powerCommands = new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =
                 new PowerAllocationCommands(allocation, new StationSwitchAuthority(stationProtocol));
