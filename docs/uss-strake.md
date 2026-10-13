@@ -97,3 +97,19 @@ See `docs/decisions/0122-uss-strake-redesign.md` and the pull request's report f
   automatic blast doors needs the scripted Damage Control step the Cosco's sandbox runs.
 - She is a heavy hull: 8 main engines give her about 1.9 m/s^2 forward, her turns are slow (STANDARD 250 kN thrusters
   on a 10,782,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
+
+## Real-client evidence and a Valkyrien Skies rendering caveat
+
+`verification/strake-tour/captures/` holds the 20 stills and the 85 s flythrough (`strake-tour.mp4`) of the final hull,
+taken by `verification/strake-tour/capture.sh` from a real development client under Xvfb (software rendering).
+
+While building the tour, one or two 16x16 hull sections of a ship built *while a client is watching* were missing on
+that client. They are in the server's active-chunk set but not the client's (measured: the client's
+`ClientShip.getActiveChunksSet()` held 40 of the server's 42 chunks), so Valkyrien Skies never adds them to the render
+list. The blocks are present on the client (census 10,782), it is not the viewscreen pass, smart culling, a stale mesh
+or a neighbour chunk. Leaving the ship's load distance and coming back resends the whole ship and fixes it, which the
+tour does (`STRAKE_RELOAD`, default on). This is a Valkyrien Skies client-sync behaviour, not a property of the
+hull, and no Voidcraft code works around it: a player who sees a missing slab of a freshly built ship should walk away
+and come back.
+
+The airlock still (`17-airlock`) is a poor frame: it shows the lock's inner wall, not the doors.
