@@ -202,9 +202,9 @@ drive_crash() {
     ask live "vcmatch status"
     local tag x y z
     tag="$(status_field 'crew tag (voidcraft\.match\.[0-9a-f]+\.1)')"
-    x="$(status_field 'Endeavour A1 \(ship#\d+\)[^\n]*, at (-?[0-9.]+) -?[0-9.]+ -?[0-9.]+')"
-    y="$(status_field 'Endeavour A1 \(ship#\d+\)[^\n]*, at -?[0-9.]+ (-?[0-9.]+) -?[0-9.]+')"
-    z="$(status_field 'Endeavour A1 \(ship#\d+\)[^\n]*, at -?[0-9.]+ -?[0-9.]+ (-?[0-9.]+)')"
+    x="$(status_field 'Endeavour A1=ship#\d+[^\n]*, at (-?[0-9.]+) -?[0-9.]+ -?[0-9.]+')"
+    y="$(status_field 'Endeavour A1=ship#\d+[^\n]*, at -?[0-9.]+ (-?[0-9.]+) -?[0-9.]+')"
+    z="$(status_field 'Endeavour A1=ship#\d+[^\n]*, at -?[0-9.]+ -?[0-9.]+ (-?[0-9.]+)')"
     printf 'CREW_TAG=%s\nA1_AT=%s %s %s\n' "${tag}" "${x}" "${y}" "${z}" >> "${summary_file}"
     local sx sy sz
     sx="$(python3 -c "print(int(float('${x:-0}')))")"
@@ -259,7 +259,16 @@ drive_recover() {
     for n in 1 2 3 4 5 6 7 8 9 10; do
         echo "vcmatch start 1 20"
         wait_for_line "match ${n}: RESETTING -> IDLE" 400 || break
-        sleep 2
+        # Each deleted ship's saved shipyard is purged once none of its chunks is loaded (ADR-0124 D7): two a match,
+        # and the two of the dead match the crash sweep deleted.
+        local purge_wait=0
+        while [ "$(count_lines 'purged the deleted ship.s saved shipyard')" -lt $((2 * n + 2)) ] \
+                && [ "${purge_wait}" -lt 120 ]; do
+            sleep 1
+            purge_wait=$((purge_wait + 1))
+        done
+        echo "say ARENA-PURGED-${n}-$(count_lines 'purged the deleted ship.s saved shipyard')"
+        sleep 1
         echo "save-all flush"
         local saves
         saves="$(count_lines 'Saved the game')"
@@ -303,17 +312,19 @@ pose_of() {
 
 drive_fly() {
     ready || { echo "stop"; return 0; }
-    start_client || { echo "stop"; return 0; }
-    wait_for_line "${client_name} joined the game" 600 || { echo "stop"; return 0; }
-    sleep 5
-    echo "gamemode spectator ${client_name}"
-    echo "execute in voidcraft:space run tp ${client_name} ${arena_x} $((arena_y + 40)) ${arena_z}"
+    if [ "${ARENA_CLIENT:-0}" = 1 ]; then
+        start_client || { echo "stop"; return 0; }
+        wait_for_line "${client_name} joined the game" 600 || { echo "stop"; return 0; }
+        sleep 5
+        echo "gamemode spectator ${client_name}"
+        echo "execute in voidcraft:space run tp ${client_name} ${arena_x} $((arena_y + 40)) ${arena_z}"
+    fi
     echo "vcmatch start 1 300"
     wait_for_line 'match 1: COUNTDOWN -> LIVE' 400 || { echo "stop"; return 0; }
-    echo "gamemode spectator ${client_name}"
+    [ "${ARENA_CLIENT:-0}" = 1 ] && echo "gamemode spectator ${client_name}"
     ask live "vcmatch status"
     local a1
-    a1="$(status_field 'Side A Endeavour A1 \(ship#(\d+)\)')"
+    a1="$(status_field 'Side A Endeavour A1=ship#(\d+)')"
     printf 'FLY_A1=%s\n' "${a1}" >> "${summary_file}"
     # North, out through the volume's north face (z = 40,000 - 192), 120 m beyond it.
     echo "voidcraftdev helm ${a1} autopilot goto ${arena_x} ${arena_y} $((arena_z - 320))"
@@ -326,31 +337,50 @@ drive_fly() {
         fi
     done
     pose_of "${a1}" out
+    sleep 2
+    ask out_status "vcmatch status"
     wait_for_line 'match 1: LIVE -> ENDED' 120 || true
     wait_for_line 'match 1: RESETTING -> IDLE' 120 || true
     ask after_match "vcmatch status"
 
-    # Issue #294 re-run: a small ship at rest far outside anything forced keeps moving.
+    # Issue #315's performance ask, on a match of its own (headless, ADR-0120 D4 rule 6 abandons a match 60 s after it
+    # goes live, so it cannot share the flight's): the whole server tick and the chunks held while the alpha arena's
+    # match is live and nobody flies, over 40 s.
+    echo "vcmatch start 1 300"
+    wait_for_line 'match 2: COUNTDOWN -> LIVE' 400 || true
+    echo "voidcraftdev space stats reset"
+    sleep 40
+    ask live_stats "voidcraftdev space stats"
+    ask live_forced "execute in voidcraft:space run forceload query"
+    echo "vcmatch abort"
+    wait_for_line 'match 2: RESETTING -> IDLE' 120 || true
+
+    # Issue #294 re-run, in the overworld where it happened (gravity, terrain the physics must have loaded): a small
+    # ship flown out of every chunk anything forced, held at rest by the Helm's All Stop, keeps moving when flown.
     local far_x=60000 far_z=60000
-    echo "execute in voidcraft:space run tp ${client_name} ${far_x} $((arena_y + 60)) $((far_z - 200))"
-    echo "execute in voidcraft:space run voidcraftdev ship spawn endeavour ${far_x} ${arena_y} ${far_z}"
+    [ "${ARENA_CLIENT:-0}" = 1 ] && echo "execute in minecraft:overworld run tp ${client_name} ${far_x} 40 $((far_z - 200))"
+    echo "execute in minecraft:overworld run voidcraftdev ship spawn endeavour ${far_x} -60 ${far_z}"
     wait_for_line 'spawn [0-9]+ .*(built|BUILT|stands)' 400 || true
     sleep 5
     ask spawned "voidcraftdev ship spawned"
     local ship
     ship="$(status_field 'ship#(\d+)')"
     printf 'REST_SHIP=%s\n' "${ship}" >> "${summary_file}"
-    echo "voidcraftdev helm ${ship} autopilot goto ${far_x} ${arena_y} $((far_z - 400))"
-    for i in $(seq 1 30); do
+    pose_of "${ship}" built
+    local alt
+    alt="$(status_field '9 pose: at \(-?[0-9.]+, (-?[0-9.]+), -?[0-9.]+\)')"
+    alt="$(python3 -c "print(int(float('${alt:-0}')) + 20)")"
+    echo "voidcraftdev helm ${ship} autopilot goto ${far_x} ${alt} $((far_z - 400))"
+    for i in $(seq 1 40); do
         sleep 4
         pose_of "${ship}" "out-${i}"
-        if grep -qE 'autopilot (arrived|let go|released)|nav: .*(ARRIVED|arrived)' "${current_log}"; then
+        if grep -qE 'lastRelease=(ARRIVED|arrived)|autopilot=OFF.*lastRelease=[A-Z]' "${current_log}"; then
             break
         fi
     done
     echo "voidcraftdev helm ${ship} stop"
     sleep 20
-    ask forced_far "execute in voidcraft:space run forceload query"
+    ask forced_far "execute in minecraft:overworld run forceload query"
     pose_of "${ship}" rest-1
     sleep 5
     pose_of "${ship}" rest-2

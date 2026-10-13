@@ -290,6 +290,30 @@ public interface ScenarioStage {
     }
 
     /**
+     * The shipyard claim a physics-engine ship holds: the block region the engine gave her model space in, which no
+     * other ship is ever given (Issue #315).
+     *
+     * @param ticket her plate's ticket
+     * @return her claim, or empty when the engine no longer has her or the stage cannot say
+     */
+    default Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        return Optional.empty();
+    }
+
+    /**
+     * Deletes the world's saved chunks of a deleted ship's shipyard claim (Issue #315, ADR-0124 D7): the engine never
+     * reuses a claim, so without this every ship a match deletes leaves her region files in the save for good. Only
+     * region files wholly inside the claim are touched, and only once none of their chunks is loaded; the stage's own
+     * file-handling thread closes and deletes them, so nothing reads or writes one at the same time.
+     *
+     * @param claim a deleted ship's claim
+     * @return what happened
+     */
+    default Purge purgeShipyard(ShipyardClaim claim) {
+        return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "this stage cannot delete saved chunks");
+    }
+
+    /**
      * Where a player stands now, without recording anything: for a scenario that reacts to where its
      * player walks, as an airlock that cycles when someone steps up to it does.
      *
@@ -418,6 +442,54 @@ public interface ScenarioStage {
      *     heightmap reads the roof rather than the ground
      */
     record BuildLimits(int minY, int maxY, boolean ceiling) {
+    }
+
+    /**
+     * A shipyard claim, in chunk columns, inclusive.
+     *
+     * @param dimension the dimension whose save holds it
+     * @param minChunkX lowest chunk x
+     * @param minChunkZ lowest chunk z
+     * @param maxChunkX highest chunk x
+     * @param maxChunkZ highest chunk z
+     */
+    record ShipyardClaim(DimensionKey dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+        public ShipyardClaim {
+            Objects.requireNonNull(dimension, "dimension");
+            if (maxChunkX < minChunkX || maxChunkZ < minChunkZ) {
+                throw new IllegalArgumentException("an empty claim");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return dimension + " chunks " + minChunkX + "," + minChunkZ + " to " + maxChunkX + "," + maxChunkZ;
+        }
+    }
+
+    /**
+     * What one {@link #purgeShipyard} did.
+     *
+     * @param status whether it deleted, must wait, or cannot
+     * @param files how many region files it deleted
+     * @param bytes how many bytes they held
+     * @param detail why it waits or cannot, or what it deleted
+     */
+    record Purge(Status status, int files, long bytes, String detail) {
+        /** Whether a purge happened. */
+        public enum Status {
+            /** Every region file of the claim is gone (or there were none). */
+            PURGED,
+            /** A chunk of the claim is still loaded, or its dimension is: try again later. */
+            WAITING,
+            /** This stage cannot, or the claim is not one it may touch; never retried. */
+            UNSUPPORTED
+        }
+
+        public Purge {
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(detail, "detail");
+        }
     }
 
     /**

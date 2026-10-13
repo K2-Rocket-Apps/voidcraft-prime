@@ -104,8 +104,10 @@ public final class MatchRuntime implements MatchControl {
     static final int DELETE_ATTEMPTS = 3;
     /** How long the crash sweep keeps looking for tagged entities as the listed chunks' entities load. */
     static final int SWEEP_ENTITY_GRACE_TICKS = 100;
-    /** How long the crash sweep waits for a listed ship it deleted to be retired before it decides on her records. */
-    static final int SWEEP_SETTLE_TICKS = 400;
+    /** How often a deleted ship's saved shipyard is tried for a purge while one of its chunks is still loaded. */
+    static final int PURGE_PERIOD_TICKS = 20;
+    /** How often the reset, and the crash sweep while it waits, look over the whole world for what is left. */
+    static final int RESET_CHECK_TICKS = 10;
     /** The game mode participants hold during a match (ADR-0120 D8). */
     static final String MATCH_GAME_MODE = "adventure";
     /** The shortest and longest time limit an operator may set. */
@@ -177,6 +179,12 @@ public final class MatchRuntime implements MatchControl {
     private Optional<String> arenaRefusal;
     private CrashSweep sweep;
     private String sweepSummary = "";
+    private int purgeTicks;
+    private int shipyardsPurged;
+    private int regionFilesPurged;
+    private long bytesPurged;
+    /** Record files the composition root removed for the dead match before any store loaded (ADR-0124 D5). */
+    private int recordsPrunedAtBoot;
     private Match match;
     private int matches;
     private String last = "";
@@ -479,6 +487,15 @@ public final class MatchRuntime implements MatchControl {
      * @param drained this tick's station drain answers, which a setup engineer's presses read
      */
     public void tick(List<CommandAcknowledgement> drained) {
+        if (ledger.purging()) {
+            try {
+                purgeShipyards();
+            } catch (RuntimeException broken) {
+                // The ledger could not be written: logged, and the purge is tried again; never thrown into the tick.
+                faults++;
+                LOGGER.error("match: the shipyard purge failed; it is tried again", broken);
+            }
+        }
         Match current = match;
         if (current == null) {
             if (!sweep.done() || arenaRefusal == null) {
@@ -581,8 +598,14 @@ public final class MatchRuntime implements MatchControl {
             case RESETTING -> {
                 retryDeletions(current);
                 List<String> left = remainingShips(current);
-                List<String> unclean = leftovers(current, false);
-                if (left.isEmpty() && unclean.isEmpty()) {
+                // The world-wide checks (every engine ship, every loaded entity) run once the ships are gone, and then
+                // at most every RESET_CHECK_TICKS, not every tick.
+                boolean check = left.isEmpty() && (inState % RESET_CHECK_TICKS == 0
+                        || inState >= current.definition.resetWatchdogTicks());
+                if (check) {
+                    tidy(current);
+                }
+                if (check && leftovers(current, false).isEmpty()) {
                     finishReset(current, current.resetCause);
                 } else if (inState >= current.definition.resetWatchdogTicks()) {
                     if (!left.isEmpty()) {
@@ -827,6 +850,56 @@ public final class MatchRuntime implements MatchControl {
         MatchArenaLedger.Snapshot held = ledger.snapshot();
         lines.add("Ledger: " + held.ships().size() + " ship(s), " + held.chunkCount() + " forced chunk(s), "
                 + held.keys().size() + " key(s)");
+        lines.add("Shipyards: " + held.purges().size() + " to purge; " + shipyardsPurged + " purged since start ("
+                + regionFilesPurged + " region file(s), " + bytesPurged + " bytes)");
+    }
+
+    /**
+     * Deletes the saved chunks of every deleted match ship's shipyard the ledger lists (ADR-0124 D7), at most once a
+     * second, from whatever state the match is in: Valkyrien Skies never reuses a shipyard claim, so without this the
+     * save grows by each deleted ship's region files. A claim with a chunk still loaded waits for the next try; one the
+     * stage cannot purge is dropped with a warning rather than tried for ever.
+     */
+    private void purgeShipyards() {
+        if (++purgeTicks < PURGE_PERIOD_TICKS) {
+            return;
+        }
+        purgeTicks = 0;
+        for (ScenarioStage.ShipyardClaim claim : ledger.pendingPurges()) {
+            ScenarioStage.Purge purge;
+            try {
+                purge = stage.purgeShipyard(claim);
+            } catch (RuntimeException broken) {
+                faults++;
+                LOGGER.error("match: purging the saved shipyard {} threw; it is tried again", claim, broken);
+                continue;
+            }
+            switch (purge.status()) {
+                case PURGED -> {
+                    shipyardsPurged++;
+                    regionFilesPurged += purge.files();
+                    bytesPurged += purge.bytes();
+                    LOGGER.info("match: purged the deleted ship's saved shipyard {}: {}", claim, purge.detail());
+                    ledger.purged(claim);
+                }
+                case UNSUPPORTED -> {
+                    LOGGER.warn("match: the saved shipyard {} cannot be purged ({}); it is left in the save", claim,
+                            purge.detail());
+                    ledger.purged(claim);
+                }
+                case WAITING -> { }
+            }
+        }
+    }
+
+    /**
+     * Tells the crash sweep how many per-ship record files the composition root removed for a dead match's ships
+     * before any store loaded them, for its summary line.
+     *
+     * @param files how many
+     */
+    public void recordsPrunedAtBoot(int files) {
+        this.recordsPrunedAtBoot = files;
     }
 
     /**
@@ -837,7 +910,10 @@ public final class MatchRuntime implements MatchControl {
      */
     public String crewTag() {
         Match current = match;
-        return "voidcraft.match." + session + "." + (current == null ? 0 : current.number);
+        // A resetting match owns no crew any more: its tag stops sparing them, so the entity guard removes any that
+        // load while it resets.
+        return "voidcraft.match." + session + "." + (current == null || current.state == MatchState.RESETTING ? 0
+                : current.number);
     }
 
     /**
@@ -852,11 +928,11 @@ public final class MatchRuntime implements MatchControl {
         private final Map<Long, Integer> attempts = new LinkedHashMap<>();
         private final List<String> undeletable = new ArrayList<>();
         private final List<String> deleted = new ArrayList<>();
+        private final List<Long> stillThere = new ArrayList<>();
         private boolean started;
         private boolean done;
         private int ticks;
         private int entities;
-        private int recordFiles;
         private int chunks;
 
         CrashSweep(Optional<MatchArenaLedger.Snapshot> left) {
@@ -881,42 +957,32 @@ public final class MatchRuntime implements MatchControl {
             ticks++;
             for (Map.Entry<Long, Integer> each : List.copyOf(attempts.entrySet())) {
                 long id = each.getKey();
-                boolean gone = stage.deleteShip(new ScenarioStage.PlateTicket(id, 0, 0, 0));
+                ScenarioStage.PlateTicket ticket = new ScenarioStage.PlateTicket(id, 0, 0, 0);
+                Optional<ScenarioStage.ShipyardClaim> claim = stage.shipyardOf(ticket);
+                boolean gone = stage.deleteShip(ticket);
                 if (gone) {
+                    claim.ifPresent(ledger::purge);
                     attempts.remove(id);
                     deleted.add("engine ship " + id + left.map(found -> found.ships().get(id)).filter(Objects::nonNull)
                             .map(name -> " (" + name + ")").orElse(""));
                 } else if (each.getValue() + 1 >= DELETE_ATTEMPTS) {
                     attempts.remove(id);
+                    stillThere.add(id);
                     undeletable.add("MATCH_SHIP_UNDELETABLE: engine ship " + id + " is still present after "
                             + DELETE_ATTEMPTS + " deletions");
                 } else {
                     attempts.put(id, each.getValue() + 1);
                 }
             }
-            entities += stage.removeTaggedEntities(CREW_TAG, Optional.empty());
+            if (ticks == 1 || ticks % (2 * RESET_CHECK_TICKS) == 0) {
+                entities += stage.removeTaggedEntities(CREW_TAG, Optional.empty());
+            }
             boolean grace = left.isPresent() && ticks < SWEEP_ENTITY_GRACE_TICKS;
-            // A listed ship the server loaded and discovered before the sweep deleted her leaves the loaded set over
-            // a few ticks (QUIESCING, SUSPENDED) and is then retired, which prunes her records; she is waited for.
-            boolean settling = ticks < SWEEP_SETTLE_TICKS && left.map(found -> found.keys().stream().anyMatch(key -> {
-                ShipResult<ShipLifecycleState> state = systems.directory().stateOf(key);
-                return state.isAvailable() && (state.orElseThrow() == ShipLifecycleState.QUIESCING
-                        || state.orElseThrow() == ShipLifecycleState.SUSPENDED);
-            })).orElse(false);
-            if (!attempts.isEmpty() || grace || settling) {
+            if (!attempts.isEmpty() || grace) {
                 return;
             }
+            entities += stage.removeTaggedEntities(CREW_TAG, Optional.empty());
             left.ifPresent(found -> {
-                for (ShipKey key : found.keys()) {
-                    ShipResult<ShipLifecycleState> state = systems.directory().stateOf(key);
-                    boolean held = state.isAvailable() && state.orElseThrow() != ShipLifecycleState.RETIRED;
-                    if (held) {
-                        // The key names a ship the server knows now: her records are hers, not a dead match's.
-                        LOGGER.warn("match crash sweep: {} is held by a live ship; her records are left alone", key);
-                        continue;
-                    }
-                    recordFiles += records.delete(key);
-                }
                 for (Map.Entry<DimensionKey, java.util.Set<Long>> listed : found.chunks().entrySet()) {
                     java.util.Set<Long> stillForced = new LinkedHashSet<>(stage.forcedChunks(listed.getKey()));
                     List<Long> release = listed.getValue().stream().filter(stillForced::contains).toList();
@@ -943,13 +1009,17 @@ public final class MatchRuntime implements MatchControl {
                     left.isPresent() ? "match " + left.orElseThrow().match() + " was left by the last server"
                             : "nothing was left by the last server", deleted.size(),
                     deleted.isEmpty() ? "" : " [" + String.join(", ", deleted) + "]", chunks, entities,
-                    entities == 1 ? "y" : "ies", recordFiles,
+                    entities == 1 ? "y" : "ies", recordsPrunedAtBoot,
                     undeletable.isEmpty() ? "" : "; LEFT: " + String.join("; ", undeletable));
+            try {
+                // The ledger keeps only what is still there, so the next reset and the next boot's sweep try again.
+                ledger.swept(stillThere);
+            } catch (RuntimeException unwritable) {
+                LOGGER.error("match crash sweep: could not rewrite the ledger", unwritable);
+            }
             if (undeletable.isEmpty()) {
-                ledger.clear();
                 LOGGER.info("match crash sweep: {}", sweepSummary);
             } else {
-                // The ledger keeps what is still there, so the next boot's sweep tries again.
                 LOGGER.error("match crash sweep: {}", sweepSummary);
             }
         }
@@ -1053,6 +1123,28 @@ public final class MatchRuntime implements MatchControl {
     }
 
     /**
+     * What the reset can still give back by itself once its ships are gone: crew entities that loaded since it began,
+     * and chunks the ledger lists that are still forced (a release that failed, or an earlier match's).
+     */
+    private void tidy(Match current) {
+        guard(current, "remove crew entities that loaded during the reset",
+                () -> current.crewRemoved += stage.removeTaggedEntities(CREW_TAG, Optional.empty()));
+        guard(current, "release the chunks the ledger still lists", () -> {
+            for (Map.Entry<DimensionKey, java.util.Set<Long>> listed : ledger.snapshot().chunks().entrySet()) {
+                java.util.Set<Long> forcedNow = new LinkedHashSet<>(stage.forcedChunks(listed.getKey()));
+                List<Long> still = listed.getValue().stream().filter(forcedNow::contains).toList();
+                if (!still.isEmpty()) {
+                    ledgered.release(new ScenarioStage.ForcedChunks(listed.getKey(), still));
+                }
+                List<Long> gone = listed.getValue().stream().filter(chunk -> !forcedNow.contains(chunk)).toList();
+                if (!gone.isEmpty()) {
+                    ledger.released(listed.getKey(), gone);
+                }
+            }
+        });
+    }
+
+    /**
      * What the match still holds of the world: ships named for it, chunks it forced, crew entities, and durable
      * records of its ships.
      *
@@ -1103,7 +1195,12 @@ public final class MatchRuntime implements MatchControl {
             return;
         }
         if (left.isEmpty() && ledger.snapshot().ships().isEmpty()) {
-            ledger.clear();
+            try {
+                ledger.clear();
+            } catch (RuntimeException unwritable) {
+                current.problems.add("could not empty the arena ledger: " + unwritable.getMessage());
+                return;
+            }
             LOGGER.info("match {}: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities ({} removed),"
                     + " 0 per-ship records", current.number, current.crewRemoved);
         } else {

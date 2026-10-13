@@ -1650,6 +1650,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
 
+        // Issue #315, ADR-0124 D5: the per-ship records of a match a dead server left are removed before any per-ship
+        // store loads them, so no store holds them in memory to write back; the crash sweep removes the ships.
+        int matchRecordsPruned = 0;
+        try {
+            java.nio.file.Path voidcraftWorld = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft");
+            matchRecordsPruned = dev.voidcraft.bootstrap.match.MatchShipRecords.pruneLeftBy(
+                    new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(
+                            voidcraftWorld.resolve("match").resolve("arena-ledger.properties")),
+                    dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft could not remove the per-ship records a dead match left", failed);
+        }
+
         Path componentDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("components");
@@ -1919,6 +1932,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
 
             @Override
+            public boolean claimInUse(ScenarioStage.ShipyardClaim claim) {
+                return scenarioShips.claimInUse(claim.minChunkX(), claim.minChunkZ());
+            }
+
+            @Override
+            public Optional<ScenarioStage.ShipyardClaim> shipyardOf(long engineShipId) {
+                return scenarioShips.claimOf(engineShipId).map(claim -> new ScenarioStage.ShipyardClaim(
+                        claim.dimension(), claim.minChunkX(), claim.minChunkZ(), claim.maxChunkX(), claim.maxChunkZ()));
+            }
+
+            @Override
             public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
                     int maxX, int maxY, int maxZ) {
                 return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
@@ -1948,6 +1972,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(
                                     voidcraftWorld.resolve("match").resolve("arena-ledger.properties"))),
                     dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
+            matchRuntime.recordsPrunedAtBoot(matchRecordsPruned);
         } catch (RuntimeException failure) {
             matchRuntime = null;
             LOGGER.error("Voidcraft match runtime did not start; /vcmatch is unavailable this run", failure);

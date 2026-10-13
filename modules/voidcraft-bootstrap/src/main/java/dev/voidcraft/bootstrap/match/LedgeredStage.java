@@ -57,11 +57,24 @@ final class LedgeredStage implements ScenarioStage {
 
     @Override
     public boolean deleteShip(PlateTicket ticket) {
+        // Her claim is read while the engine still has her; once she is gone her saved chunks are to be purged.
+        Optional<ShipyardClaim> claim = stage.shipyardOf(ticket);
         boolean gone = stage.deleteShip(ticket);
         if (gone) {
+            claim.ifPresent(ledger::purge);
             ledger.shipGone(ticket.engineShipId());
         }
         return gone;
+    }
+
+    @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        return stage.shipyardOf(ticket);
+    }
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        return stage.purgeShipyard(claim);
     }
 
     // ------------------------------------------------------------------ everything else passes through

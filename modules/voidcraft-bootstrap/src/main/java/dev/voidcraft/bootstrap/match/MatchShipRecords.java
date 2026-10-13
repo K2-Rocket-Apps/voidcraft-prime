@@ -32,6 +32,28 @@ public interface MatchShipRecords {
      */
     int delete(ShipKey ship);
 
+    /**
+     * Removes the durable records of every ship a dead server's match left in its ledger, before any per-ship store
+     * has loaded them (ADR-0124 D5): removed after a store loaded them, a store would keep them in memory and write
+     * them back. A key the ledger lists names a ship the match built and the crash sweep is about to delete; if the
+     * engine re-mints that key for another ship after the crash (ADR-0111 fact 5), the records found under it were the
+     * match ship's and are wrong for her too.
+     *
+     * @param store the ledger's store, read and left as it is
+     * @param records the per-ship records
+     * @return how many record files were removed
+     */
+    public static int pruneLeftBy(MatchArenaLedger.Store store, MatchShipRecords records) {
+        int removed = 0;
+        java.util.Optional<MatchArenaLedger.Snapshot> left = store.load();
+        if (left.isPresent()) {
+            for (ShipKey key : left.orElseThrow().keys()) {
+                removed += records.delete(key);
+            }
+        }
+        return removed;
+    }
+
     /** For a runtime with no durable stores: nothing to find or remove. */
     MatchShipRecords NONE = new MatchShipRecords() {
         @Override

@@ -439,6 +439,26 @@ final class FakeScenarioStage implements ScenarioStage {
         return found;
     }
 
+    /** Every claim purged, in order. */
+    final List<ShipyardClaim> purged = new ArrayList<>();
+
+    @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        ShipKey ship = new ShipKey(ticket.engineShipId());
+        if (!ships.contains(ship)) {
+            return Optional.empty();
+        }
+        BlockRegion claim = world.claimOf(ship);
+        return Optional.of(new ShipyardClaim(FakeShipWorld.OVERWORLD, claim.min().x() >> 4, claim.min().z() >> 4,
+                claim.max().x() >> 4, claim.max().z() >> 4));
+    }
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        purged.add(claim);
+        return new Purge(Purge.Status.PURGED, 4, 4L * 2_174_976, "4 region files");
+    }
+
     @Override
     public int engineShipCount() {
         return ships.size();

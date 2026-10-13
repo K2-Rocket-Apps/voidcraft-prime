@@ -457,6 +457,131 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        return ships.shipyardOf(ticket.engineShipId());
+    }
+
+    /** Chunk columns in one region file along each axis. */
+    private static final int REGION_CHUNKS = 32;
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        Objects.requireNonNull(claim, "claim");
+        // Only a claim made of whole region files may be touched: a region file reaching outside it could hold another
+        // ship's chunks, or the world's. Valkyrien Skies' claims are 256 chunks square and aligned to 256.
+        if (Math.floorMod(claim.minChunkX(), REGION_CHUNKS) != 0 || Math.floorMod(claim.minChunkZ(), REGION_CHUNKS) != 0
+                || Math.floorMod(claim.maxChunkX() + 1, REGION_CHUNKS) != 0
+                || Math.floorMod(claim.maxChunkZ() + 1, REGION_CHUNKS) != 0) {
+            return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "claim " + claim + " is not made of whole region files");
+        }
+        ServerLevel level = level(claim.dimension());
+        if (level == null) {
+            return new Purge(Purge.Status.WAITING, 0, 0L, claim.dimension() + " is not loaded");
+        }
+        net.minecraft.server.level.ChunkMap map = level.getChunkSource().chunkMap;
+        net.minecraft.world.level.chunk.storage.IOWorker worker =
+                ((dev.voidcraft.adapter.fabric.match.mixin.ChunkStorageAccessor) map).voidcraft$worker();
+        dev.voidcraft.adapter.fabric.match.mixin.IOWorkerAccessor io =
+                (dev.voidcraft.adapter.fabric.match.mixin.IOWorkerAccessor) worker;
+        dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor storage =
+                (dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor) (Object) io.voidcraft$storage();
+        java.nio.file.Path folder = storage.voidcraft$folder();
+        if (ships.claimInUse(claim)) {
+            // A claim the engine has given a ship again (its allocator is saved only when the world is, so a crash
+            // can hand a listed claim out twice) is hers now: it is never purged.
+            return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "claim " + claim + " is held by a live ship");
+        }
+        List<int[]> regions = new ArrayList<>();
+        for (int[] region : regionsOf(claim)) {
+            if (java.nio.file.Files.exists(folder.resolve(regionName(region[0], region[1])))) {
+                regions.add(region);
+            }
+        }
+        if (regions.isEmpty()) {
+            return new Purge(Purge.Status.PURGED, 0, 0L, "no region file of " + claim + " is saved");
+        }
+        dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker held =
+                (dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker) map;
+        for (int[] region : regions) {
+            for (int cx = region[0] * REGION_CHUNKS; cx < (region[0] + 1) * REGION_CHUNKS; cx++) {
+                for (int cz = region[1] * REGION_CHUNKS; cz < (region[1] + 1) * REGION_CHUNKS; cz++) {
+                    long chunk = ChunkPos.asLong(cx, cz);
+                    if (held.voidcraft$getUpdatingChunkIfPresent(chunk) != null
+                            || held.voidcraft$visibleChunkMap().containsKey(chunk)
+                            || held.voidcraft$pendingUnloads().containsKey(chunk)
+                            || held.voidcraft$toDrop().contains(chunk)) {
+                        return new Purge(Purge.Status.WAITING, 0, 0L, "chunk " + cx + "," + cz + " of " + claim
+                                + " is still loaded");
+                    }
+                }
+            }
+        }
+        // A chunk leaves the unload queue only once its save is queued on the worker, so every pending write reaches
+        // its file first; then the worker's own thread, the only one that touches its cache of open region files,
+        // closes each file of the claim and deletes it.
+        map.flushWorker();
+        long[] bytes = new long[1];
+        Integer deleted = io.<Integer>voidcraft$submitTask(() -> {
+            int count = 0;
+            try {
+                for (int[] region : regions) {
+                    long key = ChunkPos.asLong(region[0], region[1]);
+                    net.minecraft.world.level.chunk.storage.RegionFile open =
+                            storage.voidcraft$regionCache().remove(key);
+                    if (open != null) {
+                        open.close();
+                    }
+                    // Vanilla reads and fills this cache only while holding its monitor, from world-generation threads.
+                    var blender = io.voidcraft$regionCacheForBlender();
+                    synchronized (blender) {
+                        blender.remove(key);
+                    }
+                    java.nio.file.Path file = folder.resolve(regionName(region[0], region[1]));
+                    if (java.nio.file.Files.exists(file)) {
+                        bytes[0] += java.nio.file.Files.size(file);
+                        java.nio.file.Files.delete(file);
+                        count++;
+                    }
+                }
+                return com.mojang.datafixers.util.Either.left(count);
+            } catch (java.io.IOException | RuntimeException failed) {
+                return com.mojang.datafixers.util.Either.right(failed);
+            }
+        }).join();
+        LOGGER.info("Voidcraft purged {} saved region file(s), {} bytes, of the deleted ship's shipyard {}", deleted,
+                bytes[0], claim);
+        return new Purge(Purge.Status.PURGED, deleted, bytes[0], deleted + " region file(s), " + bytes[0] + " bytes");
+    }
+
+    /**
+     * The region files wholly inside a claim, as {@code {regionX, regionZ}}: floor division on both axes (a shipyard's
+     * x is negative on every server), and every region checked to lie inside the claim before it is returned.
+     *
+     * @param claim a region-aligned claim
+     * @return its region files' coordinates
+     * @throws IllegalStateException if the arithmetic ever names a region reaching outside the claim
+     */
+    static List<int[]> regionsOf(ShipyardClaim claim) {
+        List<int[]> regions = new ArrayList<>();
+        for (int rx = Math.floorDiv(claim.minChunkX(), REGION_CHUNKS);
+                rx <= Math.floorDiv(claim.maxChunkX(), REGION_CHUNKS); rx++) {
+            for (int rz = Math.floorDiv(claim.minChunkZ(), REGION_CHUNKS);
+                    rz <= Math.floorDiv(claim.maxChunkZ(), REGION_CHUNKS); rz++) {
+                if (rx * REGION_CHUNKS < claim.minChunkX() || (rx + 1) * REGION_CHUNKS - 1 > claim.maxChunkX()
+                        || rz * REGION_CHUNKS < claim.minChunkZ() || (rz + 1) * REGION_CHUNKS - 1 > claim.maxChunkZ()) {
+                    throw new IllegalStateException("region " + rx + "," + rz + " reaches outside " + claim);
+                }
+                regions.add(new int[] {rx, rz});
+            }
+        }
+        return regions;
+    }
+
+    private static String regionName(int regionX, int regionZ) {
+        return "r." + regionX + "." + regionZ + ".mca";
+    }
+
+    @Override
     public int removeTaggedEntities(String tag, Optional<String> unless) {
         Objects.requireNonNull(tag, "tag");
         Objects.requireNonNull(unless, "unless");

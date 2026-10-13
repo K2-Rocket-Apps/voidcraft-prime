@@ -74,6 +74,22 @@ public interface ScenarioShipFactory {
         return java.util.List.of();
     }
 
+    /**
+     * @param engineShipId the engine's id for a ship
+     * @return her shipyard claim, or empty when the engine no longer has her
+     */
+    default Optional<ScenarioStage.ShipyardClaim> shipyardOf(long engineShipId) {
+        return Optional.empty();
+    }
+
+    /**
+     * @param claim a shipyard claim
+     * @return whether a ship the engine holds now, loaded or not, has that claim
+     */
+    default boolean claimInUse(ScenarioStage.ShipyardClaim claim) {
+        return false;
+    }
+
     /** @return how many ships the engine holds, loaded or not; -1 when it does not say */
     default int engineShipCount() {
         return -1;

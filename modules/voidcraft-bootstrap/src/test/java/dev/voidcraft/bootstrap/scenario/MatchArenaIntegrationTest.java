@@ -195,6 +195,12 @@ class MatchArenaIntegrationTest {
             rig.until(MatchState.ENDED, 10 * 20 + 5);
             assertEquals(MatchResult.Kind.DRAW, rig.runtime.result().orElseThrow().kind());
             rig.until(MatchState.IDLE, RESULTS + MatchDefinition.RESET_WATCHDOG_TICKS + 5);
+            // Each deleted ship's saved shipyard is purged within a second of her deletion (ADR-0124 D7).
+            for (int i = 0; i < 25; i++) {
+                rig.harness.step(null);
+            }
+            assertEquals(every.size(), rig.stage.purged.size(),
+                    "match " + n + ": every deleted ship's shipyard purged");
             assertTrue(rig.runtime.lastProblems().isEmpty(), "match " + n + ": " + rig.runtime.lastProblems());
             assertEquals(0, rig.stage.liveShips(), "match " + n + ": ships");
             assertEquals(0, rig.stage.forcedChunks(), "match " + n + ": forced chunks");
@@ -289,6 +295,10 @@ class MatchArenaIntegrationTest {
         for (ShipKey key : keys) {
             assertEquals(List.of(), records.recordsOf(key), key + "'s records");
         }
+        for (int i = 0; i < 25; i++) {
+            boot.harness.step(null);
+        }
+        assertEquals(4, boot.stage.purged.size(), "the dead match's four shipyards are purged too");
         assertTrue(boot.ledgerStore.load().isEmpty(), "the ledger is emptied once everything is gone");
         String summary = boot.runtime.status().stream().filter(line -> line.startsWith("Crash sweep:")).findFirst()
                 .orElseThrow();
@@ -311,6 +321,38 @@ class MatchArenaIntegrationTest {
         }
         boot.harness.step(null);
         assertFalse(boot.runtime.status().contains("Crash sweep: running"), boot.runtime.status().toString());
+    }
+
+    @Test
+    void whatTheSweepCouldNotRemoveSurvivesTheNextMatchAndItsResetRemovesIt() {
+        MatchRuntimeIntegrationTest.Rig dead = rig();
+        start(dead, 1, 0);
+        dead.until(MatchState.LIVE, 6_000 + COUNTDOWN);
+        ShipKey stuck = dead.runtime.run().orElseThrow().context().ship("Endeavour B1").key();
+        dead.stage.refuseDeletion(stuck);
+        // Killed; on the next boot the engine still will not delete her.
+        MatchRuntimeIntegrationTest.Rig boot = new MatchRuntimeIntegrationTest.Rig(dead.harness, dead.stage,
+                MatchRuntime.STANDARD_STAGING, n -> MatchDefinition.alphaFleetBattle(n).withPacing(COUNTDOWN,
+                        RESULTS), dead.ledgerStore, ARENA);
+        sweep(boot);
+        assertEquals(1, boot.stage.liveShips(), "the one the engine refused is still there");
+        assertTrue(boot.runtime.status().stream().anyMatch(line -> line.contains("MATCH_SHIP_UNDELETABLE")),
+                boot.runtime.status().toString());
+        assertTrue(boot.ledgerStore.load().orElseThrow().ships().containsKey(stuck.value()),
+                "the ledger keeps her");
+        // A match started now writes her back with its own; it does not write over her.
+        start(boot, 1, 10);
+        assertTrue(boot.ledgerStore.load().orElseThrow().ships().containsKey(stuck.value()),
+                "the next match's ledger still lists her");
+        boot.until(MatchState.LIVE, 6_000 + COUNTDOWN);
+        boot.stage.allowDeletion(stuck);
+        boot.until(MatchState.IDLE, 10 * 20 + RESULTS + MatchDefinition.RESET_WATCHDOG_TICKS + 10);
+        assertEquals(0, boot.stage.liveShips(), "that match's reset deleted her too");
+        for (int i = 0; i < 25; i++) {
+            boot.harness.step(null);
+        }
+        assertTrue(boot.ledgerStore.load().isEmpty(), boot.ledgerStore.load().toString());
+        assertTrue(boot.runtime.lastProblems().isEmpty(), boot.runtime.lastProblems().toString());
     }
 
     @Test

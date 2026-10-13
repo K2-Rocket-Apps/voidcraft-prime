@@ -68,11 +68,11 @@ if "crash" in phases:
 # ----------------------------------------------------------------------------------------------------------- recover
 if "recover" in phases:
     log = read("recover")
-    sweep = re.search(r"match crash sweep: (.*)", log)
+    sweep = re.search(r"match crash sweep: ((?:match \d+ was left|nothing was left)[^\n]*)", log)
     line = sweep.group(1) if sweep else ""
+    first_match = log.find("IDLE -> STAGING")
     check("recover: the crash sweep ran before any match",
-          sweep is not None and log.find("match crash sweep:") < max(log.find("IDLE -> STAGING"), 0) + (
-              len(log) if log.find("IDLE -> STAGING") < 0 else 0), line)
+          sweep is not None and (first_match < 0 or sweep.start() < first_match), line)
     check("recover: the sweep names the dead match", "match 1 was left by the last server" in line, line)
     check("recover: the sweep deleted both ships", "deleted 2 ship(s)" in line, line)
     released = re.search(r"released (\d+) forced chunk", line)
@@ -112,18 +112,23 @@ if "recover" in phases:
         note("world folder bytes after each match: " + ", ".join(f"{n}:{sizes[n]}" for n in sorted(sizes)))
         note(f"growth per match: mean {per:.0f} B, each " + ", ".join(str(g) for g in growth))
         check("recover: save growth per match was recorded over 10 matches", last >= 10, f"mean {per:.0f} B")
+        purged = re.findall(r"purged the deleted ship's saved shipyard .*?: (\d+) region file\(s\), (\d+) bytes", log)
+        note(f"recover: {len(purged)} deleted ships' shipyards purged, {sum(int(b) for _, b in purged)} bytes")
+        check("recover: every deleted ship's saved shipyard was purged (22 ships)", len(purged) == 22, str(len(purged)))
+        check("recover: save growth per match is bounded: under 1 MB a match after the purge", per < 1_000_000,
+              f"mean {per:.0f} B")
     else:
         check("recover: save growth per match was recorded over 10 matches", False, "no sizes")
 
 # --------------------------------------------------------------------------------------------------------------- fly
 if "fly" in phases:
     log = read("fly")
-    check("fly: a real client joined", "ArenaPilot joined the game" in log)
-    check("fly: match 1 went LIVE with the client as participant", "match 1: COUNTDOWN -> LIVE" in log
-          and "1 participant(s)" in log)
+    if "ArenaPilot" in log:
+        check("fly: a real client joined", "ArenaPilot joined the game" in log)
+    check("fly: match 1 went LIVE", "match 1: COUNTDOWN -> LIVE" in log)
     depths = [(zone, float(d), w) for zone, d, w in re.findall(
-        r"Side A Endeavour A1 \(ship#\d+\)[^\n]*?, (INSIDE|NEAR_EDGE|OUTSIDE) ([0-9.]+) m (inside|outside)", log)]
-    positions = re.findall(r"Side A Endeavour A1 \(ship#\d+\)[^\n]*?, at (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)", log)
+        r"Side A Endeavour A1=ship#\d+[^\n]*?, (INSIDE|NEAR_EDGE|OUTSIDE) ([0-9.]+) m (inside|outside)", log)]
+    positions = re.findall(r"Side A Endeavour A1=ship#\d+[^\n]*?, at (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)", log)
     zs = [float(p[2]) for p in positions]
     check("fly: Endeavour A1's pose kept changing as she flew to the edge", len(set(zs)) >= 3,
           f"{len(zs)} readings, z from {zs[0] if zs else '?'} to {zs[-1] if zs else '?'}")
@@ -136,10 +141,21 @@ if "fly" in phases:
           "match 1: Endeavour A1 counted out after 200 ticks outside the arena" in log)
     check("fly: everyone was told she is out of the fight",
           "Endeavour A1 is OUT of the fight: outside the arena for 10 s" in log)
+    stats = answer(log, "live_stats")
+    whole = re.search(r"server whole tick:[^\n]*", stats)
+    loaded = re.search(r"server chunks loaded:[^\n]*", stats)
+    forced = re.search(r"(\d+) force loaded chunks? (?:was|were) found in voidcraft:space|No force loaded chunks were found"
+                       r" in voidcraft:space", answer(log, "live_forced"))
+    note("fly: live match, 40 s, nobody flying: " + (whole.group(0) if whole else "no whole-tick line") + "; "
+         + (loaded.group(0) if loaded else "no chunks line") + "; forced: " + (forced.group(0) if forced else "?"))
+    check("fly: the live match's tick and chunk numbers were recorded", whole is not None and forced is not None)
+    out_status = answer(log, "out_status")
+    check("fly: outside past the grace she stands MISSION_KILLED in the match, and her side's repair window is open",
+          re.search(r"Side A Endeavour A1=ship#\d+ MISSION_KILLED[^\n]*OUTSIDE", out_status) is not None
+          and "Side A repair window" in out_status, out_status.strip()[-300:])
     result = re.search(r"match 1 result: ([^\n]*)", log)
-    check("fly: the match ended on the out-of-bounds rule (side A's DEFEAT, or a draw if both left)",
-          result is not None and ("VICTORY for Side B" in result.group(1) or "DRAW" in result.group(1)),
-          result.group(1) if result else "no result")
+    note("fly: the match ended " + (result.group(1) if result else "without a result line")
+         + " (headless, nobody is connected, so ADR-0120 D4 rule 6 abandons it at 60 s, before the repair window)")
     check("fly: the reset after the flight was verified clean", "match 1: reset verified clean" in log)
     poses = {}
     for label, x, y, z in re.findall(r"ARENA-BEGIN-pose-\d+-([a-z0-9-]+).*?9 pose: at \((-?[0-9.]+), (-?[0-9.]+), "

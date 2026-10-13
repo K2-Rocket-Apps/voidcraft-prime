@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.match;
 
+import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import java.io.IOException;
@@ -58,9 +59,12 @@ public final class MatchArenaLedger {
      * @param ships engine id to the ship's match name
      * @param keys the Voidcraft keys the match's ships were given
      * @param chunks every chunk the match forced, by dimension, packed as {@code ForcedChunks} packs them
+     * @param purges the shipyard claims of deleted match ships whose saved chunks are still to be deleted (ADR-0124 D7)
      */
-    public record Snapshot(int match, Map<Long, String> ships, Set<ShipKey> keys, Map<DimensionKey, Set<Long>> chunks) {
+    public record Snapshot(int match, Map<Long, String> ships, Set<ShipKey> keys, Map<DimensionKey, Set<Long>> chunks,
+            Set<ScenarioStage.ShipyardClaim> purges) {
         public Snapshot {
+            purges = Set.copyOf(purges);
             ships = Map.copyOf(ships);
             keys = Set.copyOf(keys);
             Map<DimensionKey, Set<Long>> copy = new LinkedHashMap<>();
@@ -74,7 +78,7 @@ public final class MatchArenaLedger {
 
         /** @return whether it holds nothing */
         public boolean empty() {
-            return ships.isEmpty() && keys.isEmpty() && chunks.isEmpty();
+            return ships.isEmpty() && keys.isEmpty() && chunks.isEmpty() && purges.isEmpty();
         }
 
         /** @return how many chunks it lists */
@@ -84,21 +88,92 @@ public final class MatchArenaLedger {
     }
 
     private final Store store;
+    private final Optional<Snapshot> left;
     private int match;
     private final Map<Long, String> ships = new LinkedHashMap<>();
     private final Set<ShipKey> keys = new LinkedHashSet<>();
     private final Map<DimensionKey, Set<Long>> chunks = new LinkedHashMap<>();
+    private final Set<ScenarioStage.ShipyardClaim> purges = new LinkedHashSet<>();
 
     /**
      * @param store where it is kept
      */
     public MatchArenaLedger(Store store) {
         this.store = Objects.requireNonNull(store, "store");
+        // What the last server left is held in memory too, so a match started before the crash sweep has removed all
+        // of it writes it back with its own rather than over it.
+        this.left = store.load().filter(snapshot -> !snapshot.empty());
+        left.ifPresent(found -> {
+            ships.putAll(found.ships());
+            keys.addAll(found.keys());
+            found.chunks().forEach((dimension, packed) -> chunks.put(dimension, new LinkedHashSet<>(packed)));
+            purges.addAll(found.purges());
+        });
     }
 
     /** @return what the store held when this server started, before this ledger wrote anything */
     public Optional<Snapshot> left() {
-        return store.load().filter(snapshot -> !snapshot.empty());
+        return left;
+    }
+
+    /**
+     * Forgets what the last server left once the crash sweep has removed it, keeping anything it could not.
+     *
+     * @param engineIds the engine ships still there
+     */
+    public void swept(java.util.Collection<Long> engineIds) {
+        Map<Long, String> still = new LinkedHashMap<>();
+        for (long id : engineIds) {
+            String name = ships.get(id);
+            still.put(id, name == null ? "left by an earlier server" : name);
+        }
+        ships.clear();
+        ships.putAll(still);
+        keys.clear();
+        chunks.clear();
+        persist();
+    }
+
+    /**
+     * Records a deleted match ship's shipyard claim, whose saved chunks are to be deleted once none is loaded. Kept
+     * across a clean reset and a restart until {@link #purged} crosses it off.
+     *
+     * @param claim her claim
+     */
+    public void purge(ScenarioStage.ShipyardClaim claim) {
+        if (purges.add(Objects.requireNonNull(claim, "claim"))) {
+            write();
+        }
+    }
+
+    /**
+     * Crosses off a claim whose saved chunks are gone.
+     *
+     * @param claim the claim
+     */
+    public void purged(ScenarioStage.ShipyardClaim claim) {
+        if (purges.remove(claim)) {
+            persist();
+        }
+    }
+
+    /** @return the claims still to purge */
+    public List<ScenarioStage.ShipyardClaim> pendingPurges() {
+        return List.copyOf(purges);
+    }
+
+    /** @return whether a claim is still to purge: one field read while none is */
+    public boolean purging() {
+        return !purges.isEmpty();
+    }
+
+    /** Writes the ledger, or removes its file once it holds nothing at all. */
+    private void persist() {
+        if (match == 0 && ships.isEmpty() && keys.isEmpty() && chunks.isEmpty() && purges.isEmpty()) {
+            store.clear();
+        } else {
+            write();
+        }
     }
 
     /**
@@ -174,20 +249,23 @@ public final class MatchArenaLedger {
         }
     }
 
-    /** Empties the ledger: the match gave everything back, or the crash sweep removed what it listed. */
+    /**
+     * Empties the ledger of a match: it gave everything back, or the crash sweep removed what it listed. Shipyards
+     * still to purge stay until they are purged.
+     */
     public void clear() {
         match = 0;
         ships.clear();
         keys.clear();
         chunks.clear();
-        store.clear();
+        persist();
     }
 
     /** @return the ledger now */
     public Snapshot snapshot() {
         Map<DimensionKey, Set<Long>> copy = new LinkedHashMap<>();
         chunks.forEach((dimension, packed) -> copy.put(dimension, new LinkedHashSet<>(packed)));
-        return new Snapshot(match, ships, keys, copy);
+        return new Snapshot(match, ships, keys, copy, purges);
     }
 
     private void write() {
@@ -294,6 +372,11 @@ public final class MatchArenaLedger {
             packed.forEach(chunk -> each.add(Long.toString(chunk)));
             properties.setProperty("chunks." + dimension.namespace() + ":" + dimension.path(), String.join(",", each));
         });
+        int n = 0;
+        for (ScenarioStage.ShipyardClaim claim : snapshot.purges()) {
+            properties.setProperty("purge." + n++, claim.dimension().namespace() + ":" + claim.dimension().path() + ","
+                    + claim.minChunkX() + "," + claim.minChunkZ() + "," + claim.maxChunkX() + "," + claim.maxChunkZ());
+        }
         return properties;
     }
 
@@ -305,6 +388,7 @@ public final class MatchArenaLedger {
         Map<Long, String> ships = new TreeMap<>();
         Set<ShipKey> keys = new LinkedHashSet<>();
         Map<DimensionKey, Set<Long>> chunks = new LinkedHashMap<>();
+        Set<ScenarioStage.ShipyardClaim> purges = new LinkedHashSet<>();
         for (String name : properties.stringPropertyNames()) {
             String value = properties.getProperty(name);
             if (name.startsWith("ship.")) {
@@ -318,6 +402,11 @@ public final class MatchArenaLedger {
                     }
                 }
                 chunks.put(new DimensionKey(id[0], id[1]), packed);
+            } else if (name.startsWith("purge.")) {
+                String[] part = value.split(",");
+                String[] id = part[0].split(":", 2);
+                purges.add(new ScenarioStage.ShipyardClaim(new DimensionKey(id[0], id[1]), Integer.parseInt(part[1]),
+                        Integer.parseInt(part[2]), Integer.parseInt(part[3]), Integer.parseInt(part[4])));
             } else if (name.equals("keys")) {
                 for (String key : value.split(",")) {
                     if (!key.isBlank()) {
@@ -326,6 +415,6 @@ public final class MatchArenaLedger {
                 }
             }
         }
-        return new Snapshot(match, ships, keys, chunks);
+        return new Snapshot(match, ships, keys, chunks, purges);
     }
 }

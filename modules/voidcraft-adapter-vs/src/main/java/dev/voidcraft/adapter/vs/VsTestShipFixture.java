@@ -670,15 +670,18 @@ public final class VsTestShipFixture {
      *
      * <p>Valkyrien Skies 2.4.11 publishes no rotation API, exactly as it publishes no creation or deletion API; its
      * teleport command is the supported way, it is what an operator would type, and it is reached exactly as
-     * {@link #delete} reaches {@code /vs delete}: by engine id, from a suppressed permission-4 source. The command
-     * takes the ship's world position (her centre of mass, which for a plate just assembled is the plate's centre) and
-     * euler angles in degrees; only the yaw is set, and her linear and angular velocity are set to zero. A hull is
-     * turned while she is still her plate, before any blueprint is committed, so her own frame keeps her bow along
-     * ship-local {@code +Z} and only her world orientation changes.
+     * {@link #delete} reaches {@code /vs delete}: by engine id, from a suppressed permission-4 source. Two things about
+     * the command were found live and are why it is written as it is: its angle and velocity triples parse only in
+     * parentheses ({@code (0 180 0)}), and it moves the ship to the dimension of the command's source, so the source is
+     * put in the ship's own level (a console source is in the overworld, and a plate in {@code voidcraft:space} was
+     * moved there and fell). It takes the ship's world position (her centre of mass, which for a plate just assembled
+     * is the plate's centre), the yaw, and zero linear and angular velocity. A hull is turned while she is still her
+     * plate, before any blueprint is committed, so her own frame keeps her bow along ship-local {@code +Z} and only
+     * her world orientation changes.
      *
      * @param engineShipId the engine's ship id
      * @param yawDegrees the right-handed rotation about world {@code +Y} to give her, in degrees
-     * @return whether the engine still had the ship to turn
+     * @return whether the engine turned her: she is still in her own dimension and faces within a degree of the yaw
      */
     public boolean turn(long engineShipId, double yawDegrees) {
         if (!server.isSameThread()) {
@@ -691,15 +694,37 @@ public final class VsTestShipFixture {
         if (ship == null) {
             return false;
         }
+        String dimension = ship.getChunkClaimDimension();
+        ServerLevel level = null;
+        for (ServerLevel each : server.getAllLevels()) {
+            if (ValkyrienSkies.api().getDimensionId(each).equals(dimension)) {
+                level = each;
+            }
+        }
+        if (level == null) {
+            LOGGER.warn("Voidcraft developer test ship {} is in {}, which no loaded level is; not turned", engineShipId,
+                    dimension);
+            return false;
+        }
         var at = ship.getTransform().getPositionInWorld();
         String command = String.format(java.util.Locale.ROOT,
-                "vs teleport @v[id=%d] %.6f %.6f %.6f 0 %.6f 0 0 0 0 0 0 0", engineShipId, at.x(), at.y(), at.z(),
-                yawDegrees);
+                "vs teleport @v[id=%d] %.6f %.6f %.6f (0 %.6f 0) (0 0 0) (0 0 0)", engineShipId, at.x(), at.y(),
+                at.z(), yawDegrees);
         server.getCommands().performPrefixedCommand(
-                server.createCommandSourceStack().withSuppressedOutput().withPermission(4), command);
-        LOGGER.info("Voidcraft developer test ship {} turned to yaw {} degrees about ({}, {}, {})", engineShipId,
-                yawDegrees, at.x(), at.y(), at.z());
-        return engineShip(engineShipId) != null;
+                server.createCommandSourceStack().withLevel(level).withSuppressedOutput().withPermission(4), command);
+        ServerShip turned = engineShip(engineShipId);
+        if (turned == null || !dimension.equals(turned.getChunkClaimDimension())) {
+            LOGGER.warn("Voidcraft developer test ship {} left {} when turned", engineShipId, dimension);
+            return false;
+        }
+        var rotation = turned.getTransform().getRotation();
+        double forwardX = 2.0 * (rotation.x() * rotation.z() + rotation.w() * rotation.y());
+        double forwardZ = 1.0 - 2.0 * (rotation.x() * rotation.x() + rotation.y() * rotation.y());
+        double yaw = Math.toDegrees(Math.atan2(forwardX, forwardZ));
+        double off = Math.abs(((yaw - yawDegrees) % 360.0 + 540.0) % 360.0 - 180.0);
+        LOGGER.info("Voidcraft developer test ship {} turned to yaw {} degrees about ({}, {}, {}) in {}: now {} ({}"
+                + " degrees off)", engineShipId, yawDegrees, at.x(), at.y(), at.z(), dimension, yaw, off);
+        return off <= 1.0;
     }
 
     /**
@@ -727,6 +752,64 @@ public final class VsTestShipFixture {
             }
         }
         return found;
+    }
+
+    /**
+     * The shipyard claim a ship holds, through the public {@code Ship.getChunkClaim()}: the chunk columns the engine
+     * gave her model space in, which it never gives another ship (Issue #315's save purge).
+     *
+     * @param engineShipId the engine's ship id
+     * @return her dimension and claim, inclusive chunk columns {@code minX, minZ, maxX, maxZ}; empty when the engine no
+     *     longer has her or her dimension is not a loaded level
+     */
+    public java.util.Optional<Claim> claimOf(long engineShipId) {
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return java.util.Optional.empty();
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            if (ValkyrienSkies.api().getDimensionId(level).equals(ship.getChunkClaimDimension())) {
+                ResourceLocation location = level.dimension().location();
+                var claim = ship.getChunkClaim();
+                return java.util.Optional.of(new Claim(new DimensionKey(location.getNamespace(), location.getPath()),
+                        claim.getXStart(), claim.getZStart(), claim.getXEnd(), claim.getZEnd()));
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * Whether any ship the engine holds, loaded or not, has a claim starting at these chunk columns (Issue #315: a
+     * purge never touches a claim the engine has given a ship again).
+     *
+     * @param minChunkX the claim's lowest chunk x
+     * @param minChunkZ the claim's lowest chunk z
+     * @return true when a ship holds it
+     */
+    public boolean claimInUse(int minChunkX, int minChunkZ) {
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        if (shipWorld == null) {
+            return true;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            var claim = ship.getChunkClaim();
+            if (claim.getXStart() == minChunkX && claim.getZStart() == minChunkZ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A ship's shipyard claim.
+     *
+     * @param dimension the level whose save holds it
+     * @param minChunkX lowest chunk x
+     * @param minChunkZ lowest chunk z
+     * @param maxChunkX highest chunk x, inclusive
+     * @param maxChunkZ highest chunk z, inclusive
+     */
+    public record Claim(DimensionKey dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
     }
 
     /** @return how many ships the engine holds, loaded or not */

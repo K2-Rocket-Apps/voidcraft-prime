@@ -67,6 +67,9 @@ plate, so her bow stays the axis her Helm flies.
   `voidcraft.match.crew`, removes the per-ship records of the dead match's ships, releases the chunks it forced, and
   logs one `match crash sweep:` line naming what it removed. A crew entity in a chunk that loads later is removed as it
   loads.
+- **The save does not grow.** Valkyrien Skies never reuses a deleted ship's shipyard, so each deleted match ship's saved
+  region files are deleted once none of their chunks is loaded (within seconds of the reset; any left over by a crash at
+  the next start). `/vcmatch status` counts them on its `Shipyards:` line.
 
 ### Participants
 
