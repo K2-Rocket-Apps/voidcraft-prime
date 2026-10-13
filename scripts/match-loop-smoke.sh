@@ -11,6 +11,10 @@
 #   3. the match ends by itself: nobody fights, so the 20 s time limit falls and it is a DRAW;
 #   4. after its 30 s of results it resets by itself and returns to IDLE with nothing left: no reset problem, no
 #      ship active in Voidcraft's directory, and `forceload query` lists exactly the chunks it listed before;
+#   4a. every server tick while it stages is under 1,000 ms, except the tick each hull's plate is assembled by
+#       Valkyrien Skies' own assembler, one engine call Voidcraft cannot split, which is reported as a NOTE line
+#       (#473 owns it). The time is the composition root's whole-tick wall time, from the start of the tick to the
+#       end of Voidcraft's end-of-tick work;
 #   5. a second match in the same server process does all of 2 to 4 again;
 #   6. the server stops cleanly.
 #
@@ -170,9 +174,19 @@ for number in (1, 2):
         check(f"match {number}: {transition}", f"match {number}: {transition}" in log)
     check(f"match {number} ended by itself in a time-limit DRAW",
           re.search(rf"match {number} result: DRAW: the 20 s time limit fell with both sides in", log) is not None)
-    built = re.findall(rf"\[FLEET BATTLE\] (Endeavour [AB]1) built: (\d+) blocks", log)
+    section = between(f"MARKER-match-{number}-start", f"MARKER-match-{number}-idle")
+    built = re.findall(r"\[FLEET BATTLE\] (Endeavour [AB]1) built: (\d+) blocks", section)
     check(f"match {number}: both Endeavours were built", len(set(b[0] for b in built)) == 2,
           ", ".join(f"{n} {c}" for n, c in built[-2:]))
+    cost = re.search(rf"match {number} staging whole server tick: n=(\d+) max=([0-9.]+)ms; without a plate"
+                     rf" assembly max=([0-9.]+)ms; with one max=([0-9.]+)ms \(([^)]*)\)", log)
+    check(f"match {number}: every staging tick Voidcraft schedules is under 1,000 ms", cost is not None
+          and float(cost.group(3)) < 1000.0,
+          f"{cost.group(1)} ticks, worst {cost.group(3)} ms" if cost else "no staging cost line")
+    if cost:
+        # Reported, not asserted until #473: the Valkyrien Skies assembler is one engine call per hull (ADR-0122).
+        print(f"NOTE match {number}: worst tick that entered a Valkyrien Skies plate assembly: {cost.group(4)} ms"
+              f" ({cost.group(5)})")
     idle = between(f"MARKER-match-{number}-idle", f"MARKER-match-{number + 1}-start" if number == 1 else "MARKER-done")
     check(f"match {number}: status is IDLE after the reset", f"Match: IDLE ({number} match(es)" in idle,
           idle.strip().splitlines()[1] if len(idle.strip().splitlines()) > 1 else "")

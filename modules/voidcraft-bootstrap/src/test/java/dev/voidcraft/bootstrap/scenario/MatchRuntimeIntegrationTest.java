@@ -190,6 +190,59 @@ class MatchRuntimeIntegrationTest {
         assertTrue(rig.runtime.last().contains("ABANDONED"), rig.runtime.last());
     }
 
+    /**
+     * ADR-0120 D8 for every participant: one who starts in Creative is put in Adventure and gets Creative back; one
+     * offline at the start is held as soon as they connect; and none is ever put in Creative.
+     */
+    @Test
+    void everyParticipantIsHeldInAdventureWhenEverTheyConnect() {
+        UUID carol = UUID.fromString("00000000-0000-0000-0000-0000000313c0");
+        Rig rig = new Rig();
+        rig.people.leave(BOB);
+        rig.people.join(carol, "creative");
+        rig.runtime.start(List.of(ALICE, BOB, carol), OptionalInt.of(1), OptionalInt.empty(), "the console");
+        assertEquals("adventure", rig.people.modeOf(carol), "Creative is never kept for a match");
+        assertEquals("survival", rig.people.modeOf(BOB), "offline at the start: not touched yet");
+        rig.until(MatchState.COUNTDOWN, 6_000);
+        rig.people.join(BOB, "survival");
+        rig.harness.step(null);
+        assertEquals("adventure", rig.people.modeOf(BOB), "held the tick they connect");
+        rig.until(MatchState.LIVE, COUNTDOWN + 5);
+        assertTrue(told(rig, BOB, "] LIVE:"), "a late joiner hears what follows: "
+                + String.join("\n", rig.people.told(BOB)));
+        rig.runtime.abort("the test");
+        rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+        assertEquals("creative", rig.people.modeOf(carol), "her own mode back");
+        assertEquals("survival", rig.people.modeOf(BOB));
+        for (UUID person : List.of(ALICE, BOB)) {
+            assertFalse(rig.people.modeHistory(person).contains("creative"), rig.people.modeHistory(person).toString());
+        }
+        // Creative only as her own mode, before the match and given back after it; never set by the match.
+        assertEquals(List.of("creative", "adventure", "creative"), rig.people.modeHistory(carol));
+    }
+
+    /** ADR-0120 D7: a match and a developer battlefield never stand side by side. */
+    @Test
+    void aMatchAndADeveloperRunExcludeEachOther() {
+        Rig rig = new Rig();
+        ScenarioManager scenarios = new ScenarioManager(new ScenarioRegistry().register(new DogfightScenario()),
+                rig.harness.systems, rig.stage);
+        scenarios.exclusiveWith(rig.runtime::holding);
+        rig.runtime.exclusiveWith(scenarios::holding);
+        rig.start(OptionalInt.empty());
+        ScenarioException refused = assertThrows(ScenarioException.class, () -> scenarios.start("dogfight",
+                new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.origin(), 0f, java.util.Optional.empty())));
+        assertTrue(refused.getMessage().contains("match 1 is STAGING"), refused.getMessage());
+        rig.runtime.abort("the test");
+        rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+        scenarios.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.origin(), 0f,
+                java.util.Optional.empty()));
+        MatchRefusedException blocked = assertThrows(MatchRefusedException.class,
+                () -> rig.start(OptionalInt.empty()));
+        assertTrue(blocked.getMessage().contains("scenario dogfight"), blocked.getMessage());
+        scenarios.stop();
+    }
+
     /** Waits out the results hold and the reset, then checks the world holds nothing of the match. */
     static void resetsCleanly(Rig rig, List<CrewSeat> seats) {
         rig.until(MatchState.RESETTING, RESULTS + 5);

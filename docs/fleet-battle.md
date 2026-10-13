@@ -24,7 +24,7 @@ IDLE -> STAGING -> COUNTDOWN -> LIVE -> ENDED -> RESETTING -> IDLE
 | `COUNTDOWN` | The built battlefield waits; participants hear the count. | 10 s | 10 s + 10 s |
 | `LIVE` | The fight. ADR-0120 D4 decides it from each ship's ADR-0121 combat status. | VICTORY, DRAW or ABANDONED | time limit + repair window + 10 s |
 | `ENDED` | The result is held on screen. | 30 s | 30 s |
-| `RESETTING` | Everything the match took is given back at once; then it waits for its ships to be gone. | every ship gone | 10 s, then IDLE with what is left reported |
+| `RESETTING` | Everything the match took is given back at once (each ship deleted and its deletion verified); then it waits for Voidcraft's directory to let go of each. | no match ship is still loaded | 10 s, then IDLE with what is left reported |
 
 ### How it ends
 
@@ -54,9 +54,11 @@ later). For the whole match each participant:
 
 - hears every announcement (staging beats, the countdown, each ship going out of or back into the fight, the result,
   the reset), not only the operator who typed the command;
-- is in **Adventure**, never Creative (ADR-0120 D8). Their own game mode is given back at the reset. One who
-  disconnects is given it back before they are saved and put in Adventure again if they rejoin while the match runs,
-  so a crash mid-match never leaves anybody in Adventure.
+- is in **Adventure**, never Creative (ADR-0120 D8), from the start or from the tick they connect if they were offline
+  then. Their own game mode is given back at the reset. One who disconnects is given it back before they are saved
+  and put in Adventure again if they rejoin while the match runs. Each participant's own mode is also written to
+  `<world>/voidcraft/match/held-game-modes.properties` while the match holds it, so if the server dies mid-match (and
+  an autosave caught them in Adventure) the next server gives it back when they next join.
 
 Sides for players (#314), seats and NPC crew (#316, #336) and spawning aboard (#318) are not part of the runtime yet.
 
@@ -64,11 +66,11 @@ Sides for players (#314), seats and NPC crew (#316, #336) and spawning aboard (#
 
 `/vcmatch` is **not** a developer command. It needs no `-Dvoidcraft.devCommands`, and is not under `/voidcraftdev`.
 It has its own permission node, `voidcraft.match.operator`, which resolves to vanilla operator level **3** (the level of
-`/ban`) until a permissions API is composed (#324). `-Dvoidcraft.match.permissionLevel=<2-4>` changes the level.
+`/ban`) until a permissions API is composed (#324). `-Dvoidcraft.match.permissionLevel=<3-4>` changes the level.
 
 | Command | Does |
 |---|---|
-| `/vcmatch start [1\|2] [seconds]` | Starts a match: ships a side (default 1) and a time limit in seconds (10 to 3,600; default 900). Refused while another match holds the server. |
+| `/vcmatch start [1\|2] [seconds]` | Starts a match: ships a side (default 1) and a time limit in seconds (10 to 3,600; default 900). Refused while another match, or (with the developer suite on) a developer scenario or spawned ship, holds the server; those are refused while a match does. |
 | `/vcmatch abort` | Ends the match from any state. It always reaches `IDLE`: from `RESETTING` at once, from anything else through a reset. |
 | `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. |
 
@@ -78,6 +80,13 @@ replaces this with a fixed arena and a crash sweep.
 
 The log names every transition (`voidcraft-match`: `match 2: COUNTDOWN -> LIVE (countdown complete)`) and every result
 with its cause (`match 2 result: VICTORY for Side B, DEFEAT for Side A: every ship of Side A is DESTROYED (...)`).
+
+## Cost
+
+Idle, the runtime's tick is a field read (mean 39 ns). Staging two Endeavours took 8 to 11 s live. Each piece of
+staging's world work gets a tick of its own; the worst tick Voidcraft schedules measured 977 ms on the development
+container, but the tick that assembles a hull with Valkyrien Skies' own assembler measured up to 1,516 ms, over
+#313's 1,000 ms budget; #473 owns it. The numbers are in ADR-0122's "Measured cost".
 
 ## Faults
 

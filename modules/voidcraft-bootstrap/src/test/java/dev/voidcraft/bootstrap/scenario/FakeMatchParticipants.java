@@ -73,6 +73,9 @@ final class FakeMatchParticipants implements MatchParticipantPort {
         if (!online.contains(player)) {
             return Optional.empty();
         }
+        if ("creative".equals(mode)) {
+            throw new IllegalArgumentException("a match never puts a participant in Creative");
+        }
         held.putIfAbsent(player, modes.get(player));
         set(player, mode);
         return Optional.of(held.get(player));

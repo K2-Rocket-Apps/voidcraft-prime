@@ -31,6 +31,9 @@ public final class ScenarioRun {
     /** How many steps may finish in one tick, so a script of instant steps cannot stall a tick. */
     static final int MAX_TRANSITIONS_PER_TICK = 16;
 
+    /** A tick of the run's own work this long is logged with the steps it ran, so a stall can be named. */
+    static final long SLOW_TICK_NANOS = 100_000_000L;
+
     /** How many beat lines are kept for status. */
     static final int MAX_BEATS = 256;
 
@@ -50,6 +53,7 @@ public final class ScenarioRun {
     private String outcome = "";
     private String failure = "";
     private boolean startRequested;
+    private final List<String> enteredThisTick = new ArrayList<>();
 
     public ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
         this.definition = Objects.requireNonNull(definition, "definition");
@@ -219,7 +223,9 @@ public final class ScenarioRun {
             }
             return;
         }
+        enteredThisTick.clear();
         long began = System.nanoTime();
+        String stepAtStart = currentStep().map(ScenarioStep::label).orElse("-");
         boolean staging = currentStep().map(ScenarioStep::staging).orElse(false);
         try {
             context.crew().maintain(context.now());
@@ -234,6 +240,11 @@ public final class ScenarioRun {
             advance(tick);
         } finally {
             long spent = System.nanoTime() - began;
+            if (spent >= SLOW_TICK_NANOS) {
+                LOGGER.info("[{}] slow tick: {} ms from step {} to {}", definition.title(),
+                        String.format(Locale.ROOT, "%.1f", spent / 1e6), stepAtStart,
+                        currentStep().map(ScenarioStep::label).orElse(lifecycle.name()));
+            }
             if (staging || currentStep().map(ScenarioStep::staging).orElse(false)) {
                 metrics.staging(spent);
             } else {
@@ -257,6 +268,7 @@ public final class ScenarioRun {
             }
             if (!entered) {
                 entered = true;
+                enteredThisTick.add(step.label());
                 stepStartTick = tick;
                 note("step " + step.label() + ": " + step.description());
                 try {
@@ -328,6 +340,9 @@ public final class ScenarioRun {
             }
             entered = false;
             transitions++;
+            if (step.staging() && definition.oneStagingStepPerTick()) {
+                return;
+            }
         }
         if (lifecycle.advancing() && index >= steps.size()) {
             lifecycle = ScenarioLifecycle.COMPLETED;
@@ -409,6 +424,11 @@ public final class ScenarioRun {
 
     public void cleaned() {
         lifecycle = ScenarioLifecycle.CLEANED;
+    }
+
+    /** @return the labels of the steps entered on the last tick the run advanced, in order */
+    public List<String> enteredLastTick() {
+        return List.copyOf(enteredThisTick);
     }
 
     /** @return the labels of every step, in order, for tests */

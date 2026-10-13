@@ -21,7 +21,8 @@ import net.minecraft.server.level.ServerPlayer;
  * <p>It is not a developer command. It needs no {@code -Dvoidcraft.devCommands} and is not under
  * {@code /voidcraftdev}; it is gated by its own permission node, {@value #PERMISSION_NODE}. Until a permissions
  * API is composed (#324), the node resolves to a vanilla operator level: {@value #DEFAULT_PERMISSION_LEVEL} by
- * default (the level of {@code /ban} and {@code /op}), or {@code -Dvoidcraft.match.permissionLevel=<2-4>}.
+ * default (the level of {@code /ban} and {@code /op}), or {@code -Dvoidcraft.match.permissionLevel=<3-4>}; never 2,
+ * the level command blocks and functions run at.
  *
  * <p>{@code start} takes every player connected when it is typed as a participant (the queue, #322, picks them
  * later), then optionally the ships a side (1 or 2) and a time limit in seconds.
@@ -43,7 +44,8 @@ public final class MatchCommands {
      */
     public static int permissionLevel() {
         int level = Integer.getInteger(PERMISSION_LEVEL_PROPERTY, DEFAULT_PERMISSION_LEVEL);
-        return Math.max(2, Math.min(4, level));
+        // Never below 3: level 2 is what command blocks and functions run at.
+        return Math.max(3, Math.min(4, level));
     }
 
     /**

@@ -98,6 +98,21 @@ class MatchRuntimeFaultTest {
         nextMatchStarts(rig);
     }
 
+    /** A ship lost before the match goes live fails it with a plain cause, not a caught exception. */
+    @Test
+    void aShipLostDuringTheCountdownResetsTheMatch() {
+        MatchRuntimeIntegrationTest.Rig rig = new MatchRuntimeIntegrationTest.Rig();
+        rig.start(OptionalInt.empty());
+        rig.until(MatchState.COUNTDOWN, 6_000);
+        rig.stage.deleteShip(rig.runtime.run().orElseThrow().context().ship("Endeavour B1").ticket().orElseThrow());
+        rig.until(MatchState.RESETTING, 10);
+        String cause = rig.runtime.result().orElseThrow().cause();
+        assertTrue(cause.contains("Endeavour B1 was lost before the match went live"), cause);
+        assertEquals(0, rig.runtime.faults(), "a plain failure, not an exception");
+        rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+        assertNothingLeft(rig);
+    }
+
     static void assertNothingLeft(MatchRuntimeIntegrationTest.Rig rig) {
         assertEquals(0, rig.stage.forcedChunks(), "force-loads");
         assertEquals(0, rig.stage.padsStanding(), "pads");

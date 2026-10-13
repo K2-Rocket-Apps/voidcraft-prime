@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.match;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -28,6 +29,19 @@ class MatchCommandsTest {
         assertFalse(Boolean.getBoolean("voidcraft.devCommands"));
         assertEquals("voidcraft.match.operator", MatchCommands.PERMISSION_NODE);
         assertEquals(3, MatchCommands.permissionLevel());
+        String before = System.getProperty(MatchCommands.PERMISSION_LEVEL_PROPERTY);
+        try {
+            System.setProperty(MatchCommands.PERMISSION_LEVEL_PROPERTY, "2");
+            assertEquals(3, MatchCommands.permissionLevel(), "never the level command blocks run at");
+            System.setProperty(MatchCommands.PERMISSION_LEVEL_PROPERTY, "4");
+            assertEquals(4, MatchCommands.permissionLevel());
+        } finally {
+            if (before == null) {
+                System.clearProperty(MatchCommands.PERMISSION_LEVEL_PROPERTY);
+            } else {
+                System.setProperty(MatchCommands.PERMISSION_LEVEL_PROPERTY, before);
+            }
+        }
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         MatchCommands.register(dispatcher, Optional::empty);
 
@@ -42,8 +56,10 @@ class MatchCommandsTest {
             assertTrue(denied.getContext().getNodes().isEmpty(), "a level-2 player must not resolve " + line);
         }
         ParseResults<CommandSourceStack> three = dispatcher.parse("vcmatch start 3", source(3));
-        assertFalse(three.getExceptions().isEmpty() && three.getReader().getRemaining().isEmpty(),
+        assertTrue(!three.getExceptions().isEmpty() || !three.getReader().getRemaining().isEmpty(),
                 "a side fields 1 or 2 ships");
+        assertThrows(com.mojang.brigadier.exceptions.CommandSyntaxException.class,
+                () -> dispatcher.execute("vcmatch start 3", source(3)));
     }
 
     @Test

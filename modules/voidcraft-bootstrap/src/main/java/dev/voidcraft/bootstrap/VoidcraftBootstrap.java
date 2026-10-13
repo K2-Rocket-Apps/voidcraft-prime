@@ -1902,7 +1902,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // its own permission node and needs no developer flag.
         try {
             matchRuntime = new dev.voidcraft.bootstrap.match.MatchRuntime(scenarioSystems, scenarioStage,
-                    new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server),
+                    new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server,
+                            server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("match")
+                                    .resolve("held-game-modes.properties")),
                     dev.voidcraft.bootstrap.match.MatchArena.parse(
                             System.getProperty(dev.voidcraft.bootstrap.match.MatchArena.PROPERTY)));
         } catch (RuntimeException failure) {
@@ -2016,6 +2018,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
                     new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
             spawnService = spawns;
+            // ADR-0120 D7, ADR-0122: one battlefield per server. A match and a developer scenario or spawn never stand
+            // side by side, whichever was started first.
+            dev.voidcraft.bootstrap.match.MatchRuntime composedMatch = matchRuntime;
+            if (composedMatch != null) {
+                scenarios.exclusiveWith(composedMatch::holding);
+                spawns.exclusiveWith(composedMatch::holding);
+                composedMatch.exclusiveWith(() -> scenarios.holding().or(spawns::holding));
+            }
             DevCommandBridge.install(
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock));
         }
@@ -2189,8 +2199,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             runEndTick(server);
         } finally {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
-            if (spaceRuntime != null && tickStartedNanos != 0L) {
-                spaceRuntime.recordWholeTick(System.nanoTime() - tickStartedNanos);
+            long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
+            if (spaceRuntime != null && wholeTick >= 0L) {
+                spaceRuntime.recordWholeTick(wholeTick);
+            }
+            dev.voidcraft.bootstrap.match.MatchRuntime matchTicks = matchRuntime;
+            if (matchTicks != null && wholeTick >= 0L) {
+                // Issue #313: every staging tick of the whole server is measured against its 1,000 ms budget.
+                matchTicks.recordWholeTick(wholeTick);
             }
         }
     }

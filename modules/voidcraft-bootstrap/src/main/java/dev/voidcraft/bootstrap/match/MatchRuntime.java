@@ -135,6 +135,7 @@ public final class MatchRuntime implements MatchControl {
     private String last = "";
     private List<String> lastProblems = List.of();
     private long faults;
+    private java.util.function.Supplier<Optional<String>> otherRun = Optional::empty;
 
     /**
      * @param systems the production systems a match acts through
@@ -168,6 +169,23 @@ public final class MatchRuntime implements MatchControl {
         this(systems, stage, participants, arena, STANDARD_STAGING, MatchDefinition::alphaFleetBattle);
     }
 
+    /**
+     * Names what else holds a battlefield on this server, such as a developer scenario or a spawned ship, so a match
+     * never stages beside one (ADR-0120 D7). Composed only when the developer suite is.
+     *
+     * @param other what is running, or empty when nothing is
+     */
+    public void exclusiveWith(java.util.function.Supplier<Optional<String>> other) {
+        this.otherRun = Objects.requireNonNull(other, "other");
+    }
+
+    /** @return why another battlefield may not start now: the match holds the server; empty while IDLE */
+    public Optional<String> holding() {
+        Match current = match;
+        return current == null ? Optional.empty()
+                : Optional.of("match " + current.number + " is " + current.state + " (/vcmatch abort ends it)");
+    }
+
     // ------------------------------------------------------------------ the one match
 
     /** One match: its definition, participants, staging run, ships, and where it is. */
@@ -189,6 +207,14 @@ public final class MatchRuntime implements MatchControl {
         MatchResult result;
         String resetCause = "";
         boolean released;
+        /** Whether this tick began in STAGING, so its whole-tick time is staging's. */
+        boolean stagingTick;
+        int stagingTicks;
+        long worstStagingTickNanos;
+        /** The worst staging tick that entered no Valkyrien Skies plate assembly, and the worst that did. */
+        long worstOwnTickNanos;
+        long worstAssemblyTickNanos;
+        String worstAssemblyStep = "";
 
         Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now) {
             this.number = number;
@@ -217,6 +243,11 @@ public final class MatchRuntime implements MatchControl {
         if (match != null) {
             throw new MatchRefusedException("match " + match.number + " is " + match.state
                     + " and holds the server (one match per server, ADR-0120 D7); /vcmatch abort ends it");
+        }
+        Optional<String> other = otherRun.get();
+        if (other.isPresent()) {
+            throw new MatchRefusedException(other.orElseThrow() + " holds a battlefield on this server; a match"
+                    + " stages only once it is gone (one battlefield per server, ADR-0120 D7)");
         }
         MatchDefinition definition;
         try {
@@ -252,15 +283,7 @@ public final class MatchRuntime implements MatchControl {
         LOGGER.info("match {}: IDLE -> STAGING ({}, {} ship(s) a side, time limit {} s, {} participant(s), arena {},"
                 + " started by {})", number, settled.id(), settled.shipsPerSide(), settled.timeLimitTicks() / 20,
                 people.size(), arena, operator);
-        for (UUID person : people) {
-            try {
-                if (participants.holdGameMode(person, MATCH_GAME_MODE).isPresent()) {
-                    started.heldModes.add(person);
-                }
-            } catch (RuntimeException broken) {
-                LOGGER.error("match {}: could not set {}'s game mode", number, person, broken);
-            }
-        }
+        holdConnected(started);
         announce(started, "STAGING: building " + slots.size() + " ships (" + settled.seats() + " seats) for "
                 + people.size() + " participant(s). Everyone is in Adventure for the match.");
         List<String> lines = new ArrayList<>();
@@ -281,6 +304,10 @@ public final class MatchRuntime implements MatchControl {
         MatchState from = current.state;
         LOGGER.info("match {}: abort by {} in {}", current.number, operator, from);
         if (from == MatchState.RESETTING) {
+            List<String> left = remainingShips(current);
+            if (!left.isEmpty()) {
+                current.problems.add("not yet gone when the reset was aborted: " + String.join(", ", left));
+            }
             finishReset(current, "aborted by " + operator + " while resetting");
             return List.of("Match " + current.number + " was RESETTING; aborted to IDLE"
                     + (current.problems.isEmpty() ? "." : " with: " + String.join("; ", current.problems)));
@@ -359,17 +386,29 @@ public final class MatchRuntime implements MatchControl {
             LOGGER.error("match {}: {} threw", current.number, current.state, broken);
             String cause = "fault in " + current.state + ": " + broken.getClass().getSimpleName() + ": "
                     + broken.getMessage();
-            if (current.state == MatchState.RESETTING) {
-                current.problems.add(cause);
-                finishReset(current, cause);
-            } else {
-                fail(current, cause);
+            try {
+                if (current.state == MatchState.RESETTING) {
+                    current.problems.add(cause);
+                    finishReset(current, cause);
+                } else {
+                    fail(current, cause);
+                }
+            } catch (RuntimeException again) {
+                // Even the reset failed: the match is dropped here rather than left half-alive or thrown into the
+                // server tick. What it still held is reported, not retried.
+                LOGGER.error("match {}: the reset after a fault threw too; dropped to IDLE", current.number, again);
+                last = "match " + current.number + " dropped after a fault: " + cause;
+                List<String> problems = new ArrayList<>(current.problems);
+                problems.add("reset threw: " + again);
+                lastProblems = List.copyOf(problems);
+                match = null;
             }
         }
     }
 
     private void advance(Match current, List<CommandAcknowledgement> drained) {
         long now = systems.now().tick();
+        current.stagingTick = current.state == MatchState.STAGING;
         if (current.state != MatchState.RESETTING) {
             current.run.context().crew().observe(drained);
             current.run.tick(now);
@@ -377,6 +416,9 @@ public final class MatchRuntime implements MatchControl {
                 fail(current, current.run.failure());
                 return;
             }
+        }
+        if (current.state != MatchState.RESETTING) {
+            holdConnected(current);
         }
         long inState = now - current.stateSince;
         switch (current.state) {
@@ -390,10 +432,13 @@ public final class MatchRuntime implements MatchControl {
                 }
             }
             case COUNTDOWN -> {
-                requireShips(current, "before the match went live");
+                if (!shipsStand(current, "before the match went live")) {
+                    return;
+                }
                 long left = current.definition.countdownTicks() - inState;
                 if (left <= 0) {
                     goLive(current, now);
+                    return;
                 } else if (left % 20 == 0 && (left <= 100 || left % 200 == 0)) {
                     announce(current, "The match goes LIVE in " + left / 20 + " s.");
                 }
@@ -443,8 +488,13 @@ public final class MatchRuntime implements MatchControl {
     }
 
     private void toCountdown(Match current, long now) {
-        requireShips(current, "before the countdown");
+        if (!shipsStand(current, "before the countdown")) {
+            return;
+        }
         transition(current, MatchState.COUNTDOWN, now, "every ship is built");
+        // ADR-0122: staging's own work per tick (the run's series) is logged here; the whole server tick is logged
+        // once the transition tick has been measured too (recordWholeTick).
+        LOGGER.info("match {} staging work: {}", current.number, current.run.metrics().summary());
         announce(current, String.format(Locale.ROOT, "COUNTDOWN: %d ships stand. The match goes LIVE in %d s.",
                 current.run.context().ships().size(), current.definition.countdownTicks() / 20));
     }
@@ -599,26 +649,48 @@ public final class MatchRuntime implements MatchControl {
         return new MatchOutcomeRule.Standing(ship.name(), MatchSide.A, status, cause);
     }
 
-    private void requireShips(Match current, String when) {
+    /** Fails the match, and answers false, unless every slot's ship stands. */
+    private boolean shipsStand(Match current, String when) {
         if (current.run.context().ships().size() != current.slots.size()) {
-            throw new IllegalStateException(current.run.context().ships().size() + " of " + current.slots.size()
-                    + " ships stand " + when);
+            fail(current, current.run.context().ships().size() + " of " + current.slots.size() + " ships stand "
+                    + when);
+            return false;
         }
         for (ScenarioShip ship : current.run.context().ships()) {
             if (gone(ship.key())) {
-                throw new IllegalStateException(ship.name() + " was lost " + when);
+                fail(current, ship.name() + " was lost " + when);
+                return false;
             }
         }
+        return true;
     }
 
+    /**
+     * The match's ships still in the loaded world. The stage deleted each one and verified the engine no longer has
+     * it (a deletion it could not verify is already one of the reset's problems), so what is waited for here is
+     * Voidcraft's directory letting go of her. Valkyrien Skies publishes no disassembly event, so a deleted ship
+     * leaves the loaded set as {@code SUSPENDED} and is retired only after the adapter's retention window: waiting
+     * for {@code RETIRED} would wait hours.
+     */
     private List<String> remainingShips(Match current) {
         List<String> left = new ArrayList<>();
         for (ScenarioShip ship : current.run.context().ships()) {
-            if (!gone(ship.key())) {
+            if (stillLoaded(ship.key())) {
                 left.add(ship.toString());
             }
         }
         return left;
+    }
+
+    private boolean stillLoaded(ShipKey ship) {
+        ShipResult<ShipLifecycleState> state = systems.directory().stateOf(ship);
+        if (!state.isAvailable()) {
+            return false;
+        }
+        return switch (state.orElseThrow()) {
+            case DISCOVERED, ACTIVE, QUIESCING, RECONCILING -> true;
+            case UNTRACKED, SUSPENDED, MISSING, RETIRED -> false;
+        };
     }
 
     /** Whether a ship is gone for good: retired, or no longer known. A ship merely unloaded is not gone. */
@@ -654,7 +726,62 @@ public final class MatchRuntime implements MatchControl {
         };
     }
 
+    /**
+     * The wall time of one whole server tick, from its start to the end of Voidcraft's end-of-tick work, as the
+     * composition root measures it. A tick that began in STAGING counts toward #313's budget of 1,000 ms for every
+     * staging tick, and the worst is logged on the tick staging ends.
+     *
+     * @param nanos the tick's wall time
+     */
+    public void recordWholeTick(long nanos) {
+        Match current = match;
+        if (current == null || !current.stagingTick) {
+            return;
+        }
+        current.stagingTick = false;
+        current.stagingTicks++;
+        current.worstStagingTickNanos = Math.max(current.worstStagingTickNanos, nanos);
+        // A plate is assembled by the engine's own assembler as its step is entered (ScenarioBuild.ship): one call
+        // Voidcraft cannot split across ticks, so it is reported apart from the work Voidcraft schedules.
+        Optional<String> assembly = current.run.enteredLastTick().stream()
+                .filter(label -> label.endsWith("-assemble")).findFirst();
+        if (assembly.isPresent()) {
+            if (nanos > current.worstAssemblyTickNanos) {
+                current.worstAssemblyTickNanos = nanos;
+                current.worstAssemblyStep = assembly.orElseThrow();
+            }
+        } else {
+            current.worstOwnTickNanos = Math.max(current.worstOwnTickNanos, nanos);
+        }
+        if (current.state != MatchState.STAGING) {
+            LOGGER.info(String.format(Locale.ROOT, "match %d staging whole server tick: n=%d max=%.3fms;"
+                    + " without a plate assembly max=%.3fms; with one max=%.3fms (%s)", current.number,
+                    current.stagingTicks, current.worstStagingTickNanos / 1e6, current.worstOwnTickNanos / 1e6,
+                    current.worstAssemblyTickNanos / 1e6, current.worstAssemblyStep));
+        }
+    }
+
     // ------------------------------------------------------------------ participants
+
+    /**
+     * Holds every connected participant not yet held in the match's game mode: at the start, and every tick after
+     * it, so one who was offline at the start, or who left and came back, is in Adventure like everyone else.
+     */
+    private void holdConnected(Match current) {
+        for (UUID person : current.people) {
+            if (current.heldModes.contains(person)) {
+                continue;
+            }
+            try {
+                if (participants.online(person)
+                        && participants.holdGameMode(person, MATCH_GAME_MODE).isPresent()) {
+                    current.heldModes.add(person);
+                }
+            } catch (RuntimeException broken) {
+                LOGGER.error("match {}: could not set {}'s game mode", current.number, person, broken);
+            }
+        }
+    }
 
     private boolean online(UUID person) {
         return participants.online(person);
@@ -755,6 +882,12 @@ public final class MatchRuntime implements MatchControl {
         @Override
         public boolean keepsBattlefield() {
             return false;
+        }
+
+        /** Each piece of world work in a tick of its own, for #313's 1,000 ms staging budget (ADR-0122 D2). */
+        @Override
+        public boolean oneStagingStepPerTick() {
+            return true;
         }
 
         @Override
