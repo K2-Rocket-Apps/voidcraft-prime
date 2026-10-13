@@ -335,9 +335,10 @@ A separate track from Phases 0–17: what a first public multiplayer alpha needs
 Strake hulls, every unheld seat crewed by a visible NPC, last side operational wins, 15-minute limit, one match per
 server. It runs single-server first ([ADR-0102](docs/decisions/0102-cluster-topology-and-repository-authority.md)).
 
-- [ ] **M1 — Playable internal multiplayer match.** #311 match model (ADR-0120, accepted), #312 ship combat status,
-  #313 match runtime, #314 sides, #315 arena and reset, #336 embodied NPC crew, #316 crew assignment, #317 bot crew,
-  #318 player lifecycle, #319 results; exit gate #320 (multi-client live match, two in a row, NPC crew visible).
+- [ ] **M1 — Playable internal multiplayer match.** #311 match model (ADR-0120, accepted), #312 ship combat status
+  (ADR-0121), #313 match runtime, #314 sides, #315 arena and reset, #336 embodied NPC crew, #316 crew assignment,
+  #317 bot crew, #318 player lifecycle, #319 results; exit gate #320 (multi-client live match, two in a row, NPC crew
+  visible).
 - [ ] **M2 — Closed alpha.** #321 licence and distribution, #322 lobby and queue, #323 roster and balance, #324
   operator kit, #325 client pack, #326 performance baseline, #327 onboarding; 30 consecutive crash-free matches (#329).
 - [ ] **M3 — Public alpha.** #328 public-server hardening, #329 soak and crash-rate gate, #330 deployment runbook.

@@ -128,10 +128,12 @@ class CombatStatusPersistenceTest {
     }
 
     private static ShipCombatRecord killed() {
-        LostEquipment gun = new LostEquipment(new ComponentKey(17L), new ComponentTypeId("voidcraft", "weapon/beam_mount"),
+        LostEquipment gun = new LostEquipment(new ComponentKey(17L),
+                new ComponentTypeId("voidcraft", "weapon/beam_mount"),
                 new BlockCell(3, -2, 9), CombatCapability.WEAPONS, EquipmentLoss.DESTROYED,
                 Optional.of(new StrikeProvenance(Optional.of(new ShipKey(77L)), "beam:ship#77/12", 640L)));
-        LostEquipment tube = new LostEquipment(new ComponentKey(18L), new ComponentTypeId("voidcraft", "launcher/mount"),
+        LostEquipment tube = new LostEquipment(new ComponentKey(18L),
+                new ComponentTypeId("voidcraft", "launcher/mount"),
                 new BlockCell(4, -2, 9), CombatCapability.WEAPONS, EquipmentLoss.REMOVED,
                 Optional.of(new StrikeProvenance(Optional.empty(), "environment", 641L)));
         LostEquipment engine = new LostEquipment(new ComponentKey(19L),

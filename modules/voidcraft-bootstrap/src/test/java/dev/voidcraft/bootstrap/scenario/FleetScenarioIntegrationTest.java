@@ -246,7 +246,8 @@ class FleetScenarioIntegrationTest {
         assertEquals(ShipCombatStatus.MISSION_KILLED, harness.combatStatus.status(corvette), transcript);
         assertTrue(run.lifecycle().ended(), transcript);
         assertTrue(run.outcome().startsWith("VICTORY"), run.outcome() + "\n" + transcript);
-        assertTrue(transcript.contains("Corvette 1 is OUT of the fight: MISSION_KILLED, weapons lost: weapon/beam_mount"),
+        assertTrue(transcript.contains(
+                        "Corvette 1 is OUT of the fight: MISSION_KILLED, weapons lost: weapon/beam_mount"),
                 transcript);
     }
 
@@ -331,16 +332,18 @@ class FleetScenarioIntegrationTest {
     /** One component destroyed in committed state, as a damage commit leaves it. */
     private static void destroy(ScenarioHarness harness, ComponentRecord record) {
         ComponentRecord live = harness.registry.get(record.key(), record.ship()).orElseThrow();
-        harness.registry.update(live.key(), live.ship(), live.revision(), new ComponentHealth(0, live.health().maximum()),
-                ComponentOperatingState.DESTROYED, live.extension(), ComponentCause.DAMAGE, harness.tick()).orElseThrow();
+        harness.registry.update(live.key(), live.ship(), live.revision(),
+                new ComponentHealth(0, live.health().maximum()), ComponentOperatingState.DESTROYED, live.extension(),
+                ComponentCause.DAMAGE, harness.tick()).orElseThrow();
     }
 
     /** One component repaired in committed state, as a repair commit leaves it. */
     private static void repair(ScenarioHarness harness, ComponentRecord record) {
         ComponentRecord live = harness.registry.get(record.key(), record.ship()).orElseThrow();
         harness.registry.update(live.key(), live.ship(), live.revision(),
-                new ComponentHealth(live.health().maximum(), live.health().maximum()), ComponentOperatingState.OPERATIONAL,
-                live.extension(), ComponentCause.REPAIR, harness.tick()).orElseThrow();
+                new ComponentHealth(live.health().maximum(), live.health().maximum()),
+                ComponentOperatingState.OPERATIONAL, live.extension(), ComponentCause.REPAIR, harness.tick())
+                .orElseThrow();
     }
 
     private static boolean announced(FakeScenarioStage stage, String fragment) {

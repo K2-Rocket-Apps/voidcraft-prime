@@ -89,8 +89,9 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
    network; its spinal mount cannot fire — whatever charge its capacitor still held has been fired
    by its own gunner and a last Fire press is rejected `INSUFFICIENT_RESOURCE`; its contact on the
    Resolute has aged out; and its gunner's Launch press is refused at the console for want of a
-   designation (`NO_DESIGNATION`). Loss of power alone is not enough: an unpowered tube still
-   launches (#239), and a capacitor keeps its charge.
+   designation (`NO_DESIGNATION`). Loss of power alone is not enough: a capacitor keeps its charge.
+   The outcome is then called on the server's own combat status ([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)),
+   and names it: `Raider DISABLED: DESTROYED, every generator lost; ...` when its plant is gone.
 
 ## Ambush
 
@@ -417,11 +418,14 @@ Then designate it from Science or Tactical and fire from Tactical. Torpedoes do 
 
 **Winning.** Each corvette's power runs straight down its centre line: two warp cores, a conduit,
 the turret, all at the height of her own turret. A beam fired back down its line hits the turret,
-and a beam across its middle cuts the line. A corvette is **out** once its turret is destroyed, or
-once it has spent its charge and the allocation serves it nothing for half a second (isolated from
-its cores, or with no cores left). The battle ends in **victory** when every corvette is out, and
-in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
-Every one of those is read from committed state.
+and a beam across its middle cuts the line. Who is in the fight is the server's own combat status
+([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)): a corvette is **out** once it is
+`MISSION_KILLED` (no weapon it fielded can fire or be powered to: its turret destroyed, or its charge
+spent and no network powering it for a second) or `DESTROYED` (every core gone), and back in if that
+changes. The battle ends in **victory** when no corvette is in the fight. It ends in **defeat** when
+the Endeavour is `DESTROYED`, or `MISSION_KILLED` for longer than ADR-0120's 60 s repair window: repair
+her inside it and she fights on. After fifteen minutes it is called **undecided**. Every one of those
+is read from committed state, and each beat names the cause.
 
 **Letting her fight on her own.** After `fleet start`, press **ENGAGE ALL** on her Tactical console (or
 `/voidcraftdev engage <her id> on` with nobody at her Helm or Tactical): her automation

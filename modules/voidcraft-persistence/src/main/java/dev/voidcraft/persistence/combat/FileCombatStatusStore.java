@@ -43,7 +43,8 @@ public final class FileCombatStatusStore implements CombatStatusStore {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, PREFIX + "*" + SUFFIX)) {
             for (Path file : files) {
                 try {
-                    result.add(StoredShip.loaded(file.getFileName().toString(), codec.decode(Files.readAllBytes(file))));
+                    result.add(StoredShip.loaded(
+                            file.getFileName().toString(), codec.decode(Files.readAllBytes(file))));
                 } catch (CorruptCombatStatusDataException | UnsupportedCombatStatusSchemaException failure) {
                     result.add(StoredShip.unreadable(file.getFileName().toString(), failure));
                 } catch (IOException failure) {

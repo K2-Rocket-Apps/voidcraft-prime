@@ -92,7 +92,7 @@ It never reads server state directly, even on an integrated server.
 | Weapons | Status (READY / CYCLE / CHARGE / NO PWR / OVERHEAT / OFFLINE) | TR `weapons[i].blocking`, `cooldownSeconds`, `power` |
 | Weapons | Cap (charge and feed) / Heat | TR `weapons[i].capacitorPermille` + `power`, `heatPermille` + `alarm` |
 | Weapons | Firing feedback (`»` line) | FR `voidcraft:fire_result` latest result (ADR-0067) |
-| Ordnance | Status (ARMED / CYCLE / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `magazine.operational` |
+| Ordnance | Status (ARMED / CYCLE / CHARGE / NO PWR / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `power`, `magazine.operational`. Since Issue #239 a tube launches only once the last allocation served it its whole launch power (`UNPOWERED`): CHARGE while it is coming off its cycle or short, NO PWR when no network reaches it, as for a capacitor |
 | Ordnance | Mag | TR `launchers[i].magazine` (`rounds`, `capacity`, `reloadSeconds`) |
 | Ordnance | Heat | TR `launchers[i].heatPermille` + `alarm` |
 | Point defense | Array mode and counts | SR `pointDefense` (`off`, `auto`, `manual`) |

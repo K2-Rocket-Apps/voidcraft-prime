@@ -1,6 +1,8 @@
 # ADR-0096: The console's ENGAGE ALL fights every contact it can, and a server seat has no screen
 
 - **Status:** **Accepted**
+- **Amended by:** [ADR-0121](0121-authoritative-ship-combat-status.md) D9: a target the seat's sensors show out of
+  the fight is dropped and never come back for; D2's "comes back when nothing armed is left" no longer reaches a wreck.
 - **Decision date:** 2026-10-01
 - **Owning issue:** #269 (the owner's combat requests: task #53, "ENGAGE ALL text flashes and glitches in and
   out, and it doesn't fly to the target; I want to click it on, click it off; it auto targets, flies and

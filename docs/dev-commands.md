@@ -482,8 +482,11 @@ reset` once the ship has settled puts the rig back on the mass:
   mean re-deriving the rig's carrying-rating and cooling-rate sizing (see "The rig is sized against
   the live balance constants" above) for a fourth and fifth kind of load, which is a rebalance of an
   already shipped rig, not what this fixture extension is for. So `inspect component` reports these
-  three at `power=0.00`, isolated, on purpose. `/voidcraftdev fire` (Issue #107) now fires a placed
-  or installed launcher through the station pipeline; there is still no live-intercept verb — see `verification/issue-26-guided-weapons-point-defense/README.md` for exactly what that
+  three at `power=0.00`, isolated, on purpose. Since Issue #239 that makes the rig's tube unable to
+  launch: `fire` on it is refused `INSUFFICIENT_RESOURCE` (`NO POWER` on the fire-result channel), because
+  a tube launches only once an allocation has served it its launch power. A hull meant to launch is built
+  with a reactor core beside its tube, as `scripts/torpedo-cascade-smoke.sh`'s attacker plate is.
+  `/voidcraftdev fire` (Issue #107) fires a placed or installed launcher through the station pipeline; there is still no live-intercept verb — see `verification/issue-26-guided-weapons-point-defense/README.md` for exactly what that
   leaves proven at this tier versus what the integration-test tier (`LauncherFireIntegrationTest`,
   `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`) already proves against the real
   domain systems;

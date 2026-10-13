@@ -40,7 +40,8 @@ class ShipCombatRecordTest {
     @Test
     @DisplayName("the cause reads as what is lost, what of, and by whose fire")
     void describe() {
-        LostEquipment gun = new LostEquipment(new ComponentKey(9L), new ComponentTypeId("voidcraft", "weapon/beam_mount"),
+        LostEquipment gun = new LostEquipment(new ComponentKey(9L),
+                new ComponentTypeId("voidcraft", "weapon/beam_mount"),
                 new BlockCell(0, 0, 0), CombatCapability.WEAPONS, EquipmentLoss.DESTROYED,
                 Optional.of(new StrikeProvenance(Optional.of(new ShipKey(4L)), "weapon:component#2", 10L)));
         assertEquals("weapons lost: weapon/beam_mount component#9 DESTROYED by ship#4",
