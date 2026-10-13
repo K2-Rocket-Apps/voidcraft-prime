@@ -115,6 +115,39 @@ final class DevInspections {
         return lines;
     }
 
+    /**
+     * ADR-0121's authoritative combat status of one ship: the status and since when, what she fielded, the
+     * peak and last structural count, a power loss held in its grace, and every lost piece of core
+     * equipment with what struck it.
+     */
+    static List<String> combatStatus(DevCommandContext ctx, ShipKey ship) {
+        var combat = ctx.combatStatus()
+                .orElseThrow(() -> new DevCommandException("the combat status is not composed on this server"));
+        List<String> lines = new ArrayList<>();
+        var found = combat.record(ship);
+        if (found.isEmpty()) {
+            lines.add("combat status: OPERATIONAL (never derived: she has not been active yet)");
+            return lines;
+        }
+        var record = found.orElseThrow();
+        var cause = record.cause();
+        lines.add("combat status: " + record.status() + " since tick " + record.since() + ": " + cause.describe());
+        lines.add("fielded: " + (record.fielded().isEmpty() ? "nothing" : record.fielded()) + ", generators "
+                + record.generatorsFielded() + ", peak blocks "
+                + (record.peakBlocks() < 0 ? "not counted" : Integer.toString(record.peakBlocks()))
+                + ", blocks at derivation " + (cause.blocks() < 0 ? "not counted" : Integer.toString(cause.blocks())));
+        combat.pendingSince(ship).ifPresent(since -> lines.add("power loss held in its grace since tick " + since
+                + " (" + dev.voidcraft.domain.combat.ShipCombatStatusSystem.POWER_GRACE_TICKS + " ticks)"));
+        lines.add("lost equipment: " + (cause.equipment().size() + cause.equipmentOmitted())
+                + (cause.equipmentOmitted() > 0 ? " (+" + cause.equipmentOmitted() + " not listed)" : ""));
+        cause.equipment().forEach(lost -> lines.add("  " + lost.capability() + " " + lost.type() + " "
+                + lost.component() + " at " + lost.cell() + ": " + lost.loss()
+                + lost.struck().map(struck -> " struck at tick " + struck.tick()
+                        + struck.sourceShip().map(source -> " by " + source).orElse("")
+                        + (struck.causeRef().isEmpty() ? "" : " (" + struck.causeRef() + ")")).orElse("")));
+        return lines;
+    }
+
     /** Retained authoritative fires, their causal source, and the derived control tasks. */
     static List<String> hazard(DevCommandContext ctx, ShipKey ship) {
         return ctx.hazardInspector().describe(ship);

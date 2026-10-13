@@ -1896,6 +1896,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
             devContext.attachCondition(shipConditions, repairs);
+            devContext.attachCombatStatus(combatStatus);
             // Permissioned, like the lock inspector: a tractor row names the ship it holds. The suite is
             // behind the dev-commands property and permission level 4, so it holds the capability; the
             // per-read rate window and the audit ring still apply (DevInspections#tractor).

@@ -101,6 +101,7 @@ public final class DevCommands {
                 .then(tractorCommands())
                 .then(engageCommands())
                 .then(crewCommands())
+                .then(statusCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
@@ -247,6 +248,7 @@ public final class DevCommands {
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
                 .then(inspectNode("condition"))
+                .then(inspectNode("status"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))
@@ -503,6 +505,15 @@ public final class DevCommands {
                             ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
                             return gateway.crew(handle, StringArgumentType.getString(ctx, "request"));
                         }))));
+    }
+
+    /**
+     * {@code status reset <ship>}: returns a ship's ADR-0121 combat status to a fresh, operational record.
+     * {@code inspect status} reads it.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> statusCommands() {
+        return Commands.literal("status").then(Commands.literal("reset").then(shipTerminal((ctx, gateway, handle) ->
+                gateway.combatStatusReset(handle))));
     }
 
     /**

@@ -38,7 +38,8 @@ the source ship when the damage was attributed, the plan's cause reference, and 
 function.
 
 `OPERATIONAL` and `MISSION_KILLED` move both ways, as ADR-0120 D4 requires: repair brings a ship back the moment she
-can fight again. `DESTROYED` is terminal. `reset(ship)` returns a ship to a fresh record for the match runtime (#313).
+can fight again. `DESTROYED` is terminal. `reset(ship)` returns a ship to a fresh record for the match runtime (#313)
+and for `/voidcraftdev status reset <ship>`; `/voidcraftdev inspect status <ship>` reads the record (D11).
 
 ### D2. Mission-killed: a fielded capability lost
 
@@ -48,7 +49,7 @@ built is not mission-killed by a gun not yet wired.
 
 | Capability | Available while | Lost to damage when |
 |---|---|---|
-| Weapons | an intact core weapon (a `weapon/*` mount or `launcher/mount`) can fire or be powered to: a capacitor holding a shot, a tube its last allocation served (D7), or a network delivering power reaching it. A tube also needs an intact magazine feeding it a round its class fires; an empty one reloads, so it counts. | no core weapon is left intact |
+| Weapons | an intact core weapon (a `weapon/*` mount or `launcher/mount`) can fire or be powered to: a capacitor holding a shot, a tube its last allocation served (D7), or a network delivering power reaching it. A tube also needs an intact magazine feeding it a round its class fires (`NO_MAGAZINE` when none is); an empty one reloads, so it counts. | no core weapon is left intact |
 | Propulsion | an intact propulsion actuator is reached by a network delivering power | no actuator is left intact |
 | Power | an intact generator, and some network delivering power (generation or storage discharge) | no generator is left intact (which is D3's core loss) |
 
@@ -60,11 +61,17 @@ defense, magazines and tractor emitters are not core weapons (as in ADR-0068's `
 
 `DESTROYED` when either holds:
 
-- **Core loss:** every generator she has ever carried is destroyed, inoperative or gone.
+- **Core loss:** every generator she has fielded is destroyed or gone, and none is left intact or merely
+  inoperative (a scrammed plant can be restarted). A generator taken off her whole, never struck by committed
+  damage, is a refit, not a loss: it is subtracted from what she fielded, so a crew that swaps a reactor is not
+  destroyed for it.
 - **Structural:** her hull has lost at least **50%** of the most blocks it has held, once that peak is at least
   **64** blocks. The count is `ShipBlockPort.occupiedBlockCountOf`, which the Valkyrien Skies adapter answers from
   bounded resident section counts (at most 512 sections). It is taken on the first derivation and again after a
-  structural change, at most once a second. A hull too big for that bound (the Cosco, the Tempest) has no count,
+  structural change, at most once every 40 ticks per ship and for at most **one** ship a tick across the server, so
+  a wave of structural changes cannot stack counts into one tick. Only a Voidcraft-committed change (a damage plan)
+  can count toward destruction: a structural change with no plan (a builder breaking blocks by hand, a fixture
+  rebuilt) re-baselines the peak to the count taken after it, so dismantling a hull is not destroying it. A hull too big for that bound (the Cosco, the Tempest) has no count,
   and the structural rule does not judge it; ADR-0120 D3 keeps those hulls out of matches.
 
 ### D4. Grace and cadence
@@ -72,7 +79,10 @@ defense, magazines and tractor emitters are not core weapons (as in ADR-0068's `
 A loss to damage (no core equipment of a capability left intact) counts at once. A loss with intact equipment
 (no power reaching it, or a tube with no magazine) counts only after it has held for **20 ticks**: for a tick or
 two after every hit a ship's topology is being rebuilt, and an unsolvable allocation is waited for (up to 40 ticks)
-rather than read as no power. A return to `OPERATIONAL` counts at once.
+rather than read as no power. A return to `OPERATIONAL` counts at once, except that an allocation that cannot be
+read never brings a ship back: while it is unknown she keeps the status she had, and an unknown read does not end a
+grace already running. A network counts as supplied when it generates, discharges storage, or holds stored energy in
+a battery the published topology places on it, so a ship running on her batteries is not called unpowered.
 
 ### D5. Change-driven derivation
 
@@ -89,8 +99,9 @@ the `ComponentConditionLedger`'s generator tallies and lost power components, an
 
 Each ship's record is saved under `<world>/voidcraft/combat-status/ship-<id>.dat` (CRC32-framed, schema 1,
 `CombatStatusCodec`), on the hazard persister's pattern: dirty records are written at P10, a retired ship's file
-is deleted, an unreadable file is reported and left byte for byte, and a saved record is installed in P2 once its
-ship is active again. What it latches (fielded capabilities, the most generators, the peak block count) cannot be
+is deleted, an unreadable file is reported and left byte for byte (it is neither overwritten by a later save nor
+deleted on retirement, and the ship is derived afresh), a file whose record names another ship than its file name
+is unreadable, and a saved record is installed in P2 once its ship is active again. What it latches (fielded capabilities, the most generators, the peak block count) cannot be
 re-derived from a ship that has since lost them; a grace in progress is not saved and starts again.
 
 ### D7. #239: a tube launches only on power it was served
@@ -99,7 +110,8 @@ re-derived from a ship that has since lost them; a grace in progress is not save
 of it, false after a launch, while cycling, and for a tube just registered. `LauncherPowerHeatMath.launch` refuses
 an unpowered tube with `LauncherFaultCode.UNPOWERED` after cooldown and heat (the order a capacitor is checked in).
 The fault is `INSUFFICIENT_RESOURCE` at the station boundary, `NO_POWER` on the fire-result channel and in the bank
-planner, and CHARGE or NO PWR on the Tactical console's ordnance rows. `LauncherExtensionCodec` writes schema 2 and
+planner, and CHARGE or NO PWR on the Tactical console's ordnance rows (and "unpowered", rather than "charging", in a bank's
+hold reason when the allocation left it unfed). `LauncherExtensionCodec` writes schema 2 and
 reads schema 1 as unpowered. `LauncherSystem.solve` no longer rewrites a tube whose state did not change.
 
 Every rig that relied on the defect is repowered, not weakened: the Issue #31 torpedo boat's tube has a trunkless
@@ -123,7 +135,11 @@ power, and its station-path test serves it explicitly beside a new case that sho
 
 ENGAGE ALL and return fire read the bit from their own seat's knowledge, as ENGAGE ALL already read "disarmed". A
 contact the seat sees out of the fight is never chosen, tracked or answered; a current target that becomes so is
-dropped on the tick the seat learns it, and ENGAGE ALL re-evaluates at once. When nothing in the fight is left it
+dropped on the tick the seat learns it, and ENGAGE ALL re-evaluates at once. Return fire is the one exception: it
+keeps answering a ship its seat sees out of the fight while that ship's own fire has struck her in the last 60 ticks,
+so a mission-killed ship that still holds a charged shot (a capacitor keeps one; see Consequences) cannot fire it for
+free. ENGAGE ALL does not take that exception: it is the issue's "stops shooting at a wreck", and return fire is the
+automation that answers a shooter. When nothing in the fight is left it
 completes and holds station, naming how many it left alone. A pursuit stands down as TARGET DESTROYED. A seat that
 has only detected a contact has no evidence and fights it as before.
 
@@ -132,7 +148,17 @@ has only detected a contact has no evidence and fights it as before.
 `FleetScenario` reads the status: a corvette is out while it is not `OPERATIONAL` (or its hull is gone), VICTORY
 when none is in the fight, DEFEAT when the Endeavour is `DESTROYED` or `MISSION_KILLED` for longer than ADR-0120
 D4's 60 s window; its private `outOfTheFight` is gone. `CombatSteps.awaitDisabled` (dogfight, ambush) keeps its
-scripted beats and calls its outcome only once the status says the ship is out, naming it.
+scripted beats and calls its outcome only once the status says the ship is out, naming it. The flagship's
+destruction is checked before VICTORY, so a tick that ends both sides calls DEFEAT.
+
+### D11. Developer tooling
+
+`/voidcraftdev inspect status <ship>` prints the record: status and since when, its cause, what she fielded, the
+most generators and blocks, the count at the last derivation, a power loss held in its grace, and every listed piece
+of lost equipment with the tick, ship and cause reference of the damage that struck it. `/voidcraftdev status reset
+<ship>` calls `reset` (D1): the way back from a status that should not stand, such as one saved before a fixture was
+rebuilt. It changes no block, component or power state. Both sit behind the dev-commands flag and permission level
+4 like the rest of the suite (`DevCombatStatusCommandsTest`).
 
 ## Consequences
 
@@ -140,8 +166,10 @@ scripted beats and calls its outcome only once the status says the ship is out, 
   won by taking every weapon a corvette has out, not only the one it is using.
 - A ship that never fires keeps a charged capacitor, and with it one shot: she stays `OPERATIONAL` until she spends it
   or loses the gun. That is the honest answer, and why the in-process wreck case gives the gunship a gunner.
-- Two alert kinds, one knowledge field and one launcher fault are appended to wire enums; the codecs carry them by
-  ordinal and range-check them.
+- One knowledge field and one launcher fault are appended to their wire enums. The two alert kinds are inserted at
+  the **top** of `ShipAlertKind`, because its declaration order is its priority; every ordinal after them moves by
+  two. The alert codec carries kinds by ordinal and range-checks them, and client and server ship in one jar, so no
+  saved or mixed-version state carries an old ordinal.
 
 ## Measured cost
 
@@ -150,6 +178,11 @@ firing), 600 ticks after a 200-tick warm-up, on this session's container (Linux,
 the combat status stage costs p50 0.023 ms, p95 0.059 ms, max 1.240 ms, mean 0.033 ms a tick, against a whole tick
 of p50 3.411 ms and p95 6.396 ms. It derived 7 ships in 600 ticks, never more than one in a tick. The test asserts
 the bound (never more than 16 a tick, far fewer derivations than ship-ticks), not the wall time.
+
+That figure is the fake adapter's block count, which is free. The Valkyrien Skies adapter's
+`occupiedBlockCountOf` walks resident section counts and, for a section the bound clips, its cells: its cost on a
+real server is **not measured**. The recount budget (one ship a tick, each ship at most once in 40 ticks) bounds how
+often it runs, not what one run costs; a live measurement on the reference server is owed before matches run on it.
 
 ## Verification
 
@@ -166,6 +199,17 @@ the bound (never more than 16 a tick, far fewer derivations than ship-ticks), no
   (a tube behind an opened breaker cannot launch, and launches once it is closed).
 - Persistence: `CombatStatusPersistenceTest` (round trip, corruption and future schema refused, restart restores,
   retirement deletes, an unreadable file is left byte for byte), `LauncherExtensionCodecTest`.
+- Developer tooling: `DevCombatStatusCommandsTest` (a restored wrongful `DESTROYED` read and reset; a server
+  without the system refuses both).
+- Review: one independent review by a separate agent context of the same model family (not cross-model; the owner
+  did not ask for one). It found three major issues: an out-of-the-fight ship that still holds a shot was never
+  answered by return fire; a dismantled hull, a refitted generator or a scrammed plant could be called `DESTROYED`
+  (and an unknown allocation could restore a ship); and the structural recount had no per-tick bound. It also found
+  minor ones: an unreadable file overwritten by the next save, a battery-only network read as unpowered, a missing
+  magazine reported as unpowered, a bank hold misworded, the flagship's destruction checked after victory. Each was
+  fixed and re-verified by running the tests named above, with new cases in `ShipCombatStatusSystemTest`
+  (dismantle, refit, scram, unknown power, batteries) and `CombatStatusPersistenceTest` (unreadable not
+  overwritten, misnamed file). The VS adapter's count cost (Measured cost) is stated, not fixed.
 - Not run: any live server or client script. `scripts/combat-scenarios-live.sh dogfight` was not run in this session;
   its outcome line now carries the status, and the in-process `DogfightScenarioIntegrationTest` shows it
   (`Raider DISABLED: DESTROYED, every generator lost; ...`).

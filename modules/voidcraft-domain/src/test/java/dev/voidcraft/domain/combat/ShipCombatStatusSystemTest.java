@@ -36,6 +36,7 @@ import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerDegradeReason;
 import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNetworkId;
+import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
@@ -76,6 +77,7 @@ class ShipCombatStatusSystemTest {
     private long topologyVersion = 1L;
     private OptionalInt blocks = OptionalInt.empty();
     private boolean solvable = true;
+    private Map<PowerNodeId, Integer> stored = Map.of();
     private long now;
 
     @BeforeEach
@@ -249,6 +251,29 @@ class ShipCombatStatusSystemTest {
         assertEquals(ShipCombatStatus.MISSION_KILLED, record.status());
         assertEquals(Set.of(CombatCapability.values()), record.cause().lost(),
                 "with no generation nothing can be powered: weapons, propulsion and power are all lost");
+    }
+
+    @Test
+    @DisplayName("a network with no generation that holds energy in a battery still supplies her")
+    void storedEnergyIsSupply() {
+        PowerNodeId battery = new PowerNodeId(99L);
+        system = new ShipCombatStatusSystem(new ShipCombatStatusSystem.Sources(
+                registry, ledgerOf(registry), ship -> Optional.of(view()),
+                (ship, cell) -> isolated.contains(cell) ? Optional.empty() : Optional.of(GRID), ship -> blocks,
+                (ship, node) -> node.equals(battery) ? Optional.of(GRID) : Optional.empty()));
+        registry.addCommitListener(system);
+        fit();
+        tick(1);
+        generation = 0;
+        stored = Map.of(battery, 5_000);
+        topologyVersion++;
+        tick(ShipCombatStatusSystem.POWER_GRACE_TICKS * 2);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP), "her batteries hold her in the fight");
+
+        stored = Map.of(battery, 0);
+        topologyVersion++;
+        tick(ShipCombatStatusSystem.POWER_GRACE_TICKS + 2);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, system.status(SHIP), "flat batteries are no supply");
     }
 
     @Test
@@ -513,7 +538,7 @@ class ShipCombatStatusSystemTest {
         return new PowerAllocationView(SHIP, topologyVersion,
                 solvable ? PowerDegradeReason.NONE : PowerDegradeReason.values()[1],
                 Map.of(GRID, new PowerNetworkFlow(GRID, generation, 0, 0, 0, generation, 0)),
-                Map.of(), Map.of(), Map.of(), 0);
+                Map.of(), Map.of(), stored, 0);
     }
 
     private static PowerLinkExtension generator() {
