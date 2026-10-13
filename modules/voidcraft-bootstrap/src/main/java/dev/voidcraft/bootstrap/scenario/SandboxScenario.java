@@ -281,30 +281,50 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @return the setup steps
      */
     static List<ScenarioStep> strake(CrewedShip strake) {
+        return strake(strake, "", 0, 0);
+    }
+
+    /**
+     * {@link #strake(CrewedShip)} at an offset from the arena origin, with its step labels prefixed, so one
+     * script can build several (Issue #313's match runtime places one per slot).
+     *
+     * @param strake her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name; empty for the sandbox's own labels
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> strake(CrewedShip strake, String prefix, int dx, int dz) {
+        String name = strake.name();
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "strake-pad", r -> {
-            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "strake-pad"), r -> {
+            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
             return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 52),
                     new BlockCell(at.x() + 24, at.y() - 1, at.z() + 56));
         }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, STRAKE,
-                r -> r.context().requireSite().cell(0, 1, 0),
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
+                r -> r.context().requireSite().cell(dx, 1, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> StrakeHull.blueprint(), StrakeHull.fitted()));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "strake-built", "announce the ship", r -> r.beat(
-                STRAKE + " built: " + StrakeHull.blueprint().size() + " blocks, "
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "strake-built"), "announce the ship",
+                r -> r.beat(name + " built: " + StrakeHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(strake.ship(r.context()).key()).size()
                         + " components discovered, " + StrakeHull.CONSOLES + " consoles bound")));
-        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", strake,
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), strake,
                 EnumSet.of(CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "strake-cores", strake, STRAKE_CORE_CAP_WATTS));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label(prefix, "strake-cores"), strake,
+                STRAKE_CORE_CAP_WATTS));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer-leaves"),
                 "stand the setup engineer down", r -> {
                     ScenarioContext ctx = r.context();
                     ctx.crew().release(strake.engineer(), ctx.now());
                     strake.engineer = null;
-                    r.beat(STRAKE + ": the setup engineer stood down; every console is free");
+                    r.beat(name + ": the setup engineer stood down; every console is free");
                 }));
         return steps;
+    }
+
+    private static String label(String prefix, String label) {
+        return prefix.isEmpty() ? label : prefix + "-" + label;
     }
 
     /**
@@ -315,30 +335,46 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @return the setup steps
      */
     static List<ScenarioStep> endeavour(CrewedShip endeavour) {
+        return endeavour(endeavour, "", 0, 0);
+    }
+
+    /**
+     * {@link #endeavour(CrewedShip)} at an offset from the arena origin, with its step labels prefixed, so one
+     * script can build several (Issue #313's match runtime places one per slot).
+     *
+     * @param endeavour her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name; empty for the sandbox's own labels
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz) {
+        String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "endeavour-pad", r -> {
-            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "endeavour-pad"), r -> {
+            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
             return BlockRegion.between(new BlockCell(at.x() - 14, at.y() - 1, at.z() - 22),
                     new BlockCell(at.x() + 14, at.y() - 1, at.z() + 34));
         }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ENDEAVOUR,
-                r -> r.context().requireSite().cell(0, 1, 0),
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
+                r -> r.context().requireSite().cell(dx, 1, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "endeavour-built", "announce the ship", r -> r.beat(
-                ENDEAVOUR + " built: " + EndeavourHull.blueprint().size() + " blocks, "
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "endeavour-built"), "announce the ship",
+                r -> r.beat(name + " built: " + EndeavourHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()
                         + " components discovered, " + EndeavourHull.CONSOLES + " consoles bound")));
 
         // The one moment anybody sits aboard: cap the cores, then stand down.
-        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", endeavour,
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), endeavour,
                 EnumSet.of(CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "endeavour-cores", endeavour, CORE_CAP_WATTS));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label(prefix, "endeavour-cores"), endeavour,
+                CORE_CAP_WATTS));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer-leaves"),
                 "stand the setup engineer down", r -> {
                     ScenarioContext ctx = r.context();
                     ctx.crew().release(endeavour.engineer(), ctx.now());
                     endeavour.engineer = null;
-                    r.beat(ENDEAVOUR + ": the setup engineer stood down; every console is free");
+                    r.beat(name + ": the setup engineer stood down; every console is free");
                 }));
         return steps;
     }

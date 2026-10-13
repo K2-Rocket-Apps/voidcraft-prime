@@ -103,6 +103,21 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
     private int nextRun = 1;
     private long ticks;
+    private java.util.function.Supplier<Optional<String>> otherBattlefield = Optional::empty;
+
+    /**
+     * Names a battlefield something else holds (Issue #313's match), so no ship is spawned beside it.
+     *
+     * @param other what holds one, or empty when nothing does
+     */
+    public void exclusiveWith(java.util.function.Supplier<Optional<String>> other) {
+        this.otherBattlefield = Objects.requireNonNull(other, "other");
+    }
+
+    /** @return the spawned ships, counted, while any stands or is building */
+    public Optional<String> holding() {
+        return spawned.isEmpty() ? Optional.empty() : Optional.of(spawned.size() + " spawned ship(s)");
+    }
 
     /** Dispatches a P10 frame to spawned runs before the physics bridge can consume it. */
     public void beforeActuatorFrame(ActuatorFrame frame) {
@@ -158,6 +173,10 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         Objects.requireNonNull(player, "player");
         Kind kind = Kind.of(kindId).orElseThrow(() -> new DevCommandException("unknown ship '" + kindId
                 + "'; spawn one of " + String.join(", ", kinds())));
+        Optional<String> other = otherBattlefield.get();
+        if (other.isPresent()) {
+            throw new DevCommandException(other.orElseThrow() + " holds this server; no ship is spawned beside it");
+        }
         if (spawned.size() >= MAX_SPAWNED) {
             throw new DevCommandException(spawned.size() + " spawned ships already stand, the most this server"
                     + " holds; /voidcraftdev ship despawn <number|all> takes one away");
