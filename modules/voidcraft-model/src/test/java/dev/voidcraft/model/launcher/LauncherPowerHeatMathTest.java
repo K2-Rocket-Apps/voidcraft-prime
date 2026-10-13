@@ -81,10 +81,71 @@ class LauncherPowerHeatMathTest {
 
     @Test
     void launchAddsHeatAndSetsCooldown() {
-        LauncherState ready = LauncherState.initial();
+        LauncherState ready = served(LauncherState.initial(), tuning.launchPowerWatts());
         LauncherState launched = LauncherPowerHeatMath.launch(ready, tuning).orElseThrow();
         assertEquals(tuning.heatPerLaunch(), launched.heat());
         assertEquals(tuning.cooldownTicks(), launched.cooldownRemainingTicks());
+        assertFalse(launched.powered(), "a launch spends the power the tube was served");
+    }
+
+    @Test
+    void aTubeServedNothingIsRefusedUnpowered() {
+        // Issue #239: a tube on a network with no generation, or isolated by a breaker.
+        LauncherState unserved = served(LauncherState.initial(), 0);
+        assertFalse(unserved.powered());
+        LauncherResult<LauncherState> result = LauncherPowerHeatMath.launch(unserved, tuning);
+        assertFalse(result.isAvailable());
+        assertEquals(LauncherFaultCode.UNPOWERED, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    void aTubeServedPartOfItsDemandIsRefusedUnpowered() {
+        LauncherState part = served(LauncherState.initial(), tuning.launchPowerWatts() - 1);
+        assertFalse(part.powered());
+        assertEquals(LauncherFaultCode.UNPOWERED,
+                LauncherPowerHeatMath.launch(part, tuning).fault().orElseThrow().code());
+    }
+
+    @Test
+    void aTubeServedAllOfItsDemandLaunches() {
+        LauncherState full = served(LauncherState.initial(), tuning.launchPowerWatts());
+        assertTrue(full.powered());
+        assertTrue(LauncherPowerHeatMath.launch(full, tuning).isAvailable());
+    }
+
+    @Test
+    void aFreshTubeHasNotBeenServedYet() {
+        assertFalse(LauncherState.initial().powered());
+        assertEquals(LauncherFaultCode.UNPOWERED,
+                LauncherPowerHeatMath.launch(LauncherState.initial(), tuning).fault().orElseThrow().code());
+    }
+
+    @Test
+    void aTubeComingOffItsCycleMustBeServedOnceMoreBeforeItLaunches() {
+        // On the tick its cooldown runs out it asked for nothing, so nothing it was served counts.
+        LauncherState lastCycleTick = new LauncherState(0, 1, ThermalAlarmLevel.NOMINAL, true);
+        LauncherState offCycle = LauncherPowerHeatMath.chargeTick(lastCycleTick, tuning, 0).next();
+        assertEquals(0, offCycle.cooldownRemainingTicks());
+        assertFalse(offCycle.powered());
+        assertEquals(LauncherFaultCode.UNPOWERED,
+                LauncherPowerHeatMath.launch(offCycle, tuning).fault().orElseThrow().code());
+        assertTrue(LauncherPowerHeatMath.launch(served(offCycle, tuning.launchPowerWatts()), tuning).isAvailable());
+    }
+
+    @Test
+    void cooldownAndHeatAreReportedBeforePower() {
+        // The same order WeaponPowerHeatMath.fire checks: cooldown, heat, then energy.
+        LauncherState cycling = new LauncherState(0, 3, ThermalAlarmLevel.NOMINAL, false);
+        assertEquals(LauncherFaultCode.ON_COOLDOWN,
+                LauncherPowerHeatMath.launch(cycling, tuning).fault().orElseThrow().code());
+        LauncherState hot = new LauncherState(tuning.trippingHeat(), 0, ThermalAlarmLevel.CRITICAL, false);
+        assertEquals(LauncherFaultCode.OVERHEATED,
+                LauncherPowerHeatMath.launch(hot, tuning).fault().orElseThrow().code());
+    }
+
+    /** One tick in which the tube asked for its demand and was served {@code watts}. */
+    private LauncherState served(LauncherState state, int watts) {
+        return LauncherPowerHeatMath.chargeTick(state, tuning, watts).next();
     }
 
     @Test
@@ -130,7 +191,9 @@ class LauncherPowerHeatMathTest {
             reachedDamaging |= state.alarmLevel() == ThermalAlarmLevel.DAMAGING;
             state = new LauncherState(state.heat(), 0, state.alarmLevel());
             for (int tick = 0; tick < tuning.cooldownTicks(); tick++) {
-                state = LauncherPowerHeatMath.chargeTick(state, tuning, 0).next();
+                // Served whatever it asks for, so heat is the only thing that can refuse it.
+                state = LauncherPowerHeatMath.chargeTick(state, tuning, LauncherPowerHeatMath.demand(state, tuning))
+                        .next();
             }
         }
         return new SustainedLaunchOutcome(reachedWarning, reachedDamaging, false, null);

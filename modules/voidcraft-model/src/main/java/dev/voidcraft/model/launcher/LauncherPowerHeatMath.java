@@ -40,8 +40,14 @@ public final class LauncherPowerHeatMath {
     }
 
     /**
-     * Advances one tick: cools passively and decrements cooldown. Launching itself is
-     * {@link #launch}, called separately when a launch commits.
+     * Advances one tick: cools passively, decrements cooldown, and records whether the tube was
+     * served its launch power. Launching itself is {@link #launch}, called separately when a launch
+     * commits.
+     *
+     * <p>Issue #239: the tube is {@link LauncherState#powered() powered} after this tick exactly when
+     * it asked for its launch power entering the tick and was served all of it. A tube that asked for
+     * nothing (cycling, or overheated) is not powered, so a tube coming off cooldown must be served
+     * once more before it can launch.
      *
      * @param before the state entering this tick
      * @param tuning the launcher's tuning
@@ -57,17 +63,21 @@ public final class LauncherPowerHeatMath {
         int nextHeat = Math.max(0, before.heat() - tuning.passiveCoolingPerTick());
         int nextCooldown = Math.max(0, before.cooldownRemainingTicks() - 1);
         ThermalAlarmLevel alarm = alarmFor(nextHeat, tuning);
-        LauncherState next = new LauncherState(nextHeat, nextCooldown, alarm);
+        int demand = demand(before, tuning);
+        boolean powered = demand > 0 && delivered >= demand;
+        LauncherState next = new LauncherState(nextHeat, nextCooldown, alarm, powered);
         boolean damagingTick = nextHeat >= tuning.damagingHeat();
-        return new LauncherTickResult(next, demand(before, tuning), delivered, damagingTick);
+        return new LauncherTickResult(next, demand, delivered, damagingTick);
     }
 
     /**
-     * Commits one launch: adds launch heat and starts cooldown. Refuses without mutating anything
-     * when cooldown or heat does not allow it. Unlike {@code WeaponPowerHeatMath.fire}, there is
-     * no stored-energy check here — magazine ammo is checked separately by {@code
-     * LauncherSystem} (Task 8) against {@link MagazineState}, not a capacitor pool this type
-     * would track.
+     * Commits one launch: adds launch heat, starts cooldown and spends the tube's served power.
+     * Refuses without mutating anything when cooldown or heat does not allow it, or (Issue #239) when
+     * the last committed allocation did not serve the tube its whole launch power: a tube on a network
+     * with no generation, cut off by a breaker, or whose plant is destroyed is refused
+     * {@link LauncherFaultCode#UNPOWERED}, in the order {@code WeaponPowerHeatMath.fire} checks its
+     * capacitor (cooldown, heat, then energy). Magazine ammo is checked separately by
+     * {@code LauncherSystem} against {@link MagazineState}.
      *
      * @param before the state entering the launch attempt
      * @param tuning the launcher's tuning
@@ -84,8 +94,12 @@ public final class LauncherPowerHeatMath {
             return LauncherResult.unavailable(new LauncherFault(
                     LauncherFaultCode.OVERHEATED, "heat " + before.heat() + " at or above tripping threshold"));
         }
+        if (!before.powered()) {
+            return LauncherResult.unavailable(new LauncherFault(LauncherFaultCode.UNPOWERED,
+                    "not served its " + tuning.launchPowerWatts() + " W launch power"));
+        }
         int nextHeat = before.heat() + tuning.heatPerLaunch();
-        LauncherState next = new LauncherState(nextHeat, tuning.cooldownTicks(), alarmFor(nextHeat, tuning));
+        LauncherState next = new LauncherState(nextHeat, tuning.cooldownTicks(), alarmFor(nextHeat, tuning), false);
         return LauncherResult.available(next);
     }
 

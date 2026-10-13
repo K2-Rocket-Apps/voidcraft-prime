@@ -294,6 +294,19 @@ final class CascadeHarness {
     private static final List<BlockCell> BOAT_GENERATOR_CELLS = List.of(
             new BlockCell(1, -1, -1));
 
+    /**
+     * The tube's own plant (Issue #239): a generator face-adjacent to the launcher on the side away
+     * from its {@link #PORT} bearing, so the round leaves clear of it.
+     *
+     * <p>Before #239 a tube launched whether or not anything served it, and this boat's tube touched no
+     * conduit at all. It is now served its launch power by a plant of its own. A separate plant, not a
+     * conduit spur off the array's trunk, because that trunk's six conduits are rated for the array's
+     * draw (see {@link #BOAT_CONDUIT_CELLS}) and the tube's would overload it; a lone generator is a
+     * trunkless network, which ADR-0017 D5 exempts from overload. {@link #killBoatGenerator} leaves it
+     * alone: it blinds the boat's array, which is what those tests take away.
+     */
+    private static final BlockCell TUBE_GENERATOR_CELL = new BlockCell(-1, 0, 0);
+
     /** Declared generation capacity for the boat's plant, above {@code warpCoreThresholdWatts}. */
     private static final int BOAT_PLANT_CAPACITY_WATTS = 1_024;
 
@@ -895,6 +908,7 @@ final class CascadeHarness {
         for (BlockCell cell : BOAT_GENERATOR_CELLS) {
             blocks.put(cell, PowerTypes.GENERATOR_BLOCK);
         }
+        blocks.put(TUBE_GENERATOR_CELL, PowerTypes.GENERATOR_BLOCK);
         return blocks;
     }
 

@@ -976,6 +976,7 @@ public final class WeaponBankPlanner {
             return Optional.of(switch (attempt.fault().orElseThrow().code()) {
                 case ON_COOLDOWN -> FireRefusal.COOLDOWN;
                 case OVERHEATED -> FireRefusal.OVERHEATED;
+                case UNPOWERED -> FireRefusal.NO_POWER;
                 default -> FireRefusal.INOPERATIVE;
             });
         }

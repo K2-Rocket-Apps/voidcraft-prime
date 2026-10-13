@@ -18,8 +18,11 @@ import java.util.Objects;
 public record LauncherExtension(ComponentTypeId typeId, MunitionKind chamberedKind, LauncherState state)
         implements ComponentExtension {
 
-    /** Schema version 1: the fields above, big-endian. */
-    public static final int SCHEMA_VERSION = 1;
+    /**
+     * Schema version 2: the fields above, big-endian, with the state's {@code powered} flag (Issue
+     * #239). Version 1 had no flag; its tubes are read back unpowered.
+     */
+    public static final int SCHEMA_VERSION = 2;
 
     public LauncherExtension {
         Objects.requireNonNull(typeId, "typeId");
@@ -35,8 +38,8 @@ public record LauncherExtension(ComponentTypeId typeId, MunitionKind chamberedKi
     @Override
     public String diagnosticSummary() {
         return String.format(Locale.ROOT,
-                "launcher:kind=%s heat=%d cooldown=%d",
-                chamberedKind, state.heat(), state.cooldownRemainingTicks());
+                "launcher:kind=%s heat=%d cooldown=%d powered=%s",
+                chamberedKind, state.heat(), state.cooldownRemainingTicks(), state.powered());
     }
 
     /**

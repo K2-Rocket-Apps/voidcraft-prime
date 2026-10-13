@@ -338,8 +338,9 @@ class LauncherFireHandlerTest {
                 stamp()).orElseThrow();
     }
 
+    /** Cold, off cooldown, and served its launch power by the last allocation (Issue #239). */
     private static LauncherState readyState() {
-        return new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL);
+        return new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true);
     }
 
     private static TargetRef target() {

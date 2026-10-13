@@ -192,6 +192,12 @@ public final class LauncherSystem {
                     .map(PowerConsumerShare::served)
                     .orElse(0);
             LauncherTickResult result = LauncherPowerHeatMath.chargeTick(extension.state(), tuning, delivered);
+            if (result.next().equals(extension.state())) {
+                // A cold tube standing ready and served is the common case; rewriting it every tick
+                // would bump its revision and mark it persistence-dirty for no state change, exactly
+                // as for an idle magazine below.
+                continue;
+            }
             LauncherExtension nextExtension = extension.withState(result.next());
             components.update(
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),

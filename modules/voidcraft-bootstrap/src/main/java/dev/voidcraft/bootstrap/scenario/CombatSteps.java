@@ -995,8 +995,8 @@ public final class CombatSteps {
      * destroyed or served nothing, no generation serves the launcher's network, and the allocation
      * was actually read — a ship whose allocation cannot be read is not dark, it is unknown.
      *
-     * <p>"Unpowered" alone is not "cannot fire": #239 lets an unpowered tube launch, and a spinal
-     * mount keeps the charge it already holds. So this is only the first half of disabled;
+     * <p>"Unpowered" alone is not "cannot fire": a spinal mount keeps the charge it already holds.
+     * (A tube no longer launches unpowered since Issue #239.) So this is only the first half of disabled;
      * {@link #awaitDisabled} adds the halves that actually stop the next round and the next beam.
      *
      * @param ctx the context

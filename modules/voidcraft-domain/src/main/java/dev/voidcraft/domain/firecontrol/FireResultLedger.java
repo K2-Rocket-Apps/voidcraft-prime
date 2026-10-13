@@ -369,6 +369,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             // names it more precisely, and adding one would be a channel change this issue
             // does not need: the launcher's class is on its own readout.
             case MUNITION_UNSUPPORTED -> FireRefusal.REJECTED;
+            // Issue #239: the tube was not served its launch power.
+            case UNPOWERED -> FireRefusal.NO_POWER;
         };
     }
 

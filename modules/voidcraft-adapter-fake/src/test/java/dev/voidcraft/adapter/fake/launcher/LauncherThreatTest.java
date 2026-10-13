@@ -68,7 +68,7 @@ class LauncherThreatTest {
 
         LauncherExtension launcherExtension = new LauncherExtension(
                 LauncherTypes.LAUNCHER_MOUNT, MunitionKind.MISSILE,
-                new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL));
+                new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true));
         ComponentRecord launcher = registry.register(
                 ship, LauncherTypes.LAUNCHER_MOUNT,
                 new ComponentPlacement(new BlockCell(-10, 8, 0), FORWARD),
