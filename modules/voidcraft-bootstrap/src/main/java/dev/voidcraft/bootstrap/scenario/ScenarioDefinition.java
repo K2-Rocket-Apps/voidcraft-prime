@@ -68,6 +68,18 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Whether a step that builds the stage ({@link ScenarioStep#staging}) ends the tick it finishes in, so no two
+     * pieces of one-off world work (a survey, a pad, a plate, a blueprint's commit) share one server tick. The match
+     * runtime (Issue #313) needs it to keep every staging tick under its 1,000 ms budget; a developer scenario keeps
+     * finishing up to {@link ScenarioRun#MAX_TRANSITIONS_PER_TICK} steps a tick.
+     *
+     * @return true to finish at most one staging step a tick
+     */
+    default boolean oneStagingStepPerTick() {
+        return false;
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *

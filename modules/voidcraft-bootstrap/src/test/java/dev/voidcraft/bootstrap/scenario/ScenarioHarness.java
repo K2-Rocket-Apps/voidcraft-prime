@@ -370,6 +370,8 @@ final class ScenarioHarness {
     HangarService hangars;
     /** Ticked after the scenario and the hangars, as the composition root ticks it. */
     ShipSpawnService spawns;
+    /** Issue #313: the match runtime, ticked after the scenario manager, as the composition root ticks it. */
+    dev.voidcraft.bootstrap.match.MatchRuntime match;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
@@ -887,6 +889,9 @@ final class ScenarioHarness {
         time("P3 fireResults.observeDrain", () -> fireResults.observeDrain(answers, tick));
         if (scenarios != null) {
             time("P3 scenarios.tick", () -> scenarios.tick(answers));
+        }
+        if (match != null) {
+            time("P3 match.tick", () -> match.tick(answers));
         }
         if (hangars != null) {
             time("P3 hangars.tick", () -> hangars.tick());

@@ -38,6 +38,22 @@ public final class ScenarioManager {
     private ScenarioRun active;
     private int runs;
     private List<String> lastCleanup = List.of();
+    private java.util.function.Supplier<Optional<String>> otherBattlefield = Optional::empty;
+
+    /**
+     * Names a battlefield something else holds (Issue #313's match), so no scenario stages beside it.
+     *
+     * @param other what holds one, or empty when nothing does
+     */
+    public void exclusiveWith(java.util.function.Supplier<Optional<String>> other) {
+        this.otherBattlefield = Objects.requireNonNull(other, "other");
+    }
+
+    /** @return the active scenario, named, while one holds the battlefield */
+    public Optional<String> holding() {
+        ScenarioRun run = active;
+        return run == null ? Optional.empty() : Optional.of("scenario " + run.definition().id());
+    }
 
     /** Dispatches a P10 frame before the physics bridge can consume it. */
     public void beforeActuatorFrame(ActuatorFrame frame) {
@@ -113,6 +129,10 @@ public final class ScenarioManager {
         if (active != null) {
             throw new ScenarioException("scenario " + active.definition().id() + " is "
                     + active.lifecycle() + " and holds the battlefield; /voidcraftdev scenario stop first");
+        }
+        Optional<String> other = otherBattlefield.get();
+        if (other.isPresent()) {
+            throw new ScenarioException(other.orElseThrow() + " holds this server; no scenario starts beside it");
         }
         int size = definition.size().map(allowed -> allowed.resolve(definition.id(), request.size()))
                 .orElseGet(() -> {
