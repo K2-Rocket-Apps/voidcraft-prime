@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.station;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.ship.ProximityQuery;
 import dev.voidcraft.domain.ship.ProximityVerdict;
 import dev.voidcraft.domain.ship.ShipProximityPort;
@@ -76,6 +77,7 @@ public final class StationProtocol implements StationBindingListener {
     private final StationPermissions permissions;
     private final ShipProximityPort proximity;
     private final Optional<BoundedCausalJournal> journal;
+    private final MatchSides crew;
 
     private final Map<SessionKey, StationSession> sessions = new LinkedHashMap<>();
     private final Map<Long, SessionKey> liveIncarnation = new LinkedHashMap<>();
@@ -116,6 +118,25 @@ public final class StationProtocol implements StationBindingListener {
             StationPermissions permissions,
             ShipProximityPort proximity,
             Optional<BoundedCausalJournal> journal) {
+        this(stations, policy, permissions, proximity, journal, MatchSides.NONE);
+    }
+
+    /**
+     * @param stations the physical station index
+     * @param policy server policy for timeouts, bounds, and remote access
+     * @param permissions the role table
+     * @param proximity the Ship API's stage-7 proximity port
+     * @param journal optional bounded audit journal
+     * @param crew who crews each match ship: a match ship's consoles admit only her crew and server seats (Issue #314)
+     */
+    public StationProtocol(
+            StationRegistry stations,
+            StationPolicy policy,
+            StationPermissions permissions,
+            ShipProximityPort proximity,
+            Optional<BoundedCausalJournal> journal,
+            MatchSides crew) {
+        this.crew = Objects.requireNonNull(crew, "crew");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.policy = Objects.requireNonNull(policy, "policy");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
@@ -248,6 +269,13 @@ public final class StationProtocol implements StationBindingListener {
         StationSession session = sessions.get(key);
         if (session == null || session.state() == SessionState.CLOSED) {
             return StationResult.unavailable(StationFaultCode.NOT_AUTHENTICATED);
+        }
+        if (!admitted(session)) {
+            // Issue #314: a crew member taken off this ship is not renewed in her seat. The console's per-tick
+            // renewal is where a held lease would otherwise live on, so the session closes here and its leases end.
+            closeSession(key, tick, LeaseEndReason.NOT_CREW);
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.NOT_CREW, session.ship(), session.station()));
         }
         StationSession refreshed = session.seenAt(tick.tick());
         sessions.put(key, refreshed);
@@ -746,6 +774,19 @@ public final class StationProtocol implements StationBindingListener {
         return StationResult.of(lease);
     }
 
+    /**
+     * Whether a session's actor may still sit where it sits: always outside a match, and inside one only her crew or
+     * a server seat (Issue #314). A membership question alone, without the proximity check, for callers that hold a
+     * session and must not act through it once its actor is taken off her crew.
+     *
+     * @param session the session
+     * @return true when its actor is admitted to its ship's stations
+     */
+    public boolean admitted(StationSession session) {
+        Objects.requireNonNull(session, "session");
+        return session.access() == StationAccessMode.SERVER || crew.admits(session.ship(), session.actor());
+    }
+
     private boolean entitledToTakeOver(StationSession session) {
         for (SessionKey key : sessionsByActor.getOrDefault(session.actor(), Set.of())) {
             StationSession other = sessions.get(key);
@@ -889,6 +930,15 @@ public final class StationProtocol implements StationBindingListener {
      */
     private StationResult<StationDescriptor> requireContext(
             StationDescriptor station, ActorKey actor, StationAccessMode access, ShipHandle ship) {
+        // Issue #314, ADR-0120 D5: a match ship's consoles are offered only to her own crew. Checked here, so it
+        // holds on opening a session, on every acquisition and Captain takeover, on a handover's successor, and on
+        // every command's stage 7: a crew member reassigned to another ship loses this one's consoles on their next
+        // press, not on their next sitting down. A server seat has no actor of its own; it acts for the ship it sits
+        // on, so it is that ship's crew and on her side. Outside a match this admits everyone, as before.
+        if (access != StationAccessMode.SERVER && !crew.admits(ship.ship(), actor)) {
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.NOT_CREW, ship.ship(), station.id()));
+        }
         if (access == StationAccessMode.SERVER) {
             // A server-origin seat has no body for the proximity port to measure. Everything else
             // that decides whether a command applies — the descriptor, the loaded ship, the lease,

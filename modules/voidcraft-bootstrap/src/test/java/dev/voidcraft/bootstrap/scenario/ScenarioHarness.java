@@ -266,6 +266,8 @@ final class ScenarioHarness {
             };
 
     final FakeShipWorld world = new FakeShipWorld();
+    /** Issue #314: the side of every match ship, read by IFF, protection, stations and ENGAGE ALL alike. */
+    final dev.voidcraft.domain.match.MatchSideRegistry sides = new dev.voidcraft.domain.match.MatchSideRegistry();
     /** The main viewer's per-ship selections, as the live server composes them (ADR-0078). */
     final dev.voidcraft.domain.viewscreen.ViewerSelectionBook viewerSelections =
             new dev.voidcraft.domain.viewscreen.ViewerSelectionBook();
@@ -498,7 +500,7 @@ final class ScenarioHarness {
         try {
             Path claims = Files.createTempFile("voidcraft-scenario-claims-", ".txt");
             Files.deleteIfExists(claims);
-            protection = new DamageProtectionRuntime(claims, unclaimed);
+            protection = new DamageProtectionRuntime(claims, unclaimed, sides);
             protection.reload();
         } catch (IOException failed) {
             throw new AssertionError("could not prepare the claim file location", failed);
@@ -623,7 +625,7 @@ final class ScenarioHarness {
         world.blocks().addStructureListener(combatStatus);
         damage.addOutcomeObserver(combatStatus);
         SensorSuiteIndex sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
-        iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS);
+        iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, sides, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
         ShipDirectorySensorWorldView sensorWorld = new ShipDirectorySensorWorldView(world.directory(), world.state(),
                 new ShipEmissionSource(registry, shieldSnapshots), HullExtentSource.ofShields(shieldSnapshots, 32.0));
@@ -666,7 +668,7 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(reactors);
 
         stationProtocol = new StationProtocol(stations, StationPolicy.standard(), StationPermissions.standard(),
-                world.proximity());
+                world.proximity(), Optional.empty(), sides);
         helmCommands = new HelmCommands(helm);
         stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
         PowerCommands powerCommands = new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
@@ -753,7 +755,7 @@ final class ScenarioHarness {
         engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
                 new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
-                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults));
+                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults, sides));
         courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
                 new dev.voidcraft.application.automation.CourseKeeper.Ports(
                         stationGateway, world.directory(), knowledge, navigableContacts, helm));
@@ -813,7 +815,7 @@ final class ScenarioHarness {
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
-                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus);
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus, sides);
     }
 
     TickStamp tick() {

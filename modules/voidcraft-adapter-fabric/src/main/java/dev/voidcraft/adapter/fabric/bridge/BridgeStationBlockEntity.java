@@ -830,7 +830,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             ? "message.voidcraft.console.cell_conflict"
                             : "message.voidcraft.console.no_ship");
             case NO_OWNING_SHIP -> Component.translatable("message.voidcraft.console.no_ship");
-            case SESSION_REFUSED, LEASE_REFUSED -> Component.translatable(
+            // Issue #314: a match ship's console tells a player who is not her crew exactly that, by name.
+            case SESSION_REFUSED, LEASE_REFUSED -> seat.refusal()
+                    .filter(code -> code == dev.voidcraft.model.station.StationFaultCode.NOT_CREW).isPresent()
+                    ? Component.translatable("message.voidcraft.console.not_crew")
+                    : Component.translatable(
                     "message.voidcraft.console.refused",
                     seat.refusal().map(Enum::name).orElse(""));
             default -> Component.translatable("message.voidcraft.console.no_ship");

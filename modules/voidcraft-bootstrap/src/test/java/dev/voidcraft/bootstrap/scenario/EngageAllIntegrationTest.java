@@ -118,6 +118,42 @@ class EngageAllIntegrationTest {
     private final List<SessionKey> seated = new ArrayList<>();
     private final List<Console> consoles = new ArrayList<>();
 
+    /**
+     * Issue #314: two ships of one match side never fight each other under WEAPONS_FREE, with no player seated aboard
+     * either. The order comes from no seat; the ally is nearer than the enemy and even "fires" on her (friendly fire,
+     * which the match refuses and IFF never reads as hostility), and still only the enemy is chosen.
+     */
+    @Test
+    void alliesOfOneMatchSideNeverEngageEachOtherUnderWeaponsFree() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        ShipKey ally = block(harness, new WorldPoint(-6.5, DECK + 1, 20.5), 1);
+        ShipKey enemy = block(harness, new WorldPoint(8.5, DECK + 1, 30.5), 2);
+        harness.sides.assignShip(hunter, new dev.voidcraft.domain.match.SideId("A"));
+        harness.sides.assignShip(ally, new dev.voidcraft.domain.match.SideId("A"));
+        harness.sides.assignShip(enemy, new dev.voidcraft.domain.match.SideId("B"));
+        List<ShipKey> firing = List.of(ally, enemy);
+        run(harness, firing, 200, () -> false);
+        assertTrue(seated.isEmpty() && consoles.isEmpty(), "no player is seated aboard either ship");
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.FRIENDLY, harness.iff.assess(ally, hunter));
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.FRIENDLY, harness.iff.assess(hunter, ally));
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.HOSTILE, harness.iff.assess(enemy, hunter));
+
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.WEAPONS_FREE,
+                new ActorKey(31_400L), harness.tick()));
+        int allyBlocks = harness.world.placedBlocks(ally).size();
+        boolean[] aimedAtAlly = {false};
+        run(harness, firing, 1_200, () -> {
+            aimedAtAlly[0] |= targets(harness, hunter, ally);
+            return false;
+        });
+        assertFalse(aimedAtAlly[0], "never the ally: " + inspect(harness, hunter));
+        assertTrue(targets(harness, hunter, enemy), "the enemy, under WEAPONS_FREE: " + inspect(harness, hunter));
+        assertEquals(allyBlocks, harness.world.placedBlocks(ally).size(), "not one block of the ally was cut");
+        assertTrue(harness.iff.attacksSince(0L).stream().noneMatch(attack -> attack.attacker().equals(ally)),
+                "the ally's rounds were never remembered as an attack");
+    }
+
     @Test
     void fightsEachHostileUntilItsSensorsLoseItThenTheNextThenHoldsStation() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);

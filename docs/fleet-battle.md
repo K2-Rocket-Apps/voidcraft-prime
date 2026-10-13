@@ -60,7 +60,25 @@ later). For the whole match each participant:
   `<world>/voidcraft/match/held-game-modes.properties` while the match holds it, so if the server dies mid-match (and
   an autosave caught them in Adventure) the next server gives it back when they next join.
 
-Sides for players (#314), seats and NPC crew (#316, #336) and spawning aboard (#318) are not part of the runtime yet.
+### Sides and crew (#314)
+
+Each ship is on her slot's side from the tick she stands, and each participant crews one ship
+([ADR-0123](decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md)). Until #316 assigns crew, participants
+are dealt in the order the match was started with: side A, then side B, alternately, and within a side to each ship
+in turn. Each one is told which ship they crew. From that one server assignment:
+
+- **IFF.** Two ships of one side read `FRIENDLY`, even with nobody seated aboard either. Ships of opposite sides read
+  `HOSTILE` from the start. The scoreboard is not read for a match ship.
+- **Consoles.** A ship's consoles seat only her crew, and server seats acting for her. Anyone else is refused with
+  "you are not this ship's crew" (`NOT_CREW`), on sitting down, on a Captain's takeover and on every press.
+- **Damage.** Her side is her claim. The other side may hit her. Her own side is refused as `FRIENDLY_FIRE` and
+  answered `NOT AUTHORISED`. Anyone outside the match is refused as `NOT_IN_MATCH`.
+- **ENGAGE ALL** never chooses, pursues or holds a ship of her own side.
+- **Blocks.** Nobody, participant or not, in any game mode, breaks or places a block on a match ship or in the arena.
+  Consoles, doors and repair tools still work.
+
+The reset forgets all of it before it deletes a ship. Seats and NPC crew (#316, #336) and spawning aboard (#318) are
+not part of the runtime yet.
 
 ## Operating it
 
@@ -110,7 +128,7 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 
 | Missing | Owner |
 |---|---|
-| Sides for players and crew, side-derived IFF, claims and console access | #314 |
+| Crew assignment beyond the interim deal (sides, IFF, claims and console access are #314's, done) | #316 |
 | A fixed arena, crash recovery of a half-built arena | #315 |
 | Seats offered to players, NPC crew in every unheld seat | #316, #336 |
 | Bot crew that fight | #317 |
