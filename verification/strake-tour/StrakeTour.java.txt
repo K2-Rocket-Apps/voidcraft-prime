@@ -38,9 +38,9 @@ public final class StrakeTour {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/strake-tour");
     private static final String TAG = "STRAKETOUR";
 
-    /** StrakeHull reaches about x ±13 (sponsons), z -45..44 with engine pods. */
-    private static final int BLUEPRINT_MIN_X = -14;
-    private static final int BLUEPRINT_MIN_Z = -46;
+    /** StrakeHull reaches x -20..20 (nacelle outer faces), z -47..52 (engine bells to the bow tip). */
+    private static final int BLUEPRINT_MIN_X = -20;
+    private static final int BLUEPRINT_MIN_Z = -47;
 
     private static final List<Step> STEPS = new ArrayList<>();
 
@@ -75,7 +75,7 @@ public final class StrakeTour {
         });
     }
 
-    private enum Phase { TITLE, JOIN, START, AWAIT, FIND, RUN, DONE }
+    private enum Phase { TITLE, JOIN, START, AWAIT, FIND, RUN, FILM, DONE }
 
     private record Step(String label, int delayTicks, Runnable action) {
     }
@@ -102,6 +102,7 @@ public final class StrakeTour {
             }
             case FIND -> find(client);
             case RUN -> next();
+            case FILM -> filmTick(client);
             case DONE -> { }
         }
     }
@@ -170,13 +171,15 @@ public final class StrakeTour {
             int dx = box.maxX() - box.minX();
             int dz = box.maxZ() - box.minZ();
             LOGGER.info("{} candidate aabb {}x{}z volume={}", TAG, dx, dz, biggestVolume);
-            // Strake is ~25 wide and ~89 long in shipyard cells.
-            if (dx >= 20 && dz >= 70) {
+            // Strake is ~41 wide and ~99 long in shipyard cells.
+            if (dx >= 35 && dz >= 90) {
                 shipId = biggest.getId();
                 originX = box.minX() - BLUEPRINT_MIN_X;
                 originY = box.minY();
                 originZ = box.minZ() - BLUEPRINT_MIN_Z;
                 LOGGER.info("{} found Strake ship {} origin=({},{},{})", TAG, shipId, originX, originY, originZ);
+                shipBox = box;
+                census(client, box);
                 script(client);
                 phase = Phase.RUN;
                 waitTicks = 100;
@@ -191,10 +194,36 @@ public final class StrakeTour {
         waitTicks = 40;
     }
 
+    /**
+     * Counts the blocks the client actually holds for the ship, per shipyard chunk column, so a hull whose
+     * chunks did not all arrive is a number in the log rather than a hole in a photograph.
+     */
+    private static void census(Minecraft client, AABBic box) {
+        java.util.TreeMap<String, Integer> perChunk = new java.util.TreeMap<>();
+        int total = 0;
+        net.minecraft.core.BlockPos.MutableBlockPos pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int x = box.minX() - 2; x <= box.maxX() + 2; x++) {
+            for (int z = box.minZ() - 2; z <= box.maxZ() + 2; z++) {
+                for (int y = box.minY() - 1; y <= box.maxY() + 1; y++) {
+                    pos.set(x, y, z);
+                    if (!client.level.getBlockState(pos).isAir()) {
+                        total++;
+                        perChunk.merge((x >> 4) + "," + (z >> 4), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        LOGGER.info("{} CENSUS client holds {} blocks; chunk columns {}", TAG, total, perChunk.size());
+    }
+
     private static void next() {
         if (stepIndex >= STEPS.size()) {
             LOGGER.info("{} DONE {} shots", TAG, shots);
-            phase = Phase.DONE;
+            if (Boolean.getBoolean("strake.film")) {
+                startFilm();
+            } else {
+                phase = Phase.DONE;
+            }
             return;
         }
         Step step = STEPS.get(stepIndex++);
@@ -208,27 +237,42 @@ public final class StrakeTour {
             client.options.hideGui = true;
             command(client, "gamemode spectator");
         });
-        exterior(client, "01-strake-bow-quarter", new double[] {-28, 14, 62}, new double[] {0, 4, 20});
-        exterior(client, "02-strake-port-beam", new double[] {38, 12, 4}, new double[] {0, 4, 4});
-        exterior(client, "03-strake-stern-high", new double[] {18, 18, -62}, new double[] {0, 4, -20});
-        exterior(client, "04-strake-dorsal", new double[] {-6, 32, 6}, new double[] {0, 7, 6});
+        exterior(client, "01-bow-quarter", new double[] {-34, 16, 72}, new double[] {0, 5, 16});
+        exterior(client, "02-port-beam", new double[] {58, 9, 4}, new double[] {0, 5, 2});
+        exterior(client, "03-starboard-beam", new double[] {-58, 9, 4}, new double[] {0, 5, 2});
+        exterior(client, "04-stern-high", new double[] {26, 22, -84}, new double[] {0, 5, -22});
+        exterior(client, "05-dorsal", new double[] {1, 70, 3}, new double[] {0, 5, 2});
+        exterior(client, "06-front", new double[] {0, 7, 96}, new double[] {0, 5, 40});
+        exterior(client, "07-rear", new double[] {0, 9, -96}, new double[] {0, 5, -40});
+        exterior(client, "08-low-cinematic", new double[] {-22, 3, 66}, new double[] {0, 6, 26});
+        exterior(client, "09-nacelle-engines", new double[] {30, 6, -66}, new double[] {17, 4, -47});
+        exterior(client, "10-bridge-from-above", new double[] {-14, 24, 44}, new double[] {0, 8, 30});
         add("creative", 20, () -> {
             client.options.hideGui = false;
             command(client, "gamemode creative");
         });
-        // Bridge standing / Captain look toward the main viewscreen at z = 38.
         add("bridge-entry", 40, () -> {
-            lookAtBlueprint(client, 0, 3.2, 28, 0, 3.5, 38);
+            lookAtBlueprint(client, 0, 3.4, 23, 0, 3.5, 35);
             command(client, "gamemode spectator");
             client.options.hideGui = true;
         });
-        add("05-bridge-entry", 2, () -> grab(client, "05-strake-bridge-entry"));
-        add("captain-view", 40, () -> lookAtBlueprint(client, 0, 3.4, 31, 0, 3.6, 38));
-        add("06-captain-viewscreen", 2, () -> grab(client, "06-strake-captain-viewscreen"));
-        add("helm-view", 40, () -> lookAtBlueprint(client, -2, 3.4, 34, 0, 3.6, 38));
-        add("07-helm-viewscreen", 2, () -> grab(client, "07-strake-helm-viewscreen"));
-        add("engineering", 40, () -> lookAtBlueprint(client, 2, 3.5, -26, 0, 3.0, -30));
-        add("08-engineering", 2, () -> grab(client, "08-strake-engineering"));
+        add("11-bridge-entry", 2, () -> grab(client, "11-bridge-entry"));
+        add("captain-view", 40, () -> lookAtBlueprint(client, 0, 3.4, 27, 0, 3.6, 35));
+        add("12-captain-viewscreen", 2, () -> grab(client, "12-captain-viewscreen"));
+        add("helm-view", 40, () -> lookAtBlueprint(client, -2, 3.4, 30, 0, 3.6, 35));
+        add("13-helm-viewscreen", 2, () -> grab(client, "13-helm-viewscreen"));
+        add("bridge-side", 40, () -> lookAtBlueprint(client, -5, 4.0, 23, 3, 3.0, 31));
+        add("14-bridge-consoles", 2, () -> grab(client, "14-bridge-consoles"));
+        add("bridge-aft", 40, () -> lookAtBlueprint(client, 0, 4.2, 33, 0, 3.6, 22));
+        add("15-bridge-looking-aft", 2, () -> grab(client, "15-bridge-looking-aft"));
+        add("hall", 40, () -> lookAtBlueprint(client, 0, 4.0, -12, 0, 4.0, 16));
+        add("16-main-hall", 2, () -> grab(client, "16-main-hall"));
+        add("airlock", 40, () -> lookAtBlueprint(client, -2.5, 3.6, 14, -9, 3.0, 18));
+        add("17-airlock", 2, () -> grab(client, "17-airlock"));
+        add("engineering", 40, () -> lookAtBlueprint(client, 0, 3.8, -19, 0, 3.5, -33));
+        add("18-engineering", 2, () -> grab(client, "18-engineering"));
+        add("engineering-aft", 40, () -> lookAtBlueprint(client, 1, 4.0, -26, -3, 3.6, -34));
+        add("19-reactor-towers", 2, () -> grab(client, "19-reactor-towers"));
     }
 
     private static void exterior(Minecraft client, String name, double[] from, double[] look) {
@@ -255,11 +299,99 @@ public final class StrakeTour {
                 from.x, from.y, from.z, yaw, pitch));
     }
 
+    // ------------------------------------------------------------------ film
+
+    /** One camera key: where the camera is, where it looks, how long the move into it takes, and whether to cut. */
+    private record Key(double[] from, double[] look, double seconds, boolean cut) {
+    }
+
+    private static final List<Key> FILM = new ArrayList<>();
+    private static int filmKey;
+    private static int filmTick;
+    private static boolean filmGui;
+
+    private static Key key(double[] from, double[] look, double seconds, boolean cut) {
+        return new Key(from, look, seconds, cut);
+    }
+
+    private static void startFilm() {
+        FILM.clear();
+        // Exterior orbit, bow to port to stern to dorsal to starboard.
+        FILM.add(key(new double[] {-44, 18, 80}, new double[] {0, 5, 14}, 1.0, true));
+        FILM.add(key(new double[] {-14, 12, 90}, new double[] {0, 5, 20}, 5.0, false));
+        FILM.add(key(new double[] {40, 10, 62}, new double[] {0, 5, 12}, 5.0, false));
+        FILM.add(key(new double[] {62, 8, 6}, new double[] {0, 5, 0}, 5.0, false));
+        FILM.add(key(new double[] {44, 14, -60}, new double[] {0, 5, -20}, 5.0, false));
+        FILM.add(key(new double[] {10, 22, -92}, new double[] {0, 5, -30}, 5.0, false));
+        FILM.add(key(new double[] {-34, 30, -40}, new double[] {0, 6, 0}, 5.0, false));
+        FILM.add(key(new double[] {-2, 62, 6}, new double[] {0, 5, 4}, 5.0, false));
+        FILM.add(key(new double[] {-60, 10, 20}, new double[] {0, 6, 8}, 5.0, false));
+        FILM.add(key(new double[] {-36, 6, 66}, new double[] {0, 6, 30}, 5.0, false));
+        // Bridge.
+        FILM.add(key(new double[] {0, 3.5, 23.5}, new double[] {0, 3.6, 35}, 0.5, true));
+        FILM.add(key(new double[] {0, 3.5, 23.5}, new double[] {0, 3.6, 35}, 3.0, false));
+        FILM.add(key(new double[] {0, 3.6, 29}, new double[] {-2, 3.2, 34}, 5.0, false));
+        FILM.add(key(new double[] {0, 4.4, 33}, new double[] {0, 3.4, 22}, 5.0, false));
+        // Main hall, fore to aft.
+        FILM.add(key(new double[] {0, 4.0, 14}, new double[] {0, 4.0, -14}, 0.5, true));
+        FILM.add(key(new double[] {0, 4.0, -8}, new double[] {0, 4.0, -30}, 7.0, false));
+        // Engineering.
+        FILM.add(key(new double[] {0, 3.8, -20}, new double[] {0, 3.5, -33}, 0.5, true));
+        FILM.add(key(new double[] {1, 4.0, -27}, new double[] {-3, 3.6, -34}, 6.0, false));
+        FILM.add(key(new double[] {0, 4.0, -27}, new double[] {3, 3.6, -34}, 5.0, false));
+        filmKey = 0;
+        filmTick = 0;
+        filmGui = false;
+        phase = Phase.FILM;
+        LOGGER.info("{} VIDEO START", TAG);
+    }
+
+    private static void filmTick(Minecraft client) {
+        if (!filmGui) {
+            filmGui = true;
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+            waitTicks = 40;
+            return;
+        }
+        if (filmKey >= FILM.size()) {
+            LOGGER.info("{} VIDEO STOP", TAG);
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Key target = FILM.get(filmKey);
+        Key previous = filmKey == 0 ? target : FILM.get(filmKey - 1);
+        int ticks = Math.max(1, (int) Math.round(target.seconds() * 20));
+        double t = target.cut() ? 1.0 : (double) filmTick / ticks;
+        double e = t * t * (3 - 2 * t);
+        double[] from = new double[3];
+        double[] look = new double[3];
+        for (int i = 0; i < 3; i++) {
+            from[i] = previous.from()[i] + (target.from()[i] - previous.from()[i]) * e;
+            look[i] = previous.look()[i] + (target.look()[i] - previous.look()[i]) * e;
+        }
+        lookAtBlueprint(client, from[0], from[1], from[2], look[0], look[1], look[2]);
+        filmTick++;
+        if (filmTick > ticks || target.cut()) {
+            filmKey++;
+            filmTick = 0;
+            if (target.cut()) {
+                waitTicks = 30;
+            }
+        }
+    }
+
     private static void add(String label, int delayTicks, Runnable action) {
         STEPS.add(new Step(label, delayTicks, action));
     }
 
+    private static AABBic shipBox;
+
     private static void grab(Minecraft client, String name) {
+        if (shipBox != null) {
+            census(client, shipBox);
+        }
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
         shots++;
         LOGGER.info("{} shot {}", TAG, name);
