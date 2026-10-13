@@ -84,7 +84,8 @@ class MatchSidesIntegrationTest {
         int enemyBlocks = rig.harness.world.placedBlocks(b1).size();
         blast(rig, b1, ALICE, a1, 0);
         int afterAlice = rig.harness.world.placedBlocks(b1).size();
-        assertTrue(afterAlice < enemyBlocks, "Alice's blast took blocks off side B: " + enemyBlocks + " -> " + afterAlice);
+        assertTrue(afterAlice < enemyBlocks,
+                "Alice's blast took blocks off side B: " + enemyBlocks + " -> " + afterAlice);
         blast(rig, b1, CAROL, a1, 1);
         assertTrue(rig.harness.world.placedBlocks(b1).size() < afterAlice, "and so did Carol's");
         int ownBlocks = rig.harness.world.placedBlocks(a1).size();
@@ -102,7 +103,8 @@ class MatchSidesIntegrationTest {
                 "nor the Captain's chair a takeover would start from");
         rig.harness.stationGateway.closeSession(new SessionKey(31_402L, 1), rig.harness.tick());
 
-        // Blocks: every block of both ships and the arena is guarded from every player's hands; the world beyond is not.
+        // Blocks: every block of both ships and the arena is guarded from every player's hands; the world beyond is
+        // not.
         MatchBlockRule rule = new MatchBlockRule(() -> rig.runtime, sides, rig.harness.world.locator());
         BlockCell ours = rig.harness.world.placedBlocks(a1).keySet().iterator().next();
         BlockCell theirs = rig.harness.world.placedBlocks(b1).keySet().iterator().next();
