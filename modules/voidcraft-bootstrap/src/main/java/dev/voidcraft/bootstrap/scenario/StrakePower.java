@@ -25,7 +25,7 @@ import java.util.Set;
  * power node on the generating network, and lays the cheapest unbroken run of conduit through cells
  * that are already hidden structure (hull liner, wing and nacelle core, nose and stern core) to the
  * nearest powered node. It never writes into interior air a crew member walks through, never onto
- * the outer skin, and never over a cell that is reserved for equipment; if no such run exists it
+ * the outer skin (but for the one row of keel-corner cells under a wing root, see {@link #routable}), and never over a cell that is reserved for equipment; if no such run exists it
  * throws, naming the load, rather than leaving the load dark.
  */
 final class StrakePower {
@@ -161,14 +161,12 @@ final class StrakePower {
         PriorityQueue<Step> open = new PriorityQueue<>((a, b) -> Integer.compare(a.cost, b.cost));
         Map<BlockCell, Integer> best = new HashMap<>();
         Map<BlockCell, BlockCell> from = new HashMap<>();
-        Map<BlockCell, Integer> heading = new HashMap<>();
         for (int d = 0; d < OFFSETS.length; d++) {
             BlockCell start = new BlockCell(load.x() + OFFSETS[d][0], load.y() + OFFSETS[d][1],
                     load.z() + OFFSETS[d][2]);
             if (routable(start) && !node(start)) {
                 open.add(new Step(start, d, stepCost(start)));
                 best.put(start, stepCost(start));
-                heading.put(start, d);
             }
         }
         BlockCell goal = null;
@@ -191,7 +189,6 @@ final class StrakePower {
                 if (cost < best.getOrDefault(next, Integer.MAX_VALUE)) {
                     best.put(next, cost);
                     from.put(next, step.cell);
-                    heading.put(next, d);
                     open.add(new Step(next, d, cost));
                 }
             }

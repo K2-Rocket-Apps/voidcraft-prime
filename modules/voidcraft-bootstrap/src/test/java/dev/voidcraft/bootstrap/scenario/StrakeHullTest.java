@@ -136,7 +136,7 @@ class StrakeHullTest {
         long box = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
         assertTrue(solid * 100 / box < 25,
                 "she must be a shaped hull, not a filled box: " + solid + " of " + box + " cells");
-        // The bow is a needle: the last twelve rows of her are never wider than five cells.
+        // The bow is a needle: the last four rows of her are never wider than seven cells.
         for (int z = StrakeHull.BOW - 3; z <= StrakeHull.BOW; z++) {
             for (BlockCell cell : HULL.blocks().keySet()) {
                 if (cell.z() == z) {
@@ -269,12 +269,19 @@ class StrakeHullTest {
         // is a real isolation, not a stub hung beside a conduit.
         Set<BlockCell> withoutBreaker = flood(HULL.blocks(), StrakeHull.WARP_CORE, StrakeHull.BREAKER);
         assertFalse(touches(withoutBreaker, StrakeHull.BEAM), "bow beam still powered with the breaker open");
-        assertFalse(touches(withoutBreaker, StrakeHull.HELM), "bridge still powered with the breaker open");
+        List<String> bypassed = new ArrayList<>();
+        for (Map.Entry<String, BlockCell> entry : loads().entrySet()) {
+            if (entry.getValue().z() > StrakeHull.BREAKER.z() && touches(withoutBreaker, entry.getValue())) {
+                bypassed.add(entry.getKey() + "@" + entry.getValue());
+            }
+        }
+        assertTrue(bypassed.isEmpty(), "forward loads still powered with the breaker open:\n  "
+                + String.join("\n  ", bypassed));
         assertTrue(touches(withoutBreaker, StrakeHull.MAIN_ENGINES.get(0)), "the plant must keep its own engines");
     }
 
     @Test
-    void reactorsAreNotAdjacentToEachOtherWithoutAConduitBetween() {
+    void everyReactorCoreTouchesItsTowerConduit() {
         // Six cores in two towers: every core touches its tower's conduit column.
         for (BlockCell core : StrakeHull.WARP_CORE) {
             boolean column = false;

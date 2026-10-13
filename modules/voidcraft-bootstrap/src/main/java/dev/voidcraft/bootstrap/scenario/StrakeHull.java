@@ -61,8 +61,6 @@ public final class StrakeHull {
     static final BlockTypeId LIGHT = StrakeSkin.GLOW;
     static final BlockTypeId WINDOW = StrakeSkin.WINDOW;
     static final BlockTypeId WALL_PANEL = new BlockTypeId("voidcraft", "wall_panel");
-    static final BlockTypeId CATWALK = new BlockTypeId("voidcraft", "catwalk");
-    static final BlockTypeId GRATE = new BlockTypeId("voidcraft", "grate");
     static final BlockTypeId CONDUIT = PowerTypes.CONDUIT_BLOCK;
     static final BlockTypeId SCIENCE_CONSOLE = new BlockTypeId("voidcraft", "science_console");
     static final BlockTypeId CAPTAIN_CONSOLE = new BlockTypeId("voidcraft", "captain_console");
@@ -135,7 +133,7 @@ public final class StrakeHull {
     public static final List<BlockCell> STORAGE =
             List.of(new BlockCell(-3, 2, -36), new BlockCell(0, 2, -36), new BlockCell(3, 2, -36));
     /** In series on the main bus: opening it separates the plant from everything forward of it. */
-    public static final BlockCell BREAKER = new BlockCell(0, 1, -18);
+    public static final BlockCell BREAKER = new BlockCell(0, 1, -14);
 
     public static final BlockCell BEAM = new BlockCell(0, 4, BOW);
     /** Buried in the nose core: a round never tests its own hull, so the tube needs no open muzzle. */

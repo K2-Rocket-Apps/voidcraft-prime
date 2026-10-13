@@ -45,7 +45,7 @@ restore() {
     rm -f "${harness}"
     cp "${bootstrap_backup}" "${bootstrap}"
     rm -f "${bootstrap_backup}"
-    [ -n "${ffmpeg_pid}" ] && kill -INT "${ffmpeg_pid}" 2>/dev/null
+    [ -n "${ffmpeg_pid}" ] && { kill -INT "${ffmpeg_pid}" 2>/dev/null; wait "${ffmpeg_pid}" 2>/dev/null; }
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
 }
 trap restore EXIT

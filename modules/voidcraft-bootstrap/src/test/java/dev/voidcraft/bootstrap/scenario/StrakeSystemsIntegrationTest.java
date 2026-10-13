@@ -35,8 +35,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The USS Strake, built block by block through the sandbox, weighed by her own blocks and driven through
  * the same station pipeline a crew uses: she accelerates, turns and strafes on her own engines; her bow
- * beam and her torpedo tube fire at a drone ahead of her and strike its shield; and the drone's beam
- * strikes her own shield, which takes the whole hit. Nothing here is a hard-coded success path: each
+ * beam and her torpedo tube fire at a drone ahead of her and strike its shield; and each face of her own
+ * shield bank takes an injected impact (the shield system's test hook, not a drone's fire). Nothing here is a hard-coded success path: each
  * assertion reads committed server state after the production systems have run.
  */
 class StrakeSystemsIntegrationTest {
@@ -151,9 +151,6 @@ class StrakeSystemsIntegrationTest {
         // Stop, then turn: a held yaw key swings her bow round her own centre.
         rig.ctx().crew().helm(helm, HelmManeuvers.EMERGENCY_STOP);
         rig.run(1_800);
-        var braking = rig.ctx().systems().propulsion().solutionOf(rig.strake().key()).orElseThrow();
-        System.out.println("STRAKE braking speed " + speed(rig) + " achieved " + braking.allocation().achieved()
-                + " req " + braking.request() + " exclusions " + braking.feasibility().exclusions());
         assertTrue(speed(rig) < 1.0, "she can be stopped: " + speed(rig));
         WorldVector heading = frame(rig).toWorld(new ModelVector(0, 0, 1));
         rig.ctx().crew().helm(helm, HelmManeuvers.YAW_LEFT);
@@ -216,12 +213,6 @@ class StrakeSystemsIntegrationTest {
         ctx.systems().damage().watch(strake.key());
         ctx.systems().damage().watch(drone.key());
         rig.run(600);
-        WorldPoint droneAt = read.frame(drone).orElseThrow().worldAnchor();
-        WorldPoint strakeAt = frame(rig).worldAnchor();
-        double range = Math.sqrt(Math.pow(droneAt.x() - strakeAt.x(), 2) + Math.pow(droneAt.y() - strakeAt.y(), 2)
-                + Math.pow(droneAt.z() - strakeAt.z(), 2));
-        System.out.println("STRAKE drone at " + droneAt + " strake at " + strakeAt + " range " + range
-                + " bow " + frame(rig).toWorld(new ModelVector(0, 0, 1)));
 
         CrewSeat gunner = ctx.crew().seat("Strake gunner", strake, StationRoles.TACTICAL, true);
         ComponentKey beam = read.components(strake.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
@@ -245,16 +236,18 @@ class StrakeSystemsIntegrationTest {
                 "and the drone's shield takes the strike: " + read.shieldSummary(drone.key()));
 
         // The torpedo tube: a launched round leaves her bow and is in flight.
+        int resultsBefore = harness.fireResults.resultsOf(gunner.session()).size();
         ctx.crew().launch(gunner);
         rig.run(10);
         List<FireResult> results = harness.fireResults.resultsOf(gunner.session());
-        assertTrue(results.stream().anyMatch(result -> result.outcome() == FireOutcome.LAUNCHED
-                        || result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL),
-                "a torpedo launches from her bow tube: " + results);
+        List<FireResult> fresh = results.subList(Math.min(resultsBefore, results.size()), results.size());
+        assertTrue(fresh.stream().anyMatch(result -> result.outcome() == FireOutcome.LAUNCHED),
+                "a torpedo launches from her bow tube: " + fresh);
 
         // Her shields: every face of her bank is charged by her own plant and absorbs a real impact, and an
         // overload collapses one face without touching the other five.
         var handle = harness.world.handleOf(strake.key());
+        var componentsBefore = componentKeys(rig);
         int frequency = ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ;
         for (ShieldRegion region : ShieldRegion.values()) {
             var before = read.region(strake.key(), region).orElseThrow();
@@ -272,25 +265,27 @@ class StrakeSystemsIntegrationTest {
         rig.run(2);
         assertTrue(read.region(strake.key(), ShieldRegion.AFT).orElseThrow().charge() > 0,
                 "and her aft face is untouched: " + read.shieldSummary(strake.key()));
-        assertTrue(rig.ctx().systems().registry().recordsOf(strake.key()).size()
-                        >= StrakeHull.fitted().components().values().stream().mapToInt(Integer::intValue).sum(),
+        assertEquals(componentsBefore, componentKeys(rig),
                 "and no component of hers was lost to it");
+    }
+
+    private static java.util.Set<ComponentKey> componentKeys(Rig rig) {
+        java.util.Set<ComponentKey> keys = new java.util.HashSet<>();
+        rig.ctx().systems().registry().recordsOf(rig.strake().key()).forEach(record -> keys.add(record.key()));
+        return keys;
     }
 
     /** Generation by power network, as the committed allocation published it. */
     private static java.util.Map<dev.voidcraft.model.power.PowerNetworkId, Integer> networks(Rig rig) {
-        ShipKeyHolder ship = new ShipKeyHolder(rig.strake().key());
-        var view = rig.ctx().systems().allocation().last(ship.key()).orElseThrow();
-        var published = rig.ctx().systems().power().published(ship.key()).orElseThrow();
+        var key = rig.strake().key();
+        var view = rig.ctx().systems().allocation().last(key).orElseThrow();
+        var published = rig.ctx().systems().power().published(key).orElseThrow();
         java.util.Map<dev.voidcraft.model.power.PowerNetworkId, Integer> generation = new java.util.LinkedHashMap<>();
         for (var network : new java.util.HashSet<>(published.networkOf().values())) {
             var flow = view.flows().get(network);
             generation.put(network, flow == null ? 0 : flow.generation());
         }
         return generation;
-    }
-
-    private record ShipKeyHolder(dev.voidcraft.model.ship.ShipKey key) {
     }
 
     @Test

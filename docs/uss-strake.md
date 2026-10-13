@@ -11,7 +11,7 @@ saucer/nacelle copy. Record: [ADR-0122](decisions/0122-uss-strake-redesign.md).
 | Class | STANDARD systems (Issue #271): no capital block, no light combat fit |
 | Shape | Spear bow, swept delta wings ending in blade nacelles, sculpted white command blister, dorsal fin |
 | Extent (ship-local) | x -20..20, y 0..14, z -47..52 (about 99 m long, 41 m across the nacelles) |
-| Mass (block-weighed, 1,000 kg a block) | about 10.8 t-per-metre-cube-block, i.e. 10,782,000 kg |
+| Mass (block-weighed, 1,000 kg a block) | 10,782 t (10,782,000 kg) |
 | Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft) |
 
 ## What she looks like
@@ -58,7 +58,7 @@ Now:
 2. The main bus, the reactor towers' conduit columns, the deck rows and the lock's feeds are laid explicitly.
 3. `StrakePower` floods the generating network from the reactors, then for every load with no face-adjacent powered
    node lays the cheapest unbroken run of conduit through *hidden* structure (hull liner, wing and nacelle core, nose
-   core, never interior air, never an outer skin cell, never a reserved cell). If no run exists it **throws** and names
+   core, never interior air, never a reserved cell, and no outer skin cell but one row of keel-corner cells under a wing root; the airlock's own feed is laid explicitly beside its housing). If no run exists it **throws** and names
    the load.
 4. `Builder.verify` throws if any equipment cell was overwritten by a later pass.
 
@@ -67,7 +67,7 @@ island, the breaker is in series, no mount faces a wall, the interior is two sea
 console and the airlock can be walked to, the sightline is clear, she is not a filled box and fits her arena),
 `StrakeReadinessIntegrationTest` (production discovery: shields charge, no load isolated, condition NOMINAL, the beam
 charges) and `StrakeSystemsIntegrationTest` (she lifts off, hovers, flies, stops, turns and strafes under gravity; her
-beam and torpedo hit a drone; each of six shield faces absorbs a hit and an overload collapses one face only; the
+beam hits a drone and her torpedo tube launches; each of six shield faces absorbs a hit and an overload collapses one face only; the
 breaker splits the network; her lift bank is centred on her centre of mass and out-pushes her weight).
 
 ## Commands

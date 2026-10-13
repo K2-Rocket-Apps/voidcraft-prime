@@ -16,7 +16,7 @@ pruning pass at the end to delete the conduits the others had stranded. Her test
 final blueprint had a face-adjacent node beside each load; they did not prove the loads were on a *generating*
 network, which is the only thing that makes a load work, and they did not look at what she looked like.
 
-Her flight was also never exercised. Twenty lift engines carry 4.6 m/s^2 of a 9.2-tonne-kilo hull against Minecraft's
+Her flight was also never exercised. Twenty lift engines carry 4.6 m/s^2 of a 10,782-tonne hull against Minecraft's
 ten, so she could not lift off her pad; her four retro forces were two 250 kN thrusters (0.2 m/s^2), so a speed her
 engines gave her in ten seconds took minutes to shed.
 
@@ -39,7 +39,7 @@ corridor lamps and nacelle strips are vanilla `sea_lantern`, as the Endeavour's 
 **D3. Her power is routed by one class that either feeds a load or says why it cannot.** After every component is
 placed, `StrakePower` floods the generating network from her reactors, finds each load with no face-adjacent powered
 node, and lays the cheapest unbroken run of conduit through *hidden* structure (hull liner, wing and nacelle core,
-nose core) to the nearest powered node, never through interior air, never onto an outer skin cell, never over a cell
+nose core) to the nearest powered node, never through interior air, never onto an outer skin cell (bar one row of keel-corner cells under a wing root, which only see the open space below), never over a cell
 held for equipment. If no such run exists it throws, naming the load: a load can no longer be silently dark. The
 `Builder.verify()` pass then fails the build of the blueprint if any equipment cell was overwritten.
 
@@ -74,6 +74,6 @@ compartments is future work (it needs the automatic-door crew step Cosco's sandb
   looks out into open space, the interior is sealed, every station and the lock can be walked to, the viewscreen
   sightline is clear, she is not a box and fits her arena).
 - `StrakeReadinessIntegrationTest` and `StrakeSystemsIntegrationTest` (production discovery: a fresh Strake is fed,
-  shielded, NOMINAL; she lifts off, holds a hover, flies, stops, turns and strafes under gravity; her beam and torpedo
-  hit a drone; every shield face absorbs a hit and an overload collapses one; the breaker splits the network).
+  shielded, NOMINAL; she lifts off, holds a hover, flies, stops, turns and strafes under gravity; her beam hits a drone, her torpedo tube launches;
+  every shield face absorbs an injected impact and an overload collapses one; the breaker splits the network).
 - `verification/strake-tour/capture.sh`: real-client photographs and a film (`docs/uss-strake.md`).
