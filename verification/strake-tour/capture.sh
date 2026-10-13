@@ -6,6 +6,8 @@
 # With STRAKE_FILM=1 it also films a flythrough (exterior orbit, bridge, main hall, engineering) from the
 # Xvfb display with ffmpeg and writes strake-tour.mp4 beside the screenshots.
 #
+# STRAKE_PASS=off runs the client with the viewscreen's hull-camera pass off.
+#
 # Usage: verification/strake-tour/capture.sh [output-dir]
 set -uo pipefail
 
@@ -73,8 +75,11 @@ OPTIONS
 
 film="${STRAKE_FILM:-0}"
 launcher=(./gradlew runClient --no-daemon --console=plain -Dvoidcraft.devCommands=true)
-if [ "${film}" = "1" ]; then
-    launcher+=(-Dstrake.film=true)
+export STRAKE_FILM="${film}"
+export STRAKE_REMESH="${STRAKE_REMESH:-0}"
+# STRAKE_PASS=off turns the main viewscreen's hull-camera pass off (every panel shows its status field).
+if [ "${STRAKE_PASS:-on}" = "off" ]; then
+    export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dvoidcraft.viewscreen.pass=off"
 fi
 xvfb_pid=""
 if [ -z "${DISPLAY:-}" ] || [ "${FORCE_XVFB:-0}" = "1" ]; then
@@ -98,7 +103,7 @@ set +m
 deadline=$((SECONDS + timeout_seconds))
 while [ "${SECONDS}" -lt "${deadline}" ]; do
     if [ "${film}" = "1" ] && [ -z "${ffmpeg_pid}" ] && grep -q 'STRAKETOUR VIDEO START' "${log}" 2>/dev/null; then
-        ffmpeg -y -loglevel error -f x11grab -video_size 1280x720 -framerate 20 -i "${DISPLAY}" \
+        ffmpeg -y -loglevel error -f x11grab -draw_mouse 0 -video_size 1280x720 -framerate 20 -i "${DISPLAY}" \
             -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p "${out}/strake-tour.mp4" &
         ffmpeg_pid=$!
         echo "==> filming"
@@ -135,6 +140,7 @@ for name in \
     01-bow-quarter \
     02-port-beam \
     03-starboard-beam \
+    03c-starboard-high \
     04-stern-high \
     05-dorsal \
     06-front \

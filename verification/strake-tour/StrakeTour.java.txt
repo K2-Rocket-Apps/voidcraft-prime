@@ -38,7 +38,10 @@ public final class StrakeTour {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/strake-tour");
     private static final String TAG = "STRAKETOUR";
 
-    /** StrakeHull reaches x -20..20 (nacelle outer faces), z -47..52 (engine bells to the bow tip). */
+    /**
+     * The ship's own AABB starts at her hull's lowest block (measured from the client's chunk sections: the section
+     * boundaries fall at blueprint x = -16, 0, 16 and z = -47 + 16k), so the camera origin is her block minimum.
+     */
     private static final int BLUEPRINT_MIN_X = -20;
     private static final int BLUEPRINT_MIN_Z = -47;
 
@@ -214,14 +217,30 @@ public final class StrakeTour {
             }
         }
         LOGGER.info("{} CENSUS client holds {} blocks; chunk columns {}", TAG, total, perChunk.size());
+        if (!gridLogged) {
+            gridLogged = true;
+            // Which chunk columns round the ship the client has loaded: B holds blocks of hers, E is loaded and empty,
+            // . is not loaded. A section whose neighbour column is not loaded is never compiled (hasAllNeighbors).
+            StringBuilder grid = new StringBuilder();
+            for (int cz = (box.maxZ() >> 4) + 2; cz >= (box.minZ() >> 4) - 2; cz--) {
+                grid.append("\n  cz=").append(cz).append(' ');
+                for (int cx = (box.minX() >> 4) - 2; cx <= (box.maxX() >> 4) + 2; cx++) {
+                    boolean loaded = client.level.getChunkSource().hasChunk(cx, cz);
+                    boolean blocks = perChunk.containsKey(cx + "," + cz);
+                    grid.append(!loaded ? '.' : blocks ? 'B' : 'E');
+                }
+            }
+            LOGGER.info("{} CHUNKGRID cx {}..{}{}", TAG, (box.minX() >> 4) - 2, (box.maxX() >> 4) + 2, grid);
+        }
     }
 
     private static void next() {
         if (stepIndex >= STEPS.size()) {
-            LOGGER.info("{} DONE {} shots", TAG, shots);
-            if (Boolean.getBoolean("strake.film")) {
+            if ("1".equals(System.getenv("STRAKE_FILM"))) {
+                LOGGER.info("{} stills finished, {} shots; filming", TAG, shots);
                 startFilm();
             } else {
+                LOGGER.info("{} DONE {} shots", TAG, shots);
                 phase = Phase.DONE;
             }
             return;
@@ -233,15 +252,30 @@ public final class StrakeTour {
     }
 
     private static void script(Minecraft client) {
+        if ("1".equals(System.getenv("STRAKE_REMESH"))) {
+            add("remesh", 200, () -> {
+                LOGGER.info("{} REMESH every section", TAG);
+                client.levelRenderer.allChanged();
+            });
+        }
+        if (!"0".equals(System.getenv("STRAKE_RELOAD"))) {
+            // A ship built while the client watches can reach it with a chunk or two missing from its active set, and
+            // those sections are never drawn; leaving her ship load distance and coming back sends the whole ship again.
+            add("leave", 20, () -> command(client, "tp @s ~3000 ~ ~"));
+            add("away", 400, () -> LOGGER.info("{} away from the ship", TAG));
+            add("return", 20, () -> command(client, "tp @s ~-3000 ~ ~"));
+            add("settle", 400, () -> LOGGER.info("{} back at the ship", TAG));
+        }
         add("spectate", 20, () -> {
             client.options.hideGui = true;
             command(client, "gamemode spectator");
         });
-        exterior(client, "01-bow-quarter", new double[] {-34, 16, 72}, new double[] {0, 5, 16});
-        exterior(client, "02-port-beam", new double[] {58, 9, 4}, new double[] {0, 5, 2});
-        exterior(client, "03-starboard-beam", new double[] {-58, 9, 4}, new double[] {0, 5, 2});
-        exterior(client, "04-stern-high", new double[] {26, 22, -84}, new double[] {0, 5, -22});
-        exterior(client, "05-dorsal", new double[] {1, 70, 3}, new double[] {0, 5, 2});
+        exterior(client, "01-bow-quarter", new double[] {-30, 14, 66}, new double[] {0, 5, 14});
+        exterior(client, "02-port-beam", new double[] {44, 12, 4}, new double[] {0, 5, 2});
+        exterior(client, "03-starboard-beam", new double[] {-44, 12, 4}, new double[] {0, 5, 2});
+        exterior(client, "03c-starboard-high", new double[] {-30, 30, 4}, new double[] {0, 5, -10});
+        exterior(client, "04-stern-high", new double[] {22, 20, -76}, new double[] {0, 5, -22});
+        exterior(client, "05-dorsal", new double[] {14, 52, -30}, new double[] {0, 5, 6});
         exterior(client, "06-front", new double[] {0, 7, 96}, new double[] {0, 5, 40});
         exterior(client, "07-rear", new double[] {0, 9, -96}, new double[] {0, 5, -40});
         exterior(client, "08-low-cinematic", new double[] {-22, 3, 66}, new double[] {0, 6, 26});
@@ -267,7 +301,7 @@ public final class StrakeTour {
         add("15-bridge-looking-aft", 2, () -> grab(client, "15-bridge-looking-aft"));
         add("hall", 40, () -> lookAtBlueprint(client, 0, 4.0, -12, 0, 4.0, 16));
         add("16-main-hall", 2, () -> grab(client, "16-main-hall"));
-        add("airlock", 40, () -> lookAtBlueprint(client, -2.5, 3.6, 14, -9, 3.0, 18));
+        add("airlock", 40, () -> lookAtBlueprint(client, -1.5, 3.6, 18.5, -9, 3.1, 18));
         add("17-airlock", 2, () -> grab(client, "17-airlock"));
         add("engineering", 40, () -> lookAtBlueprint(client, 0, 3.8, -19, 0, 3.5, -33));
         add("18-engineering", 2, () -> grab(client, "18-engineering"));
@@ -387,6 +421,7 @@ public final class StrakeTour {
     }
 
     private static AABBic shipBox;
+    private static boolean gridLogged;
 
     private static void grab(Minecraft client, String name) {
         if (shipBox != null) {

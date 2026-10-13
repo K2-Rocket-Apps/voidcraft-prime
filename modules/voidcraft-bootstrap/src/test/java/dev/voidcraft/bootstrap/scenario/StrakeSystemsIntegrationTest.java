@@ -65,7 +65,8 @@ class StrakeSystemsIntegrationTest {
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
                 OptionalInt.empty(), Optional.of(CommandShips.STRAKE.id())));
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 12_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        harness.runUntil(manager, 12_000,
+                () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + stage.announcements());
         ScenarioContext ctx = run.context();
         ScenarioShip strake = ctx.ship(SandboxScenario.STRAKE);
@@ -225,7 +226,8 @@ class StrakeSystemsIntegrationTest {
         CrewSeat gunner = ctx.crew().seat("Strake gunner", strake, StationRoles.TACTICAL, true);
         ComponentKey beam = read.components(strake.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
         harness.runUntil(rig.manager(), 400, () -> read.weaponReady(strake.key(), beam));
-        for (int press = 0; press < 12 && ctx.crew().designated(gunner).filter(drone.key()::equals).isEmpty(); press++) {
+        for (int press = 0; press < 12 && ctx.crew().designated(gunner).filter(drone.key()::equals).isEmpty();
+                press++) {
             ctx.crew().nextTarget(gunner);
             rig.run(20);
         }
@@ -294,7 +296,8 @@ class StrakeSystemsIntegrationTest {
     @Test
     void theMainBusBreakerIsASwitchOnTheWholeForwardShip() {
         Rig rig = rig();
-        CrewSeat engineer = rig.ctx().crew().seat("player at Engineering", rig.strake(), StationRoles.ENGINEERING, true);
+        CrewSeat engineer = rig.ctx().crew().seat(
+                "player at Engineering", rig.strake(), StationRoles.ENGINEERING, true);
         ComponentKey breaker = rig.read().components(rig.strake().key(), PowerTypes.BREAKER).get(0).key();
         rig.run(600);
         assertTrue(rig.read().allocationReadable(rig.strake().key()), "allocation is published");

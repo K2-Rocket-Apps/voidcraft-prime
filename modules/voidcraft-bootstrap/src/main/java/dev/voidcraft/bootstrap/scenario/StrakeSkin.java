@@ -74,8 +74,8 @@ final class StrakeSkin {
         if (exposed == 0) {
             return core(cell, part);
         }
-        if ((exposed & (EAST | WEST | UP | DOWN)) == 0 && (part == StrakeShape.Part.HULL || part == StrakeShape.Part.BLISTER)
-                && volume.inward(cell) != 0) {
+        boolean pressureHull = part == StrakeShape.Part.HULL || part == StrakeShape.Part.BLISTER;
+        if ((exposed & (EAST | WEST | UP | DOWN)) == 0 && pressureHull && volume.inward(cell) != 0) {
             return core(cell, part);
         }
         return switch (part) {
@@ -158,7 +158,7 @@ final class StrakeSkin {
         if ((exposed & AFT) != 0 && (exposed & UP) == 0) {
             return PLATING;
         }
-        if (ax % 4 == 0 && ax > 9 && z > -38) {
+        if (ax == 15 && z > -38) {
             return TRIM;
         }
         return PAINT;

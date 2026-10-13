@@ -48,8 +48,8 @@ import java.util.Map;
  *   <li><b>Outside</b>: a bow beam and a torpedo tube buried in the nose with two magazines, STANDARD
  *       phaser arrays on both nacelles and the stern, a tractor emitter under the keel, six face shield
  *       emitters, four main engines on each nacelle and four retro engines on her wing edges, a bank of
- *       lift engines in the keel, sixteen maneuvering thrusters, point defense and both sensor arrays on the command blister, and six
- *       hull cameras.
+ *       lift engines in the keel, sixteen maneuvering thrusters, point defense and both sensor arrays on
+ *       the command blister, and six hull cameras.
  * </ul>
  */
 public final class StrakeHull {
@@ -141,8 +141,8 @@ public final class StrakeHull {
     /** Buried in the nose core: a round never tests its own hull, so the tube needs no open muzzle. */
     public static final BlockCell LAUNCHER = new BlockCell(0, 4, 47);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 4, 47), new BlockCell(1, 4, 47));
-    public static final BlockCell SURVEY_ARRAY = new BlockCell(-3, topY(3, 31), 31);
-    public static final BlockCell SEARCH_ARRAY = new BlockCell(3, topY(3, 31), 31);
+    public static final BlockCell SURVEY_ARRAY = brow(-3, 30);
+    public static final BlockCell SEARCH_ARRAY = brow(3, 30);
     public static final BlockCell POINT_DEFENSE = new BlockCell(0, topY(0, 27), 27);
     public static final BlockCell PORT_PHASER = new BlockCell(flank(1, 4, -8), 4, -8);
     public static final BlockCell STARBOARD_PHASER = new BlockCell(flank(-1, 4, -8), 4, -8);
@@ -169,7 +169,7 @@ public final class StrakeHull {
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 14);
 
     public static final List<CameraMount> CAMERAS = List.of(
-            new CameraMount(new BlockCell(0, topY(0, 43), 43), BlockFacing.SOUTH),
+            new CameraMount(brow(0, 42), BlockFacing.SOUTH),
             new CameraMount(new BlockCell(0, 3, STERN - 1), BlockFacing.NORTH),
             new CameraMount(new BlockCell(flank(1, 4, -20), 4, -20), BlockFacing.EAST),
             new CameraMount(new BlockCell(flank(-1, 4, -20), 4, -20), BlockFacing.WEST),
@@ -180,6 +180,20 @@ public final class StrakeHull {
     public static final int CONSOLES = 10;
 
     private StrakeHull() {
+    }
+
+    /**
+     * The first cell of her upper surface, at or forward of {@code fromZ}, whose forward neighbour is lower:
+     * a lens or an array set there looks out over the slope ahead of it instead of into the next cell of
+     * hull.
+     */
+    static BlockCell brow(int x, int fromZ) {
+        for (int z = fromZ; z < BOW; z++) {
+            if (topY(x, z + 1) < topY(x, z)) {
+                return new BlockCell(x, topY(x, z), z);
+            }
+        }
+        throw new IllegalStateException("no brow on column " + x);
     }
 
     /** The highest solid y of her envelope in column {@code (x, z)}. */
@@ -502,8 +516,11 @@ public final class StrakeHull {
 
         /** Lights, windows, ribs and skylights: everything that makes her look inhabited and finished. */
         void dress() {
-            sideWindows(23, 33, 3, 5, 4);
-            sideWindows(24, 32, 7, 8, 4);
+            lettering();
+            sideWindows(23, 33, 3, 5, 4, new int[] {-1, 1});
+            sideWindows(24, 32, 7, 8, 4, new int[] {-1, 1});
+            sideWindows(14, 21, 4, 5, 4, new int[] {1});
+            navigationLights();
             for (int z = AFT_WALL + 3; z <= SCREEN_Z - 2; z += 3) {
                 if (z != BRIDGE_BULKHEAD && z != ENGINEERING_BULKHEAD) {
                     for (int side : new int[] {-1, 1}) {
@@ -523,9 +540,61 @@ public final class StrakeHull {
             }
         }
 
+        /**
+         * Her name in near-black paint along the top of each wing, letter tops pointing outboard so that it
+         * reads upright from beside her: five-by-five block capitals, one cell apart.
+         */
+        private void lettering() {
+            String[][] glyphs = {
+                {"01111", "10000", "01110", "00001", "11110"},   // S
+                {"11111", "00100", "00100", "00100", "00100"},   // T
+                {"11110", "10001", "11110", "10010", "10001"},   // R
+                {"01110", "10001", "11111", "10001", "10001"},   // A
+                {"10010", "10100", "11000", "10100", "10010"},   // K
+                {"11111", "10000", "11110", "10000", "11111"}};  // E
+            for (int side : new int[] {1, -1}) {
+                for (int letter = 0; letter < glyphs.length; letter++) {
+                    for (int row = 0; row < 5; row++) {
+                        for (int column = 0; column < 5; column++) {
+                            if (glyphs[letter][row].charAt(column) != '1') {
+                                continue;
+                            }
+                            // The glyph's top row is outboard: row 0 at the outer x.
+                            int ax = 13 - row;
+                            // Port reads aft to fore, starboard fore to aft: each reads upright from outboard.
+                            int offset = letter * 6 + column;
+                            int z = -37 + (side > 0 ? offset : 34 - offset);
+                            paint(new BlockCell(side * ax, 0, z));
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Paints the topmost plain hull cell of a column near-black. */
+        private void paint(BlockCell column) {
+            for (int y = 14; y >= 0; y--) {
+                BlockCell cell = new BlockCell(column.x(), y, column.z());
+                if (volume.contains(cell)) {
+                    if (plain(cell) && volume.part(cell) == StrakeShape.Part.WING) {
+                        ship.set(cell, StrakeSkin.TRIM);
+                    }
+                    return;
+                }
+            }
+        }
+
+        /** Red to port and green to starboard on the leading edge of each wing tip, and a white tail light. */
+        private void navigationLights() {
+            for (int side : new int[] {1, -1}) {
+                BlockCell cell = new BlockCell(flank(side, 4, 10), 4, 10);
+                ship.set(cell, new BlockTypeId("minecraft", side > 0 ? "red_stained_glass" : "green_stained_glass"));
+            }
+        }
+
         /** Replaces the whole thickness of the flank wall with glass in a block of rows, leaving pillars. */
-        private void sideWindows(int fromZ, int toZ, int lowY, int highY, int pillarEvery) {
-            for (int side : new int[] {-1, 1}) {
+        private void sideWindows(int fromZ, int toZ, int lowY, int highY, int pillarEvery, int[] sides) {
+            for (int side : sides) {
                 for (int z = fromZ; z <= toZ; z++) {
                     if ((z - fromZ) % pillarEvery == pillarEvery - 1) {
                         continue;
@@ -568,8 +637,8 @@ public final class StrakeHull {
             for (int y = 12; y >= 2; y--) {
                 BlockCell cell = new BlockCell(x, y, z);
                 if (volume.contains(cell)) {
-                    if (plain(cell) && volume.contains(new BlockCell(x, y - 1, z)) && volume.interior(new BlockCell(x, y - 1, z))
-                            && volume.depth(cell) == 1) {
+                    BlockCell below = new BlockCell(x, y - 1, z);
+                    if (plain(cell) && volume.interior(below) && volume.depth(cell) == 1) {
                         ship.set(cell, WINDOW);
                     }
                     return;

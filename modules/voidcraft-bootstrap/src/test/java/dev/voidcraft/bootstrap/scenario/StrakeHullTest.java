@@ -74,6 +74,7 @@ class StrakeHullTest {
         indexed(loads, "life_support", StrakeHull.LIFE_SUPPORT);
         indexed(loads, "gravity", StrakeHull.GRAVITY_GENERATORS);
         indexed(loads, "main", StrakeHull.MAIN_ENGINES);
+        indexed(loads, "retro", StrakeHull.RETRO_ENGINES);
         indexed(loads, "lift", StrakeHull.LIFT_ENGINES);
         indexed(loads, "maneuver", StrakeHull.MANEUVERING);
         for (int i = 0; i < StrakeHull.CAMERAS.size(); i++) {
@@ -143,6 +144,31 @@ class StrakeHullTest {
                 }
             }
         }
+    }
+
+    @Test
+    void everyExteriorMountLooksOutIntoOpenSpace() {
+        Map<BlockCell, Blueprint.Placement> blocks = HULL.blocks();
+        Set<String> outward = Set.of("main_engine", "lift_engine", "thruster", "phaser_array", "beam_mount",
+                "tractor_emitter", "hull_camera", "pointdefense_mount", "search_array", "survey_array");
+        List<String> buried = new ArrayList<>();
+        for (Map.Entry<BlockCell, Blueprint.Placement> entry : blocks.entrySet()) {
+            Blueprint.Placement placed = entry.getValue();
+            if (!outward.contains(placed.type().path()) || placed.facing().isEmpty()) {
+                continue;
+            }
+            dev.voidcraft.model.space.BlockFacing facing = placed.facing().get();
+            BlockCell cell = entry.getKey();
+            // A nozzle faces out of the hull: a thruster's facing is its nozzle, a weapon's its muzzle.
+            BlockCell ahead = new BlockCell(
+                    cell.x() + facing.stepX(), cell.y() + facing.stepY(), cell.z() + facing.stepZ());
+            if (blocks.containsKey(ahead)) {
+                buried.add(placed.type().path() + "@" + cell + " facing " + facing
+                        + " into " + blocks.get(ahead).type());
+            }
+        }
+        assertTrue(buried.isEmpty(),
+                "mounts whose nozzle, muzzle or lens is a wall:\n  " + String.join("\n  ", buried));
     }
 
     @Test
@@ -272,7 +298,8 @@ class StrakeHullTest {
             boolean breathable = false;
             for (BlockCell unit : StrakeHull.LIFE_SUPPORT) {
                 for (int[] face : FACES) {
-                    breathable |= room.contains(new BlockCell(unit.x() + face[0], unit.y() + face[1], unit.z() + face[2]));
+                    breathable |= room.contains(
+                            new BlockCell(unit.x() + face[0], unit.y() + face[1], unit.z() + face[2]));
                 }
             }
             assertTrue(breathable, "a room of " + room.size() + " cells has no life support unit against it");
@@ -305,7 +332,8 @@ class StrakeHullTest {
             BlockCell console = entry.getValue();
             boolean reachable = false;
             for (int[] face : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}}) {
-                reachable |= walkable.contains(new BlockCell(console.x() + face[0], console.y(), console.z() + face[2]));
+                reachable |= walkable.contains(
+                        new BlockCell(console.x() + face[0], console.y(), console.z() + face[2]));
             }
             if (!reachable) {
                 stranded.add(entry.getKey() + "@" + console);
