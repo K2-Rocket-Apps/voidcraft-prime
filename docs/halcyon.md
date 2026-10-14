@@ -55,7 +55,11 @@ Everything is light class (ADR-0070).
   - 2 main engines astern;
   - 10 lift engines;
   - 8 manoeuvring thrusters: four strafing (the forward pair just aft of the canopy, so they block no glass), two
-    reversing at the bow, and two pushing her down from the roof.
+    reversing at the bow, and two pushing her down from the roof, either side of the dorsal emitter and over her
+    centre of mass (`HalcyonHullTest`). They were 6 m aft until a live run in `voidcraft:space`: there Down and the
+    hover's hold ask them for far more than their 200 kN, and from aft that was a pitch couple only an aft lift engine,
+    pushing up, could cancel, so she pitched to 40 degrees and kept climbing (`SoloScenarioIntegrationTest`'s
+    weightless Down).
 - **Life support and the airlock:**
   - life support;
   - the gravity generator;

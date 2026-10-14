@@ -38,6 +38,8 @@ class RepairSystemTest {
     @Test
     void hullRepairEscrowsOnceThenCompletesOnlyAfterItsConfiguredWorkAndP8Commit() {
         RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
+        java.util.List<RepairActionKey> completed = new java.util.ArrayList<>();
+        fixtures.repairs().addCommitObserver((key, repaired, tick) -> completed.add(key));
         RepairTaskId task = fixtures.repairs().report(
                 SHIP,
                 RepairKind.HULL_SEAL,
@@ -61,6 +63,8 @@ class RepairSystemTest {
         assertEquals(1, fixtures.inventory().consumedCount());
         assertEquals(RepairStatus.COMPLETED, fixtures.repairs().resultOf(request.key()).orElseThrow().status());
         assertTrue(fixtures.repairs().tasks(SHIP).isEmpty());
+        fixtures.repairs().commit(new TickStamp(6L));
+        assertEquals(java.util.List.of(request.key()), completed, "committed repairs are observed exactly once");
     }
 
     @Test

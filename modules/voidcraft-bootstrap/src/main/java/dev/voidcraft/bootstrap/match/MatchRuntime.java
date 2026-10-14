@@ -18,6 +18,9 @@ import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
 import dev.voidcraft.bootstrap.scenario.StepOutcome;
 import dev.voidcraft.domain.combat.ShipCombatStatusListener;
 import dev.voidcraft.domain.match.MatchSideRegistry;
+import dev.voidcraft.domain.match.MatchLedger;
+import dev.voidcraft.model.match.MatchResults;
+import dev.voidcraft.contract.match.MatchResultsProjection;
 import dev.voidcraft.domain.match.SideId;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.combat.ShipCombatRecord;
@@ -190,6 +193,40 @@ public final class MatchRuntime implements MatchControl {
     private String last = "";
     private List<String> lastProblems = List.of();
     private long faults;
+    private MatchLedger resultsLedger = new MatchLedger();
+    private java.util.function.Consumer<MatchResults> resultSink = ignored -> { };
+    private IntFunction<List<String>> history = count -> List.of("No match records yet");
+    private Runnable liveObserver = () -> { };
+
+    /** Composes results before the next match, without involving developer tooling. */
+    public void resultsSink(java.util.function.Consumer<MatchResults> sink, IntFunction<List<String>> retained) {
+        if (match != null) {
+            throw new IllegalStateException("results are composed before a match starts");
+        }
+        resultSink = Objects.requireNonNull(sink, "sink");
+        history = Objects.requireNonNull(retained, "retained");
+    }
+
+    /** Registers the same observer with production damage, shot, repair and station owners. */
+    public void observeWith(MatchLedger observer, Runnable onLive) {
+        if (match != null) {
+            throw new IllegalStateException("observers are composed before a match starts");
+        }
+        resultsLedger = Objects.requireNonNull(observer, "observer");
+        liveObserver = Objects.requireNonNull(onLive, "onLive");
+    }
+
+    public MatchLedger ledger() {
+        return resultsLedger;
+    }
+
+    @Override
+    public List<String> history(int count) {
+        if (count < 1 || count > 100) {
+            throw new MatchRefusedException("history count must be 1 to 100");
+        }
+        return history.apply(count);
+    }
     private java.util.function.Supplier<Optional<String>> otherRun = Optional::empty;
 
     /**
@@ -270,6 +307,14 @@ public final class MatchRuntime implements MatchControl {
     /** One match: its definition, participants, staging run, ships, and where it is. */
     private final class Match {
         final int number;
+        final UUID id = UUID.randomUUID();
+        final long started;
+        final long[] wholeTicks = new long[16_384];
+        long tickSamples;
+        long maxTick;
+        MatchResults report;
+        long resetSince;
+        final java.util.Set<UUID> resultsSent = new LinkedHashSet<>();
         final MatchDefinition definition;
         final List<UUID> people;
         final List<Slot> slots;
@@ -307,6 +352,7 @@ public final class MatchRuntime implements MatchControl {
 
         Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now) {
             this.number = number;
+            this.started = now;
             this.definition = definition;
             this.people = List.copyOf(people);
             this.slots = List.copyOf(slots);
@@ -331,6 +377,9 @@ public final class MatchRuntime implements MatchControl {
         Objects.requireNonNull(shipsPerSide, "shipsPerSide");
         Objects.requireNonNull(timeLimitSeconds, "timeLimitSeconds");
         Objects.requireNonNull(operator, "operator");
+        if (who.size() > MatchResults.MAX_PARTICIPANTS) {
+            throw new MatchRefusedException("at most 32 match participants, including spectators");
+        }
         if (match != null) {
             throw new MatchRefusedException("match " + match.number + " is " + match.state
                     + " and holds the server (one match per server, ADR-0120 D7); /vcmatch abort ends it");
@@ -382,6 +431,11 @@ public final class MatchRuntime implements MatchControl {
             throw new MatchRefusedException("the match could not be staged: " + broken.getMessage());
         }
         match = started;
+        resultsLedger.begin(started.id, started.people, now);
+        for (UUID person : started.people) {
+            resultsLedger.registerActor(ActorKeys.fromUuid(person), Optional.of(person), participants.name(person),
+                    false, null);
+        }
         LOGGER.info("match {}: IDLE -> STAGING ({}, {} ship(s) a side, time limit {} s, {} participant(s), arena {},"
                 + " started by {})", number, settled.id(), settled.shipsPerSide(), settled.timeLimitTicks() / 20,
                 people.size(), arena, operator);
@@ -573,6 +627,10 @@ public final class MatchRuntime implements MatchControl {
                 watchdog(current, inState, current.definition.countdownTicks());
             }
             case LIVE -> {
+                if (resultsLedger.problem().isPresent()) {
+                    fail(current, resultsLedger.problem().orElseThrow());
+                    return;
+                }
                 if (current.people.stream().anyMatch(this::online)) {
                     current.lastConnected = now;
                 }
@@ -591,6 +649,7 @@ public final class MatchRuntime implements MatchControl {
                 }
             }
             case ENDED -> {
+                sendResults(current);
                 if (inState >= current.definition.resultsTicks()) {
                     beginReset(current, "results shown for " + current.definition.resultsTicks() / 20 + " s");
                 }
@@ -643,6 +702,8 @@ public final class MatchRuntime implements MatchControl {
             systems.combat().reset(ship.key(), now);
         }
         current.liveSince = now;
+        resultsLedger.live(now);
+        liveObserver.run();
         current.lastConnected = now;
         current.rule = new MatchOutcomeRule(now, current.definition.timeLimitTicks(),
                 current.definition.repairWindowTicks());
@@ -655,9 +716,88 @@ public final class MatchRuntime implements MatchControl {
     private void end(Match current, MatchResult result, long now) {
         current.result = result;
         transition(current, MatchState.ENDED, now, result.kind().name());
+        publishResults(current);
         LOGGER.info("match {} result: {} (verdicts {})", current.number, result.describe(), result.verdicts());
-        announce(current, "ENDED: " + result.describe() + ". The arena resets in "
+        announce(current, "ENDED: " + publicSummary(current) + ". The arena resets in "
                 + current.definition.resultsTicks() / 20 + " s.");
+    }
+
+    private void publishResults(Match current) {
+        if (current.result == null || current.report != null) {
+            return;
+        }
+        MatchResult result = current.result;
+        long liveTicks = current.rule == null ? 0 : Math.max(0, result.tick() - current.liveSince);
+        String definition = current.definition.id() + "; hulls=" + current.definition.sides()
+                + "; countdown=" + current.definition.countdownTicks() + "; limit="
+                + current.definition.timeLimitTicks() + "; repair=" + current.definition.repairWindowTicks()
+                + "; results=" + current.definition.resultsTicks() + "; abandon="
+                + current.definition.abandonTicks() + "; staging=" + current.definition.stagingWatchdogTicks()
+                + "; reset=" + current.definition.resetWatchdogTicks();
+        MatchResults frozen = resultsLedger.snapshot(boundedText(definition, 256), result.kind().name(),
+                boundedText(result.cause(), 1024), result.winner().map(Enum::ordinal).orElse(-1), result.tick(),
+                new MatchResults.Timings(current.rule == null ? Math.max(0, result.tick() - current.started)
+                        : current.liveSince - current.started, liveTicks, 0), tickStats(current));
+        // Arena eligibility is already authoritative match state; it is not a physical mission kill.
+        List<MatchResults.ShipRow> ships = frozen.ships().stream().map(row ->
+                row.status().equals("OPERATIONAL") && current.bounds.countedOut(row.name())
+                        ? new MatchResults.ShipRow(row.index(), row.name(), row.side(), "OUT_OF_BOUNDS", row.totals())
+                        : row).toList();
+        current.report = new MatchResults(frozen.matchId(), frozen.definition(), frozen.outcome(), frozen.cause(),
+                frozen.winner(), frozen.participants(), ships, frozen.actors(), frozen.sides(), frozen.awards(),
+                frozen.timings(), frozen.ticks());
+        guard(current, "write ended match record", () -> resultSink.accept(current.report));
+        // This fallback is public statistics, never the operator's detailed status cause.
+        announce(current, "RESULTS: " + publicSummary(current));
+        for (MatchResults.Award award : current.report.awards()) {
+            announce(current, award.title() + ": " + current.report.actors().get(award.actorIndex()).name());
+        }
+        sendResults(current);
+    }
+
+    private String publicSummary(Match current) {
+        MatchResultsProjection view = MatchResultsProjection.fromResults(current.report);
+        return view.outcome() + (view.winner() < 0 ? "" : " for Side " + (view.winner() == 0 ? "A" : "B"))
+                + ": " + view.cause();
+    }
+
+    private void sendResults(Match current) {
+        if (current.report == null) {
+            return;
+        }
+        MatchResultsProjection view = MatchResultsProjection.fromResults(current.report);
+        for (UUID player : current.people) {
+            if (!current.resultsSent.contains(player) && online(player)) {
+                guard(current, "send results to " + player, () -> {
+                    if (participants.sendResults(player, view)) {
+                        current.resultsSent.add(player);
+                    }
+                });
+            }
+        }
+    }
+
+    private MatchResults.TickStats tickStats(Match current) {
+        int count = (int) Math.min(current.wholeTicks.length, current.tickSamples);
+        if (count == 0) {
+            return new MatchResults.TickStats(0, 0, 0, 0, 0);
+        }
+        long[] sorted = java.util.Arrays.copyOf(current.wholeTicks, count);
+        java.util.Arrays.sort(sorted);
+        return new MatchResults.TickStats(current.tickSamples, percentile(sorted, 50), percentile(sorted, 95),
+                percentile(sorted, 99), current.maxTick);
+    }
+
+    private static long percentile(long[] sorted, int percentile) {
+        return sorted[Math.max(0, (int) Math.ceil(sorted.length * percentile / 100.0) - 1)];
+    }
+
+    private static String boundedText(String text, int bytes) {
+        int end = text.length();
+        while (text.substring(0, end).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > bytes) {
+            end = text.offsetByCodePoints(end, -1);
+        }
+        return text.substring(0, end);
     }
 
     private void fail(Match current, String cause) {
@@ -685,7 +825,9 @@ public final class MatchRuntime implements MatchControl {
      */
     private void beginReset(Match current, String cause) {
         long now = systems.now().tick();
+        publishResults(current);
         if (current.state != MatchState.RESETTING) {
+            current.resetSince = now;
             transition(current, MatchState.RESETTING, now, cause);
         }
         current.resetCause = cause;
@@ -743,7 +885,17 @@ public final class MatchRuntime implements MatchControl {
         } finally {
             transition(current, MatchState.IDLE, systems.now().tick(), cause);
             last = "match " + current.number + " " + (current.result == null ? "reset" : current.result.describe());
+            if (current.report != null) {
+                MatchResults report = current.report;
+                MatchResults finalRecord = new MatchResults(report.matchId(), report.definition(), report.outcome(),
+                        report.cause(), report.winner(), report.participants(), report.ships(), report.actors(),
+                        report.sides(), report.awards(), new MatchResults.Timings(report.timings().setupTicks(),
+                                report.timings().liveTicks(), Math.max(0, systems.now().tick() - current.resetSince)),
+                        tickStats(current));
+                guard(current, "write final reset timing", () -> resultSink.accept(finalRecord));
+            }
             lastProblems = List.copyOf(current.problems);
+            resultsLedger.clear();
             match = null;
             if (lastProblems.isEmpty()) {
                 announce(current, "Reset complete; the arena is clean and the server is ready for the next match.");
@@ -766,6 +918,10 @@ public final class MatchRuntime implements MatchControl {
                     systems.now().tick());
         }
         current.resetCause = "the server stopped";
+        if (current.state != MatchState.RESETTING) {
+            current.resetSince = systems.now().tick();
+        }
+        publishResults(current);
         finishReset(current, "the server stopped");
     }
 
@@ -1306,6 +1462,7 @@ public final class MatchRuntime implements MatchControl {
             if (current == null || current.state != MatchState.LIVE) {
                 return;
             }
+            resultsLedger.onCombatStatusChanged(change);
             Optional<ScenarioShip> ship = current.run.context().ships().stream()
                     .filter(each -> each.key().equals(change.after().ship())).findFirst();
             if (ship.isEmpty()) {
@@ -1333,6 +1490,10 @@ public final class MatchRuntime implements MatchControl {
      */
     public void recordWholeTick(long nanos) {
         Match current = match;
+        if (current != null) {
+            current.wholeTicks[(int) (current.tickSamples++ % current.wholeTicks.length)] = Math.max(0, nanos);
+            current.maxTick = Math.max(current.maxTick, nanos);
+        }
         if (current == null || !current.stagingTick) {
             return;
         }
@@ -1395,11 +1556,14 @@ public final class MatchRuntime implements MatchControl {
                 continue;
             }
             systems.sides().assignShip(ship.key(), sideId(slot.side()));
+            resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
             ledger.key(ship.key());
             for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
                 if (member.getValue().equals(slot)) {
                     systems.sides().assignCrew(ActorKeys.fromUuid(member.getKey()), ship.key());
+                    resultsLedger.registerActor(ActorKeys.fromUuid(member.getKey()), Optional.of(member.getKey()),
+                            participants.name(member.getKey()), false, ship.key());
                     tellOne(current, member.getKey(), "[" + current.title() + "] You crew " + slot.name() + " ("
                             + slot.side().title() + "). Her consoles are yours; the other side's are not.");
                 }

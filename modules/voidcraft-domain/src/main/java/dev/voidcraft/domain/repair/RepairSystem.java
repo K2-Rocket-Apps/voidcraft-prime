@@ -92,6 +92,19 @@ public final class RepairSystem implements
     /** The most changed components or rebuilt cells waiting to be settled; the rest wait for the next event. */
     public static final int MAX_PENDING = 4_096;
 
+    private final List<RepairCommitObserver> commitObservers = new ArrayList<>();
+    private long commitObserverFailures;
+
+    /** Registers a read-only observer of successfully completed repairs. */
+    public void addCommitObserver(RepairCommitObserver observer) {
+        commitObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** @return failures contained after repair committed; they cannot undo it */
+    public long commitObserverFailures() {
+        return commitObserverFailures;
+    }
+
     private static final String COMPONENT_DAMAGE_CAUSE = "component-damage";
 
     private static final Comparator<RepairTask> TASK_ORDER = Comparator.comparingLong(task -> task.id().value());
@@ -557,6 +570,13 @@ public final class RepairSystem implements
             }
             inventory.consume(work.reservation());
             complete(key, work.task());
+            for (RepairCommitObserver observer : commitObservers) {
+                try {
+                    observer.onRepairCommitted(key, work.task(), tick);
+                } catch (RuntimeException failure) {
+                    commitObserverFailures++;
+                }
+            }
             committed++;
         }
         return committed;
