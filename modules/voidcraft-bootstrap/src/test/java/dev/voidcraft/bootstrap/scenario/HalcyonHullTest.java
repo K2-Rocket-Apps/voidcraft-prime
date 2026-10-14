@@ -94,6 +94,23 @@ class HalcyonHullTest {
     }
 
     @Test
+    void herDownThrustersStandOverHerCentreOfMass() {
+        // Every block weighs the same to Valkyrien Skies (vs_mass lists none of hers), so her centre of mass is her
+        // blocks' centroid. A vertical thrust off it in x or z is a roll or pitch couple: live, her down pair 6 m aft
+        // pitched her 40 degrees on a weightless Down, because only an aft lift engine pushing up could cancel it.
+        var cells = HULL.blocks().keySet();
+        double cx = cells.stream().mapToDouble(cell -> cell.x() + 0.5).average().orElseThrow();
+        double cz = cells.stream().mapToDouble(cell -> cell.z() + 0.5).average().orElseThrow();
+        double tx = HalcyonHull.DOWN_THRUSTERS.stream().mapToDouble(cell -> cell.x() + 0.5).average().orElseThrow();
+        double tz = HalcyonHull.DOWN_THRUSTERS.stream().mapToDouble(cell -> cell.z() + 0.5).average().orElseThrow();
+        assertEquals(cx, tx, 1.0, "down thrusters' centroid x against her centre of mass x");
+        assertEquals(cz, tz, 1.0, "down thrusters' centroid z against her centre of mass z");
+        for (BlockCell cell : HalcyonHull.DOWN_THRUSTERS) {
+            assertEquals(BlockFacing.UP, HULL.blocks().get(cell).facing().orElseThrow(), "exhausting up at " + cell);
+        }
+    }
+
+    @Test
     void herAirlockIsOneSealedCellBetweenTwoPressureDoors() {
         Map<BlockCell, Blueprint.Placement> blocks = HULL.blocks();
         assertEquals(AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, blocks.get(HalcyonHull.AIRLOCK_CONTROLLER).type());

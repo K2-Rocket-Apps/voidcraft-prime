@@ -1,0 +1,31 @@
+PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
+PASS pinned Loom launch classpath exists
+PASS temporary witness compiles against real client
+PASS production server has no developer suite
+PASS client-a receives exactly one DRAW
+PASS client-b receives exactly one DRAW
+PASS both clients decoded identical match UUID and payload: 250c8ee3-e81f-4de7-b084-e11ff7817955 DRAW 2 2 a7e93b0ec6b1d63e79569a80f9001e1d91eddb6f92dc9f6a17510fe5f31739cf
+PASS server archive matches public match UUID
+PASS both real clients are archived participants
+PASS client-a real result font/framebuffer audit
+PASS client-b real result font/framebuffer audit
+PASS maximum-320x240-summary every row font audit
+PASS maximum-320x240-summary screenshot
+PASS maximum-320x240-ships every row font audit
+PASS maximum-320x240-ships screenshot
+PASS maximum-320x240-ships every selected detail font audit
+PASS maximum-320x240-crew every row font audit
+PASS maximum-320x240-crew screenshot
+PASS maximum-320x240-crew every selected detail font audit
+PASS maximum-640x360-summary every row font audit
+PASS maximum-640x360-summary screenshot
+PASS maximum-640x360-ships every row font audit
+PASS maximum-640x360-ships screenshot
+PASS maximum-640x360-ships every selected detail font audit
+PASS maximum-640x360-crew every row font audit
+PASS maximum-640x360-crew screenshot
+PASS maximum-640x360-crew every selected detail font audit
+PASS ended match resets to IDLE automatically
+PASS reset keeps frozen public statistical totals
+PASS durable reset timing updated after cleanup
+PASS dedicated server exits cleanly
