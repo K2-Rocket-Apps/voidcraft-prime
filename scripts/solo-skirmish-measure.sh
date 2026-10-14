@@ -6,25 +6,34 @@
 #
 #   1. A fresh superflat world on a headless dedicated server (JDK 17, the heap below), with a G1 log and a Java Flight
 #      Recording.
-#   2. The console spawns N Halcyons, one after another, in a column 60 m apart along +Z, bows to +Z. Each spawn's
-#      time from command to "spawned as ship#" is recorded; setup is the first command to the last ship.
+#   2. The console spawns N Halcyons with the developer `ship spawn`, one after another, in a column along +Z (each
+#      build surveys its own arena, about 60 m apart), bows to +Z, on the ground of the superflat overworld. Each
+#      spawn's time from command to "spawned as ship#" is recorded. Setup is the first command to the last ship: the
+#      sum of sequential dev spawns, which is not ADR-0120 D6's match staging (MatchRuntime, from arena ready to the
+#      first command accepted, in voidcraft:space); the summary says so.
 #   3. Windows of server ticks, each closed by a `say MARKER-<name>`, which CombatTickProbe (copied in for the run
 #      and taken out again, as the other harnesses do) logs:
 #      - build: the spawns, with the staging ticks (#473's class);
 #      - idle: every ship standing;
-#      - fire: every ship fires both bow phaser arrays at the ship ahead (the last at the first), through the
-#        Tactical pipeline's server seat, every 2 s;
+#      - fire: every ship fires both bow phaser arrays through the Tactical pipeline's server seat, one command per
+#        tick (a second dev fire in the same tick would supersede the first), round after round. A dev fire of a
+#        weapon mount fires along the array's own facing, so ship i fires at ship i+1 and the last ship fires into
+#        space; the summary counts how many commands the pipeline APPLIED;
 #      - fly: every ship flies forward on the dev Helm, then an emergency stop;
 #      - despawn: `ship despawn all`.
-#      For each window the probe logs ticks, mean, p50, p95, p99, max and the ticks over 1,000 ms.
-#   4. jstat samples the heap every 5 s; the summary matches each tick over a second to the G1 pauses in that window.
+#      For each window the probe logs ticks, mean, p50, p95, p99, max and the ticks over 1,000 ms. A warmup window
+#      (boot and the forceloaded chunks) comes first and is reported apart from the gates.
+#   4. jstat samples the heap every 5 s. The G1 log's pauses are placed in the window they fell in by wall clock, so
+#      a tick over a second can be read against the collections of its window.
 #
 # Gates (ADR-0129 "Gates"): staging tick under 1,000 ms; setup at most 90 s; server tick p95 at most 50 ms; no tick
-# over 1,000 ms. They are printed as MET or NOT MET. They are decided only on the reference server (the R710) and in a
+# over 1,000 ms (ADR-0129 asks it of a 15-minute match; this run is a few minutes). They are printed as MET or NOT MET. They are decided only on the reference server (the R710) and in a
 # real-client run: a number from any other host is labelled with that host and decides nothing. Per-observer bandwidth
 # needs a client and is not measured here.
 #
-# Usage: scripts/solo-skirmish-measure.sh <hull count, 2 to 8>
+# Usage: scripts/solo-skirmish-measure.sh <hull count, 2 to 6>
+#   (6 is ShipSpawnService.MAX_SPAWNED, the developer spawn's own cap; the plan's 8-hull run needs the cap raised or
+#   the match runtime itself, and is not offered here.)
 # Environment:
 #   SKIRMISH_HEAP          server -Xmx (default 4G; recorded with the numbers)
 #   SKIRMISH_IDLE_SECONDS  idle window (default 60)
@@ -38,7 +47,7 @@
 set -euo pipefail
 
 count="${1:-}"
-[[ "${count}" =~ ^[2-8]$ ]] || { echo "usage: $0 <hull count, 2 to 8>" >&2; exit 2; }
+[[ "${count}" =~ ^[2-6]$ ]] || { echo "usage: $0 <hull count, 2 to 6>" >&2; exit 2; }
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repository_root}"
@@ -50,6 +59,7 @@ fly_seconds="${SKIRMISH_FLY_SECONDS:-8}"
 out="${SKIRMISH_OUT:-${repository_root}/build/reports/solo-skirmish/${count}}"
 gradle_opts="${SKIRMISH_GRADLE_OPTS:-}"
 [[ "${heap}" =~ ^[0-9]{1,5}[mMgG]$ ]] || { echo "SKIRMISH_HEAP must look like 4G" >&2; exit 2; }
+[[ "${out}" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "SKIRMISH_OUT may hold only A-Z a-z 0-9 _ . / - (the JVM flags refuse others)" >&2; exit 2; }
 for value in "${idle_seconds}" "${fire_seconds}" "${fly_seconds}"; do
     [[ "${value}" =~ ^[0-9]{1,4}$ ]] || { echo "the SKIRMISH_*_SECONDS must be whole seconds" >&2; exit 2; }
 done
@@ -82,6 +92,7 @@ restore() {
     pkill -f -- "${server_pattern}" 2>/dev/null
     rm -f "${probe_dst}"
     [ -f "${backup_dir}/server-bootstrap" ] && cp "${backup_dir}/server-bootstrap" "${server_bootstrap}"
+    [ -f "${backup_dir}/eula.txt" ] && cp "${backup_dir}/eula.txt" "${run_dir}/eula.txt"
     if [ -f "${backup_dir}/server.properties" ]; then
         cp "${backup_dir}/server.properties" "${run_dir}/server.properties"
     elif [ -n "${wrote_properties:-}" ]; then
@@ -122,6 +133,7 @@ echo "==> compiling once, so the launch below does not race the compiler"
 
 [ -f "${run_dir}/server.properties" ] && cp "${run_dir}/server.properties" "${backup_dir}/server.properties"
 wrote_properties=1
+[ -f "${run_dir}/eula.txt" ] && cp "${run_dir}/eula.txt" "${backup_dir}/eula.txt"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 rm -rf "${run_dir:?}/${level_name}" "${run_dir}/crash-reports"
 : > "${server_log}"; : > "${state_file}"; : > "${jstat_file}"; rm -f "${gc_log}" "${jfr_file}" "${summary}"
@@ -147,9 +159,11 @@ server-port=${server_port}
 PROPERTIES
 
 wait_for_count() {
-    local pattern="$1" wanted="$2" timeout_seconds="$3" waited=0
+    local pattern="$1" wanted="$2" timeout_seconds="$3" failure="${4:-}" waited=0
     while [ "${waited}" -lt "${timeout_seconds}" ]; do
         [ "$(grep -cE -- "${pattern}" "${server_log}" || true)" -ge "${wanted}" ] && return 0
+        # A spawn that failed or was refused says so at once; waiting out the limit would only cost the run.
+        [ -n "${failure}" ] && grep -qE -- "${failure}" "${server_log}" && return 1
         sleep 1
         waited=$((waited + 1))
     done
@@ -158,30 +172,37 @@ wait_for_count() {
 
 now() { date +%s.%N; }
 
-# The component keys of a ship's bow phaser arrays, from the last `inspect component` of that ship.
+# The component keys of a ship's phaser arrays, from its `inspect component` reply: only lines after the given line
+# of the log, once the reply's own header has arrived, so a late reply is never read as the previous ship's.
 phasers_of() {
-    python3 - "${server_log}" <<'PY'
+    local after="$1" waited=0
+    while [ "${waited}" -lt 30 ]; do
+        tail -n "+$((after + 1))" "${server_log}" | grep -q 'components of voidcraft:weapon/phaser_array' && break
+        sleep 1
+        waited=$((waited + 1))
+    done
+    tail -n "+$((after + 1))" "${server_log}" | python3 -c '
 import re, sys
-lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
-hits = [re.search(r"component#(\d+) voidcraft:weapon/phaser_array ", l) for l in lines]
-keys = [h.group(1) for h in hits if h]
-print(" ".join(keys[-2:]))
-PY
+keys = [m.group(1) for m in (re.search(r"component#(\d+) voidcraft:weapon/phaser_array ", l) for l in sys.stdin) if m]
+print(" ".join(keys))
+'
 }
 
 drive_console() {
     wait_for_count 'For help, type' 1 600 || { echo "stop"; return 0; }
     sleep 5
     echo "LOADAVG_START=$(cut -d' ' -f1-3 /proc/loadavg)" >> "${state_file}"
-    echo "forceload add -64 -64 64 $((count * spacing + 64))"
-    sleep 3
+    echo "forceload add -64 -64 64 $((count * spacing + 96))"
+    # The forced chunks are generated in the warmup window, not the build window.
+    sleep 15
     echo "say MARKER-warmup"
     echo "T_COMMAND=$(now)" >> "${state_file}"
     local i=0
     while [ "${i}" -lt "${count}" ]; do
         echo "T_SPAWN_${i}=$(now)" >> "${state_file}"
         echo "voidcraftdev ship spawn halcyon 0 -60 $((i * spacing))"
-        if wait_for_count 'Halcyon spawned as ship#[0-9]+' "$((i + 1))" 600; then
+        if wait_for_count 'Halcyon spawned as ship#[0-9]+' "$((i + 1))" 600 \
+                '\(Halcyon\) failed:|is still being built|spawned ships at once'; then
             echo "T_SPAWNED_${i}=$(now)" >> "${state_file}"
         else
             echo "SPAWN_TIMEOUT=${i}" >> "${state_file}"
@@ -201,24 +222,25 @@ drive_console() {
     local -a ships
     read -r -a ships <<< "${keys}"
     local index
+    local before
     for index in "${!ships[@]}"; do
+        before="$(wc -l < "${server_log}")"
         echo "voidcraftdev inspect component ${ships[$index]} voidcraft:weapon/phaser_array"
-        sleep 2
-        echo "PHASERS_${index}=$(phasers_of)" >> "${state_file}"
+        echo "PHASERS_${index}=$(phasers_of "${before}")" >> "${state_file}"
     done
-    sleep 2
+    echo "say MARKER-inspect"
     echo "T_FIRE=$(now)" >> "${state_file}"
-    local elapsed=0
-    while [ "${elapsed}" -lt "${fire_seconds}" ]; do
+    local started
+    started="$(date +%s)"
+    while [ "$(($(date +%s) - started))" -lt "${fire_seconds}" ]; do
         for index in "${!ships[@]}"; do
-            local target="${ships[$(((index + 1) % ${#ships[@]}))]}"
             local mount
             for mount in $(sed -n "s/^PHASERS_${index}=//p" "${state_file}"); do
-                echo "voidcraftdev fire ${ships[$index]} ${mount} ${target}"
+                echo "voidcraftdev fire ${ships[$index]} ${mount}"
+                # One dev fire per tick: a second in the same tick reopens the developer seat and supersedes it.
+                sleep 0.1
             done
         done
-        sleep 2
-        elapsed=$((elapsed + 2))
     done
     echo "say MARKER-fire"
     for index in "${!ships[@]}"; do
@@ -232,7 +254,7 @@ drive_console() {
     echo "say MARKER-fly"
     echo "T_DESPAWN=$(now)" >> "${state_file}"
     echo "voidcraftdev ship despawn all"
-    if wait_for_count 'despawned' "${count}" 300; then
+    if wait_for_count 'SPAWN spawned ship [0-9]+ \(Halcyon\) despawned' "${count}" 300; then
         echo "T_DESPAWNED=$(now)" >> "${state_file}"
     else
         echo "DESPAWN_TIMEOUT=1" >> "${state_file}"
@@ -272,10 +294,10 @@ wait "${sampler_pid}" 2>/dev/null || true
 sampler_pid=""
 
 python3 - "${out}" "${count}" "${heap}" "${gradle_status}" "${idle_seconds}" "${fire_seconds}" "${fly_seconds}" \
-    <<'PY'
-import os, re, sys
+    "${java_bin}" <<'PY'
+import datetime, os, re, sys
 
-out, count, heap, gradle_status, idle, fire, fly = sys.argv[1:8]
+out, count, heap, gradle_status, idle, fire, fly, java_bin = sys.argv[1:9]
 count = int(count)
 log = open(os.path.join(out, "server.log"), errors="replace").read()
 state = dict(l.strip().split("=", 1) for l in open(os.path.join(out, "state.txt")) if "=" in l)
@@ -295,7 +317,7 @@ def gate(ok, what):
 
 say(f"# {count} Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0129)")
 say(f"# host: {os.cpu_count()} CPUs, {os.popen('free -g').read().split()[7]} GB RAM, {os.popen('uname -r').read().strip()}")
-say(f"# java: {os.popen('java -version 2>&1').read().splitlines()[0]}")
+say(f"# java: {os.popen(java_bin + ' -version 2>&1').read().splitlines()[0]}")
 say(f"# server heap -Xmx{heap}; idle {idle} s; fire {fire} s; forward burn {fly} s")
 say(f"# load average (1, 5, 15 min) at the start: {state.get('LOADAVG_START', '?')}; at the end: "
     f"{state.get('LOADAVG_END', '?')}")
@@ -308,11 +330,25 @@ if "T_COMMAND" in state and "T_BUILT" in state:
     setup = float(state["T_BUILT"]) - float(state["T_COMMAND"])
     each = [float(state[f"T_SPAWNED_{i}"]) - float(state[f"T_SPAWN_{i}"]) for i in range(count)
             if f"T_SPAWNED_{i}" in state]
-    say(f"setup: {setup:.1f} s for {count} ships; each spawn " + ", ".join(f"{v:.1f}" for v in each) + " s")
+    say(f"setup: {setup:.1f} s for {count} ships; each spawn " + ", ".join(f"{v:.1f}" for v in each) + " s "
+        "(sequential developer spawns on the overworld's ground, up to 1 s of polling each; not ADR-0120 D6's "
+        "match staging in voidcraft:space)")
 if "T_DESPAWN" in state and "T_DESPAWNED" in state:
     say(f"despawn: {float(state['T_DESPAWNED']) - float(state['T_DESPAWN']):.1f} s")
-say(f"fire: {sum(len(state.get(f'PHASERS_{i}', '').split()) for i in range(count))} arrays found; "
-    f"{len(re.findall('Unknown or incomplete command|Incorrect argument', log))} console commands refused")
+arrays = sum(len(state.get(f'PHASERS_{i}', '').split()) for i in range(count))
+outcomes = re.findall(r"voidcraftdev station command: weapon\.\S+ for component#\d+ on ship#\d+ was (\w+)(?:, (\w+))?",
+                      log)
+applied = sum(1 for status, _ in outcomes if status == "APPLIED")
+others = {}
+for status, reason in outcomes:
+    if status != "APPLIED":
+        others[f"{status} {reason}".strip()] = others.get(f"{status} {reason}".strip(), 0) + 1
+say(f"fire: {arrays} arrays found; {len(outcomes)} fire commands answered by the pipeline, {applied} APPLIED"
+    + ("; " + ", ".join(f"{k} {v}" for k, v in sorted(others.items())) if others else "")
+    + f"; {len(re.findall('Unknown or incomplete command|Incorrect argument', log))} console commands not parsed. "
+    "Each array fires along its own facing: ship i at ship i+1, the last ship into space.")
+check(arrays == 2 * count, f"both phaser arrays of every ship were found ({arrays} of {2 * count})")
+check(applied > 0, "the pipeline applied fire commands in the fire window")
 
 say("")
 say("server ticks by window (the whole server tick):")
@@ -326,22 +362,30 @@ for m in re.finditer(pattern, log):
                      "p95": float(m.group(8)), "max": float(m.group(10)), "over": int(m.group(11))}
     say(f"{name:10s} {m.group(5):>7s} {m.group(6):>8s} {m.group(7):>8s} {m.group(8):>8s} {m.group(9):>8s} "
         f"{m.group(10):>9s} {m.group(11):>4s}")
-for name in ("build", "idle", "fire", "fly", "despawn"):
+for name in ("warmup", "build", "idle", "inspect", "fire", "fly", "despawn"):
     check(name in windows, f"the {name} window was measured")
 
-# Every G1 pause over 100 ms, so a tick over a second can be read against a collection.
+# The G1 log's pauses, placed in the window they fell in by wall clock: a window runs from the previous marker's
+# second to its own. A tick over a second is read against its window's collections.
 pauses = []
-try:
-    for l in open(os.path.join(out, "gc.log"), errors="replace"):
-        m = re.search(r"Pause [^\n]*?([\d.]+)ms$", l.strip())
-        if m and float(m.group(1)) >= 100.0:
-            pauses.append(l.strip()[:160])
-except OSError:
-    pass
-say("")
-say(f"G1 pauses of 100 ms or more: {len(pauses)}")
-for p in pauses[:20]:
-    say("  " + p)
+gc_path = os.path.join(out, "gc.log")
+if os.path.exists(gc_path):
+    for l in open(gc_path, errors="replace"):
+        m = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^\]]*\].*Pause [^\n]*?([\d.]+)ms$", l.strip())
+        if m:
+            t = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")
+            pauses.append((t.hour * 3600 + t.minute * 60 + t.second, float(m.group(2))))
+    say("")
+    say("G1 pauses by window (count, total ms, longest ms):")
+    previous = None
+    for name, w in windows.items():
+        inside = [ms for at, ms in pauses if (previous is None or at > previous) and at <= w["end"]]
+        say(f"  {name:10s} {len(inside):4d} {sum(inside):9.1f} {max(inside, default=0.0):8.1f}"
+            + (f"   <- {w['over']} tick(s) over 1 s" if w["over"] else ""))
+        previous = w["end"]
+else:
+    say("")
+    say("G1 log: NOT MEASURED (no gc.log was written)")
 
 rows = [l.split() for l in open(os.path.join(out, "jstat.txt")) if l.strip() and not l.startswith("S0C")]
 heap_used = 0.0
@@ -361,9 +405,14 @@ gate(setup is not None and setup <= 90.0, f"setup at most 90 s ({setup:.1f} s)" 
 steady = [w for w in ("idle", "fire", "fly") if w in windows]
 worst = max((windows[w]["p95"] for w in steady), default=None)
 gate(worst is not None and worst <= 50.0, f"server tick p95 at most 50 ms (worst of idle, fire, fly: {worst} ms)")
-over = sum(windows[w]["over"] for w in windows)
-gate(over == 0, f"no tick over 1,000 ms ({over} in the whole run, staging included)")
-say("NOT MEASURED per-observer bandwidth: needs a client")
+over = sum(windows[w]["over"] for w in windows if w != "warmup")
+gate(over == 0, f"no tick over 1,000 ms ({over} from the build window on; ADR-0129 asks it of a 15-minute match, "
+     "and this run is a few minutes)")
+if "warmup" in windows:
+    say(f"(warmup, boot and forced chunks, not gated: {windows['warmup']['over']} tick(s) over 1 s, longest "
+        f"{windows['warmup']['max']} ms)")
+say("NOT MEASURED  per-observer bandwidth: needs a client")
+say("NOTE          every window ran on the superflat overworld's ground, not in voidcraft:space where matches are fought")
 
 with open(os.path.join(out, "summary.txt"), "w") as f:
     f.write("\n".join(lines) + "\n")
