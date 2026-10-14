@@ -1,0 +1,353 @@
+package dev.voidcraft.adapter.fabric.client.seat;
+
+import dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer;
+import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
+import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the command-chair concept review (master plan Phase 5 gate). It must never be
+ * committed into the mod source tree; it lives in {@code verification/chair-concepts/} as a {@code .java.txt} and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It photographs the two chairs as they stand today (the interim models) where they will stand: the Halcyon's
+ * Conn seat in her cockpit, and a Captain's command chair set on the Endeavour's bridge behind her Captain's console
+ * with {@code /setblock}. Each chair is photographed from the front, the side, behind, at three-quarters, and from
+ * the seated eye with the rig lit. Around each chair it logs every block in a box, chair-local, so the concept
+ * sheets can draw the proposed design in the real space it must fit.
+ */
+public final class ChairConcepts {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/chair-concepts");
+    private static final String TAG = "CHAIRCONCEPT";
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long shipId;
+    private static BlockPos chair;
+    private static Direction facing = Direction.SOUTH;
+    private static String shipName = "halcyon";
+    private static int standTicks;
+
+    private ChairConcepts() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(ChairConcepts::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND_HALCYON, HALCYON, START_ENDEAVOUR, FIND_ENDEAVOUR, ENDEAVOUR, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (standTicks > 0) {
+            standTicks--;
+            client.options.keyShift.setDown(standTicks > 0
+                    && client.player.getVehicle() instanceof VoidcraftSeatEntity);
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> {
+                command(client, "voidcraftdev scenario solo");
+                LOGGER.info("{} command /voidcraftdev scenario solo", TAG);
+                phase = Phase.FIND_HALCYON;
+                waitTicks = 400;
+            }
+            case FIND_HALCYON -> find(client, SeatRegistrations.CONN_SEAT_BLOCK, Phase.HALCYON, true);
+            case HALCYON, ENDEAVOUR -> next(client);
+            case START_ENDEAVOUR -> {
+                command(client, "voidcraftdev scenario stop");
+                command(client, "gamemode creative");
+                command(client, "tp @s 0 -60 0 0 0");
+                waitTicks = 100;
+                phase = Phase.FIND_ENDEAVOUR;
+                STEPS.clear();
+                stepIndex = 0;
+                findAttempts = 0;
+                shipName = "endeavour";
+                LOGGER.info("{} command /voidcraftdev scenario sandbox ship endeavour", TAG);
+                client.execute(() -> command(client, "voidcraftdev scenario sandbox ship endeavour"));
+                waitTicks = 900;
+            }
+            case FIND_ENDEAVOUR -> find(client, BuiltInRegistries.BLOCK.get(
+                    new net.minecraft.resources.ResourceLocation("voidcraft", "captain_console")), Phase.ENDEAVOUR,
+                    false);
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        org.lwjgl.glfw.GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        client.createWorldOpenFlows().createFreshLevel("chair-concepts",
+                new LevelSettings("chair-concepts", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    /** Finds the ship that holds a block of this kind near the player, and plans its shots. */
+    private static void find(Minecraft client, Block block, Phase then, boolean isChair) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 200, at.y - 96, at.z - 200, at.x + 200, at.y + 96, at.z + 200))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            for (int x = box.minX(); x <= box.maxX(); x++) {
+                for (int y = box.minY(); y <= box.maxY(); y++) {
+                    for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        BlockState state = client.level.getBlockState(pos);
+                        if (!state.is(block)) {
+                            continue;
+                        }
+                        shipId = ship.getId();
+                        if (isChair) {
+                            chair = pos;
+                            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                        } else if (!placeCommandChair(client, pos, state)) {
+                            continue;
+                        }
+                        LOGGER.info("{} found the {}: ship {} chair {} facing {}", TAG, shipName, shipId, chair,
+                                facing);
+                        plan(client);
+                        phase = then;
+                        waitTicks = 60;
+                        return;
+                    }
+                }
+            }
+        }
+        if (++findAttempts > 120) {
+            LOGGER.error("{} FAILED no {} near the player", TAG, shipName);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    /**
+     * Sets a Captain's command chair on the Endeavour's bridge with /setblock: behind her Captain's console, one
+     * clear cell between, facing it, on the first two cells that are air.
+     */
+    private static boolean placeCommandChair(Minecraft client, BlockPos console, BlockState state) {
+        Direction front = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        for (int distance = 2; distance <= 4; distance++) {
+            BlockPos at = console.relative(front, distance);
+            if (client.level.getBlockState(at).isAir() && client.level.getBlockState(at.above()).isAir()) {
+                chair = at;
+                facing = front.getOpposite();
+                String name = facing.getSerializedName();
+                command(client, String.format(Locale.ROOT, "setblock %d %d %d voidcraft:command_chair[facing=%s]",
+                        at.getX(), at.getY(), at.getZ(), name));
+                command(client, String.format(Locale.ROOT,
+                        "setblock %d %d %d voidcraft:command_chair_back[facing=%s]", at.getX(), at.getY() + 1,
+                        at.getZ(), name));
+                LOGGER.info("{} set a command chair {} cells behind the Captain's console at {}", TAG, distance, at);
+                return true;
+            }
+        }
+        LOGGER.info("{} no two clear cells behind the console at {}", TAG, console);
+        return false;
+    }
+
+    private static void next(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            if (phase == Phase.HALCYON) {
+                phase = Phase.START_ENDEAVOUR;
+                return;
+            }
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {} {}", TAG, shipName, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the shots
+
+    private static void plan(Minecraft client) {
+        String ship = shipName;
+        add("survey", 2, () -> survey(client));
+        add("spectate", 30, () -> {
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+        });
+        // Chair-local: x to the occupant's right, y up, z where the occupant looks. The chair's cell centre is
+        // (0, 0, 0) at deck level.
+        pose(client, ship + "-front", new double[] {0, 1.1, 2.4}, new double[] {0, 0.8, 0});
+        pose(client, ship + "-side", new double[] {2.4, 1.1, 0}, new double[] {0, 0.8, 0});
+        pose(client, ship + "-rear", new double[] {0, 1.4, -2.6}, new double[] {0, 0.8, 0});
+        pose(client, ship + "-three-quarter", new double[] {1.8, 1.9, 1.8}, new double[] {0, 0.7, 0});
+        pose(client, ship + "-wide", new double[] {-1.6, 2.2, -4.5}, new double[] {0, 1.2, 3});
+        add("sit", 30, () -> {
+            command(client, "gamemode creative");
+            client.options.hideGui = false;
+            Vector3d stand = local(client, 0, 0.1, 1.4);
+            command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
+        });
+        add("sit", 80, () -> use(client));
+        add("sightline", 2, () -> {
+            LOGGER.info("{} {} seated={} lit={}", TAG, ship, SeatClientState.seated(), SeatHoloRenderer.lit());
+            grab(client, ship + "-sightline-rig");
+        });
+        add("sightline-clean", 4, () -> client.options.hideGui = true);
+        add("sightline-clean", 2, () -> grab(client, ship + "-sightline-view"));
+        add("stand", 40, () -> {
+            client.options.hideGui = false;
+            standTicks = 30;
+        });
+        add("stood", 10, () -> LOGGER.info("{} {} stood seated={}", TAG, ship, SeatClientState.seated()));
+    }
+
+    private static void pose(Minecraft client, String name, double[] eye, double[] target) {
+        add(name, 30, () -> look(client, eye, target));
+        add(name, 2, () -> grab(client, name));
+    }
+
+    /** Every block in a box round the chair, chair-local, for the fit diagrams. */
+    private static void survey(Minecraft client) {
+        int cells = 0;
+        for (int dy = -1; dy <= 4; dy++) {
+            for (int dz = -7; dz <= 7; dz++) {
+                for (int dx = -5; dx <= 5; dx++) {
+                    BlockPos pos = cell(dx, dy, dz);
+                    BlockState state = client.level.getBlockState(pos);
+                    String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                    LOGGER.info("{} CELL {} {} {} {} {}", TAG, shipName, dx, dy, dz, id);
+                    cells++;
+                }
+            }
+        }
+        LOGGER.info("{} surveyed {} cells round the {} chair", TAG, cells, shipName);
+    }
+
+    /** A chair-local cell (x right, y up, z ahead of the occupant) in the shipyard. */
+    private static BlockPos cell(int dx, int dy, int dz) {
+        Direction right = facing.getCounterClockWise();
+        return chair.relative(right, dx).above(dy).relative(facing, dz);
+    }
+
+    /** A chair-local point in metres, from the chair cell's floor centre, in the world. */
+    private static Vector3d local(Minecraft client, double x, double y, double z) {
+        Direction right = facing.getCounterClockWise();
+        double sx = chair.getX() + 0.5 + right.getStepX() * x + facing.getStepX() * z;
+        double sz = chair.getZ() + 0.5 + right.getStepZ() * x + facing.getStepZ() * z;
+        Matrix4dc transform = dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms
+                .renderShipToWorld(client.level, shipId).orElse(new org.joml.Matrix4d());
+        return transform.transformPosition(new Vector3d(sx, chair.getY() + y, sz));
+    }
+
+    private static void look(Minecraft client, double[] eye, double[] target) {
+        Vector3d from = local(client, eye[0], eye[1], eye[2]);
+        Vector3d to = local(client, target[0], target[1], target[2]);
+        double dx = to.x - from.x;
+        double dy = to.y - (from.y + 1.62);
+        double dz = to.z - from.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", from.x, from.y - 1.62, from.z,
+                yaw, pitch));
+    }
+
+    private static void use(Minecraft client) {
+        Direction face = facing;
+        Vec3 hit = Vec3.atCenterOf(chair).add(face.getStepX() * 0.5, 0.0, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, chair, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, chair, result);
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}
