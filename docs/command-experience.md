@@ -102,6 +102,20 @@ Seated in `voidcraft:command_chair`, the Captain can **claim** a console's contr
 
 ## What the holograms show
 
+In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0127 Amendment 1).
+
+| Band | What it shows |
+|---|---|
+| Top | Focus tabs, one status line and the first alert |
+| Left | Your ship's hull hologram with her shield bubble and damage, six face gauges, plant, storage and weapons |
+| Right | The target's class hologram, its read-out, the lock and your contacts |
+| Centre | Speed and throttle tapes, the lock reticle and the banks' readiness |
+| Bottom | Power pips |
+
+- The hotbar and crosshair are hidden while you sit.
+- The radar globe, the emitters and the boot beams stand in the cockpit itself.
+- The sheets and the miniature described below are what the chair projects for a camera behind it (F5).
+
 A rig lights around you once the server has confirmed the seat:
 
 1. the emitter lenses on the headrest glow;
@@ -132,7 +146,9 @@ an entitled crew-status projection first.
 
 ## Evidence
 
-`verification/command-seat/capture.sh` runs the whole thing in a real development client. See its
+`verification/command-cockpit/capture.sh` photographs the Halcyon's cockpit, its HUD and a fight with the drone
+from a real development client in `voidcraft:space`, and films it. `verification/command-seat/capture.sh` runs the
+whole thing in a real development client. See its
 [README](../verification/command-seat/README.md) for the beats, what each check decides, and the last run's result.
 
 ## Still to come

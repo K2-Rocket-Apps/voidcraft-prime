@@ -181,3 +181,94 @@ re-centre by itself.
   shader is exactly what a shader pack breaks.
 - **Meshing the target from the client's own copy of its blocks.** That would expose decoys, interiors and identity
   (ADR-0031, ADR-0041). It is rejected in the plan; M-E's disclosed silhouette is the route.
+
+## Amendment 1 (2026-10-14): in first person the readouts are a screen HUD; the Halcyon's canopy is glass
+
+**Why.** The owner judged the first live run against their reference (Star Citizen's canopy HUD). Two problems:
+
+- The flat sheets anchored in the cockpit were blurry. Each is a quad a metre away, so its text is resampled
+  across a handful of pixels at any normal GUI scale.
+- The pilot looked at walls. The Halcyon's "canopy" was the opaque `viewport_panel`, so open space never filled
+  the view.
+
+The reference shows the opposite: the world through clear glass, with crisp readouts laid over it. This amendment
+moves the line between the two display classes for the occupant's own first-person view. It does not change what
+any display shows or where its data comes from.
+
+**A1. In first person, the occupant's readouts are a screen HUD.**
+
+- `SeatScreenHud` draws them on a `HudRenderCallback`, in screen space, with `HudInk`:
+  - every line is one real pixel with a soft additive halo, whatever the GUI scale;
+  - text is drawn at a whole multiple of the font's pixels (`HudInk.textScale`), so no glyph is resampled.
+- The layout follows the reference:
+  - **top band:** focus tabs, a status line and the first alert;
+  - **left column:** own ship. The MSD's ADR-0084 hull hologram is drawn through `SeatShipSchematic` into a GUI
+    viewport, with six face gauges, plant and storage bars, and per-mount readiness and heat;
+  - **right column:** the target. A turning class hologram (`TargetHologram`, T1, sized by the disclosed size band
+    and coloured by the disclosed relation), the shared `TargetStatus` read-out, the lock bar and the held
+    contacts;
+  - **centre:** speed and throttle tapes, a lock reticle (closing arcs while acquiring, amber while degraded, a red
+    ring with one pulse on lock) and the banks' readiness arcs;
+  - **bottom:** the focus mode's power pips.
+- **What A1 keeps from D3 and D5:**
+  - Every value is a field of the seat's own reports; a missing report reads NO FEED.
+  - The boot and shutdown are the same `HoloRigLifecycle` frames: panels trace their frames, fill, then flicker
+    in; standing up squashes them to a line.
+  - Reactions come only from state changes the client was sent:
+    - a face's charge falling by more than 15‰ flashes that face;
+    - a new salvo sequence shows its hits on the reticle;
+    - a lock reaching LOCKED pulses once;
+    - generation and capacity both reaching zero gives the NO POWER flicker and shake.
+  - Reduced motion removes the flicker, shake and scan line. Reduced flashing caps the flashes.
+- **Vanilla HUD hidden while seated in first person:** `GuiSeatMixin` hides the hotbar, experience bar, selected
+  item name and crosshair. The seat's own boresight replaces the crosshair. Nothing else is suppressed: chat, the
+  action bar, F3 and screens are untouched.
+
+**A2. What stays in the world.**
+
+- These remain physical projections in the cockpit, visible to the occupant in every view:
+  - the emitter lenses;
+  - the deck ring;
+  - the boot beams fanning from the dash to the globe;
+  - the dash's radar globe, which now turns two meridians and sweeps its equator.
+- The flat sheets and the hull miniature still draw in the world, **but only when the camera is not first person**:
+  third person now, and the crew view of Phase 2b later. D1's Class A is unchanged for anyone looking at the chair
+  from outside.
+
+**A3. The Halcyon's canopy is glass.**
+
+- New blocks, in `adapter-fabric/hull`:
+  - `voidcraft:canopy_glass`: clear, tinted, skylight-transparent, culling against itself;
+  - `voidcraft:canopy_slope`: a 45° glass wedge;
+  - `voidcraft:hull_slope` and `voidcraft:hull_slope_inverted`: plating wedges.
+- Each wedge is a `voidcraft_mesh_v1` mesh written by `scripts/render-hull-shapes.py` and pinned by
+  `HullShapeMeshTest`. They are sealing (`ProductionSealCatalog`) and armoured (`ProductionMaterialCatalog`) like
+  the plating and glass they replace.
+- The Halcyon is redrawn with them:
+  - a windshield, side glass and roof glass around the Conn seat;
+  - raked glass at the shoulders and the nose;
+  - bevelled roof, belly and nacelle edges;
+  - swept wings with sloped tips.
+
+  She is now 675 blocks (`HalcyonHullTest`). Her systems are unchanged, and `SoloScenarioIntegrationTest` still
+  carries her weight on every manoeuvre.
+
+**What this reverses.** Under "Alternatives considered", the first bullet rejected screen-space projections
+because they follow the head and nobody else could see them. Both remain true, and both are now accepted for the
+occupant's own first-person view only:
+
+- the world projections still stand in the cockpit for the head to move against;
+- other people's view of the chair is still drawn in the world (A2).
+
+**Evidence.** `verification/command-cockpit/capture.sh` is a real development client in `voidcraft:space`. It runs
+`scenario solo` and photographs, at a normal GUI scale:
+
+- the Halcyon outside;
+- the boot;
+- open space through the canopy;
+- designation and lock on the drone;
+- a salvo and the drone's return fire;
+- third person;
+- a blackout and the shutdown.
+
+It films the run as `cockpit.mp4`.

@@ -270,6 +270,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   hands them back ([ADR-0128](docs/decisions/0128-captain-console-claims.md), `ConsoleClaimsTest`).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
+  In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are
+  hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
+  `scripts/render-hull-shapes.py` generates (ADR-0127 Amendment 1). `verification/command-cockpit/capture.sh`
+  photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
+  GUI scale 3).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
