@@ -918,4 +918,22 @@ class TacticalConsolePanelTest {
         assertTrue(quiet.lines.stream().noneMatch(line -> line.text().startsWith("ENGAGE ALL")),
                 "a ship that never engaged shows nothing");
     }
+
+    @Test
+    void aLongEngageLineStopsShortOfThePageTabs() {
+        // ADR-0131's fourth tab narrowed the band: a long end reason is cut short rather than run under the tabs.
+        LockTracker locks = tracker();
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
+        Component words = Component.translatable("voidcraft.tactical.engage.ended",
+                "target lost from her sensors, holding station while the crew decide what to do next");
+        Recorder recorder = new Recorder();
+        TacticalConsolePanel.render(recorder, LEFT, TOP, Component.literal("Tactical console"), true, 3, view, locks,
+                0L, CONFIG, true, Optional.of(new TacticalConsolePanel.EngageLine(words, ConsoleState.CRITICAL)));
+        int bandY = TOP + TacticalConsolePanel.ALERT_LINE_Y;
+        int tabs = LEFT + TacticalConsolePanel.tabSlot(0).x();
+        Drawn engage = recorder.lines.stream().filter(line -> line.y() == bandY && line.text().startsWith("ENGAGE"))
+                .findFirst().orElseThrow(() -> new AssertionError("the line is drawn: " + recorder.lines));
+        assertTrue(engage.x() + engage.width() <= tabs, engage + " runs under the page tabs at x=" + tabs);
+    }
 }

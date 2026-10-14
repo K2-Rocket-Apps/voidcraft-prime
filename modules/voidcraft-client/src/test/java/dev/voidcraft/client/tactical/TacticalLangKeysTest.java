@@ -104,6 +104,10 @@ class TacticalLangKeysTest {
             keys.add(page.nameKey());
         }
         keys.add(TacticalPage.TAB_TOOLTIP_KEY);
+        // ADR-0131's target viewport captions.
+        for (TargetViewportCaption caption : TargetViewportCaption.values()) {
+            keys.add(caption.key());
+        }
         // Issue #276's Tractor page: every state, fault, alarm and key word it builds from an enum.
         for (TractorFaultCode fault : TractorFaultCode.values()) {
             keys.add(key("voidcraft.tactical.tractor.fault", fault));

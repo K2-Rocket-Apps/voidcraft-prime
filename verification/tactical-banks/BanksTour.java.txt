@@ -56,7 +56,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * <p>It acts as a player on the Endeavour ({@code /voidcraftdev scenario sandbox ship endeavour}): sets
  * seven powered phaser arrays into her hull with {@code /setblock} (standard, light and capital on each
  * beam, and one on the bow) and reads them back with {@code inspect component}; sits at Tactical and
- * steps the view selector to Banks; photographs the page with no target; fires a bank along its
+ * chooses Banks with its number key; photographs the page with no target; fires a bank along its
  * facings; designates and locks the drone; fires everything bearing, a torpedo salvo and one mount
  * from the list; sets point defense off and on again across the ship; and finally sets an array
  * behind her own front wall and fires its bank, which the interlock must refuse. Every press is a
@@ -300,7 +300,7 @@ public final class BanksTour {
             command(client, "voidcraftdev inspect component here voidcraft:weapon/phaser_array");
         });
 
-        // 2. Seated at Tactical, the view selector stepped Sections -> Plot -> Banks.
+        // 2. Seated at Tactical, number keys 2 and 3 show Plot and Banks (ADR-0119).
         add("open-tactical", 40, () -> {
             beat("open-tactical");
             use(client, TACTICAL, Direction.NORTH);

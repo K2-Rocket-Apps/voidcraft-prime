@@ -27,23 +27,29 @@ same kind of seat. The viewport can therefore be the seat HUD's drawing, given a
 
 ### D1. A fourth page, Target
 
-- `TacticalPage.TARGET` is appended. It is the fourth tab on the title row, and number key 4 chooses it.
+- `TacticalPage.TARGET` is appended. It is the fourth tab on the alert band, and number key 4 chooses it.
 - It is drawn over the section boxes, as Plot and Banks are.
-- **Left, 55% of the region:** the projector (`TargetProjector`). It draws:
+- **Left, 55% of the region:** the projector (`TargetProjector`), clipped to its frame. Its caption
+  (`TargetViewportCaption`) agrees with the read-out beside it:
   - the designated contact's disclosed exterior shell, captioned **SHAPE RESOLVED**, once the server has sent it
     and the report still carries the field;
-  - until then, the class glyph, captioned **CLASS ESTIMATE**;
-  - with nothing designated, an empty projector, captioned **NO TARGET DESIGNATED**.
+  - until then, the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**;
+  - a designation the report no longer holds a contact for: an empty projector, **TARGET LOST**;
+  - nothing designated: **NO TARGET DESIGNATED**;
+  - no report at all: **NO SENSOR PICTURE**.
 - **Right:** the target's read-out (`TargetStatus`, the same lines as every other Tactical surface, ADR-0066 D4) and
-  every lock this seat holds, drawn by the shared lock indicator.
+  every lock this seat holds, drawn by the shared lock indicator. A lock row that would not fit whole is counted in a
+  `+N more` line instead.
 - The model is coloured by the disclosed relation and sized by the disclosed size band. It turns about its own
   vertical, because no orientation is disclosed. It dims while the report is stale.
 
-### D2. One drawing for the seat and the console
+### D2. One pen for the seat and the console
 
-- `TargetProjector` is the seat HUD's own pen (`HudInk`) and its hologram classes, offered to any screen.
-- The seat's target glass and the console's Target page therefore draw the same contact the same way, from the same
-  kind of report.
+- `TargetProjector` is the seat HUD's own pen (`HudInk`) and its hologram classes (`SilhouetteHologram`,
+  `TargetHologram`), offered to any screen.
+- The model is the same; the framing is not quite. The console sizes a contact with one size bucket at 0.75 where
+  the seat uses 1.0, takes its colour from the console palette, and draws a ground ring where the seat draws a cone.
+- The caption is drawn by the screen in its own type, so it matches the console's text at every GUI scale.
 
 ### D3. Nothing new on the wire, and no button ids
 
@@ -70,13 +76,37 @@ These are the rest of Tactical v3, still to come:
 ## Consequences
 
 - An operator can see what they are shooting at, from their own sensors, without leaving the console.
-- A fourth tab narrows the title row by one tab's width (48 px). `TacticalConsolePanelTest` still finds every key
-  clear of its neighbours.
+- A fourth tab takes one more tab's width (48 px) from the alert band. The ENGAGE ALL line is now cut short at the
+  tabs (`TacticalConsolePanelTest.aLongEngageLineStopsShortOfThePageTabs`, which fails without the cut).
 - **Tests:**
+  - `TargetViewportCaptionTest` (each caption from the report's state);
   - `TacticalPageTest` (the cycle, now four pages);
-  - `TacticalLangKeysTest` (the page's name);
+  - `TacticalLangKeysTest` (the page's name and every caption);
   - `TacticalConsolePanelTest` (every tab placed);
   - `ConsoleScreenLiteralsTest` (no literal text).
 - **Live check:** `verification/tactical-banks/capture.sh` presses key 4 with the drone locked, photographs the page,
   and photographs it again once the drone's shell has had time to arrive. It asserts from the client's own store that
   the shell arrived.
+
+## Review
+
+An independent review (honesty, GUI correctness, interaction, harness) found no blocker and six should-fix findings,
+all fixed:
+
+- **A caption contradicting the read-out.** It said NO TARGET DESIGNATED beside TARGET LOST or NO PICTURE. Now
+  `TargetViewportCaption`.
+- **An unclipped hologram.** A boxy hull at its largest band ran out of the frame. Now scaled down and scissored.
+- **Lock rows past the region.** Now drawn whole or counted.
+- **The ENGAGE ALL line running under the fourth tab.** Now cut short.
+- **The caption sized for a full-screen HUD.** Now drawn in the console's own type.
+- **The harness change unrun.** Since run; see `verification/tactical-banks/README.md`.
+
+Of the nits, these are taken:
+
+- the shell is judged against the report being drawn;
+- the class glyph is captioned as such;
+- D2's claim is narrowed;
+- the docs name the alert band.
+
+`OverlayContacts.of` still runs per frame on this page, as in the projector and `TargetStatus`. It is uncached and
+unmeasured.

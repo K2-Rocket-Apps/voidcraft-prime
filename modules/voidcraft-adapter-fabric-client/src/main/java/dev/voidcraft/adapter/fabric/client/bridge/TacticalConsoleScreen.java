@@ -118,6 +118,9 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
+    /** One text row on the Target page. */
+    private static final int TARGET_ROW_STEP = 11;
+
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
     /**
      * The overlay view's foot as last laid out: its command row and the read-out standing on it
@@ -678,36 +681,50 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
         int x0 = leftPos + region.x();
         int y0 = topPos + region.y();
+        int bottom = y0 + region.height();
         int split = x0 + region.width() * 11 / 20;
-        if (minecraft != null) {
-            dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector.draw(graphics, font, minecraft.getWindow(),
-                    x0 + 2, y0 + 2, split - 4, y0 + region.height() - 2, ScienceClientState.current(),
-                    ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
-        }
         TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        int captionY = bottom - TARGET_ROW_STEP;
+        if (minecraft != null) {
+            dev.voidcraft.client.tactical.TargetViewportCaption caption =
+                    dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector.draw(graphics, font,
+                            minecraft.getWindow(), x0 + 2, y0 + 2, split - 4, captionY - 2, report,
+                            ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
+            Component text = surface.clip(Component.translatable(caption.key()), split - x0 - 8);
+            surface.text(ConsoleTypography.LABEL, text, (x0 + split - surface.width(text)) / 2, captionY,
+                    ConsoleAccent.TACTICAL.headingArgb());
+        }
         int x = split + 4;
         int width = x0 + region.width() - x;
         int y = y0 + 4;
         surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.page.target"), x, y,
                 ConsoleAccent.TACTICAL.headingArgb());
-        y += ROW_STEP + 2;
-        TargetStatus target = TargetStatus.of(ScienceClientState.current(), readouts, Optional.empty(),
+        y += TARGET_ROW_STEP + 2;
+        TargetStatus target = TargetStatus.of(report, readouts, Optional.empty(),
                 ScienceClientState.ticksSinceReport());
         for (dev.voidcraft.client.bridge.ConsoleText line : target.lines()) {
             surface.text(ConsoleTypography.VALUE, surface.clip(TacticalConsolePanel.componentOf(line), width), x, y,
                     ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility));
-            y += ROW_STEP;
+            y += TARGET_ROW_STEP;
         }
         y += 4;
         long tick = ScienceClientState.tick();
-        int bottom = y0 + region.height() - ROW_STEP;
-        for (int index = 0; index < locks.size() && y < bottom; index++) {
-            y += surface.lockRow(x, y, locks.track(index), tick, accessibility);
+        // Every lock row is drawn whole or not at all; the rest are counted, so none runs under the keys below.
+        int index = 0;
+        for (; index < locks.size(); index++) {
+            LockTracker.Track track = locks.track(index);
+            int room = bottom - y - (index + 1 < locks.size() ? TARGET_ROW_STEP : 0);
+            if (dev.voidcraft.client.lock.LockIndicatorLayout.rowHeight(track.readout()) > room) {
+                break;
+            }
+            y += surface.lockRow(x, y, track, tick, accessibility);
+        }
+        if (index < locks.size()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
+                    locks.size() - index), x, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
         }
     }
-
-    /** One text row on the Target page. */
-    private static final int ROW_STEP = 11;
 
     /**
      * The firing-feedback line (ADR-0067): the server's answer to this seat's last fire or launch

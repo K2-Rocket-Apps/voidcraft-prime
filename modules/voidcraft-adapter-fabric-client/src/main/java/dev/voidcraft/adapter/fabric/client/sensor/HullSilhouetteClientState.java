@@ -56,7 +56,19 @@ public final class HullSilhouetteClientState {
      * @return its shell, if one was sent and the report still discloses it
      */
     public static Optional<Shell> shown(ContactToken contact) {
-        boolean entitled = ScienceClientState.current().map(report -> report.knowledge().contacts().stream()
+        return shown(contact, ScienceClientState.current());
+    }
+
+    /**
+     * The shell to draw for a contact, judged against the report the caller is drawing from.
+     *
+     * @param contact one of this player's contact tokens
+     * @param current the report the caller draws from: this player's own, as {@link #shown(ContactToken)} reads
+     * @return its shell, if one was sent and that report still discloses it
+     */
+    public static Optional<Shell> shown(ContactToken contact,
+            Optional<dev.voidcraft.contract.sensor.ScienceProjection> current) {
+        boolean entitled = current.map(report -> report.knowledge().contacts().stream()
                 .filter(projection -> projection.token().equals(contact))
                 .anyMatch(projection -> projection.fields().stream()
                         .anyMatch(field -> field.field() == KnowledgeField.HULL_SILHOUETTE)))

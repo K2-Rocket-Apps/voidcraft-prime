@@ -668,8 +668,10 @@ public final class TacticalConsolePanel {
         if (engage.isPresent()) {
             // ADR-0087: what the automation is doing leads the band, so it is the first thing read.
             EngageLine line = engage.orElseThrow();
-            surface.text(ConsoleTypography.VALUE, line.text(), x, y, ConsolePalette.stateArgb(line.state(), config));
-            x += surface.width(line.text()) + 2 * CELL_GAP;
+            // Cut short at the page tabs: a long end reason must not run under them.
+            Component text = surface.clip(line.text(), limit - x);
+            surface.text(ConsoleTypography.VALUE, text, x, y, ConsolePalette.stateArgb(line.state(), config));
+            x += surface.width(text) + 2 * CELL_GAP;
         }
         int shown = 0;
         for (int index = 1; index < lines.size(); index++) {
