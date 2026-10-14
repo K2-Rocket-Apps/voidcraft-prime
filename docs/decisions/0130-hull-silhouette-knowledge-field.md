@@ -25,7 +25,7 @@ So the shape has to be a fact the server decides to tell an observer, through th
 Two facts about the existing design shaped this one:
 
 - **Field size.** Every contact fact is a `DisclosedField` inside the contact's projection. ADR-0031 D11 caps a contact
-  at 240 bytes below `DEEP` and 1,536 at `DEEP` (`KnowledgeBudgetCostTest`). A 16-cell grid of bits is up to 512 bytes
+  at 240 bytes below `DEEP` (248 since this record's flag, below) and 1,536 at `DEEP` (`KnowledgeBudgetCostTest`). A 16-cell grid of bits is up to 512 bytes
   and a 32-cell one up to 4 KiB, so the shape cannot be a field.
 - **Report cadence.** The Science report is resent whenever it changes and at least every 20 ticks. Anything carried
   in it is resent that often.
@@ -203,6 +203,9 @@ particular. Nothing claims an attitude that was not disclosed.
   `BASIC` contact still shows the class glyph.
 - **Network.** At most one shell a second per observer, each at most 2 KiB, typically a few hundred bytes. Nothing is
   re-sent unchanged, and there is no per-tick cost while nothing changes.
+- **The contact budget grows by 8 bytes.** The flag is two bytes in every contact that carries it. A saturated `BETTER`
+  Tactical contact went from within 240 bytes to 242, so `KnowledgeBudget.CONTACT_BYTES` is now 248 (ADR-0031's
+  amendment). Every tier's refresh still fits: S needs 8,824 of its 9,824 bytes.
 - **Server.** At most 24 section reads a tick across all hulls, shared among them, and only for demanded hulls.
   Nothing when nobody designates or classifies anything.
 - **Tests:**

@@ -558,3 +558,8 @@ unregistered, so no absolute production budget is asserted.
 [ADR-0130](0130-hull-silhouette-knowledge-field.md) appends one row: `HULL_SILHOUETTE`, an existence flag from
 `BETTER` up, with no role gate and one entry. It gates a separate channel that carries a contact's exterior-only
 voxel shell. The shell itself is never a contact field, because it would not fit D11's per-contact budget.
+
+The flag itself is two bytes in a contact (the field id and the existence tag). With it, a saturated `BETTER` Tactical
+contact encodes at 242 bytes, so `KnowledgeBudgetCostTest` failed against the 240 above, as it is meant to. The
+per-contact cost below `DEEP` is now 248 bytes (`KnowledgeBudget.CONTACT_BYTES`). Every tier still refreshes its whole
+contact set in its eight-second window: the tightest, S, needs `17 x 248 + 3 x 1536 = 8824` bytes of its 9,824.
