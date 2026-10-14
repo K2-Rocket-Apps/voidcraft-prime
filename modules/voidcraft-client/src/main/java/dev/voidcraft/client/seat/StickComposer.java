@@ -2,7 +2,9 @@ package dev.voidcraft.client.seat;
 
 /**
  * Turns a seated pilot's held keys and virtual stick into the six axis bytes the seat channel carries
- * (ADR-0126 D4), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward; positive yaw swings the bow to port).
+ * (ADR-0126 D4), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward), with the Helm console's rotation signs
+ * ({@code HelmManeuvers}): positive yaw swings the bow to port, the bow rising is a negative pitch, and the port side
+ * dropping is a negative roll.
  */
 public final class StickComposer {
 
@@ -53,7 +55,9 @@ public final class StickComposer {
             bytes(axis(keys.left(), keys.right())),
             bytes(axis(keys.up(), keys.down())),
             bytes(axis(keys.forward(), keys.back())),
-            bytes(pitch),
+            // Pitching the bow up is a negative turn about +X (port), as the Helm console's PITCH_UP is: the solo
+            // shuttle smoke found the seat's Up arrow pitching her bow down when this was sent unnegated.
+            bytes(-pitch),
             bytes(yaw),
             // A roll to the left lowers the port wing: about +Z, that is a negative roll in a right-handed frame.
             bytes(-axis(keys.rollLeft(), keys.rollRight())),
