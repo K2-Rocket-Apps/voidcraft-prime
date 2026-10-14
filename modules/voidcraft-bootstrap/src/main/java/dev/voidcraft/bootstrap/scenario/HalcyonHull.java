@@ -66,7 +66,14 @@ public final class HalcyonHull {
     static final ArenaPlan ARENA = new ArenaPlan(-10, 10, -16, 16, 16);
 
     static final BlockTypeId PLATING = ScenarioHulls.PLATING;
-    static final BlockTypeId WINDOW = AtmosphereTypes.VIEWPORT_PANEL;
+    /** A clear canopy pane: the cockpit's windshield, sides and roof, so the pilot sees space, not hull. */
+    static final BlockTypeId CANOPY = new BlockTypeId("voidcraft", "canopy_glass");
+    /** A raked canopy pane: the windshield's top edge and the canopy's shoulders. */
+    static final BlockTypeId CANOPY_RAKE = new BlockTypeId("voidcraft", "canopy_slope");
+    /** A bevel of plating: the hull's roof, stern, nacelle and wing edges. */
+    static final BlockTypeId SLOPE = new BlockTypeId("voidcraft", "hull_slope");
+    /** An underside bevel: the belly's edges. */
+    static final BlockTypeId SLOPE_UNDER = new BlockTypeId("voidcraft", "hull_slope_inverted");
     static final BlockTypeId LIGHT = ScenarioHulls.LIGHT_STRIP;
     static final BlockTypeId CONDUIT = PowerTypes.CONDUIT_BLOCK;
     /** The Conn seat and its backrest (ADR-0125). */
@@ -89,6 +96,12 @@ public final class HalcyonHull {
     static final int BULKHEAD = -4;
     /** The first cockpit row: the canopy covers it and everything forward. */
     static final int CANOPY_FROM = 6;
+    /** The wings' outermost column either side: a wing root on each nacelle and a bevelled tip. */
+    static final int WING_TIP = 7;
+    /** The wings run from here aft... */
+    static final int WING_FORE = -3;
+    /** ...to here: clear of the airlock's outer door, so nobody stepping out walks into one. */
+    static final int WING_AFT = -8;
 
     /** Her one seat, facing the bow. */
     public static final BlockCell CONN = new BlockCell(0, 1, 7);
@@ -109,11 +122,13 @@ public final class HalcyonHull {
     public static final List<BlockCell> OUTER_HATCH = List.of(new BlockCell(4, 1, -1), new BlockCell(4, 2, -1));
     public static final List<BlockCell> INNER_HATCH = List.of(new BlockCell(2, 1, -1), new BlockCell(2, 2, -1));
 
-    public static final List<BlockCell> PHASERS = List.of(new BlockCell(-2, 1, CHIN), new BlockCell(2, 1, CHIN));
-    public static final BlockCell LAUNCHER = new BlockCell(0, 1, CHIN);
-    public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 1, CHIN), new BlockCell(1, 1, CHIN));
+    // The chin's weapons sit at deck level, below the pilot's sightline: the windshield looks out over them.
+    public static final List<BlockCell> PHASERS = List.of(new BlockCell(-2, 0, CHIN), new BlockCell(2, 0, CHIN));
+    public static final BlockCell LAUNCHER = new BlockCell(0, 0, CHIN);
+    public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 0, CHIN), new BlockCell(1, 0, CHIN));
     public static final BlockCell POINT_DEFENSE = new BlockCell(1, ROOF, -9);
-    public static final BlockCell SEARCH_ARRAY = new BlockCell(0, 0, CHIN);
+    /** The nose sensor, on the chin over the launcher, faired either side. */
+    public static final BlockCell SEARCH_ARRAY = new BlockCell(0, 1, CHIN);
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 0, -3);
 
     public static final BlockCell FORWARD_EMITTER = new BlockCell(-1, 0, 9);
@@ -131,8 +146,8 @@ public final class HalcyonHull {
             new BlockCell(-3, 0, 8), new BlockCell(3, 0, 8), new BlockCell(-3, 0, 3), new BlockCell(3, 0, 3),
             new BlockCell(-3, 0, -6), new BlockCell(3, 0, -6));
     /** Strafe and yaw: one at each end of each side, exhausting outboard; the aft pair in the nacelles' flanks. */
-    public static final List<BlockCell> SIDE_THRUSTERS = List.of(new BlockCell(-HALF_WIDTH, 2, 9),
-            new BlockCell(HALF_WIDTH, 2, 9), new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
+    public static final List<BlockCell> SIDE_THRUSTERS = List.of(
+            new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
     /** Astern: at the bow either side of the canopy, exhausting forward. */
     public static final List<BlockCell> REVERSE_THRUSTERS =
             List.of(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW));
@@ -238,24 +253,34 @@ public final class HalcyonHull {
         final Map<BlockCell, BlockTypeId> equipment = new LinkedHashMap<>();
 
         void structure() {
-            // Belly: the whole body, then the chin.
+            // Belly: the whole body, then the chin the weapons stand in.
             ship.fill(new BlockCell(-HALF_WIDTH, 0, STERN), new BlockCell(HALF_WIDTH, 0, BOW), PLATING);
             ship.fill(new BlockCell(-2, 0, CHIN), new BlockCell(2, 0, CHIN), PLATING);
-            // Side walls, three cells of headroom.
-            ship.fill(new BlockCell(-HALF_WIDTH, 1, STERN), new BlockCell(-HALF_WIDTH, 3, BOW - 1), PLATING);
-            ship.fill(new BlockCell(HALF_WIDTH, 1, STERN), new BlockCell(HALF_WIDTH, 3, BOW - 1), PLATING);
-            // Stern and bow walls; the bow's upper rows are the canopy's front.
+            // Side walls aft of the cockpit, three cells of headroom.
+            ship.fill(new BlockCell(-HALF_WIDTH, 1, STERN), new BlockCell(-HALF_WIDTH, 3, CANOPY_FROM - 1), PLATING);
+            ship.fill(new BlockCell(HALF_WIDTH, 1, STERN), new BlockCell(HALF_WIDTH, 3, CANOPY_FROM - 1), PLATING);
+            // The stern wall.
             ship.fill(new BlockCell(-3, 1, STERN), new BlockCell(3, 3, STERN), PLATING);
+            // The cockpit: a canopy of clear glass round the seat, sides, windshield and roof, so the pilot
+            // looks out at space from deck to overhead. The windshield's lower corners carry the reverse thrusters.
+            ship.fill(new BlockCell(-HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(-HALF_WIDTH, 3, BOW), CANOPY);
+            ship.fill(new BlockCell(HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(HALF_WIDTH, 3, BOW), CANOPY);
+            ship.fill(new BlockCell(-3, 2, BOW), new BlockCell(3, 3, BOW), CANOPY);
+            // The dash: a plated coaming under the windshield, below the pilot's eye, that carries the nose
+            // sensor's feed; and the chin's top row the fairing is cut from.
             ship.fill(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW), PLATING);
-            ship.fill(new BlockCell(-3, 2, BOW), new BlockCell(-3, 3, BOW), PLATING);
-            ship.fill(new BlockCell(3, 2, BOW), new BlockCell(3, 3, BOW), PLATING);
-            ship.fill(new BlockCell(-2, 2, BOW), new BlockCell(2, 3, BOW), WINDOW);
-            // Roof, with the canopy over the cockpit.
-            ship.fill(new BlockCell(-HALF_WIDTH, ROOF, STERN), new BlockCell(HALF_WIDTH, ROOF, BOW), PLATING);
-            ship.fill(new BlockCell(-3, ROOF, CANOPY_FROM), new BlockCell(3, ROOF, BOW - 1), WINDOW);
-            // The canopy's sides.
-            ship.fill(new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM), new BlockCell(-HALF_WIDTH, 3, BOW - 1), WINDOW);
-            ship.fill(new BlockCell(HALF_WIDTH, 2, CANOPY_FROM), new BlockCell(HALF_WIDTH, 3, BOW - 1), WINDOW);
+            ship.fill(new BlockCell(-2, 1, CHIN), new BlockCell(2, 1, CHIN), PLATING);
+            // The roof: plating aft, glass over the cockpit, raked at the front and bevelled down its shoulders.
+            ship.fill(new BlockCell(-HALF_WIDTH, ROOF, STERN), new BlockCell(HALF_WIDTH, ROOF, CANOPY_FROM - 1),
+                    PLATING);
+            ship.fill(new BlockCell(-3, ROOF, CANOPY_FROM), new BlockCell(3, ROOF, BOW - 1), CANOPY);
+            for (int z = CANOPY_FROM; z <= BOW - 1; z++) {
+                ship.set(new BlockCell(-HALF_WIDTH, ROOF, z), CANOPY_RAKE, BlockFacing.WEST);
+                ship.set(new BlockCell(HALF_WIDTH, ROOF, z), CANOPY_RAKE, BlockFacing.EAST);
+            }
+            for (int x = -HALF_WIDTH; x <= HALF_WIDTH; x++) {
+                ship.set(new BlockCell(x, ROOF, BOW), CANOPY_RAKE, BlockFacing.SOUTH);
+            }
             // The bulkhead to engineering, with a doorway on the centreline.
             ship.fill(new BlockCell(-3, 1, BULKHEAD), new BlockCell(3, 3, BULKHEAD), PLATING);
             ship.clear(new BlockCell(0, 1, BULKHEAD));
@@ -263,6 +288,16 @@ public final class HalcyonHull {
             // Nacelles: a column of hull either side aft, from the belly to the second deck row.
             ship.fill(new BlockCell(-NACELLE, 0, STERN), new BlockCell(-NACELLE, 2, -2), PLATING);
             ship.fill(new BlockCell(NACELLE, 0, STERN), new BlockCell(NACELLE, 2, -2), PLATING);
+            // Wings off the nacelles, one cell thick, with a bevelled tip and leading edge.
+            for (int side : new int[] {-1, 1}) {
+                ship.fill(new BlockCell(side * (NACELLE + 1), 1, WING_AFT), new BlockCell(side * (NACELLE + 1), 1,
+                        WING_FORE), PLATING);
+                BlockFacing outboard = side > 0 ? BlockFacing.EAST : BlockFacing.WEST;
+                for (int z = WING_AFT; z <= WING_FORE; z++) {
+                    ship.set(new BlockCell(side * WING_TIP, 1, z), SLOPE, outboard);
+                }
+                ship.set(new BlockCell(side * (NACELLE + 1), 1, WING_FORE + 1), SLOPE, BlockFacing.SOUTH);
+            }
             // The airlock's walls: the lock is one cell (x = 3, z = -1) between the two hatches, and the inner
             // hatch stands in a short wall of its own, with a lintel over it.
             ship.fill(new BlockCell(2, 1, 0), new BlockCell(3, 3, 0), PLATING);
@@ -398,13 +433,52 @@ public final class HalcyonHull {
                     ship.set(cell, LIGHT);
                 }
             }
-            for (int z = STERN + 1; z <= -3; z += 2) {
+            // A light strip down each nacelle's flank, under its bevelled top.
+            for (int z = STERN + 3; z <= -3; z += 2) {
                 for (int side : new int[] {-NACELLE, NACELLE}) {
-                    BlockCell cell = new BlockCell(side, 2, z);
+                    BlockCell cell = new BlockCell(side, 1, z);
                     if (plain(cell)) {
                         ship.set(cell, LIGHT);
                     }
                 }
+            }
+            sculpt();
+        }
+
+        /**
+         * Bevels the hull's edges, so she reads as a sculpted craft rather than a box: the roof's shoulders and
+         * stern edge, the belly's edges, the nacelles' tops, and the nose's fairing round the sensor. Only plain
+         * plating is bevelled: never equipment, never a conduit, never glass. A bevel is one block, as the plate
+         * it replaces was, so her mass and seal do not change.
+         */
+        private void sculpt() {
+            for (int z = STERN; z <= CANOPY_FROM - 1; z++) {
+                bevel(new BlockCell(-HALF_WIDTH, ROOF, z), SLOPE, BlockFacing.WEST);
+                bevel(new BlockCell(HALF_WIDTH, ROOF, z), SLOPE, BlockFacing.EAST);
+            }
+            for (int x = -3; x <= 3; x++) {
+                bevel(new BlockCell(x, ROOF, STERN), SLOPE, BlockFacing.NORTH);
+            }
+            for (int z = STERN; z <= BOW; z++) {
+                bevel(new BlockCell(-HALF_WIDTH, 0, z), SLOPE_UNDER, BlockFacing.WEST);
+                bevel(new BlockCell(HALF_WIDTH, 0, z), SLOPE_UNDER, BlockFacing.EAST);
+            }
+            for (int x = -3; x <= 3; x++) {
+                bevel(new BlockCell(x, 0, BOW), SLOPE_UNDER, BlockFacing.SOUTH);
+            }
+            for (int z = STERN; z <= -2; z++) {
+                bevel(new BlockCell(-NACELLE, 2, z), SLOPE, BlockFacing.WEST);
+                bevel(new BlockCell(NACELLE, 2, z), SLOPE, BlockFacing.EAST);
+            }
+            // The nose fairing: either side of the sensor, sloping down to the bow.
+            for (int x : new int[] {-2, -1, 1, 2}) {
+                bevel(new BlockCell(x, 1, CHIN), SLOPE, BlockFacing.SOUTH);
+            }
+        }
+
+        private void bevel(BlockCell cell, BlockTypeId type, BlockFacing facing) {
+            if (plain(cell)) {
+                ship.set(cell, type, facing);
             }
         }
 

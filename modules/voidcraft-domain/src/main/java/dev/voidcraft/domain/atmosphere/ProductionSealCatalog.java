@@ -51,6 +51,10 @@ public final class ProductionSealCatalog {
         catalog.register(AtmosphereTypes.HULL_PLATING, CellState.SOLID);
         catalog.register(AtmosphereTypes.BULKHEAD_PLATING, CellState.BULKHEAD);
         catalog.register(AtmosphereTypes.VIEWPORT_PANEL, CellState.SOLID);
+        // The sculpted hull: a bevel or a raked pane seals its cell as the plate or panel it stands for does.
+        for (String path : List.of("hull_slope", "hull_slope_inverted", "canopy_glass", "canopy_slope")) {
+            catalog.register(new BlockTypeId("voidcraft", path), CellState.SOLID);
+        }
         catalog.register(AtmosphereTypes.ATMOSPHERE_VENT, CellState.VENT);
         catalog.register(AtmosphereTypes.PRESSURE_DOOR, CellState.DOOR_CLOSED);
         catalog.register(AtmosphereTypes.BLAST_DOOR, BLAST_DOOR_CLOSED);

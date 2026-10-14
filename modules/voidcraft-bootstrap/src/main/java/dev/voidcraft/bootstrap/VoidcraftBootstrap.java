@@ -492,6 +492,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     public void onInitialize() {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.hull.HullShapeRegistrations.registerAll();
         HullRegistrations.registerAll();
         EwarRegistrations.registerAll();
         PropulsionRegistrations.registerAll();

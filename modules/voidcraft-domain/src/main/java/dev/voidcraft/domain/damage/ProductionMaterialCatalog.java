@@ -64,6 +64,12 @@ public final class ProductionMaterialCatalog {
         MaterialProfile hull = inert("hull_plate", 12, 5, 12);
         registerVoidcraft(catalog, "hull_plate", hull);
         registerVoidcraft(catalog, "hull_plating", hull);
+        registerVoidcraft(catalog, "hull_slope", hull);
+        registerVoidcraft(catalog, "hull_slope_inverted", hull);
+        // Canopy glass is the hull's weak skin: a beam that a plate stops goes through it.
+        MaterialProfile canopy = inert("canopy_glass", 6, 3, 6);
+        registerVoidcraft(catalog, "canopy_glass", canopy);
+        registerVoidcraft(catalog, "canopy_slope", canopy);
         registerVoidcraft(catalog, "belt_armor", inert("belt_armor", 40, 12, 40));
         registerVoidcraft(catalog, "spall_liner", inert("spall_liner", 6, 2, 0));
         registerVoidcraft(catalog, "structural_rib", inert("structural_rib", 20, 4, 8));

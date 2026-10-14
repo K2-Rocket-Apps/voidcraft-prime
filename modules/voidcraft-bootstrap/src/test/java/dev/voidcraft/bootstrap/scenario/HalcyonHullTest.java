@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class HalcyonHullTest {
 
     /** Committed block count of {@link HalcyonHull#blueprint()}. Updated deliberately when the hull changes. */
-    static final int BLOCKS = 643;
+    static final int BLOCKS = 675;
 
     private static final Blueprint HULL = HalcyonHull.blueprint();
 
@@ -47,8 +47,8 @@ class HalcyonHullTest {
             minZ = Math.min(minZ, cell.z());
             maxZ = Math.max(maxZ, cell.z());
         }
-        assertEquals(List.of(-5, 5, 0, 4, -10, 11), List.of(minX, maxX, minY, maxY, minZ, maxZ),
-                "eleven wide, five high, twenty-two long");
+        assertEquals(List.of(-7, 7, 0, 4, -10, 11), List.of(minX, maxX, minY, maxY, minZ, maxZ),
+                "fifteen wide across her wings, five high, twenty-two long");
         ArenaPlan arena = HalcyonHull.ARENA;
         assertTrue(minX >= arena.minDx() && maxX <= arena.maxDx() && minZ >= arena.minDz() && maxZ <= arena.maxDz()
                 && maxY < arena.height(), "she fits ship spawn's arena");
@@ -71,10 +71,22 @@ class HalcyonHullTest {
         BlockCell front = new BlockCell(HalcyonHull.CONN.x(), HalcyonHull.CONN.y(), HalcyonHull.CONN.z() + 1);
         assertFalse(blocks.containsKey(front));
         assertFalse(blocks.containsKey(new BlockCell(front.x(), front.y() + 1, front.z())));
-        // Her canopy: what the seated pilot looks through is glass ahead, overhead and either side.
-        for (BlockCell glass : List.of(new BlockCell(0, 2, HalcyonHull.BOW), new BlockCell(0, HalcyonHull.ROOF, 8),
-                new BlockCell(HalcyonHull.HALF_WIDTH, 2, 8), new BlockCell(-HalcyonHull.HALF_WIDTH, 2, 8))) {
-            assertEquals(HalcyonHull.WINDOW, blocks.get(glass).type(), "canopy at " + glass);
+        // Her canopy: what the seated pilot looks through is clear glass ahead, overhead and either side, from the
+        // dash up; the windshield's top edge and the canopy's shoulders are raked panes.
+        for (BlockCell glass : List.of(new BlockCell(0, 2, HalcyonHull.BOW), new BlockCell(0, 3, HalcyonHull.BOW),
+                new BlockCell(0, HalcyonHull.ROOF, 8), new BlockCell(HalcyonHull.HALF_WIDTH, 1, 8),
+                new BlockCell(HalcyonHull.HALF_WIDTH, 2, 8), new BlockCell(-HalcyonHull.HALF_WIDTH, 3, 8))) {
+            assertEquals(HalcyonHull.CANOPY, blocks.get(glass).type(), "canopy at " + glass);
+        }
+        for (BlockCell rake : List.of(new BlockCell(0, HalcyonHull.ROOF, HalcyonHull.BOW),
+                new BlockCell(HalcyonHull.HALF_WIDTH, HalcyonHull.ROOF, 8))) {
+            assertEquals(HalcyonHull.CANOPY_RAKE, blocks.get(rake).type(), "raked pane at " + rake);
+        }
+        // Nothing opaque stands between the seated eye and the windshield above the dash.
+        for (int z = HalcyonHull.CONN.z() + 1; z < HalcyonHull.BOW; z++) {
+            for (int y = 2; y <= 3; y++) {
+                assertFalse(blocks.containsKey(new BlockCell(0, y, z)), "the sightline is clear at z " + z);
+            }
         }
     }
 
