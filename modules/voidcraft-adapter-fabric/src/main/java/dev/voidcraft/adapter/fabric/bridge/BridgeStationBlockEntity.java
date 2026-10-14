@@ -536,8 +536,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         writeTactical(data, source, shipKey);
                     } else if (role.equals(StationRoles.SCIENCE)) {
                         writeScience(data, selection, source, shipKey);
-                    } else if (role.equals(StationRoles.CONN)
-                            || getBlockState().getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock) {
+                    } else if (role.equals(StationRoles.CONN) || isChair()) {
                         // ADR-0125 D5: a chair has no menu; its occupant is sent every page it works, on the seat
                         // status channel, only while somebody sits in it.
                         writeSeatPages(source, shipKey);
@@ -806,6 +805,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return true;
         }
         return seatOperator(player).isSeated();
+    }
+
+    private boolean isChair() {
+        return getBlockState().getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
     }
 
     /** @return the station this block is bound to, if any */
