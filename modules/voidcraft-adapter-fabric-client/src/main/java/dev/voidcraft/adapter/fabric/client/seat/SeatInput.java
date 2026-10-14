@@ -303,7 +303,7 @@ public final class SeatInput {
         ShieldRegion[] regions = ShieldRegion.values();
         for (int index = 0; index < regions.length; index++) {
             while (SHIELD_FOCUS[index].consumeClick()) {
-                focusShields(regions, index);
+                focusShields(player, regions, index);
             }
         }
         sendThrottle(player.level().getGameTime());
@@ -324,8 +324,19 @@ public final class SeatInput {
     }
 
     /** One region raised to high priority, every other lowered: Engineering's allocation keys, six presses. */
-    private static void focusShields(ShieldRegion[] regions, int focused) {
+    private static void focusShields(LocalPlayer player, ShieldRegion[] regions, int focused) {
+        // A face her systems report shows with no emitter has nothing to allocate, and asking would only be refused
+        // (COMPONENT_UNAVAILABLE, which the solo shuttle smoke saw on the Halcyon's flanks): it is left out. With no
+        // report yet, every face is asked, as before.
+        java.util.Set<ShieldRegion> bare = java.util.EnumSet.noneOf(ShieldRegion.class);
+        VsClientShipTransforms.shipCarrying(player)
+                .flatMap(dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState::projection)
+                .ifPresent(report -> report.shields().stream().filter(face -> face.emitters() == 0)
+                        .forEach(face -> bare.add(face.region())));
         for (int index = 0; index < regions.length; index++) {
+            if (bare.contains(regions[index])) {
+                continue;
+            }
             int button = BridgeStationBlockEntity.BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE + index * 2
                     + (index == focused ? 1 : 0);
             SeatNetworking.send(new SeatCommand.Button(SeatPage.ENGINEERING, button));

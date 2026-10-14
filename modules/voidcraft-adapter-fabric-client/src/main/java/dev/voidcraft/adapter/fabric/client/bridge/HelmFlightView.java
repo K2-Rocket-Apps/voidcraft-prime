@@ -63,7 +63,14 @@ public final class HelmFlightView {
 
     /**
      * The Helm's attitude and stop keys as held this tick, for a seated pilot (ADR-0126 D6), who flies with the
-     * same rebindable keys as the Helm's flight view rather than a second set bound over them.
+     * same rebindable keys as the Helm's flight view rather than a second set bound over them. Called only with no
+     * screen open.
+     *
+     * <p>A key is held when its mapping says so <em>or</em> the key it is bound to is physically down. Minecraft gives
+     * one key to one mapping, and two of these defaults share a key with vanilla: roll right (C) with the save-hotbar
+     * activator and all stop (X) with the load-hotbar activator. Which of the two mappings gets the press then depends
+     * on the order the mappings were indexed in, so a pilot's C could roll the ship or do nothing. The solo shuttle
+     * smoke found it: holding C left the Helm's stick centred. The bound key is still the player's to rebind.
      *
      * @return yaw left, yaw right, pitch up, pitch down, roll left, roll right, all stop
      */
@@ -71,8 +78,19 @@ public final class HelmFlightView {
         if (yawLeft == null) {
             return new boolean[7];
         }
-        return new boolean[] {yawLeft.isDown(), yawRight.isDown(), pitchUp.isDown(), pitchDown.isDown(),
-            rollLeft.isDown(), rollRight.isDown(), allStop.isDown()};
+        return new boolean[] {held(yawLeft), held(yawRight), held(pitchUp), held(pitchDown), held(rollLeft),
+            held(rollRight), held(allStop)};
+    }
+
+    private static boolean held(KeyMapping mapping) {
+        if (mapping.isDown()) {
+            return true;
+        }
+        InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(mapping);
+        if (bound.getType() != InputConstants.Type.KEYSYM || bound.getValue() == InputConstants.UNKNOWN.getValue()) {
+            return false;
+        }
+        return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), bound.getValue());
     }
 
     private static KeyMapping key(String name, int glfwKey) {

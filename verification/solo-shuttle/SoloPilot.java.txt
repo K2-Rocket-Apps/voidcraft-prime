@@ -121,6 +121,8 @@ public final class SoloPilot {
             case "find" -> find(client, seq, 0);
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);
+            case "boardsit" -> boardAndSit(client, seq);
+            case "holdmap" -> holdMapping(client, seq, words[2], Integer.parseInt(words[3]));
             case "hold" -> hold(client, seq, key(words[2]), Integer.parseInt(words[3]));
             case "click" -> {
                 KeyMapping.click(key(words[2]));
@@ -218,6 +220,61 @@ public final class SoloPilot {
                 return false;
             }
             done(seq, "use " + result + " riding=" + riding + " seated=" + SeatClientState.seated());
+            return true;
+        };
+    }
+
+    /**
+     * Boards and sits as one movement, for a hull that may be drifting: the player is put on her deck in front of the
+     * seat every tick for half a second, from where the client draws her this tick, then the right-click follows four
+     * ticks after the last placement. A right-click sent in the same tick as a teleport the client has not confirmed
+     * yet is dropped (the third live run lost its first sit to it); four ticks of drift at the speed a dead Halcyon
+     * keeps is under two metres, inside the station's four-metre reach.
+     */
+    private static void boardAndSit(Minecraft client, String seq) {
+        int[] left = {14};
+        pending = c -> {
+            if (left[0] > 4) {
+                Vector3d stand = local(c, 0, 0.1, 1.4);
+                lastBoardWorld = stand;
+                command(c, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
+            }
+            if (--left[0] > 0) {
+                return false;
+            }
+            sit(c, seq);
+            return false;
+        };
+    }
+
+    /**
+     * Holds one mapping down by its name. For a mapping whose default key vanilla also binds (the Helm's roll right on
+     * C and all stop on X share theirs with the hotbar activators), the press of the key itself reaches only one of
+     * the two mappings; a pilot's physical key reaches the Helm through {@code HelmFlightView}'s physical-key check, which
+     * a harness cannot press, so the harness holds the Helm's mapping directly.
+     */
+    private static void holdMapping(Minecraft client, String seq, String name, int ticks) {
+        KeyMapping mapping = null;
+        for (KeyMapping candidate : client.options.keyMappings) {
+            if (candidate.getName().equals(name)) {
+                mapping = candidate;
+            }
+        }
+        if (mapping == null) {
+            done(seq, "no mapping " + name);
+            return;
+        }
+        KeyMapping held = mapping;
+        LOGGER.info("{} {} holding {} for {} ticks", TAG, seq, name, ticks);
+        int[] left = {ticks};
+        held.setDown(true);
+        pending = c -> {
+            if (--left[0] > 0) {
+                held.setDown(true);
+                return false;
+            }
+            held.setDown(false);
+            done(seq, "held " + name + " " + ticks);
             return true;
         };
     }

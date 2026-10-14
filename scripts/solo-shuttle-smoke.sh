@@ -200,10 +200,14 @@ start_client() {
 # the key held four seconds with the flight chain read twice while it is, about 1.5 s apart.
 axis() {
     local name="$1" key="$2"
-    pilot hold x 30
+    pilot holdmap key.voidcraft.helm.all_stop 30
     sleep 1
     beat "AXIS-${name}"
-    pilot_start hold "${key}" 80
+    if [[ "${key}" == map:* ]]; then
+        pilot_start holdmap "${key#map:}" 80
+    else
+        pilot_start hold "${key}" 80
+    fi
     wait_log "${client_log}" "SOLOPILOT ${pilot_seq} holding" 20 || true
     sleep 0.8
     echo "say SOLO-AXIS-${name}-A"; sleep 0.3
@@ -233,19 +237,80 @@ drive() {
     ship="$(sed -n 's/.*ship=\([0-9-]*\).*/\1/p' <<< "${found}")"
     chair="$(sed -n 's/.*chair=\([0-9,-]*\).*/\1/p' <<< "${found}")"
     [ -n "${ship}" ] && [ -n "${chair}" ] || { echo "say SOLO-NO-HALCYON"; echo stop; return 0; }
-    remember SHIP "${ship}"
+    # The client knows her by Valkyrien Skies' id; every console command names her by Voidcraft's, which the
+    # scenario logs as it assembles her.
+    local server_ship
+    server_ship="$(grep -aoE 'Halcyon assembled as Halcyon=ship#[0-9]+' "${server_log}" | tail -1 | grep -oE '[0-9]+$')"
+    [ -n "${server_ship}" ] || { echo "say SOLO-NO-HALCYON"; echo stop; return 0; }
+    remember CLIENT_SHIP "${ship}"
+    remember SHIP "${server_ship}"
     remember CHAIR "${chair}"
     beat SHIPS
     echo "voidcraftdev ship list"
     sleep 1
     beat SEAT-BEFORE
     inspect station
-    pilot board
-    pilot sit
+    pilot boardsit
     sleep 2
     beat SEATED
     inspect station
     pilot status
+
+    # ------------------------------------------------------------ lock, fire, torpedo
+    beat LOCK
+    pilot click y
+    sleep 2
+    inspect lock
+    if ! grep -aqE "state=(LOCKED|ACQUIRING)" <(sed -n '/SOLO-LOCK$/,$p' "${server_log}"); then
+        pilot click u
+        sleep 2
+    fi
+    local polls=0
+    while [ "${polls}" -lt 30 ]; do
+        echo "say SOLO-LOCK-POLL"; sleep 0.3
+        inspect lock
+        sleep 1
+        grep -aqE "state=LOCKED |->LOCKED cause=" <(tail -40 "${server_log}") && break
+        polls=$((polls + 1))
+    done
+    beat FIRE
+    pilot click mouse-left
+    sleep 6
+    beat TORPEDO
+    pilot click mouse-right
+    sleep 6
+    pilot shot solo-after-fire
+
+    # ------------------------------------------------------------ a hit off her nose
+    pilot holdmap key.voidcraft.helm.all_stop 30
+    sleep 1
+    beat HIT-BEFORE
+    inspect shield
+    pilot status
+    pilot nose
+    local nose
+    nose="$(pilot_said | sed -n 's/^nose //p')"
+    beat HIT
+    echo "voidcraftdev shield hit $(recall SHIP) ${nose} 320"
+    sleep 2
+    beat HIT-AFTER
+    inspect shield
+    sleep 1
+    pilot status
+    pilot shot solo-after-hit
+
+    # ------------------------------------------------------------ release and take back
+    beat RELEASE
+    pilot hold backspace 26
+    sleep 1
+    beat RELEASED
+    inspect station
+    pilot status
+    beat TAKE
+    pilot hold backspace 2
+    sleep 1
+    beat TAKEN
+    inspect station
 
     # ------------------------------------------------------------ the twelve stick axes
     axis forward w
@@ -259,8 +324,8 @@ drive() {
     axis yaw-port left
     axis yaw-starboard right
     axis roll-port z
-    axis roll-starboard c
-    pilot hold x 40
+    axis roll-starboard map:key.voidcraft.helm.roll_right
+    pilot holdmap key.voidcraft.helm.all_stop 40
     sleep 1
 
     # ------------------------------------------------------------ throttle, pips and shields
@@ -291,62 +356,6 @@ drive() {
     sleep 2
     beat SHIELDS-DONE
 
-    # ------------------------------------------------------------ lock, fire, torpedo
-    beat LOCK
-    pilot click y
-    sleep 2
-    inspect lock
-    if ! grep -aqE "state=(LOCKED|ACQUIRING)" <(sed -n '/SOLO-LOCK$/,$p' "${server_log}"); then
-        pilot click u
-        sleep 2
-    fi
-    local polls=0
-    while [ "${polls}" -lt 30 ]; do
-        echo "say SOLO-LOCK-POLL"; sleep 0.3
-        inspect lock
-        sleep 1
-        grep -aqE "state=LOCKED " <(tail -40 "${server_log}") && break
-        polls=$((polls + 1))
-    done
-    beat FIRE
-    pilot click mouse-left
-    sleep 6
-    beat TORPEDO
-    pilot click mouse-right
-    sleep 6
-    pilot shot solo-after-fire
-
-    # ------------------------------------------------------------ a hit off her nose
-    pilot hold x 30
-    sleep 1
-    beat HIT-BEFORE
-    inspect shield
-    pilot status
-    pilot nose
-    local nose
-    nose="$(pilot_said | sed -n 's/^nose //p')"
-    beat HIT
-    echo "voidcraftdev shield hit $(recall SHIP) ${nose} 320"
-    sleep 2
-    beat HIT-AFTER
-    inspect shield
-    sleep 1
-    pilot status
-    pilot shot solo-after-hit
-
-    # ------------------------------------------------------------ release and take back
-    beat RELEASE
-    pilot hold backspace 26
-    sleep 1
-    beat RELEASED
-    inspect station
-    pilot status
-    beat TAKE
-    pilot hold backspace 2
-    sleep 1
-    beat TAKEN
-    inspect station
-
     # ------------------------------------------------------------ blackout, then stand up
     local cx cy cz
     IFS=, read -r cx cy cz <<< "$(recall CHAIR)"
@@ -369,8 +378,7 @@ drive() {
 
     # ------------------------------------------------------------ the other ways a seat ends
     beat RESIT
-    pilot board
-    pilot sit
+    pilot boardsit
     sleep 1
     inspect station
     beat DIMENSION
@@ -380,8 +388,7 @@ drive() {
     inspect station
     pilot status
     pilot goto
-    pilot board
-    pilot sit
+    pilot boardsit
     sleep 1
     beat RESIT-2
     inspect station
@@ -392,8 +399,7 @@ drive() {
     inspect station
     pilot respawn
     pilot goto
-    pilot board
-    pilot sit
+    pilot boardsit
     sleep 1
     beat RESIT-3
     inspect station

@@ -150,13 +150,16 @@ for name, (slot, sign) in AXES.items():
         continue
     if slot < 3:
         before, after = ship_velocity(a_pose)[slot], ship_velocity(b_pose)[slot]
-        what = "velocity"
+        change = (after - before) * sign
+        check(change > 0.02, f"{name}: her velocity on that axis grew the way the key says "
+                             f"({before:+.3f} -> {after:+.3f} m/s)")
     else:
+        # A turn is read as started, not as growing: her hover assist levels pitch and roll back within a couple of
+        # seconds while the key is still held, so the rate peaks early. The axis before this one turned her the other
+        # way, so a turn already under way in this direction is not left over from it.
         before, after = float(a_pose.group(slot + 2)), float(b_pose.group(slot + 2))
-        what = "turn rate"
-    change = (after - before) * sign
-    check(change > 0.02, f"{name}: her {what} on that axis moved the way the key says "
-                         f"({before:+.3f} -> {after:+.3f})")
+        turned = max(before * sign, after * sign)
+        check(turned > 0.02, f"{name}: she turned the way the key says ({before:+.3f}, {after:+.3f} rad/s)")
 
 # --- throttle, pips, shields -------------------------------------------------------------------------------------
 LEVER = re.compile(r"1a nav: lever=([0-9.]+)% .* power=(E\d+ S\d+ W\d+)")
@@ -179,15 +182,18 @@ check(bool(engines) and engines.group(2).startswith("E8 "),
 check(bool(balance) and balance.group(2) == "E4 S4 W4",
       f"F9 balanced her pips ({balance.group(2) if balance else 'no line'})")
 shield_buttons = [line for line in beat("SHIELDS") if re.search(r"Pilot at the conn seat sent Button\[page=ENGINEERING", line)]
-check(len(shield_buttons) == 6, f"keypad 8 sent her six shield allocation requests ({len(shield_buttons)})")
+armed = sum(1 for line in beat("HIT-BEFORE") if re.search(r"^.*\b[A-Z]+:charge=.*:emitters=[1-9]", line))
+check(armed > 0 and len(shield_buttons) == armed,
+      f"keypad 8 sent one allocation request for each face with an emitter ({len(shield_buttons)} for {armed})")
 check(not has(span("SHIELDS", "END"), r"shield\.set_allocation/(REFUSED|REJECTED)|shield\.set_allocation .* was "
                                       r"(REFUSED|REJECTED)"),
       "the command pipeline refused none of them")
 
 # --- lock, fire, torpedo -----------------------------------------------------------------------------------------
-check(has(span("LOCK", "FIRE"), r"state=LOCKED "), "the seat's designation key locked the drone")
+check(has(span("LOCK", "FIRE"), r"state=LOCKED |->LOCKED cause="), "the seat's designation key locked the drone")
+# SalvoCount, in declaration order.
 COUNTS = ["FIRED", "HIT", "NOT_BEARING", "COOLING", "RELOADING", "NO_POWER", "OWN_HULL", "OFFLINE", "HELD",
-          "NO_TARGET"]
+          "NO_TARGET", "OUT_OF_RANGE"]
 ROW = re.compile(r"Bank\[bank=WeaponBank\[family=(\w+), sector=(\w+)\], counts=\[([0-9, ]+)\]\]")
 
 
@@ -208,11 +214,11 @@ torpedo = fired(span("TORPEDO", "HIT-BEFORE"), {"LAUNCHER"})
 check(torpedo >= 1, f"the right mouse button launched a torpedo salvo ({torpedo} launched)")
 
 # --- the hit -----------------------------------------------------------------------------------------------------
-FACE = re.compile(r"FORWARD:charge=(\d+)/(\d+)")
+FACE = re.compile(r"FORWARD:charge=([0-9.]+)/([0-9.]+)")
 
 
 def forward(name):
-    return next((int(FACE.search(line).group(1)) for line in beat(name) if FACE.search(line)), None)
+    return next((float(FACE.search(line).group(1)) for line in beat(name) if FACE.search(line)), None)
 
 
 before, after = forward("HIT-BEFORE"), forward("HIT-AFTER")
