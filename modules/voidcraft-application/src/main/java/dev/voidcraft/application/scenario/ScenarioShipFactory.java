@@ -54,6 +54,48 @@ public interface ScenarioShipFactory {
     boolean deleteShip(long engineShipId);
 
     /**
+     * Turns a ship about the vertical, where she stands, through the engine's own supported command (Issue #315).
+     *
+     * @param ship a ship
+     * @param yawDegrees the right-handed rotation about world {@code +Y}, in degrees
+     * @return whether the engine still had her to turn
+     */
+    default boolean turnShip(ShipKey ship, double yawDegrees) {
+        return false;
+    }
+
+    /**
+     * Every engine ship whose name begins with a prefix, loaded or not, by engine id (Issue #315's crash sweep).
+     *
+     * @param prefix a name prefix, never blank
+     * @return their engine ids
+     */
+    default java.util.List<Long> shipsNamedWithPrefix(String prefix) {
+        return java.util.List.of();
+    }
+
+    /**
+     * @param engineShipId the engine's id for a ship
+     * @return her shipyard claim, or empty when the engine no longer has her
+     */
+    default Optional<ScenarioStage.ShipyardClaim> shipyardOf(long engineShipId) {
+        return Optional.empty();
+    }
+
+    /**
+     * @param claim a shipyard claim
+     * @return whether a ship the engine holds now, loaded or not, has that claim
+     */
+    default boolean claimInUse(ScenarioStage.ShipyardClaim claim) {
+        return false;
+    }
+
+    /** @return how many ships the engine holds, loaded or not; -1 when it does not say */
+    default int engineShipCount() {
+        return -1;
+    }
+
+    /**
      * Describes the first engine ship whose world bounds reach into a volume, of any owner.
      *
      * @param dimension the dimension

@@ -161,6 +161,11 @@ final class FakeScenarioStage implements ScenarioStage {
         undeletable.add(ship);
     }
 
+    /** The engine deletes this ship again when asked. */
+    void allowDeletion(ShipKey ship) {
+        undeletable.remove(ship);
+    }
+
     private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
 
     private static long pack(int cx, int cz) {
@@ -388,6 +393,92 @@ final class FakeScenarioStage implements ScenarioStage {
             deleted++;
         }
         return true;
+    }
+
+    /** Entities a test put in the world, with their scoreboard tags (Issue #315's stand-in for #336's crew). */
+    private final Map<UUID, Set<String>> tagged = new LinkedHashMap<>();
+    private int turns;
+
+    /**
+     * Puts an entity carrying tags in the world, as #336 will seat a crew member.
+     *
+     * @param tags its scoreboard tags
+     * @return its id
+     */
+    UUID summonTagged(String... tags) {
+        UUID id = UUID.randomUUID();
+        tagged.put(id, new HashSet<>(List.of(tags)));
+        return id;
+    }
+
+    /** @return how many times a ship was turned */
+    int turns() {
+        return turns;
+    }
+
+    @Override
+    public boolean turnShip(ShipKey ship, double yawDegrees) {
+        if (!ships.contains(ship)) {
+            return false;
+        }
+        // As /vs teleport does: the same world position, a new yaw about world +Y.
+        ShipFrame frame = world.frameOf(ship);
+        world.reposition(ship, frame.worldAnchor(), Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(yawDegrees)));
+        turns++;
+        return true;
+    }
+
+    @Override
+    public List<Long> engineShipsNamedWithPrefix(String prefix) {
+        List<Long> found = new ArrayList<>();
+        names.forEach((ship, name) -> {
+            if (ships.contains(ship) && name.startsWith(prefix)) {
+                found.add(ship.value());
+            }
+        });
+        return found;
+    }
+
+    /** Every claim purged, in order. */
+    final List<ShipyardClaim> purged = new ArrayList<>();
+
+    @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        ShipKey ship = new ShipKey(ticket.engineShipId());
+        if (!ships.contains(ship)) {
+            return Optional.empty();
+        }
+        BlockRegion claim = world.claimOf(ship);
+        return Optional.of(new ShipyardClaim(FakeShipWorld.OVERWORLD, claim.min().x() >> 4, claim.min().z() >> 4,
+                claim.max().x() >> 4, claim.max().z() >> 4));
+    }
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        purged.add(claim);
+        return new Purge(Purge.Status.PURGED, 4, 4L * 2_174_976, "4 region files");
+    }
+
+    @Override
+    public int engineShipCount() {
+        return ships.size();
+    }
+
+    @Override
+    public int removeTaggedEntities(String tag, Optional<String> unless) {
+        int before = tagged.size();
+        tagged.values().removeIf(tags -> tags.contains(tag) && unless.map(spare -> !tags.contains(spare)).orElse(true));
+        return before - tagged.size();
+    }
+
+    @Override
+    public int countTaggedEntities(String tag) {
+        return (int) tagged.values().stream().filter(tags -> tags.contains(tag)).count();
+    }
+
+    @Override
+    public List<Long> forcedChunks(DimensionKey dimension) {
+        return List.copyOf(forced.keySet());
     }
 
     @Override

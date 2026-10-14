@@ -39,16 +39,18 @@ class MatchRuntimeIntegrationTest {
 
     static final UUID ALICE = UUID.fromString("00000000-0000-0000-0000-0000000313a1");
     static final UUID BOB = UUID.fromString("00000000-0000-0000-0000-0000000313b0");
-    static final MatchArena ARENA = new MatchArena(FakeShipWorld.OVERWORLD,
-            new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5));
+    /** Issue #315: the fixed arena, high above the fake's flat ground, where nothing falls. */
+    static final MatchArena ARENA = MatchArena.at(FakeShipWorld.OVERWORLD,
+            new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 60, 0.5));
     /** Short countdown and results hold, so a test spends its ticks on the fight. */
     static final int COUNTDOWN = 40;
     static final int RESULTS = 40;
 
     /** A runtime over a fresh harness, with two participants connected in survival. */
     static final class Rig {
-        final ScenarioHarness harness = new ScenarioHarness();
-        final FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        final ScenarioHarness harness;
+        final FakeScenarioStage stage;
+        final dev.voidcraft.bootstrap.match.MatchArenaLedger.Store ledgerStore;
         final FakeMatchParticipants people = new FakeMatchParticipants();
         final MatchRuntime runtime;
         long worstStagingTickNanos;
@@ -61,11 +63,33 @@ class MatchRuntimeIntegrationTest {
         }
 
         Rig(MatchRuntime.Staging staging, java.util.function.IntFunction<MatchDefinition> definitions) {
-            runtime = new MatchRuntime(harness.systems, stage, people, ARENA, staging, definitions);
+            this(staging, definitions, new dev.voidcraft.bootstrap.match.MatchArenaLedger.InMemory(), ARENA);
+        }
+
+        /**
+         * A runtime over a ledger store a test keeps, so a second rig built over the same store and stage is the
+         * server after a crash.
+         */
+        Rig(MatchRuntime.Staging staging, java.util.function.IntFunction<MatchDefinition> definitions,
+                dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena) {
+            this(new ScenarioHarness(), null, staging, definitions, store, arena);
+        }
+
+        Rig(ScenarioHarness harness, FakeScenarioStage stage, MatchRuntime.Staging staging,
+                java.util.function.IntFunction<MatchDefinition> definitions,
+                dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena) {
+            this.harness = harness;
+            this.stage = stage == null ? new FakeScenarioStage(harness.world) : stage;
+            this.ledgerStore = store;
+            runtime = new MatchRuntime(harness.systems, this.stage, people, arena, staging, definitions,
+                    new dev.voidcraft.bootstrap.match.MatchArenaLedger(store), new HarnessShipRecords(harness));
             harness.match = runtime;
             people.join(ALICE, "survival");
             people.join(BOB, "survival");
-            harness.step(null);
+            // The crash sweep and the arena's one check run on the first idle ticks.
+            for (int i = 0; i < 3; i++) {
+                harness.step(null);
+            }
         }
 
         List<String> start(OptionalInt seconds) {
@@ -231,11 +255,11 @@ class MatchRuntimeIntegrationTest {
         rig.runtime.exclusiveWith(scenarios::holding);
         rig.start(OptionalInt.empty());
         ScenarioException refused = assertThrows(ScenarioException.class, () -> scenarios.start("dogfight",
-                new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.origin(), 0f, java.util.Optional.empty())));
+                new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.centre(), 0f, java.util.Optional.empty())));
         assertTrue(refused.getMessage().contains("match 1 is STAGING"), refused.getMessage());
         rig.runtime.abort("the test");
         rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
-        scenarios.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.origin(), 0f,
+        scenarios.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD, ARENA.centre(), 0f,
                 java.util.Optional.empty()));
         MatchRefusedException blocked = assertThrows(MatchRefusedException.class,
                 () -> rig.start(OptionalInt.empty()));
