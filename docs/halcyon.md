@@ -17,13 +17,15 @@ holograms show.
 
 ## Her plan
 
-Coordinates are relative to the plate centre: `+z` is the bow, `+x` port (ADR-0062), `y = 0` the belly. She is 683
-blocks: x −7 to 7, y 0 to 4, z −10 to 11.
+Coordinates are relative to the plate centre: `+z` is the bow, `+x` port (ADR-0062), `y = 0` the belly. She is 685
+blocks: x −7 to 7, y 0 to 4, z −10 to 12.
 
 She is sculpted, not a box. Her roof, stern, belly and nacelle edges are bevelled with `voidcraft:hull_slope` and
 `voidcraft:hull_slope_inverted`, 45 degree wedges of plating. Her cockpit is glazed in `voidcraft:canopy_glass`, a clear
 pane that seals like any hull cell, with `voidcraft:canopy_slope` raking the windshield's top edge and the canopy's
-shoulders. Every bevel or pane replaces one block, so her mass and seal stand as they were. `scripts/render-hull-shapes.py`
+shoulders. Her chin ends in a faired lip ahead of the magazines, between the launcher's and phasers' muzzles.
+Coaming lights glow either side of the dash, running lights line her flanks, and each main engine has a glow under
+it. Every bevel or pane replaces one block, so her mass and seal stand as they were. `scripts/render-hull-shapes.py`
 writes their models (true slopes, as `voidcraft_mesh_v1` meshes) and the glass texture.
 
 | Zone | Where | What |

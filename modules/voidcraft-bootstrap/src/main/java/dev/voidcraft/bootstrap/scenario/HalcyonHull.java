@@ -507,6 +507,14 @@ public final class HalcyonHull {
                 bevel(new BlockCell(-NACELLE, 2, z), SLOPE, BlockFacing.WEST);
                 bevel(new BlockCell(NACELLE, 2, z), SLOPE, BlockFacing.EAST);
             }
+            // The chin's lip: a slope ahead of each magazine, so the nose ends in a faired edge between the
+            // launcher's and the phasers' muzzles rather than in the magazines' faces.
+            for (BlockCell magazine : MAGAZINES) {
+                BlockCell lip = new BlockCell(magazine.x(), magazine.y(), magazine.z() + 1);
+                if (!ship.blocks().containsKey(lip)) {
+                    ship.set(lip, SLOPE, BlockFacing.SOUTH);
+                }
+            }
             // The nose fairing: the ridge between the sensor blisters and their outboard shoulders, sloping down
             // to the bow.
             for (int x : new int[] {-2, 0, 2}) {

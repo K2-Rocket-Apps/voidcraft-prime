@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class HalcyonHullTest {
 
     /** Committed block count of {@link HalcyonHull#blueprint()}. Updated deliberately when the hull changes. */
-    static final int BLOCKS = 683;
+    static final int BLOCKS = 685;
 
     private static final Blueprint HULL = HalcyonHull.blueprint();
 
@@ -47,8 +47,8 @@ class HalcyonHullTest {
             minZ = Math.min(minZ, cell.z());
             maxZ = Math.max(maxZ, cell.z());
         }
-        assertEquals(List.of(-7, 7, 0, 4, -10, 11), List.of(minX, maxX, minY, maxY, minZ, maxZ),
-                "fifteen wide across her wings, five high, twenty-two long");
+        assertEquals(List.of(-7, 7, 0, 4, -10, 12), List.of(minX, maxX, minY, maxY, minZ, maxZ),
+                "fifteen wide across her wings, five high, twenty-three long");
         ArenaPlan arena = HalcyonHull.ARENA;
         assertTrue(minX >= arena.minDx() && maxX <= arena.maxDx() && minZ >= arena.minDz() && maxZ <= arena.maxDz()
                 && maxY < arena.height(), "she fits ship spawn's arena");
