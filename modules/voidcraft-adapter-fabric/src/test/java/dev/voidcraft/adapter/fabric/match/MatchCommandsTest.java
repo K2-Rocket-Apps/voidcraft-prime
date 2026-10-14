@@ -46,7 +46,7 @@ class MatchCommandsTest {
         MatchCommands.register(dispatcher, Optional::empty);
 
         for (String line : new String[] {"vcmatch start", "vcmatch start 2", "vcmatch start 1 600", "vcmatch abort",
-                "vcmatch status"}) {
+                "vcmatch status", "vcmatch history", "vcmatch history 100"}) {
             ParseResults<CommandSourceStack> allowed = dispatcher.parse(line, source(3));
             assertEquals("", allowed.getReader().getRemaining(), line);
             assertTrue(allowed.getExceptions().isEmpty(), line + ": " + allowed.getExceptions());

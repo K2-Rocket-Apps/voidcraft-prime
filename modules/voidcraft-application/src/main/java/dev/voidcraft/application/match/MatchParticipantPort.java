@@ -11,6 +11,16 @@ import java.util.UUID;
  */
 public interface MatchParticipantPort {
 
+    /** Public participant display name; unknown identities must never fall back to private UUIDs. */
+    default String name(UUID player) {
+        return "Crew member";
+    }
+
+    /** Sends the one bounded public result, or returns false for chat fallback/offline retry. */
+    default boolean sendResults(UUID player, dev.voidcraft.contract.match.MatchResultsProjection results) {
+        return false;
+    }
+
     /**
      * @param player a participant
      * @return whether they are connected now

@@ -143,7 +143,7 @@ class MatchSidesIntegrationTest {
     }
 
     /** One internal blast inside a ship's keel plating, fired by a crew member of a ship, through the damage engine. */
-    private static void blast(MatchRuntimeIntegrationTest.Rig rig, ShipKey target, UUID person, ShipKey from,
+    static void blast(MatchRuntimeIntegrationTest.Rig rig, ShipKey target, UUID person, ShipKey from,
             int offset) {
         ScenarioHarness harness = rig.harness;
         ScenarioShip ship = rig.runtime.run().orElseThrow().context().ships().stream()

@@ -13,6 +13,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.combat.CombatCapability;
+import dev.voidcraft.model.combat.DestructionKind;
 import dev.voidcraft.model.combat.EquipmentLoss;
 import dev.voidcraft.model.combat.LostEquipment;
 import dev.voidcraft.model.combat.ShipCombatRecord;
@@ -244,6 +245,7 @@ public final class ShipCombatStatusSystem
         state.blocks = OptionalInt.empty();
         state.structureDirty = true;
         state.countedAt = Long.MIN_VALUE / 2;
+        state.structuralStrike = null;
         dirty.add(ship);
         persistDirty.add(ship);
         if (before.status() != ShipCombatStatus.OPERATIONAL) {
@@ -325,6 +327,7 @@ public final class ShipCombatStatusSystem
                 // Built or dismantled by hand rather than by a Voidcraft commit (damage, repair, a build):
                 // what she is now is her new whole, not a hull broken down to it.
                 state.rebaseline = true;
+                state.structuralStrike = null;
             }
         }
     }
@@ -332,7 +335,7 @@ public final class ShipCombatStatusSystem
     @Override
     public void onDamageOutcome(DamageOutcome outcome) {
         Objects.requireNonNull(outcome, "outcome");
-        if (outcome.plan().isEmpty()) {
+        if (!outcome.committed()) {
             return;
         }
         DamagePlan plan = outcome.plan().orElseThrow();
@@ -344,6 +347,12 @@ public final class ShipCombatStatusSystem
         StrikeProvenance provenance = StrikeProvenance.of(
                 outcome.queued().request().provenance().flatMap(DamageProvenance::sourceShip),
                 plan.causeRef(), outcome.tick().tick());
+        if (plan.mutations().stream().anyMatch(mutation -> mutation instanceof BlockMutation.RemoveBlock
+                || mutation instanceof BlockMutation.SetBlock set && set.type().equals(
+                        dev.voidcraft.model.block.BlockTypeId.AIR))) {
+            // Environmental and friendly evidence supersede old hostile evidence as well.
+            state.structuralStrike = provenance;
+        }
         for (ComponentStrike strike : plan.componentStrikes()) {
             state.struck.put(strike.key(), provenance);
         }
@@ -409,6 +418,7 @@ public final class ShipCombatStatusSystem
         }
         state.structureDirty = true;
         dirty.add(record.ship());
+        state.structuralStrike = null;
         persistDirty.remove(record.ship());
     }
 
@@ -456,6 +466,7 @@ public final class ShipCombatStatusSystem
     private void derive(ShipKey ship, Ship state, long now) {
         derivations++;
         boolean rebaselined = false;
+        Optional<StrikeProvenance> countedStrike = Optional.empty();
         if (state.structureDirty && now - state.countedAt >= RECOUNT_INTERVAL_TICKS && recountsLeft > 0) {
             recountsLeft--;
             state.blocks = sources.blockCount().apply(ship);
@@ -463,6 +474,12 @@ public final class ShipCombatStatusSystem
             state.structureDirty = false;
             rebaselined = state.rebaseline && state.blocks.isPresent();
             state.rebaseline = false;
+            if (state.blocks.isPresent()) {
+                if (!rebaselined) {
+                    countedStrike = Optional.ofNullable(state.structuralStrike);
+                }
+                state.structuralStrike = null;
+            }
         }
         // A view the solver could not solve (a topology rebuilt this instant, as it is for a tick or two
         // after any hit) says nothing about what the networks deliver: power is unknown, not absent.
@@ -541,7 +558,16 @@ public final class ShipCombatStatusSystem
             state.record = next;
             persistDirty.add(ship);
             if (next.status() != before.status()) {
-                publish(new ShipCombatStatusChange(before, next, now));
+                Optional<StrikeProvenance> destructionStrike = Optional.empty();
+                if (next.cause().destruction().orElse(null) == DestructionKind.STRUCTURAL) {
+                    destructionStrike = countedStrike;
+                } else if (next.cause().destruction().orElse(null) == DestructionKind.CORE_LOSS) {
+                    destructionStrike = generatorRows.stream().filter(row -> row.loss() == EquipmentLoss.DESTROYED
+                                    || row.loss() == EquipmentLoss.REMOVED)
+                            .flatMap(row -> row.struck().stream())
+                            .max(java.util.Comparator.comparingLong(StrikeProvenance::tick));
+                }
+                publish(new ShipCombatStatusChange(before, next, now, destructionStrike));
             }
         }
         if (next.status() == ShipCombatStatus.OPERATIONAL && state.pendingSince == Long.MIN_VALUE && powerKnown) {
@@ -770,6 +796,7 @@ public final class ShipCombatStatusSystem
         private boolean structureDirty = true;
         private long countedAt = Long.MIN_VALUE / 2;
         private OptionalInt blocks = OptionalInt.empty();
+        private StrikeProvenance structuralStrike;
         private final LinkedHashMap<BlockCell, LostEquipment> removed = new LinkedHashMap<>();
         private final LinkedHashMap<ComponentKey, StrikeProvenance> struck =
                 new LinkedHashMap<>(16, 0.75f, false) {
