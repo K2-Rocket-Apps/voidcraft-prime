@@ -202,7 +202,7 @@ drive_console() {
         echo "T_SPAWN_${i}=$(now)" >> "${state_file}"
         echo "voidcraftdev ship spawn halcyon 0 -60 $((i * spacing))"
         if wait_for_count 'Halcyon spawned as ship#[0-9]+' "$((i + 1))" 600 \
-                '\(Halcyon\) failed:|is still being built|spawned ships at once'; then
+                '\(Halcyon\) failed:|is still being built|spawned ships already stand'; then
             echo "T_SPAWNED_${i}=$(now)" >> "${state_file}"
         else
             echo "SPAWN_TIMEOUT=${i}" >> "${state_file}"
