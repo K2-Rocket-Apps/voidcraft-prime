@@ -87,43 +87,72 @@ and every fire result on `voidcraft/fire-result`.
 
 ## Last run
 
-2026-10-14, on this container (Xvfb, software rendering), run 4: **60 of 61 assertions passed**.
+2026-10-14, on this container (Xvfb, software rendering), run 5: **74 of 74 assertions passed**.
 
-Runs 1 to 3 found three defects in the product, now fixed on this branch, and several faults in the harness:
+The commands, from the repository root:
 
-- **Roll right did nothing in the seat.** Holding C left the Helm's stick centred. The Helm's roll right (C) and all
-  stop (X) share their default keys with vanilla's save- and load-hotbar activators. Minecraft gives one key to one
-  mapping, so a pilot's C could reach the other mapping instead. `HelmFlightView.attitudeKeysDown` now also reads the
-  bound key's physical state. The harness holds those two mappings by name, because it cannot press a physical key.
-- **Shield focus refused on the flanks.** Keypad 8 asked every face for an allocation, and the Halcyon's flanks, which
-  have no emitter, were refused `COMPONENT_UNAVAILABLE`. A face whose systems report shows no emitter is now skipped.
-- **Out of range.** A bank fired after twelve flight beats answered `OUT_OF_RANGE`: she had flown far from the drone.
-  The combat beats now run first.
-- **Harness faults:**
-  - console commands named her by Valkyrien Skies' id, not Voidcraft's;
-  - the salvo counts lacked `OUT_OF_RANGE`;
-  - the shield charge is a decimal;
-  - pitch and roll are levelled by her hover assist while the key is held, so a turn is judged as started, not as
-    growing;
-  - boarding a hull drifting at about 12 m/s needed a placement that tracks her.
+```
+scripts/solo-shuttle-smoke.sh
+python3 scripts/solo-shuttle-judge.py build/reports/solo-shuttle/server.log \
+    build/reports/solo-shuttle/state.txt build/reports/solo-shuttle/summary.txt
+```
 
-**The one failure is real, and it is not fixed here: Down in zero gravity tumbles her.**
+The smoke runs the judge itself; the second line re-judges a kept run.
 
-- At the end of the Up beat she was level, climbing at +7 m/s in `voidcraft:space`.
-- Two seconds after Down was held she was 40° nose down and rolled 22°, and was still climbing.
-- `inspect flight` read:
-  - requested force zero (`F=(0.0,0.0,0.0)`);
-  - very large levelling torques;
-  - the allocator `SATURATED`;
-  - the achieved force 1.8 MN *up*.
-- Run 2 passed this beat, so it depends on her state.
-- It is being root-caused separately. The Helm's weightless branch (`FlightController`, Issue #37) should push down
-  there.
+Every axis now reads her attitude before the key and twice while it is held:
 
-Other numbers from run 4:
+| Axis | Before | While held (two readings) |
+|---|---|---|
+| pitch up | −0.09° | +17.80°, +25.67° |
+| pitch down | −2.07° | −16.03°, −25.92° |
+| yaw to port (heading) | −2.10° | −9.60°, −24.50° |
+| yaw to starboard (heading) | −84.30° | −77.90°, −62.70° |
+| roll to port | −0.35° | −12.49°, −24.98° |
+| roll to starboard | +10.54° | +9.81°, +20.18° |
 
-- the drone locked;
-- the bow bank and a torpedo salvo fired;
-- the hit drained FORWARD on the server and on the pilot's own client;
-- Sneak stood the pilot up 12 to 13 ticks into the hold, with her plant dead;
-- death, a dimension change and a kick each freed the station and left no seat session.
+- Down in zero g slowed her climb from +7.92 to +7.51 m/s between the two readings, level.
+- The lock was the pilot's own seat on the drone.
+- Keypad 8 sent exactly buttons 51, 52, 58 and 60: FORWARD high, and AFT, DORSAL and VENTRAL low, which are her
+  faces with an emitter.
+- The hit was her FORWARD face, `causeRef=devcommand`.
+- The server saved every dimension and wrote no crash report.
+
+### What runs 1 to 5 found
+
+Runs 1 to 4 and the independent review of this smoke found four defects in the product. Each is fixed: three on
+PR #480's branch, one on this branch.
+
+- **The seat's pitch keys were inverted** (found by the review).
+  - The seat sent pitch with the opposite sign to the Helm console's own preset. Pitch up turned her bow down.
+  - Runs 1 to 4 did not catch it: the judge read a turn *rate*, and its expected sign had been written to match what
+    the seat did. Turns are now judged on her attitude angle against a reading taken before the key goes down.
+  - `StickComposer` is fixed, and `SeatAttitudeAgreesWithHelmTest` pins every seat attitude key to the Helm's
+    preset.
+- **Down in zero g tumbled her** (run 4, root-caused separately).
+  - Her only downward thrusters sat 6 m aft of her centre of mass. In space, Down asks them for more than their
+    200 kN, and from aft that is a pitch couple only an aft lift engine, pushing up, could cancel. She pitched 40°
+    and kept climbing.
+  - The pair now stands over her centre of mass. `HalcyonHullTest` and
+    `SoloScenarioIntegrationTest.weightlessDownAfterAClimbSlowsHerLevelAndNeverPushesHerUp` both fail on the old
+    hull.
+  - Down remains weak in space: 0.29 m/s² from 200 kN on 686 t. Whether she needs more is a design call.
+- **Roll right did nothing in the seat** (run 1).
+  - The Helm's C and X share their default keys with vanilla's save- and load-hotbar activators, so the mapping could
+    read up while the key was held.
+  - `HelmFlightView` now also reads the bound key's physical state (`HelmFlightKeyHeldTest`).
+- **Shield focus was refused on the flanks** (run 2).
+  - Keypad 8 asked faces with no emitter for an allocation, and the server refused it.
+  - Those faces are now skipped.
+- **A disconnect stood the pilot up on the network thread** (found by the review).
+  - It now runs on the server thread.
+- **Harness and judge faults, fixed:**
+  - ship ids;
+  - the `OUT_OF_RANGE` count;
+  - decimal shield charge;
+  - the combat beats moved before flight;
+  - boarding a drifting hull;
+  - no identity transform when the client has none.
+
+  The judge now ties station checks to the holder actor and its seat's lease, the lock to the pilot's seat and the
+  drone, the hit to its face and cause, each salvo to its selector, and each axis to the Valkyrien Skies ship the
+  client rides.
