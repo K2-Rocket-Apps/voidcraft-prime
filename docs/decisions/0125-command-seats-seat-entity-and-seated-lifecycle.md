@@ -112,6 +112,8 @@ Seat-only mappings take only free keys. Item use, attack and hotbar scrolling ar
 - **Tests:**
   - `SeatGatewayTest`: stand-cell order, the boxed-in fallback, and a lost ship.
   - `SeatCodecTest`: seat channel strictness.
+  - `VsSeatEntityHandlerPinTest`: `data/voidcraft/vs_entities/seat.json` names Valkyrien Skies' shipyard handler under
+    the seat entity's own registry name. It fails with the file removed.
   - `ConnRoleTest` and the solo scenario tests.
 - **Live evidence:** `verification/command-seat/capture.sh` sits, boots the rig, cuts power and stands up in a real
   client.
