@@ -6,7 +6,10 @@ import java.util.OptionalLong;
 
 /**
  * Which contact a seated pilot means by "the one in my reticle" (ADR-0125 D6): of the contacts the seat's own
- * report places, the one nearest the line of sight, inside {@link #CONE_DEGREES}.
+ * report places, the one nearest the line of sight, inside {@link #CONE_DEGREES}. A contact with a believed position
+ * inside the cone always wins over one known only by a bearing sector: a sector's candidate is drawn at the look itself
+ * whenever the reticle is inside it, so by angle alone a wide sector would take every designation in its arc, even
+ * with a placed contact squarely under the reticle.
  *
  * <p>This only chooses which token to ask the server to designate; the server still decides whether that seat may.
  * Contacts are given as the believed directions the seat's own disclosed knowledge places them in, so the pick is
@@ -21,14 +24,27 @@ public final class ReticlePicker {
     }
 
     /**
-     * One placed contact: its token and the direction to its believed position from the eye.
+     * One contact: its token and the direction to it from the eye.
      *
      * @param token the seat's own token for it
      * @param x direction x
      * @param y direction y
      * @param z direction z
+     * @param placed true for the direction to a believed position, false for a bearing-only contact's nearest bearing
      */
-    public record Candidate(long token, double x, double y, double z) {
+    public record Candidate(long token, double x, double y, double z, boolean placed) {
+
+        /**
+         * A contact with a believed position.
+         *
+         * @param token the seat's own token for it
+         * @param x direction x
+         * @param y direction y
+         * @param z direction z
+         */
+        public Candidate(long token, double x, double y, double z) {
+            this(token, x, y, z, true);
+        }
     }
 
     /**
@@ -44,10 +60,19 @@ public final class ReticlePicker {
         if (lookLength == 0.0 || !Double.isFinite(lookLength)) {
             return OptionalLong.empty();
         }
+        OptionalLong placed = nearest(lookX, lookY, lookZ, lookLength, candidates, true);
+        return placed.isPresent() ? placed : nearest(lookX, lookY, lookZ, lookLength, candidates, false);
+    }
+
+    private static OptionalLong nearest(double lookX, double lookY, double lookZ, double lookLength,
+            List<Candidate> candidates, boolean placed) {
         double cosLimit = Math.cos(Math.toRadians(CONE_DEGREES));
         double best = cosLimit;
         OptionalLong chosen = OptionalLong.empty();
         for (Candidate candidate : candidates) {
+            if (candidate.placed() != placed) {
+                continue;
+            }
             double length = Math.sqrt(candidate.x() * candidate.x() + candidate.y() * candidate.y()
                     + candidate.z() * candidate.z());
             if (length == 0.0 || !Double.isFinite(length)) {

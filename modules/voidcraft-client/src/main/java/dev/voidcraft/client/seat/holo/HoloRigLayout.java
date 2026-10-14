@@ -25,11 +25,34 @@ public final class HoloRigLayout {
     /** The head-look clamp the seat applies, either side of straight ahead, degrees. */
     public static final double YAW_CLAMP_DEGREES = 115.0;
 
-    /** How far the head may look down, degrees. */
-    public static final double PITCH_DOWN_DEGREES = 60.0;
+    /** How far below level the seated head may look, matching the seat entity's clamp. */
+    public static final double PITCH_DOWN_DEGREES = 70.0;
 
-    /** How far the head may look up, degrees. */
-    public static final double PITCH_UP_DEGREES = 70.0;
+    /** How far above level the seated head may look, matching the seat entity's clamp. */
+    public static final double PITCH_UP_DEGREES = 60.0;
+
+    /**
+     * Where the own-ship miniature floats, seat-local yaw: outboard of the left glass and below it, clear of every
+     * sheet so it never sits over their words.
+     */
+    public static final double HULL_YAW_DEGREES = -54.0;
+
+    /** The own-ship miniature's pitch from the eye. */
+    public static final double HULL_PITCH_DEGREES = -32.0;
+
+    /** The own-ship miniature's distance from the eye, metres. */
+    public static final double HULL_DISTANCE_METRES = 0.62;
+
+    /** The own-ship miniature's longest side, metres. */
+    public static final double HULL_LENGTH_METRES = 0.32;
+
+    /**
+     * @return half the angle the own-ship miniature can cover in any attitude, degrees: its longest side seen
+     *         broadside at its distance
+     */
+    public static double hullHalfDegrees() {
+        return Math.toDegrees(Math.atan(HULL_LENGTH_METRES / 2.0 / HULL_DISTANCE_METRES));
+    }
 
     private HoloRigLayout() {
     }

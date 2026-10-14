@@ -83,12 +83,15 @@ public final class SeatHoloRenderer {
     /** The sheets in their boot order. */
     private static final RigPanel[] SHEETS = {RigPanel.STATUS, RigPanel.OWN_SHIP, RigPanel.TARGET,
         RigPanel.LEFT_MFD, RigPanel.RIGHT_MFD};
+    /** The sheets offered for painting this frame, stalest first (render thread only). */
+    private static final RigPanel[] PAINT_ORDER = new RigPanel[SHEETS.length];
 
-    /** The own-ship miniature's keel, seat-local: below the left glass, nearer the pilot. */
-    static final double[] HULL_ANCHOR = anchor(-33.0, -18.0, 0.62);
+    /** The own-ship miniature's keel, seat-local: outboard of the left glass and below it (HoloRigLayout). */
+    static final double[] HULL_ANCHOR = anchor(HoloRigLayout.HULL_YAW_DEGREES, HoloRigLayout.HULL_PITCH_DEGREES,
+            HoloRigLayout.HULL_DISTANCE_METRES);
 
     /** The own-ship miniature's longest side, metres. */
-    static final double HULL_LENGTH = 0.32;
+    static final double HULL_LENGTH = HoloRigLayout.HULL_LENGTH_METRES;
 
     /** The emitter lenses at the headrest's corners, seat-local. */
     private static final double[][] LENSES = {{-0.30, 1.52, -0.14}, {0.30, 1.52, -0.14}};
@@ -152,7 +155,7 @@ public final class SeatHoloRenderer {
             }
             lastChair = chair.get();
         }
-        LIFECYCLE.update(lit, now, reduced);
+        LIFECYCLE.update(lit, now, reduced, accessibility.flashReduced());
         if (!LIFECYCLE.visible() || lastChair == null || !firstPerson) {
             return;
         }
@@ -172,14 +175,18 @@ public final class SeatHoloRenderer {
 
         TEXTURES.beginFrame();
         if (look.content() > 0.0) {
-            int order = 0;
-            for (RigPanel panel : SHEETS) {
-                HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
-                if (sheet.content() <= 0.0) {
-                    continue;
+            int due = 0;
+            for (int order = 0; order < SHEETS.length; order++) {
+                if (LIFECYCLE.sheet(look, order, now, reduced).content() > 0.0) {
+                    PAINT_ORDER[due++] = SHEETS[order];
                 }
-                SeatPanelPainter.Inputs painted = inputs.painter();
-                TEXTURES.paintIfDue(panel, painted.hashCode() * 31 + panel.ordinal(), false, now,
+            }
+            TEXTURES.stalestFirst(PAINT_ORDER, due);
+            SeatPanelPainter.Inputs painted = inputs.painter();
+            int hash = painted.contentHash();
+            for (int index = 0; index < due; index++) {
+                RigPanel panel = PAINT_ORDER[index];
+                TEXTURES.paintIfDue(panel, hash * 31 + panel.ordinal(), false, now,
                         graphics -> SeatPanelPainter.paint(panel, graphics, minecraft.font, painted));
             }
         }
@@ -233,8 +240,8 @@ public final class SeatHoloRenderer {
         SeatHudModel.OwnShip own = SeatHudModel.ownShip(systems, readiness, SeatHelmWords.powerWord(),
                 word -> {
                     PowerDistribution pips = BridgeStationBlockEntity.powerOf(word);
-                    return new int[] {pips.pips(PowerFamily.ENGINES), pips.pips(PowerFamily.SHIELDS),
-                        pips.pips(PowerFamily.WEAPONS)};
+                    return new SeatHudModel.Pips(pips.pips(PowerFamily.ENGINES), pips.pips(PowerFamily.SHIELDS),
+                            pips.pips(PowerFamily.WEAPONS));
                 });
         LockTracker locks = ScienceClientState.locks();
         List<Readout> readouts = new ArrayList<>(locks.size());
@@ -250,13 +257,15 @@ public final class SeatHoloRenderer {
                 camera.y, camera.z, false, 0, 0, 0)), ScienceClientState.ticksSinceReport());
         List<OverlayContact> contacts = report.map(r -> OverlayContacts.of(r).contacts()).orElse(List.of());
         List<SeatHudModel.ContactRow> rows = SeatHudModel.contacts(contacts, camera.x, camera.y, camera.z);
-        Optional<int[]> size = contacts.stream().filter(OverlayContact::selected).filter(OverlayContact::sized)
-                .findFirst().map(contact -> new int[] {contact.sizeBucket(), contact.sizeBucketCount()});
+        Optional<SeatHudModel.Band> size = contacts.stream().filter(OverlayContact::selected)
+                .filter(OverlayContact::sized).findFirst()
+                .map(contact -> new SeatHudModel.Band(contact.sizeBucket(), contact.sizeBucketCount()));
         Optional<ShipAlertPresentation.Frame> alerts = ship.flatMap(id -> ShipAlertClientState.display(id, 2))
                 .map(display -> ALERTS.frame(display, accessibility, ShipAlertClientState.tick()));
         Optional<String> interference = report.map(r -> r.interference().name());
         SeatPanelPainter.Inputs painter = new SeatPanelPainter.Inputs(own, target, rows, size, systems, readiness,
-                SeatHelmWords::word, SeatClientState.mode(), alerts, live, interference, accessibility);
+                SeatHelmWords::word, SeatClientState.statusSerial(), SeatClientState.mode(), alerts, live, interference,
+                accessibility);
         double[] worldToSeat = worldToSeat(frame, shipToWorld);
         RadarGlobe.Picture globe = RadarGlobe.of(contacts, camera.x, camera.y, camera.z, worldToSeat);
         return new Inputs(painter, globe);
@@ -361,7 +370,9 @@ public final class SeatHoloRenderer {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder buffer = tesselator.getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        int accent = panel == RigPanel.TARGET ? HOSTILE : CYAN;
+        // The target glass is amber, the palette's colour for a selected target (plan §3), whatever the contact is:
+        // its relation is painted on the glass only where the seat's report disclosed it.
+        int accent = panel == RigPanel.TARGET ? (accessibility.colorSafePalette() ? 0xE69F00 : CAUTION) : CYAN;
         if (sheet.fill() > 0.0 && texture == 0) {
             band(buffer, draw, panel, 0.0, 1.0, 0.0, 1.0, accent, (int) (20 * sheet.fill()), point);
         }

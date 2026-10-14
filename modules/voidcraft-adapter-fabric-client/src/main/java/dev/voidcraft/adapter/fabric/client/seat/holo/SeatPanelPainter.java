@@ -64,10 +64,25 @@ final class SeatPanelPainter {
      * @param accessibility the viewer's settings
      */
     record Inputs(SeatHudModel.OwnShip own, TargetStatus target, List<SeatHudModel.ContactRow> contacts,
-            Optional<int[]> selectedSize, Optional<ShipSystemsProjection> systems,
+            Optional<SeatHudModel.Band> selectedSize, Optional<ShipSystemsProjection> systems,
             Optional<TacticalReadinessProjection> readiness, java.util.function.IntFunction<OptionalInt> helm,
+            long statusSerial,
             SeatMode mode, Optional<ShipAlertPresentation.Frame> alerts, int lockCount, Optional<String> interference,
             AccessibilityConfig accessibility) {
+
+        /**
+         * A hash of everything the sheets paint, by value: equal content hashes equal, so an unchanged sheet is not
+         * repainted (ADR-0126 D7). The target read-out is hashed by what is painted of it (its source, lines and
+         * contact count), because its record carries arrays; the Helm words by their serial, because they are read
+         * through a function.
+         *
+         * @return the hash
+         */
+        int contentHash() {
+            return java.util.Objects.hash(own, target.source(), target.lines(), target.contactsHeld(), contacts,
+                    selectedSize, systems, readiness, statusSerial, mode, alerts, lockCount, interference,
+                    accessibility);
+        }
     }
 
     /**
@@ -134,8 +149,9 @@ final class SeatPanelPainter {
         SeatHudModel.OwnShip own = in.own();
         int y = 18;
         if (own.pips().isPresent()) {
-            int[] pips = own.pips().get();
-            text(g, font, Component.translatable("voidcraft.seat.holo.pips", pips[0], pips[1], pips[2]), 6, y,
+            SeatHudModel.Pips pips = own.pips().get();
+            text(g, font, Component.translatable("voidcraft.seat.holo.pips", pips.engines(), pips.shields(),
+                    pips.weapons()), 6, y,
                     ConsolePalette.TEXT_INFO);
             y += 11;
         }
@@ -237,9 +253,15 @@ final class SeatPanelPainter {
         text(g, font, name, x, y, colour);
         String ready = bank.ready() + "/" + bank.mounts();
         int barX = x + width - 70;
-        HoloChrome.bar(g, barX, y + 2, 34, 5, 34 * Math.min(1000, bank.heatPermille()) / 1000,
-                ConsolePalette.stateArgb(bank.heatPermille() > 800 ? ConsoleState.CRITICAL : ConsoleState.WARNING,
-                        accessibility));
+        if (accessibility.textAlternatives() && bank.hold() != BankHold.NONE) {
+            // The hold in words, where colour alone would carry it.
+            text(g, font, Component.translatable("voidcraft.seat.holo.hold."
+                    + bank.hold().name().toLowerCase(Locale.ROOT)), barX, y, colour);
+        } else {
+            HoloChrome.bar(g, barX, y + 2, 34, 5, 34 * Math.min(1000, bank.heatPermille()) / 1000,
+                    ConsolePalette.stateArgb(bank.heatPermille() > 800 ? ConsoleState.CRITICAL : ConsoleState.WARNING,
+                            accessibility));
+        }
         text(g, font, Component.literal(ready), x + width - 30, y, colour);
     }
 
@@ -251,9 +273,12 @@ final class SeatPanelPainter {
         // T1 (plan §5.3): a classification glyph sized by the disclosed size band, labelled as a classification.
         int glyphHeight = 44;
         if (in.selectedSize().isPresent()) {
-            int[] band = in.selectedSize().get();
-            classGlyph(g, w - 64, y + 2, 56, glyphHeight - 6, band[0], band[1], in.accessibility());
-            text(g, font, Component.translatable("voidcraft.seat.holo.class", band[0] + 1, band[1]), w - 64,
+            SeatHudModel.Band band = in.selectedSize().get();
+            Optional<IffRelation> relation = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                    .findFirst().flatMap(SeatHudModel.ContactRow::relation);
+            classGlyph(g, w - 64, y + 2, 56, glyphHeight - 6, band.bucket(), band.count(), relation,
+                    in.accessibility());
+            text(g, font, Component.translatable("voidcraft.seat.holo.class", band.bucket() + 1, band.count()), w - 64,
                     y + glyphHeight - 2, ConsolePalette.TEXT_UNIT);
         }
         for (ConsoleText line : in.target().lines()) {
@@ -282,18 +307,13 @@ final class SeatPanelPainter {
 
     private static void contactRow(GuiGraphics g, Font font, SeatHudModel.ContactRow row, int x, int y, int width,
             AccessibilityConfig accessibility) {
-        ConsoleState state = row.relation().map(relation -> switch (relation) {
-            case HOSTILE -> ConsoleState.HOSTILE;
-            case FRIENDLY -> ConsoleState.FRIENDLY;
-            case NEUTRAL -> ConsoleState.NEUTRAL;
-            default -> ConsoleState.WARNING;
-        }).orElse(ConsoleState.STALE);
+        ConsoleState state = relationState(row.relation());
         int colour = ConsolePalette.stateArgb(row.selected() ? ConsoleState.SELECTED : state, accessibility);
         String relation = relationKey(row.relation());
         Component range = row.rangeMetres().isPresent()
                 ? Component.translatable("voidcraft.seat.holo.range", row.rangeMetres().getAsInt())
-                : row.rangeBand().map(band -> Component.translatable("voidcraft.seat.holo.band", band[0] + 1,
-                        band[1])).orElse(Component.translatable("voidcraft.target_status.range.unknown"));
+                : row.rangeBand().map(band -> Component.translatable("voidcraft.seat.holo.band", band.bucket() + 1,
+                        band.count())).orElse(Component.translatable("voidcraft.target_status.range.unknown"));
         text(g, font, Component.literal((row.selected() ? "> " : "  ") + "#" + row.token()), x, y, colour);
         text(g, font, Component.translatable(relation), x + 40, y, colour);
         text(g, font, range, x + 104, y, colour);
@@ -312,8 +332,10 @@ final class SeatPanelPainter {
      * band. It is a class, never the ship: it is drawn the same for every contact in the same band.
      */
     private static void classGlyph(GuiGraphics g, int x, int y, int width, int height, int bucket, int count,
-            AccessibilityConfig accessibility) {
-        int colour = ConsolePalette.stateArgb(ConsoleState.HOSTILE, accessibility);
+            Optional<IffRelation> relation, AccessibilityConfig accessibility) {
+        // Coloured by the relation the seat's own report disclosed, and as unknown when it disclosed none: a contact
+        // is never painted hostile on a guess.
+        int colour = ConsolePalette.stateArgb(relationState(relation), accessibility);
         double fraction = count <= 1 ? 1.0 : 0.45 + 0.55 * bucket / (double) (count - 1);
         int length = (int) Math.round(width * fraction);
         int left = x + (width - length) / 2;
@@ -378,15 +400,43 @@ final class SeatPanelPainter {
                 ConsolePalette.stateArgb(state, accessibility));
     }
 
+    /** A disclosed relation's colour state; an undisclosed one is STALE, never a guess. */
+    private static ConsoleState relationState(Optional<IffRelation> relation) {
+        return relation.map(known -> switch (known) {
+            case HOSTILE -> ConsoleState.HOSTILE;
+            case FRIENDLY -> ConsoleState.FRIENDLY;
+            case NEUTRAL -> ConsoleState.NEUTRAL;
+            default -> ConsoleState.WARNING;
+        }).orElse(ConsoleState.STALE);
+    }
+
+    /**
+     * Whether the feed a focus display shows in a mode has arrived, so its title reads LIVE only when it is live and
+     * NO FEED otherwise (ADR-0126 D5: never a zero for a value that has not come).
+     */
+    private static boolean modeFeed(Inputs in, boolean left) {
+        return switch (in.mode()) {
+            case FLIGHT -> in.helm().apply(SeatWords.THROTTLE).isPresent();
+            case COMBAT -> in.readiness().isPresent();
+            case POWER -> left ? in.own().pips().isPresent() : in.systems().isPresent();
+            case SENSORS -> left ? in.interference().isPresent() : in.target().source() == TargetStatus.Source.PICTURE;
+            case SYSTEMS -> in.systems().isPresent();
+        };
+    }
+
     private static void leftMfd(GuiGraphics g, Font font, int w, int h, Inputs in) {
         frame(g, w, h, HoloChrome.CYAN);
         title(g, font, w, Component.translatable(
                 "voidcraft.seat.holo.mode." + in.mode().name().toLowerCase(Locale.ROOT),
-                in.mode().ordinal() + 1), true, in.accessibility());
+                in.mode().ordinal() + 1), modeFeed(in, true), in.accessibility());
         int y = 18;
         switch (in.mode()) {
             case FLIGHT -> {
                 OptionalInt throttle = in.helm().apply(SeatWords.THROTTLE);
+                if (throttle.isEmpty()) {
+                    line(g, font, Component.translatable("voidcraft.seat.holo.no_feed"), y, in);
+                    break;
+                }
                 double speed = SeatWords.speed(in.helm());
                 line(g, font, Component.translatable("voidcraft.seat.holo.speed",
                         String.format(Locale.ROOT, "%.1f", speed)), y, in);
@@ -400,6 +450,10 @@ final class SeatPanelPainter {
                 }
             }
             case COMBAT -> {
+                if (in.readiness().isEmpty()) {
+                    line(g, font, Component.translatable("voidcraft.tactical.banks.no_report"), y, in);
+                    break;
+                }
                 for (SeatHudModel.Bank bank : in.own().banks()) {
                     if (y > h - 12) {
                         break;
@@ -416,13 +470,13 @@ final class SeatPanelPainter {
                     line(g, font, Component.translatable("voidcraft.seat.holo.no_feed"), y, in);
                     break;
                 }
-                int[] pips = in.own().pips().get();
+                SeatHudModel.Pips pips = in.own().pips().get();
                 String[] names = {"voidcraft.seat.holo.pips.engines", "voidcraft.seat.holo.pips.shields",
                     "voidcraft.seat.holo.pips.weapons"};
                 for (int family = 0; family < 3; family++) {
                     text(g, font, Component.translatable(names[family]), 6, y, ConsolePalette.TEXT_UNIT);
                     for (int pip = 0; pip < 8; pip++) {
-                        HoloChrome.pip(g, 62 + pip * 12, y, 10, 7, pip < pips[family], 0xFF000000 | HoloChrome.CYAN);
+                        HoloChrome.pip(g, 62 + pip * 12, y, 10, 7, pip < pips.of(family), 0xFF000000 | HoloChrome.CYAN);
                     }
                     y += 12;
                 }
@@ -451,7 +505,8 @@ final class SeatPanelPainter {
 
     private static void rightMfd(GuiGraphics g, Font font, int w, int h, Inputs in) {
         frame(g, w, h, HoloChrome.CYAN);
-        title(g, font, w, Component.translatable("voidcraft.seat.holo.detail"), true, in.accessibility());
+        title(g, font, w, Component.translatable("voidcraft.seat.holo.detail"), modeFeed(in, false),
+                in.accessibility());
         int y = 18;
         switch (in.mode()) {
             case FLIGHT -> {

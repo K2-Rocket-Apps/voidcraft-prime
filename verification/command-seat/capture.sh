@@ -166,6 +166,16 @@ check("the boot brightens as it runs", boot[0] >= 0 and boot[-1] > boot[0], str(
 for name in ("09-left-glass", "10-right-glass", "11-dash-globe"):
     value = glow(name)
     check(name + " shows hologram light", value > before + 500, f"{value} vs {before} before sitting")
+flown = re.search(r"SEATTOUR flight moved=([0-9.]+) metres", tour)
+check("holding W at the seat flew her on the seat channel", bool(flown) and float(flown.group(1)) > 1.0,
+      flown.group(0) if flown else "")
+released = re.search(r"SEATTOUR released lease=(\w+) seated=(\w+)", tour)
+check("holding Backspace released control and left the player seated",
+      bool(released) and released.group(1) == "false" and released.group(2) == "true",
+      released.group(0) if released else "")
+retaken = re.search(r"SEATTOUR retaken lease=(\w+)", tour)
+check("a tap of Backspace took control back", bool(retaken) and retaken.group(1) == "true",
+      retaken.group(0) if retaken else "")
 check("the drone opened fire once the Conn was held", "the drone opens fire" in tour)
 designation = re.search(r"SEATTOUR designation held=(\w+)", tour)
 check("the seat's own keys designated a contact", bool(designation) and designation.group(1) == "true",

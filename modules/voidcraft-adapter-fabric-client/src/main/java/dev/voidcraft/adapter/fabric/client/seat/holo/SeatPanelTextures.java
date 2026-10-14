@@ -104,6 +104,32 @@ final class SeatPanelTextures implements AutoCloseable {
     }
 
     /**
+     * Orders sheets stalest first, in place: never painted, then the longest since painted. The renderer offers sheets
+     * to {@link #paintIfDue} in this order, so the per-frame budget goes to the sheets that have waited longest and no
+     * sheet is starved by those ahead of it in a fixed order, however slow the frames.
+     *
+     * @param sheets the sheets, reordered
+     * @param count how many of them to order
+     */
+    void stalestFirst(RigPanel[] sheets, int count) {
+        for (int index = 1; index < count; index++) {
+            RigPanel sheet = sheets[index];
+            long age = lastPainted(sheet);
+            int at = index - 1;
+            while (at >= 0 && lastPainted(sheets[at]) > age) {
+                sheets[at + 1] = sheets[at];
+                at--;
+            }
+            sheets[at + 1] = sheet;
+        }
+    }
+
+    private long lastPainted(RigPanel panel) {
+        Long last = painted.get(panel);
+        return last == null ? Long.MIN_VALUE : last;
+    }
+
+    /**
      * @param panel a sheet
      * @return its colour texture's id, 0 before it was first painted
      */

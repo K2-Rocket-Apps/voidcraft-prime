@@ -99,19 +99,22 @@ vanilla light engine and is not faked.
 ### D5. What each projection shows
 
 Every value is a field of a report the seat's own session was sent. A report that has not arrived is painted as
-**NO FEED**, never as zero. The fold that produces these values is `SeatHudModel`, which is pure and tested.
+**NO FEED**, never as zero, and each focus display's title reads LIVE only while the feed its mode shows has arrived.
+The fold that produces these values is `SeatHudModel`, which is pure and tested.
 
 - **Own ship (left glass).**
   - From `ship_systems`: six shield faces, power served against demand and capacity, cores running and the hottest,
     and hull losses and breaches.
   - From `tactical_readiness`: banks, with heat and holds.
   - From the seat's Helm words: engines, shields and weapons pips.
-  - Below the glass, the own-ship miniature. It is ADR-0084's kept hull mesh (`ShipHologram`, one upload per hull,
-    shared with the MSD), drawn by `SeatShipHologram` in the ship's own axes, so it points and rolls as she does.
+  - Outboard of the glass and below it, the own-ship miniature (`HoloRigLayout.HULL_*`, placed so that in any attitude
+    it covers no sheet). It is ADR-0084's kept hull mesh (`ShipHologram`, one upload per hull, shared with the MSD),
+    drawn by `SeatShipHologram` in the ship's own axes, so it points and rolls as she does.
 - **Target (right glass).**
   - `TargetStatus`, the one target read-out every Tactical surface shows (ADR-0066 D4).
   - The T1 class glyph (plan §5.3): an original stylised silhouette sized only by the disclosed size band, labelled as
-    a classification.
+    a classification, and coloured by the disclosed relation (unknown when none was disclosed). The glass itself is
+    amber, the palette's colour for a selected target, never hostile red on a guess.
   - A contact stack of up to five rows from `OverlayContacts`. A decoy reported as a contact is listed exactly as a
     contact with the same fields (ADR-0041).
   - T2, the real 3D target hull from a disclosed `HULL_SILHOUETTE`, is milestone M-E. It is not in this record.
@@ -136,7 +139,7 @@ projection, so that work only has to add a reader. Until it lands, nothing about
 | Item | Budget |
 |---|---|
 | Sheets | Painted into five pooled `TextureTarget`s (about 7.6 MB of colour and depth) |
-| Repaints | Only when their inputs or the boot changed, at most 20 a second per sheet, at most 2 sheets a frame |
+| Repaints | Only when what they paint changed (a value hash of the inputs: records, not arrays, and the Helm words by the serial of the status that carried them) or the boot moved, at most 20 a second per sheet, at most 2 sheets a frame, the stalest first so no sheet starves however slow the frames |
 | Geometry | 8 segments per sheet, rebuilt per frame |
 | Globe | At most 64 blips |
 | Hull miniature | The MSD's kept buffers, with its own scan and upload budgets (ADR-0084) |
@@ -148,8 +151,15 @@ capture's numbers in `docs/command-experience.md`.
 ### D8. The way out is always written
 
 While the rig is dark (not booted, shutting down, or the server's status not yet arrived) the canopy layer writes,
-at the foot of the view, which key stands the pilot up and which releases control (ADR-0124 D6). The standing combat
-HUD (`ScienceHud`) yields to the rig while it is lit, so the seat's picture is not drawn three times.
+at the foot of the view, which key stands the pilot up and which releases control (ADR-0124 D6). It writes them too
+while the ship reports no power, lit or not. A stand-up or release hold shows its progress there.
+
+The standing combat HUD (`ScienceHud`) and the ship alert HUD (`ShipAlertHud`) yield to the rig while it is lit: the
+seat's picture and the ship's alerts are on its glasses, and drawn again over the view they would cover the canopy.
+The canopy draws the console overlay in its compact form, without the console's text column (whose caption speaks of
+dragging to look). Above the hint line it names the fire group the trigger fires and whether mouse flight is on, and
+with mouse flight on it draws the virtual stick's ring and where the stick is held, since the stick does not
+re-centre by itself.
 
 ## Consequences
 

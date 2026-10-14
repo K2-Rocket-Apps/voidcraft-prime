@@ -115,7 +115,7 @@ public final class SeatHudModel {
      * @param moreBanks how many banks did not fit
      */
     public record OwnShip(List<Face> faces, Optional<Power> power, Optional<Plant> plant, Optional<Hull> hull,
-            Optional<int[]> pips, List<Bank> banks, int moreBanks) {
+            Optional<Pips> pips, List<Bank> banks, int moreBanks) {
 
         /** Nothing has arrived. */
         public static final OwnShip UNKNOWN = new OwnShip(List.of(), Optional.empty(), Optional.empty(),
@@ -143,13 +143,45 @@ public final class SeatHudModel {
      * @param token the contact's number, the only identity a client holds for it
      * @param relation its disclosed relation, empty when unknown
      * @param rangeMetres the range to its believed position, when one was disclosed
-     * @param rangeBand its disclosed range band as {@code [bucket, count]}, when no position was
+     * @param rangeBand its disclosed range band, when no position was
      * @param lock this seat's lock on it, empty when none
      * @param lockPermille how far this seat's acquisition has got
      * @param selected whether it is the seat's designated target
      */
     public record ContactRow(long token, Optional<IffRelation> relation, OptionalInt rangeMetres,
-            Optional<int[]> rangeBand, Optional<LockState> lock, int lockPermille, boolean selected) {
+            Optional<Band> rangeBand, Optional<LockState> lock, int lockPermille, boolean selected) {
+    }
+
+    /**
+     * The Helm's power pips. A record, not an array, so a panel's inputs compare and hash by value.
+     *
+     * @param engines engines pips
+     * @param shields shields pips
+     * @param weapons weapons pips
+     */
+    public record Pips(int engines, int shields, int weapons) {
+
+        /**
+         * @param family 0 engines, 1 shields, 2 weapons
+         * @return that family's pips
+         */
+        public int of(int family) {
+            return switch (family) {
+                case 0 -> engines;
+                case 1 -> shields;
+                case 2 -> weapons;
+                default -> throw new IllegalArgumentException("family " + family);
+            };
+        }
+    }
+
+    /**
+     * A disclosed band: which of {@code count} buckets a value falls in.
+     *
+     * @param bucket the bucket, from 0
+     * @param count how many buckets the scale has
+     */
+    public record Band(int bucket, int count) {
     }
 
     /**
@@ -163,7 +195,7 @@ public final class SeatHudModel {
      */
     public static OwnShip ownShip(Optional<ShipSystemsProjection> systems,
             Optional<TacticalReadinessProjection> readiness, OptionalInt pipsWord,
-            java.util.function.IntFunction<int[]> pips) {
+            java.util.function.IntFunction<Pips> pips) {
         Objects.requireNonNull(systems, "systems");
         Objects.requireNonNull(readiness, "readiness");
         Objects.requireNonNull(pipsWord, "pipsWord");
@@ -215,7 +247,7 @@ public final class SeatHudModel {
                         bank.cooldownSeconds(), bank.rounds(), bank.hold()));
             }
         }
-        Optional<int[]> unpacked = pipsWord.isPresent()
+        Optional<Pips> unpacked = pipsWord.isPresent()
                 ? Optional.of(pips.apply(pipsWord.getAsInt())) : Optional.empty();
         return new OwnShip(List.copyOf(faces), power, plant, hull, unpacked, List.copyOf(banks), more);
     }
@@ -245,8 +277,8 @@ public final class SeatHudModel {
                 double dz = contact.positionZ() - eyeZ;
                 range = OptionalInt.of((int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz)));
             }
-            Optional<int[]> band = !contact.positioned() && contact.ranged() && contact.rangeBucketCount() > 0
-                    ? Optional.of(new int[] {contact.rangeBucket(), contact.rangeBucketCount()}) : Optional.empty();
+            Optional<Band> band = !contact.positioned() && contact.ranged() && contact.rangeBucketCount() > 0
+                    ? Optional.of(new Band(contact.rangeBucket(), contact.rangeBucketCount())) : Optional.empty();
             rows.add(new ContactRow(contact.token().value(), contact.relation(), range, band, contact.lock(),
                     contact.lockProgressPermille(), contact.selected()));
         }

@@ -64,6 +64,20 @@ class SeatInputTest {
     }
 
     @Test
+    @DisplayName("a placed contact under the reticle wins over a bearing sector the reticle is inside")
+    void placedBeforeBearing() {
+        // The sector's candidate is drawn at the look itself (cosine 1), the placed one 3 degrees off it.
+        ReticlePicker.Candidate sector = new ReticlePicker.Candidate(21, 0.0, 0.0, -1.0, false);
+        ReticlePicker.Candidate placed = new ReticlePicker.Candidate(7, Math.tan(Math.toRadians(3.0)), 0.0, -1.0);
+        assertEquals(OptionalLong.of(7), ReticlePicker.nearest(0.0, 0.0, -1.0, List.of(sector, placed)));
+        assertEquals(OptionalLong.of(21), ReticlePicker.nearest(0.0, 0.0, -1.0, List.of(sector)),
+                "with nothing placed in the cone, the sector is picked");
+        ReticlePicker.Candidate wide = new ReticlePicker.Candidate(7, 1.0, 0.0, 0.0);
+        assertEquals(OptionalLong.of(21), ReticlePicker.nearest(0.0, 0.0, -1.0, List.of(sector, wide)),
+                "a placed contact outside the cone does not take it");
+    }
+
+    @Test
     @DisplayName("a hold fires once when complete; a short press is a tap, not a hold")
     void holds() {
         HoldTimer timer = new HoldTimer(3);

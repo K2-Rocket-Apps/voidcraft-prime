@@ -52,7 +52,7 @@ public final class VirtualStick {
         return deflection(-yaw);
     }
 
-    /** @return the pitch deflection in [-1, 1], positive pitching the bow up, so a mouse pushed forward dives */
+    /** @return the pitch deflection in [-1, 1], positive pitching the bow up, so a mouse pushed forward raises it */
     public double pitchDeflection() {
         return deflection(-pitch);
     }

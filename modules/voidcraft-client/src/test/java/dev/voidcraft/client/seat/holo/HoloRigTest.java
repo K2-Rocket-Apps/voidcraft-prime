@@ -33,6 +33,21 @@ class HoloRigTest {
     // ------------------------------------------------------------------ layout
 
     @Test
+    @DisplayName("the own-ship miniature, in any attitude, sits over no sheet and stays in reach")
+    void hullMiniatureClear() {
+        double half = HoloRigLayout.hullHalfDegrees();
+        for (RigPanel panel : RigPanel.values()) {
+            boolean apartInYaw = Math.abs(panel.yawDegrees() - HoloRigLayout.HULL_YAW_DEGREES)
+                    >= HoloRigLayout.halfWidthDegrees(panel) + half;
+            boolean apartInPitch = Math.abs(panel.pitchDegrees() - HoloRigLayout.HULL_PITCH_DEGREES)
+                    >= HoloRigLayout.halfHeightDegrees(panel) + half;
+            assertTrue(apartInYaw || apartInPitch, "the miniature overlaps " + panel);
+        }
+        assertTrue(Math.abs(HoloRigLayout.HULL_YAW_DEGREES) + half < HoloRigLayout.YAW_CLAMP_DEGREES);
+        assertTrue(-HoloRigLayout.HULL_PITCH_DEGREES + half < HoloRigLayout.PITCH_DOWN_DEGREES);
+    }
+
+    @Test
     @DisplayName("no two projections overlap as seen from the seated eye")
     void noOverlap() {
         RigPanel[] panels = RigPanel.values();
@@ -177,6 +192,34 @@ class HoloRigTest {
     }
 
     @Test
+    @DisplayName("a boot cut short shuts down from where it had got, never flashing to full first")
+    void interruptedBoot() {
+        HoloRigLifecycle rig = new HoloRigLifecycle();
+        rig.update(true, 0, false);
+        HoloRigLifecycle.Frame reached = rig.frame(300, false);
+        assertEquals(0.0, reached.content(), 1e-9, "no content yet at 300 ms");
+        rig.update(false, 300, false);
+        for (long t = 300; t <= 300 + HoloRigLifecycle.SHUTDOWN_MS; t += 10) {
+            HoloRigLifecycle.Frame frame = rig.frame(t, false);
+            assertEquals(0.0, frame.content(), 1e-9, "at " + t);
+            assertEquals(0.0, frame.hull(), 1e-9, "at " + t);
+            assertEquals(0.0, frame.globe(), 1e-9, "at " + t);
+            assertTrue(frame.brackets() <= reached.brackets() + 1e-9, "at " + t);
+            assertTrue(frame.lens() <= reached.lens() + 1e-9, "at " + t);
+        }
+    }
+
+    @Test
+    @DisplayName("reduced flashing leaves the boot's content dropouts out")
+    void reducedFlash() {
+        HoloRigLifecycle rig = new HoloRigLifecycle();
+        rig.update(true, 0, false, true);
+        for (long t = 600; t < 660; t++) {
+            assertEquals(0.3, rig.frame(t, false).content(), 1e-9, "at " + t);
+        }
+    }
+
+    @Test
     @DisplayName("reduced motion is one short fade either way, with no ripple, sweep or dropout")
     void reducedMotion() {
         HoloRigLifecycle rig = new HoloRigLifecycle();
@@ -257,7 +300,7 @@ class HoloRigTest {
     @DisplayName("before any report arrives every own-ship value is unknown, never a default")
     void ownShipUnknown() {
         SeatHudModel.OwnShip own = SeatHudModel.ownShip(Optional.empty(), Optional.empty(), OptionalInt.empty(),
-                word -> new int[] {4, 4, 4});
+                word -> new SeatHudModel.Pips(4, 4, 4));
         assertTrue(own.faces().isEmpty());
         assertTrue(own.power().isEmpty() && own.plant().isEmpty() && own.hull().isEmpty() && own.pips().isEmpty());
         assertTrue(own.shieldsPermille().isEmpty());
@@ -269,11 +312,11 @@ class HoloRigTest {
     void ownShipEmptySystems() {
         ShipSystemsProjection empty = systems(List.of(), new SystemsPowerSummary(false, 0, 0, 0, 0, 0, 0, 0, 0));
         SeatHudModel.OwnShip own = SeatHudModel.ownShip(Optional.of(empty), Optional.empty(), OptionalInt.of(7),
-                word -> new int[] {word, 4, 4});
+                word -> new SeatHudModel.Pips(word, 4, 4));
         assertEquals(ShieldRegion.values().length, own.faces().size());
         assertTrue(own.faces().stream().noneMatch(SeatHudModel.Face::fitted));
         assertTrue(own.shieldsPermille().isEmpty());
-        assertArrayEquals(new int[] {7, 4, 4}, own.pips().orElseThrow());
+        assertEquals(new SeatHudModel.Pips(7, 4, 4), own.pips().orElseThrow());
     }
 
     @Test
@@ -288,7 +331,7 @@ class HoloRigTest {
                 new SystemsShieldFace(ShieldRegion.VENTRAL, 0, 0, false, false, 0)),
                 new SystemsPowerSummary(true, 1, 0, 1152, 1038, 1038, 1038, 100, 500));
         SeatHudModel.OwnShip own = SeatHudModel.ownShip(Optional.of(report), Optional.empty(), OptionalInt.empty(),
-                word -> new int[] {4, 4, 4});
+                word -> new SeatHudModel.Pips(4, 4, 4));
         assertTrue(own.faces().get(ShieldRegion.FORWARD.ordinal()).fitted());
         assertEquals(400, own.shieldsPermille().getAsInt(), "the collapsed face counts as empty");
         assertEquals(new SeatHudModel.Power(1038, 1152, 1038, 1038, 500), own.power().orElseThrow());
@@ -312,7 +355,7 @@ class HoloRigTest {
         assertEquals(7, rows.get(0).token());
         assertEquals(8, rows.get(1).token());
         assertTrue(rows.get(1).rangeMetres().isEmpty(), "no position, no range in metres");
-        assertArrayEquals(new int[] {2, 4}, rows.get(1).rangeBand().orElseThrow());
+        assertEquals(new SeatHudModel.Band(2, 4), rows.get(1).rangeBand().orElseThrow());
         assertEquals(500, rows.get(2).rangeMetres().getAsInt());
     }
 }

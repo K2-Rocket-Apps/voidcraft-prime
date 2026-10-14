@@ -15,6 +15,7 @@ import dev.voidcraft.client.seat.ReticlePicker;
 import dev.voidcraft.client.seat.StickComposer;
 import dev.voidcraft.contract.seat.SeatCommand;
 import dev.voidcraft.contract.seat.SeatPage;
+import dev.voidcraft.contract.seat.SeatStatusProjection;
 import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.ArrayList;
@@ -75,10 +76,17 @@ public final class SeatInput {
     private static final HoldTimer STAND = new HoldTimer(STAND_TICKS);
     private static final HoldTimer RELEASE = new HoldTimer(RELEASE_TICKS);
 
+    /** How long a throttle the seat sent stays the base of the next step, before the server's lever is again. */
+    private static final int THROTTLE_ECHO_TICKS = 10;
+    /** Every seat-only mapping, so presses made while standing can be thrown away rather than fire on sitting. */
+    private static final List<KeyMapping> ALL = new ArrayList<>();
+    private static final int[] NEUTRAL = new int[6];
+
     private static int[] lastStick = new int[6];
-    private static boolean pointDefenceOn = true;
     private static int pendingThrottle;
     private static int lastThrottle = -1;
+    private static long lastThrottleTick;
+    private static double scrollAccumulated;
 
     private SeatInput() {
     }
@@ -119,8 +127,10 @@ public final class SeatInput {
     }
 
     private static KeyMapping key(String name, int glfwKey) {
-        return KeyBindingHelper.registerKeyBinding(
+        KeyMapping mapping = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping("key.voidcraft.seat." + name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
+        ALL.add(mapping);
+        return mapping;
     }
 
     /**
@@ -159,17 +169,30 @@ public final class SeatInput {
     }
 
     /**
-     * One wheel notch while seated moves the throttle lever instead of the hotbar.
+     * The wheel while seated moves the throttle lever instead of the hotbar, a step per whole notch. Fractional
+     * scrolls (trackpads, smooth-scrolling mice) are accumulated as vanilla's own hotbar scroll accumulates them,
+     * under the player's scroll sensitivity and discrete-scroll options, so one swipe is not dozens of steps.
      *
-     * @param notches the wheel's notches, positive away from the pilot
+     * @param offset the wheel's raw offset, positive away from the pilot
      * @return true when the seat took the scroll
      */
-    public static boolean scrolled(double notches) {
+    public static boolean scrolled(double offset) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen != null || !SeatClientState.seated() || notches == 0.0) {
+        if (minecraft.screen != null || !SeatClientState.seated() || offset == 0.0) {
             return false;
         }
-        pendingThrottle += (int) Math.round(Math.signum(notches)) * WHEEL_STEP_PERMILLE;
+        Options options = minecraft.options;
+        double scaled = (options.discreteMouseScroll().get() ? Math.signum(offset) : offset)
+                * options.mouseWheelSensitivity().get();
+        if (scrollAccumulated != 0.0 && Math.signum(scaled) != Math.signum(scrollAccumulated)) {
+            scrollAccumulated = 0.0;
+        }
+        scrollAccumulated += scaled;
+        int notches = (int) scrollAccumulated;
+        if (notches != 0) {
+            scrollAccumulated -= notches;
+            pendingThrottle += notches * WHEEL_STEP_PERMILLE;
+        }
         return true;
     }
 
@@ -196,6 +219,13 @@ public final class SeatInput {
             lastStick = new int[6];
             lastThrottle = -1;
             pendingThrottle = 0;
+            scrollAccumulated = 0.0;
+            // Presses of seat keys made while standing are thrown away, not kept to fire on sitting down.
+            for (KeyMapping mapping : ALL) {
+                while (mapping.consumeClick()) {
+                    // Discarded.
+                }
+            }
             return;
         }
         Options options = minecraft.options;
@@ -207,13 +237,22 @@ public final class SeatInput {
         }
         if (screenOpen) {
             SeatClientState.freeLook(false);
+            // A screen takes the keys away (vanilla lifts them), so the stick is centred and the server told: the
+            // ship must not go on accelerating or turning on the last demand while chat or a menu is open. The
+            // mouse stick is centred too; it is the pilot's hand leaving the controls, not a held deflection.
+            if (!Arrays.equals(lastStick, NEUTRAL)) {
+                SeatClientState.stick().centre();
+                SeatNetworking.send(new SeatCommand.Stick(0, 0, 0, 0, 0, 0));
+                lastStick = new int[6];
+            }
             return;
         }
         SeatClientState.freeLook(freeLook.isDown());
         boolean held = RELEASE.tick(release.isDown());
         if (held) {
             SeatNetworking.send(new SeatCommand.Release());
-        } else if (RELEASE.tapped()) {
+        } else if (RELEASE.tapped() && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
+            // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
         }
         while (mouseFlight.consumeClick()) {
@@ -229,9 +268,10 @@ public final class SeatInput {
             SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
         }
         while (pointDefence.consumeClick()) {
-            pointDefenceOn = !pointDefenceOn;
-            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, pointDefenceOn
-                    ? TacticalBankButtons.POINT_DEFENSE_AUTO_ALL : TacticalBankButtons.POINT_DEFENSE_OFF_ALL));
+            // The toggle reads the mounts' own modes from the readiness report, so it never sends the state they
+            // are already in: any mount engaging on its own means it is on, so the press turns them all off.
+            SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, pointDefenceOn(readiness())
+                    ? TacticalBankButtons.POINT_DEFENSE_OFF_ALL : TacticalBankButtons.POINT_DEFENSE_AUTO_ALL));
         }
         while (targetNext.consumeClick()) {
             SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL,
@@ -266,8 +306,15 @@ public final class SeatInput {
                 focusShields(regions, index);
             }
         }
-        sendThrottle();
+        sendThrottle(player.level().getGameTime());
         sendStick(options);
+    }
+
+    /** Whether any of the ship's point-defence mounts engages on its own, by her readiness report. */
+    static boolean pointDefenceOn(Optional<dev.voidcraft.contract.tactical.TacticalReadinessProjection> readiness) {
+        return readiness.map(report -> report.pointDefense().stream()
+                .anyMatch(mount -> mount.mode() == dev.voidcraft.model.pointdefense.PointDefenseMode.AUTO))
+                .orElse(false);
     }
 
     private static void power(KeyMapping key, PowerFamily family) {
@@ -285,17 +332,26 @@ public final class SeatInput {
         }
     }
 
-    private static void sendThrottle() {
+    /**
+     * Sends the throttle the pending steps ask for. A step is taken from the lever the server reports, so an
+     * autopilot, an all-stop, another console or a refused request is never stepped over; only while a value this
+     * seat sent may not yet have come back (a few ticks) is it stepped from that value instead, so quick presses
+     * add up.
+     */
+    private static void sendThrottle(long now) {
         if (pendingThrottle == 0) {
             return;
         }
-        int base = lastThrottle >= 0 ? lastThrottle : SeatHelmWords.throttlePermille().orElse(0);
+        java.util.OptionalInt reported = SeatHelmWords.throttlePermille();
+        boolean echoPending = lastThrottle >= 0 && now - lastThrottleTick < THROTTLE_ECHO_TICKS;
+        int base = echoPending || reported.isEmpty() ? Math.max(0, lastThrottle) : reported.getAsInt();
         int next = Math.max(0, Math.min(1000, base + pendingThrottle));
         pendingThrottle = 0;
-        if (next != base || lastThrottle < 0) {
+        if (next != base || reported.isEmpty()) {
             SeatNetworking.send(new SeatCommand.Throttle(next));
+            lastThrottle = next;
+            lastThrottleTick = now;
         }
-        lastThrottle = next;
     }
 
     private static void sendStick(Options options) {
@@ -346,7 +402,7 @@ public final class SeatInput {
                 double bearing = Math.toRadians(clamped);
                 double level = Math.sqrt(Math.max(0.0, 1.0 - forward.y() * forward.y()));
                 candidates.add(new ReticlePicker.Candidate(contact.token().value(), Math.sin(bearing) * level,
-                        forward.y(), -Math.cos(bearing) * level));
+                        forward.y(), -Math.cos(bearing) * level, false));
             }
         }
         return ReticlePicker.nearest(forward.x(), forward.y(), forward.z(), candidates);

@@ -65,6 +65,9 @@ public final class SeatTour {
     private static volatile boolean listening;
     private static int standTicks;
     private static int heldFor;
+    private static InputConstants.Key heldKey;
+    private static int heldKeyTicks;
+    private static Vector3d flightFrom;
 
     private SeatTour() {
     }
@@ -88,6 +91,13 @@ public final class SeatTour {
     }
 
     private static void tick(Minecraft client) {
+        if (heldKeyTicks > 0) {
+            // A key held down, as a finger holds it: set every tick, let go when the count runs out.
+            KeyMapping.set(heldKey, true);
+            if (--heldKeyTicks == 0) {
+                KeyMapping.set(heldKey, false);
+            }
+        }
         if (standTicks > 0) {
             standTicks--;
             heldFor++;
@@ -238,6 +248,22 @@ public final class SeatTour {
         add("look-down", 10, () -> turn(client, 0f, 30f));
         add("look-down", 2, () -> grab(client, "11-dash-globe"));
         add("look-ahead", 10, () -> turn(client, 0f, 0f));
+        // Flight from the seat: W held for three seconds goes out on the seat channel as an analog stick.
+        add("fly", 1, () -> {
+            flightFrom = world(client, 0, 0, 0);
+            hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_W), 60);
+        });
+        add("flown", 70, () -> {
+            Vector3d to = world(client, 0, 0, 0);
+            LOGGER.info("{} flight moved={} metres", TAG, String.format(Locale.ROOT, "%.2f", to.distance(flightFrom)));
+        });
+        // Release control (Backspace held a second), then take it back with a tap.
+        add("release", 1, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_BACKSPACE), 26));
+        add("released", 40, () -> LOGGER.info("{} released lease={} seated={}", TAG,
+                SeatClientState.status().map(status -> status.seated()).orElse(false), SeatClientState.seated()));
+        add("retake", 1, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_BACKSPACE), 3));
+        add("retaken", 40, () -> LOGGER.info("{} retaken lease={}", TAG,
+                SeatClientState.status().map(status -> status.seated()).orElse(false)));
         add("mode-power", 10, () -> click(client, InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
         add("mode-power", 2, () -> grab(client, "12-mode-power"));
         add("mode-combat", 10, () -> click(client, InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_2)));
@@ -331,6 +357,12 @@ public final class SeatTour {
                 client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, chair, false));
         client.player.swing(InteractionHand.MAIN_HAND);
         LOGGER.info("{} use {} -> {}", TAG, chair, result);
+    }
+
+    private static void hold(InputConstants.Key key, int ticks) {
+        heldKey = key;
+        heldKeyTicks = ticks;
+        LOGGER.info("{} hold {} for {} ticks", TAG, key.getName(), ticks);
     }
 
     private static void click(Minecraft client, InputConstants.Key key) {

@@ -56,6 +56,8 @@ public final class HoloRigLifecycle {
     private long since;
     private double level;
     private double levelAtChange;
+    private Frame frameAtChange = Frame.DARK;
+    private boolean noDropouts;
 
     /**
      * Tells the rig whether it should be lit.
@@ -65,6 +67,20 @@ public final class HoloRigLifecycle {
      * @param reducedMotion whether the viewer asked for reduced motion
      */
     public void update(boolean lit, long nowMs, boolean reducedMotion) {
+        update(lit, nowMs, reducedMotion, false);
+    }
+
+    /**
+     * Tells the rig whether it should be lit, and whether the viewer asked for reduced flashing, which leaves out the
+     * boot's content dropouts.
+     *
+     * @param lit whether it should
+     * @param nowMs the client clock
+     * @param reducedMotion whether the viewer asked for reduced motion
+     * @param reducedFlash whether the viewer asked for reduced flashing
+     */
+    public void update(boolean lit, long nowMs, boolean reducedMotion, boolean reducedFlash) {
+        this.noDropouts = reducedFlash;
         long boot = reducedMotion ? REDUCED_FADE_MS : BOOT_MS;
         long down = reducedMotion ? REDUCED_FADE_MS : SHUTDOWN_MS;
         level = levelAt(nowMs, reducedMotion);
@@ -99,6 +115,8 @@ public final class HoloRigLifecycle {
     }
 
     private void begin(State next, long nowMs) {
+        // What was drawn at the change, so a shutdown starts from there: a boot cut short never flashes to full first.
+        frameAtChange = state == State.OFF ? Frame.DARK : frame(nowMs, false);
         levelAtChange = level;
         state = next;
         since = nowMs;
@@ -127,7 +145,7 @@ public final class HoloRigLifecycle {
             case OFF -> Frame.DARK;
             case ON -> Frame.LIT;
             case BOOTING -> reducedMotion ? fade(levelAt(nowMs, true)) : boot(t);
-            case SHUTTING_DOWN -> reducedMotion ? fade(levelAt(nowMs, true)) : shutdown(t);
+            case SHUTTING_DOWN -> reducedMotion ? fade(levelAt(nowMs, true)) : shutdown(t, frameAtChange);
         };
     }
 
@@ -147,7 +165,7 @@ public final class HoloRigLifecycle {
         return new Frame(level, -1.0, 0.0, -1.0, level, level, level, level, 0.0, level, level);
     }
 
-    private static Frame boot(long t) {
+    private Frame boot(long t) {
         double lens = clamp(t / 150.0);
         double ring = t < 400 ? RING_REACH_METRES * clamp(t / 400.0) : -1.0;
         double ringAlpha = t < 400 ? 1.0 - clamp(t / 400.0) : 0.0;
@@ -155,18 +173,22 @@ public final class HoloRigLifecycle {
         double brackets = clamp((t - SHEETS_FROM_MS) / 60.0);
         double frames = clamp((t - SHEETS_FROM_MS - 60) / 80.0);
         double fill = clamp((t - SHEETS_FROM_MS - 140) / 60.0);
-        double content = t < SHEETS_FROM_MS + 200 ? 0.0 : t < SHEETS_FROM_MS + 260 ? 0.3 * dropout(t) : 1.0;
+        double content = t < SHEETS_FROM_MS + 200 ? 0.0
+                : t < SHEETS_FROM_MS + 260 ? 0.3 * (noDropouts ? 1.0 : dropout(t)) : 1.0;
         double hull = clamp((t - 600) / 700.0);
         double globe = clamp((t - 600) / 500.0);
         return new Frame(lens, ring, ringAlpha, scan, brackets, frames, fill, content, 0.0, hull, globe);
     }
 
-    private static Frame shutdown(long t) {
+    /** The shutdown, scaled from what was drawn when it began. */
+    private static Frame shutdown(long t, Frame from) {
         double collapse = clamp(t / 200.0);
         double frames = 1.0 - clamp((t - 150) / 200.0);
         double lens = 1.0 - clamp(t / (double) SHUTDOWN_MS);
         double content = 1.0 - collapse;
-        return new Frame(lens, -1.0, 0.0, -1.0, frames, frames, content, content, collapse, content, content);
+        return new Frame(from.lens() * lens, -1.0, 0.0, -1.0, from.brackets() * frames, from.frames() * frames,
+                from.fill() * content, from.content() * content, collapse, from.hull() * content,
+                from.globe() * content);
     }
 
     /** The three short dropouts of a sheet's first content: dark for 10 ms at 15, 30 and 45 ms in. */

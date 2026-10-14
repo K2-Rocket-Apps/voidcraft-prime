@@ -73,7 +73,9 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 - **Suppressed while seated:** using or dropping items, swapping hands, picking blocks, attacking and hotbar
   scrolling.
 - **Never suppressed:** chat, Escape and the F keys.
-- **Seat input pauses** whenever any screen is open.
+- **Seat input pauses** whenever any screen is open, and the stick is centred and the server told, so the ship
+  does not go on accelerating or turning while chat or a menu is open. Seat keys pressed while standing are thrown
+  away, not kept to fire when you sit.
 
 Every press goes through the station pipeline under the seat's own session: the same stages, the same handlers, the
 same refusals as at a console.

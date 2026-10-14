@@ -35,12 +35,16 @@ do. The harness does only what a player does:
    - 09: turned 33° left (the left glass);
    - 10: turned 33° right (the right glass);
    - 11: looking down 30° (the dash globe, the focus displays and the hull miniature).
-6. **12.** Focus mode 3 (POWER), then back to 2 (COMBAT).
-7. **13.** **Y** designates the contact nearest the reticle. **U** (Next Target) is pressed only if it did not.
-8. **14.** **Left mouse** fires the selected group, *ALL BEARING*. The server answers with a bank salvo.
-9. **15.** Ten seconds under the drone's fire.
-10. **16.** Blackout: her three reactors and her storage removed.
-11. **17.** Shift held until she lets the player up.
+6. **Fly.** **W** held for three seconds: the seat channel's analog stick. The ship's own transform says how far she
+   went.
+7. **Release and retake.** **Backspace** held a second releases control and leaves the player seated; a tap takes it
+   back.
+8. **12.** Focus mode 3 (POWER), then back to 2 (COMBAT).
+9. **13.** **Y** designates the contact nearest the reticle. **U** (Next Target) is pressed only if it did not.
+10. **14.** **Left mouse** fires the selected group, *ALL BEARING*. The server answers with a bank salvo.
+11. **15.** Ten seconds under the drone's fire.
+12. **16.** Blackout: her three reactors and her storage removed.
+13. **17.** Shift held until she lets the player up.
 
 ## Checks
 
@@ -55,6 +59,9 @@ the count of bright blue-green pixels in a frame:
 - the lit rig adds hologram light to the view, compared with the frame taken before sitting;
 - the boot brightens as it runs;
 - the left glass, the right glass and the dash each show hologram light;
+- holding W at the seat flew her more than a metre, on the seat channel;
+- holding Backspace released control and left the player seated;
+- a tap of Backspace took control back;
 - the drone opened fire once the Conn was held;
 - the seat's own keys designated a contact;
 - the seat's fire key fired her bank, and was answered on the fire-result channel;
@@ -69,8 +76,11 @@ the count of bright blue-green pixels in a frame:
 - **Nobody else's view.** The crew view of a chair is plan Phase 2b and is not built yet.
 - **Frame time.** The run is software-rendered under Xvfb, so no frame time is recorded. The rig's frame-time budget
   (plan §10) needs a run on a real GPU.
-- **Flight from the seat.** The in-process `SoloScenarioIntegrationTest` asserts every Helm manoeuvre from the Conn
-  seat carries her weight. This run does not fly her.
+- **Every axis from the seat.** The run flies her forward only. The in-process `SoloScenarioIntegrationTest` asserts
+  every Helm manoeuvre from the Conn **station** carries her weight, through a scenario server seat pressing the Helm's
+  presets: it does not use the seat channel.
+- **The other ways a seat ends.** Death, disconnect, dimension change and her ship unloading are not exercised here or
+  by any other automated check yet.
 - **Looks.** Whether the rig looks right is the owner's judgement from the frames, not a pixel count's.
 
 ## Last run

@@ -20,6 +20,8 @@ public final class SeatClientState {
     private static volatile Optional<SeatStatusProjection> status = Optional.empty();
     private static long statusTick;
     private static long tick;
+    private static long statusSerial;
+    private static boolean wasSeated;
     private static SeatMode mode = SeatMode.COMBAT;
     private static boolean mouseFlight = true;
     private static boolean freeLook;
@@ -47,6 +49,15 @@ public final class SeatClientState {
     static void accept(Optional<SeatStatusProjection> received) {
         status = received;
         statusTick = tick;
+        statusSerial++;
+    }
+
+    /**
+     * @return a number that changes whenever new console words arrive: what a sheet painted from the Helm words
+     *         compares, since it reads them through a function
+     */
+    public static long statusSerial() {
+        return statusSerial;
     }
 
     /** @return the occupant's own console words, empty when the server sent none */
@@ -61,11 +72,17 @@ public final class SeatClientState {
 
     static void advanceTick() {
         tick++;
-        if (!seated()) {
+        boolean now = seated();
+        if (wasSeated && !now) {
+            // Only on standing up. The server sends the first words as the player is put in the seat, and the
+            // passenger change can reach this client a tick after them: clearing on every unseated tick would drop
+            // those words, and on an idle ship they would never be sent again.
             status = Optional.empty();
+            statusSerial++;
             STICK.centre();
             freeLook = false;
         }
+        wasSeated = now;
     }
 
     /** @return the focus mode */

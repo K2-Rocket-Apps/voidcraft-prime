@@ -47,6 +47,11 @@ public final class ShipAlertHud {
             // it sat behind and beside the panel as ghost text (ConsoleScreens).
             return;
         }
+        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()) {
+            // A lit seat rig carries the same list on its status strip (ADR-0126 D8): drawn here as well it would
+            // sit over the canopy's overlay.
+            return;
+        }
         Optional<ShipAlertBoard.Display> display = ShieldImpactClientState.aboard(client.player)
                 .flatMap(ship -> ShipAlertClientState.display(ship, ShipAlertBoard.HUD_DISPLAY_CAP));
         if (display.isEmpty() || display.get().quiet()) {

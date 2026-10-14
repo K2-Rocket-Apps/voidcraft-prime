@@ -6,8 +6,10 @@ import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import dev.voidcraft.adapter.fabric.client.seat.SeatFireGroups;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -16,6 +18,7 @@ import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
+import dev.voidcraft.client.seat.VirtualStick;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalReading;
 import java.util.Optional;
@@ -32,6 +35,13 @@ import net.minecraft.network.chat.Component;
  * edge chevrons, lock rings, lead pip, range tags), fed from the seat's own report, plus three marks of the seat's:
  * the boresight cross, the flight-path marker where the hull's own velocity points, and the last fire result under
  * the reticle. Only this client draws it, from this client's own report; nobody else ever sees it.
+ *
+ * <p>The overlay is drawn in its compact form: the seat's words are on its glasses (the target read-out, the contact
+ * stack, the interference band), so the console's text column, whose caption speaks of dragging to look, is not drawn
+ * over the view.
+ *
+ * <p>The seat's own state is drawn at the foot of the view: the fire group the trigger fires, whether mouse flight is
+ * on, the virtual stick's ring and where it is held, and how far a stand-up or release hold has got.
  *
  * <p>While seated it is also where the way out is always written (plan §6.6): when the rig is dark, or the ship has
  * no power, the stand-up and release keys are named at the foot of the view, whatever the holograms are doing.
@@ -58,27 +68,34 @@ public final class SeatCanopyHud {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
-        if (!SeatHoloRenderer.lit()) {
+        Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
+        holds(graphics, minecraft, width, height, accessibility);
+        if (!SeatHoloRenderer.lit() || noPower(ship)) {
             hint(graphics, minecraft, width, height, accessibility);
+        }
+        if (!SeatHoloRenderer.lit()) {
             return;
         }
         Optional<ViewPose> pose = CameraViewPose.of(minecraft, width, height);
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
         if (pose.isPresent()) {
             double roundSpeed = FireControlMount.roundSpeed(ship.flatMap(TacticalReadinessClientState::report));
             LINE_OF_SIGHT.from(minecraft.gameRenderer.getMainCamera().getPosition(), ship);
             OVERLAY.render(graphics, minecraft.font, 0, 0, pose.get(), ScienceClientState.current(),
                     ScienceClientState.locks(), ScienceClientState.tick(), accessibility, roundSpeed,
-                    ScienceClientState.ticksSinceReport(), LINE_OF_SIGHT, -1, 34);
+                    ScienceClientState.ticksSinceReport(), LINE_OF_SIGHT, 0);
             flightPath(graphics, pose.get(), accessibility);
+            stickRing(graphics, pose.get(), accessibility);
         }
+        seatLine(graphics, minecraft, width, height, ship, accessibility);
         boresight(graphics, width / 2, height / 2, accessibility);
         FireFeedbackPresentation.Line feedback = FireFeedbackPresentation.lineOf(
                 ship.flatMap(FireResultClientState::latest),
                 ship.map(id -> FireResultClientState.ageOfLatest(id, ScienceClientState.tick())).orElse(0L));
         Component line = TacticalConsolePanel.valueOf(TacticalReading.known(feedback.text(), feedback.state()),
                 accessibility);
-        graphics.drawCenteredString(minecraft.font, line, width / 2, height / 2 + 18, ConsolePalette.TEXT_PRIMARY);
+        // In the result's own state colour, so a hit, a miss and a refusal differ at a glance.
+        graphics.drawCenteredString(minecraft.font, line, width / 2, height / 2 + 18,
+                ConsolePalette.stateArgb(feedback.state(), accessibility));
         // A bank key's answer is a salvo: how many of its mounts fired and hit, the Banks page's own reading.
         Optional<dev.voidcraft.model.firecontrol.SalvoResult> salvo = ship.flatMap(FireResultClientState::salvo);
         if (salvo.isPresent()) {
@@ -87,6 +104,76 @@ public final class SeatCanopyHud {
             graphics.drawCenteredString(minecraft.font, salvoLine, width / 2, height / 2 + 30,
                     ConsolePalette.TEXT_PRIMARY);
         }
+    }
+
+    /** Whether the ship's systems report no generation and no capacity at all: the rig's NO POWER. */
+    private static boolean noPower(Optional<Long> ship) {
+        return ship.flatMap(ShipSystemsClientState::projection)
+                .map(report -> report.power().available() && report.power().generationWatts() == 0
+                        && report.power().generationCapacityWatts() == 0)
+                .orElse(false);
+    }
+
+    /** The trigger's group and mouse flight's state, above the hint line. */
+    private static void seatLine(GuiGraphics graphics, Minecraft minecraft, int width, int height,
+            Optional<Long> ship, AccessibilityConfig accessibility) {
+        java.util.List<SeatFireGroups.Group> groups = SeatFireGroups.of(
+                ship.flatMap(TacticalReadinessClientState::report));
+        SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
+        Component text = Component.translatable("voidcraft.seat.holo.seat_line", group.label(),
+                Component.translatable(SeatClientState.mouseFlight()
+                        ? "voidcraft.seat.holo.mouse_flight.on" : "voidcraft.seat.holo.mouse_flight.off"));
+        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 84,
+                ConsolePalette.stateArgb(ConsoleState.NORMAL, accessibility));
+    }
+
+    /**
+     * The virtual stick (mouse flight): a ring at full deflection and a marker where the stick is held, so a stick
+     * left deflected (it does not re-centre) is never a turn without a visible cause.
+     */
+    private static void stickRing(GuiGraphics graphics, ViewPose pose, AccessibilityConfig accessibility) {
+        if (!SeatClientState.mouseFlight() || SeatClientState.freeLook()) {
+            return;
+        }
+        int cx = pose.width() / 2;
+        int cy = pose.height() / 2;
+        double radius = pose.focalPixels() * Math.tan(Math.toRadians(VirtualStick.RADIUS_DEGREES));
+        int ring = ConsolePalette.stateArgb(ConsoleState.STALE, accessibility);
+        for (int angle = 0; angle < 360; angle += 10) {
+            int px = cx + (int) Math.round(radius * Math.cos(Math.toRadians(angle)));
+            int py = cy + (int) Math.round(radius * Math.sin(Math.toRadians(angle)));
+            graphics.fill(px, py, px + 1, py + 1, ring);
+        }
+        if (SeatClientState.stick().magnitude() <= VirtualStick.DEAD_ZONE) {
+            return;
+        }
+        double[] offset = SeatClientState.stick().offsetDegrees();
+        int mx = cx + (int) Math.round(pose.focalPixels() * Math.tan(Math.toRadians(offset[0])));
+        int my = cy + (int) Math.round(pose.focalPixels() * Math.tan(Math.toRadians(offset[1])));
+        int marker = ConsolePalette.stateArgb(ConsoleState.SELECTED, accessibility);
+        graphics.fill(cx, cy, cx + 1, cy + 1, marker);
+        graphics.fill(mx - 2, my - 2, mx + 3, my + 3, marker);
+    }
+
+    /** How far a stand-up or release hold has got, as a filling bar with its name. */
+    private static void holds(GuiGraphics graphics, Minecraft minecraft, int width, int height,
+            AccessibilityConfig accessibility) {
+        double stand = SeatInput.standProgress();
+        double release = SeatInput.releaseProgress();
+        if (stand <= 0.0 && release <= 0.0) {
+            return;
+        }
+        boolean standing = stand >= release;
+        double progress = standing ? stand : release;
+        Component label = Component.translatable(standing ? "voidcraft.seat.holo.hold.stand"
+                : "voidcraft.seat.holo.hold.release");
+        int barWidth = 120;
+        int left = width / 2 - barWidth / 2;
+        int top = height - 96;
+        int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
+        graphics.fill(left, top, left + barWidth, top + 3, 0x60000000);
+        graphics.fill(left, top, left + (int) Math.round(barWidth * Math.min(1.0, progress)), top + 3, colour);
+        graphics.drawCenteredString(minecraft.font, label, width / 2, top - 10, colour);
     }
 
     /** A small open cross on the ship's boresight, which the seated camera looks along at rest. */
