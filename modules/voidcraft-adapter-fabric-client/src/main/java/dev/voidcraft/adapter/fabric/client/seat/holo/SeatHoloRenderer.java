@@ -93,8 +93,11 @@ public final class SeatHoloRenderer {
     /** The own-ship miniature's longest side, metres. */
     static final double HULL_LENGTH = HoloRigLayout.HULL_LENGTH_METRES;
 
-    /** The emitter lenses at the headrest's corners, seat-local. */
-    private static final double[][] LENSES = {{-0.30, 1.52, -0.14}, {0.30, 1.52, -0.14}};
+    /**
+     * The emitter lenses at the headrest's corners, seat-local: just in front of the lens boxes' faces in the chair's
+     * model (scripts/chair_design.py), so the depth-tested glow is not buried in them.
+     */
+    private static final double[][] LENSES = {{-0.28, 1.535, -0.12}, {0.28, 1.535, -0.12}};
 
     private static final int CYAN = 0x38E1FF;
     private static final int HOT = 0x9FF3FF;

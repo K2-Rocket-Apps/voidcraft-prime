@@ -16,7 +16,10 @@ boxes into the Blockbench sources `scripts/asset_pipeline.py` exports, so the ga
 It writes art/blockbench/{conn_seat,conn_seat_back,command_chair,command_chair_back}/; run
 `python3 scripts/asset_pipeline.py export` afterwards to rebuild the game's models.
 
-Usage: python3 scripts/render-command-chairs.py   (from the repository root; needs Pillow)
+Usage: python3 scripts/render-command-chairs.py           (from the repository root; needs Pillow)
+       python3 scripts/render-command-chairs.py --check   (changes nothing; fails when art/blockbench's chairs are
+                                                            not what the design draws, as ./gradlew checkAssetPipeline
+                                                            runs it)
 """
 import json
 import os
@@ -25,7 +28,6 @@ import sys
 import uuid
 import zlib
 
-from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -114,6 +116,7 @@ def glow(colour):
 
 
 def texture(level):
+    from PIL import Image
     image = Image.new("RGBA", (RESOLUTION, RESOLUTION), (0, 0, 0, 0))
     for index, painter in enumerate((gunmetal, titanium, cushion, strap, dark)):
         paint_tile(image, index, painter)
@@ -143,8 +146,9 @@ def to_pixels(part, half):
     origin = [snap(8 + x0 * 16), snap(ys[0] * 16), snap(8 - z1 * 16)]
     end = [snap(8 + x1 * 16), snap(ys[1] * 16), snap(8 - z0 * 16)]
     for axis in range(3):
-        origin[axis] = min(max(origin[axis], 0.0), 16.0)
-        end[axis] = min(max(end[axis], 0.0), 16.0)
+        if origin[axis] < 0.0 or end[axis] > 16.0:
+            # A part outside the chair's two cells would be cut off without a word; say so instead.
+            raise ValueError(f"design box {part[:6]} leaves the chair's cells (pixels {origin} to {end})")
         if end[axis] - origin[axis] < 0.125:
             # The design's thinnest parts (the lit keypads) still need a face to show.
             centre = (origin[axis] + end[axis]) / 2
@@ -153,21 +157,25 @@ def to_pixels(part, half):
     return origin, end, tile_for(colour, emissive), omit
 
 
-def face_size(origin, end, direction):
-    dx, dy, dz = (end[i] - origin[i] for i in range(3))
-    return {"north": (dx, dy), "south": (dx, dy), "east": (dz, dy), "west": (dz, dy),
-            "up": (dx, dz), "down": (dx, dz)}[direction]
+def uv_for(tile, origin, end, direction):
+    """The face's texels by where it lies on its plane: two texels a model pixel, the cell's 16 pixels across one tile.
 
-
-def uv_for(tile, origin, end, direction, salt):
-    width, height = face_size(origin, end, direction)
-    span_u = min(TILE, max(0.5, width * 2))
-    span_v = min(TILE, max(0.5, height * 2))
-    room_u, room_v = TILE - span_u, TILE - span_v
-    u = (salt % 97) / 97.0 * room_u
-    v = (salt // 97 % 89) / 89.0 * room_v
+    Mapping by position, not by a per-face offset, means two faces that share a plane and a direction (the plinth's
+    crossed slabs, a bolster against the backrest) show the same texels where they overlap, so they cannot flicker
+    against each other, and a texture runs on unbroken from one box onto the next.
+    """
+    x0, y0, z0 = origin
+    x1, y1, z1 = end
+    if direction in ("north", "south"):
+        u0, u1, v0, v1 = x0, x1, 16 - y1, 16 - y0
+    elif direction in ("east", "west"):
+        u0, u1, v0, v1 = z0, z1, 16 - y1, 16 - y0
+    else:
+        u0, u1, v0, v1 = x0, x1, z0, z1
     tx, ty = (tile % 4) * TILE, (tile // 4) * TILE
-    return [round(tx + u, 3), round(ty + v, 3), round(tx + u + span_u, 3), round(ty + v + span_v, 3)]
+    scale = TILE / 16
+    return [round(tx + u0 * scale, 4), round(ty + v0 * scale, 4), round(tx + u1 * scale, 4),
+            round(ty + v1 * scale, 4)]
 
 
 def elements_for(parts, half, name):
@@ -178,11 +186,10 @@ def elements_for(parts, half, name):
             continue
         origin, end, tile, omit = cube
         faces = {}
-        for d, direction in enumerate(DIRECTIONS):
+        for direction in DIRECTIONS:
             if direction in omit:
                 continue
-            face = {"uv": uv_for(tile, origin, end, direction, zlib.crc32(f"{name}{index}{d}".encode())),
-                    "texture": 0}
+            face = {"uv": uv_for(tile, origin, end, direction), "texture": 0}
             if asset_pipeline._boundary(origin, end, direction):
                 face["cullface"] = direction
             faces[direction] = face
@@ -217,8 +224,8 @@ def bbmodel(name, texture_name, elements):
     }
 
 
-def write_asset(name, elements):
-    folder = os.path.join(ART, name)
+def write_asset(root, name, elements, textures=True):
+    folder = os.path.join(root, name)
     os.makedirs(folder, exist_ok=True)
     manifest_path = os.path.join(folder, "asset.json")
     with open(manifest_path, encoding="utf-8") as source:
@@ -228,7 +235,8 @@ def write_asset(name, elements):
     for level in range(4):
         suffix = "" if level == 0 else f"_alert_{level}"
         texture_name = f"{name}{suffix}.png"
-        texture(level).save(os.path.join(folder, texture_name), optimize=True)
+        if textures:
+            texture(level).save(os.path.join(folder, texture_name), optimize=True)
         with open(os.path.join(folder, f"{name}{suffix}.bbmodel"), "w", encoding="utf-8") as out:
             json.dump(bbmodel(name + suffix, texture_name, elements), out, indent=2)
             out.write("\n")
@@ -238,11 +246,63 @@ def write_asset(name, elements):
     return quads
 
 
-def main():
+CHAIRS = ("conn_seat", "conn_seat_back", "command_chair", "command_chair_back")
+
+
+def render(root, textures=True):
     for chair, parts in (("conn_seat", design.conn_seat()), ("command_chair", design.command_chair())):
-        lower = write_asset(chair, elements_for(parts, 0, chair))
-        upper = write_asset(chair + "_back", elements_for(parts, 1, chair + "_back"))
+        lower = write_asset(root, chair, elements_for(parts, 0, chair), textures)
+        upper = write_asset(root, chair + "_back", elements_for(parts, 1, chair + "_back"), textures)
         print(f"{chair}: lower {lower} quads, upper {upper} quads")
+
+
+def check():
+    """Renders into a scratch folder and compares it with art/blockbench: the sources byte for byte, the textures
+    pixel for pixel (a PNG's bytes depend on the Pillow and zlib that wrote it, its pixels do not). Without Pillow the
+    geometry is still compared and the textures are said not to be."""
+    import filecmp
+    import shutil
+    import tempfile
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        for chair in CHAIRS:
+            os.makedirs(os.path.join(scratch, chair))
+            shutil.copy(os.path.join(ART, chair, "asset.json"), os.path.join(scratch, chair, "asset.json"))
+        render(scratch, textures=Image is not None)
+        for chair in CHAIRS:
+            for name in sorted(os.listdir(os.path.join(scratch, chair))):
+                fresh = os.path.join(scratch, chair, name)
+                kept = os.path.join(ART, chair, name)
+                if not os.path.exists(kept):
+                    problems.append(f"{chair}/{name} is not in art/blockbench")
+                elif name.endswith(".png"):
+                    a, b = Image.open(fresh).convert("RGBA"), Image.open(kept).convert("RGBA")
+                    if a.size != b.size or a.tobytes() != b.tobytes():
+                        problems.append(f"{chair}/{name} differs from the design's texture")
+                elif not filecmp.cmp(fresh, kept, shallow=False):
+                    problems.append(f"{chair}/{name} differs from the design")
+    for problem in problems:
+        print("FAIL: " + problem)
+    if problems:
+        print("The chairs in art/blockbench are not what scripts/chair_design.py draws: run "
+              "python3 scripts/render-command-chairs.py, then python3 scripts/asset_pipeline.py export.")
+        return 1
+    if Image is None:
+        print("PASS: the chairs' geometry in art/blockbench is the design's "
+              "(textures not compared: Pillow is not installed)")
+    else:
+        print("PASS: the chairs in art/blockbench are the design's")
+    return 0
+
+
+def main():
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(check())
+    render(ART)
 
 
 if __name__ == "__main__":

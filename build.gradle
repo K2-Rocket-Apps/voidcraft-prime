@@ -398,10 +398,16 @@ tasks.register("testAssetPipeline", Exec) {
             "verification/issue-424-asset-pipeline", "-p", "test_*.py", "-v"
 }
 
+tasks.register("checkCommandChairs", Exec) {
+    group = "verification"
+    description = "Fails when the command chairs' Blockbench sources are not what scripts/chair_design.py draws."
+    commandLine "python3", "scripts/render-command-chairs.py", "--check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
-    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry")
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

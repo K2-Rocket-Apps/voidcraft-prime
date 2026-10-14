@@ -56,7 +56,8 @@ ship's own frame.
 - **The target hologram is T1.** It is a class glyph sized by the disclosed size band, not the target's real hull,
   which is milestone M-E.
 - **Third person is limited.** With a lit rig it is only Valkyrien Skies' mounted camera.
-- **The chair model is interim** and waits on the owner's concept approval.
+- **The chair in these runs is the interim model.** The approved chair replaced it afterwards (ADR-0125 Amendment 1);
+  the cockpit tour has not been re-run with it.
 
 ## Last run
 

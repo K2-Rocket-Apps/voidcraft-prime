@@ -43,11 +43,11 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * committed into the mod source tree; it lives in {@code verification/chair-concepts/} as a {@code .java.txt} and
  * {@code capture.sh} copies it in for one run and takes it out again.
  *
- * <p>It photographs the two chairs as they stand today (the interim models) where they will stand: the Halcyon's
+ * <p>It photographs the two chairs, as the game's models draw them, where they stand: the Halcyon's
  * Conn seat in her cockpit, and a Captain's command chair set on the Endeavour's bridge behind her Captain's console
  * with {@code /setblock}. Each chair is photographed from the front, the side, behind, at three-quarters, and from
  * the seated eye with the rig lit. Around each chair it logs every block in a box, chair-local, so the concept
- * sheets can draw the proposed design in the real space it must fit.
+ * sheets can draw the design in the real space it must fit.
  */
 public final class ChairConcepts {
 

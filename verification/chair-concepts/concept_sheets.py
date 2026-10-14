@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Concept sheets for the two command chairs (master plan section 6.2), for the owner's review before any final model.
+"""Concept sheets for the two command chairs (master plan section 6.2). They were the owner's review before the final
+model; the owner approved the design, and the shipped models are now generated from the same box model.
 
-Draws the *proposed* final design of `voidcraft:conn_seat` and `voidcraft:command_chair` from a box model of the
+Draws the design of `voidcraft:conn_seat` and `voidcraft:command_chair` from a box model of the
 plan's §6.2 description: front, side, rear, three-quarter and the seated sightline (with where the hologram rig's
 glasses stand, from `RigPanel`). It then draws each chair into the real space it must fit, from the cells the
 in-game harness logged round each chair (cells.txt: the Halcyon's cockpit, the Endeavour's bridge), as a plan and a
-section with a standing 1.8 m figure, and lays the in-game photographs of the interim chairs beside it.
+section with a standing 1.8 m figure, and lays the in-game photographs of the chairs beside it.
 
-Nothing here is a game asset: the box models are a sketch for review, not the model the mod will ship.
+The boxes come from scripts/chair_design.py, which scripts/render-command-chairs.py also turns into the game's block
+models, so a sheet and the shipped model draw the same chair. Photographs taken before ADR-0125 Amendment 1 show the
+interim model.
 
 Usage: concept_sheets.py <out-dir>   (reads <out-dir>/cells.txt and <out-dir>/*.png; writes concept-*.png, fit-*.png)
 """
@@ -242,8 +245,8 @@ def concept_sheet(name, title, parts, out):
     sheet = Image.new("RGB", (1580, 1150), BACKGROUND)
     draw = ImageDraw.Draw(sheet)
     draw.text((20, 14), title, fill=INK, font=font(26))
-    draw.text((20, 48), "CONCEPT FOR REVIEW: the proposed final design (master plan section 6.2), drawn from a box sketch. "
-                        "Not the shipped model; the interim model is in the photographs.", fill=AMBER, font=font(15))
+    draw.text((20, 48), "THE APPROVED DESIGN (master plan section 6.2), drawn from scripts/chair_design.py, the box model "
+                        "the shipped block models are generated from.", fill=AMBER, font=font(15))
     sheet.paste(front, (20, 80))
     sheet.paste(side, (550, 80))
     sheet.paste(rear, (1060, 80))
@@ -359,8 +362,8 @@ def fit_sheet(ship, cells, parts, photos, out):
     sd = ImageDraw.Draw(sheet)
     sd.text((20, 14), "Fit: the proposed chair in the " + ship.capitalize() + "'s real space", fill=INK,
             font=font(26))
-    sd.text((20, 48), "Cells logged by the in-game harness round the chair; the outline is the section 6.2 concept; the "
-                      "photographs are the interim chair in place.", fill=AMBER, font=font(15))
+    sd.text((20, 48), "Cells logged by the in-game harness round the chair; the outline is the approved design; the "
+                      "photographs are the chair in place as the game draws it.", fill=AMBER, font=font(15))
     sheet.paste(plan, (20, 80))
     sheet.paste(section, (plan.size[0] + 40, 80))
     y = 80 + max(plan.size[1], section.size[1]) + 30

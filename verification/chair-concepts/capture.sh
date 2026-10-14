@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Photographs the two command chairs as they stand today (interim models) where they will stand, for the owner's
-# concept review before the final chair models are built (master plan Phase 5 gate): the Halcyon's Conn seat in her
-# cockpit, and a Captain's command chair set on the Endeavour's bridge behind her Captain's console. Each from the
-# front, the side, behind, at three-quarters, wide, and from the seated eye with the rig lit. It also logs every block
-# round each chair (cells.txt), which concept_sheets.py uses to draw the proposed design in the real space.
+# Photographs the two command chairs where they stand, as the shipped models draw them. It was the owner's concept
+# review before the final chair models were built (master plan Phase 5 gate), and now photographs those models: the
+# Halcyon's Conn seat in her cockpit, and a Captain's command chair set on the Endeavour's bridge behind her Captain's
+# console. Each from the front, the side, behind, at three-quarters, wide, and from the seated eye with the rig lit.
+# It also logs every block round each chair (cells.txt), which concept_sheets.py uses to draw the design
+# (scripts/chair_design.py) in the real space.
 #
 # Copies ChairConcepts.java.txt into the client source tree for one run and takes it out again, as the other tours do.
 #
