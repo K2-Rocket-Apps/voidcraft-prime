@@ -75,7 +75,12 @@ public final class MatchCommands {
                                                         "timeLimitSeconds")))))))
                 .then(Commands.literal("abort").executes(context -> run(context, control,
                         match -> match.abort(context.getSource().getTextName()))))
-                .then(Commands.literal("status").executes(context -> run(context, control, MatchControl::status))));
+                .then(Commands.literal("status").executes(context -> run(context, control, MatchControl::status)))
+                .then(Commands.literal("history").executes(context -> run(context, control,
+                        match -> match.history(5)))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
+                                .executes(context -> run(context, control, match -> match.history(
+                                        IntegerArgumentType.getInteger(context, "count")))))));
     }
 
     private static int start(CommandContext<CommandSourceStack> context,

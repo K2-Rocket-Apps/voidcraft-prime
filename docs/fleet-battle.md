@@ -115,6 +115,7 @@ It has its own permission node, `voidcraft.match.operator`, which resolves to va
 | `/vcmatch start [1\|2] [seconds]` | Starts a match: ships a side (default 1) and a time limit in seconds (10 to 3,600; default 900). Refused while another match, or (with the developer suite on) a developer scenario or spawned ship, holds the server; those are refused while a match does. |
 | `/vcmatch abort` | Ends the match from any state. It always reaches `IDLE`: from `RESETTING` at once, from anything else through a reset. |
 | `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. |
+| `/vcmatch history [n]` | Reads the most recent durable match summaries (default 5, range 1–100), under the same operator permission. Reports archive failures rather than hiding them. |
 
 The arena is fixed (see "The arena" above); `/vcmatch start` is refused while the crash sweep runs and while the arena
 is refused.
@@ -122,12 +123,57 @@ is refused.
 The log names every transition (`voidcraft-match`: `match 2: COUNTDOWN -> LIVE (countdown complete)`) and every result
 with its cause (`match 2 result: VICTORY for Side B, DEFEAT for Side A: every ship of Side A is DESTROYED (...)`).
 
+## Battle results (#319)
+
+At `ENDED`, every connected participant receives the same final report, with a chat summary as a fallback.
+An offline participant receives it if they reconnect before reset. The screen has an outcome banner, two team
+cards and separate human and AI Combat and Engineering MVP cards. **Ships** and **Crew** open compact tables;
+select a row with the mouse or arrow keys and press **Details** or Enter for its exact totals. Mouse wheel,
+Page Up/Down and Home/End scroll; **Back** or Backspace returns to the table. Long names and values have
+tooltips, and the layout is checked at 320×240 and 640×360 GUI sizes with Minecraft's actual font.
+
+The server's event-driven `MatchLedger` observes committed damage, paid shots, launches, completed repairs,
+station leases and combat-status transitions. Shield energy absorbed and hull energy spent are separate.
+Ship and side damage taken are exact; each ship's damage taken is divided equally among her registered crew
+(with a deterministic integer remainder). The actor detail labels this **crew share**: it is a statistical
+share of ship damage, not damage to the player's avatar. Time alive and time in each role are simulation ticks.
+Shots and hits are grouped as beam, spinal, torpedo, missile and other; a multi-target blast counts as one hit.
+
+Each enemy ship awards at most one official mission kill per match. The latest committed hostile source
+responsible for her initial loss of combat capability receives it; other hostile contributors in the previous
+60 simulation seconds receive assists. Friendly fire, refused damage and unrelated failures award nothing.
+Returning to operation and being knocked out again adds a **disable**, while later destruction is recorded
+separately without another official kill. Combat MVP ranks kills, then assists, then damage; Engineering MVP
+ranks completed repairs. Humans and AI are recognized separately. Match victory still reads actual ship combat
+status and ADR-0120's repair window, independently of these statistics.
+An operational ship counted out by #315's arena rule is labelled **OUT OF BOUNDS** in final results.
+It gains no damage kill/disable credit; its arena eligibility explains the outcome without publishing positions.
+
+The immutable public projection contains both sides' final totals and an opaque match UUID, with no participant
+UUIDs, server actor/ship keys, enemy components, positions, loadouts or sensor-only state. Its worst permitted
+encoding is 11,221 bytes including the packet prefix, below the 12 KiB wire cap. The alpha report allows four
+ships, 64 actor histories and 32 participants. Observational watching also supports the nine-ship cost fixture;
+every event queue is bounded and an overflow becomes a reported match failure. See
+[ADR-0125](decisions/0125-match-results-and-committed-credit.md) for attribution and disclosure decisions.
+
+Each ended, aborted or failed match is archived as schema-version-1 JSON at
+`<world>/voidcraft/matches/<matchId>.json`: definition and pacing, participant UUIDs, outcome and authoritative
+cause, full ledger, setup/live/reset timings and whole-server-tick percentiles. A bounded daemon writer makes
+atomic replacements; after cleanup it updates reset timing under the same UUID without changing frozen combat
+totals. `-Dvoidcraft.match.historyCount=<1-1000>` sets retention by count (default 100). Malformed or newer records
+are preserved and diagnosed. Shutdown flushes with a deadline, and disk or queue failures remain visible.
+
 ## Cost
 
 Idle, the runtime's tick is a field read (mean 39 ns). Staging two Endeavours took 8 to 11 s live. Each piece of
 staging's world work gets a tick of its own; the worst tick Voidcraft schedules measured 977 ms on the development
 container, but the tick that assembles a hull with Valkyrien Skies' own assembler measured up to 1,516 ms, over
 #313's 1,000 ms budget; #473 owns it. The numbers are in ADR-0122's "Measured cost".
+
+The ledger's measured callback sum in the Endeavour-versus-eight fixture was p95 34,800 ns and p99 81,200 ns per
+simulation tick, with p95 296 B and p99 1,048 B allocated. These measure ledger callbacks, not the full tick;
+ticks with no events cost zero in this measurement. Fixture, runtime, command and structured evidence are in
+[ledger-cost.md](../verification/issue-319-match-results/ledger-cost.md).
 
 ## Faults
 
@@ -154,6 +200,14 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 - `scripts/match-loop-smoke.sh` is the live check: a dedicated server with no developer flag, two consecutive matches
   started at the console, each reaching `ENDED` and `IDLE`, with `forceload query` back to its baseline and no ship
   active after each.
+- `./gradlew build` also runs `MatchLedgerTest`, `MatchResultsLifecycleTest` (two humans and an AI actor against
+  real committed damage, conservation, frozen publication and reset), public codec/layout tests and archive
+  round-trip, retention, restart and bounded-flush tests.
+- `python3 scripts/match-results-smoke.py` boots a production dedicated server and two real clients, checks
+  identical final packets and archive UUIDs, automatic reset and final durable timing, and audits all maximum
+  roster table/detail pages with the real client font. Captures and logs are retained in
+  `verification/issue-319-match-results/`.
+- `./gradlew :test --tests '*MatchLedgerFleetCostTest'` measures observer overhead in the existing fleet fixture.
 
 ## What it does not do yet
 
@@ -163,7 +217,6 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 | Seats offered to players, NPC crew in every unheld seat | #316, #336 |
 | Bot crew that fight | #317 |
 | Spawning, death, respawn and rejoin aboard; role kits and stored inventories | #318 |
-| A results screen and a match record | #319 |
 | A lobby and queue that start matches | #322 |
 | A fuller admin surface and a permissions-API node | #324 |
 | Several matches at once | #333 |

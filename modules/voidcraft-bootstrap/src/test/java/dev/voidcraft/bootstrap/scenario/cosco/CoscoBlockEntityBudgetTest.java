@@ -260,7 +260,7 @@ class CoscoBlockEntityBudgetTest {
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Matcher m = declaration.matcher(source.getValue());
             while (m.find()) {
-                String fqn = source.getKey().replace('/', '.').replaceAll("\\.java$", "");
+                String fqn = source.getKey().replace('\\', '.').replace('/', '.').replaceAll("\\.java$", "");
                 if (!fqn.endsWith("." + m.group(1))) {
                     continue;
                 }
