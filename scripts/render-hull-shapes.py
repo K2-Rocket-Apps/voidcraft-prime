@@ -131,15 +131,20 @@ def canopy_texture():
 def main():
     plating = "voidcraft:block/hull_plating"
     glass = "voidcraft:block/canopy_glass"
-    write_json("models/block/hull_slope.json", wedge(plating, False))
-    write_json("models/block/hull_slope_inverted.json", wedge(plating, True))
-    write_json("models/block/canopy_slope.json", wedge(glass, False))
-    write_json("models/block/canopy_glass.json", {"parent": "block/cube_all", "textures": {"all": glass}})
-    for name in ("hull_slope", "hull_slope_inverted", "canopy_slope"):
+    wedges = {
+        "hull_slope": wedge(plating, False),
+        "hull_slope_inverted": wedge(plating, True),
+        "canopy_slope": wedge(glass, False),
+    }
+    for name, model in wedges.items():
+        write_json("models/block/" + name + ".json", model)
+        # A mesh is not a vanilla block model, so no item model may name it as a parent: the item carries the
+        # mesh itself, as the consoles' items do.
+        write_json("models/item/" + name + ".json", model)
         write_json("blockstates/" + name + ".json", blockstate(name))
+    write_json("models/block/canopy_glass.json", {"parent": "block/cube_all", "textures": {"all": glass}})
     write_json("blockstates/canopy_glass.json", {"variants": {"": {"model": "voidcraft:block/canopy_glass"}}})
-    for name in ("hull_slope", "hull_slope_inverted", "canopy_glass", "canopy_slope"):
-        write_json("models/item/" + name + ".json", {"parent": "voidcraft:block/" + name})
+    write_json("models/item/canopy_glass.json", {"parent": "voidcraft:block/canopy_glass"})
     write_bytes("textures/block/canopy_glass.png", canopy_texture())
     # The mesh loader (StaticMeshModels) reads only the files an owned index names; this is this script's index.
     write_json("hull_shape_index.json", {"generated": dict(sorted(WRITTEN.items()))})

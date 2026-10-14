@@ -1,3 +1,172 @@
 {
-  "parent": "voidcraft:block/hull_slope_inverted"
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "voidcraft:block/hull_plating",
+    "t0": "voidcraft:block/hull_plating"
+  },
+  "voidcraft_mesh_v1": {
+    "vertices": [
+      [
+        0,
+        16,
+        0
+      ],
+      [
+        16,
+        16,
+        0
+      ],
+      [
+        16,
+        16,
+        16
+      ],
+      [
+        0,
+        16,
+        16
+      ],
+      [
+        0,
+        0,
+        16
+      ],
+      [
+        16,
+        0,
+        16
+      ]
+    ],
+    "faces": [
+      {
+        "texture": "#t0",
+        "uv": [
+          [
+            16,
+            0
+          ],
+          [
+            16,
+            16
+          ],
+          [
+            0,
+            16
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "vertices": [
+          3,
+          2,
+          1,
+          0
+        ],
+        "cullface": "up"
+      },
+      {
+        "texture": "#t0",
+        "uv": [
+          [
+            16,
+            0
+          ],
+          [
+            16,
+            16
+          ],
+          [
+            0,
+            16
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "vertices": [
+          4,
+          5,
+          2,
+          3
+        ],
+        "cullface": "south"
+      },
+      {
+        "texture": "#t0",
+        "uv": [
+          [
+            16,
+            0
+          ],
+          [
+            16,
+            16
+          ],
+          [
+            0,
+            16
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "vertices": [
+          1,
+          5,
+          4,
+          0
+        ]
+      },
+      {
+        "texture": "#t0",
+        "uv": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            16
+          ],
+          [
+            16,
+            16
+          ]
+        ],
+        "vertices": [
+          4,
+          3,
+          0
+        ],
+        "cullface": "west"
+      },
+      {
+        "texture": "#t0",
+        "uv": [
+          [
+            16,
+            16
+          ],
+          [
+            16,
+            0
+          ],
+          [
+            0,
+            16
+          ]
+        ],
+        "vertices": [
+          2,
+          5,
+          1
+        ],
+        "cullface": "east"
+      }
+    ]
+  }
 }

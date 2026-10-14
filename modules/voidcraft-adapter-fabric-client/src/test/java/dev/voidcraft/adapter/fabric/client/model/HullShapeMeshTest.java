@@ -59,19 +59,29 @@ class HullShapeMeshTest {
                 ? FileSystems.newFileSystem(anchor.toURI(), Map.of()) : null) {
             Path models = (jar == null ? Path.of(anchor.toURI()) : jar.provider().getPath(anchor.toURI()))
                     .getParent().getParent();
-            int meshes = 0;
+            Set<String> meshes = new HashSet<>();
+            Map<String, String> parents = new java.util.HashMap<>();
             for (String kind : List.of("block", "item")) {
                 try (Stream<Path> files = Files.list(models.resolve(kind))) {
                     for (Path file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
-                        if (Files.readString(file).contains("\"voidcraft_mesh_v1\"")) {
-                            meshes++;
+                        String name = file.getFileName().toString().replace(".json", "");
+                        JsonObject model = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+                        if (model.has("voidcraft_mesh_v1")) {
+                            meshes.add("voidcraft:" + kind + "/" + name);
                             String path = "models/" + kind + "/" + file.getFileName();
                             assertTrue(indexed.contains(path), path + " carries a mesh no owned index names");
+                        }
+                        if (model.has("parent")) {
+                            parents.put(kind + "/" + name, model.get("parent").getAsString());
                         }
                     }
                 }
             }
-            assertTrue(meshes >= 3, "found only " + meshes + " mesh models");
+            assertTrue(meshes.size() >= 3, "found only " + meshes.size() + " mesh models");
+            // A loaded mesh is not a vanilla block model: a model that names one as its parent fails the whole
+            // resource reload ("BlockModel parent has to be a block model").
+            parents.forEach((model, parent) -> assertTrue(!meshes.contains(parent),
+                    model + " names the mesh " + parent + " as its parent"));
         }
     }
 
