@@ -190,6 +190,8 @@ public final class SoloPilot {
             if (--left[0] > 0) {
                 return false;
             }
+            // Cleared before the retry, so a retry that succeeds leaves nothing pending; one that fails sets its own.
+            pending = null;
             find(c, seq, next);
             return pending == null;
         };
