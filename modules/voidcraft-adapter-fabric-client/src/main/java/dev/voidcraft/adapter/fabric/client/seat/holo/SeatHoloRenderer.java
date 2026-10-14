@@ -153,7 +153,9 @@ public final class SeatHoloRenderer {
 
     /** @return whether the seat's screen HUD owns the screen: seated, rig drawn, first person */
     public static boolean cockpitHud() {
-        return LIFECYCLE.visible() && SeatClientState.seated()
+        // Seated, or folding away in the moment after standing up: the fold is the HUD's own to draw.
+        return LIFECYCLE.visible()
+                && (SeatClientState.seated() || LIFECYCLE.state() == HoloRigLifecycle.State.SHUTTING_DOWN)
                 && Minecraft.getInstance().options.getCameraType().isFirstPerson();
     }
 

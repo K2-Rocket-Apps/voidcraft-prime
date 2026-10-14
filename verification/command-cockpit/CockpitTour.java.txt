@@ -292,7 +292,9 @@ public final class CockpitTour {
         add("blackout", 4, () -> command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
                 chair.getX() - 1, chair.getY() - 2, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 2,
                 chair.getZ() - 13)));
-        add("blackout", 2, () -> grab(client, "24-power-failing"));
+        // The ship's systems report follows the plant within a second or two; the HUD reacts to the report.
+        add("blackout", 2, () -> hold(200, CockpitTour::noPower));
+        add("blackout", 6, () -> grab(client, "24-power-failing"));
         add("blackout", 30, () -> grab(client, "25-power-failed"));
         // Stand up: the rig folds away.
         // The hold is 0.6 s (12 ticks), the server stands the player on the next tick, and the fold runs 0.4 s.
@@ -308,6 +310,15 @@ public final class CockpitTour {
         holdUntil = condition;
         holdLeft = limit;
         holdLimit = limit;
+    }
+
+    /** Whether the seat's systems report says the plant generates nothing and could generate nothing. */
+    private static boolean noPower() {
+        return VsClientShipTransforms.shipCarrying(Minecraft.getInstance().player)
+                .flatMap(dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState::projection)
+                .map(report -> report.power().available() && report.power().generationWatts() == 0
+                        && report.power().generationCapacityWatts() == 0)
+                .orElse(false);
     }
 
     /** Whether the designated contact's lock has completed, from the seat's own lock report. */

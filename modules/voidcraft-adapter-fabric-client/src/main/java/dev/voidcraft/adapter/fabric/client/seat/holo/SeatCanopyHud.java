@@ -44,8 +44,10 @@ public final class SeatCanopyHud {
 
     private static void render(GuiGraphics graphics, float tickDelta) {
         Minecraft minecraft = Minecraft.getInstance();
+        boolean seated = SeatClientState.seated();
+        boolean cockpit = SeatHoloRenderer.cockpitHud();
         if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen != null
-                || !SeatClientState.seated()) {
+                || (!seated && !cockpit)) {
             return;
         }
         AccessibilityConfig accessibility = AccessibilityHolder.get();
@@ -53,10 +55,11 @@ public final class SeatCanopyHud {
         int height = graphics.guiHeight();
         Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
         // In first person the cockpit's own HUD carries everything, and the way out stands above its lower displays.
-        boolean cockpit = SeatHoloRenderer.cockpitHud();
-        holds(graphics, minecraft, width, height, accessibility, cockpit);
-        if (!SeatHoloRenderer.lit() || noPower(ship)) {
-            hint(graphics, minecraft, width, height, accessibility, cockpit);
+        if (seated) {
+            holds(graphics, minecraft, width, height, accessibility, cockpit);
+            if (!SeatHoloRenderer.lit() || noPower(ship)) {
+                hint(graphics, minecraft, width, height, accessibility, cockpit);
+            }
         }
         if (!SeatHoloRenderer.visible()) {
             return;
