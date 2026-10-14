@@ -65,6 +65,10 @@ public final class CockpitTour {
 
     private static Phase phase = Phase.TITLE;
     private static int waitTicks;
+    /** A condition the tour waits on, at most holdLimit ticks, before its next step. */
+    private static java.util.function.BooleanSupplier holdUntil;
+    private static int holdLeft;
+    private static int holdLimit;
     private static int findAttempts;
     private static int stepIndex;
     private static int shots;
@@ -104,6 +108,14 @@ public final class CockpitTour {
         if (waitTicks > 0) {
             waitTicks--;
             return;
+        }
+        if (holdUntil != null) {
+            if (!holdUntil.getAsBoolean() && holdLeft-- > 0) {
+                return;
+            }
+            LOGGER.info("{} hold ended: {} after {} ticks", TAG, holdUntil.getAsBoolean() ? "met" : "timed out",
+                    holdLimit - Math.max(0, holdLeft));
+            holdUntil = null;
         }
         switch (phase) {
             case TITLE -> createWorld(client);
@@ -249,7 +261,8 @@ public final class CockpitTour {
         });
         add("acquiring", 2, () -> grab(client, "14-acquiring"));
         add("acquiring", 14, () -> grab(client, "15-acquiring-later"));
-        add("locked", 60, () -> LOGGER.info("{} designated={}", TAG, designated()));
+        add("locked", 2, () -> hold(600, CockpitTour::locked));
+        add("locked", 20, () -> LOGGER.info("{} designated={} locked={}", TAG, designated(), locked()));
         add("locked", 2, () -> grab(client, "16-target-locked"));
         // Fire, and the answer on the reticle.
         add("fire", 3, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
@@ -288,6 +301,23 @@ public final class CockpitTour {
         add("stood", 30, () -> LOGGER.info("{} stood seated={} visible={}", TAG, SeatClientState.seated(),
                 SeatHoloRenderer.visible()));
         add("stood", 2, () -> grab(client, "28-stood-up"));
+    }
+
+    private static void hold(int limit, java.util.function.BooleanSupplier condition) {
+        holdUntil = condition;
+        holdLeft = limit;
+        holdLimit = limit;
+    }
+
+    /** Whether the designated contact's lock has completed, from the seat's own lock report. */
+    private static boolean locked() {
+        var locks = ScienceClientState.locks();
+        for (int i = 0; i < locks.size(); i++) {
+            if (locks.track(i).readout().state() == dev.voidcraft.model.lock.LockState.LOCKED) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean designated() {
