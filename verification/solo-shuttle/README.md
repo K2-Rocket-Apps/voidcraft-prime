@@ -29,8 +29,13 @@ The run writes to `build/reports/solo-shuttle/`:
 - It reads one action a line from `run/solo-client/solo-control.txt`, does it the way a player would, and logs
   `SOLOPILOT <n> done ...`:
   - a right-click through `MultiPlayerGameMode.useItemOn`;
-  - keys held or clicked through Minecraft's own `KeyMapping`s;
+  - keys held or clicked through Minecraft's own `KeyMapping`s, and roll right and all stop held by mapping name
+    (`holdmap`), because it cannot press a physical key;
   - the respawn button.
+- **Boarding is not walking.** `board` and `boardsit` put the pilot on her deck in front of the seat with a client
+  `/tp` (the pilot is an operator in Creative), from where the client draws her that tick: `boardsit` repeats it every
+  tick for ten ticks so a drifting hull is tracked, then right-clicks the seat four ticks after the last one. No ship
+  transform on the client is a failure, never a teleport to shipyard coordinates.
 - The script waits for each action's `done` line before the next step.
 
 **The server console** does what keys cannot:
@@ -48,21 +53,22 @@ and every fire result on `voidcraft/fire-result`.
 
 | Beat | Key or action | Judged from |
 |---|---|---|
-| seat | right-click | `Pilot sat in the conn seat`; `inspect station` shows a CONN seat holding a lease; the client rides the seat |
-| 12 axes | W S A D Space Ctrl, the four arrows, Z C, each held 4 s | `inspect flight` line 1, read twice while the key is held: full deflection on that axis alone, with a holder. Line 9: her velocity (in her own frame) or turn rate on that axis moved the way the key says between the two readings |
+| seat | right-click | `Pilot sat in the conn seat`; `inspect station`'s Conn `StationLine` names one holder, a lease and a holder actor, and an open Conn `SeatLine` of that actor holds that lease; the client rides the seat. Every later "leased" beat must name the same actor; every "free" beat names no holder, lease or actor |
+| 12 axes | W S A D Space Ctrl, the four arrows, Z C, each held 120 ticks | `inspect flight` read once before the key goes down and twice while it is held. Line 1: full deflection on that axis alone with the Helm's own sign (`HelmManeuvers`: pitch up is `-1`), with a holder. Line 6: the physics thread applied her frame to the Valkyrien Skies ship the client rides. Line 9: a translation is judged on her velocity in her own frame between the two held readings; a turn on her attitude against the reading before the key, more than 0.5° the way the key says (pitch up raises the bow's elevation, yaw to port lowers the heading, roll to port lowers her port side) |
 | throttle | G G R | line 1a's lever goes down, then up |
 | pips | F6, F9 | line 1a `power=E8 …`, then `E4 S4 W4` |
-| shields | keypad 8 | six Engineering allocation requests sent from the seat; none refused by the command pipeline |
-| lock | Y, then U only if needed | `inspect lock` reads `state=LOCKED` |
-| fire | left mouse | a bank fire result for Pilot with a phaser or beam fired |
-| torpedo | right mouse | a bank fire result with a launcher fired |
-| hit | `shield hit` off her nose | `inspect shield` FORWARD charge falls, and the pilot's own client's systems report shows the drop |
+| shields | keypad 8 | exactly one Engineering allocation key per face with an emitter: FORWARD's high key, every other armed face's low key; none refused by the command pipeline |
+| lock | Y, then U only if needed | a lock transition `->LOCKED` for the pilot's seat (the station's holder actor) on the drone (the other ship in the ship list) |
+| fire | left mouse | a fire result for Pilot on her ship with selector `AllBearing`, a phaser or beam fired |
+| torpedo | right mouse | a fire result for Pilot on her ship with selector `Family[LAUNCHER]`, a launcher fired |
+| hit | `shield hit` off her nose | `inspect shield`'s last hit is none before and her `FORWARD` hit with `causeRef=devcommand` after; FORWARD charge falls on the server and in the pilot's own client's systems report |
 | release / take | Backspace held 26 ticks, then a 2-tick tap | `released control and stays seated`; the lease is gone and the client still rides; after the tap the lease is back |
 | stand | `fill` her plant out, then Sneak held | the client's report shows zero generation; the pilot is up within 20 ticks (`stood up: stood up`); the station is free |
 | resit | right-click with the plant still dead | a lease again |
 | dimension | `execute in minecraft:overworld run tp` | `left the seat: left the level`; the station is free; he goes back aboard and sits |
 | death | `kill` | `left the seat: died`; the station is free; he respawns, goes back aboard and sits |
 | kick | `kick` | `stood up: disconnected`; the station is free |
+| stop | `stop` | `All dimensions are saved`, and no crash report |
 
 ## What it does not prove
 
@@ -71,7 +77,10 @@ and every fire result on `voidcraft/fire-result`.
 - **A ship unloading under a seated pilot.** That end is not exercised.
 - **The mouse.** Mouse flight and the wheel are not exercised. Flight is from the keys only.
 - **Point defence (O) and Captain claims.** Neither is exercised (the Halcyon's seat is a Conn seat).
-- **Shield focus in effect.** The judge reads that the six requests went out and none was refused. It does not read
+- **The physical key.** `HelmFlightView` reads a flight key's bound keyboard key as well as its mapping, so a pilot's C
+  rolls her even when vanilla's hotbar activator holds the key. The harness holds mappings, not keys, so that path is
+  covered by `HelmFlightKeyHeldTest` only, not by this run.
+- **Shield focus in effect.** The judge reads which requests went out and that none was refused. It does not read
   the allocation the shield system applied: no `inspect` line prints it.
 - **Frame time and looks.** The client renders in software under Xvfb. `verification/command-cockpit/` is the visual
   tour.

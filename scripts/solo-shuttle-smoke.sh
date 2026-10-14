@@ -196,17 +196,19 @@ start_client() {
     remember XVFB_PID "${xvfb_pid}"
 }
 
-# One stick axis: the stick centred first (X, all-stop: no brake, so the judge compares two readings, not one), then
-# the key held four seconds with the flight chain read twice while it is, about 1.5 s apart.
+# One stick axis: the stick centred first (X, all-stop: no brake, so the judge compares readings, not one), the flight
+# chain read once before the key goes down, then the key held six seconds (120 ticks, past both readings) with the
+# chain read twice while it is, about 1.5 s apart.
 axis() {
     local name="$1" key="$2"
     pilot holdmap key.voidcraft.helm.all_stop 30
     sleep 1
     beat "AXIS-${name}"
+    inspect flight
     if [[ "${key}" == map:* ]]; then
-        pilot_start holdmap "${key#map:}" 80
+        pilot_start holdmap "${key#map:}" 120
     else
-        pilot_start hold "${key}" 80
+        pilot_start hold "${key}" 120
     fi
     wait_log "${client_log}" "SOLOPILOT ${pilot_seq} holding" 20 || true
     sleep 0.8

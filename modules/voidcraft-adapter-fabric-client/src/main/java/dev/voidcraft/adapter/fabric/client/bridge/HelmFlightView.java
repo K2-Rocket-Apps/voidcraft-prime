@@ -83,14 +83,30 @@ public final class HelmFlightView {
     }
 
     private static boolean held(KeyMapping mapping) {
-        if (mapping.isDown()) {
+        long window = Minecraft.getInstance().getWindow().getWindow();
+        return held(mapping.isDown(), KeyBindingHelper.getBoundKeyOf(mapping),
+                key -> InputConstants.isKeyDown(window, key));
+    }
+
+    /**
+     * Whether a flight key is held: its mapping says so, or the keyboard key it is bound to is physically down.
+     * Minecraft gives one key to one mapping, so a Helm key that shares its default with a vanilla one (C and X are
+     * the save- and load-hotbar activators) can read up while the pilot holds it; the physical key cannot. A mouse
+     * button or an unbound mapping is read from the mapping alone.
+     *
+     * @param mapped the mapping's own state
+     * @param bound the key the mapping is bound to
+     * @param physicallyDown whether a GLFW key code is down on the window
+     * @return whether the key is held
+     */
+    static boolean held(boolean mapped, InputConstants.Key bound, java.util.function.IntPredicate physicallyDown) {
+        if (mapped) {
             return true;
         }
-        InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(mapping);
         if (bound.getType() != InputConstants.Type.KEYSYM || bound.getValue() == InputConstants.UNKNOWN.getValue()) {
             return false;
         }
-        return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), bound.getValue());
+        return physicallyDown.test(bound.getValue());
     }
 
     private static KeyMapping key(String name, int glfwKey) {

@@ -132,7 +132,8 @@ public final class SoloPilot {
             case "status" -> done(seq, status(client));
             case "nose" -> {
                 Vector3d at = local(client, 0, 0.6, 6.5);
-                done(seq, String.format(Locale.ROOT, "nose %.2f %.2f %.2f", at.x, at.y, at.z));
+                done(seq, at == null ? "nose unknown: no ship transform"
+                        : String.format(Locale.ROOT, "nose %.2f %.2f %.2f", at.x, at.y, at.z));
             }
             case "respawn" -> respawn(client, seq);
             case "goto" -> goTo(client, seq);
@@ -197,6 +198,10 @@ public final class SoloPilot {
     /** Stands the player on the cockpit deck in front of the seat, where a walk in would bring them. */
     private static void board(Minecraft client, String seq) {
         Vector3d stand = local(client, 0, 0.1, 1.4);
+        if (stand == null) {
+            done(seq, "boarded=false: no ship transform");
+            return;
+        }
         lastBoardWorld = stand;
         command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
         int[] left = {30};
@@ -236,6 +241,10 @@ public final class SoloPilot {
         pending = c -> {
             if (left[0] > 4) {
                 Vector3d stand = local(c, 0, 0.1, 1.4);
+                if (stand == null) {
+                    done(seq, "use NO_SHIP_TRANSFORM riding=false");
+                    return true;
+                }
                 lastBoardWorld = stand;
                 command(c, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
             }
@@ -363,14 +372,17 @@ public final class SoloPilot {
 
     // ------------------------------------------------------------------ hands and eyes
 
-    /** A chair-local point in metres (x right, y up, z where the pilot looks) from the chair cell's floor centre. */
+    /**
+     * A chair-local point in metres (x right, y up, z where the pilot looks) from the chair cell's floor centre, in the
+     * world, or null when the client draws no transform for her.
+     */
     private static Vector3d local(Minecraft client, double x, double y, double z) {
         Direction right = facing.getCounterClockWise();
         double sx = chair.getX() + 0.5 + right.getStepX() * x + facing.getStepX() * z;
         double sz = chair.getZ() + 0.5 + right.getStepZ() * x + facing.getStepZ() * z;
-        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
-                .orElse(new org.joml.Matrix4d());
-        return transform.transformPosition(new Vector3d(sx, chair.getY() + y, sz));
+        // No transform is a failure, never the identity: shipyard coordinates are millions of blocks from her.
+        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId).orElse(null);
+        return transform == null ? null : transform.transformPosition(new Vector3d(sx, chair.getY() + y, sz));
     }
 
     private static InputConstants.Key key(String name) {
