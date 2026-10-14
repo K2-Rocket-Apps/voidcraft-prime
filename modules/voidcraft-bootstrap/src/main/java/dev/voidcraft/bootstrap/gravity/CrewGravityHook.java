@@ -127,7 +127,11 @@ public final class CrewGravityHook {
 
             @Override
             public void announce(boolean held) {
-                CrewGravityPacket.announce(player, held);
+                // A rider is let go because the seat holds them now: "you are weightless" would be untrue of a
+                // pilot strapped into a chair, so only a release that leaves the player loose is announced.
+                if (held || !player.isPassenger()) {
+                    CrewGravityPacket.announce(player, held);
+                }
             }
         };
     }

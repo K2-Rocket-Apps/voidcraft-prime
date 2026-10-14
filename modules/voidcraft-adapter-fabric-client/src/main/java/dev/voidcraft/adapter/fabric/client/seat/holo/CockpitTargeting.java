@@ -116,36 +116,38 @@ final class CockpitTargeting {
         double x = mark.x();
         double y = mark.y();
         double h = Math.max(5.0, mark.halfSize());
-        double arm = Math.max(2.5, h * 0.42);
+        // The box is as wide as the fix is loose; its corners stay short and fine whatever its size, so a loose fix
+        // close by never draws heavy lines across the view.
+        double arm = Math.min(10.0, Math.max(2.5, h * 0.42));
+        double edge = h > 40.0 ? s * 0.6 : s;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 double cx = x + sx * h;
                 double cy = y + sy * h;
-                ink.line(cx, cy, cx - sx * arm, cy, rgb, s);
-                ink.line(cx, cy, cx, cy - sy * arm, rgb, s);
+                ink.line(cx, cy, cx - sx * arm, cy, rgb, edge);
+                ink.line(cx, cy, cx, cy - sy * arm, rgb, edge);
             }
         }
+        // The designator, the lock and its progress hug the believed position itself, not the box.
+        double ring = Math.min(h * 0.8, 13.0);
         if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
-            // The designator: a small caret over the box, pointing down at it.
-            double top = y - h - 3.0;
+            double top = y - ring - 4.0;
             ink.line(x - 3.0, top - 3.0, x, top, rgb, s);
             ink.line(x, top, x + 3.0, top - 3.0, rgb, s);
         }
         LockState lock = mark.lockOrNull();
         if (lock == LockState.LOCKED) {
-            // Locked: a diamond round the box, turning slowly, in the hostile red whatever the relation.
-            double r = h * 1.45 + 2.0;
+            // Locked: a diamond round the position, turning slowly, in the hostile red whatever the relation.
             double spin = still ? 0.0 : (nowMs % 6000L) / 6000.0 * Math.PI / 2.0;
             for (int i = 0; i < 4; i++) {
                 double a0 = spin + i * Math.PI / 2.0;
                 double a1 = a0 + Math.PI / 2.0;
-                ink.line(x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r,
-                        HudInk.RED, 0.9 * s);
+                ink.line(x + Math.cos(a0) * ring, y + Math.sin(a0) * ring, x + Math.cos(a1) * ring,
+                        y + Math.sin(a1) * ring, HudInk.RED, 0.9 * s);
             }
         } else if (lock == LockState.ACQUIRING || lock == LockState.DEGRADED) {
             double progress = mark.lockProgressPermille() / 1000.0;
-            double r = h * 1.45 + 2.0;
-            ink.arc(x, y, r, -Math.PI / 2.0, -Math.PI / 2.0 + Math.PI * 2.0 * progress, HudInk.AMBER, 0.9 * s);
+            ink.arc(x, y, ring, -Math.PI / 2.0, -Math.PI / 2.0 + Math.PI * 2.0 * progress, HudInk.AMBER, 0.9 * s);
         }
         if (mark.occluded()) {
             ink.hair(x - h, y + h + 2.0, x + h, y + h + 2.0, rgb, s * 0.5);

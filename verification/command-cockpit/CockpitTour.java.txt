@@ -288,16 +288,17 @@ public final class CockpitTour {
         add("third-person", 20, () -> client.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         add("third-person", 2, () -> grab(client, "23-third-person-front"));
         add("first-person", 20, () -> client.options.setCameraType(CameraType.FIRST_PERSON));
-        // The plant fails.
+        // The plant fails: her three cores and her battery, two cells under the raised seat, are cut out.
         add("blackout", 4, () -> command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
-                chair.getX() - 1, chair.getY() - 1, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 1,
+                chair.getX() - 1, chair.getY() - 2, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 2,
                 chair.getZ() - 13)));
         add("blackout", 2, () -> grab(client, "24-power-failing"));
         add("blackout", 30, () -> grab(client, "25-power-failed"));
         // Stand up: the rig folds away.
-        add("stand", 1, () -> standTicks = 30);
+        // The hold is 0.6 s (12 ticks), the server stands the player on the next tick, and the fold runs 0.4 s.
+        add("stand", 13, () -> standTicks = 30);
         add("shutdown", 3, () -> grab(client, "26-shutdown-a"));
-        add("shutdown", 4, () -> grab(client, "27-shutdown-b"));
+        add("shutdown", 3, () -> grab(client, "27-shutdown-b"));
         add("stood", 30, () -> LOGGER.info("{} stood seated={} visible={}", TAG, SeatClientState.seated(),
                 SeatHoloRenderer.visible()));
         add("stood", 2, () -> grab(client, "28-stood-up"));
