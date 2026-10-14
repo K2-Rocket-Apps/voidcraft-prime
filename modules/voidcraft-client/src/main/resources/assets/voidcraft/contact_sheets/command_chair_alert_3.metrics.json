@@ -1,9 +1,9 @@
 {
   "model": "command_chair_alert_3",
-  "quad_budget": 260,
-  "quads": 197,
+  "quad_budget": 303,
+  "quads": 303,
   "resolution": 128,
-  "texture_png_bytes": 4171,
+  "texture_png_bytes": 6048,
   "texture_rgba_bytes": 65536,
   "textures": [
     "command_chair_alert_3.png"
