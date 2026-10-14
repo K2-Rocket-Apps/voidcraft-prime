@@ -147,7 +147,8 @@ public final class HalcyonHull {
             new BlockCell(-3, 0, -6), new BlockCell(3, 0, -6));
     /** Strafe and yaw: one at each end of each side, exhausting outboard; the aft pair in the nacelles' flanks. */
     public static final List<BlockCell> SIDE_THRUSTERS = List.of(
-            new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
+            new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(HALF_WIDTH, 2, CANOPY_FROM - 1),
+            new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
     /** Astern: at the bow either side of the canopy, exhausting forward. */
     public static final List<BlockCell> REVERSE_THRUSTERS =
             List.of(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW));

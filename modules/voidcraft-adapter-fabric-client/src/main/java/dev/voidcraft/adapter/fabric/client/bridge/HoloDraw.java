@@ -21,13 +21,13 @@ import org.joml.Matrix4f;
  * them, which is what makes the overlays read as projected light, and is also why their order within a
  * pass does not matter. Panels and text go back to ordinary blending ({@link #normal}).
  */
-final class HoloDraw {
+public final class HoloDraw {
 
     private HoloDraw() {
     }
 
     /** Switches to additive blending for the hologram's passes. */
-    static void additive() {
+    public static void additive() {
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
         RenderSystem.disableCull();
@@ -40,7 +40,7 @@ final class HoloDraw {
      * fills drawn between passes leave their own render state behind: a pass that trusted it drew its
      * leaders black, or lost every quad the cull test saw from behind.
      */
-    static void normal() {
+    public static void normal() {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
@@ -49,7 +49,7 @@ final class HoloDraw {
     }
 
     /** Restores the state a GUI screen expects after the display has drawn. */
-    static void restore() {
+    public static void restore() {
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         if (buffer.building()) {
             // A pass that threw half way leaves the shared builder open; close it and drop what it held
@@ -62,47 +62,47 @@ final class HoloDraw {
         RenderSystem.disableBlend();
     }
 
-    static BufferBuilder begin() {
+    public static BufferBuilder begin() {
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         return buffer;
     }
 
     /** Draws what was built since {@link #begin}; a pass that built nothing issues no draw at all. */
-    static void end() {
+    public static void end() {
         BufferBuilder.RenderedBuffer rendered = Tesselator.getInstance().getBuilder().endOrDiscardIfEmpty();
         if (rendered != null) {
             BufferUploader.drawWithShader(rendered);
         }
     }
 
-    static void vertex(BufferBuilder buffer, Matrix4f pose, double x, double y, int argb) {
+    public static void vertex(BufferBuilder buffer, Matrix4f pose, double x, double y, int argb) {
         buffer.vertex(pose, (float) x, (float) y, 0.0f)
                 .color((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF)
                 .endVertex();
     }
 
-    static void quad(BufferBuilder buffer, Matrix4f pose, double x0, double y0, double x1, double y1, int argb) {
+    public static void quad(BufferBuilder buffer, Matrix4f pose, double x0, double y0, double x1, double y1, int argb) {
         vertex(buffer, pose, x0, y0, argb);
         vertex(buffer, pose, x0, y1, argb);
         vertex(buffer, pose, x1, y1, argb);
         vertex(buffer, pose, x1, y0, argb);
     }
 
-    static void diamond(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int argb) {
+    public static void diamond(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int argb) {
         vertex(buffer, pose, x, y - r, argb);
         vertex(buffer, pose, x - r, y, argb);
         vertex(buffer, pose, x, y + r, argb);
         vertex(buffer, pose, x + r, y, argb);
     }
 
-    static void line(BufferBuilder buffer, Matrix4f pose, double ax, double ay, double bx, double by,
+    public static void line(BufferBuilder buffer, Matrix4f pose, double ax, double ay, double bx, double by,
             double halfWidth, int argb) {
         line(buffer, pose, ax, ay, bx, by, halfWidth, argb, argb);
     }
 
     /** A line whose colour runs from one end's to the other's. */
-    static void line(BufferBuilder buffer, Matrix4f pose, double ax, double ay, double bx, double by,
+    public static void line(BufferBuilder buffer, Matrix4f pose, double ax, double ay, double bx, double by,
             double halfWidth, int fromArgb, int toArgb) {
         double dx = bx - ax;
         double dy = by - ay;
@@ -119,7 +119,7 @@ final class HoloDraw {
     }
 
     /** A screen-space arc from one angle to another, radians, clockwise on screen as they grow. */
-    static void arc(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double from, double to,
+    public static void arc(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double from, double to,
             double halfWidth, int argb) {
         int steps = Math.max(2, (int) Math.ceil(Math.abs(to - from) / 0.2));
         for (int i = 0; i < steps; i++) {
@@ -136,12 +136,12 @@ final class HoloDraw {
         }
     }
 
-    static void circle(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double halfWidth, int argb) {
+    public static void circle(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double halfWidth, int argb) {
         arc(buffer, pose, x, y, r, 0.0, 2.0 * Math.PI, halfWidth, argb);
     }
 
     /** A soft round glow: its centre's colour fading to its edge's. */
-    static void glow(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int centreArgb, int edgeArgb) {
+    public static void glow(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int centreArgb, int edgeArgb) {
         int steps = 16;
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;
@@ -160,52 +160,52 @@ final class HoloDraw {
     // line takes each end's, so it passes behind the hull exactly where the hull is in front of it.
 
     /** Starts a batch of marks in the hologram's depth. */
-    static BufferBuilder beginDepth() {
+    public static BufferBuilder beginDepth() {
         return begin();
     }
 
-    static void vertex(BufferBuilder buffer, double x, double y, double z, int argb) {
+    public static void vertex(BufferBuilder buffer, double x, double y, double z, int argb) {
         buffer.vertex(x, y, z)
                 .color((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF)
                 .endVertex();
     }
 
     /** A point projected by the hologram's camera: GUI x, GUI y and depth. */
-    static void vertex(BufferBuilder buffer, double[] at, int argb) {
+    public static void vertex(BufferBuilder buffer, double[] at, int argb) {
         vertex(buffer, at[0], at[1], at[2], argb);
     }
 
-    static void quad(BufferBuilder buffer, double x0, double y0, double x1, double y1, double z, int argb) {
+    public static void quad(BufferBuilder buffer, double x0, double y0, double x1, double y1, double z, int argb) {
         vertex(buffer, x0, y0, z, argb);
         vertex(buffer, x0, y1, z, argb);
         vertex(buffer, x1, y1, z, argb);
         vertex(buffer, x1, y0, z, argb);
     }
 
-    static void diamond(BufferBuilder buffer, double[] at, double r, int argb) {
+    public static void diamond(BufferBuilder buffer, double[] at, double r, int argb) {
         vertex(buffer, at[0], at[1] - r, at[2], argb);
         vertex(buffer, at[0] - r, at[1], at[2], argb);
         vertex(buffer, at[0], at[1] + r, at[2], argb);
         vertex(buffer, at[0] + r, at[1], at[2], argb);
     }
 
-    static void diamond(BufferBuilder buffer, double x, double y, double z, double r, int argb) {
+    public static void diamond(BufferBuilder buffer, double x, double y, double z, double r, int argb) {
         vertex(buffer, x, y - r, z, argb);
         vertex(buffer, x - r, y, z, argb);
         vertex(buffer, x, y + r, z, argb);
         vertex(buffer, x + r, y, z, argb);
     }
 
-    static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int argb) {
+    public static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int argb) {
         line(buffer, a, b, halfWidth, argb, argb);
     }
 
     /** A line between two projected points, its colour running from one end's to the other's. */
-    static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int fromArgb, int toArgb) {
+    public static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int fromArgb, int toArgb) {
         line(buffer, a[0], a[1], a[2], b[0], b[1], b[2], halfWidth, fromArgb, toArgb);
     }
 
-    static void line(BufferBuilder buffer, double ax, double ay, double az, double bx, double by, double bz,
+    public static void line(BufferBuilder buffer, double ax, double ay, double az, double bx, double by, double bz,
             double halfWidth, int fromArgb, int toArgb) {
         double dx = bx - ax;
         double dy = by - ay;
@@ -221,7 +221,7 @@ final class HoloDraw {
         vertex(buffer, ax - nx, ay - ny, az, fromArgb);
     }
 
-    static void arc(BufferBuilder buffer, double[] at, double r, double from, double to, double halfWidth, int argb) {
+    public static void arc(BufferBuilder buffer, double[] at, double r, double from, double to, double halfWidth, int argb) {
         int steps = Math.max(2, (int) Math.ceil(Math.abs(to - from) / 0.2));
         for (int i = 0; i < steps; i++) {
             double a0 = from + (to - from) * i / steps;
@@ -237,15 +237,15 @@ final class HoloDraw {
         }
     }
 
-    static void circle(BufferBuilder buffer, double[] at, double r, double halfWidth, int argb) {
+    public static void circle(BufferBuilder buffer, double[] at, double r, double halfWidth, int argb) {
         arc(buffer, at, r, 0.0, 2.0 * Math.PI, halfWidth, argb);
     }
 
-    static void glow(BufferBuilder buffer, double[] at, double r, int centreArgb, int edgeArgb) {
+    public static void glow(BufferBuilder buffer, double[] at, double r, int centreArgb, int edgeArgb) {
         glow(buffer, at[0], at[1], at[2], r, centreArgb, edgeArgb);
     }
 
-    static void glow(BufferBuilder buffer, double x, double y, double z, double r, int centreArgb, int edgeArgb) {
+    public static void glow(BufferBuilder buffer, double x, double y, double z, double r, int centreArgb, int edgeArgb) {
         int steps = 16;
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;
@@ -264,7 +264,7 @@ final class HoloDraw {
      * @param factor what to multiply its alpha by
      * @return the colour, its alpha scaled and clamped
      */
-    static int fade(int argb, double factor) {
+    public static int fade(int argb, double factor) {
         int alpha = (int) Math.round(((argb >>> 24) & 0xFF) * Math.max(0.0, Math.min(1.0, factor)));
         return (alpha << 24) | (argb & 0xFFFFFF);
     }
@@ -276,7 +276,7 @@ final class HoloDraw {
      * @param rgb {@code 0xRRGGBB}
      * @return the colour
      */
-    static int argb(double alpha, int rgb) {
+    public static int argb(double alpha, int rgb) {
         int a = (int) Math.round(Math.max(0.0, Math.min(1.0, alpha)) * 255.0);
         return (a << 24) | (rgb & 0xFFFFFF);
     }

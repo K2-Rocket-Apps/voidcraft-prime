@@ -108,6 +108,8 @@ public final class SeatHoloRenderer {
     private static final ShipAlertPresentation ALERTS = new ShipAlertPresentation();
     private static BlockPos lastChair;
     private static long hullFrames;
+    /** What the screen HUD draws from, folded by this frame's world pass (render thread only). */
+    private static HudScene hudScene;
 
     private SeatHoloRenderer() {
     }
@@ -137,6 +139,23 @@ public final class SeatHoloRenderer {
         return LIFECYCLE.state() == HoloRigLifecycle.State.ON || LIFECYCLE.state() == HoloRigLifecycle.State.BOOTING;
     }
 
+    /**
+     * What the first-person screen HUD draws this frame (ADR-0127 Amendment 1).
+     *
+     * @param painter every value the displays show, folded from the seat's own feeds
+     * @param globe the radar globe's picture, in seat-local axes
+     * @param look the rig's lifecycle at this frame
+     * @param ship the pilot's ship, by its Valkyrien Skies id
+     */
+    record HudScene(SeatPanelPainter.Inputs painter, RadarGlobe.Picture globe, HoloRigLifecycle.Frame look,
+            Optional<Long> ship) {
+    }
+
+    /** @return this frame's HUD scene, empty while no rig is drawn */
+    static Optional<HudScene> hudScene() {
+        return Optional.ofNullable(hudScene);
+    }
+
     private static void render(WorldRenderContext context) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = context.world();
@@ -148,7 +167,8 @@ public final class SeatHoloRenderer {
         long now = Util.getMillis();
         Optional<BlockPos> chair = SeatClientState.chair();
         boolean firstPerson = minecraft.options.getCameraType().isFirstPerson();
-        boolean lit = chair.isPresent() && SeatClientState.status().isPresent() && firstPerson;
+        // Lit whatever the camera: in first person the rig is the screen HUD, in third person it stands round the chair.
+        boolean lit = chair.isPresent() && SeatClientState.status().isPresent();
         if (chair.isPresent()) {
             if (!chair.get().equals(lastChair)) {
                 TEXTURES.invalidate();
@@ -156,7 +176,8 @@ public final class SeatHoloRenderer {
             lastChair = chair.get();
         }
         LIFECYCLE.update(lit, now, reduced, accessibility.flashReduced());
-        if (!LIFECYCLE.visible() || lastChair == null || !firstPerson) {
+        hudScene = null;
+        if (!LIFECYCLE.visible() || lastChair == null) {
             return;
         }
         BlockState state = level.getBlockState(lastChair);
@@ -172,6 +193,12 @@ public final class SeatHoloRenderer {
         Vec3 camera = context.camera().getPosition();
         HoloRigLifecycle.Frame look = LIFECYCLE.frame(now, reduced);
         Inputs inputs = inputs(ship, camera, accessibility, frame, shipToWorld);
+        hudScene = new HudScene(inputs.painter(), inputs.globe(), look, ship);
+        if (firstPerson) {
+            // The pilot's own eye sees the rig as the screen HUD (SeatCanopyHud), crisp at the screen's own pixels;
+            // the sheets in the cockpit are what the chair projects for a camera behind it.
+            return;
+        }
 
         TEXTURES.beginFrame();
         if (look.content() > 0.0) {
