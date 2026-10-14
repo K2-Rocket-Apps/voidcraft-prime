@@ -41,6 +41,7 @@ press is a call a real mouse makes:
 | `port-bank-boresight` | the PORT PHASERS bank key, with no target | `05-port-bank-fired` |
 | `designate` | Next target until the drone is designated, then held until its lock is LOCKED | `06-target-locked` |
 | `target-page`, `target-shape` | number key 4 (ADR-0131's Target page), photographed at once and again 7 s later, with what the client's silhouette store holds for the designated contact; then key 3 back to Banks | `06b-target-page`, `06c-target-shape` |
+| `plot-globe`, `plot-globe-drawn`, `plot-flat`, `plot-flat-drawn` | number key 2 and the Plot page's 3D globe key (ADR-0131 Amendment 1); what the screen's last frame drew, read six ticks later; then the 2D plot key, and again six ticks later | `06d-plot-globe` |
 | `fire-all-bearing`, `torpedo-salvo` | the two keys pressed | `07-…`, `08-…` |
 | `mount-key` | the first live FIRE key in the mount list | `09-mount-key` |
 | `pd-off`, `pd-auto` | PD OFF, then PD AUTO, each followed by `inspect component here voidcraft:pointdefense/mount` | `10-pd-off`, `11-pd-auto` |
@@ -64,6 +65,8 @@ Component facts come from the `inspect` replies.
 5. The drone was designated and its lock reached `LOCKED`.
 5b. Number key 4 showed the Target page with the drone designated, and 7 s later the client's silhouette store
    held the drone's own disclosed shell (ADR-0130), so the page draws its shape, not its class glyph.
+5c. Number key 2 and the 3D globe key: six ticks later the screen's last frame had drawn the globe with at least one
+   blip, and the designated drone's lock was `LOCKED`; after the 2D plot key, six ticks later no globe was drawn.
 6. FIRE ALL BEARING, now live:
    - the nose turret (`BEAM/BOW`) and the bow array (`PHASER/BOW`) each `FIRED 1`;
    - the port and starboard arrays are each `NOT_BEARING 3`;
@@ -76,7 +79,20 @@ Component facts come from the `inspect` replies.
     behind her front wall, while the clear bow array still `FIRED 1`.
 11. No bounded wait ran out, and every frame the harness took was written.
 
-## Last run — 2026-10-14, Target page PASS; 14 Banks checks out of date
+## Last run — 2026-10-14, Plot globe PASS; the same 14 Banks checks out of date
+
+Run twice for ADR-0131 Amendment 1 (the Plot page's globe), on this container under Xvfb with software rendering.
+
+- **First run, at `a73e254`.** The globe was drawn, with the drone designated and `LOCK` on its row. But the two
+  globe checks failed: the harness read the screen's record in the same tick as the key press, before a frame had
+  drawn (`drawn=-1`, and `drawn=1` after turning back). At 106 m the drone also sat on the 1 km globe's own-ship mark
+  (`target-page/06d-plot-globe-run1-1km.png`). The fix was the 250 m and 500 m steps, and a read six ticks after the
+  press.
+- **Second run, at `bb5d864`.** All three globe checks ok: `GLOBE shown=true drawn=1 range=250 selected=LOCKED`, then
+  `shown=false drawn=-1`. The frame is [`target-page/06d-plot-globe.png`](target-page/06d-plot-globe.png). The Target
+  page passed again. The failures were the same 14 out-of-date Banks checks as below, and no others.
+
+## Run before — 2026-10-14, Target page PASS; 14 Banks checks out of date
 
 Run twice on this container (Xvfb, software rendering) for ADR-0131, at `04837da` and again at `e74f1dc` after the
 review fixes. Both runs gave the same result: 36 checks ok, 14 failed.
