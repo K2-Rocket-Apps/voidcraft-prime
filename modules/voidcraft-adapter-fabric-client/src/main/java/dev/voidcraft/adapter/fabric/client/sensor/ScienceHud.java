@@ -106,6 +106,11 @@ public final class ScienceHud {
     }
 
     private static void draw(GuiGraphics graphics, Minecraft client) {
+        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()) {
+            // A seated pilot's rig carries this seat's picture on its own glass and canopy (ADR-0126): the corner
+            // read-out would be a third copy of it over the view.
+            return;
+        }
         if (ConsoleScreens.isConsole(client.screen)) {
             // An open console is the operator's whole view: this corner readout drew through its
             // translucent panel as ghost text (ConsoleScreens), and the Tactical console's overlay

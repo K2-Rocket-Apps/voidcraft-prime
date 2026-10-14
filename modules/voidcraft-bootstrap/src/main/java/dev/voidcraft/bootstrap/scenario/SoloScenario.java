@@ -21,9 +21,9 @@ import java.util.Optional;
  *
  * <p>Everything the player does goes through the Halcyon's one Conn seat and the ordinary station pipeline. The drone
  * is crewed by one scripted gunner at its own Tactical console (ADR-0058): it holds fire until somebody holds the
- * Halcyon's Conn, then designates whatever its own array shows and fires its one turret every
- * {@link #DRONE_FIRE_GAP_TICKS} ticks, so a pilot has hits to read on their own ship. The scenario decides when the
- * gunner presses the key; the production systems decide what happens.
+ * Halcyon's Conn, then fires its one turret every {@link #DRONE_FIRE_GAP_TICKS} ticks, at what it has designated or
+ * along its bore, which is laid on her pad, so a pilot has hits to read on their own ship. The scenario decides when
+ * the gunner presses the key; the production systems decide what happens.
  *
  * <p>The run ends on committed state: VICTORY when the drone's authoritative combat status (ADR-0121) leaves the
  * fight, DEFEAT when the Halcyon's does and stays out for {@link #REPAIR_WINDOW_TICKS} (or she is destroyed), and
@@ -140,9 +140,13 @@ public final class SoloScenario implements ScenarioDefinition {
                 lastShot = now;
                 CrewSeat gunner = drone.gunner();
                 Optional<ShipKey> held = ctx.crew().designated(gunner);
-                CrewAction press = held.isPresent() && held.orElseThrow().equals(her)
-                        ? ctx.crew().fire(gunner) : ctx.crew().nextTarget(gunner);
-                if (press.refusedLocally().isEmpty() && held.isPresent()) {
+                if (held.isEmpty() || !held.orElseThrow().equals(her)) {
+                    // The drone carries no sensor array of its own, so Next Target usually finds nothing; its turret
+                    // is laid on the Halcyon's pad either way, and Fire then shoots along it, as a corvette's does.
+                    run.note("drone " + ctx.crew().nextTarget(gunner).describe());
+                }
+                CrewAction press = ctx.crew().fire(gunner);
+                if (press.refusedLocally().isEmpty()) {
                     shots++;
                 }
                 run.note("drone " + press.describe());

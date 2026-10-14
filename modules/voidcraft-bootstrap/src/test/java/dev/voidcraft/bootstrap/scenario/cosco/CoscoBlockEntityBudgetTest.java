@@ -14,6 +14,7 @@ import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseIds;
 import dev.voidcraft.adapter.fabric.power.PowerIds;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
+import dev.voidcraft.adapter.fabric.seat.SeatIds;
 import dev.voidcraft.adapter.fabric.sensor.SensorIds;
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
 import dev.voidcraft.adapter.fabric.tractor.TractorIds;
@@ -103,6 +104,7 @@ class CoscoBlockEntityBudgetTest {
         RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, ShieldIds.class, SensorIds.class,
         PowerIds.class, AtmosphereIds.class, WeaponIds.class, LauncherIds.class, HullIds.class,
         PointDefenseIds.class, HangarIds.class, TractorIds.class, TurboliftIds.class, GravityIds.class,
+        SeatIds.class,
     };
 
     @ParameterizedTest(name = "{0}")

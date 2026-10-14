@@ -102,6 +102,11 @@ public final class SeatInput {
         }
     }
 
+    /** @return the release-control key's current binding, for the hint that names it; empty before registration */
+    public static java.util.Optional<net.minecraft.network.chat.Component> releaseKey() {
+        return release == null ? java.util.Optional.empty() : java.util.Optional.of(release.getTranslatedKeyMessage());
+    }
+
     private static KeyMapping key(String name, int glfwKey) {
         return KeyBindingHelper.registerKeyBinding(
                 new KeyMapping("key.voidcraft.seat." + name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
@@ -292,22 +297,48 @@ public final class SeatInput {
         }
     }
 
-    /** The contact nearest the reticle, from this seat's own disclosed picture. */
+    /**
+     * The contact nearest the reticle, from this seat's own disclosed picture: a contact with a believed position by
+     * the direction to it, one with only a bearing sector by the middle of that sector on the level. The reticle is
+     * where the camera looks in the world, so a seat on a turned ship looks through her rotation, not the rider's own
+     * ship-relative angles.
+     */
     private static OptionalLong reticleTarget(LocalPlayer player) {
         Optional<OverlayContacts> contacts = ScienceClientState.current().map(OverlayContacts::of);
         if (contacts.isEmpty()) {
             return OptionalLong.empty();
         }
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getViewVector(1.0f);
+        Minecraft minecraft = Minecraft.getInstance();
+        Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        org.joml.Vector3f forward = minecraft.gameRenderer.getMainCamera().getLookVector();
         List<ReticlePicker.Candidate> candidates = new ArrayList<>();
         for (OverlayContact contact : contacts.get().contacts()) {
             if (contact.positioned()) {
                 candidates.add(new ReticlePicker.Candidate(contact.token().value(),
                         contact.positionX() - eye.x, contact.positionY() - eye.y, contact.positionZ() - eye.z));
+            } else if (contact.bearing()) {
+                // Only a sector is known: the candidate is the sector's bearing nearest the look, at the look's own
+                // elevation, so the reticle anywhere inside the sector picks it and nothing claims more.
+                double look = Math.toDegrees(Math.atan2(forward.x(), -forward.z()));
+                double clamped = clampToSector(look < 0 ? look + 360.0 : look, contact.bearingFromDegrees(),
+                        contact.bearingToDegrees());
+                double bearing = Math.toRadians(clamped);
+                double level = Math.sqrt(Math.max(0.0, 1.0 - forward.y() * forward.y()));
+                candidates.add(new ReticlePicker.Candidate(contact.token().value(), Math.sin(bearing) * level,
+                        forward.y(), -Math.cos(bearing) * level));
             }
         }
-        return ReticlePicker.nearest(look.x, look.y, look.z, candidates);
+        return ReticlePicker.nearest(forward.x(), forward.y(), forward.z(), candidates);
+    }
+
+    /** The bearing in a clockwise sector {@code [from, to]} nearest {@code bearing}, all in degrees 0 to 360. */
+    static double clampToSector(double bearing, double from, double to) {
+        if (bearing >= from && bearing <= to) {
+            return bearing;
+        }
+        double toFrom = Math.abs(Math.IEEEremainder(bearing - from, 360.0));
+        double toTo = Math.abs(Math.IEEEremainder(bearing - to, 360.0));
+        return toFrom <= toTo ? from : to;
     }
 
     /** @return the readiness report for the ship the local player is aboard */

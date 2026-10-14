@@ -887,7 +887,7 @@ public final class TacticalConsolePanel {
      * A value as drawn: with its state's cue in front when the viewer asked for text alternatives and
      * the state is anything but normal, so no state is carried by colour alone.
      */
-    static Component valueOf(TacticalReading reading, AccessibilityConfig config) {
+    public static Component valueOf(TacticalReading reading, AccessibilityConfig config) {
         Component value = componentOf(reading.text());
         if (config.textAlternatives() && reading.state() != ConsoleState.NORMAL) {
             return Component.translatable(ConsolePalette.cueKey(reading.state())).copy().append(" ").append(value);

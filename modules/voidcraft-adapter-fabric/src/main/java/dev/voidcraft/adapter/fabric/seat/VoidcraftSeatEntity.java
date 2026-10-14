@@ -95,6 +95,22 @@ public final class VoidcraftSeatEntity extends Entity {
         return false;
     }
 
+    /**
+     * Sits the occupant facing the way the chair faces, level, as a person settling into a chair does: whatever way
+     * they were looking as they sat, they look over the chair's front, where its holograms are (ADR-0126). This runs
+     * on both sides as the passenger is added, so the client's own look, which it owns, is turned too.
+     */
+    @Override
+    protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        float yaw = getYRot();
+        passenger.setYRot(yaw);
+        passenger.yRotO = yaw;
+        passenger.setYHeadRot(yaw);
+        passenger.setXRot(0.0f);
+        passenger.xRotO = 0.0f;
+    }
+
     @Override
     public void onPassengerTurned(Entity passenger) {
         clampLook(passenger);

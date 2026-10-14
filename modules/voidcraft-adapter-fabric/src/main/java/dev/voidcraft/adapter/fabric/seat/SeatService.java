@@ -50,6 +50,10 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class SeatService {
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/seat");
+    /** {@code -Dvoidcraft.bridgeDiagnostics=true} raises the seat's per-command lines from DEBUG to INFO. */
+    private static final boolean VERBOSE = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
+
     /** How long the sneak key must be held to stand up without the seat channel: two seconds. */
     public static final int FAILSAFE_TICKS = 40;
     /** The least ticks between two status sends to one occupant, the bridge readout's own cadence. */
@@ -155,6 +159,9 @@ public final class SeatService {
             return;
         }
         BridgeStationBlockEntity chair = station.orElseThrow();
+        if (!(command instanceof SeatCommand.Stick)) {
+            diagnose("{} at the {} seat sent {}", player.getGameProfile().getName(), chair.role().path(), command);
+        }
         if (command instanceof SeatCommand.Take) {
             chair.retake(player);
         } else if (command instanceof SeatCommand.Button button) {
@@ -187,6 +194,14 @@ public final class SeatService {
                         SeatCommand.Stick.deflection(stick.yaw()),
                         SeatCommand.Stick.deflection(stick.roll())),
                 Optional.empty(), Optional.empty(), 1.0, AssistFlags.HOVER, false);
+    }
+
+    private static void diagnose(String format, Object... arguments) {
+        if (VERBOSE) {
+            LOGGER.info(format, arguments);
+        } else {
+            LOGGER.debug(format, arguments);
+        }
     }
 
     private static boolean admit(Seated seated, long tick) {

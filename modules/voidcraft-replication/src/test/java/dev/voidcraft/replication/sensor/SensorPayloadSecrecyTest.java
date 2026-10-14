@@ -103,12 +103,18 @@ class SensorPayloadSecrecyTest {
     }
 
     @Test
-    @DisplayName("Science earns the exact frequency; nobody else receives it")
-    void onlyScienceCarriesTheFrequency() {
+    @DisplayName("a seat whose role holds SENSORS earns the exact frequency; nobody else receives it")
+    void onlySensorSeatsCarryTheFrequency() {
         assertTrue(contains(sweptFor(StationRoles.SCIENCE).payload(), SECRET_FREQUENCY_DECI_GHZ),
                 "Science analysed the target and should hold the frequency");
+        // ADR-0125: a single-seat Conn holds every domain, SENSORS among them, so its own analysis earns what
+        // Science's does. It is the domain that decides, not the role's name.
+        assertTrue(contains(sweptFor(StationRoles.CONN).payload(), SECRET_FREQUENCY_DECI_GHZ),
+                "a Conn seat analyses with its own sensors and should hold the frequency");
+        dev.voidcraft.model.station.StationPermissions permissions =
+                dev.voidcraft.model.station.StationPermissions.standard();
         for (StationRole role : StationRoles.builtIn()) {
-            if (role.equals(StationRoles.SCIENCE)) {
+            if (permissions.allows(role, dev.voidcraft.model.station.CommandDomain.SENSORS)) {
                 continue;
             }
             assertFalse(contains(sweptFor(role).payload(), SECRET_FREQUENCY_DECI_GHZ),

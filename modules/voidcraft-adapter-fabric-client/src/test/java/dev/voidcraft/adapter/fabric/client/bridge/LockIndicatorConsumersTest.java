@@ -50,7 +50,10 @@ class LockIndicatorConsumersTest {
 
     private static final Set<String> EXPECTED_READERS = Set.of(
             "sensor/ScienceHud.java",
-            "bridge/TacticalConsoleScreen.java");
+            "bridge/TacticalConsoleScreen.java",
+            // ADR-0126: the seated pilot's canopy overlay and hologram rig read the same published tracker.
+            "seat/holo/SeatCanopyHud.java",
+            "seat/holo/SeatHoloRenderer.java");
 
     @Test
     @DisplayName("exactly two surfaces draw a lock row, and both do it by calling the one indicator")

@@ -83,8 +83,10 @@ class SoloScenarioIntegrationTest {
 
         CrewSeat conn = ctx.crew().seat("pilot at the Conn", ctx.ship(HalcyonHull.SHIP_NAME), StationRoles.CONN,
                 true);
-        rig.harness.runUntil(rig.manager, 4, () -> false);
+        rig.harness.runUntil(rig.manager, SoloScenario.DRONE_FIRE_GAP_TICKS + 4, () -> false);
         assertTrue(rig.transcript().contains("the drone opens fire"), rig.transcript());
+        assertTrue(ctx.crew().history().stream().anyMatch(line -> line.contains("Target Drone gunner pressed Fire")),
+                "the drone's gunner presses Fire once the Conn is taken: " + ctx.crew().history());
 
         // The one seat designates the drone and fires her phasers: WEAPONS through the CONN role.
         Optional<ShipKey> held = Optional.empty();
