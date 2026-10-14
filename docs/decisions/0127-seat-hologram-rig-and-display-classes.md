@@ -125,7 +125,7 @@ The fold that produces these values is `SeatHudModel`, which is pure and tested.
 - **Focus displays.** One pair per focus mode: flight, combat, power, sensors and systems. The values come from the
   same feeds.
 - **Radar globe.** `RadarGlobe` (pure) places a contact with a believed position at that position, in seat-local
-  axes, scaled to the smallest of 1, 2, 5 or 10 km that holds it, with a stalk to the equator. A bearing-only
+  axes, scaled to the smallest of 250 m, 500 m, 1, 2, 5 or 10 km that holds it, with a stalk to the equator. A bearing-only
   contact is a strobe on the equator, as far out as its range band. Nothing claims an elevation it was not told.
   Relations colour blips only when disclosed.
 

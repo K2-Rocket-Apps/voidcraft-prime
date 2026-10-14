@@ -381,12 +381,19 @@ public final class BanksTour {
             beat("plot-globe");
             pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
             pressKey(client, "voidcraft.tactical.globe.show");
+        });
+        // Read a few frames later: the screen records what its last frame drew, not what a press will draw.
+        add("plot-globe-drawn", 6, () -> {
+            beat("plot-globe-drawn");
             globe(client);
         });
         add("06d-plot-globe", 2, () -> grab(client, "06d-plot-globe"));
         add("plot-flat", 6, () -> {
             beat("plot-flat");
             pressKey(client, "voidcraft.tactical.globe.flat");
+        });
+        add("plot-flat-drawn", 6, () -> {
+            beat("plot-flat-drawn");
             globe(client);
         });
         add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));

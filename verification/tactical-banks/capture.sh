@@ -257,11 +257,15 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
 pg = beats.get("plot-globe", [])
 check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.globe.show pressed" in l for l in pg),
       "number key 2 showed the Plot page and its 3D globe key was live and pressed")
-check(any(re.search(r"GLOBE shown=true drawn=[1-9]\d* range=\d+ selected=LOCKED", l) for l in pg),
-      "the page's last frame drew the globe with at least one blip, and the designated drone's lock was LOCKED "
-      f"({next((l for l in pg if 'GLOBE' in l), 'no line')})")
+pd = beats.get("plot-globe-drawn", [])
+check(any(re.search(r"GLOBE shown=true drawn=[1-9]\d* range=\d+ selected=LOCKED", l) for l in pd),
+      "a few frames later the page's last frame had drawn the globe with at least one blip, and the designated "
+      f"drone's lock was LOCKED ({next((l for l in pd if 'GLOBE' in l), 'no line')})")
 pf = beats.get("plot-flat", [])
-check(any("GLOBE shown=false drawn=-1" in l for l in pf), "its 2D plot key turned the page back to the 2D plot")
+pfd = beats.get("plot-flat-drawn", [])
+check(any("KEY voidcraft.tactical.globe.flat pressed" in l for l in pf)
+      and any("GLOBE shown=false drawn=-1" in l for l in pfd),
+      "its 2D plot key turned the page back to the 2D plot: a few frames later no globe was drawn")
 
 # 6. Everything bearing, the salvo, one mount, point defense.
 check(any("KEY voidcraft.tactical.banks.fire_all_bearing pressed" in l for l in beats.get("fire-all-bearing", [])),

@@ -25,6 +25,8 @@ class PlotGlobeTest {
     void northUp() {
         RadarGlobe.Blip north = PlotGlobe.of(List.of(positioned(1, 0, 0, -800)), 0, 0, 0).blips().get(0);
         assertEquals(0.8, north.z(), 1e-9, "800 m north on the 1 km globe is 0.8 radii to its front");
+        RadarGlobe.Picture near = PlotGlobe.of(List.of(positioned(1, 0, 0, -106)), 0, 0, 0);
+        assertEquals(250.0, near.rangeMetres(), "a drone 106 m off is on the 250 m globe, clear of the centre");
         assertTrue(PlotGlobe.project(north.x(), north.y(), north.z()).y() < 0, "and is drawn above the centre");
         RadarGlobe.Blip east = PlotGlobe.of(List.of(positioned(2, 600, 0, 0)), 0, 0, 0).blips().get(0);
         assertEquals(0.6, east.x(), 1e-9);
@@ -60,10 +62,11 @@ class PlotGlobeTest {
     }
 
     @Test
-    @DisplayName("the caption's range is the globe's step in whole kilometres")
+    @DisplayName("the caption's range is the globe's step: metres below a kilometre, whole kilometres from one")
     void range() {
-        assertEquals("1", PlotGlobe.rangeKilometres(RadarGlobe.Picture.EMPTY));
-        assertEquals("5", PlotGlobe.rangeKilometres(PlotGlobe.of(List.of(positioned(5, 4_000, 0, 0)), 0, 0, 0)));
+        assertEquals("250 M", PlotGlobe.rangeLabel(RadarGlobe.Picture.EMPTY));
+        assertEquals("500 M", PlotGlobe.rangeLabel(PlotGlobe.of(List.of(positioned(5, 400, 0, 0)), 0, 0, 0)));
+        assertEquals("5 KM", PlotGlobe.rangeLabel(PlotGlobe.of(List.of(positioned(5, 4_000, 0, 0)), 0, 0, 0)));
     }
 
     @Test

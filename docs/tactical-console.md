@@ -89,13 +89,13 @@ and **2D plot** turns back. The choice is local to the screen and sends nothing.
 
 - **Left:** the globe (`GlobeProjector`, the command seat's dash globe drawn in a rectangle). It is north up, like
   the 2D plot, seen from above and behind at 28 degrees, and centred on the operator. Its rings are the equator, two
-  latitudes either side and half range; its range is the smallest of 1, 2, 5 and 10 km that holds every positioned
-  contact, named in the caption (`GLOBE 2 KM · NORTH UP`).
+  latitudes either side and half range; its range is the smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds
+  every positioned contact, named in the caption (`GLOBE 250 M · NORTH UP`, `GLOBE 2 KM · NORTH UP`).
 - **Contacts:**
   - A contact with a disclosed estimated position stands at it on a stalk from the equator, so its height above or
     below the operator reads as height.
   - A contact with a bearing and a range band but no position is a short strobe on the equator at its sector's
-    middle, as far out as its band's share of the bands. That distance is **not** on the kilometre scale, and the
+    middle, as far out as its band's share of the bands. That distance is **not** on the globe's scale, and the
     caption then adds `STROBES BY BAND`. No height is claimed for it.
   - A contact with only one of a bearing and a range band is not drawn on the globe (the 2D plot draws it); a LOST
     track is not drawn, as the plot leaves it out.

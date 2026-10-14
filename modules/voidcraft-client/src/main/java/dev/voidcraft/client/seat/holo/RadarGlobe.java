@@ -28,7 +28,7 @@ import java.util.Optional;
 public final class RadarGlobe {
 
     /** The globe's range steps, metres. */
-    public static final double[] RANGES = {1_000.0, 2_000.0, 5_000.0, 10_000.0};
+    public static final double[] RANGES = {250.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0};
 
     /** The most blips a globe draws, nearest the selected and the locked first. */
     public static final int MAX_BLIPS = 64;

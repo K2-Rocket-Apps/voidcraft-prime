@@ -58,13 +58,15 @@ public final class PlotGlobe {
     }
 
     /**
-     * The globe's range in kilometres as its caption shows it.
+     * The globe's range as its caption shows it: metres below a kilometre, whole kilometres from one.
      *
      * @param picture the globe's picture
-     * @return the range, a whole number of kilometres
+     * @return the range, such as {@code 250 M} or {@code 2 KM}
      */
-    public static String rangeKilometres(RadarGlobe.Picture picture) {
-        return String.format(Locale.ROOT, "%d", Math.round(picture.rangeMetres() / 1000.0));
+    public static String rangeLabel(RadarGlobe.Picture picture) {
+        double metres = picture.rangeMetres();
+        return metres < 1_000.0 ? String.format(Locale.ROOT, "%d M", Math.round(metres))
+                : String.format(Locale.ROOT, "%d KM", Math.round(metres / 1000.0));
     }
 
     /**

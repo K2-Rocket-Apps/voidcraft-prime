@@ -135,14 +135,15 @@ page, where the 2D plot is today. The plan's full relayout, with the globe in a 
 - **It places only what `RadarGlobe` places:**
   - a disclosed estimated position, on a stalk from the equator;
   - for a contact with a bearing sector and a range band but no position, the sector's middle at the band's share of
-    the bands, as a strobe on the equator with no height claimed. That distance is not on the kilometre scale, and the
+    the bands, as a strobe on the equator with no height claimed. That distance is not on the globe's scale, and the
     caption says `STROBES BY BAND` whenever one is drawn;
   - nothing for a contact with only one of a bearing and a band, or neither, which the 2D plot does draw;
   - nothing for a track whose state carries no plotted estimate (LOST), as the plot and the overlay leave it out.
 - So the two pages do not place contacts identically: the globe uses the disclosed position, with height, where the
   plot draws the bearing and band region.
-- Its range is the smallest of 1, 2, 5 and 10 km that holds every positioned contact; beyond that a contact is pinned
-  to the shell, fainter.
+- Its range is the smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds every positioned contact; beyond that a
+  contact is pinned to the shell, fainter. The two shorter steps are new, for the seat's globe too: the first live run
+  put a drone 106 m off on the 1 km globe, on top of the own-ship mark.
 - Colour is the disclosed relation, or unknown. A decoy reported as a contact is drawn exactly as a contact with the
   same fields, as on the seat's globe (`HoloRigTest.globeDecoyIndistinguishable`).
 - `GlobeProjector` draws it with the seat HUD's pen, clipped to its frame, fainter on the far side and while the

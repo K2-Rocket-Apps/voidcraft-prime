@@ -982,7 +982,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         boolean strobes = picture.blips().stream()
                 .anyMatch(blip -> blip.kind() == dev.voidcraft.client.seat.holo.RadarGlobe.Kind.BEARING);
         Component caption = surface.clip(Component.translatable(strobes ? "voidcraft.tactical.globe.caption.bands"
-                : "voidcraft.tactical.globe.caption", dev.voidcraft.client.tactical.PlotGlobe.rangeKilometres(picture)),
+                : "voidcraft.tactical.globe.caption", dev.voidcraft.client.tactical.PlotGlobe.rangeLabel(picture)),
                 split - x0 - 8);
         surface.text(ConsoleTypography.LABEL, caption, (x0 + split - surface.width(caption)) / 2, captionY,
                 ConsoleAccent.TACTICAL.headingArgb());
