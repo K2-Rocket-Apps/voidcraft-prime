@@ -153,9 +153,15 @@ public final class TacticalPictures {
      * themselves. A seated player's own seat feeds already carry everything the picture would, so a chair adds no
      * reader there; anyone not aboard that ship reads nothing through it, however near they stand.
      *
+     * <p><b>A chair narrows an entitlement, it never opens one.</b> Only a ship that already shows her picture on a
+     * live screen ({@code liveDisplays}) has chair readers. A hull with no screen, such as a single-seat craft whose
+     * only observer is the pilot's own seat, would otherwise send the pilot's own report to whoever stands beside
+     * them: a disclosure no screen on that hull makes.
+     *
      * @param aboard which ship each online player is standing on
      * @param online whether an actor id has a live connection
      * @param seated every actor sitting in a chair
+     * @param liveDisplays the cells of a ship's screens currently showing her picture
      * @param chairsOf the cells of each ship's occupied chairs
      * @param canRead whether an actor is within {@link #CHAIR_READ_RADIUS_METRES} of a cell on a ship
      * @return the ship each entitled actor is shown, in the order {@code aboard} lists them
@@ -164,15 +170,18 @@ public final class TacticalPictures {
             Map<Long, ShipKey> aboard,
             LongPredicate online,
             Set<Long> seated,
+            Function<ShipKey, List<BlockCell>> liveDisplays,
             Map<ShipKey, List<BlockCell>> chairsOf,
             Reach canRead) {
         Objects.requireNonNull(seated, "seated");
+        Objects.requireNonNull(liveDisplays, "liveDisplays");
         Objects.requireNonNull(chairsOf, "chairsOf");
         if (chairsOf.isEmpty()) {
             return Map.of();
         }
         return recipients(aboard, actor -> online.test(actor) && !seated.contains(actor),
-                ship -> chairsOf.getOrDefault(ship, List.of()), canRead);
+                ship -> liveDisplays.apply(ship).isEmpty() ? List.of() : chairsOf.getOrDefault(ship, List.of()),
+                canRead);
     }
 
     /** Whether an actor stands within the read radius of one display cell on one ship. */

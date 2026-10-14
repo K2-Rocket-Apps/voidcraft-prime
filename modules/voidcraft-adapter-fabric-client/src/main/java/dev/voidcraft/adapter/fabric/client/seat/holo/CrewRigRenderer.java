@@ -48,28 +48,38 @@ import org.joml.Vector3d;
 /**
  * Another crew member's chair, as this player sees it standing beside it (plan §6.5, D14).
  *
- * <p><b>Every value is this viewer's own.</b> The occupant's feeds never reach anyone else. What the SHARED projections
- * show comes from this player's own copy of the ship's bridge picture (ADR-0066), which the server sends only to a
- * crew member standing within six metres of an occupied chair, as a wall screen's picture is sent to whoever can read
- * the screen. The radar globe and the target read-out are painted from it. The PRIVATE projections, the two focus
- * displays, are drawn as frames and noise, never a value. The own-ship sheet's shield, damage and power figures belong
- * to the crew status projection, which does not exist yet, so it reads NO FEED rather than borrowing anyone's.
+ * <p><b>Every value is this viewer's own.</b> What the SHARED projections show comes from this player's own copy of
+ * the ship's bridge picture (ADR-0066). The server sends it through a chair only on a ship that already shows it on a
+ * live screen, and only to someone aboard within six metres of the occupied chair. That is the same picture the
+ * screen shows, so a chair narrows an entitlement and never opens one: on a hull with no screen, such as the
+ * Halcyon, a bystander sees the chair's frames and no values at all. The radar globe and the target read-out are
+ * painted from it. The PRIVATE projections, the two focus displays, are drawn as frames and noise, never a value. The
+ * own-ship sheet's shield, damage and power figures belong to the crew status projection, which does not exist yet, so
+ * it reads NO FEED rather than borrowing anyone's. The status strip lights the COMBAT tab whatever the occupant's focus
+ * is, because a bystander is not told it: that tab is a known inaccuracy of version 1, not the occupant's focus.
  *
  * <p><b>Bounded.</b> At most one other chair is drawn: the nearest occupied one within
- * {@link #READ_RADIUS_METRES}, and only while the viewer is not seated themselves. Its sheets repaint only when their
- * content changes, into a texture set of their own; nothing is drawn beyond that radius.
+ * {@link #READ_RADIUS_METRES} of the player's feet (the server's own measure), and only while the viewer is not
+ * seated themselves. A nearer chair takes over only when it is {@link #SWITCH_METRES} nearer, so a player between
+ * two does not flicker between them. The shared sheets repaint when their own content changes and the private ones'
+ * noise at the textures' animation cap, the stalest first within the per-frame budget, into a texture set of their
+ * own; nothing is drawn beyond that radius. The radar globe and ranges are measured from the viewer's camera, not the
+ * chair: at sensor ranges the difference is under a pixel.
  */
 public final class CrewRigRenderer {
 
     /** The server's read radius for a chair's picture, {@code TacticalPictures.CHAIR_READ_RADIUS_METRES}. */
     public static final double READ_RADIUS_METRES = 6.0;
+    /** How much nearer another occupied chair must be to take over from the one drawn. */
+    static final double SWITCH_METRES = 0.5;
 
     private static final RigPanel[] SHEETS = {RigPanel.STATUS, RigPanel.OWN_SHIP, RigPanel.TARGET,
         RigPanel.LEFT_MFD, RigPanel.RIGHT_MFD};
     private static final HoloRigLifecycle LIFECYCLE = new HoloRigLifecycle();
     private static final SeatPanelTextures TEXTURES = new SeatPanelTextures();
     private static final ShipAlertPresentation ALERTS = new ShipAlertPresentation();
-    private static BlockPos lastChair;
+    private static final RigPanel[] PAINT_ORDER = new RigPanel[SHEETS.length];
+    private static Occupied shown;
     private static long noise;
 
     private CrewRigRenderer() {
@@ -80,7 +90,7 @@ public final class CrewRigRenderer {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(CrewRigRenderer::render);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CrewRigRenderer::close));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.level == null && lastChair != null) {
+            if (client.level == null && shown != null) {
                 close();
             }
         });
@@ -88,7 +98,7 @@ public final class CrewRigRenderer {
 
     private static void close() {
         TEXTURES.close();
-        lastChair = null;
+        shown = null;
     }
 
     /** One chair someone else sits in. */
@@ -106,16 +116,25 @@ public final class CrewRigRenderer {
         long now = Util.getMillis();
         Vec3 camera = context.camera().getPosition();
         Optional<Occupied> nearest = SeatClientState.seated() ? Optional.empty()
-                : nearest(level, minecraft.player, camera);
-        if (nearest.isPresent() && !nearest.get().chair().equals(lastChair)) {
-            TEXTURES.invalidate();
-            lastChair = nearest.get().chair();
+                : nearest(level, minecraft.player, shown);
+        if (nearest.isPresent()) {
+            // The shared sheets show the ship's picture, whichever of her chairs they hang on: only another ship's
+            // chair repaints them.
+            if (shown != null && shown.ship() != nearest.get().ship()) {
+                TEXTURES.invalidate();
+            }
+            shown = nearest.get();
         }
         LIFECYCLE.update(nearest.isPresent(), now, reduced, accessibility.flashReduced());
-        if (!LIFECYCLE.visible() || nearest.isEmpty()) {
+        if (!LIFECYCLE.visible() || shown == null) {
             return;
         }
-        Occupied chair = nearest.get();
+        // While the rig folds away the chair it was drawn on is drawn on, where its ship is now.
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, shown.ship());
+        if (transform.isEmpty()) {
+            return;
+        }
+        Occupied chair = new Occupied(shown.chair(), shown.facing(), shown.ship(), transform.get());
         SeatFrame frame = new SeatFrame(chair.chair().getX(), chair.chair().getY(), chair.chair().getZ(),
                 chair.facing().getStepX(), chair.facing().getStepZ());
         HoloRigLifecycle.Frame look = LIFECYCLE.frame(now, reduced);
@@ -128,15 +147,19 @@ public final class CrewRigRenderer {
         RadarGlobe.Picture globe = RadarGlobe.of(contacts, camera.x, camera.y, camera.z, worldToSeat);
 
         TEXTURES.beginFrame();
-        int hash = inputs.contentHash();
         noise++;
+        int due = 0;
         for (int order = 0; order < SHEETS.length; order++) {
-            RigPanel panel = SHEETS[order];
-            if (LIFECYCLE.sheet(look, order, now, reduced).content() <= 0.0) {
-                continue;
+            if (LIFECYCLE.sheet(look, order, now, reduced).content() > 0.0) {
+                PAINT_ORDER[due++] = SHEETS[order];
             }
+        }
+        // The stalest first, so a sheet whose content changes every frame cannot starve the others of the budget.
+        TEXTURES.stalestFirst(PAINT_ORDER, due);
+        for (int index = 0; index < due; index++) {
+            RigPanel panel = PAINT_ORDER[index];
             if (panel.shared()) {
-                TEXTURES.paintIfDue(panel, hash * 31 + panel.ordinal(), false, now,
+                TEXTURES.paintIfDue(panel, sheetHash(panel, inputs) * 31 + panel.ordinal(), false, now,
                         graphics -> SeatPanelPainter.paint(panel, graphics, minecraft.font, inputs));
             } else {
                 // A private sheet is frames and noise to a bystander; the noise moves, so it repaints at the
@@ -165,6 +188,7 @@ public final class CrewRigRenderer {
             }
             SeatHoloRenderer.drawLenses(draw, look);
             SeatHoloRenderer.drawRing(draw, look);
+            SeatHoloRenderer.drawBeams(draw, look);
             SeatHoloRenderer.drawGlobe(draw, look, globe, accessibility, reduced ? 0.0 : now / 1000.0);
         } finally {
             RenderSystem.depthMask(true);
@@ -174,10 +198,17 @@ public final class CrewRigRenderer {
         }
     }
 
-    /** The nearest chair someone else sits in, within the read radius of the camera. */
-    private static Optional<Occupied> nearest(ClientLevel level, Player self, Vec3 camera) {
+    /**
+     * The nearest chair someone else sits in, within the read radius of the player's feet, measured to the chair
+     * cell's centre as the server measures it. The chair already drawn is kept unless another is
+     * {@link #SWITCH_METRES} nearer.
+     */
+    private static Optional<Occupied> nearest(ClientLevel level, Player self, Occupied current) {
+        Vec3 feet = self.position();
         Occupied best = null;
-        double bestDistance = READ_RADIUS_METRES * READ_RADIUS_METRES;
+        double bestDistance = Double.MAX_VALUE;
+        double currentDistance = Double.MAX_VALUE;
+        Occupied kept = null;
         for (Player other : level.players()) {
             if (other == self || !(other.getVehicle() instanceof VoidcraftSeatEntity seat)) {
                 continue;
@@ -191,19 +222,43 @@ public final class CrewRigRenderer {
             if (ship.isEmpty()) {
                 continue;
             }
-            Matrix4dc shipToWorld = VsClientShipTransforms.renderShipToWorld(level, ship.get()).orElse(null);
-            if (shipToWorld == null) {
+            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(level, ship.get());
+            if (shipToWorld.isEmpty()) {
                 continue;
             }
-            Vector3d at = shipToWorld.transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 1.0,
+            Vector3d at = shipToWorld.get().transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 0.5,
                     chair.getZ() + 0.5));
-            double distance = at.distanceSquared(camera.x, camera.y, camera.z);
-            if (distance <= bestDistance) {
+            double distance = Math.sqrt(at.distanceSquared(feet.x, feet.y, feet.z));
+            if (distance > READ_RADIUS_METRES) {
+                continue;
+            }
+            Occupied candidate = new Occupied(chair, state.getValue(CommandSeatBlock.FACING), ship.get(),
+                    shipToWorld.get());
+            if (current != null && chair.equals(current.chair()) && ship.get() == current.ship()) {
+                currentDistance = distance;
+                kept = candidate;
+            }
+            if (distance < bestDistance) {
                 bestDistance = distance;
-                best = new Occupied(chair, state.getValue(CommandSeatBlock.FACING), ship.get(), shipToWorld);
+                best = candidate;
             }
         }
+        if (kept != null && bestDistance > currentDistance - SWITCH_METRES) {
+            return Optional.of(kept);
+        }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * What one shared sheet's content depends on. The own-ship glass reads NO FEED whatever happens; the status strip
+     * only its alerts; the target glass everything in the picture.
+     */
+    private static int sheetHash(RigPanel panel, SeatPanelPainter.Inputs inputs) {
+        return switch (panel) {
+            case OWN_SHIP -> inputs.accessibility().hashCode();
+            case STATUS -> java.util.Objects.hash(inputs.alerts(), inputs.accessibility());
+            default -> inputs.contentHash();
+        };
     }
 
     /** What the shared sheets show, from this viewer's own picture of that ship. */

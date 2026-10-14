@@ -71,7 +71,8 @@ public final class TacticalPictureReplicationHook {
     /**
      * Occupied command chairs are displays too (plan §6.5, D14): a crew member within
      * {@link TacticalPictures#CHAIR_READ_RADIUS_METRES} of one is shown the ship's picture, which is what their own
-     * client paints into that chair's shared projections. The occupant is not a reader through it: their own seat's
+     * client paints into that chair's shared projections. Only on a ship whose picture is already on a live screen
+     * ({@link TacticalPictures#chairReaders}). The occupant is not a reader through it: their own seat's
      * feeds already carry everything the picture would.
      *
      * <p>Both are read once a refresh, not once a reader.
@@ -126,7 +127,7 @@ public final class TacticalPictureReplicationHook {
             Map<Long, ShipKey> reading = new LinkedHashMap<>(TacticalPictures.recipients(aboard, online::containsKey,
                     displays::live, (actor, ship, display) -> reads(actor, active.get(ship), display,
                             TacticalPictures.DISPLAY_READ_RADIUS_METRES)));
-            TacticalPictures.chairReaders(aboard, online::containsKey, seated.get(), chairs.get(),
+            TacticalPictures.chairReaders(aboard, online::containsKey, seated.get(), displays::live, chairs.get(),
                     (actor, ship, chair) -> reads(actor, active.get(ship), chair,
                             TacticalPictures.CHAIR_READ_RADIUS_METRES))
                     .forEach(reading::putIfAbsent);

@@ -308,17 +308,28 @@ no new feed. The own-ship part still waits on the crew-status projection.
   - A seated player is never a reader through a chair. Their own seat's feeds already carry everything the picture
     would.
   - Anyone not aboard reads nothing through a chair.
-- The picture is the one a wall screen shows, under ADR-0066 D2's rule. A chair therefore discloses nothing a
-  physical display on the same bridge does not.
+- **A chair narrows an entitlement and never opens one.** Only a ship whose picture is already on a live screen
+  (`ViewscreenDisplayIndex.live`) has chair readers, and they are sent that same picture. On a hull with no screen,
+  such as the Halcyon, nobody reads anything through her chair.
+  - The independent review found this. As first written, the Conn seat's own Science report (a Conn observer is
+    the picture source of a ship with no Tactical seat) went to anyone aboard within 6 m of the cockpit, a
+    disclosure nothing on that hull made before.
+  - `TacticalPicturesTest.chairReaders` now pins it.
 - `TacticalPictureReplicationHook` reads the occupied chairs (`SeatService.occupiedStations`) and the seated players
   once a refresh, not once a reader.
 - A reader who walks away is sent the existing clear.
 
 **C2. A bystander's client paints the chair from its own copy.**
 
-- `CrewRigRenderer` draws the nearest other occupied chair within 6 m of the camera, and only while the viewer is
-  not seated.
+- `CrewRigRenderer` draws the nearest other occupied chair within 6 m, and only while the viewer is not seated.
+  - The 6 m is measured from the player's feet to the chair cell's centre, as the server measures it.
+    `CrewRigRadiusTest` pins the client's radius to the server's.
+  - Another chair takes over only when it is 0.5 m nearer.
+  - The shared sheets are repainted only for another ship's chair.
 - It draws at most one chair, into its own texture set.
+  - Each shared sheet repaints when its own content changes; the own-ship glass, which reads NO FEED, never does.
+  - The stalest sheet is painted first within the per-frame budget.
+  - The noise on the focus displays repaints at the textures' animation cap, unless motion is reduced.
 - **Shared sheets** are painted from the viewer's own `TacticalPictureClientState`:
   - the target glass and contact stack;
   - the status strip's alerts, which are the viewer's own `ship_alerts` (ADR-0056);
@@ -339,9 +350,20 @@ no new feed. The own-ship part still waits on the crew-status projection.
 - **Live evidence.** The view has not been run live with two clients. `verification/command-chair/` (plan Phase 6)
   is that check, and it does not exist yet.
 - **Frame time.** The second rig's frame cost is unmeasured.
+- **Known inaccuracies of version 1:**
+  - The status strip lights the COMBAT tab whatever the occupant's focus is: a bystander is not told it.
+  - A chair whose station was rebound while its occupant sat stops being a display until they sit again.
 
 **Tests:**
 
 - `TacticalPicturesTest.chairReaders`: the occupant, a player out of reach, an offline player and another ship's
   crew read nothing.
 - `RigPanelSharingTest`: exactly the two focus displays are private.
+- `CrewRigRadiusTest`: the client draws a chair from the server's read radius.
+
+**Review.** An independent review with a disclosure-first brief found:
+
+- the blocker above;
+- three should-fix findings, all fixed: sheet starvation at low frame rates, chair flicker between two chairs, and
+  the client and server measuring the radius differently;
+- six nits, of which the shutdown fold, the boot beams and the docs are fixed and the rest are listed above.

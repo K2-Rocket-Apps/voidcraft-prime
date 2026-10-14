@@ -142,7 +142,8 @@ fade.
 - Decoys look exactly like contacts with the same disclosed fields.
 
 **What crew beside the chair see.** A crew member standing within 6 m of someone else's occupied chair, aboard the
-same ship and not seated themselves, sees its projections drawn from their own feeds (ADR-0127 Amendment 2):
+same ship and not seated themselves, sees its projections drawn from their own feeds (ADR-0127 Amendment 2). Only on
+a ship that already shows her picture on a live screen; on the Halcyon, which has none, a bystander sees no values:
 
 - the target glass, the contact stack and the radar globe, from the bridge picture any wall screen shows them;
 - the status strip's alerts, from their own alert feed;

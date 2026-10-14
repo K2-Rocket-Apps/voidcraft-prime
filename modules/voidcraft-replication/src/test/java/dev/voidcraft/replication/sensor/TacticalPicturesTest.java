@@ -107,12 +107,17 @@ class TacticalPicturesTest {
         Map<Long, ShipKey> shown = TacticalPictures.chairReaders(aboard,
                 actor -> actor != 23L,
                 Set.of(21L),
+                ship -> List.of(new BlockCell(0, 3, 12)),
                 Map.of(ENDEAVOUR, List.of(chair)),
                 (actor, ship, cell) -> actor != 22L && ship.equals(ENDEAVOUR) && cell.equals(chair));
         assertEquals(Map.of(20L, ENDEAVOUR), shown,
                 "21 sits in it, 22 stands out of reach, 23 is offline, 24 is aboard a ship with no occupied chair");
-        assertEquals(Map.of(), TacticalPictures.chairReaders(aboard, actor -> true, Set.of(), Map.of(),
-                (actor, ship, cell) -> true), "no occupied chair, no reader through one");
+        assertEquals(Map.of(), TacticalPictures.chairReaders(aboard, actor -> true, Set.of(),
+                ship -> List.of(new BlockCell(0, 3, 12)), Map.of(), (actor, ship, cell) -> true),
+                "no occupied chair, no reader through one");
+        assertEquals(Map.of(), TacticalPictures.chairReaders(aboard, actor -> true, Set.of(), ship -> List.of(),
+                Map.of(ENDEAVOUR, List.of(chair), RAIDER, List.of(chair)), (actor, ship, cell) -> true),
+                "a ship with no live screen has no chair readers: a single-seat craft's pilot's report stays theirs");
         assertTrue(TacticalPictures.CHAIR_READ_RADIUS_METRES < TacticalPictures.DISPLAY_READ_RADIUS_METRES,
                 "a chair is read from beside it, a wall screen from across the bridge");
     }
