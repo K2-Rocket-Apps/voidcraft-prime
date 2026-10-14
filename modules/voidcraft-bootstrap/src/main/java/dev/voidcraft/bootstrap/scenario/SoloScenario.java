@@ -175,8 +175,12 @@ public final class SoloScenario implements ScenarioDefinition {
             if (status == ShipCombatStatus.MISSION_KILLED) {
                 if (outSince == Long.MIN_VALUE) {
                     outSince = now;
-                    run.beat("The Halcyon is OUT of the fight: " + mine.orElseThrow().cause().describe()
-                            + ". Stand up and repair her within " + REPAIR_WINDOW_TICKS / 20 + " s.");
+                    // The pilot is told what she lost in one line; the equipment list behind it goes to the log
+                    // and scenario status, where it does not cover the canopy.
+                    dev.voidcraft.model.combat.CombatStatusCause cause = mine.orElseThrow().cause();
+                    run.quietBeat("The Halcyon is OUT of the fight: " + cause.describe());
+                    run.beat("The Halcyon is OUT of the fight (" + lostSummary(cause) + "). Stand up and repair"
+                            + " her within " + REPAIR_WINDOW_TICKS / 20 + " s.");
                 } else if (now - outSince >= REPAIR_WINDOW_TICKS) {
                     run.outcome(String.format(Locale.ROOT, "DEFEAT: the Halcyon was out of the fight for %d s (%s)",
                             REPAIR_WINDOW_TICKS / 20, mine.orElseThrow().cause().describe()));
@@ -191,6 +195,19 @@ public final class SoloScenario implements ScenarioDefinition {
                 return Optional.of(StepOutcome.DONE);
             }
             return Optional.empty();
+        }
+
+        /** The capabilities a cause names as lost, in one short phrase. */
+        private static String lostSummary(dev.voidcraft.model.combat.CombatStatusCause cause) {
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (dev.voidcraft.model.combat.CombatCapability capability
+                    : dev.voidcraft.model.combat.CombatCapability.values()) {
+                if (cause.lost().contains(capability)) {
+                    names.add(capability.name().toLowerCase(Locale.ROOT));
+                }
+            }
+            return names.isEmpty() ? cause.destruction().map(kind -> "destroyed").orElse("nothing named")
+                    : String.join(", ", names) + " lost";
         }
 
         /** Whether anybody (a player at her seat, or a test's seat) holds a lease at the Halcyon's Conn. */

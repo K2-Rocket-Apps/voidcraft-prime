@@ -62,6 +62,11 @@ final class SeatScreenHud {
     private static final long LOCK_PULSE_MS = 700;
 
     private static final int[] lastCharge = new int[FACES.length];
+    /** The hull's lost-block count last seen, and when it last rose. */
+    private static int lastDestroyed = -1;
+    private static long hullHitAt;
+    /** How long a hull loss flashes the hologram, ms. */
+    private static final long HULL_FLASH_MS = 1_200;
     private static final long[] faceHitAt = new long[FACES.length];
     private static long lastSalvoSequence = -1;
     private static long salvoAt;
@@ -107,6 +112,12 @@ final class SeatScreenHud {
         }
         lastDrawnMs = nowMs;
         observeHits(in.systems(), nowMs);
+        in.own().hull().ifPresent(hull -> {
+            if (lastDestroyed >= 0 && hull.destroyedBlocks() > lastDestroyed) {
+                hullHitAt = nowMs;
+            }
+            lastDestroyed = hull.destroyedBlocks();
+        });
         observeSalvo(scene.ship(), nowMs);
 
         // The power failing destabilises the projection: it flickers and shudders (or, with reduced motion, simply
@@ -211,6 +222,8 @@ final class SeatScreenHud {
     private static void baseline(SeatPanelPainter.Inputs in, Optional<Long> ship) {
         java.util.Arrays.fill(lastCharge, 0);
         java.util.Arrays.fill(faceHitAt, 0L);
+        lastDestroyed = in.own().hull().map(SeatHudModel.Hull::destroyedBlocks).orElse(-1);
+        hullHitAt = 0L;
         in.systems().ifPresent(systems -> {
             for (SystemsShieldFace face : systems.shields()) {
                 lastCharge[face.region().ordinal()] = face.chargePermille();
@@ -256,14 +269,14 @@ final class SeatScreenHud {
         double brackets = look.brackets() * 0.9;
         double chamfer = l.w * 0.012;
         ink.alpha = Math.max(look.brackets(), look.frames());
-        ink.frame(l.ownX0, l.panelY0, l.ownX1, l.panelY1, chamfer, traced, brackets, rgb);
-        ink.frame(l.tgtX0, l.panelY0, l.tgtX1, l.panelY1, chamfer, traced, brackets, rgb);
+        // The two side panes stand like canopy glass turned toward the pilot, their inner edges taller; the faint
+        // glass is barely there, so the world shows through.
+        double fill = look.fill() * 0.05;
+        double rise = l.h * 0.03;
+        ink.pane(l.ownX0, l.panelY0, l.ownX1, l.panelY1, rise, true, traced, brackets, fill, rgb);
+        ink.pane(l.tgtX0, l.panelY0, l.tgtX1, l.panelY1, rise, false, traced, brackets, fill, rgb);
         ink.frame(l.leftMfdX0, l.mfdY0, l.leftMfdX1, l.mfdY1, chamfer * 0.6, traced, brackets, rgb);
         ink.frame(l.rightMfdX0, l.mfdY0, l.rightMfdX1, l.mfdY1, chamfer * 0.6, traced, brackets, rgb);
-        // The faint glass of each panel: barely there, so the world shows through.
-        double fill = look.fill() * 0.05;
-        ink.rect(l.ownX0, l.panelY0, l.ownX1, l.panelY1, HudInk.GLOW, fill);
-        ink.rect(l.tgtX0, l.panelY0, l.tgtX1, l.panelY1, HudInk.GLOW, fill);
         // The top band's rule: a long line with its ends turned up, as the reference's canopy band.
         double y = l.h * 0.078;
         double a = l.w * 0.29;
@@ -324,6 +337,7 @@ final class SeatScreenHud {
         double x0 = l.ownX0 + l.w * 0.01;
         double x1 = l.ownX1 - l.w * 0.01;
         ink.hair(x0, l.panelY0 + ink.line * 1.7, x1, l.panelY0 + ink.line * 1.7, HudInk.INK, 0.35);
+        impacts(ink, l, nowMs, steady);
         double y = l.schematicY1 + ink.line * 0.6;
         // Six faces in two columns: a segmented gauge each, lit by its charge, flashing when struck.
         double colW = (x1 - x0 - ink.line) / 2.0;
@@ -382,6 +396,36 @@ final class SeatScreenHud {
             ink.bar(x0 + ink.line * 1.2, by + ink.line * 1.05, (x1 - x0) * 0.55,
                     Math.min(1000, bank.heatPermille()) / 1000.0, bank.heatPermille() > 800 ? HudInk.RED : HudInk.DIM);
             row++;
+        }
+    }
+
+    /**
+     * A shield face's charge falling sends a ripple out across the ship's hologram, amber, from her middle; a hull
+     * loss flashes a red ring round her. Both are reactions to the systems report changing, never a timer of their own.
+     */
+    private static void impacts(HudInk ink, Layout l, long nowMs, boolean steady) {
+        double cx = (l.ownX0 + l.ownX1) / 2.0;
+        double cy = (l.schematicY0 + l.schematicY1) / 2.0;
+        double rx = (l.ownX1 - l.ownX0) * 0.30;
+        long newest = 0L;
+        for (long at : faceHitAt) {
+            newest = Math.max(newest, at);
+        }
+        long since = nowMs - newest;
+        if (newest != 0L && since < HIT_FLASH_MS) {
+            double t = since / (double) HIT_FLASH_MS;
+            double grow = steady ? 1.0 : 0.7 + 0.7 * t;
+            double fade = steady ? 0.45 * (1.0 - t) : 0.85 * (1.0 - t);
+            ink.ellipse(cx, cy, rx * grow, rx * grow * 0.36, HudInk.AMBER, fade);
+            if (!steady) {
+                ink.ellipse(cx, cy, rx * grow * 0.75, rx * grow * 0.27, HudInk.AMBER, fade * 0.5);
+            }
+        }
+        long hull = nowMs - hullHitAt;
+        if (hullHitAt != 0L && hull < HULL_FLASH_MS) {
+            double t = hull / (double) HULL_FLASH_MS;
+            double pulse = steady ? 0.5 : 0.5 + 0.5 * Math.abs(Math.sin(t * Math.PI * 4.0));
+            ink.ellipse(cx, cy, rx * 1.15, rx * 0.45, HudInk.RED, pulse * (1.0 - t));
         }
     }
 

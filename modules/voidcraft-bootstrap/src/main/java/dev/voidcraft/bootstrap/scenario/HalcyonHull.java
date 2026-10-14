@@ -276,6 +276,11 @@ public final class HalcyonHull {
             ship.fill(new BlockCell(-HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(-HALF_WIDTH, 3, BOW), CANOPY);
             ship.fill(new BlockCell(HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(HALF_WIDTH, 3, BOW), CANOPY);
             ship.fill(new BlockCell(-3, 2, BOW), new BlockCell(3, 3, BOW), CANOPY);
+            // The windshield's frame: a plated pillar at each forward corner, where the side glass meets the front,
+            // so the seated pilot sees space framed by the canopy rather than a box of glass.
+            for (int side : new int[] {-HALF_WIDTH, HALF_WIDTH}) {
+                ship.fill(new BlockCell(side, 2, BOW), new BlockCell(side, 3, BOW), PLATING);
+            }
             // The dash: a plated coaming under the windshield, below the pilot's eye, that carries the nose
             // sensor's feed; and the chin's top row the fairing is cut from.
             ship.fill(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW), PLATING);
@@ -455,6 +460,28 @@ public final class HalcyonHull {
                     if (plain(cell)) {
                         ship.set(cell, LIGHT);
                     }
+                }
+            }
+            // The dash's coaming lights, either side of the centre console, glowing up at the pilot.
+            for (int x : new int[] {-2, 2}) {
+                BlockCell cell = new BlockCell(x, 1, BOW);
+                if (plain(cell)) {
+                    ship.set(cell, LIGHT);
+                }
+            }
+            // Running lights down each flank, and a glow under each main engine.
+            for (int z = STERN + 1; z <= CANOPY_FROM - 2; z += 3) {
+                for (int side : new int[] {-HALF_WIDTH, HALF_WIDTH}) {
+                    BlockCell cell = new BlockCell(side, 2, z);
+                    if (plain(cell)) {
+                        ship.set(cell, LIGHT);
+                    }
+                }
+            }
+            for (BlockCell engine : MAIN_ENGINES) {
+                BlockCell below = new BlockCell(engine.x(), engine.y() - 1, engine.z());
+                if (plain(below)) {
+                    ship.set(below, LIGHT);
                 }
             }
             sculpt();

@@ -98,6 +98,21 @@ final class HudInk {
         HoloDraw.arc(buffer, pose, cx, cy, r, from, to, 0.5 * px, colour(rgb, strength));
     }
 
+    /** An ellipse of light, drawn as a ring of short segments. */
+    void ellipse(double cx, double cy, double rx, double ry, int rgb, double strength) {
+        int steps = 48;
+        double px = cx + rx;
+        double py = cy;
+        for (int i = 1; i <= steps; i++) {
+            double a = i * Math.PI * 2.0 / steps;
+            double nx = cx + Math.cos(a) * rx;
+            double ny = cy + Math.sin(a) * ry;
+            line(px, py, nx, ny, rgb, strength);
+            px = nx;
+            py = ny;
+        }
+    }
+
     void dot(double x, double y, double r, int rgb, double strength) {
         HoloDraw.glow(buffer, pose, x, y, r * 3.0, colour(rgb, strength * 0.35), colour(rgb, 0.0));
         HoloDraw.diamond(buffer, pose, x, y, r, colour(rgb, strength));
@@ -133,6 +148,62 @@ final class HudInk {
             line(x1, y1 - chamfer, x1, y1 - chamfer - arm, rgb, brackets);
             line(x1 - chamfer, y1, x1 - chamfer - arm, y1, rgb, brackets);
             line(x1, y1 - chamfer, x1 - chamfer, y1, rgb, brackets);
+        }
+    }
+
+    /**
+     * A pane of canopy glass seen turned toward the eye: its outer edge shorter than its inner one by {@code rise} at
+     * top and bottom, its outline traced into being from the inner top corner, brackets on its four corners and a
+     * faint fill. The rectangle {@code x0..x1, y0..y1} is the outer edge's height; the inner edge reaches
+     * {@code rise} beyond it, so content laid out in the rectangle stays inside the pane.
+     */
+    void pane(double x0, double y0, double x1, double y1, double rise, boolean outerLeft, double traced,
+            double brackets, double fill, int rgb) {
+        double topLeft = outerLeft ? y0 : y0 - rise;
+        double topRight = outerLeft ? y0 - rise : y0;
+        double bottomLeft = outerLeft ? y1 : y1 + rise;
+        double bottomRight = outerLeft ? y1 + rise : y1;
+        double[][] corners = outerLeft
+                ? new double[][] {{x1, topRight}, {x1, bottomRight}, {x0, bottomLeft}, {x0, topLeft}}
+                : new double[][] {{x0, topLeft}, {x1, topRight}, {x1, bottomRight}, {x0, bottomLeft}};
+        if (fill > 0.0) {
+            int slices = 24;
+            for (int i = 0; i < slices; i++) {
+                double t0 = i / (double) slices;
+                double t1 = (i + 1) / (double) slices;
+                double mid = (t0 + t1) / 2.0;
+                double top = topLeft + (topRight - topLeft) * mid;
+                double bottom = bottomLeft + (bottomRight - bottomLeft) * mid;
+                rect(x0 + (x1 - x0) * t0, top, x0 + (x1 - x0) * t1, bottom, GLOW, fill);
+            }
+        }
+        double total = 0.0;
+        for (int i = 0; i < corners.length; i++) {
+            double[] a = corners[i];
+            double[] b = corners[(i + 1) % corners.length];
+            total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        }
+        double left = total * Math.max(0.0, Math.min(1.0, traced));
+        for (int i = 0; i < corners.length && left > 0.0; i++) {
+            double[] a = corners[i];
+            double[] b = corners[(i + 1) % corners.length];
+            double length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            double part = Math.min(1.0, left / length);
+            hair(a[0], a[1], a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, rgb, 0.32);
+            left -= length;
+        }
+        if (brackets > 0.0) {
+            double arm = Math.min(x1 - x0, y1 - y0) * 0.12;
+            for (int i = 0; i < corners.length; i++) {
+                double[] at = corners[i];
+                for (double[] to : new double[][] {corners[(i + 1) % corners.length],
+                    corners[(i + corners.length - 1) % corners.length]}) {
+                    double length = Math.hypot(to[0] - at[0], to[1] - at[1]);
+                    double part = Math.min(1.0, arm / length);
+                    line(at[0], at[1], at[0] + (to[0] - at[0]) * part, at[1] + (to[1] - at[1]) * part, rgb,
+                            brackets);
+                }
+            }
         }
     }
 

@@ -110,6 +110,8 @@ public final class SeatHoloRenderer {
     private static long hullFrames;
     /** What the screen HUD draws from, folded by this frame's world pass (render thread only). */
     private static HudScene hudScene;
+    /** What the seat last showed while seated, which the fold after standing up draws. */
+    private static Inputs lastSeatedInputs;
 
     private SeatHoloRenderer() {
     }
@@ -187,6 +189,7 @@ public final class SeatHoloRenderer {
         LIFECYCLE.update(lit, now, reduced, accessibility.flashReduced());
         hudScene = null;
         if (!LIFECYCLE.visible() || lastChair == null) {
+            lastSeatedInputs = null;
             return;
         }
         BlockState state = level.getBlockState(lastChair);
@@ -202,6 +205,13 @@ public final class SeatHoloRenderer {
         Vec3 camera = context.camera().getPosition();
         HoloRigLifecycle.Frame look = LIFECYCLE.frame(now, reduced);
         Inputs inputs = inputs(ship, camera, accessibility, frame, shipToWorld);
+        // The seat's feeds end the moment it lets go, so the fold that follows shows what the pilot last saw rather
+        // than a flash of NO FEED: the last seated picture, folding away.
+        if (SeatClientState.seated()) {
+            lastSeatedInputs = inputs;
+        } else if (LIFECYCLE.state() == HoloRigLifecycle.State.SHUTTING_DOWN && lastSeatedInputs != null) {
+            inputs = lastSeatedInputs;
+        }
         hudScene = new HudScene(inputs.painter(), inputs.globe(), look, ship);
         // In first person the readouts are the screen HUD (SeatScreenHud), crisp at the screen's own pixels; what
         // stands in the cockpit is the physical projection: the dash's radar globe and its emitters. The flat sheets

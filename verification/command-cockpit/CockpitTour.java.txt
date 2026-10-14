@@ -269,17 +269,26 @@ public final class CockpitTour {
         add("fire", 2, () -> grab(client, "17-fired"));
         add("fire", 10, () -> grab(client, "18-salvo-answer"));
         add("fire", 2, () -> LOGGER.info("{} salvo {}", TAG, salvo(client)));
-        // Under the drone's fire: four frames as her shields take it.
+        // Under fire: the drone's own turret fires when it bears, and each step also lands one real impact on her
+        // forward shield through the shield system (`shield hit`: the region's real charge is drained and the
+        // committed impact is what the bubble and the HUD draw), just off her nose where the canopy looks.
+        double[] across = {-1.5, 0.0, 1.5, 0.5};
         for (int i = 0; i < 4; i++) {
             int n = i;
-            add("under-fire", 50, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
+            add("under-fire", 30, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
+            add("under-fire", 3, () -> {
+                Vector3d at = local(client, across[n], 0.6, 6.5);
+                command(client, String.format(Locale.ROOT, "voidcraftdev shield hit here %.2f %.2f %.2f 70",
+                        at.x, at.y, at.z));
+            });
             add("under-fire", 2, () -> grab(client, "19-under-fire-" + n));
         }
         // The focus modes.
         add("mode-power", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
         add("mode-power", 2, () -> grab(client, "20-mode-power"));
         add("mode-flight", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_1)));
-        add("fly", 50, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_W), 45));
+        // A sideways burn, so the drone slides across the canopy and its brackets follow it.
+        add("fly", 40, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_D), 30));
         add("fly", 2, () -> grab(client, "21-flying"));
         add("mode-combat", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_2)));
         // The chair and its rig from outside the pilot's eye.
