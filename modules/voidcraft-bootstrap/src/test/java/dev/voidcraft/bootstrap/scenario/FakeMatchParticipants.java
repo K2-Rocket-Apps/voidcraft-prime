@@ -19,6 +19,20 @@ final class FakeMatchParticipants implements MatchParticipantPort {
     private final Map<UUID, List<String>> told = new HashMap<>();
     private final Map<UUID, List<String>> modeHistory = new HashMap<>();
     private RuntimeException onlineFault;
+    private final Map<UUID, List<dev.voidcraft.contract.match.MatchResultsProjection>> results = new HashMap<>();
+
+    @Override
+    public boolean sendResults(UUID player, dev.voidcraft.contract.match.MatchResultsProjection result) {
+        if (!online.contains(player)) {
+            return false;
+        }
+        results.computeIfAbsent(player, key -> new ArrayList<>()).add(result);
+        return true;
+    }
+
+    List<dev.voidcraft.contract.match.MatchResultsProjection> resultsReceived(UUID player) {
+        return List.copyOf(results.getOrDefault(player, List.of()));
+    }
 
     void join(UUID player, String mode) {
         online.add(player);
