@@ -464,6 +464,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             "repair-tasks", "crew");
 
     private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
+    private dev.voidcraft.persistence.match.MatchRecordStore matchRecords;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
@@ -522,10 +523,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
+                dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+                if (match != null) {
+                    match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), false,
+                            BridgeStationBridge.simulationTick(player.server.getTickCount()).tick());
+                }
+            }
+        });
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
+            dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+            if (match != null) {
+                match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), true,
+                        BridgeStationBridge.simulationTick(player.server.getTickCount()).tick());
+            }
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+            if (match != null) {
+                match.ledger().alive(ActorKeys.fromUuid(handler.getPlayer().getUUID()), true,
+                        BridgeStationBridge.simulationTick(server.getTickCount()).tick());
+            }
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             // ADR-0125: a seated player stands up before anything below closes their station, so they come back on
             // the deck, and the seat (never saved) cannot outlive them.
             dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
+            dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+            if (match != null) {
+                match.ledger().alive(ActorKeys.fromUuid(handler.getPlayer().getUUID()), false,
+                        BridgeStationBridge.simulationTick(server.getTickCount()).tick());
+            }
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairGateway().disconnect(handler.getPlayer());
@@ -1991,6 +2020,45 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     voidcraftWorld.resolve("match").resolve("arena-ledger.properties"))),
                     dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
             matchRuntime.recordsPrunedAtBoot(matchRecordsPruned);
+            dev.voidcraft.domain.match.MatchLedger matchLedger = new dev.voidcraft.domain.match.MatchLedger(
+                    (ship, mount) -> registry.get(mount, ship).value()
+                            .flatMap(dev.voidcraft.model.component.ComponentRecord::extension)
+                            .filter(dev.voidcraft.model.weapon.WeaponExtension.class::isInstance)
+                            .map(extension -> ((dev.voidcraft.model.weapon.WeaponExtension) extension).kind()
+                                    == dev.voidcraft.model.weapon.WeaponKind.SPINAL
+                                            ? dev.voidcraft.model.match.MatchResults.Family.SPINAL
+                                            : dev.voidcraft.model.match.MatchResults.Family.BEAM)
+                            .orElse(dev.voidcraft.model.match.MatchResults.Family.OTHER),
+                    key -> projectileRegistry.get(key).value());
+            dev.voidcraft.bootstrap.match.MatchRuntime composed = matchRuntime;
+            composed.observeWith(matchLedger, () -> composed.run().ifPresent(run -> {
+                for (dev.voidcraft.bootstrap.scenario.ScenarioShip ship : run.context().ships()) {
+                    for (var session : stationProtocol.sessionsOf(ship.key())) {
+                        for (var lease : stationProtocol.leasesAt(session.station())) {
+                            matchLedger.onLeaseGranted(lease, run.context().systems().directory().resolve(ship.key())
+                                    .orElseThrow(), ships.tick());
+                        }
+                    }
+                }
+            }));
+            damage.addOutcomeObserver(matchLedger);
+            weapons.addShotObserver(matchLedger);
+            launchers.addEffectHook(matchLedger);
+            repairs.addCommitObserver(matchLedger::repaired);
+            stationProtocol.addLeaseListener(matchLedger);
+            matchRecords = new dev.voidcraft.persistence.match.MatchRecordStore(
+                    server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("matches"),
+                    Integer.getInteger("voidcraft.match.historyCount", 100));
+            dev.voidcraft.persistence.match.MatchRecordStore records = matchRecords;
+            composed.resultsSink(report -> {
+                if (!records.enqueue(report)) {
+                    throw new IllegalStateException("match record was not queued: " + records.failure().orElse("full"));
+                }
+            }, count -> {
+                List<String> lines = new java.util.ArrayList<>(records.history(count));
+                records.failure().ifPresent(problem -> lines.add("Match record error: " + problem));
+                return List.copyOf(lines);
+            });
         } catch (RuntimeException failure) {
             matchRuntime = null;
             LOGGER.error("Voidcraft match runtime did not start; /vcmatch is unavailable this run", failure);
@@ -2586,6 +2654,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     stoppingMatch.shutdown();
                 } catch (RuntimeException failed) {
                     LOGGER.error("Voidcraft match cleanup failed during shutdown", failed);
+                }
+            }
+            dev.voidcraft.persistence.match.MatchRecordStore records = matchRecords;
+            matchRecords = null;
+            if (records != null) {
+                try {
+                    records.close();
+                    records.failure().ifPresent(problem -> LOGGER.error("Voidcraft match records: {}", problem));
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft match record writer failed during shutdown", failed);
                 }
             }
             ScenarioManager scenarios = scenarioManager;

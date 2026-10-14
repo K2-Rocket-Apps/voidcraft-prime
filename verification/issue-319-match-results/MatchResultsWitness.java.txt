@@ -1,0 +1,261 @@
+package dev.voidcraft.adapter.fabric.client.match;
+
+import dev.voidcraft.client.match.MatchResultsPresentation.Page;
+import dev.voidcraft.contract.match.MatchResultsCodec;
+import dev.voidcraft.contract.match.MatchResultsProjection;
+import dev.voidcraft.model.match.MatchResults;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-font/framebuffer witness. The runner installs it only in generated development outputs. */
+public final class MatchResultsWitness implements ClientModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/match-results-witness");
+    private static final UUID SYNTHETIC = new UUID(319, 319);
+    private static final Set<UUID> RECEIVED = new HashSet<>();
+    private static long sequence;
+    private static boolean joined;
+    private static boolean hidden;
+    private static String shot;
+    private static String audit;
+    private static int auditedFrames;
+    private static int failures;
+    private static boolean allDetails;
+    private static int detailIndex;
+    private static int detailCount;
+    private static int detailRows;
+
+    @Override
+    public void onInitializeClient() {
+        LOGGER.info("RESULTS-WITNESS INSTALLED");
+        ClientTickEvents.END_CLIENT_TICK.register(MatchResultsWitness::tick);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof MatchResultsScreen results) {
+                ScreenEvents.afterRender(screen).register((ignored, graphics, mouseX, mouseY, delta) -> {
+                    graphics.flush();
+                    rendered(client, results);
+                });
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (!hidden && Boolean.getBoolean("voidcraft.resultsWitnessHidden")) {
+            hidden = true;
+            GLFW.glfwHideWindow(client.getWindow().getWindow());
+        }
+        if (!joined && client.player != null) {
+            joined = true;
+            LOGGER.info("RESULTS-WITNESS JOINED name={} uuid={}", client.player.getGameProfile().getName(),
+                    client.player.getUUID());
+        }
+        Path control = client.gameDirectory.toPath().resolve("results-witness-control.txt");
+        if (!Files.isRegularFile(control)) {
+            return;
+        }
+        try {
+            String[] parts = Files.readString(control).trim().split("\\s+");
+            long wanted = Long.parseLong(parts[0]);
+            if (wanted <= sequence) {
+                return;
+            }
+            sequence = wanted;
+            switch (parts[1]) {
+                case "max" -> client.setScreen(new MatchResultsScreen(maximum()));
+                case "page" -> ((MatchResultsScreen) client.screen).showPage(Page.valueOf(parts[2]));
+                case "scroll" -> ((MatchResultsScreen) client.screen).scroll(Integer.parseInt(parts[2]));
+                case "select" -> {
+                    var screen = (MatchResultsScreen) client.screen;
+                    screen.keyPressed(GLFW.GLFW_KEY_HOME, 0, 0);
+                    for (int index = 0; index < Integer.parseInt(parts[2]); index++) {
+                        screen.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0);
+                    }
+                    screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                }
+                case "shot" -> shot = parts[2];
+                case "audit" -> {
+                    audit = parts[2];
+                    failures = 0;
+                    auditedFrames = 0;
+                    allDetails = false;
+                    ((MatchResultsScreen) client.screen).scroll(Integer.MIN_VALUE);
+                }
+                case "audit-details" -> {
+                    var screen = (MatchResultsScreen) client.screen;
+                    detailCount = screen.page() == Page.CREW ? projection(screen).actors().size()
+                            : projection(screen).ships().size();
+                    detailIndex = 0;
+                    detailRows = 0;
+                    allDetails = true;
+                    audit = parts[2];
+                    failures = 0;
+                    auditedFrames = 0;
+                    screen.showDetails(0);
+                }
+                case "size" -> {
+                    client.options.guiScale().set(2);
+                    GLFW.glfwSetWindowSize(client.getWindow().getWindow(), Integer.parseInt(parts[2]),
+                            Integer.parseInt(parts[3]));
+                    client.resizeDisplay();
+                }
+                case "quit" -> client.stop();
+                default -> throw new IllegalArgumentException("unknown witness command");
+            }
+            LOGGER.info("RESULTS-WITNESS CONTROL {} {}", sequence, String.join(" ", parts));
+        } catch (Exception failure) {
+            LOGGER.error("RESULTS-WITNESS CONTROL-FAIL", failure);
+        }
+    }
+
+    private static void rendered(Minecraft client, MatchResultsScreen screen) {
+        MatchResultsProjection result = projection(screen);
+        if (!result.matchId().equals(SYNTHETIC) && RECEIVED.add(result.matchId())) {
+            LOGGER.info("RESULTS-WITNESS RECEIVED match={} outcome={} ships={} actors={} sha256={}",
+                    result.matchId(), result.outcome(), result.ships().size(), result.actors().size(), hash(result));
+            shot = "received-results";
+        }
+        if (shot != null) {
+            String name = shot;
+            shot = null;
+            int errors = audit(client, screen, name, true);
+            LOGGER.info("RESULTS-WITNESS CAPTURE {} match={} gui={}x{} first={} rows={} failures={}", name,
+                    result.matchId(), screen.width, screen.height, screen.layout().firstRow(),
+                    screen.rowCount(), errors);
+            Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(),
+                    message -> LOGGER.info("RESULTS-WITNESS SHOT {} {}", name, message.getString()));
+        }
+        if (audit != null) {
+            failures += audit(client, screen, audit, false);
+            auditedFrames++;
+            int end = screen.layout().firstRow() + screen.layout().visibleRows();
+            if (end >= screen.rowCount()) {
+                if (allDetails) { detailRows += screen.rowCount(); }
+                if (allDetails && ++detailIndex < detailCount) {
+                    screen.showDetails(detailIndex);
+                } else {
+                    LOGGER.info("RESULTS-WITNESS AUDIT-ALL {} gui={}x{} rows={} frames={} failures={}",
+                            audit, screen.width, screen.height, allDetails ? detailRows : screen.rowCount(),
+                            auditedFrames, failures);
+                    audit = null;
+                }
+            } else {
+                screen.scroll(screen.layout().visibleRows());
+            }
+        }
+    }
+
+    private static int audit(Minecraft client, MatchResultsScreen screen, String tag, boolean verbose) {
+        var rectangles = new ArrayList<Rect>();
+        int errors = 0;
+        var panel = screen.layout();
+        for (var text : screen.drawnText()) {
+            boolean valid = text.width() <= text.maximumWidth() && text.x() >= panel.left()
+                    && text.x() + text.width() <= panel.left() + panel.width() && text.y() >= panel.top()
+                    && text.y() + text.height() <= panel.top() + panel.height();
+            errors += valid ? 0 : 1;
+            rectangles.add(new Rect(text.x(), text.y(), text.width(), text.height()));
+            if (verbose || !valid) {
+                LOGGER.info("RESULTS-WITNESS FONT {} x={} y={} w={} h={} max={} ok={} text={}", tag,
+                        text.x(), text.y(), text.width(), text.height(), text.maximumWidth(), valid, text.text());
+            }
+        }
+        for (var child : screen.children()) {
+            if (child instanceof AbstractWidget widget) {
+                int width = client.font.width(widget.getMessage());
+                if (width > widget.getWidth() - 4) {
+                    errors++;
+                }
+                rectangles.add(new Rect(widget.getX() + (widget.getWidth() - width) / 2,
+                        widget.getY() + (widget.getHeight() - client.font.lineHeight) / 2,
+                        width, client.font.lineHeight));
+            }
+        }
+        for (int first = 0; first < rectangles.size(); first++) {
+            for (int second = first + 1; second < rectangles.size(); second++) {
+                if (rectangles.get(first).overlaps(rectangles.get(second))) {
+                    errors++;
+                    LOGGER.error("RESULTS-WITNESS OVERLAP {} {} {}", tag, first, second);
+                }
+            }
+        }
+        return errors;
+    }
+
+    private record Rect(int x, int y, int width, int height) {
+        boolean overlaps(Rect other) {
+            return width > 0 && other.width > 0 && x < other.x + other.width && x + width > other.x
+                    && y < other.y + other.height && y + height > other.y;
+        }
+    }
+
+    private static MatchResultsProjection projection(MatchResultsScreen screen) {
+        try {
+            var field = MatchResultsScreen.class.getDeclaredField("result");
+            field.setAccessible(true);
+            return (MatchResultsProjection) field.get(screen);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static String hash(MatchResultsProjection result) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(new MatchResultsCodec().encode(result)));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static MatchResultsProjection maximum() {
+        var weapons = new ArrayList<MatchResults.WeaponCount>();
+        for (var family : MatchResults.Family.values()) {
+            weapons.add(new MatchResults.WeaponCount(family, Integer.MAX_VALUE, Integer.MAX_VALUE));
+        }
+        var totals = new MatchResults.Totals(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE,
+                Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+                Integer.MAX_VALUE, weapons);
+        var roles = new EnumMap<MatchResults.Role, Long>(MatchResults.Role.class);
+        for (var role : MatchResults.Role.values()) {
+            roles.put(role, (long) Integer.MAX_VALUE);
+        }
+        var ships = new ArrayList<MatchResultsProjection.ShipRow>();
+        for (int index = 0; index < 4; index++) {
+            ships.add(new MatchResultsProjection.ShipRow(index, "USS Maximum Long Display", index % 2,
+                    "DESTROYED", totals));
+        }
+        var actors = new ArrayList<MatchResultsProjection.ActorRow>();
+        for (int index = 0; index < 64; index++) {
+            actors.add(new MatchResultsProjection.ActorRow(String.format("Crew %02d / maximum name!!", index),
+                    index >= 32, index % 4, index % 2, totals, roles));
+        }
+        var projection = new MatchResultsProjection(SYNTHETIC, "Maximum roster / 64 crew", "VICTORY",
+                "Last operational side", 0, ships, actors,
+                List.of(new MatchResults.SideRow(0, totals), new MatchResults.SideRow(1, totals)),
+                List.of(new MatchResults.Award("Human Combat MVP", 0), new MatchResults.Award("AI Combat MVP", 32),
+                        new MatchResults.Award("Human Engineering MVP", 1),
+                        new MatchResults.Award("AI Engineering MVP", 33)));
+        // The preview crosses the very same public codec as a received packet.
+        var codec = new MatchResultsCodec();
+        LOGGER.info("RESULTS-WITNESS MAXIMUM actors=64 ships=4 roles=8 families=5 packetBytes={}",
+                codec.encode(projection).length + 2);
+        return codec.decode(codec.encode(projection));
+    }
+}
