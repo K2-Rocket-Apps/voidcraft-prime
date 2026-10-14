@@ -49,7 +49,7 @@ public final class TacticalPictures {
      * How near an occupied command chair a crew member stands to read its shared projections (plan §6.5, D14): six
      * metres, the projections' own size, against a wall screen's forty-eight.
      */
-    public static final double CHAIR_READ_RADIUS_METRES = 6.0;
+    public static final double CHAIR_READ_RADIUS_METRES = TacticalPictureProjection.CHAIR_READ_RADIUS_METRES;
 
     private TacticalPictures() {
     }

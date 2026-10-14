@@ -68,8 +68,8 @@ import org.joml.Vector3d;
  */
 public final class CrewRigRenderer {
 
-    /** The server's read radius for a chair's picture, {@code TacticalPictures.CHAIR_READ_RADIUS_METRES}. */
-    public static final double READ_RADIUS_METRES = 6.0;
+    /** The server's read radius for a chair's picture: the contract's own constant, so the two cannot drift. */
+    public static final double READ_RADIUS_METRES = TacticalPictureProjection.CHAIR_READ_RADIUS_METRES;
     /** How much nearer another occupied chair must be to take over from the one drawn. */
     static final double SWITCH_METRES = 0.5;
 

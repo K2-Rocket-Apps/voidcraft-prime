@@ -323,7 +323,7 @@ no new feed. The own-ship part still waits on the crew-status projection.
 
 - `CrewRigRenderer` draws the nearest other occupied chair within 6 m, and only while the viewer is not seated.
   - The 6 m is measured from the player's feet to the chair cell's centre, as the server measures it.
-    `CrewRigRadiusTest` pins the client's radius to the server's.
+    Both read one constant, `TacticalPictureProjection.CHAIR_READ_RADIUS_METRES`.
   - Another chair takes over only when it is 0.5 m nearer.
   - The shared sheets are repainted only for another ship's chair.
 - It draws at most one chair, into its own texture set.
@@ -359,7 +359,6 @@ no new feed. The own-ship part still waits on the crew-status projection.
 - `TacticalPicturesTest.chairReaders`: the occupant, a player out of reach, an offline player and another ship's
   crew read nothing.
 - `RigPanelSharingTest`: exactly the two focus displays are private.
-- `CrewRigRadiusTest`: the client draws a chair from the server's read radius.
 
 **Review.** An independent review with a disclosure-first brief found:
 

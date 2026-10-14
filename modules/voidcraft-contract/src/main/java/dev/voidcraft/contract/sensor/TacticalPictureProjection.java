@@ -27,6 +27,13 @@ import java.util.Optional;
  */
 public record TacticalPictureProjection(boolean manned, ScienceProjection picture) {
 
+    /**
+     * How near an occupied command chair a crew member stands to be sent this picture through it (plan §6.5, D14;
+     * ADR-0127 Amendment 2): six metres, the projections' own size. The server decides readers by it and a bystander's
+     * client draws the chair from it, so both read this one constant.
+     */
+    public static final double CHAIR_READ_RADIUS_METRES = 6.0;
+
     /** The report of a seat that holds nothing, as a picture: what an unmanned bridge carries. */
     public static final ScienceProjection EMPTY_PICTURE = new ScienceProjection(
             KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(), InterferenceBand.NONE,
