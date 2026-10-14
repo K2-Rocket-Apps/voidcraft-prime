@@ -156,6 +156,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The view's magnification, applied to the player's own field of view while the view shows. */
     private int zoom = ViewZoom.minimum();
     private Button zoomButton;
+    /**
+     * The Plot page's 2D/3D key (ADR-0131 Amendment 1), in the zoom's place, which only the View shows: the plot
+     * page is never open under the View, so the two never show together.
+     */
+    private Button globeButton;
+    /** Whether the Plot page draws the radar globe instead of the 2D plot; local to this screen, sent nowhere. */
+    private boolean plotGlobe;
+    /** How many blips the last frame's globe drew, or -1 when no globe was drawn; read by the live harness. */
+    private int globeDrawn = -1;
     private final OverlayLineOfSight lineOfSight = new OverlayLineOfSight();
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
@@ -277,6 +286,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
+        globeButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), globeLabel(),
+                Component.translatable("voidcraft.tactical.globe.tooltip"), button -> {
+                    plotGlobe = !plotGlobe;
+                    button.setMessage(globeLabel());
+                }));
         banks.create(leftPos, topPos, this::addRenderableWidget, this::send);
         viewRowKeys.addAll(List.of(designateButton, releaseButton, zoomButton, viewButton, fireButton,
                 weaponCycleButton, fireAllButton, launchButton, launcherCycleButton));
@@ -438,6 +452,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         for (HoloButton tab : tabs) {
             tab.visible = !overlayView;
             tab.selected(TacticalPage.values()[tabs.indexOf(tab)] == page);
+        }
+        if (globeButton != null) {
+            globeButton.visible = page == TacticalPage.PLOT && !overlayView;
         }
         if (zoomButton != null) {
             zoomButton.visible = overlayView;
@@ -620,7 +637,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 engageLine(engageShown));
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
-        if (page == TacticalPage.PLOT && present) {
+        globeDrawn = -1;
+        if (page == TacticalPage.PLOT && present && plotGlobe) {
+            pageButton.visible = false;
+            drawGlobe(graphics, locks, accessibility);
+        } else if (page == TacticalPage.PLOT && present) {
             drawPlot(graphics, locks, accessibility);
         } else if (page == TacticalPage.BANKS && present) {
             pageButton.visible = false;
@@ -922,6 +943,91 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         return screen instanceof TacticalConsoleScreen tactical && tactical.overlayView;
     }
 
+    /** The 2D/3D key's label: what a press shows. */
+    private Component globeLabel() {
+        return Component.translatable(plotGlobe ? "voidcraft.tactical.globe.flat" : "voidcraft.tactical.globe.show");
+    }
+
+    /**
+     * The Plot page as a radar globe (ADR-0131 Amendment 1): this seat's own report on a north-up globe about the
+     * operator, on the left, and its contacts as rows on the right, nearest the designated and the locked first. It
+     * is the same report the 2D plot draws, placed only where its disclosed fields put each contact.
+     */
+    private void drawGlobe(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x();
+        int y0 = topPos + region.y();
+        int bottom = y0 + region.height();
+        int split = x0 + region.width() * 3 / 5;
+        TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        List<dev.voidcraft.client.hud.OverlayContact> contacts = report
+                .map(r -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts()).orElse(List.of());
+        dev.voidcraft.client.seat.holo.RadarGlobe.Picture picture =
+                dev.voidcraft.client.tactical.PlotGlobe.of(contacts, eye.x, eye.y, eye.z);
+        int captionY = bottom - TARGET_ROW_STEP;
+        double[] north = dev.voidcraft.adapter.fabric.client.seat.holo.GlobeProjector.draw(graphics, font,
+                minecraft.getWindow(), x0 + 2, y0 + 2, split - 4, captionY - 2, picture,
+                ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
+        globeDrawn = picture.blips().size();
+        Component northMark = Component.translatable("voidcraft.plot.north");
+        surface.text(ConsoleTypography.LABEL, northMark, (int) Math.round(north[0] - surface.width(northMark) / 2.0),
+                (int) Math.round(north[1]) - TARGET_ROW_STEP, ConsoleAccent.TACTICAL.headingArgb());
+        // A bearing strobe stands at its band's share of the bands, not on the kilometre scale: the caption says so.
+        boolean strobes = picture.blips().stream()
+                .anyMatch(blip -> blip.kind() == dev.voidcraft.client.seat.holo.RadarGlobe.Kind.BEARING);
+        Component caption = surface.clip(Component.translatable(strobes ? "voidcraft.tactical.globe.caption.bands"
+                : "voidcraft.tactical.globe.caption", dev.voidcraft.client.tactical.PlotGlobe.rangeKilometres(picture)),
+                split - x0 - 8);
+        surface.text(ConsoleTypography.LABEL, caption, (x0 + split - surface.width(caption)) / 2, captionY,
+                ConsoleAccent.TACTICAL.headingArgb());
+        int x = split + 4;
+        int width = x0 + region.width() - x;
+        int y = y0 + 4;
+        surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.globe.contacts",
+                contacts.size()), x, y, ConsoleAccent.TACTICAL.headingArgb());
+        y += TARGET_ROW_STEP + 2;
+        List<dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow> rows =
+                dev.voidcraft.client.seat.holo.SeatHudModel.contacts(contacts, eye.x, eye.y, eye.z);
+        // Every row is drawn whole or not at all, and the rest are counted, as on the Target page.
+        int index = 0;
+        for (; index < rows.size(); index++) {
+            int room = bottom - y - (index + 1 < contacts.size() ? TARGET_ROW_STEP : 0);
+            if (TARGET_ROW_STEP > room) {
+                break;
+            }
+            dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow row = rows.get(index);
+            ConsoleState state = row.selected() ? ConsoleState.SELECTED
+                    : dev.voidcraft.client.hud.TacticalOverlay.colourStateOf(row.relation().orElse(null));
+            Component range = row.rangeMetres().isPresent()
+                    ? Component.translatable("voidcraft.seat.holo.range", row.rangeMetres().getAsInt())
+                    : row.rangeBand().map(band -> Component.translatable("voidcraft.seat.holo.band",
+                            band.bucket() + 1, band.count()))
+                            .orElse(Component.translatable("voidcraft.target_status.range.unknown"));
+            // The lock's own state, by name: an acquisition or a broken lock never reads as a lock made.
+            Component lock = row.lock().filter(state1 -> state1 != dev.voidcraft.model.lock.LockState.RELEASED)
+                    .<Component>map(state1 -> Component.translatable(keyOf("voidcraft.tactical.globe.lock",
+                            state1.name()), row.lockPermille() / 10))
+                    .orElse(Component.empty());
+            Component text = Component.translatable("voidcraft.tactical.globe.row", row.selected() ? ">" : " ",
+                    row.token(), Component.translatable(row.relation()
+                            .map(r -> keyOf("voidcraft.overlay.relation", r.name()))
+                            .orElse("voidcraft.overlay.relation.unknown")), range, lock);
+            surface.text(ConsoleTypography.VALUE, surface.clip(text, width), x, y,
+                    ConsolePalette.stateArgb(state, accessibility));
+            y += TARGET_ROW_STEP;
+        }
+        if (index < contacts.size()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
+                    contacts.size() - index), x, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
+    }
+
     private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
         plotDrawer.render(graphics, font, leftPos, topPos, ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, ContactPlotPaging.page());
@@ -933,7 +1039,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // The game turns key presses into key-mapping clicks only while no screen is open, so the page
         // key the legend names would do nothing here unless this screen answers it itself.
-        if (page == TacticalPage.PLOT && !overlayView && ContactPlotPaging.matches(keyCode, scanCode)) {
+        if (page == TacticalPage.PLOT && !overlayView && !plotGlobe && ContactPlotPaging.matches(keyCode, scanCode)) {
             ContactPlotPaging.next();
             return true;
         }

@@ -80,6 +80,33 @@ seat's own sensor report, locks and silhouette store; the page sends nothing.
 - **Right:** the target's read-out (the same lines every Tactical surface shows) and every lock this seat holds; a
   lock row that would not fit whole is counted as `+N more`.
 
+## Plot page: 2D plot or radar globe
+
+The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **3D globe** key, in
+the designation row's third place, draws the same report on a radar globe instead
+([ADR-0131 Amendment 1](decisions/0131-tactical-v3-target-page.md#amendment-1-2026-10-14-the-plot-pages-radar-globe)),
+and **2D plot** turns back. The choice is local to the screen and sends nothing.
+
+- **Left:** the globe (`GlobeProjector`, the command seat's dash globe drawn in a rectangle). It is north up, like
+  the 2D plot, seen from above and behind at 28 degrees, and centred on the operator. Its rings are the equator, two
+  latitudes either side and half range; its range is the smallest of 1, 2, 5 and 10 km that holds every positioned
+  contact, named in the caption (`GLOBE 2 KM · NORTH UP`).
+- **Contacts:**
+  - A contact with a disclosed estimated position stands at it on a stalk from the equator, so its height above or
+    below the operator reads as height.
+  - A contact with a bearing and a range band but no position is a short strobe on the equator at its sector's
+    middle, as far out as its band's share of the bands. That distance is **not** on the kilometre scale, and the
+    caption then adds `STROBES BY BAND`. No height is claimed for it.
+  - A contact with only one of a bearing and a range band is not drawn on the globe (the 2D plot draws it); a LOST
+    track is not drawn, as the plot leaves it out.
+  - Beyond 10 km, a contact is pinned to the shell and drawn fainter. The far side of the globe is fainter too.
+  - An aged observation fades as on the 2D plot, and a degraded or stale track is drawn hollow.
+  - A lock the seat holds, in any state but released, is ringed; the designated contact has an amber ring at its foot.
+  - Colour is the disclosed relation, or unknown.
+- **Right:** the contacts as rows, the designated and the locked first, each with its relation, its range (or range
+  band) and its lock's state by name: `ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN` or `NO LOCK`. A row that would
+  not fit whole is counted as `+N more`.
+
 ## Where every value comes from
 
 The console reads four per-observer projections, and nothing else:

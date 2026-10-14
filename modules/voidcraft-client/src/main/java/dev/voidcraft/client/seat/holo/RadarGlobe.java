@@ -1,6 +1,7 @@
 package dev.voidcraft.client.seat.holo;
 
 import dev.voidcraft.client.hud.OverlayContact;
+import dev.voidcraft.client.sensor.ContactPlotPresentation;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.IffRelation;
 import java.util.ArrayList;
@@ -15,8 +16,11 @@ import java.util.Optional;
  * <p><b>Only what was disclosed.</b> A contact with a believed position stands at that position, scaled by the
  * globe's range, with a stalk down to the equator. One with only a bearing sector and a range band is a strobe on
  * the globe at the middle of its sector, as far out as its band, on the equator: nothing claims an elevation it was
- * not told. One with neither is not drawn. Its relation colours it only when the relation was disclosed; a decoy
- * reported as a contact is drawn exactly as a contact with the same fields is (ADR-0041).
+ * not told. One with neither is not drawn, and neither is one whose state carries no plotted estimate (a LOST track),
+ * as the 2D plot and the overlay leave it out. Its relation colours it only when the relation was disclosed; a decoy
+ * reported as a contact is drawn exactly as a contact with the same fields is (ADR-0041). Each blip carries the 2D
+ * plot's fade for the observation's age and whether its track is degraded or stale, so the globe dims what the plot
+ * dims.
  *
  * <p><b>Range.</b> The smallest of {@link #RANGES} that holds every positioned contact; a contact past the largest
  * is pinned to the shell and marked {@link Blip#beyond}.
@@ -51,9 +55,11 @@ public final class RadarGlobe {
      * @param selected whether it is the seat's designated target
      * @param locked whether the seat holds a lock on it that is not released
      * @param beyond whether it is further than the globe's range and pinned to its shell
+     * @param fade the 2D plot's fade for the observation's age, {@code ContactPlotPresentation.fadeOf}
+     * @param dashed whether the track is degraded or stale, which the plot and the overlay dash
      */
     public record Blip(double x, double y, double z, Kind kind, Optional<IffRelation> relation, boolean selected,
-            boolean locked, boolean beyond) {
+            boolean locked, boolean beyond, double fade, boolean dashed) {
     }
 
     /**
@@ -85,7 +91,13 @@ public final class RadarGlobe {
             throw new IllegalArgumentException("a 3x3 rotation");
         }
         double farthest = 0.0;
+        List<OverlayContact> plotted = new ArrayList<>();
         for (OverlayContact contact : contacts) {
+            if (contact.state().plotted()) {
+                plotted.add(contact);
+            }
+        }
+        for (OverlayContact contact : plotted) {
             if (contact.positioned()) {
                 double dx = contact.positionX() - eyeX;
                 double dy = contact.positionY() - eyeY;
@@ -100,7 +112,7 @@ public final class RadarGlobe {
                 break;
             }
         }
-        List<OverlayContact> ordered = new ArrayList<>(contacts);
+        List<OverlayContact> ordered = plotted;
         ordered.sort((a, b) -> Integer.compare(rank(a), rank(b)));
         List<Blip> blips = new ArrayList<>();
         double[] world = new double[3];
@@ -110,6 +122,7 @@ public final class RadarGlobe {
                 break;
             }
             boolean locked = contact.lock().map(state -> state != LockState.RELEASED).orElse(false);
+            double fade = ContactPlotPresentation.fadeOf(Math.max(0, contact.ageTicks()));
             if (contact.positioned()) {
                 world[0] = (contact.positionX() - eyeX) / range;
                 world[1] = (contact.positionY() - eyeY) / range;
@@ -123,7 +136,7 @@ public final class RadarGlobe {
                     seat[2] /= length;
                 }
                 blips.add(new Blip(seat[0], seat[1], seat[2], Kind.POSITIONED, contact.relation(), contact.selected(),
-                        locked, beyond));
+                        locked, beyond, fade, contact.dashed()));
             } else if (contact.bearing() && contact.ranged() && contact.rangeBucketCount() > 0) {
                 double bearing = Math.toRadians((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
                 double out = Math.max(0.3, Math.min(1.0, (contact.rangeBucket() + 0.5) / contact.rangeBucketCount()));
@@ -137,7 +150,7 @@ public final class RadarGlobe {
                     continue;
                 }
                 blips.add(new Blip(seat[0] / flat * out, 0.0, seat[2] / flat * out, Kind.BEARING,
-                        contact.relation(), contact.selected(), locked, false));
+                        contact.relation(), contact.selected(), locked, false, fade, contact.dashed()));
             }
         }
         return new Picture(range, List.copyOf(blips));

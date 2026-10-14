@@ -110,3 +110,73 @@ Of the nits, these are taken:
 
 `OverlayContacts.of` still runs per frame on this page, as in the projector and `TargetStatus`. It is uncached and
 unmeasured.
+
+## Amendment 1 (2026-10-14): the Plot page's radar globe
+
+**Status:** Proposed, with the pull request that builds it; the owner signs off from the live stills.
+
+Plan §5.4 puts a 3D radar globe, or the 2D contact plot, at the foot of the Tactical v3 layout, with a toggle that
+keeps the 2D plot for accessibility and low-end clients. This slice puts that globe on the console's existing Plot
+page, where the 2D plot is today. The plan's full relayout, with the globe in a bottom region, is still to come.
+
+### A1. A 3D globe key on the Plot page
+
+- The Plot page gains one key, **3D globe**, in the designation row's third place. That place belongs to the View's
+  zoom, which only the View shows, and the Plot page is never open under the View, so the two never show together.
+- A press draws the page as a radar globe, and the key then reads **2D plot**, which turns back.
+- The choice is local to the screen. It sends nothing, adds no button id, and survives a resize, as the page does.
+- The 2D plot stays the default, and its legend's page key and `]` act only while it shows.
+
+### A2. The same picture as the command seat's globe, north up
+
+- `PlotGlobe` is ADR-0127's `RadarGlobe` turned north up, because the 2D plot beside it is north up and the console
+  has no chair facing to turn it by.
+- It is seen from above and behind at a fixed 28-degree tilt.
+- **It places only what `RadarGlobe` places:**
+  - a disclosed estimated position, on a stalk from the equator;
+  - for a contact with a bearing sector and a range band but no position, the sector's middle at the band's share of
+    the bands, as a strobe on the equator with no height claimed. That distance is not on the kilometre scale, and the
+    caption says `STROBES BY BAND` whenever one is drawn;
+  - nothing for a contact with only one of a bearing and a band, or neither, which the 2D plot does draw;
+  - nothing for a track whose state carries no plotted estimate (LOST), as the plot and the overlay leave it out.
+- So the two pages do not place contacts identically: the globe uses the disclosed position, with height, where the
+  plot draws the bearing and band region.
+- Its range is the smallest of 1, 2, 5 and 10 km that holds every positioned contact; beyond that a contact is pinned
+  to the shell, fainter.
+- Colour is the disclosed relation, or unknown. A decoy reported as a contact is drawn exactly as a contact with the
+  same fields, as on the seat's globe (`HoloRigTest.globeDecoyIndistinguishable`).
+- `GlobeProjector` draws it with the seat HUD's pen, clipped to its frame, fainter on the far side and while the
+  report is stale; the sweep stops under reduced motion.
+- **Contact state, on the seat's globe too.** `RadarGlobe` now leaves out a track with no plotted estimate and gives
+  each blip the 2D plot's fade for its observation's age (`ContactPlotPresentation.fadeOf`) and whether it is degraded
+  or stale. The console draws a degraded or stale track hollow; the cockpit's dash globe dims it.
+- A lock the seat holds in any state but released is ringed. The ring does not say which state; the row does.
+- **Right of it:** the contacts as rows (`SeatHudModel.contacts`, the seat's own ordering), each with its lock's state
+  by name (`ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN`, `NO LOCK`), each drawn whole or counted as `+N more`.
+- The north mark is drawn in the console's own type, so it matches its other labels.
+
+### A3. What this does not do
+
+- **Not the plan's layout.** The globe is on the Plot page, not in a bottom region under the target viewport.
+- **Not a volumetric mesh.** It is the GUI's lines, like the target viewport.
+- **No frame-time measurement.** At most 64 blips (`RadarGlobe.MAX_BLIPS`) and about 400 line segments are drawn.
+  Their cost is not measured.
+- **Owner sign-off.** The look is the owner's call, from the live run's still `06d-plot-globe.png`, kept under
+  `verification/tactical-banks/target-page/` once the run has been made.
+
+### Tests and live check
+
+- `PlotGlobeTest` checks:
+  - north is the front and drawn at the top, and east is right;
+  - a strobe points the way `ContactPlotLayout`'s own offsets do, at eighteen bearings;
+  - height reads as height, with a vertical stalk;
+  - depth;
+  - the caption's range;
+  - a LOST track is left off, and an aged, stale one fades to the plot's floor and is marked degraded.
+- `TacticalLangKeysTest` covers the lock-state keys the rows build from `LockState`; `ConsoleScreenLiteralsTest`
+  checks the screen carries no raw text.
+- `verification/tactical-banks/capture.sh` presses number key 2 and then the 3D globe key with the drone designated
+  and locked. It asserts from the screen's own record of its last frame (`globeDrawn`, the blips it drew; -1 when it
+  drew no globe) that the globe was drawn with at least one blip, and from the client's report that the designated
+  drone's lock is LOCKED. It photographs the page and turns back to the 2D plot, after which the screen records no
+  globe.

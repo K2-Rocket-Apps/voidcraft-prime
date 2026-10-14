@@ -657,7 +657,9 @@ public final class SeatHoloRenderer {
                 double y = centre[1] + blip.y() * radius;
                 double z = centre[2] + blip.z() * radius;
                 int rgb = colourOf(blip.relation(), accessibility);
-                int blipAlpha = blip.beyond() ? alpha / 2 : alpha + 80;
+                // Aged and degraded tracks dim as they do on the 2D plot.
+                int blipAlpha = (int) ((blip.beyond() ? alpha / 2 : alpha + 80) * blip.fade()
+                        * (blip.dashed() ? 0.6 : 1.0));
                 diamond(buffer, draw, x, y, z, blip.selected() ? 0.011 : 0.007, rgb, Math.min(255, blipAlpha));
                 if (blip.kind() == RadarGlobe.Kind.POSITIONED && Math.abs(blip.y()) > 0.02) {
                     stalk(buffer, draw, x, centre[1], y, z, rgb, blipAlpha / 2);

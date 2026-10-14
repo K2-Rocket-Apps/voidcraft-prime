@@ -375,6 +375,20 @@ public final class BanksTour {
             targetShape();
         });
         add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
+        // 5c. ADR-0131 Amendment 1: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
+        // drone is designated and locked, so the globe shows it ringed; then back to the 2D plot.
+        add("plot-globe", 10, () -> {
+            beat("plot-globe");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
+            pressKey(client, "voidcraft.tactical.globe.show");
+            globe(client);
+        });
+        add("06d-plot-globe", 2, () -> grab(client, "06d-plot-globe"));
+        add("plot-flat", 6, () -> {
+            beat("plot-flat");
+            pressKey(client, "voidcraft.tactical.globe.flat");
+            globe(client);
+        });
         add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));
 
         // 6. Everything bearing, a torpedo salvo, one mount from the list, point defense off and on.
@@ -466,6 +480,34 @@ public final class BanksTour {
             shown = "unreadable " + e;
         }
         LOGGER.info("{} PAGE {}", TAG, shown);
+    }
+
+    /**
+     * Logs what the Plot page's last frame drew (the screen's own {@code globeDrawn}: -1 when no globe was drawn) and
+     * the designated contact's lock state as the report gives it, which the globe's row names.
+     */
+    private static void globe(Minecraft client) {
+        String shown;
+        String drawn;
+        try {
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("plotGlobe");
+            field.setAccessible(true);
+            shown = String.valueOf(field.get(client.screen));
+            java.lang.reflect.Field count = client.screen.getClass().getDeclaredField("globeDrawn");
+            count.setAccessible(true);
+            drawn = String.valueOf(count.get(client.screen));
+        } catch (ReflectiveOperationException | NullPointerException e) {
+            shown = "unreadable " + e;
+            drawn = "unreadable";
+        }
+        var eye = client.gameRenderer.getMainCamera().getPosition();
+        var contacts = ScienceClientState.current()
+                .map(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts()).orElse(List.of());
+        var picture = dev.voidcraft.client.tactical.PlotGlobe.of(contacts, eye.x, eye.y, eye.z);
+        String selected = contacts.stream().filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst()
+                .map(contact -> contact.lock().map(Enum::name).orElse("NONE")).orElse("NOT_DESIGNATED");
+        LOGGER.info("{} GLOBE shown={} drawn={} range={} selected={}", TAG, shown, drawn,
+                (long) picture.rangeMetres(), selected);
     }
 
     /** Logs whether the designated contact's own shell has reached this client (ADR-0130), or only its class. */
