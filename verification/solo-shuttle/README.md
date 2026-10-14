@@ -78,4 +78,43 @@ and every fire result on `voidcraft/fire-result`.
 
 ## Last run
 
-Not yet run.
+2026-10-14, on this container (Xvfb, software rendering), run 4: **60 of 61 assertions passed**.
+
+Runs 1 to 3 found three defects in the product, now fixed on this branch, and several faults in the harness:
+
+- **Roll right did nothing in the seat.** Holding C left the Helm's stick centred. The Helm's roll right (C) and all
+  stop (X) share their default keys with vanilla's save- and load-hotbar activators. Minecraft gives one key to one
+  mapping, so a pilot's C could reach the other mapping instead. `HelmFlightView.attitudeKeysDown` now also reads the
+  bound key's physical state. The harness holds those two mappings by name, because it cannot press a physical key.
+- **Shield focus refused on the flanks.** Keypad 8 asked every face for an allocation, and the Halcyon's flanks, which
+  have no emitter, were refused `COMPONENT_UNAVAILABLE`. A face whose systems report shows no emitter is now skipped.
+- **Out of range.** A bank fired after twelve flight beats answered `OUT_OF_RANGE`: she had flown far from the drone.
+  The combat beats now run first.
+- **Harness faults:**
+  - console commands named her by Valkyrien Skies' id, not Voidcraft's;
+  - the salvo counts lacked `OUT_OF_RANGE`;
+  - the shield charge is a decimal;
+  - pitch and roll are levelled by her hover assist while the key is held, so a turn is judged as started, not as
+    growing;
+  - boarding a hull drifting at about 12 m/s needed a placement that tracks her.
+
+**The one failure is real, and it is not fixed here: Down in zero gravity tumbles her.**
+
+- At the end of the Up beat she was level, climbing at +7 m/s in `voidcraft:space`.
+- Two seconds after Down was held she was 40° nose down and rolled 22°, and was still climbing.
+- `inspect flight` read:
+  - requested force zero (`F=(0.0,0.0,0.0)`);
+  - very large levelling torques;
+  - the allocator `SATURATED`;
+  - the achieved force 1.8 MN *up*.
+- Run 2 passed this beat, so it depends on her state.
+- It is being root-caused separately. The Helm's weightless branch (`FlightController`, Issue #37) should push down
+  there.
+
+Other numbers from run 4:
+
+- the drone locked;
+- the bow bank and a torpedo salvo fired;
+- the hit drained FORWARD on the server and on the pilot's own client;
+- Sneak stood the pilot up 12 to 13 ticks into the hold, with her plant dead;
+- death, a dimension change and a kick each freed the station and left no seat session.
