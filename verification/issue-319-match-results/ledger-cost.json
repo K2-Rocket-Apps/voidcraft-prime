@@ -1,0 +1,54 @@
+{
+  "issue": 319,
+  "measurement": "MatchLedger delegate callback wall time and thread allocation, summed per in-process simulation tick",
+  "fixture": "Endeavour-vs-8-corvettes",
+  "command": ".\\gradlew.bat build",
+  "reproduceCommand": ".\\gradlew.bat :test --tests '*MatchLedgerFleetCostTest'",
+  "warmupTicks": 200,
+  "measuredTicks": 400,
+  "runtime": {
+    "javaVersion": "17.0.20.1",
+    "vm": "OpenJDK 64-Bit Server VM",
+    "os": "Windows 11",
+    "osVersion": "10.0",
+    "architecture": "amd64",
+    "availableProcessors": 16,
+    "maxHeapBytes": 536870912
+  },
+  "callbackCostNanosPerTick": {
+    "p50": 0,
+    "p95": 34800,
+    "p99": 81200,
+    "max": 123200
+  },
+  "allocationBytesPerTick": {
+    "p50": 0,
+    "p95": 296,
+    "p99": 1048,
+    "max": 1384,
+    "measurement": "ThreadMXBean around each ledger delegate callback"
+  },
+  "timedCallbacks": 78,
+  "liveEventCounts": {
+    "damageOutcomes": 58,
+    "shotsResolved": 56,
+    "launches": 2,
+    "repairs": 0,
+    "leaseGrants": 1,
+    "leaseEnds": 0,
+    "combatStatusChanges": 0
+  },
+  "measuredEventCounts": {
+    "damageOutcomes": 39,
+    "shotsResolved": 38,
+    "launches": 1,
+    "repairs": 0,
+    "leaseGrants": 0,
+    "leaseEnds": 0,
+    "combatStatusChanges": 0
+  },
+  "damageHitsCommitted": 10,
+  "measuredDamageHitsCommitted": 6,
+  "result": "passed",
+  "interpretation": "Zero-callback ticks account for the p50 of zero. This is an observational measurement of ledger callback overhead in this fixture; it does not claim a whole-system performance improvement."
+}

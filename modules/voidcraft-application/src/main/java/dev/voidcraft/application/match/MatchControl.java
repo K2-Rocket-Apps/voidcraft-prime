@@ -33,4 +33,9 @@ public interface MatchControl {
 
     /** @return the match's state, in lines */
     List<String> status();
+
+    /** Retained match records; the Fabric command uses the same operator permission as start and abort. */
+    default List<String> history(int count) {
+        return List.of("Match history is not composed");
+    }
 }
