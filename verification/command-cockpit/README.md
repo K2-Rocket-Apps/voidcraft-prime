@@ -44,6 +44,7 @@ next one.
 | 19-0 to 19-3 | Under fire |
 | 20–21 | POWER focus, then a sideways burn |
 | 22–23 | Third person, behind and in front (Valkyrien Skies' mounted camera stands well off the hull) |
+| 22c–22d | The seated chase view (V, ADR-0125 Amendment 2): behind her, then holding behind her through a yaw on the Helm's key, then V again back to the seat. Judged PASS/FAIL from the client's own camera; any FAIL fails the run |
 | 24–25 | The plant cut. The tour waits for the systems report to say no generation and no capacity |
 | 26–28 | Stand up: the fold, then standing |
 
@@ -55,10 +56,26 @@ ship's own frame.
 - **No frame times.** Xvfb renders in software, so the run says nothing about performance.
 - **The target hologram is T1.** It is a class glyph sized by the disclosed size band, not the target's real hull,
   which is milestone M-E.
-- **Third person is limited.** With a lit rig it is only Valkyrien Skies' mounted camera.
+- **Third person is limited.** With a lit rig it is only Valkyrien Skies' mounted camera; the chase view (V) is the
+  one camera behind the ship.
 - **The chair model is interim** and waits on the owner's concept approval.
 
-## Last run
+## Last run: the seated chase view, 2026-10-14
+
+Branch `command/p1-seat-chase`, at 1280×720. Three runs, 33 shots each, every one ending `DONE`.
+
+- **Runs 1 and 2: four of five chase checks passed.** The camera stood 47.7 m from the chair, detached, behind her
+  bow, with the pilot seated and the screen HUD given way. A second V brought it back 0.8 m from the chair with the HUD.
+  The turn check failed both times: her heading read 0.0 when sampled, 38 and then 104 ticks into the yaw, and -11.8
+  and then -30.6 degrees 16 ticks later. The integrated server was more than 5 s behind the client under software
+  rendering.
+- **Run 3, at `3aa3e55`: five of five.** The tour waits until her heading has moved 5 degrees; it waited 34 ticks. The
+  camera stayed exactly behind her through the turn (`heading -5.5 offBow 0.0`).
+
+The frames are [`chase/22c-chase-view.png`](chase/22c-chase-view.png) and
+[`chase/22d-chase-turning.png`](chase/22d-chase-turning.png).
+
+## Run before
 
 2026-10-14, branch `ccr-d2a5f69c-9le1yv`, at 1280×720 (runs 3–8) and at 1920×1080 (`COCKPIT_SIZE=1920x1080`).
 
