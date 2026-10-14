@@ -306,9 +306,11 @@ public final class CockpitTour {
         add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
         add("chase", 6, () -> chase(client, "on"));
         add("chase", 2, () -> grab(client, "22c-chase-view"));
-        // She yaws right on the Helm's yaw key, held 45 ticks, and is sampled near the end of the turn.
-        add("chase", 4, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 45));
-        add("chase", 38, () -> chase(client, "turning"));
+        // She yaws right on the Helm's yaw key, held 60 ticks, and is sampled 40 ticks after it is let go: the first
+        // live run sampled 38 ticks into the hold and read her heading unchanged, the integrated server's lag
+        // under software rendering putting the turn later than that, and 16 ticks later she had turned 11.8 degrees.
+        add("chase", 4, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 60));
+        add("chase", 100, () -> chase(client, "turning"));
         add("chase", 2, () -> grab(client, "22d-chase-turning"));
         add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
         add("chase", 6, () -> chase(client, "off"));
