@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class HalcyonHullTest {
 
     /** Committed block count of {@link HalcyonHull#blueprint()}. Updated deliberately when the hull changes. */
-    static final int BLOCKS = 675;
+    static final int BLOCKS = 683;
 
     private static final Blueprint HULL = HalcyonHull.blueprint();
 

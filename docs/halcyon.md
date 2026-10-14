@@ -17,7 +17,7 @@ holograms show.
 
 ## Her plan
 
-Coordinates are relative to the plate centre: `+z` is the bow, `+x` port (ADR-0062), `y = 0` the belly. She is 675
+Coordinates are relative to the plate centre: `+z` is the bow, `+x` port (ADR-0062), `y = 0` the belly. She is 683
 blocks: x −7 to 7, y 0 to 4, z −10 to 11.
 
 She is sculpted, not a box. Her roof, stern, belly and nacelle edges are bevelled with `voidcraft:hull_slope` and
@@ -28,7 +28,7 @@ writes their models (true slopes, as `voidcraft_mesh_v1` meshes) and the glass t
 
 | Zone | Where | What |
 |---|---|---|
-| Cockpit | z 6–10 | The Conn seat (0, 1, 7) facing the bow, with a clear deck in front of it to stand up into. A clear canopy from the dash up: the windshield, both sides from the deck, and the roof, raked at the front and bevelled at the shoulders. Nothing opaque stands between the seated eye and space above the dash, a plated coaming (y = 1) that carries the nose sensor's feed |
+| Cockpit | z 6–10 | The Conn seat (0, 2, 7) facing the bow, raised a cell on a plinth so the seated eye stands about 1.3 m over the dash, with a clear deck in front of it to stand down onto. A clear canopy from the dash up: the windshield, both sides from the deck, and the roof, raked at the front and bevelled at the shoulders. The dash rises to a plated coaming (y = 1) in one slope across the cockpit, which hides the deck's machinery from the seat; above it nothing opaque stands between the seated eye and space |
 | Cabin | z −3 to 5 | The port airlock: one cell at (3, 1, −1) between an inner hatch (x = 2) and an outer one (x = 4), its controller in the deck under the lock. Light life support and the gravity generator |
 | Engineering | z −9 to −5 | Behind a bulkhead with a doorway: three light reactor cores and light storage in the deck |
 | Chin | z = 11 | At deck level, below the pilot's sightline: two light phaser arrays either side of a light torpedo launcher and its two magazines, all facing the bow. Over them the search array, faired either side by sloped plating that runs down to the bow |
@@ -44,7 +44,10 @@ Everything is light class (ADR-0070).
   - 2 phaser arrays;
   - 1 launcher with 2 magazines;
   - 1 point-defence mount, aft on the roof.
-- **Sensors:** 1 search array, looking forward from the top of the chin, and 1 survey array under the belly.
+- **Sensors:** a search array and a survey array in blisters on the chin, either side of its ridge, both looking
+  forward. A light search array resolves no more than a bearing and a range band, so the survey array is what
+  classifies the contact she is pointed at, and a lock needs a classified contact (`SoloScenarioIntegrationTest`
+  locks the drone from the Conn).
 - **Shields:** 6 emitters, one toward each face.
 - **Propulsion:**
   - 2 main engines astern;

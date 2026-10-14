@@ -172,7 +172,7 @@ final class CockpitTargeting {
         double tick = Math.min(14.0, length * 0.2);
         ink.line(x1, y1, x1 + ux * tick, y1 + uy * tick, rgb, s * 0.8);
         ink.line(x2, y2, x2 - ux * tick, y2 - uy * tick, rgb, s * 0.8);
-        ink.hair(x1, y1, x2, y2, rgb, s * 0.12);
+        ink.hair(x1, y1, x2, y2, rgb, s * 0.05);
     }
 
     /** A contact out of view: an open arrowhead on the view's edge, pointing to it. */

@@ -52,7 +52,7 @@ import java.util.Set;
  *       warp drive; Voidcraft has none, and the Halcyon claims none.
  *   <li><b>Every axis</b>: two light main engines astern, two reversing thrusters at the bow, a strafing thruster at
  *       each corner, two in the roof, six light shield emitters (one toward each face) and a point-defence mount
- *       aft on the roof; a search array looking forward from under the chin and a survey array under the belly.
+ *       aft on the roof; a search array and a survey array in blisters on the chin, both looking forward.
  * </ul>
  */
 public final class HalcyonHull {
@@ -103,9 +103,14 @@ public final class HalcyonHull {
     /** ...to here: clear of the airlock's outer door, so nobody stepping out walks into one. */
     static final int WING_AFT = -8;
 
-    /** Her one seat, facing the bow. */
-    public static final BlockCell CONN = new BlockCell(0, 1, 7);
-    public static final BlockCell CONN_BACK = new BlockCell(0, 2, 7);
+    /**
+     * Her one seat, facing the bow, raised a cell on a plinth: the pilot's eye stands well over the dash, so the
+     * windshield is filled with space rather than with the deck in front of the seat.
+     */
+    public static final BlockCell CONN = new BlockCell(0, 2, 7);
+    public static final BlockCell CONN_BACK = new BlockCell(0, 3, 7);
+    /** The plinth the seat stands on. */
+    public static final BlockCell CONN_PLINTH = new BlockCell(0, 1, 7);
 
     /**
      * Her plant: three light cores (384 W each, ADR-0070), which carry her whole fit at once, point defence's 400 W
@@ -127,9 +132,13 @@ public final class HalcyonHull {
     public static final BlockCell LAUNCHER = new BlockCell(0, 0, CHIN);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 0, CHIN), new BlockCell(1, 0, CHIN));
     public static final BlockCell POINT_DEFENSE = new BlockCell(1, ROOF, -9);
-    /** The nose sensor, on the chin over the launcher, faired either side. */
-    public static final BlockCell SEARCH_ARRAY = new BlockCell(0, 1, CHIN);
-    public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 0, -3);
+    /**
+     * The nose sensors: two blisters on the chin either side of its ridge, both looking out over the bow. The
+     * survey array is the forward one that can classify (a light search array resolves no more than a bearing and
+     * a range band, SensorArrayTuning.inClass), and a lock needs a classified contact.
+     */
+    public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 1, CHIN);
+    public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 1, CHIN);
 
     public static final BlockCell FORWARD_EMITTER = new BlockCell(-1, 0, 9);
     public static final BlockCell AFT_EMITTER = new BlockCell(-1, 0, -9);
@@ -271,6 +280,11 @@ public final class HalcyonHull {
             // sensor's feed; and the chin's top row the fairing is cut from.
             ship.fill(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW), PLATING);
             ship.fill(new BlockCell(-2, 1, CHIN), new BlockCell(2, 1, CHIN), PLATING);
+            // The dash rises to the coaming in one slope across the cockpit, hiding the deck's machinery under it.
+            for (int x = -3; x <= 3; x++) {
+                ship.set(new BlockCell(x, 1, BOW - 1), SLOPE, BlockFacing.NORTH);
+            }
+            ship.set(CONN_PLINTH, PLATING);
             // The roof: plating aft, glass over the cockpit, raked at the front and bevelled down its shoulders.
             ship.fill(new BlockCell(-HALF_WIDTH, ROOF, STERN), new BlockCell(HALF_WIDTH, ROOF, CANOPY_FROM - 1),
                     PLATING);
@@ -331,7 +345,7 @@ public final class HalcyonHull {
             }
             place(POINT_DEFENSE, light(PointDefenseTypes.MOUNT_BLOCK), BlockFacing.UP);
             place(SEARCH_ARRAY, light(SensorTypes.SEARCH_ARRAY_BLOCK), BlockFacing.SOUTH);
-            place(SURVEY_ARRAY, light(SensorTypes.SURVEY_ARRAY_BLOCK), BlockFacing.DOWN);
+            place(SURVEY_ARRAY, light(SensorTypes.SURVEY_ARRAY_BLOCK), BlockFacing.SOUTH);
             for (BlockCell emitter : EMITTERS) {
                 place(emitter, light(ShieldEmitterTypes.EMITTER_BLOCK), null);
             }
@@ -471,8 +485,9 @@ public final class HalcyonHull {
                 bevel(new BlockCell(-NACELLE, 2, z), SLOPE, BlockFacing.WEST);
                 bevel(new BlockCell(NACELLE, 2, z), SLOPE, BlockFacing.EAST);
             }
-            // The nose fairing: either side of the sensor, sloping down to the bow.
-            for (int x : new int[] {-2, -1, 1, 2}) {
+            // The nose fairing: the ridge between the sensor blisters and their outboard shoulders, sloping down
+            // to the bow.
+            for (int x : new int[] {-2, 0, 2}) {
                 bevel(new BlockCell(x, 1, CHIN), SLOPE, BlockFacing.SOUTH);
             }
         }

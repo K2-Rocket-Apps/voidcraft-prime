@@ -8,8 +8,10 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
@@ -98,6 +100,14 @@ class SoloScenarioIntegrationTest {
         }
         assertEquals(Optional.of(drone), held, "the Conn's own array designates the drone: "
                 + ctx.crew().history());
+        // Her survey array looks forward, so the Conn classifies what she is pointed at and the lock completes:
+        // a light search array alone resolves nothing past a bearing and a range band.
+        ScenarioReadouts locks = new ScenarioReadouts(ctx.systems());
+        rig.harness.runUntil(rig.manager, 600, () -> locks.lock(conn, drone) == LockState.LOCKED);
+        assertEquals(LockState.LOCKED, locks.lock(conn, drone), "the Conn locks the drone: "
+                + locks.contact(conn, drone).map(c -> c.tier() + " " + c.state()).orElse("no contact"));
+        assertTrue(locks.contact(conn, drone).map(c -> c.tier().atLeast(ScanTier.BETTER)).orElse(false),
+                "the drone is classified");
         CrewAction fire = ctx.crew().fire(conn);
         rig.harness.runUntil(rig.manager, 4, () -> false);
         assertTrue(fire.refusedLocally().isEmpty(), fire.describe());
