@@ -1,9 +1,10 @@
-# ADR-0124: Match results and committed credit
+# ADR-0125: Match results and committed credit
 
 - Status: Implemented for Issue #319; integration through a pull request into `develop`.
+- Pull request: https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/479
 - Owning issue: https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/319
 - Date: 2026-10-13
-- Builds on ADR-0120, ADR-0121, ADR-0122, ADR-0123 and ADR-0067.
+- Builds on ADR-0120, ADR-0121, ADR-0122, ADR-0123, ADR-0124 and ADR-0067.
 
 ## Decision
 
@@ -37,6 +38,9 @@ The existing three-argument event constructor remains available; the combat reco
 does not change. Automatic AI fallback names contain public ship/role labels, never server actor keys.
 Disconnected participants retain names from Minecraft's profile cache; an unknown participant is
 labelled "Crew member". Private participant UUIDs are never used as public name fallbacks.
+Issue #315's arena ledger remains separate from the statistics ledger. A physically operational ship
+counted out by its bounds is labelled `OUT_OF_BOUNDS` in final results; this eligibility flag never
+awards a damage kill or disable and reveals no coordinates. The existing arena rule decides victory.
 
 `MatchRuntime` freezes an immutable `MatchResults` at normal end, abort, abandonment, failure or
 shutdown, before any ship or crew is released. It sends the public projection once to each connected

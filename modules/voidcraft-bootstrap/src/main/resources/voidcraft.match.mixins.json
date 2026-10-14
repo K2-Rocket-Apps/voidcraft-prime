@@ -4,7 +4,11 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "BlockItemPlaceMixin",
-    "BucketItemEmptyMixin"
+    "BucketItemEmptyMixin",
+    "ChunkMapInvoker",
+    "ChunkStorageAccessor",
+    "IOWorkerAccessor",
+    "RegionFileStorageAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

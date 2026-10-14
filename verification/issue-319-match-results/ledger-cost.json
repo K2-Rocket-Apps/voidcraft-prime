@@ -17,9 +17,9 @@
   },
   "callbackCostNanosPerTick": {
     "p50": 0,
-    "p95": 40400,
-    "p99": 66600,
-    "max": 83100
+    "p95": 34800,
+    "p99": 81200,
+    "max": 123200
   },
   "allocationBytesPerTick": {
     "p50": 0,

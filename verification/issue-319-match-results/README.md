@@ -44,6 +44,6 @@ cover that separately. Do not describe this run as passed until its report was e
 every required assertion passed.
 
 Final execution on 2026-10-13 passed all 31 checks with both clients on match
-`df5ed833-bde9-43e1-8a44-a7f9fa438952`. The refreshed evidence includes the card/table screen,
-all selected detail audits and a natural reset with final durable timing. See [review.md](review.md)
+`250c8ee3-e81f-4de7-b084-e11ff7817955`. The final run uses Issue #315's fixed space arena and includes
+the card/table screen, all selected detail audits and a natural reset with final durable timing. See [review.md](review.md)
 for the independent review findings, fixes, exact verification commands and limits of the live fixture.

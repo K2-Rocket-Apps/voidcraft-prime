@@ -1079,6 +1079,7 @@
   "voidcraft.ship_alert.reactor_offline": "REACTOR OFFLINE",
   "voidcraft.ship_alert.shields_hit": "SHIELDS HIT",
   "voidcraft.ship_alert.point_defense_engaging": "POINT DEFENSE ENGAGING",
+  "voidcraft.ship_alert.arena_boundary": "ARENA BOUNDARY",
   "voidcraft.ship_alert.header": "SHIP CONDITION: %s",
   "voidcraft.ship_alert.more": "+%s more",
   "voidcraft.ship_alert.count": "×%s",

@@ -82,7 +82,9 @@ public record MatchResultsProjection(UUID matchId, String definition, String out
     public static MatchResultsProjection fromResults(MatchResults result) {
         Objects.requireNonNull(result, "result");
         String publicCause = switch (result.outcome()) {
-            case "VICTORY" -> result.cause().startsWith("every ship of ") ? "All opposing ships destroyed"
+            case "VICTORY" -> result.ships().stream().anyMatch(row -> row.side() != result.winner()
+                            && row.status().equals("OUT_OF_BOUNDS")) ? "Opposing team stayed out of the fight"
+                    : result.cause().startsWith("every ship of ") ? "All opposing ships destroyed"
                     : result.cause().startsWith("no ship of ") ? "Opposing repair window expired"
                     : "Last operational team";
             case "DRAW" -> result.cause().contains("time limit") ? "Time limit reached"

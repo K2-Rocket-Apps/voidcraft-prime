@@ -31,6 +31,11 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.CommandAcknowledgement;
@@ -90,10 +95,22 @@ public final class MatchRuntime implements MatchControl {
      */
     public static final int RUN_BASE = 4_000_000;
 
-    /** Blocks between slots on one side, along x. */
-    static final int SLOT_SPACING = 80;
-    /** Blocks between the two sides' lines, along z. */
-    static final int SIDE_SEPARATION = 240;
+    /**
+     * The scoreboard tag every entity a match owns carries (Issue #315): the NPC crew #336 seats are tagged with it and
+     * with {@link #crewTag()}, so a reset removes them and the crash sweep, and the entity guard as their chunks load,
+     * finds every one a dead server left behind.
+     */
+    public static final String CREW_TAG = "voidcraft.match.crew";
+    /** The name prefix of every ship a match builds ({@code ScenarioBuild} names her {@code voidcraft-<scope>-...}). */
+    public static final String SHIP_PREFIX = "voidcraft-match-";
+    /** How many times the reset asks the engine to delete a ship before it names her as left behind. */
+    static final int DELETE_ATTEMPTS = 3;
+    /** How long the crash sweep keeps looking for tagged entities as the listed chunks' entities load. */
+    static final int SWEEP_ENTITY_GRACE_TICKS = 100;
+    /** How often a deleted ship's saved shipyard is tried for a purge while one of its chunks is still loaded. */
+    static final int PURGE_PERIOD_TICKS = 20;
+    /** How often the reset, and the crash sweep while it waits, look over the whole world for what is left. */
+    static final int RESET_CHECK_TICKS = 10;
     /** The game mode participants hold during a match (ADR-0120 D8). */
     static final String MATCH_GAME_MODE = "adventure";
     /** The shortest and longest time limit an operator may set. */
@@ -102,53 +119,81 @@ public final class MatchRuntime implements MatchControl {
     /** Slack every state's watchdog allows past its own length. */
     static final int WATCHDOG_SLACK_TICKS = 200;
 
-    /** One ship slot of a match: her name, side and hull, and where on the arena she stands. */
-    public record Slot(String name, MatchSide side, MatchHull hull, int index, int dx, int dz) {
+    /**
+     * One ship slot of a match: her name, side and hull, where on the arena her plate is assembled (blocks from the
+     * arena's centre), which way her bow points, and the world blocks she will cover (Issue #315's spawn layout).
+     */
+    public record Slot(String name, MatchSide side, MatchHull hull, int index, int dx, int dz, BlockFacing bow,
+            BlockRegion footprint) {
         public Slot {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(side, "side");
             Objects.requireNonNull(hull, "hull");
+            Objects.requireNonNull(bow, "bow");
+            Objects.requireNonNull(footprint, "footprint");
         }
     }
 
     /**
-     * The steps that stage a match, given its slots: the arena survey and each ship's build by default. A seam for
-     * a later arena (#315) and for tests that inject a fault.
+     * The steps that stage a match, given its arena and slots: by default, take the fixed arena and build every
+     * slot's ship at her spawn. A seam for tests that inject a fault.
      */
     @FunctionalInterface
     public interface Staging {
         /**
          * @param run the staging run
          * @param definition the match
+         * @param arena the fixed arena
          * @param slots every ship to build
-         * @return the setup steps, survey first
+         * @return the setup steps, the arena first
          */
-        List<ScenarioStep> steps(ScenarioRun run, MatchDefinition definition, List<Slot> slots);
+        List<ScenarioStep> steps(ScenarioRun run, MatchDefinition definition, MatchArena arena, List<Slot> slots);
     }
 
-    /** ADR-0122's staging: survey an empty arena, then build every slot's ship on its pad. */
-    public static final Staging STANDARD_STAGING = (run, definition, slots) -> {
+    /**
+     * Issue #315's staging: take the fixed arena and check each spawn is clear, then build every slot's ship at her
+     * spawn with no pad, turned so her bow faces the other side's.
+     */
+    public static final Staging STANDARD_STAGING = (run, definition, arena, slots) -> {
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.survey());
+        steps.add(ScenarioBuild.fixedArena(arena.dimension(), arena.centreCell(), planOf(arena),
+                slots.stream().map(Slot::footprint).toList()));
         for (Slot slot : slots) {
             steps.addAll(slot.hull().build(new CrewedShip(slot.name()), "slot-" + slot.side().name().toLowerCase(
-                    Locale.ROOT) + slot.index(), slot.dx(), slot.dz()));
+                    Locale.ROOT) + slot.index(), slot.dx(), slot.dz(), slot.bow()));
         }
         return steps;
     };
 
     private final ScenarioSystems systems;
+    /** The server's own stage: the crash sweep and the reset's checks read it. */
     private final ScenarioStage stage;
+    /** The stage a match stages through, which writes the ledger as it goes. */
+    private final ScenarioStage ledgered;
     private final MatchParticipantPort participants;
     private final MatchArena arena;
     private final Staging staging;
     private final IntFunction<MatchDefinition> definitions;
+    private final MatchArenaLedger ledger;
+    private final MatchShipRecords records;
+    /** This runtime's own token, so a crew tag from a match of an earlier server run never matches one of this. */
+    private final String session = Long.toHexString(new java.security.SecureRandom().nextLong() & 0xffffffffL);
+    /** Why the arena cannot hold a match, once checked; empty while it can, null before the check. */
+    private Optional<String> arenaRefusal;
+    private CrashSweep sweep;
+    private String sweepSummary = "";
+    private int purgeTicks;
+    private int shipyardsPurged;
+    private int regionFilesPurged;
+    private long bytesPurged;
+    /** Record files the composition root removed for the dead match before any store loaded (ADR-0124 D5). */
+    private int recordsPrunedAtBoot;
     private Match match;
     private int matches;
     private String last = "";
     private List<String> lastProblems = List.of();
     private long faults;
-    private MatchLedger ledger = new MatchLedger();
+    private MatchLedger resultsLedger = new MatchLedger();
     private java.util.function.Consumer<MatchResults> resultSink = ignored -> { };
     private IntFunction<List<String>> history = count -> List.of("No match records yet");
     private Runnable liveObserver = () -> { };
@@ -167,12 +212,12 @@ public final class MatchRuntime implements MatchControl {
         if (match != null) {
             throw new IllegalStateException("observers are composed before a match starts");
         }
-        ledger = Objects.requireNonNull(observer, "observer");
+        resultsLedger = Objects.requireNonNull(observer, "observer");
         liveObserver = Objects.requireNonNull(onLive, "onLive");
     }
 
     public MatchLedger ledger() {
-        return ledger;
+        return resultsLedger;
     }
 
     @Override
@@ -194,26 +239,50 @@ public final class MatchRuntime implements MatchControl {
      */
     public MatchRuntime(ScenarioSystems systems, ScenarioStage stage, MatchParticipantPort participants,
             MatchArena arena, Staging staging, IntFunction<MatchDefinition> definitions) {
+        this(systems, stage, participants, arena, staging, definitions,
+                new MatchArenaLedger(new MatchArenaLedger.InMemory()), MatchShipRecords.NONE);
+    }
+
+    /**
+     * @param systems the production systems a match acts through
+     * @param stage the world operations no Voidcraft system owns
+     * @param participants the players taking part
+     * @param arena the fixed arena
+     * @param staging how a match is staged
+     * @param definitions the definition for a number of ships a side
+     * @param ledger the durable record of what a match holds of the world, read by the crash sweep
+     * @param records the durable per-ship records, which the reset and the crash sweep must leave none of
+     */
+    public MatchRuntime(ScenarioSystems systems, ScenarioStage stage, MatchParticipantPort participants,
+            MatchArena arena, Staging staging, IntFunction<MatchDefinition> definitions, MatchArenaLedger ledger,
+            MatchShipRecords records) {
         this.systems = Objects.requireNonNull(systems, "systems");
         this.stage = Objects.requireNonNull(stage, "stage");
         this.participants = Objects.requireNonNull(participants, "participants");
         this.arena = Objects.requireNonNull(arena, "arena");
         this.staging = Objects.requireNonNull(staging, "staging");
         this.definitions = Objects.requireNonNull(definitions, "definitions");
+        this.ledger = Objects.requireNonNull(ledger, "ledger");
+        this.records = Objects.requireNonNull(records, "records");
+        this.ledgered = new LedgeredStage(stage, ledger);
+        this.sweep = new CrashSweep(ledger.left());
         systems.combat().addListener(statusListener());
     }
 
     /**
-     * The production runtime: ADR-0122's staging and the alpha fleet battle.
+     * The production runtime: Issue #315's staging and the alpha fleet battle.
      *
      * @param systems the production systems
      * @param stage the world
      * @param participants the players
-     * @param arena where to stage
+     * @param arena the fixed arena
+     * @param ledger the durable ledger
+     * @param records the durable per-ship records
      */
     public MatchRuntime(ScenarioSystems systems, ScenarioStage stage, MatchParticipantPort participants,
-            MatchArena arena) {
-        this(systems, stage, participants, arena, STANDARD_STAGING, MatchDefinition::alphaFleetBattle);
+            MatchArena arena, MatchArenaLedger ledger, MatchShipRecords records) {
+        this(systems, stage, participants, arena, STANDARD_STAGING, MatchDefinition::alphaFleetBattle, ledger,
+                records);
     }
 
     /**
@@ -274,6 +343,12 @@ public final class MatchRuntime implements MatchControl {
         long worstOwnTickNanos;
         long worstAssemblyTickNanos;
         String worstAssemblyStep = "";
+        /** Issue #315: where each ship stands against the play volume. */
+        final MatchBounds bounds;
+        /** How many times the reset has asked the engine to delete each ship it still lists. */
+        final Map<Long, Integer> deleteAttempts = new LinkedHashMap<>();
+        /** The crew entities the reset removed. */
+        int crewRemoved;
 
         Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now) {
             this.number = number;
@@ -285,6 +360,7 @@ public final class MatchRuntime implements MatchControl {
             this.stateSince = now;
             slots.forEach(slot -> byName.put(slot.name(), slot));
             this.crewOf = assignCrew(this.people, definition, this.slots);
+            this.bounds = new MatchBounds(arena);
         }
 
         String title() {
@@ -307,6 +383,16 @@ public final class MatchRuntime implements MatchControl {
         if (match != null) {
             throw new MatchRefusedException("match " + match.number + " is " + match.state
                     + " and holds the server (one match per server, ADR-0120 D7); /vcmatch abort ends it");
+        }
+        if (!sweep.done()) {
+            throw new MatchRefusedException("the crash sweep has not finished removing what an earlier match left"
+                    + " (Issue #315); try again in a few seconds");
+        }
+        if (arenaRefusal == null) {
+            throw new MatchRefusedException("the arena has not been checked yet; try again in a moment");
+        }
+        if (arenaRefusal.isPresent()) {
+            throw new MatchRefusedException("the arena cannot hold a match: " + arenaRefusal.orElseThrow());
         }
         Optional<String> other = otherRun.get();
         if (other.isPresent()) {
@@ -331,12 +417,13 @@ public final class MatchRuntime implements MatchControl {
         int number = ++matches;
         List<Slot> slots = slots(definition);
         long now = systems.now().tick();
-        ScenarioContext context = new ScenarioContext(RUN_BASE + number, "match-" + number, systems, stage,
-                new ScenarioStartRequest(arena.dimension(), arena.origin(), 0f, Optional.empty()), 0);
+        ScenarioContext context = new ScenarioContext(RUN_BASE + number, "match-" + number, systems, ledgered,
+                new ScenarioStartRequest(arena.dimension(), arena.centre(), 0f, Optional.empty()), 0);
         MatchDefinition settled = definition;
         ScenarioRun run = new ScenarioRun(new StagingRun(settled, slots, staging), context, now);
         Match started = new Match(number, settled, people, slots, run, now);
         context.audience(this::announceRaw);
+        ledger.begin(number);
         try {
             run.begin();
         } catch (RuntimeException broken) {
@@ -344,9 +431,9 @@ public final class MatchRuntime implements MatchControl {
             throw new MatchRefusedException("the match could not be staged: " + broken.getMessage());
         }
         match = started;
-        ledger.begin(started.id, started.people, now);
+        resultsLedger.begin(started.id, started.people, now);
         for (UUID person : started.people) {
-            ledger.registerActor(ActorKeys.fromUuid(person), Optional.of(person), participants.name(person),
+            resultsLedger.registerActor(ActorKeys.fromUuid(person), Optional.of(person), participants.name(person),
                     false, null);
         }
         LOGGER.info("match {}: IDLE -> STAGING ({}, {} ship(s) a side, time limit {} s, {} participant(s), arena {},"
@@ -397,6 +484,7 @@ public final class MatchRuntime implements MatchControl {
         if (current == null) {
             lines.add("Match: IDLE (" + matches + " match(es) run since the server started)");
             lines.add("Active ships: " + systems.directory().activeShips().size());
+            arenaLines(lines);
             if (!last.isEmpty()) {
                 lines.add("Last: " + last);
             }
@@ -410,11 +498,18 @@ public final class MatchRuntime implements MatchControl {
                 current.definition.title(), current.state, (now - current.stateSince) / 20.0));
         long online = current.people.stream().filter(this::online).count();
         lines.add("Participants: " + online + " of " + current.people.size() + " connected");
+        lines.add("Arena: " + arena + "; crew tag " + crewTag());
         for (ScenarioShip ship : current.run.context().ships()) {
             Slot slot = current.byName.get(ship.name());
             long crew = slot == null ? 0 : current.crewOf.values().stream().filter(slot::equals).count();
-            lines.add("  " + (slot == null ? "?" : slot.side().title()) + " " + ship + " " + standing(ship).status()
-                    + ", crew " + crew + (current.sided.contains(ship.key()) ? "" : " (side not yet assigned)"));
+            double depth = current.bounds.depth(ship.name());
+            lines.add("  " + (slot == null ? "?" : slot.side().title()) + " " + ship + " " + standing(current, ship)
+                    .status() + ", crew " + crew
+                    + (current.sided.contains(ship.key()) ? "" : " (side not yet assigned)")
+                    + (Double.isNaN(depth) ? "" : String.format(Locale.ROOT, ", %s %.0f m %s",
+                            current.bounds.zone(ship.name()), Math.abs(depth), depth < 0 ? "outside" : "inside"))
+                    + position(ship).map(at -> String.format(Locale.ROOT, ", at %.1f %.1f %.1f", at.x(), at.y(),
+                            at.z())).orElse(""));
         }
         if (current.state == MatchState.STAGING) {
             current.run.currentStep().ifPresent(step -> lines.add("Staging: " + step.label() + " - "
@@ -446,8 +541,20 @@ public final class MatchRuntime implements MatchControl {
      * @param drained this tick's station drain answers, which a setup engineer's presses read
      */
     public void tick(List<CommandAcknowledgement> drained) {
+        if (ledger.purging()) {
+            try {
+                purgeShipyards();
+            } catch (RuntimeException broken) {
+                // The ledger could not be written: logged, and the purge is tried again; never thrown into the tick.
+                faults++;
+                LOGGER.error("match: the shipyard purge failed; it is tried again", broken);
+            }
+        }
         Match current = match;
         if (current == null) {
+            if (!sweep.done() || arenaRefusal == null) {
+                prepare();
+            }
             return;
         }
         try {
@@ -492,6 +599,9 @@ public final class MatchRuntime implements MatchControl {
             holdConnected(current);
             assignSides(current);
         }
+        if (current.state == MatchState.COUNTDOWN || current.state == MatchState.LIVE) {
+            watchBounds(current, now);
+        }
         long inState = now - current.stateSince;
         switch (current.state) {
             case STAGING -> {
@@ -517,8 +627,8 @@ public final class MatchRuntime implements MatchControl {
                 watchdog(current, inState, current.definition.countdownTicks());
             }
             case LIVE -> {
-                if (ledger.problem().isPresent()) {
-                    fail(current, ledger.problem().orElseThrow());
+                if (resultsLedger.problem().isPresent()) {
+                    fail(current, resultsLedger.problem().orElseThrow());
                     return;
                 }
                 if (current.people.stream().anyMatch(this::online)) {
@@ -545,12 +655,22 @@ public final class MatchRuntime implements MatchControl {
                 }
             }
             case RESETTING -> {
+                retryDeletions(current);
                 List<String> left = remainingShips(current);
-                if (left.isEmpty()) {
+                // The world-wide checks (every engine ship, every loaded entity) run once the ships are gone, and then
+                // at most every RESET_CHECK_TICKS, not every tick.
+                boolean check = left.isEmpty() && (inState % RESET_CHECK_TICKS == 0
+                        || inState >= current.definition.resetWatchdogTicks());
+                if (check) {
+                    tidy(current);
+                }
+                if (check && leftovers(current, false).isEmpty()) {
                     finishReset(current, current.resetCause);
                 } else if (inState >= current.definition.resetWatchdogTicks()) {
-                    current.problems.add("still present after " + current.definition.resetWatchdogTicks()
-                            + " ticks: " + String.join(", ", left));
+                    if (!left.isEmpty()) {
+                        current.problems.add("still present after " + current.definition.resetWatchdogTicks()
+                                + " ticks: " + String.join(", ", left));
+                    }
                     finishReset(current, current.resetCause);
                 }
             }
@@ -582,7 +702,7 @@ public final class MatchRuntime implements MatchControl {
             systems.combat().reset(ship.key(), now);
         }
         current.liveSince = now;
-        ledger.live(now);
+        resultsLedger.live(now);
         liveObserver.run();
         current.lastConnected = now;
         current.rule = new MatchOutcomeRule(now, current.definition.timeLimitTicks(),
@@ -614,10 +734,18 @@ public final class MatchRuntime implements MatchControl {
                 + "; results=" + current.definition.resultsTicks() + "; abandon="
                 + current.definition.abandonTicks() + "; staging=" + current.definition.stagingWatchdogTicks()
                 + "; reset=" + current.definition.resetWatchdogTicks();
-        current.report = ledger.snapshot(boundedText(definition, 256), result.kind().name(),
+        MatchResults frozen = resultsLedger.snapshot(boundedText(definition, 256), result.kind().name(),
                 boundedText(result.cause(), 1024), result.winner().map(Enum::ordinal).orElse(-1), result.tick(),
                 new MatchResults.Timings(current.rule == null ? Math.max(0, result.tick() - current.started)
                         : current.liveSince - current.started, liveTicks, 0), tickStats(current));
+        // Arena eligibility is already authoritative match state; it is not a physical mission kill.
+        List<MatchResults.ShipRow> ships = frozen.ships().stream().map(row ->
+                row.status().equals("OPERATIONAL") && current.bounds.countedOut(row.name())
+                        ? new MatchResults.ShipRow(row.index(), row.name(), row.side(), "OUT_OF_BOUNDS", row.totals())
+                        : row).toList();
+        current.report = new MatchResults(frozen.matchId(), frozen.definition(), frozen.outcome(), frozen.cause(),
+                frozen.winner(), frozen.participants(), ships, frozen.actors(), frozen.sides(), frozen.awards(),
+                frozen.timings(), frozen.ticks());
         guard(current, "write ended match record", () -> resultSink.accept(current.report));
         // This fallback is public statistics, never the operator's detailed status cause.
         announce(current, "RESULTS: " + publicSummary(current));
@@ -727,6 +855,9 @@ public final class MatchRuntime implements MatchControl {
         guard(current, "revoke scoped claims", () -> systems.protection().scoped().revokeScope(ctx.scope()));
         current.problems.addAll(ctx.resources().releaseAll());
         guard(current, "close the staging run", run::cleaned);
+        // Issue #315: every entity the match owns (#336's crew) goes with it.
+        guard(current, "remove the match's crew entities",
+                () -> current.crewRemoved += stage.removeTaggedEntities(CREW_TAG, Optional.empty()));
         for (UUID person : current.heldModes) {
             guard(current, "give " + person + " their game mode back", () -> {
                 if (!participants.restoreGameMode(person)) {
@@ -750,6 +881,7 @@ public final class MatchRuntime implements MatchControl {
     private void finishReset(Match current, String cause) {
         try {
             release(current);
+            verifyClean(current);
         } finally {
             transition(current, MatchState.IDLE, systems.now().tick(), cause);
             last = "match " + current.number + " " + (current.result == null ? "reset" : current.result.describe());
@@ -763,10 +895,10 @@ public final class MatchRuntime implements MatchControl {
                 guard(current, "write final reset timing", () -> resultSink.accept(finalRecord));
             }
             lastProblems = List.copyOf(current.problems);
-            ledger.clear();
+            resultsLedger.clear();
             match = null;
             if (lastProblems.isEmpty()) {
-                announce(current, "Reset complete; the server is ready for the next match.");
+                announce(current, "Reset complete; the arena is clean and the server is ready for the next match.");
             } else {
                 LOGGER.warn("match {}: reset left {}", current.number, lastProblems);
                 announce(current, "Reset finished with " + lastProblems.size() + " problem(s): "
@@ -793,6 +925,445 @@ public final class MatchRuntime implements MatchControl {
         finishReset(current, "the server stopped");
     }
 
+    // ------------------------------------------------------------------ the arena and the crash sweep (Issue #315)
+
+    /**
+     * The idle tick's work until the first match may start: the crash sweep, then the arena's one check. Neither
+     * runs again once done, so an idle runtime's tick is back to one field read.
+     */
+    private void prepare() {
+        try {
+            if (!sweep.done()) {
+                sweep.tick();
+                return;
+            }
+            if (arenaRefusal == null) {
+                arenaRefusal = checkArena();
+                if (arenaRefusal.isPresent()) {
+                    LOGGER.error("match arena refused: {} ({}); /vcmatch start is refused until it is fixed", arena,
+                            arenaRefusal.orElseThrow());
+                } else {
+                    LOGGER.info("match arena ready: {}", arena);
+                }
+            }
+        } catch (RuntimeException broken) {
+            faults++;
+            LOGGER.error("match: preparing the arena threw", broken);
+            sweep.finishAfterFault(broken);
+            if (arenaRefusal == null) {
+                arenaRefusal = Optional.of("checking it threw " + broken);
+            }
+        }
+    }
+
+    /**
+     * Checks the fixed arena once (ADR-0124 D1): its dimension is loaded, its volume fits the build height, no space
+     * content and no shipyard lies in it, and every definition's ships fit inside it, clear of its edge warning and of
+     * each other.
+     */
+    private Optional<String> checkArena() {
+        Optional<ScenarioStage.BuildLimits> limits = stage.buildLimits(arena.dimension());
+        if (limits.isEmpty()) {
+            return Optional.of("ARENA_DIMENSION_MISSING: " + arena.dimension() + " is not loaded on this server");
+        }
+        BlockRegion volume = arena.volume();
+        if (volume.min().y() < limits.orElseThrow().minY() + 4 || volume.max().y() >= limits.orElseThrow().maxY() - 4) {
+            return Optional.of("ARENA_OUTSIDE_BUILD_HEIGHT: y " + volume.min().y() + " to " + volume.max().y()
+                    + " leaves " + arena.dimension() + "'s build range " + limits.orElseThrow().minY() + " to "
+                    + (limits.orElseThrow().maxY() - 1) + " less a 4 m margin");
+        }
+        if (stage.touchesShipyard(arena.dimension(), volume.min().x(), volume.min().z(), volume.max().x(),
+                volume.max().z())) {
+            return Optional.of("ARENA_IN_SHIPYARD: the volume reaches into the physics engine's shipyard");
+        }
+        Optional<String> content = stage.reservedContent(arena.dimension(), volume);
+        if (content.isPresent()) {
+            return Optional.of("ARENA_HOLDS_CONTENT: " + content.orElseThrow() + " would be built inside it");
+        }
+        for (int perSide = 1; perSide <= MatchDefinition.MAX_SHIPS_PER_SIDE; perSide++) {
+            MatchDefinition definition;
+            try {
+                definition = definitions.apply(perSide);
+            } catch (IllegalArgumentException notOffered) {
+                continue;
+            }
+            Optional<String> misfit = MatchSpawnLayout.misfit(arena, MatchSpawnLayout.of(arena, definition));
+            if (misfit.isPresent()) {
+                return Optional.of("ARENA_TOO_SMALL for " + perSide + " ship(s) a side: " + misfit.orElseThrow());
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void arenaLines(List<String> lines) {
+        lines.add("Arena: " + arena + (arenaRefusal == null ? " (not yet checked)"
+                : arenaRefusal.map(why -> " REFUSED: " + why).orElse(" (ready)")));
+        lines.add("Crash sweep: " + (sweep.done() ? sweepSummary : "running"));
+        int engine = stage.engineShipCount();
+        lines.add("Engine ships: " + (engine < 0 ? "?" : Integer.toString(engine)) + ", named " + SHIP_PREFIX + "*: "
+                + stage.engineShipsNamedWithPrefix(SHIP_PREFIX).size() + "; crew entities: "
+                + stage.countTaggedEntities(CREW_TAG));
+        MatchArenaLedger.Snapshot held = ledger.snapshot();
+        lines.add("Ledger: " + held.ships().size() + " ship(s), " + held.chunkCount() + " forced chunk(s), "
+                + held.keys().size() + " key(s)");
+        lines.add("Shipyards: " + held.purges().size() + " to purge; " + shipyardsPurged + " purged since start ("
+                + regionFilesPurged + " region file(s), " + bytesPurged + " bytes)");
+    }
+
+    /**
+     * Deletes the saved chunks of every deleted match ship's shipyard the ledger lists (ADR-0124 D7), at most once a
+     * second, from whatever state the match is in: Valkyrien Skies never reuses a shipyard claim, so without this the
+     * save grows by each deleted ship's region files. A claim with a chunk still loaded waits for the next try; one the
+     * stage cannot purge is dropped with a warning rather than tried for ever.
+     */
+    private void purgeShipyards() {
+        if (++purgeTicks < PURGE_PERIOD_TICKS) {
+            return;
+        }
+        purgeTicks = 0;
+        for (ScenarioStage.ShipyardClaim claim : ledger.pendingPurges()) {
+            ScenarioStage.Purge purge;
+            try {
+                purge = stage.purgeShipyard(claim);
+            } catch (RuntimeException broken) {
+                faults++;
+                LOGGER.error("match: purging the saved shipyard {} threw; it is tried again", claim, broken);
+                continue;
+            }
+            switch (purge.status()) {
+                case PURGED -> {
+                    shipyardsPurged++;
+                    regionFilesPurged += purge.files();
+                    bytesPurged += purge.bytes();
+                    LOGGER.info("match: purged the deleted ship's saved shipyard {}: {}", claim, purge.detail());
+                    ledger.purged(claim);
+                }
+                case UNSUPPORTED -> {
+                    LOGGER.warn("match: the saved shipyard {} cannot be purged ({}); it is left in the save", claim,
+                            purge.detail());
+                    ledger.purged(claim);
+                }
+                case WAITING -> { }
+            }
+        }
+    }
+
+    /**
+     * Tells the crash sweep how many per-ship record files the composition root removed for a dead match's ships
+     * before any store loaded them, for its summary line.
+     *
+     * @param files how many
+     */
+    public void recordsPrunedAtBoot(int files) {
+        this.recordsPrunedAtBoot = files;
+    }
+
+    /**
+     * The tag the current match's crew carry beside {@link #CREW_TAG}; entities with the generic tag and not this one
+     * belong to no match that is running, and the entity guard removes them as they load.
+     *
+     * @return the tag, while a match holds the server; the session's own otherwise, which no entity carries
+     */
+    public String crewTag() {
+        Match current = match;
+        // A resetting match owns no crew any more: its tag stops sparing them, so the entity guard removes any that
+        // load while it resets.
+        return "voidcraft.match." + session + "." + (current == null || current.state == MatchState.RESETTING ? 0
+                : current.number);
+    }
+
+    /**
+     * What the crash sweep does on the first ticks of a server (ADR-0124 D5), before any match may start: deletes
+     * every ship the ledger lists and every ship named with {@link #SHIP_PREFIX}, retrying each a bounded number of
+     * times; removes every entity carrying {@link #CREW_TAG}, again each tick for a grace while the listed chunks'
+     * entities load; removes the durable records of the listed keys no live ship holds; releases the listed chunks
+     * still forced; logs what it removed in one line; and empties the ledger.
+     */
+    private final class CrashSweep {
+        private final Optional<MatchArenaLedger.Snapshot> left;
+        private final Map<Long, Integer> attempts = new LinkedHashMap<>();
+        private final List<String> undeletable = new ArrayList<>();
+        private final List<String> deleted = new ArrayList<>();
+        private final List<Long> stillThere = new ArrayList<>();
+        private boolean started;
+        private boolean done;
+        private int ticks;
+        private int entities;
+        private int chunks;
+
+        CrashSweep(Optional<MatchArenaLedger.Snapshot> left) {
+            this.left = left;
+        }
+
+        boolean done() {
+            return done;
+        }
+
+        void tick() {
+            if (!started) {
+                started = true;
+                left.ifPresent(found -> LOGGER.warn("match crash sweep: the last server stopped holding match {}: {}"
+                        + " ship(s), {} forced chunk(s), {} key(s)", found.match(), found.ships().size(),
+                        found.chunkCount(), found.keys().size()));
+                left.ifPresent(found -> found.ships().keySet().forEach(id -> attempts.put(id, 0)));
+                for (long id : stage.engineShipsNamedWithPrefix(SHIP_PREFIX)) {
+                    attempts.putIfAbsent(id, 0);
+                }
+            }
+            ticks++;
+            for (Map.Entry<Long, Integer> each : List.copyOf(attempts.entrySet())) {
+                long id = each.getKey();
+                ScenarioStage.PlateTicket ticket = new ScenarioStage.PlateTicket(id, 0, 0, 0);
+                Optional<ScenarioStage.ShipyardClaim> claim = stage.shipyardOf(ticket);
+                boolean gone = stage.deleteShip(ticket);
+                if (gone) {
+                    claim.ifPresent(ledger::purge);
+                    attempts.remove(id);
+                    deleted.add("engine ship " + id + left.map(found -> found.ships().get(id)).filter(Objects::nonNull)
+                            .map(name -> " (" + name + ")").orElse(""));
+                } else if (each.getValue() + 1 >= DELETE_ATTEMPTS) {
+                    attempts.remove(id);
+                    stillThere.add(id);
+                    undeletable.add("MATCH_SHIP_UNDELETABLE: engine ship " + id + " is still present after "
+                            + DELETE_ATTEMPTS + " deletions");
+                } else {
+                    attempts.put(id, each.getValue() + 1);
+                }
+            }
+            if (ticks == 1 || ticks % (2 * RESET_CHECK_TICKS) == 0) {
+                entities += stage.removeTaggedEntities(CREW_TAG, Optional.empty());
+            }
+            boolean grace = left.isPresent() && ticks < SWEEP_ENTITY_GRACE_TICKS;
+            if (!attempts.isEmpty() || grace) {
+                return;
+            }
+            entities += stage.removeTaggedEntities(CREW_TAG, Optional.empty());
+            left.ifPresent(found -> {
+                for (Map.Entry<DimensionKey, java.util.Set<Long>> listed : found.chunks().entrySet()) {
+                    java.util.Set<Long> stillForced = new LinkedHashSet<>(stage.forcedChunks(listed.getKey()));
+                    List<Long> release = listed.getValue().stream().filter(stillForced::contains).toList();
+                    if (!release.isEmpty()) {
+                        stage.release(new ScenarioStage.ForcedChunks(listed.getKey(), release));
+                        chunks += release.size();
+                    }
+                }
+            });
+            finish();
+        }
+
+        void finishAfterFault(RuntimeException broken) {
+            if (!done) {
+                undeletable.add("the sweep threw " + broken);
+                finish();
+            }
+        }
+
+        private void finish() {
+            done = true;
+            sweepSummary = String.format(Locale.ROOT, "%s: deleted %d ship(s)%s, released %d forced chunk(s),"
+                    + " removed %d crew entit%s and %d per-ship record file(s)%s",
+                    left.isPresent() ? "match " + left.orElseThrow().match() + " was left by the last server"
+                            : "nothing was left by the last server", deleted.size(),
+                    deleted.isEmpty() ? "" : " [" + String.join(", ", deleted) + "]", chunks, entities,
+                    entities == 1 ? "y" : "ies", recordsPrunedAtBoot,
+                    undeletable.isEmpty() ? "" : "; LEFT: " + String.join("; ", undeletable));
+            try {
+                // The ledger keeps only what is still there, so the next reset and the next boot's sweep try again.
+                ledger.swept(stillThere);
+            } catch (RuntimeException unwritable) {
+                LOGGER.error("match crash sweep: could not rewrite the ledger", unwritable);
+            }
+            if (undeletable.isEmpty()) {
+                LOGGER.info("match crash sweep: {}", sweepSummary);
+            } else {
+                LOGGER.error("match crash sweep: {}", sweepSummary);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ bounds (Issue #315)
+
+    /**
+     * Reads where every match ship stands against the play volume, at most four frame reads a tick, and tells her
+     * crew (and only her crew) as she nears the edge or leaves it; outside past the grace, she is out of the fight
+     * until she is back ({@link #standing(Match, ScenarioShip)}), which everyone is told.
+     */
+    private void watchBounds(Match current, long now) {
+        for (ScenarioShip ship : current.run.context().ships()) {
+            Optional<WorldPoint> at = position(ship);
+            if (at.isEmpty()) {
+                continue;
+            }
+            MatchBounds.Change change = current.bounds.read(ship.name(), at.orElseThrow(), now);
+            Slot slot = current.byName.get(ship.name());
+            switch (change) {
+                case NEARING_EDGE -> tellCrew(current, slot, ship.name() + " is within " + arena.edgeWarning()
+                        + " m of the arena's edge.");
+                case LEFT -> {
+                    LOGGER.info("match {}: {} left the arena at {}", current.number, ship.name(), at.orElseThrow());
+                    tellCrew(current, slot, ship.name() + " has LEFT the arena: back inside within "
+                            + arena.outOfBoundsTicks() / 20 + " s or she is out of the fight.");
+                }
+                case COUNTED_OUT -> {
+                    LOGGER.info("match {}: {} counted out after {} ticks outside the arena", current.number,
+                            ship.name(), arena.outOfBoundsTicks());
+                    announce(current, (slot == null ? "" : slot.side().title() + "'s ") + ship.name()
+                            + " is OUT of the fight: outside the arena for " + arena.outOfBoundsTicks() / 20 + " s");
+                }
+                case RETURNED -> {
+                    LOGGER.info("match {}: {} is back inside the arena", current.number, ship.name());
+                    tellCrew(current, slot, ship.name() + " is back inside the arena.");
+                }
+                case NONE -> { }
+            }
+            MatchBounds.Zone zone = current.bounds.zone(ship.name());
+            if (zone != MatchBounds.Zone.INSIDE && (change != MatchBounds.Change.NONE || now % 20 == 0)) {
+                systems.alerts().raise(ship.key(), ShipAlertKind.ARENA_BOUNDARY, Optional.empty(),
+                        zone == MatchBounds.Zone.OUTSIDE ? AlertLevel.CRITICAL : AlertLevel.CAUTION, systems.now());
+            }
+        }
+    }
+
+    /** A match ship's plate centre in the world, which every match hull is built round. */
+    private Optional<WorldPoint> position(ScenarioShip ship) {
+        var handle = systems.directory().resolve(ship.key());
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        var frame = systems.state().frameOf(handle.orElseThrow());
+        return frame.isAvailable() ? Optional.of(frame.orElseThrow().toWorld(ship.plateCentre().centreInModel()))
+                : Optional.empty();
+    }
+
+    private void tellCrew(Match current, Slot slot, String line) {
+        LOGGER.info("[{}] to {}'s crew: {}", current.title(), slot == null ? "?" : slot.name(), line);
+        for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
+            if (member.getValue().equals(slot)) {
+                tellOne(current, member.getKey(), "[" + current.title() + "] " + line);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the reset's checks (Issue #315)
+
+    /**
+     * Asks the engine again to delete every ship the ledger still lists, one ask a tick, up to {@link #DELETE_ATTEMPTS}
+     * times each; one still there after that is named as left behind, and stays in the ledger for the crash sweep.
+     */
+    private void retryDeletions(Match current) {
+        for (Map.Entry<Long, String> listed : ledger.snapshot().ships().entrySet()) {
+            long id = listed.getKey();
+            int tried = current.deleteAttempts.getOrDefault(id, 0);
+            if (tried >= DELETE_ATTEMPTS) {
+                continue;
+            }
+            current.deleteAttempts.put(id, tried + 1);
+            boolean gone;
+            try {
+                gone = ledgered.deleteShip(new ScenarioStage.PlateTicket(id, 0, 0, 0));
+            } catch (RuntimeException broken) {
+                LOGGER.error("match {}: deleting engine ship {} threw", current.number, id, broken);
+                gone = false;
+            }
+            if (gone) {
+                LOGGER.info("match {}: engine ship {} ({}) deleted on attempt {}", current.number, id,
+                        listed.getValue(), tried + 1);
+                // The first deletion's problem is answered: she is gone.
+                current.problems.removeIf(problem -> problem.contains("@v[id=" + id + "]"));
+            } else if (tried + 1 >= DELETE_ATTEMPTS) {
+                current.problems.add("MATCH_SHIP_UNDELETABLE: engine ship " + id + " (" + listed.getValue()
+                        + ") is still present after " + DELETE_ATTEMPTS + " deletions; the next boot's sweep tries"
+                        + " again");
+            }
+        }
+    }
+
+    /**
+     * What the reset can still give back by itself once its ships are gone: crew entities that loaded since it began,
+     * and chunks the ledger lists that are still forced (a release that failed, or an earlier match's).
+     */
+    private void tidy(Match current) {
+        guard(current, "remove crew entities that loaded during the reset",
+                () -> current.crewRemoved += stage.removeTaggedEntities(CREW_TAG, Optional.empty()));
+        guard(current, "release the chunks the ledger still lists", () -> {
+            for (Map.Entry<DimensionKey, java.util.Set<Long>> listed : ledger.snapshot().chunks().entrySet()) {
+                java.util.Set<Long> forcedNow = new LinkedHashSet<>(stage.forcedChunks(listed.getKey()));
+                List<Long> still = listed.getValue().stream().filter(forcedNow::contains).toList();
+                if (!still.isEmpty()) {
+                    ledgered.release(new ScenarioStage.ForcedChunks(listed.getKey(), still));
+                }
+                List<Long> gone = listed.getValue().stream().filter(chunk -> !forcedNow.contains(chunk)).toList();
+                if (!gone.isEmpty()) {
+                    ledger.released(listed.getKey(), gone);
+                }
+            }
+        });
+    }
+
+    /**
+     * What the match still holds of the world: ships named for it, chunks it forced, crew entities, and durable
+     * records of its ships.
+     *
+     * @param current the match
+     * @param verbose whether to name each leftover, or only say there is one
+     * @return one line per kind of leftover, empty when the world is clean
+     */
+    private List<String> leftovers(Match current, boolean verbose) {
+        List<String> left = new ArrayList<>();
+        List<Long> named = stage.engineShipsNamedWithPrefix(SHIP_PREFIX + current.number + "-");
+        if (!named.isEmpty()) {
+            left.add(named.size() + " engine ship(s) still named for the match: " + named);
+        }
+        MatchArenaLedger.Snapshot held = ledger.snapshot();
+        for (Map.Entry<DimensionKey, java.util.Set<Long>> chunks : held.chunks().entrySet()) {
+            java.util.Set<Long> forcedNow = new LinkedHashSet<>(stage.forcedChunks(chunks.getKey()));
+            long still = chunks.getValue().stream().filter(forcedNow::contains).count();
+            if (still > 0) {
+                left.add(still + " chunk(s) the match forced are still forced in " + chunks.getKey());
+            }
+        }
+        int crew = stage.countTaggedEntities(CREW_TAG);
+        if (crew > 0) {
+            left.add(crew + " crew entit" + (crew == 1 ? "y" : "ies") + " still in the world");
+        }
+        for (ScenarioShip ship : current.run.context().ships()) {
+            List<String> files = records.recordsOf(ship.key());
+            if (!files.isEmpty()) {
+                left.add(ship.name() + " (" + ship.key() + ") still has " + files.size() + " per-ship record(s)"
+                        + (verbose ? ": " + files : ""));
+            }
+        }
+        return left;
+    }
+
+    /**
+     * Asserts the arena is clean before the match returns to IDLE (ADR-0124 D5): no ship, no forced chunk, no crew
+     * entity and no per-ship record of the match is left. What is left is one of the reset's problems, logged and
+     * shown by {@code /vcmatch status}; the ledger is emptied only when nothing is, so a crash after an unclean reset
+     * still finds it.
+     */
+    private void verifyClean(Match current) {
+        List<String> left;
+        try {
+            left = leftovers(current, true);
+        } catch (RuntimeException broken) {
+            current.problems.add("could not check the arena is clean: " + broken);
+            return;
+        }
+        if (left.isEmpty() && ledger.snapshot().ships().isEmpty()) {
+            try {
+                ledger.clear();
+            } catch (RuntimeException unwritable) {
+                current.problems.add("could not empty the arena ledger: " + unwritable.getMessage());
+                return;
+            }
+            LOGGER.info("match {}: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities ({} removed),"
+                    + " 0 per-ship records", current.number, current.crewRemoved);
+        } else {
+            left.forEach(line -> current.problems.add("ARENA_NOT_CLEAN: " + line));
+        }
+    }
+
     // ------------------------------------------------------------------ reading the ships
 
     private List<MatchOutcomeRule.Standing> standings(Match current) {
@@ -800,11 +1371,24 @@ public final class MatchRuntime implements MatchControl {
         for (ScenarioShip ship : current.run.context().ships()) {
             Slot slot = current.byName.get(ship.name());
             if (slot != null) {
-                MatchOutcomeRule.Standing read = standing(ship);
+                MatchOutcomeRule.Standing read = standing(current, ship);
                 ships.add(new MatchOutcomeRule.Standing(ship.name(), slot.side(), read.status(), read.cause()));
             }
         }
         return ships;
+    }
+
+    /**
+     * A ship's standing in the match: her ADR-0121 status, except that an operational ship counted out for being
+     * outside the arena (Issue #315) stands as mission-killed until she is back inside.
+     */
+    private MatchOutcomeRule.Standing standing(Match current, ScenarioShip ship) {
+        MatchOutcomeRule.Standing read = standing(ship);
+        if (read.status() == ShipCombatStatus.OPERATIONAL && current.bounds.countedOut(ship.name())) {
+            return new MatchOutcomeRule.Standing(ship.name(), read.side(), ShipCombatStatus.MISSION_KILLED,
+                    "outside the arena for more than " + arena.outOfBoundsTicks() / 20 + " s");
+        }
+        return read;
     }
 
     private MatchOutcomeRule.Standing standing(ScenarioShip ship) {
@@ -878,7 +1462,7 @@ public final class MatchRuntime implements MatchControl {
             if (current == null || current.state != MatchState.LIVE) {
                 return;
             }
-            ledger.onCombatStatusChanged(change);
+            resultsLedger.onCombatStatusChanged(change);
             Optional<ScenarioShip> ship = current.run.context().ships().stream()
                     .filter(each -> each.key().equals(change.after().ship())).findFirst();
             if (ship.isEmpty()) {
@@ -972,12 +1556,13 @@ public final class MatchRuntime implements MatchControl {
                 continue;
             }
             systems.sides().assignShip(ship.key(), sideId(slot.side()));
-            ledger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
+            resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
+            ledger.key(ship.key());
             for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
                 if (member.getValue().equals(slot)) {
                     systems.sides().assignCrew(ActorKeys.fromUuid(member.getKey()), ship.key());
-                    ledger.registerActor(ActorKeys.fromUuid(member.getKey()), Optional.of(member.getKey()),
+                    resultsLedger.registerActor(ActorKeys.fromUuid(member.getKey()), Optional.of(member.getKey()),
                             participants.name(member.getKey()), false, ship.key());
                     tellOne(current, member.getKey(), "[" + current.title() + "] You crew " + slot.name() + " ("
                             + slot.side().title() + "). Her consoles are yours; the other side's are not.");
@@ -1003,13 +1588,7 @@ public final class MatchRuntime implements MatchControl {
      */
     public boolean guardsArena(DimensionKey dimension, BlockCell cell) {
         Match current = match;
-        if (current == null) {
-            return false;
-        }
-        return current.run.context().site()
-                .filter(site -> site.dimension().equals(dimension))
-                .map(site -> site.volume().contains(cell))
-                .orElse(false);
+        return current != null && arena.dimension().equals(dimension) && arena.volume().contains(cell);
     }
 
     /**
@@ -1090,23 +1669,22 @@ public final class MatchRuntime implements MatchControl {
         }
     }
 
-    private static List<Slot> slots(MatchDefinition definition) {
+    /** Every ship's slot, laid out by {@link MatchSpawnLayout} on the fixed arena. */
+    private List<Slot> slots(MatchDefinition definition) {
+        BlockCell centre = arena.centreCell();
         List<Slot> slots = new ArrayList<>();
-        for (MatchSide side : MatchSide.values()) {
-            List<MatchHull> hulls = definition.sides().get(side);
-            for (int i = 0; i < hulls.size(); i++) {
-                MatchHull hull = hulls.get(i);
-                slots.add(new Slot(hull.title() + " " + side.name() + (i + 1), side, hull, i + 1, i * SLOT_SPACING,
-                        side == MatchSide.A ? 0 : SIDE_SEPARATION));
-            }
+        for (MatchSpawnLayout.Spawn spawn : MatchSpawnLayout.of(arena, definition)) {
+            slots.add(new Slot(spawn.hull().title() + " " + spawn.side().name() + spawn.index(), spawn.side(),
+                    spawn.hull(), spawn.index(), spawn.plate().x() - centre.x(), spawn.plate().z() - centre.z(),
+                    spawn.bow(), spawn.footprint()));
         }
         return slots;
     }
 
-    /** The room a definition's arena needs: each side's line of slots, and the gap between the lines. */
-    static ArenaPlan arenaFor(MatchDefinition definition) {
-        int last = (definition.shipsPerSide() - 1) * SLOT_SPACING;
-        return new ArenaPlan(-40, last + 40, -60, SIDE_SEPARATION + 60, 28);
+    /** The arena's play volume as offsets from its centre, as a scenario run reads an arena. */
+    static ArenaPlan planOf(MatchArena arena) {
+        return new ArenaPlan(-arena.halfX(), arena.halfX(), -arena.halfZ(), arena.halfZ(),
+                Math.max(8, Math.min(ArenaPlan.MAX_HEIGHT, 2 * arena.halfY())));
     }
 
     /** A match's staging as a scenario run: the build, then a hold the runtime watches over. */
@@ -1138,7 +1716,7 @@ public final class MatchRuntime implements MatchControl {
 
         @Override
         public ArenaPlan arena() {
-            return arenaFor(definition);
+            return planOf(arena);
         }
 
         /** The match guards no one player's hands: Adventure does that for every participant (ADR-0120 D8). */
@@ -1160,8 +1738,8 @@ public final class MatchRuntime implements MatchControl {
 
         @Override
         public List<ScenarioStep> script(ScenarioRun run) {
-            List<ScenarioStep> steps = new ArrayList<>(staging.steps(run, definition, slots));
-            steps.add(ScenarioBuild.keepGroundLoaded());
+            List<ScenarioStep> steps = new ArrayList<>(staging.steps(run, definition, arena, slots));
+            steps.add(ScenarioBuild.releaseSpawns());
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "match-staged", "hand the battlefield to the match",
                     r -> {
                         Match current = match;

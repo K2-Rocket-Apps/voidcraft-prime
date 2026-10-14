@@ -454,6 +454,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
     /** Issue #313: the server's one match; composed in production, with or without the dev flag. */
+    /**
+     * Every per-ship store directory under {@code <world>/voidcraft/}, each of which writes one {@code ship-<key>.dat}
+     * per ship: what Issue #315's reset and crash sweep check a match ship leaves none of. A new per-ship store adds
+     * its directory here.
+     */
+    static final java.util.List<String> PER_SHIP_STORES = java.util.List.of("components", "shields", "power",
+            "power-alloc", "reactor", "damage", "atmosphere", "hazards", "combat-status", "emergency-cables",
+            "repair-tasks", "crew");
+
     private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
     private dev.voidcraft.persistence.match.MatchRecordStore matchRecords;
     /**
@@ -1670,6 +1679,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
 
+        // Issue #315, ADR-0124 D5: the per-ship records of a match a dead server left are removed before any per-ship
+        // store loads them, so no store holds them in memory to write back; the crash sweep removes the ships.
+        int matchRecordsPruned = 0;
+        try {
+            java.nio.file.Path voidcraftWorld = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft");
+            matchRecordsPruned = dev.voidcraft.bootstrap.match.MatchShipRecords.pruneLeftBy(
+                    new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(
+                            voidcraftWorld.resolve("match").resolve("arena-ledger.properties")),
+                    dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft could not remove the per-ship records a dead match left", failed);
+        }
+
         Path componentDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("components");
@@ -1914,7 +1936,39 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
             @Override
             public boolean deleteShip(long engineShipId) {
-                return scenarioShips.delete(engineShipId);
+                boolean gone = scenarioShips.delete(engineShipId);
+                if (gone) {
+                    // Issue #315: a ship deleted here is retired at once rather than after the six-hour window, so
+                    // every per-ship store keyed by her is pruned before the next match.
+                    ships.retireDeleted(engineShipId);
+                }
+                return gone;
+            }
+
+            @Override
+            public boolean turnShip(ShipKey ship, double yawDegrees) {
+                return ships.engineIdFor(ship).map(id -> scenarioShips.turn(id, yawDegrees)).orElse(false);
+            }
+
+            @Override
+            public java.util.List<Long> shipsNamedWithPrefix(String prefix) {
+                return scenarioShips.shipsNamedWithPrefix(prefix);
+            }
+
+            @Override
+            public int engineShipCount() {
+                return scenarioShips.shipCount();
+            }
+
+            @Override
+            public boolean claimInUse(ScenarioStage.ShipyardClaim claim) {
+                return scenarioShips.claimInUse(claim.minChunkX(), claim.minChunkZ());
+            }
+
+            @Override
+            public Optional<ScenarioStage.ShipyardClaim> shipyardOf(long engineShipId) {
+                return scenarioShips.claimOf(engineShipId).map(claim -> new ScenarioStage.ShipyardClaim(
+                        claim.dimension(), claim.minChunkX(), claim.minChunkZ(), claim.maxChunkX(), claim.maxChunkZ()));
             }
 
             @Override
@@ -1935,13 +1989,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         });
         // Issue #313, ADR-0122: the server's one match, composed in production. Its operator command, /vcmatch, has
         // its own permission node and needs no developer flag.
+        // Issue #315, ADR-0124: the arena is fixed and checked once, a durable ledger lists what a match holds of the
+        // world, and the crash sweep removes what a dead server left before the first match may start.
         try {
+            java.nio.file.Path voidcraftWorld = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft");
             matchRuntime = new dev.voidcraft.bootstrap.match.MatchRuntime(scenarioSystems, scenarioStage,
                     new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server,
-                            server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("match")
-                                    .resolve("held-game-modes.properties")),
-                    dev.voidcraft.bootstrap.match.MatchArena.parse(
-                            System.getProperty(dev.voidcraft.bootstrap.match.MatchArena.PROPERTY)));
+                            voidcraftWorld.resolve("match").resolve("held-game-modes.properties")),
+                    dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties(),
+                    new dev.voidcraft.bootstrap.match.MatchArenaLedger(
+                            new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(
+                                    voidcraftWorld.resolve("match").resolve("arena-ledger.properties"))),
+                    dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
+            matchRuntime.recordsPrunedAtBoot(matchRecordsPruned);
             dev.voidcraft.domain.match.MatchLedger matchLedger = new dev.voidcraft.domain.match.MatchLedger(
                     (ship, mount) -> registry.get(mount, ship).value()
                             .flatMap(dev.voidcraft.model.component.ComponentRecord::extension)
@@ -1989,6 +2049,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // one of its ships, whatever their game mode.
         dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(new dev.voidcraft.bootstrap.match.MatchBlockRule(
                 () -> matchRuntime, matchSides, ships.locator()));
+        // Issue #315: a match's crew entity that loads when no match of its own is running is removed as it loads.
+        dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(dev.voidcraft.adapter.fabric.match.MatchEntityGuard
+                .rule(dev.voidcraft.bootstrap.match.MatchRuntime.CREW_TAG, () -> {
+                    dev.voidcraft.bootstrap.match.MatchRuntime running = matchRuntime;
+                    return running == null ? "voidcraft.match.none" : running.crewTag();
+                }));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -2547,6 +2613,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
+            dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(null);
             return;
         }
         try {
@@ -2704,6 +2771,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
+            dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(null);
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

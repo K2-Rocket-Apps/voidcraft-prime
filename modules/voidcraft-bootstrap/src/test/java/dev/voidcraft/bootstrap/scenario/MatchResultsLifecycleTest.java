@@ -13,6 +13,32 @@ import org.junit.jupiter.api.Test;
 
 class MatchResultsLifecycleTest {
     @Test
+    void anArenaLossShowsEligibilityWithoutInventingDamageOrKillCredit() {
+        var rig = new MatchRuntimeIntegrationTest.Rig();
+        List<MatchResults> records = new ArrayList<>();
+        rig.runtime.resultsSink(records::add, n -> List.of());
+        rig.start(OptionalInt.empty());
+        rig.until(MatchState.LIVE, 7_000);
+        var red = rig.ship("Endeavour B1");
+        var frame = rig.harness.world.frameOf(red);
+        var volume = MatchRuntimeIntegrationTest.ARENA.volume();
+        rig.harness.world.reposition(red, new dev.voidcraft.model.space.WorldPoint(frame.worldAnchor().x(),
+                frame.worldAnchor().y(), volume.max().z() + 20), frame.rotation());
+        rig.until(MatchState.ENDED, dev.voidcraft.bootstrap.match.MatchArena.OUT_OF_BOUNDS_TICKS
+                + dev.voidcraft.bootstrap.match.MatchDefinition.REPAIR_WINDOW_TICKS + 40);
+        MatchResults result = records.get(0);
+        assertEquals("VICTORY", result.outcome());
+        assertEquals(0, result.winner());
+        assertEquals("OUT_OF_BOUNDS", result.ships().get(1).status());
+        assertEquals(dev.voidcraft.model.combat.ShipCombatStatus.OPERATIONAL, rig.harness.combatStatus.status(red));
+        assertTrue(result.sides().stream().allMatch(row -> row.totals().kills() == 0
+                && row.totals().disables() == 0 && row.totals().hullDealt() == 0));
+        var publicResult = rig.people.resultsReceived(MatchRuntimeIntegrationTest.ALICE).get(0);
+        assertEquals("Opposing team stayed out of the fight", publicResult.cause());
+        assertTrue(!publicResult.cause().contains("40000"), "arena coordinates are not disclosed");
+    }
+
+    @Test
     void realMatchDamageCommitsAttributeTwoHumansAndAiAndConserveEveryEnergyUnit() {
         var rig = new MatchRuntimeIntegrationTest.Rig();
         List<MatchResults> records = new ArrayList<>();
@@ -95,7 +121,7 @@ class MatchResultsLifecycleTest {
         abort.runtime.abort("owner");
         assertEquals("ABORTED", records.get(0).outcome());
         assertTrue(records.get(0).cause().contains("owner"));
-        var failure = new MatchRuntimeIntegrationTest.Rig((run, definition, slots) -> List.of(
+        var failure = new MatchRuntimeIntegrationTest.Rig((run, definition, arena, slots) -> List.of(
                 ScenarioStep.act(ScenarioLifecycle.SETUP, "throw", "fail", r -> {
                     throw new IllegalStateException("required failure evidence");
                 })), n -> dev.voidcraft.bootstrap.match.MatchDefinition.alphaFleetBattle(n));

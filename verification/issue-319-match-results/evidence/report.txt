@@ -4,7 +4,7 @@ PASS temporary witness compiles against real client
 PASS production server has no developer suite
 PASS client-a receives exactly one DRAW
 PASS client-b receives exactly one DRAW
-PASS both clients decoded identical match UUID and payload: df5ed833-bde9-43e1-8a44-a7f9fa438952 DRAW 2 2 62a0925f12b4172af9a98111229155e19e253e96056ce1dd0af3943388b8f9b0
+PASS both clients decoded identical match UUID and payload: 250c8ee3-e81f-4de7-b084-e11ff7817955 DRAW 2 2 a7e93b0ec6b1d63e79569a80f9001e1d91eddb6f92dc9f6a17510fe5f31739cf
 PASS server archive matches public match UUID
 PASS both real clients are archived participants
 PASS client-a real result font/framebuffer audit
