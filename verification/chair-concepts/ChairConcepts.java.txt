@@ -317,7 +317,8 @@ public final class ChairConcepts {
         Vector3d from = local(client, eye[0], eye[1], eye[2]);
         Vector3d to = local(client, target[0], target[1], target[2]);
         double dx = to.x - from.x;
-        double dy = to.y - (from.y + 1.62);
+        // from is the eye itself; the player's feet go 1.62 below it.
+        double dy = to.y - from.y;
         double dz = to.z - from.z;
         double yaw = Math.toDegrees(Math.atan2(-dx, dz));
         double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
