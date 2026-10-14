@@ -648,6 +648,7 @@
   "voidcraft.plot.fact_present.weapon_presence": "armed",
   "voidcraft.plot.fact_present.engine_presence": "drives",
   "voidcraft.plot.fact_present.presence": "present",
+  "voidcraft.plot.fact_present.hull_silhouette": "shape resolved",
   "key.voidcraft.plot_page": "Next tactical plot page",
   "key.categories.voidcraft": "Voidcraft",
   "voidcraft.lock.panel.heading": "Target locks",

@@ -9,6 +9,7 @@ import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.RelationSource;
 import dev.voidcraft.domain.sensor.SensorWorldView;
 import dev.voidcraft.domain.sensor.ShipTruth;
+import dev.voidcraft.domain.sensor.ShipTruthContributor;
 import dev.voidcraft.domain.sensor.TruthReduction;
 import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ContactEstimate;
@@ -79,6 +80,7 @@ public final class DecoyContactMerge {
     private final Function<ShipKey, Optional<SensorCapability>> suites;
     private final ScanThresholds thresholds;
     private final RelationSource relations;
+    private List<ShipTruthContributor> imitated = List.of();
 
     /**
      * @param store the bounded projections a decoy launcher has placed
@@ -118,6 +120,21 @@ public final class DecoyContactMerge {
         this.suites = Objects.requireNonNull(suites, "suites");
         this.thresholds = Objects.requireNonNull(thresholds, "thresholds");
         this.relations = Objects.requireNonNull(relations, "relations");
+    }
+
+    /**
+     * The facts a decoy copies from its launcher (ADR-0130): each contributor here describes the launcher, and what it
+     * says is written into the decoy's truth. Production passes the hull silhouette contributor, so a decoy carries the
+     * silhouette field every classified hull carries, and its shape is its launcher's. Empty by default.
+     *
+     * <p>Not every contributor of the sweep's assembler is here: a classified decoy still carries none of the
+     * component, shield or combat-status fields a real hull does, a set of tells that predates this and is tracked as
+     * #220's decoy work. Adding the silhouette here keeps it from becoming one more.
+     *
+     * @param contributors what a decoy imitates
+     */
+    public void imitate(List<ShipTruthContributor> contributors) {
+        this.imitated = List.copyOf(Objects.requireNonNull(contributors, "contributors"));
     }
 
     /**
@@ -225,12 +242,15 @@ public final class DecoyContactMerge {
                 // other answer — no relation, or a fixed one — would be a field a real contact at
                 // the same tier never carries, and a tell (Issue #224).
                 relations.relationOf(projection.emittingShip(), knowledge.context().ship()));
-        ShipTruth truth = ShipTruth.of(
-                        projection.phantom(),
-                        estimate.position(),
-                        estimate.velocity(),
-                        estimate.sizeMetres())
-                .build();
+        ShipTruth.Builder decoyTruth = ShipTruth.of(
+                projection.phantom(),
+                estimate.position(),
+                estimate.velocity(),
+                estimate.sizeMetres());
+        for (ShipTruthContributor contributor : imitated) {
+            contributor.contribute(projection.emittingShip(), returned.tier(), decoyTruth);
+        }
+        ShipTruth truth = decoyTruth.build();
         List<BelievedField> believed = TruthReduction.reduce(
                 truth, estimate, geometry, returned.tier(), knowledge.context().grants());
         // spoofed = true, not Observation.genuine. It is server-side only and never reaches a

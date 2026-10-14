@@ -464,8 +464,17 @@ final class SeatScreenHud {
             double scale = in.selectedSize().map(band -> band.count() <= 1 ? 1.0
                     : 0.55 + 0.45 * band.bucket() / (double) (band.count() - 1)).orElse(0.75);
             double spin = still ? 0.6 : nowMs / 2600.0;
-            TargetHologram.draw(ink, (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0, (x1 - x0) * 0.42 * scale, spin, rgb,
-                    stale ? 0.45 : 0.95);
+            // ADR-0130: the contact's own disclosed shell once it has been sent, the class shape until then.
+            Optional<dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState.Shell> shell =
+                    dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState.shown(
+                            new dev.voidcraft.model.sensor.ContactToken(selected.get().token()));
+            if (shell.isPresent()) {
+                SilhouetteHologram.draw(ink, (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0, (x1 - x0) * 0.42 * scale, spin,
+                        rgb, stale ? 0.45 : 0.95, shell.get().outline());
+            } else {
+                TargetHologram.draw(ink, (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0, (x1 - x0) * 0.42 * scale, spin,
+                        rgb, stale ? 0.45 : 0.95);
+            }
             // A projector's cone under it, and a ground ring.
             double baseY = boxY1 - ink.line * 0.4;
             ink.arc((x0 + x1) / 2.0, baseY, (x1 - x0) * 0.22, Math.PI * 0.05, Math.PI * 0.95, rgb, 0.35);

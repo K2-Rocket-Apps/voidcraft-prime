@@ -552,3 +552,9 @@ unregistered, so no absolute production budget is asserted.
   that Issue #35 implements against, and the roadmap box for #34 is checked
   because its stated outcome — an accepted knowledge/disclosure contract with
   payload threat tests — is what this record and its suites are.
+
+## Amendment (2026-10-14): `HULL_SILHOUETTE`
+
+[ADR-0130](0130-hull-silhouette-knowledge-field.md) appends one row: `HULL_SILHOUETTE`, an existence flag from
+`BETTER` up, with no role gate and one entry. It gates a separate channel that carries a contact's exterior-only
+voxel shell. The shell itself is never a contact field, because it would not fit D11's per-contact budget.
