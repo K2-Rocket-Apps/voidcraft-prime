@@ -23,7 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The seat's hologram rig, without a renderer (ADR-0126): its layout, its one conversion to ship space, its boot and
+ * The seat's hologram rig, without a renderer (ADR-0127): its layout, its one conversion to ship space, its boot and
  * shutdown, its radar globe and its panels' values.
  */
 class HoloRigTest {

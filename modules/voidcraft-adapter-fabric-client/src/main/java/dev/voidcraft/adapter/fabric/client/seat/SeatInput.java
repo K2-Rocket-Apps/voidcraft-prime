@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * A seated pilot's controls (ADR-0125 D6): turns held keys, the mouse and the wheel into seat requests, and keeps
+ * A seated pilot's controls (ADR-0126 D6): turns held keys, the mouse and the wheel into seat requests, and keeps
  * vanilla's own uses of those inputs out of the way while a Voidcraft seat is ridden.
  *
  * <p>Flight reuses the player's own movement bindings and the Helm's attitude bindings; every seat-only action has a
@@ -68,7 +68,7 @@ public final class SeatInput {
     private static KeyMapping powerWeapons;
     private static KeyMapping powerBalance;
     private static final KeyMapping[] SHIELD_FOCUS = new KeyMapping[ShieldRegion.values().length];
-    /** ADR-0127: the command chair's keys that take a console's controls, and the one that hands them all back. */
+    /** ADR-0128: the command chair's keys that take a console's controls, and the one that hands them all back. */
     private static final SeatPage[] CLAIMABLE = {SeatPage.HELM, SeatPage.TACTICAL, SeatPage.ENGINEERING,
         SeatPage.SCIENCE};
     private static final KeyMapping[] CLAIM = new KeyMapping[CLAIMABLE.length];

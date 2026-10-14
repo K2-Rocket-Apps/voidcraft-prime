@@ -1,7 +1,7 @@
 # The Halcyon-class runabout
 
 The Halcyon is a single-seat craft: one pilot flies, fights and runs her from one Conn seat
-([ADR-0125](decisions/0125-conn-role-and-seat-command-channel.md)), through the same station pipeline a full bridge
+([ADR-0126](decisions/0126-conn-role-and-seat-command-channel.md)), through the same station pipeline a full bridge
 crew uses. She is generated in code (`HalcyonHull`) and built like every other scenario hull, through the Ship API.
 
 ## Getting one

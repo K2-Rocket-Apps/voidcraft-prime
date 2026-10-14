@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * ADR-0125 D6: a seated pilot's number keys and triggers are the seat's, not the hotbar's or the hand's. The seat
+ * ADR-0126 D6: a seated pilot's number keys and triggers are the seat's, not the hotbar's or the hand's. The seat
  * reads and consumes them before vanilla does, and vanilla's swing, mining and item use stand down while a
  * Voidcraft seat is ridden. Nothing changes for a player who is not seated.
  */

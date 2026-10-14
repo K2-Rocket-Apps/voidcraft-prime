@@ -3,9 +3,9 @@
 A physical chair you sit in, whose holograms come on around you, and from which one player can run a whole small
 ship. The decisions are recorded in:
 
-- [ADR-0124](decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
-- [ADR-0125](decisions/0125-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0126](decisions/0126-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0125](decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
+- [ADR-0126](decisions/0126-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0127](decisions/0127-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 The program they come from is the approved command-experience master plan. This page says what exists today, what
 it shows, how to use it, and what is still to come.
@@ -83,7 +83,7 @@ same refusals as at a console.
 ## Taking a console from the Captain's chair
 
 Seated in `voidcraft:command_chair`, the Captain can **claim** a console's controls for the chair
-([ADR-0127](decisions/0127-captain-console-claims.md)):
+([ADR-0128](decisions/0128-captain-console-claims.md)):
 
 | Key | Takes |
 |---|---|

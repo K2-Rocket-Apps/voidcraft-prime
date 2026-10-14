@@ -12,7 +12,7 @@ import java.util.Random;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** The seat channels' strict wire formats (ADR-0125 D4, D5). */
+/** The seat channels' strict wire formats (ADR-0126 D4, D5). */
 class SeatCodecTest {
 
     private final SeatCodec codec = new SeatCodec();

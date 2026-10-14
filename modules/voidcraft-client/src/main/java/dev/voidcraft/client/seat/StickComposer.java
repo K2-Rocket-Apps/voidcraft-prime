@@ -2,7 +2,7 @@ package dev.voidcraft.client.seat;
 
 /**
  * Turns a seated pilot's held keys and virtual stick into the six axis bytes the seat channel carries
- * (ADR-0125 D4), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward; positive yaw swings the bow to port).
+ * (ADR-0126 D4), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward; positive yaw swings the bow to port).
  */
 public final class StickComposer {
 

@@ -7,7 +7,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 
 /**
- * The invisible seat a player rides while sitting in a chair (ADR-0124 D1).
+ * The invisible seat a player rides while sitting in a chair (ADR-0125 D1).
  *
  * <p>It is placed at the chair in the ship's own shipyard frame, where the chair block itself lives. Valkyrien
  * Skies treats any vehicle standing inside a ship's shipyard as mounted to that ship, so the rider is carried with
@@ -97,7 +97,7 @@ public final class VoidcraftSeatEntity extends Entity {
 
     /**
      * Sits the occupant facing the way the chair faces, level, as a person settling into a chair does: whatever way
-     * they were looking as they sat, they look over the chair's front, where its holograms are (ADR-0126). This runs
+     * they were looking as they sat, they look over the chair's front, where its holograms are (ADR-0127). This runs
      * on both sides as the passenger is added, so the client's own look, which it owns, is turned too.
      */
     @Override

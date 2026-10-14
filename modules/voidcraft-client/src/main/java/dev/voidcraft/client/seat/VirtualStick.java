@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat;
 
 /**
- * Mouse flight's virtual joystick (ADR-0125 D6): the mouse moves a stick that stays where it is put, as a hand on a
+ * Mouse flight's virtual joystick (ADR-0126 D6): the mouse moves a stick that stays where it is put, as a hand on a
  * real stick would, rather than turning the camera.
  *
  * <p>Mouse movement arrives as the degrees the camera would have turned. The stick's offset is that movement summed

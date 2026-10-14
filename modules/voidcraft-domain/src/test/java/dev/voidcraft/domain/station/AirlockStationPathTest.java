@@ -208,7 +208,7 @@ class AirlockStationPathTest {
     @DisplayName("the built-in Damage Control role and the single-seat Conn hold the exterior entitlement")
     void damageControlHoldsTheEntitlement() {
         assertTrue(StationPermissions.standard().mayAccessExterior(StationRoles.DAMAGE_CONTROL));
-        // ADR-0125: a one-seat ship's only airlock is worked from her Conn; nobody else aboard could.
+        // ADR-0126: a one-seat ship's only airlock is worked from her Conn; nobody else aboard could.
         assertTrue(StationPermissions.standard().mayAccessExterior(StationRoles.CONN));
         assertEquals(
                 Set.of(StationRoles.DAMAGE_CONTROL, StationRoles.CONN),

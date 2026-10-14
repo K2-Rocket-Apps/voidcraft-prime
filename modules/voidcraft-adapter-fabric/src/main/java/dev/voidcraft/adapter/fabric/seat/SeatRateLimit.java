@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.seat;
 
 /**
- * A per-second allowance for one seated player's requests, counted in server ticks (ADR-0125 D2).
+ * A per-second allowance for one seated player's requests, counted in server ticks (ADR-0126 D2).
  *
  * <p>A window opens at the first request and lasts 20 ticks; a request past the allowance inside it is not admitted.
  * A tick earlier than the window's start (a world whose clock was set back) opens a new window rather than refusing

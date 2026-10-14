@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Halcyon-class runabout (ADR-0125, plan §8): a fast, light, single-seat escort flown, fought and run from one
+ * The Halcyon-class runabout (ADR-0126, plan §8): a fast, light, single-seat escort flown, fought and run from one
  * Conn seat.
  *
  * <p>Nothing here is a fixture or a stand-in. Every system is an ordinary light-class block (Issue #271, ADR-0070)
@@ -69,7 +69,7 @@ public final class HalcyonHull {
     static final BlockTypeId WINDOW = AtmosphereTypes.VIEWPORT_PANEL;
     static final BlockTypeId LIGHT = ScenarioHulls.LIGHT_STRIP;
     static final BlockTypeId CONDUIT = PowerTypes.CONDUIT_BLOCK;
-    /** The Conn seat and its backrest (ADR-0124). */
+    /** The Conn seat and its backrest (ADR-0125). */
     public static final BlockTypeId CONN_SEAT = new BlockTypeId("voidcraft", "conn_seat");
     public static final BlockTypeId CONN_SEAT_BACK = new BlockTypeId("voidcraft", "conn_seat_back");
 
@@ -96,7 +96,7 @@ public final class HalcyonHull {
 
     /**
      * Her plant: three light cores (384 W each, ADR-0070), which carry her whole fit at once, point defence's 400 W
-     * included, measured in process (ADR-0125). The first is the one her network is traced from.
+     * included, measured in process (ADR-0126). The first is the one her network is traced from.
      */
     public static final List<BlockCell> REACTORS = List.of(new BlockCell(-1, 0, -7), new BlockCell(-1, 0, -6),
             new BlockCell(1, 0, -6));

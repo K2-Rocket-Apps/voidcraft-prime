@@ -3,7 +3,7 @@ package dev.voidcraft.client.seat.holo;
 import java.util.Objects;
 
 /**
- * Where each of a rig's projections stands in the seat's own space (ADR-0126 D2).
+ * Where each of a rig's projections stands in the seat's own space (ADR-0127 D2).
  *
  * <p><b>Seat-local space.</b> Metres from the middle of the chair's floor cell: {@code +x} to the seated pilot's
  * right, {@code +y} up, {@code +z} the way the chair faces. Nothing here knows a ship, a world or a camera;

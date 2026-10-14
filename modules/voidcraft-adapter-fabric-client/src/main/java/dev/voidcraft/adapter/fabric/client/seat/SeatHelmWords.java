@@ -5,7 +5,7 @@ import dev.voidcraft.contract.seat.SeatPage;
 import java.util.OptionalInt;
 
 /**
- * Reads the Helm page of the occupant's own console words (ADR-0125 D5) by the Helm console's own word indices, so
+ * Reads the Helm page of the occupant's own console words (ADR-0126 D5) by the Helm console's own word indices, so
  * the seat reads exactly what a Helm console's screen reads.
  */
 public final class SeatHelmWords {

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0125 D6: in mouse flight the seated pilot's mouse moves the virtual stick, not their head; holding free look
+ * ADR-0126 D6: in mouse flight the seated pilot's mouse moves the virtual stick, not their head; holding free look
  * gives the head back.
  */
 @Mixin(Entity.class)

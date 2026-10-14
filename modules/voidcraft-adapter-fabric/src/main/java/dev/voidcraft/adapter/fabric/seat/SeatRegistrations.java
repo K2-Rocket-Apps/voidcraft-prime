@@ -32,7 +32,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Registers the physical chairs (ADR-0124, ADR-0125): their blocks, items, block entity types, the seat entity, and
+ * Registers the physical chairs (ADR-0125, ADR-0126): their blocks, items, block entity types, the seat entity, and
  * the seat channel's server receiver; and holds the gateway the composition root installs for each server run.
  */
 public final class SeatRegistrations {

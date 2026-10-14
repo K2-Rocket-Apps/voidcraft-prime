@@ -24,7 +24,7 @@ import java.util.function.LongPredicate;
  * cannot disagree about which contact is designated or locked: they are the same report under the same
  * tokens. A ship with no Tactical seat shows {@link TacticalPictureProjection#UNMANNED}.
  *
- * <p>A single-seat ship has no Tactical console: its one {@code voidcraft:conn} seat (ADR-0125) holds the
+ * <p>A single-seat ship has no Tactical console: its one {@code voidcraft:conn} seat (ADR-0126) holds the
  * Tactical domains itself, so on a ship with no Tactical observer the first-seated Conn observer is the
  * source. A Tactical seat, where one exists, always wins over a Conn seat on the same hull.
  *

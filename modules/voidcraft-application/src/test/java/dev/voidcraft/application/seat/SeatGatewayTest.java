@@ -36,7 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Where a seated player stands up (ADR-0124 D5): the first clear cell round the chair, never a refusal.
+ * Where a seated player stands up (ADR-0125 D5): the first clear cell round the chair, never a refusal.
  */
 class SeatGatewayTest {
 

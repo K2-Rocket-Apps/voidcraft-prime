@@ -36,7 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The single-seat Conn (ADR-0125): every domain, the airlock, and the stick, and nothing more.
+ * The single-seat Conn (ADR-0126): every domain, the airlock, and the stick, and nothing more.
  */
 class ConnRoleTest {
 

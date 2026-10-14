@@ -1,4 +1,4 @@
-# ADR-0125: The Conn role and the seat command channel
+# ADR-0126: The Conn role and the seat command channel
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with the command-experience pull request.
 - **Decision date:** 2026-10-14
@@ -94,9 +94,9 @@ The handler resolves the **sender's own seated session**. A packet never names a
 
 | Command | What the server does |
 |---|---|
-| `Stand`, `Release` | Seat lifecycle (ADR-0124 D6): handled first, outside the rate limit, never refused |
+| `Stand`, `Release` | Seat lifecycle (ADR-0125 D6): handled first, outside the rate limit, never refused |
 | `Take` | Re-acquires the seat's lease if it was released. An occupant who still holds it is left alone, so a stray Take cannot end the lease and drop the flight token and autopilot |
-| `Claim(page, take)` | A Captain's console claim (ADR-0127), `command.claim_console` |
+| `Claim(page, take)` | A Captain's console claim (ADR-0128), `command.claim_console` |
 | `Button(page, id)` | The console's own button handling for that page, under the seat's session. A Conn seat's pages are HELM, TACTICAL, ENGINEERING, SCIENCE, OPERATIONS and VIEWSCREEN (`SeatPages`), so a key means exactly what the same key means on that console |
 | `Stick(6 axes)` | A `helm.set_intent` with analog axes, coalesced to the latest of a tick and submitted as a desired state |
 | `Throttle(permille)` | `helm.set_throttle` |

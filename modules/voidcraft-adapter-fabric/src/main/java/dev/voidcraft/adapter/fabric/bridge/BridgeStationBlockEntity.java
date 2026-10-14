@@ -422,12 +422,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Which reactor or array this console commands, and its queued apply-to-all commands. */
     private final ConsoleSelection selection = new ConsoleSelection();
     /**
-     * A single-seat Conn's second selection (ADR-0125 D3): it works the Engineering page's reactors and the Science
+     * A single-seat Conn's second selection (ADR-0126 D3): it works the Engineering page's reactors and the Science
      * page's arrays from one seat, so the two must not share one cursor. Every console of another role uses only
      * {@link #selection}.
      */
     private final ConsoleSelection scienceSelection = new ConsoleSelection();
-    /** A chair's per-page status words (ADR-0125 D5), sent to its occupant; empty on every console. */
+    /** A chair's per-page status words (ADR-0126 D5), sent to its occupant; empty on every console. */
     private final java.util.Map<dev.voidcraft.contract.seat.SeatPage, SimpleContainerData> seatPages =
             new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
     /** This console's light: written on a real, lasting change only (Issue #279). */
@@ -537,7 +537,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     } else if (role.equals(StationRoles.SCIENCE)) {
                         writeScience(data, selection, source, shipKey);
                     } else if (role.equals(StationRoles.CONN) || isChair()) {
-                        // ADR-0125 D5: a chair has no menu; its occupant is sent every page it works, on the seat
+                        // ADR-0126 D5: a chair has no menu; its occupant is sent every page it works, on the seat
                         // status channel, only while somebody sits in it.
                         writeSeatPages(source, shipKey);
                     } else {
@@ -781,7 +781,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * A player sits down in a chair (ADR-0124): exactly the console's seating path — bind, open a PHYSICAL
+     * A player sits down in a chair (ADR-0125): exactly the console's seating path — bind, open a PHYSICAL
      * session, take the lease — without opening a menu, because the chair's occupant keeps the world in view.
      * A refusal is said on the action bar exactly as a console says it.
      *
@@ -793,7 +793,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * A seated chair occupant takes control again after releasing it (ADR-0124 D6): an ordinary seating attempt.
+     * A seated chair occupant takes control again after releasing it (ADR-0125 D6): an ordinary seating attempt.
      *
      * @param player the seated player
      * @return true when they hold a session here again
@@ -817,7 +817,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * Ends a chair occupant's session and lease (ADR-0124 D6). Nothing about the ship can refuse it: it is the
+     * Ends a chair occupant's session and lease (ADR-0125 D6). Nothing about the ship can refuse it: it is the
      * console's own leave path, which releases through the protocol and closes the session.
      *
      * @param player the occupant
@@ -853,7 +853,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * What a chair's occupant is sent on the seat status channel (ADR-0125 D5): each page this seat works that a
+     * What a chair's occupant is sent on the seat status channel (ADR-0126 D5): each page this seat works that a
      * console menu carries words for, and whether they hold the lease.
      *
      * @param player the occupant
@@ -863,7 +863,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         java.util.Map<dev.voidcraft.contract.seat.SeatPage, int[]> pages =
                 new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
         if (sessionOf(player).isEmpty()) {
-            // Words go only to the occupant who holds this chair's session (ADR-0125 D3), never to a rider who
+            // Words go only to the occupant who holds this chair's session (ADR-0126 D3), never to a rider who
             // released it.
             return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, false);
         }
@@ -878,7 +878,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * Submits one command from a chair's occupant (ADR-0125 D4): an analog stick, the throttle set outright, or a
+     * Submits one command from a chair's occupant (ADR-0126 D4): an analog stick, the throttle set outright, or a
      * designation by token. It is the same envelope a console key builds, under this seat's own session and
      * station, so the station pipeline decides it exactly as it decides a key; nothing here checks authority.
      *
@@ -908,7 +908,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * The command domains this chair's occupant holds by the Captain's console claims (ADR-0127).
+     * The command domains this chair's occupant holds by the Captain's console claims (ADR-0128).
      *
      * @param player the occupant
      * @return the claimed domains, empty when none or when the chair is not on a ship
@@ -923,7 +923,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * Where this chair's occupant stands up (ADR-0124 D5), through the seat gateway.
+     * Where this chair's occupant stands up (ADR-0125 D5), through the seat gateway.
      *
      * @param gateway the seat gateway
      * @param facingX the chair's facing, x
@@ -938,7 +938,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return gateway.standFrom(dimensionOf(level), cellOf(worldPosition), facingX, facingZ);
     }
 
-    /** Each page's words for a chair with somebody in it (ADR-0125 D5); nothing at all while it is empty. */
+    /** Each page's words for a chair with somebody in it (ADR-0126 D5); nothing at all while it is empty. */
     private void writeSeatPages(BridgeStatusSource source, ShipKey shipKey) {
         if (!host.hasSeated()) {
             seatPages.clear();
@@ -1114,7 +1114,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * A seated chair occupant pressed a console button on one of the seat's pages (ADR-0125 D3). A Conn answers
+     * A seated chair occupant pressed a console button on one of the seat's pages (ADR-0126 D3). A Conn answers
      * every page; any other chair answers only its own role's buttons. The press is answered by that console's
      * own button logic, under this seat's own session and station, so the station pipeline still decides it
      * against this seat's role and lease.
@@ -1280,7 +1280,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return true;
     }
 
-    /** The cursor a page's selection keys move: a Conn's Science page has its own (ADR-0125 D3). */
+    /** The cursor a page's selection keys move: a Conn's Science page has its own (ADR-0126 D3). */
     private ConsoleSelection selectionFor(StationRole page) {
         return role.equals(StationRoles.CONN) && page.equals(StationRoles.SCIENCE) ? scienceSelection : selection;
     }

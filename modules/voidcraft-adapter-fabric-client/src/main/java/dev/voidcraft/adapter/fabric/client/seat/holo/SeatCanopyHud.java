@@ -28,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The seated pilot's camera-conformal targeting overlay (ADR-0126 D2, Class B): drawn each frame from the camera's
+ * The seated pilot's camera-conformal targeting overlay (ADR-0127 D2, Class B): drawn each frame from the camera's
  * own pose over the whole view, so a bracket sits on the direction to its contact and follows it as the head turns.
  *
  * <p>It is the Tactical console's own overlay ({@link TacticalOverlayView}: brackets sized by uncertainty, strobes,

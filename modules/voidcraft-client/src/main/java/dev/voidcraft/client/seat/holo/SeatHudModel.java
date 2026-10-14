@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * What a seat's hologram panels say (ADR-0126 D6): a pure fold of the reports the seat's own session was sent, so
+ * What a seat's hologram panels say (ADR-0127 D6): a pure fold of the reports the seat's own session was sent, so
  * every value a panel paints is a field of one of them, and a report that has not arrived is painted as unknown,
  * never as a default.
  *

@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The seat channels' wire formats (ADR-0125 D4, D5): {@link SeatCommand} upstream and {@link SeatStatusProjection}
+ * The seat channels' wire formats (ADR-0126 D4, D5): {@link SeatCommand} upstream and {@link SeatStatusProjection}
  * downstream.
  *
  * <p>Strict in the contract module's usual way: a version first, every enum a range-checked ordinal, every count

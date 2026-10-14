@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The Captain's claims on consoles' controls, per ship (ADR-0127).
+ * The Captain's claims on consoles' controls, per ship (ADR-0128).
  *
  * <p>A claim names one command domain on one ship and the lease that holds it. While it stands, stage 6 admits a
  * command in that domain from the claiming session even though its role does not grant the domain, and refuses the
@@ -101,7 +101,7 @@ public final class ConsoleClaims implements StationLeaseListener {
     private FlightHandover flight = FlightHandover.NONE;
 
     /**
-     * Composes the Captain's console claims on a server's station pipeline (ADR-0127): the claims listen for lease
+     * Composes the Captain's console claims on a server's station pipeline (ADR-0128): the claims listen for lease
      * ends, stage 6 reads them, the flight token moves through {@code flight}, and the claim command has its handler.
      * One call, so every rig composes them the same way.
      *

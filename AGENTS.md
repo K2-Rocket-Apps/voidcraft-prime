@@ -258,8 +258,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
-- **Command seats** ([ADR-0124](docs/decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md) to
-  [ADR-0126](docs/decisions/0126-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+- **Command seats** ([ADR-0125](docs/decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0127](docs/decisions/0127-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
   the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
   hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
@@ -267,7 +267,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
-  hands them back ([ADR-0127](docs/decisions/0127-captain-console-claims.md), `ConsoleClaimsTest`).
+  hands them back ([ADR-0128](docs/decisions/0128-captain-console-claims.md), `ConsoleClaimsTest`).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated

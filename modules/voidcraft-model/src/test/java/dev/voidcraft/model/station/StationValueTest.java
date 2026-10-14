@@ -172,7 +172,7 @@ class StationValueTest {
         }
 
         @Test
-        @DisplayName("the fault taxonomy is ADR-0002 D5's plus Issue #314's NOT_CREW and ADR-0127's DOMAIN_CLAIMED,"
+        @DisplayName("the fault taxonomy is ADR-0002 D5's plus Issue #314's NOT_CREW and ADR-0128's DOMAIN_CLAIMED,"
                 + " with the two deliberate absences")
         void faultTaxonomyIsPinned() {
             assertEquals(

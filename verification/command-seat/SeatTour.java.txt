@@ -38,7 +38,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness for the Conn seat and its hologram rig (ADR-0124 to ADR-0126). It must never be
+ * TEMPORARY evidence harness for the Conn seat and its hologram rig (ADR-0125 to ADR-0127). It must never be
  * committed into the mod source tree; it lives in {@code verification/command-seat/} as a {@code .java.txt} and
  * {@code capture.sh} copies it in for one run and takes it out again.
  *

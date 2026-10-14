@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * What the seat's trigger fires (ADR-0125 D6): everything that bears, every phaser, or one bank the ship actually
+ * What the seat's trigger fires (ADR-0126 D6): everything that bears, every phaser, or one bank the ship actually
  * carries. Each is an existing Tactical console key; the list is read from the seat's own readiness report, so it
  * names only what this ship has.
  */

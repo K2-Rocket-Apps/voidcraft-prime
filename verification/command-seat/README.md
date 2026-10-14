@@ -2,10 +2,10 @@
 
 `capture.sh` is the live check for the Conn seat and its hologram rig:
 
-- [ADR-0124](../../docs/decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in
+- [ADR-0125](../../docs/decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in
   and out.
-- [ADR-0125](../../docs/decisions/0125-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0126](../../docs/decisions/0126-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0126](../../docs/decisions/0126-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0127](../../docs/decisions/0127-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 It runs in a real development client with its integrated server, under Xvfb, and the whole run is filmed.
 

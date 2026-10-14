@@ -1,7 +1,7 @@
 package dev.voidcraft.contract.seat;
 
 /**
- * Which console's controls a single-seat Conn is working (ADR-0125 D3).
+ * Which console's controls a single-seat Conn is working (ADR-0126 D3).
  *
  * <p>A Conn holds every domain, so one seat answers every console's buttons. A press names the page whose button it
  * is, and the seat's block entity answers it with that console's own button logic, under the Conn's own session,
