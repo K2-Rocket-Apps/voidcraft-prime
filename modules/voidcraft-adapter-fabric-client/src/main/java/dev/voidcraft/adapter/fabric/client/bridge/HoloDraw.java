@@ -136,12 +136,14 @@ public final class HoloDraw {
         }
     }
 
-    public static void circle(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double halfWidth, int argb) {
+    public static void circle(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, double halfWidth,
+            int argb) {
         arc(buffer, pose, x, y, r, 0.0, 2.0 * Math.PI, halfWidth, argb);
     }
 
     /** A soft round glow: its centre's colour fading to its edge's. */
-    public static void glow(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int centreArgb, int edgeArgb) {
+    public static void glow(BufferBuilder buffer, Matrix4f pose, double x, double y, double r, int centreArgb,
+            int edgeArgb) {
         int steps = 16;
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;
@@ -221,7 +223,8 @@ public final class HoloDraw {
         vertex(buffer, ax - nx, ay - ny, az, fromArgb);
     }
 
-    public static void arc(BufferBuilder buffer, double[] at, double r, double from, double to, double halfWidth, int argb) {
+    public static void arc(BufferBuilder buffer, double[] at, double r, double from, double to, double halfWidth,
+            int argb) {
         int steps = Math.max(2, (int) Math.ceil(Math.abs(to - from) / 0.2));
         for (int i = 0; i < steps; i++) {
             double a0 = from + (to - from) * i / steps;
@@ -245,7 +248,8 @@ public final class HoloDraw {
         glow(buffer, at[0], at[1], at[2], r, centreArgb, edgeArgb);
     }
 
-    public static void glow(BufferBuilder buffer, double x, double y, double z, double r, int centreArgb, int edgeArgb) {
+    public static void glow(BufferBuilder buffer, double x, double y, double z, double r, int centreArgb,
+            int edgeArgb) {
         int steps = 16;
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;

@@ -73,6 +73,14 @@ public final class SeatCanopyHud {
         if (!SeatHoloRenderer.lit() || noPower(ship)) {
             hint(graphics, minecraft, width, height, accessibility);
         }
+        if (!SeatHoloRenderer.visible()) {
+            return;
+        }
+        // The cockpit's readouts, first: the targeting overlay is drawn over them, never under.
+        if (minecraft.options.getCameraType().isFirstPerson()) {
+            SeatHoloRenderer.hudScene().ifPresent(scene -> SeatScreenHud.render(graphics, minecraft, scene,
+                    accessibility, net.minecraft.Util.getMillis()));
+        }
         if (!SeatHoloRenderer.lit()) {
             return;
         }

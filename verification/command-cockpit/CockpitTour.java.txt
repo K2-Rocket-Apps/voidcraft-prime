@@ -1,0 +1,373 @@
+package dev.voidcraft.adapter.fabric.client.seat;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
+import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the cockpit (ADR-0127 Amendment 1). It must never be committed into the mod source
+ * tree; it lives in {@code verification/command-cockpit/} as a {@code .java.txt} and {@code capture.sh} copies it in
+ * for one run and takes it out again.
+ *
+ * <p>Out in {@code voidcraft:space} it builds {@code scenario solo} (the Halcyon and a real target drone that fires
+ * back), photographs her outside, walks into her cockpit, sits in her Conn seat and photographs, at the screen's own
+ * size and a normal GUI scale: the boot, open space through the canopy, the screen HUD, a designation and lock on the
+ * drone, a salvo and its answer, the drone's fire on her shields, the rig from a third-person camera, a power failure,
+ * and the shutdown as the pilot stands. Everything it does is what a player does: commands, a right-click, keys.
+ */
+public final class CockpitTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/cockpit-tour");
+    private static final String TAG = "COCKPITTOUR";
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long shipId;
+    private static BlockPos chair;
+    private static Direction facing = Direction.SOUTH;
+    private static InputConstants.Key heldKey;
+    private static int heldKeyTicks;
+    private static int standTicks;
+
+    private CockpitTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CockpitTour::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, START, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (heldKeyTicks > 0) {
+            KeyMapping.set(heldKey, true);
+            if (--heldKeyTicks == 0) {
+                KeyMapping.set(heldKey, false);
+            }
+        }
+        if (standTicks > 0) {
+            standTicks--;
+            boolean riding = client.player != null && client.player.getVehicle() instanceof VoidcraftSeatEntity;
+            client.options.keyShift.setDown(standTicks > 0 && riding);
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SPACE -> {
+                command(client, "voidcraftdev space go");
+                LOGGER.info("{} command /voidcraftdev space go", TAG);
+                phase = Phase.START;
+                waitTicks = 200;
+            }
+            case START -> {
+                command(client, "voidcraftdev scenario solo");
+                LOGGER.info("{} command /voidcraftdev scenario solo", TAG);
+                phase = Phase.FIND;
+                waitTicks = 500;
+            }
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.createWorldOpenFlows().createFreshLevel("cockpit-tour",
+                new LevelSettings("cockpit-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        phase = Phase.SPACE;
+        waitTicks = 60;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 200, at.y - 96, at.z - 200, at.x + 200, at.y + 96, at.z + 200))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            for (int x = box.minX(); x <= box.maxX(); x++) {
+                for (int y = box.minY(); y <= box.maxY(); y++) {
+                    for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        BlockState state = client.level.getBlockState(pos);
+                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK)) {
+                            shipId = ship.getId();
+                            chair = pos;
+                            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                            LOGGER.info("{} found the Halcyon: ship {} chair {} in {}", TAG, shipId, chair,
+                                    client.level.dimension().location());
+                            script(client);
+                            phase = Phase.RUN;
+                            waitTicks = 100;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (++findAttempts > 150) {
+            LOGGER.error("{} FAILED no Halcyon near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        // Outside, from a spectator's eye, against space.
+        add("outside", 30, () -> {
+            client.options.hideGui = true;
+            command(client, "gamemode spectator");
+        });
+        pose(client, "01-halcyon-bow-quarter", new double[] {-9, 4.5, 15}, new double[] {0, 0.5, -3});
+        pose(client, "02-halcyon-side", new double[] {16, 3, -2}, new double[] {0, 0.5, -2});
+        pose(client, "03-halcyon-stern-quarter", new double[] {9, 6, -24}, new double[] {0, 0.5, -3});
+        pose(client, "04-halcyon-canopy-from-outside", new double[] {0, 3.2, 9.5}, new double[] {0, 1.0, 0});
+        pose(client, "05-cockpit-behind-the-chair", new double[] {0, 1.9, -2.2}, new double[] {0, 1.2, 6});
+        // Into the seat.
+        add("board", 30, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode creative");
+            Vector3d stand = local(client, 0, 0.1, 1.4);
+            command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
+        });
+        add("sit", 2, () -> use(client));
+        add("boot", 2, () -> grab(client, "06-boot-0.1s"));
+        add("boot", 5, () -> grab(client, "07-boot-0.3s"));
+        add("boot", 6, () -> grab(client, "08-boot-0.6s"));
+        add("boot", 6, () -> grab(client, "09-boot-0.9s"));
+        add("boot", 10, () -> grab(client, "10-boot-1.4s"));
+        add("lit", 40, () -> LOGGER.info("{} seated={} lit={} cockpitHud={}", TAG, SeatClientState.seated(),
+                SeatHoloRenderer.lit(), SeatHoloRenderer.cockpitHud()));
+        add("lit", 2, () -> grab(client, "11-cockpit-ahead"));
+        add("look-down", 10, () -> turn(client, 0f, 28f));
+        add("look-down", 2, () -> grab(client, "12-dash-globe"));
+        add("look-left", 10, () -> turn(client, -55f, 5f));
+        add("look-left", 2, () -> grab(client, "13-port-canopy"));
+        add("look-ahead", 10, () -> turn(client, 0f, 0f));
+        // Designate the drone and watch the lock form.
+        add("designate", 4, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_Y)));
+        add("designate", 6, () -> {
+            if (!designated()) {
+                click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_U));
+            }
+        });
+        add("acquiring", 2, () -> grab(client, "14-acquiring"));
+        add("acquiring", 14, () -> grab(client, "15-acquiring-later"));
+        add("locked", 60, () -> LOGGER.info("{} designated={}", TAG, designated()));
+        add("locked", 2, () -> grab(client, "16-target-locked"));
+        // Fire, and the answer on the reticle.
+        add("fire", 3, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
+        add("fire", 2, () -> grab(client, "17-fired"));
+        add("fire", 10, () -> grab(client, "18-salvo-answer"));
+        add("fire", 2, () -> LOGGER.info("{} salvo {}", TAG, salvo(client)));
+        // Under the drone's fire: four frames as her shields take it.
+        for (int i = 0; i < 4; i++) {
+            int n = i;
+            add("under-fire", 50, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
+            add("under-fire", 2, () -> grab(client, "19-under-fire-" + n));
+        }
+        // The focus modes.
+        add("mode-power", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
+        add("mode-power", 2, () -> grab(client, "20-mode-power"));
+        add("mode-flight", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_1)));
+        add("fly", 50, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_W), 45));
+        add("fly", 2, () -> grab(client, "21-flying"));
+        add("mode-combat", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_2)));
+        // The chair and its rig from outside the pilot's eye.
+        add("third-person", 20, () -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        add("third-person", 2, () -> grab(client, "22-third-person-behind"));
+        add("third-person", 20, () -> client.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        add("third-person", 2, () -> grab(client, "23-third-person-front"));
+        add("first-person", 20, () -> client.options.setCameraType(CameraType.FIRST_PERSON));
+        // The plant fails.
+        add("blackout", 4, () -> command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
+                chair.getX() - 1, chair.getY() - 1, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 1,
+                chair.getZ() - 13)));
+        add("blackout", 2, () -> grab(client, "24-power-failing"));
+        add("blackout", 30, () -> grab(client, "25-power-failed"));
+        // Stand up: the rig folds away.
+        add("stand", 1, () -> standTicks = 30);
+        add("shutdown", 3, () -> grab(client, "26-shutdown-a"));
+        add("shutdown", 4, () -> grab(client, "27-shutdown-b"));
+        add("stood", 30, () -> LOGGER.info("{} stood seated={} visible={}", TAG, SeatClientState.seated(),
+                SeatHoloRenderer.visible()));
+        add("stood", 2, () -> grab(client, "28-stood-up"));
+    }
+
+    private static boolean designated() {
+        return ScienceClientState.current().flatMap(report -> report.solution()).isPresent();
+    }
+
+    private static String salvo(Minecraft client) {
+        return VsClientShipTransforms.shipCarrying(client.player).flatMap(FireResultClientState::salvo)
+                .map(s -> "fired=" + s.total(dev.voidcraft.model.firecontrol.SalvoCount.FIRED) + " hit="
+                        + s.total(dev.voidcraft.model.firecontrol.SalvoCount.HIT))
+                .orElse("none");
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    private static void pose(Minecraft client, String name, double[] eye, double[] target) {
+        add(name, 30, () -> look(client, eye, target));
+        add(name, 2, () -> grab(client, name));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    /** A chair-local point in metres (x right, y up, z where the pilot looks) from the chair cell's floor centre. */
+    private static Vector3d local(Minecraft client, double x, double y, double z) {
+        Direction right = facing.getCounterClockWise();
+        double sx = chair.getX() + 0.5 + right.getStepX() * x + facing.getStepX() * z;
+        double sz = chair.getZ() + 0.5 + right.getStepZ() * x + facing.getStepZ() * z;
+        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                .orElse(new org.joml.Matrix4d());
+        return transform.transformPosition(new Vector3d(sx, chair.getY() + y, sz));
+    }
+
+    private static void look(Minecraft client, double[] eye, double[] target) {
+        Vector3d from = local(client, eye[0], eye[1], eye[2]);
+        Vector3d to = local(client, target[0], target[1], target[2]);
+        double dx = to.x - from.x;
+        double dy = to.y - from.y;
+        double dz = to.z - from.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", from.x, from.y - 1.62, from.z,
+                yaw, pitch));
+    }
+
+    /** Turns the seated head relative to the chair, as the mouse would. */
+    private static void turn(Minecraft client, float yaw, float pitch) {
+        if (client.player.getVehicle() == null) {
+            return;
+        }
+        float base = client.player.getVehicle().getYRot();
+        client.player.setYRot(base + yaw);
+        client.player.setXRot(pitch);
+        client.player.yRotO = client.player.getYRot();
+        client.player.xRotO = client.player.getXRot();
+    }
+
+    private static void use(Minecraft client) {
+        Vec3 hit = Vec3.atCenterOf(chair).add(facing.getStepX() * 0.5, 0.0, facing.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, facing, chair, false));
+        LOGGER.info("{} use {} -> {}", TAG, chair, result);
+    }
+
+    private static void hold(InputConstants.Key key, int ticks) {
+        heldKey = key;
+        heldKeyTicks = ticks;
+    }
+
+    private static void click(InputConstants.Key key) {
+        KeyMapping.click(key);
+        LOGGER.info("{} key {}", TAG, key.getName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

@@ -151,6 +151,12 @@ public final class SeatHoloRenderer {
             Optional<Long> ship) {
     }
 
+    /** @return whether the seat's screen HUD owns the screen: seated, rig drawn, first person */
+    public static boolean cockpitHud() {
+        return LIFECYCLE.visible() && SeatClientState.seated()
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson();
+    }
+
     /** @return this frame's HUD scene, empty while no rig is drawn */
     static Optional<HudScene> hudScene() {
         return Optional.ofNullable(hudScene);
@@ -167,7 +173,8 @@ public final class SeatHoloRenderer {
         long now = Util.getMillis();
         Optional<BlockPos> chair = SeatClientState.chair();
         boolean firstPerson = minecraft.options.getCameraType().isFirstPerson();
-        // Lit whatever the camera: in first person the rig is the screen HUD, in third person it stands round the chair.
+        // Lit whatever the camera: in first person the rig is the screen HUD, in third person it stands round the
+        // chair.
         boolean lit = chair.isPresent() && SeatClientState.status().isPresent();
         if (chair.isPresent()) {
             if (!chair.get().equals(lastChair)) {
@@ -194,14 +201,13 @@ public final class SeatHoloRenderer {
         HoloRigLifecycle.Frame look = LIFECYCLE.frame(now, reduced);
         Inputs inputs = inputs(ship, camera, accessibility, frame, shipToWorld);
         hudScene = new HudScene(inputs.painter(), inputs.globe(), look, ship);
-        if (firstPerson) {
-            // The pilot's own eye sees the rig as the screen HUD (SeatCanopyHud), crisp at the screen's own pixels;
-            // the sheets in the cockpit are what the chair projects for a camera behind it.
-            return;
-        }
+        // In first person the readouts are the screen HUD (SeatScreenHud), crisp at the screen's own pixels; what
+        // stands in the cockpit is the physical projection: the dash's radar globe and its emitters. The flat sheets
+        // and the miniature are what the chair projects for a camera behind it.
+        boolean sheets = !firstPerson;
 
         TEXTURES.beginFrame();
-        if (look.content() > 0.0) {
+        if (sheets && look.content() > 0.0) {
             int due = 0;
             for (int order = 0; order < SHEETS.length; order++) {
                 if (LIFECYCLE.sheet(look, order, now, reduced).content() > 0.0) {
@@ -228,21 +234,24 @@ public final class SeatHoloRenderer {
         RenderSystem.depthMask(false);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         try {
-            int order = 0;
-            for (RigPanel panel : SHEETS) {
-                HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
-                drawSheet(draw, panel, sheet, look, accessibility);
+            if (sheets) {
+                int order = 0;
+                for (RigPanel panel : SHEETS) {
+                    HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
+                    drawSheet(draw, panel, sheet, look, accessibility);
+                }
             }
             drawLenses(draw, look);
             drawRing(draw, look);
-            drawGlobe(draw, look, inputs.globe(), accessibility);
+            drawBeams(draw, look);
+            drawGlobe(draw, look, inputs.globe(), accessibility, reduced ? 0.0 : now / 1000.0);
         } finally {
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
-        if (ship.isPresent() && look.hull() > 0.0) {
+        if (sheets && ship.isPresent() && look.hull() > 0.0) {
             double[] keel = new double[3];
             frame.toShip(HULL_ANCHOR, keel);
             float flicker = (float) (reduced || accessibility.flashReduced() ? 1.0
@@ -533,8 +542,67 @@ public final class SeatHoloRenderer {
         }
     }
 
+    /**
+     * The boot's projection beams: from the emitter in the dash below the globe, a fan of light rising to the globe's
+     * equator while the rig projects itself, fading as it settles.
+     */
+    private static void drawBeams(Draw draw, HoloRigLifecycle.Frame look) {
+        double strength = look.globe() > 0.0 && look.globe() < 1.0 ? 1.0 - look.globe() : look.scan() >= 0.0 ? 0.6
+                : 0.0;
+        if (strength <= 0.0) {
+            return;
+        }
+        double[] centre = HoloRigLayout.centre(RigPanel.GLOBE);
+        double radius = RigPanel.GLOBE.widthMetres() / 2.0;
+        double baseY = centre[1] - radius * 1.25;
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int alpha = (int) (150 * strength);
+        for (int i = 0; i < 12; i++) {
+            double a = 2.0 * Math.PI * i / 12.0;
+            beam(buffer, draw, centre[0], baseY, centre[2], centre[0] + radius * Math.cos(a), centre[1],
+                    centre[2] + radius * Math.sin(a), CYAN, alpha);
+        }
+        annulus(buffer, draw, centre[0], baseY, centre[2], radius * 0.18, 0.006, HOT, alpha, 20);
+        drawBuffer(buffer, draw.view);
+    }
+
+    /** A thin line between two seat-local points, as a cross of two quads. */
+    private static void beam(BufferBuilder buffer, Draw draw, double x0, double y0, double z0, double x1, double y1,
+            double z1, int rgb, int alpha) {
+        int r = rgb >> 16 & 0xFF;
+        int g = rgb >> 8 & 0xFF;
+        int b = rgb & 0xFF;
+        double half = 0.0011;
+        for (double[] offset : new double[][] {{half, 0}, {0, half}}) {
+            float[] p0 = draw.at(x0 - offset[0], y0, z0 - offset[1]);
+            float[] p1 = draw.at(x0 + offset[0], y0, z0 + offset[1]);
+            float[] p2 = draw.at(x1 + offset[0], y1, z1 + offset[1]);
+            float[] p3 = draw.at(x1 - offset[0], y1, z1 - offset[1]);
+            for (float[] p : new float[][] {p0, p1, p2, p3}) {
+                buffer.vertex(draw.view, p[0], p[1], p[2]).color(r, g, b, alpha).endVertex();
+            }
+        }
+    }
+
+    /** A vertical great circle of the globe, at a heading about its vertical axis. */
+    private static void meridian(BufferBuilder buffer, Draw draw, double[] centre, double radius, double heading,
+            int rgb, int alpha) {
+        int segments = 40;
+        double ux = Math.cos(heading);
+        double uz = Math.sin(heading);
+        for (int i = 0; i < segments; i++) {
+            double a0 = 2 * Math.PI * i / segments;
+            double a1 = 2 * Math.PI * (i + 1) / segments;
+            beam(buffer, draw, centre[0] + radius * Math.cos(a0) * ux, centre[1] + radius * Math.sin(a0),
+                    centre[2] + radius * Math.cos(a0) * uz, centre[0] + radius * Math.cos(a1) * ux,
+                    centre[1] + radius * Math.sin(a1), centre[2] + radius * Math.cos(a1) * uz, rgb, alpha);
+        }
+    }
+
     private static void drawGlobe(Draw draw, HoloRigLifecycle.Frame look, RadarGlobe.Picture picture,
-            AccessibilityConfig accessibility) {
+            AccessibilityConfig accessibility, double seconds) {
         if (look.globe() <= 0.0) {
             return;
         }
@@ -556,6 +624,16 @@ public final class SeatHoloRenderer {
                     0.003, CYAN, alpha / 2, 40);
         }
         annulus(buffer, draw, centre[0], centre[1], centre[2], radius * 0.5, 0.002, CYAN, alpha / 3, 32);
+        // Two meridians, turning slowly, so the globe reads as a sphere and not a stack of rings; and a sweep on the
+        // equator, the radar's beam going round.
+        if (drawn >= 0.6) {
+            double turn = seconds * 0.25;
+            meridian(buffer, draw, centre, radius, turn, CYAN, alpha / 3);
+            meridian(buffer, draw, centre, radius, turn + Math.PI / 2.0, CYAN, alpha / 3);
+            double sweep = seconds * 1.6;
+            beam(buffer, draw, centre[0], centre[1], centre[2], centre[0] + radius * Math.sin(sweep), centre[1],
+                    centre[2] + radius * Math.cos(sweep), HOT, alpha);
+        }
         // A heading tick at the globe's front: the way the chair faces.
         double[] front = {centre[0], centre[1], centre[2] + radius};
         diamond(buffer, draw, front[0], front[1], front[2], 0.008, HOT, alpha);

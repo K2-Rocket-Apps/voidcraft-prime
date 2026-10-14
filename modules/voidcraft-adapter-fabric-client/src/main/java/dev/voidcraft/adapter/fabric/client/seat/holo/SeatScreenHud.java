@@ -1,0 +1,838 @@
+package dev.voidcraft.adapter.fabric.client.seat.holo;
+
+import dev.voidcraft.adapter.fabric.client.bridge.SeatShipSchematic;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.seat.SeatMode;
+import dev.voidcraft.client.seat.holo.HoloRigLifecycle;
+import dev.voidcraft.client.seat.holo.SeatHudModel;
+import dev.voidcraft.client.tactical.TargetStatus;
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.contract.tactical.BankHold;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.OptionalInt;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The seated pilot's screen HUD (ADR-0127 Amendment 1): the cockpit's projections, drawn at the screen's own pixels
+ * so every line is one pixel and every glyph is whole, laid out as the owner's reference lays out a fighter's canopy.
+ *
+ * <ul>
+ *   <li><b>Top:</b> the focus modes, the ship's status in one line, and a warning when one is owed.
+ *   <li><b>Left:</b> her own ship, the Master Systems Display's hologram of her hull with its shield bubble and its
+ *       damage; under it her six faces, her plant, her hull and her weapons.
+ *   <li><b>Right:</b> the designated target: a hologram of its class from what the seat's sensors disclosed, the target
+ *       read-out every Tactical surface shows, the lock, and the contacts the seat holds.
+ *   <li><b>Centre:</b> speed and throttle tapes either side of the reticle, the lock being made on the reticle, the
+ *       banks' readiness round it, and the last salvo's hits.
+ *   <li><b>Bottom:</b> two focus displays either side of the dash's radar globe, which stands in the cockpit.
+ * </ul>
+ *
+ * <p>Every value is a field of a report this seat was sent; one that has not arrived reads NO FEED, never a zero. Every
+ * motion is a change of real state: the boot ({@link HoloRigLifecycle}), a face's charge falling, a lock moving, a
+ * salvo's answer, the plant failing. Reduced motion and reduced flashing are honoured throughout.
+ */
+final class SeatScreenHud {
+
+    private static final SeatShipSchematic SCHEMATIC = new SeatShipSchematic();
+    private static final ShieldRegion[] FACES = ShieldRegion.values();
+    private static final String[] FACE_NAMES = {"FWD", "AFT", "PORT", "STBD", "DORS", "VENT"};
+    /** How long a struck face stays lit, ms. */
+    private static final long HIT_FLASH_MS = 900;
+    /** How long a salvo's answer stays on the reticle, ms. */
+    private static final long SALVO_MS = 1_400;
+    /** How long the lock confirmation pulses, ms. */
+    private static final long LOCK_PULSE_MS = 700;
+
+    private static final int[] lastCharge = new int[FACES.length];
+    private static final long[] faceHitAt = new long[FACES.length];
+    private static long lastSalvoSequence = -1;
+    private static long salvoAt;
+    private static Optional<SalvoResult> shownSalvo = Optional.empty();
+    private static LockState lastLock = LockState.RELEASED;
+    private static long lockedAt;
+
+    private SeatScreenHud() {
+    }
+
+    /**
+     * Draws the HUD.
+     *
+     * @param graphics the HUD's graphics
+     * @param minecraft the client
+     * @param scene what the world pass folded this frame
+     * @param accessibility the viewer's settings
+     * @param nowMs the client clock
+     */
+    static void render(GuiGraphics graphics, Minecraft minecraft, SeatHoloRenderer.HudScene scene,
+            AccessibilityConfig accessibility, long nowMs) {
+        HoloRigLifecycle.Frame look = scene.look();
+        SeatPanelPainter.Inputs in = scene.painter();
+        HudInk ink = new HudInk(graphics, minecraft.font, minecraft.getWindow());
+        boolean still = accessibility.motionReduced();
+        boolean steady = accessibility.flashReduced();
+        boolean noPower = in.own().power().map(p -> p.generationWatts() == 0 && p.capacityWatts() == 0)
+                .orElse(false);
+        observeHits(in.systems(), nowMs);
+        observeSalvo(scene.ship(), nowMs);
+
+        // The power failing destabilises the projection: it flickers and shudders (or, with reduced motion, simply
+        // dims). It is the plant's own report that says so, not a guess.
+        double unstable = 1.0;
+        double shakeX = 0.0;
+        if (noPower) {
+            double noise = Math.sin(nowMs * 0.031) * Math.sin(nowMs * 0.0173 + 1.3);
+            unstable = still || steady ? 0.45 : 0.35 + 0.35 * Math.abs(noise) + (noise > 0.85 ? 0.3 : 0.0);
+            shakeX = still ? 0.0 : noise * 2.0;
+        }
+        double content = look.content() * unstable;
+        ink.alpha = 1.0;
+        graphics.pose().pushPose();
+        try {
+            // A shutdown folds everything to the horizon line; a power failure shudders it sideways.
+            double squash = Math.max(0.02, 1.0 - look.collapse());
+            graphics.pose().translate(shakeX, ink.height / 2.0 * (1.0 - squash), 0.0);
+            graphics.pose().scale(1.0f, (float) squash, 1.0f);
+            Layout layout = new Layout(ink.width, ink.height);
+            if (look.hull() > 0.05 && scene.ship().isPresent() && content > 0.05) {
+                SCHEMATIC.draw(graphics, minecraft, scene.ship().get(), (int) layout.ownX0 + 4,
+                        (int) layout.schematicY0, (int) (layout.ownX1 - layout.ownX0) - 8,
+                        (int) (layout.schematicY1 - layout.schematicY0), nowMs / 1000.0, accessibility);
+            }
+            ink.begin();
+            frames(ink, layout, look, noPower);
+            ink.alpha = content;
+            topBand(ink, layout, in, nowMs, noPower, steady);
+            ownShip(ink, layout, in, nowMs, steady);
+            target(ink, layout, in, nowMs, still);
+            centre(ink, layout, in, nowMs, still, steady);
+            focus(ink, layout, in);
+            scanLine(ink, look);
+            ink.end();
+            texts(ink, layout, in, nowMs, noPower, steady);
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
+
+    /** Every region's place, from the GUI's size: built per frame from two numbers, allocating nothing large. */
+    private static final class Layout {
+        final double w;
+        final double h;
+        final double margin;
+        final double ownX0;
+        final double ownX1;
+        final double tgtX0;
+        final double tgtX1;
+        final double panelY0;
+        final double panelY1;
+        final double schematicY0;
+        final double schematicY1;
+        final double cx;
+        final double cy;
+        final double tapeY0;
+        final double tapeY1;
+        final double speedX;
+        final double throttleX;
+        final double mfdY0;
+        final double mfdY1;
+        final double leftMfdX0;
+        final double leftMfdX1;
+        final double rightMfdX0;
+        final double rightMfdX1;
+
+        Layout(double w, double h) {
+            this.w = w;
+            this.h = h;
+            margin = w * 0.018;
+            double column = w * 0.235;
+            ownX0 = margin;
+            ownX1 = margin + column;
+            tgtX1 = w - margin;
+            tgtX0 = w - margin - column;
+            panelY0 = h * 0.115;
+            panelY1 = h * 0.79;
+            schematicY0 = panelY0 + h * 0.045;
+            schematicY1 = schematicY0 + column * 0.58;
+            cx = w / 2.0;
+            cy = h / 2.0;
+            tapeY0 = h * 0.35;
+            tapeY1 = h * 0.65;
+            speedX = cx - w * 0.165;
+            throttleX = cx + w * 0.165;
+            mfdY0 = h * 0.815;
+            mfdY1 = h * 0.955;
+            leftMfdX0 = w * 0.255;
+            leftMfdX1 = w * 0.395;
+            rightMfdX0 = w * 0.605;
+            rightMfdX1 = w * 0.745;
+        }
+    }
+
+    // ------------------------------------------------------------------ the state the HUD reacts to
+
+    /** A face whose charge fell since the last frame was struck: it lights, and an edge of the screen flashes. */
+    private static void observeHits(Optional<ShipSystemsProjection> systems, long nowMs) {
+        if (systems.isEmpty()) {
+            return;
+        }
+        for (SystemsShieldFace face : systems.get().shields()) {
+            int index = face.region().ordinal();
+            int charge = face.chargePermille();
+            if (lastCharge[index] > 0 && charge < lastCharge[index] - 15) {
+                faceHitAt[index] = nowMs;
+            }
+            lastCharge[index] = charge;
+        }
+    }
+
+    /** A new salvo answer on the fire-result channel: what the reticle shows next. */
+    private static void observeSalvo(Optional<Long> ship, long nowMs) {
+        Optional<SalvoResult> salvo = ship.flatMap(FireResultClientState::salvo);
+        if (salvo.isPresent() && salvo.get().sequence() != lastSalvoSequence) {
+            lastSalvoSequence = salvo.get().sequence();
+            salvoAt = nowMs;
+            shownSalvo = salvo;
+        }
+    }
+
+    // ------------------------------------------------------------------ frames and the boot
+
+    private static void frames(HudInk ink, Layout l, HoloRigLifecycle.Frame look, boolean noPower) {
+        int rgb = noPower ? HudInk.DIM : HudInk.INK;
+        double traced = look.frames();
+        double brackets = look.brackets() * 0.9;
+        double chamfer = l.w * 0.012;
+        ink.alpha = Math.max(look.brackets(), look.frames());
+        ink.frame(l.ownX0, l.panelY0, l.ownX1, l.panelY1, chamfer, traced, brackets, rgb);
+        ink.frame(l.tgtX0, l.panelY0, l.tgtX1, l.panelY1, chamfer, traced, brackets, rgb);
+        ink.frame(l.leftMfdX0, l.mfdY0, l.leftMfdX1, l.mfdY1, chamfer * 0.6, traced, brackets, rgb);
+        ink.frame(l.rightMfdX0, l.mfdY0, l.rightMfdX1, l.mfdY1, chamfer * 0.6, traced, brackets, rgb);
+        // The faint glass of each panel: barely there, so the world shows through.
+        double fill = look.fill() * 0.05;
+        ink.rect(l.ownX0, l.panelY0, l.ownX1, l.panelY1, HudInk.GLOW, fill);
+        ink.rect(l.tgtX0, l.panelY0, l.tgtX1, l.panelY1, HudInk.GLOW, fill);
+        // The top band's rule: a long line with its ends turned up, as the reference's canopy band.
+        double y = l.h * 0.078;
+        double a = l.w * 0.29;
+        double b = l.w * 0.71;
+        ink.line(a, y, b, y, rgb, 0.55 * traced);
+        ink.line(a, y, a - l.w * 0.02, y - l.h * 0.03, rgb, 0.55 * traced);
+        ink.line(b, y, b + l.w * 0.02, y - l.h * 0.03, rgb, 0.55 * traced);
+    }
+
+    /** The boot's scan plane, a bright line sweeping up the screen. */
+    private static void scanLine(HudInk ink, HoloRigLifecycle.Frame look) {
+        if (look.scan() < 0.0) {
+            return;
+        }
+        double saved = ink.alpha;
+        ink.alpha = 1.0;
+        double y = ink.height * (1.0 - look.scan());
+        ink.line(0, y, ink.width, y, HudInk.INK, 0.7);
+        ink.rect(0, y, ink.width, y + ink.height * 0.04, HudInk.GLOW, 0.06);
+        ink.alpha = saved;
+    }
+
+    // ------------------------------------------------------------------ the top band
+
+    private static void topBand(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs, boolean noPower,
+            boolean steady) {
+        // Tabs are text; their underline is light.
+        SeatMode[] modes = SeatMode.values();
+        double[] widths = new double[modes.length];
+        double gap = ink.line * 1.6;
+        double total = -gap;
+        for (int i = 0; i < modes.length; i++) {
+            widths[i] = ink.textWidth(tabLabel(modes[i]));
+            total += widths[i] + gap;
+        }
+        double x = l.cx - total / 2.0;
+        double y = l.h * 0.03 + ink.line;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == in.mode()) {
+                ink.line(x - 2, y + 1, x + widths[i] + 2, y + 1, HudInk.INK, 0.9);
+            }
+            x += widths[i] + gap;
+        }
+        if (noPower) {
+            double pulse = steady ? 1.0 : 0.55 + 0.45 * Math.abs(Math.sin(nowMs * 0.006));
+            ink.line(l.cx - l.w * 0.13, l.h * 0.165, l.cx + l.w * 0.13, l.h * 0.165, HudInk.RED, pulse);
+        }
+    }
+
+    private static Component tabLabel(SeatMode mode) {
+        return Component.literal((mode.ordinal() + 1) + " " + mode.name());
+    }
+
+    // ------------------------------------------------------------------ her own ship
+
+    private static void ownShip(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs, boolean steady) {
+        SeatHudModel.OwnShip own = in.own();
+        double x0 = l.ownX0 + l.w * 0.01;
+        double x1 = l.ownX1 - l.w * 0.01;
+        ink.hair(x0, l.panelY0 + ink.line * 1.7, x1, l.panelY0 + ink.line * 1.7, HudInk.INK, 0.35);
+        double y = l.schematicY1 + ink.line * 0.6;
+        // Six faces in two columns: a segmented gauge each, lit by its charge, flashing when struck.
+        double colW = (x1 - x0 - ink.line) / 2.0;
+        for (int i = 0; i < FACES.length; i++) {
+            double fx = x0 + (i % 2) * (colW + ink.line);
+            double fy = y + (i / 2) * ink.line * 1.25;
+            Optional<SeatHudModel.Face> face = own.faces().size() > i ? Optional.of(own.faces().get(i))
+                    : Optional.empty();
+            long since = nowMs - faceHitAt[i];
+            boolean struck = faceHitAt[i] != 0 && since < HIT_FLASH_MS;
+            int rgb = face.map(f -> !f.fitted() ? HudInk.DIM : f.collapsed() ? HudInk.RED
+                    : f.chargePermille() < 300 ? HudInk.AMBER : HudInk.INK).orElse(HudInk.DIM);
+            if (struck) {
+                rgb = HudInk.AMBER;
+            }
+            int lit = face.map(f -> f.fitted() && f.enabled() && !f.collapsed() ? (f.chargePermille() + 99) / 100 : 0)
+                    .orElse(0);
+            ink.segments(fx + colW * 0.34, fy + ink.line * 0.2, colW * 0.66, ink.line * 0.5, 10, lit, rgb);
+            if (struck && !steady) {
+                double fade = 1.0 - since / (double) HIT_FLASH_MS;
+                ink.rect(fx + colW * 0.34, fy, fx + colW, fy + ink.line * 0.9, HudInk.AMBER, 0.35 * fade);
+            }
+        }
+        y += ink.line * 4.0;
+        ink.hair(x0, y, x1, y, HudInk.INK, 0.25);
+        y += ink.line * 0.5;
+        // Plant: served against demand, storage, and the hottest core.
+        if (own.power().isPresent()) {
+            SeatHudModel.Power power = own.power().get();
+            double served = power.demandWatts() <= 0 ? 1.0 : Math.min(1.0, power.servedWatts()
+                    / (double) power.demandWatts());
+            ink.bar(x0 + colW * 0.6, y + ink.line * 0.45, x1 - x0 - colW * 0.6, served,
+                    served < 0.95 ? HudInk.AMBER : HudInk.INK);
+            ink.bar(x0 + colW * 0.6, y + ink.line * 1.45, x1 - x0 - colW * 0.6, power.storedPermille() / 1000.0,
+                    HudInk.GLOW);
+        }
+        if (own.plant().isPresent()) {
+            SeatHudModel.Plant plant = own.plant().get();
+            ink.bar(x0 + colW * 0.6, y + ink.line * 2.45, x1 - x0 - colW * 0.6, 1.0 - plant.hottestPermille() / 1000.0,
+                    plant.hottestPermille() > 700 ? HudInk.RED : HudInk.GREEN);
+        }
+        y += ink.line * 4.2;
+        ink.hair(x0, y, x1, y, HudInk.INK, 0.25);
+        y += ink.line * 0.5;
+        // Weapons: a diamond per bank, bright when it can fire, its heat under it.
+        int row = 0;
+        for (SeatHudModel.Bank bank : own.banks()) {
+            double by = y + ink.line * 1.2 + row * ink.line * 1.35;
+            if (by > l.panelY1 - ink.line * 1.4) {
+                break;
+            }
+            boolean ready = bank.hold() == BankHold.NONE && bank.ready() > 0;
+            int rgb = ready ? HudInk.INK : bank.hold() == BankHold.OVERHEATED || bank.hold() == BankHold.NO_POWER
+                    ? HudInk.RED : HudInk.AMBER;
+            ink.dot(x0 + ink.line * 0.4, by + ink.line * 0.4, ink.line * 0.22, rgb, ready ? 0.95 : 0.6);
+            ink.bar(x0 + ink.line * 1.2, by + ink.line * 1.05, (x1 - x0) * 0.55,
+                    Math.min(1000, bank.heatPermille()) / 1000.0, bank.heatPermille() > 800 ? HudInk.RED : HudInk.DIM);
+            row++;
+        }
+    }
+
+    // ------------------------------------------------------------------ the target
+
+    private static void target(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs, boolean still) {
+        double x0 = l.tgtX0 + l.w * 0.01;
+        double x1 = l.tgtX1 - l.w * 0.01;
+        ink.hair(x0, l.panelY0 + ink.line * 1.7, x1, l.panelY0 + ink.line * 1.7, HudInk.INK, 0.35);
+        double boxY0 = l.panelY0 + ink.line * 2.2;
+        double boxY1 = boxY0 + (x1 - x0) * 0.46;
+        Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                .findFirst();
+        boolean stale = ScienceClientState.ticksSinceReport() > 40;
+        if (selected.isPresent() && in.selectedSize().isPresent()) {
+            int rgb = relationRgb(selected.get().relation());
+            SeatHudModel.Band band = in.selectedSize().get();
+            double scale = band.count() <= 1 ? 1.0 : 0.55 + 0.45 * band.bucket() / (double) (band.count() - 1);
+            double spin = still ? 0.6 : nowMs / 2600.0;
+            TargetHologram.draw(ink, (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0, (x1 - x0) * 0.42 * scale, spin, rgb,
+                    stale ? 0.45 : 0.95);
+            // A projector's cone under it, and a ground ring.
+            double baseY = boxY1 - ink.line * 0.4;
+            ink.arc((x0 + x1) / 2.0, baseY, (x1 - x0) * 0.22, Math.PI * 0.05, Math.PI * 0.95, rgb, 0.35);
+        } else {
+            // No target: an empty projector, its brackets waiting.
+            double cx = (x0 + x1) / 2.0;
+            double cy = (boxY0 + boxY1) / 2.0;
+            double r = (x1 - x0) * 0.12;
+            for (int i = 0; i < 4; i++) {
+                double a0 = i * Math.PI / 2.0 + (still ? 0.0 : nowMs / 1800.0);
+                ink.arc(cx, cy, r, a0, a0 + 0.6, HudInk.DIM, 0.6);
+            }
+        }
+        ink.hair(x0, boxY1 + ink.line * 0.3, x1, boxY1 + ink.line * 0.3, HudInk.INK, 0.25);
+        // The lock's bar, under the read-out.
+        Optional<Readout> lock = selectedLock(selected);
+        double lockY = boxY1 + ink.line * 6.6;
+        if (lock.isPresent() && lock.get().state() != LockState.RELEASED) {
+            boolean locked = lock.get().state() == LockState.LOCKED;
+            ink.bar(x0, lockY + ink.line * 1.1, x1 - x0, locked ? 1.0 : lock.get().progressPermille() / 1000.0,
+                    locked ? HudInk.RED : HudInk.AMBER);
+        }
+        // Contacts: a chevron per contact in the relation's colour, the designated one bracketed.
+        double y = lockY + ink.line * 2.0;
+        for (SeatHudModel.ContactRow row : in.contacts()) {
+            if (y > l.panelY1 - ink.line * 1.2) {
+                break;
+            }
+            int rgb = relationRgb(row.relation());
+            double cx = x0 + ink.line * 0.5;
+            double cy = y + ink.line * 0.4;
+            double s = ink.line * 0.35;
+            ink.line(cx - s, cy - s, cx + s, cy, rgb, 0.85);
+            ink.line(cx + s, cy, cx - s, cy + s, rgb, 0.85);
+            if (row.selected()) {
+                ink.frame(x0 - 2, y - 2, x1, y + ink.line, ink.line * 0.3, 1.0, 0.0, HudInk.AMBER);
+            }
+            y += ink.line * 1.3;
+        }
+    }
+
+    private static Optional<Readout> selectedLock(Optional<SeatHudModel.ContactRow> selected) {
+        if (selected.isEmpty()) {
+            return Optional.empty();
+        }
+        LockTracker locks = ScienceClientState.locks();
+        for (int i = 0; i < locks.size(); i++) {
+            Readout readout = locks.track(i).readout();
+            if (readout.contact().value() == selected.get().token()) {
+                return Optional.of(readout);
+            }
+        }
+        return Optional.empty();
+    }
+
+    static int relationRgb(Optional<IffRelation> relation) {
+        return relation.map(known -> switch (known) {
+            case HOSTILE -> HudInk.RED;
+            case FRIENDLY -> HudInk.GREEN;
+            default -> HudInk.AMBER;
+        }).orElse(0xC8D2DC);
+    }
+
+    // ------------------------------------------------------------------ the centre
+
+    private static void centre(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs, boolean still,
+            boolean steady) {
+        // Speed tape: ticks every metre a second, scrolling past a fixed pointer.
+        OptionalInt throttle = in.helm().apply(SeatWords.THROTTLE);
+        if (throttle.isPresent()) {
+            double speed = SeatWords.speed(in.helm());
+            double span = l.tapeY1 - l.tapeY0;
+            double perUnit = span / 30.0;
+            ink.hair(l.speedX, l.tapeY0, l.speedX, l.tapeY1, HudInk.INK, 0.4);
+            int first = (int) Math.floor(speed - 15);
+            for (int v = first; v <= first + 31; v++) {
+                double y = l.cy + (speed - v) * perUnit;
+                if (y < l.tapeY0 || y > l.tapeY1 || v < 0) {
+                    continue;
+                }
+                double tick = v % 5 == 0 ? l.w * 0.012 : l.w * 0.005;
+                ink.hair(l.speedX - tick, y, l.speedX, y, HudInk.INK, v % 5 == 0 ? 0.7 : 0.35);
+            }
+            ink.line(l.speedX + 2, l.cy, l.speedX + l.w * 0.012, l.cy - ink.line * 0.4, HudInk.INK, 0.9);
+            ink.line(l.speedX + 2, l.cy, l.speedX + l.w * 0.012, l.cy + ink.line * 0.4, HudInk.INK, 0.9);
+            // Throttle: a track filled from the bottom to the lever.
+            double fill = throttle.getAsInt() / 1000.0;
+            ink.hair(l.throttleX, l.tapeY0, l.throttleX, l.tapeY1, HudInk.INK, 0.35);
+            ink.rect(l.throttleX - 1.5 * ink.px, l.tapeY1 - span * fill, l.throttleX + 1.5 * ink.px, l.tapeY1,
+                    HudInk.INK, 0.8);
+            for (int t = 0; t <= 10; t++) {
+                double y = l.tapeY1 - span * t / 10.0;
+                ink.hair(l.throttleX, y, l.throttleX + (t % 5 == 0 ? l.w * 0.012 : l.w * 0.005), y, HudInk.INK,
+                        0.5);
+            }
+        }
+        // The lock being made, on the reticle: four arcs closing in as the acquisition runs, a ring when it holds.
+        Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                .findFirst();
+        Optional<Readout> lock = selectedLock(selected);
+        LockState state = lock.map(Readout::state).orElse(LockState.RELEASED);
+        if (state == LockState.LOCKED && lastLock != LockState.LOCKED) {
+            lockedAt = nowMs;
+        }
+        lastLock = state;
+        double base = l.h * 0.035;
+        if (state == LockState.DEGRADED) {
+            // A lock losing its quality: the ring stays, amber, breathing.
+            double breathe = still ? 0.7 : 0.45 + 0.35 * Math.abs(Math.sin(nowMs * 0.005));
+            ink.arc(l.cx, l.cy, base, 0.0, Math.PI * 2.0, HudInk.AMBER, breathe);
+        } else if (state == LockState.ACQUIRING) {
+            double progress = lock.get().progressPermille() / 1000.0;
+            double r = base * (2.2 - 1.2 * progress);
+            double spin = still ? 0.0 : nowMs / 400.0;
+            for (int i = 0; i < 4; i++) {
+                double a0 = spin + i * Math.PI / 2.0;
+                ink.arc(l.cx, l.cy, r, a0, a0 + 0.9, HudInk.AMBER, 0.9);
+            }
+        } else if (state == LockState.LOCKED) {
+            ink.arc(l.cx, l.cy, base, 0.0, Math.PI * 2.0, HudInk.RED, 0.9);
+            long since = nowMs - lockedAt;
+            if (since < LOCK_PULSE_MS && !steady) {
+                double t = since / (double) LOCK_PULSE_MS;
+                ink.arc(l.cx, l.cy, base * (1.0 + t * 1.6), 0.0, Math.PI * 2.0, HudInk.RED, 0.8 * (1.0 - t));
+            }
+        }
+        // Readiness round the reticle: an arc per bank under it, bright when it can fire.
+        List<SeatHudModel.Bank> banks = in.own().banks();
+        if (!banks.isEmpty()) {
+            double r = base * 1.45;
+            double span = Math.PI * 0.6;
+            double start = Math.PI / 2.0 - span / 2.0;
+            double step = span / banks.size();
+            for (int i = 0; i < banks.size(); i++) {
+                SeatHudModel.Bank bank = banks.get(i);
+                boolean ready = bank.hold() == BankHold.NONE && bank.ready() > 0;
+                double a0 = start + i * step + step * 0.12;
+                ink.arc(l.cx, l.cy, r, a0, a0 + step * 0.76, ready ? HudInk.INK : HudInk.AMBER, ready ? 0.8 : 0.35);
+            }
+        }
+        // The last salvo's answer: hit marks flaring on the reticle, fading.
+        long since = nowMs - salvoAt;
+        if (shownSalvo.isPresent() && since < SALVO_MS) {
+            double fade = 1.0 - since / (double) SALVO_MS;
+            SalvoResult salvo = shownSalvo.get();
+            if (salvo.total(SalvoCount.HIT) > 0) {
+                double inner = base * 0.55;
+                double outer = base * (0.95 + (still ? 0.0 : 0.25 * (1.0 - fade)));
+                for (int i = 0; i < 4; i++) {
+                    double a = Math.PI / 4.0 + i * Math.PI / 2.0;
+                    ink.line(l.cx + Math.cos(a) * inner, l.cy + Math.sin(a) * inner, l.cx + Math.cos(a) * outer,
+                            l.cy + Math.sin(a) * outer, HudInk.AMBER, fade);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the focus displays
+
+    private static void focus(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        if (in.mode() == SeatMode.POWER && in.own().pips().isPresent()) {
+            SeatHudModel.Pips pips = in.own().pips().get();
+            double x0 = l.leftMfdX0 + l.w * 0.035;
+            double w = l.leftMfdX1 - l.w * 0.008 - x0;
+            for (int family = 0; family < 3; family++) {
+                double y = l.mfdY0 + ink.line * (1.8 + family * 1.2);
+                ink.segments(x0, y, w, ink.line * 0.55, 8, pips.of(family), HudInk.INK);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the words, after the light
+
+    private static void texts(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs, boolean noPower,
+            boolean steady) {
+        // Tabs.
+        SeatMode[] modes = SeatMode.values();
+        double gap = ink.line * 1.6;
+        double total = -gap;
+        for (SeatMode mode : modes) {
+            total += ink.textWidth(tabLabel(mode)) + gap;
+        }
+        double x = l.cx - total / 2.0;
+        double y = l.h * 0.03;
+        for (SeatMode mode : modes) {
+            Component label = tabLabel(mode);
+            ink.text(label, x, y, mode == in.mode() ? HudInk.TEXT : HudInk.DIM, mode == in.mode() ? 1.0 : 0.75);
+            x += ink.textWidth(label) + gap;
+        }
+        // The status line.
+        SeatHudModel.OwnShip own = in.own();
+        StringBuilder status = new StringBuilder();
+        own.shieldsPermille().ifPresent(s -> status.append("SHD ").append(s / 10).append("%   "));
+        own.hull().ifPresent(hull -> status.append(hull.destroyedBlocks() == 0 && hull.breaches() == 0 ? "HULL OK"
+                : "HULL " + hull.destroyedBlocks() + " LOST").append("   "));
+        own.power().ifPresent(p -> status.append("PWR ").append(p.servedWatts()).append("/")
+                .append(p.demandWatts()).append(" W   "));
+        in.helm().apply(SeatWords.THROTTLE).ifPresent(t -> status.append("THR ").append(t / 10).append("%"));
+        if (status.length() == 0) {
+            status.append("NO FEED");
+        }
+        ink.textCentred(Component.literal(status.toString().trim()), l.cx, l.h * 0.088, HudInk.TEXT, 0.85);
+        // A warning, centred under the band: the plant failing, else the ship's most pressing alert.
+        Optional<String> warning = noPower ? Optional.of("POWER FAILURE  -  HOLOGRAMS UNSTABLE")
+                : in.alerts().flatMap(frame -> frame.rows().stream().findFirst())
+                        .map(row -> dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing.rowText(row).getString()
+                                .toUpperCase(Locale.ROOT));
+        if (warning.isPresent()) {
+            double pulse = steady ? 1.0 : 0.6 + 0.4 * Math.abs(Math.sin(nowMs * 0.006));
+            ink.textCentred(Component.literal(warning.get()), l.cx, l.h * 0.135, noPower ? HudInk.RED : HudInk.AMBER,
+                    pulse);
+        }
+
+        ownShipTexts(ink, l, in);
+        targetTexts(ink, l, in);
+        centreTexts(ink, l, in, nowMs);
+        focusTexts(ink, l, in);
+    }
+
+    private static void ownShipTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        SeatHudModel.OwnShip own = in.own();
+        double x0 = l.ownX0 + l.w * 0.01;
+        double x1 = l.ownX1 - l.w * 0.01;
+        ink.text(Component.literal("OWN SHIP"), x0, l.panelY0 + ink.line * 0.5, HudInk.TEXT, 1.0);
+        own.pips().ifPresentOrElse(p -> ink.textRight(Component.literal("E" + p.engines() + " S" + p.shields() + " W"
+                        + p.weapons()), x1, l.panelY0 + ink.line * 0.5, HudInk.DIM, 1.0),
+                () -> ink.textRight(Component.literal(in.systems().isPresent() ? "LIVE" : "NO FEED"), x1,
+                        l.panelY0 + ink.line * 0.5, in.systems().isPresent() ? HudInk.GREEN : HudInk.RED, 0.9));
+        double y = l.schematicY1 + ink.line * 0.6;
+        double colW = (x1 - x0 - ink.line) / 2.0;
+        for (int i = 0; i < FACES.length; i++) {
+            double fx = x0 + (i % 2) * (colW + ink.line);
+            double fy = y + (i / 2) * ink.line * 1.25;
+            ink.text(Component.literal(FACE_NAMES[i]), fx, fy, HudInk.DIM, 1.0);
+        }
+        if (own.faces().isEmpty()) {
+            ink.text(Component.literal("SHIELDS  NO FEED"), x0, y + ink.line * 4.0, HudInk.RED, 0.8);
+        }
+        y += ink.line * 4.5;
+        if (own.power().isPresent()) {
+            SeatHudModel.Power p = own.power().get();
+            ink.text(Component.literal("PWR"), x0, y, HudInk.DIM, 1.0);
+            ink.textRight(Component.literal(p.servedWatts() + "/" + p.demandWatts() + " W"), x0 + colW * 0.58, y,
+                    HudInk.TEXT, 0.9);
+            ink.text(Component.literal("STORE " + p.storedPermille() / 10 + "%"), x0, y + ink.line, HudInk.DIM, 1.0);
+        } else {
+            ink.text(Component.literal("POWER  NO FEED"), x0, y, HudInk.RED, 0.8);
+        }
+        if (own.plant().isPresent()) {
+            SeatHudModel.Plant plant = own.plant().get();
+            ink.text(Component.literal("CORES " + plant.running() + "/" + plant.cores()), x0, y + ink.line * 2.0,
+                    HudInk.DIM, 1.0);
+        }
+        if (own.hull().isPresent()) {
+            SeatHudModel.Hull hull = own.hull().get();
+            ink.text(Component.literal("HULL  " + hull.destroyedBlocks() + " LOST  " + hull.damagedBlocks() + " DMG  "
+                    + hull.breaches() + " BREACH"), x0, y + ink.line * 3.0,
+                    hull.destroyedBlocks() > 0 || hull.breaches() > 0 ? HudInk.AMBER : HudInk.DIM, 1.0);
+        }
+        y += ink.line * 4.2;
+        ink.text(Component.literal("WEAPONS"), x0, y, HudInk.TEXT, 0.9);
+        if (in.readiness().isEmpty()) {
+            ink.textRight(Component.literal("NO FEED"), x1, y, HudInk.RED, 0.8);
+        }
+        int row = 0;
+        for (SeatHudModel.Bank bank : own.banks()) {
+            double by = y + ink.line * 1.2 + row * ink.line * 1.35;
+            if (by > l.panelY1 - ink.line * 1.4) {
+                break;
+            }
+            Component name = Component.translatable("voidcraft.tactical.banks.bank",
+                    Component.translatable("voidcraft.tactical.banks.family."
+                            + bank.bank().family().name().toLowerCase(Locale.ROOT)),
+                    Component.translatable("voidcraft.tactical.banks.sector."
+                            + bank.bank().sector().name().toLowerCase(Locale.ROOT)));
+            boolean ready = bank.hold() == BankHold.NONE && bank.ready() > 0;
+            ink.text(Component.literal(name.getString().toUpperCase(Locale.ROOT)), x0 + ink.line * 1.2, by,
+                    ready ? HudInk.TEXT : HudInk.AMBER, 0.95);
+            String right = bank.hold() == BankHold.NONE ? bank.ready() + "/" + bank.mounts()
+                    : bank.hold().name().replace('_', ' ');
+            ink.textRight(Component.literal(right), x1, by, ready ? HudInk.GREEN : HudInk.AMBER, 0.95);
+            row++;
+        }
+    }
+
+    private static void targetTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        double x0 = l.tgtX0 + l.w * 0.01;
+        double x1 = l.tgtX1 - l.w * 0.01;
+        boolean feed = in.target().source() == TargetStatus.Source.PICTURE;
+        ink.text(Component.literal("TARGET"), x0, l.panelY0 + ink.line * 0.5, HudInk.TEXT, 1.0);
+        ink.textRight(Component.literal(feed ? "LIVE" : "NO FEED"), x1, l.panelY0 + ink.line * 0.5,
+                feed ? HudInk.GREEN : HudInk.RED, 0.9);
+        double boxY0 = l.panelY0 + ink.line * 2.2;
+        double boxY1 = boxY0 + (x1 - x0) * 0.46;
+        Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                .findFirst();
+        if (selected.isPresent() && in.selectedSize().isPresent()) {
+            SeatHudModel.Band band = in.selectedSize().get();
+            ink.text(Component.literal("CLASS " + (band.bucket() + 1) + "/" + band.count()), x0, boxY0, HudInk.DIM,
+                    0.9);
+            ink.textRight(Component.literal("#" + selected.get().token()), x1, boxY0,
+                    relationRgb(selected.get().relation()), 1.0);
+        } else {
+            ink.textCentred(Component.literal("NO TARGET"), (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0 + ink.line * 2.0,
+                    HudInk.DIM, 0.9);
+            ink.textCentred(Component.literal("Y DESIGNATES THE CONTACT ON THE RETICLE"), (x0 + x1) / 2.0,
+                    (boxY0 + boxY1) / 2.0 + ink.line * 3.2, HudInk.DIM, 0.6);
+        }
+        double y = boxY1 + ink.line * 0.8;
+        int lines = 0;
+        for (ConsoleText line : in.target().lines()) {
+            if (lines++ >= 5) {
+                break;
+            }
+            String text = TacticalConsolePanel.componentOf(line).getString().toUpperCase(Locale.ROOT);
+            ink.text(Component.literal(ink.font.plainSubstrByWidth(text, (int) ((x1 - x0) / ink.textScale))), x0, y,
+                    HudInk.TEXT, 0.9);
+            y += ink.line * 1.1;
+        }
+        Optional<Readout> lock = selectedLock(selected);
+        double lockY = boxY1 + ink.line * 6.6;
+        if (lock.isPresent() && lock.get().state() != LockState.RELEASED) {
+            boolean locked = lock.get().state() == LockState.LOCKED;
+            ink.text(Component.literal(locked ? "LOCKED" : "ACQUIRING " + lock.get().progressPermille() / 10 + "%"), x0,
+                    lockY, locked ? HudInk.RED : HudInk.AMBER, 1.0);
+        } else {
+            ink.text(Component.literal("NO LOCK"), x0, lockY, HudInk.DIM, 0.8);
+        }
+        ink.textRight(Component.literal("CONTACTS " + in.target().contactsHeld()), x1, lockY, HudInk.DIM, 0.9);
+        y = lockY + ink.line * 2.0;
+        for (SeatHudModel.ContactRow row : in.contacts()) {
+            if (y > l.panelY1 - ink.line * 1.2) {
+                break;
+            }
+            String relation = row.relation().map(r -> r.name()).orElse("UNKNOWN");
+            String range = row.rangeMetres().isPresent() ? row.rangeMetres().getAsInt() + " M"
+                    : row.rangeBand().map(b -> "BAND " + (b.bucket() + 1) + "/" + b.count()).orElse("--");
+            ink.text(Component.literal("#" + row.token() + "  " + relation), x0 + ink.line * 1.4, y,
+                    relationRgb(row.relation()), row.selected() ? 1.0 : 0.8);
+            ink.textRight(Component.literal(range), x1, y, HudInk.TEXT, 0.8);
+            y += ink.line * 1.3;
+        }
+    }
+
+    private static void centreTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs) {
+        OptionalInt throttle = in.helm().apply(SeatWords.THROTTLE);
+        if (throttle.isPresent()) {
+            double speed = SeatWords.speed(in.helm());
+            ink.textRight(Component.literal("M/S"), l.speedX - 2, l.tapeY0 - ink.line * 1.3, HudInk.DIM, 1.0);
+            Component value = Component.literal(String.format(Locale.ROOT, "%.1f", speed));
+            ink.headline(value, l.speedX - ink.headlineWidth(value) - l.w * 0.016, l.cy - ink.line * 0.9, HudInk.TEXT,
+                    1.0);
+            int first = (int) Math.floor(speed - 15);
+            double perUnit = (l.tapeY1 - l.tapeY0) / 30.0;
+            for (int v = Math.max(0, first - first % 5); v <= first + 31; v += 5) {
+                double y = l.cy + (speed - v) * perUnit;
+                if (y < l.tapeY0 || y > l.tapeY1 || Math.abs(y - l.cy) < ink.line * 1.5) {
+                    continue;
+                }
+                ink.textRight(Component.literal(Integer.toString(v)), l.speedX - l.w * 0.016, y - ink.line * 0.4,
+                        HudInk.DIM, 0.8);
+            }
+            ink.text(Component.literal("THR"), l.throttleX + 2, l.tapeY0 - ink.line * 1.3, HudInk.DIM, 1.0);
+            ink.headline(Component.literal(throttle.getAsInt() / 10 + "%"), l.throttleX + l.w * 0.016,
+                    l.cy - ink.line * 0.9, HudInk.TEXT, 1.0);
+            SeatWords.altitudeMetres(in.helm()).ifPresent(alt -> ink.text(Component.literal("ALT " + alt + " M"),
+                    l.throttleX + l.w * 0.016, l.cy + ink.line * 1.3, HudInk.DIM, 0.9));
+        } else {
+            ink.textCentred(Component.literal("HELM  NO FEED"), l.cx, l.tapeY1 + ink.line, HudInk.RED, 0.8);
+        }
+        long since = nowMs - salvoAt;
+        if (shownSalvo.isPresent() && since < SALVO_MS) {
+            SalvoResult salvo = shownSalvo.get();
+            double fade = 1.0 - since / (double) SALVO_MS;
+            String words = salvo.refused().isPresent() ? "REFUSED  " + salvo.refused().get().name().replace('_', ' ')
+                    : salvo.total(SalvoCount.HIT) > 0 ? "HIT  " + salvo.total(SalvoCount.HIT) + "/"
+                            + salvo.total(SalvoCount.FIRED)
+                            : salvo.total(SalvoCount.FIRED) > 0 ? "MISS" : "NOT BEARING";
+            ink.textCentred(Component.literal(words), l.cx, l.cy + l.h * 0.075,
+                    salvo.total(SalvoCount.HIT) > 0 ? HudInk.AMBER : HudInk.DIM, fade);
+        }
+    }
+
+    private static void focusTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        double x0 = l.leftMfdX0 + l.w * 0.008;
+        double y = l.mfdY0 + ink.line * 0.4;
+        ink.text(Component.literal(in.mode().name()), x0, y, HudInk.TEXT, 1.0);
+        double rx0 = l.rightMfdX0 + l.w * 0.008;
+        ink.text(Component.literal("DETAIL"), rx0, y, HudInk.TEXT, 1.0);
+        List<String> left = new java.util.ArrayList<>();
+        List<String> right = new java.util.ArrayList<>();
+        switch (in.mode()) {
+            case FLIGHT -> {
+                OptionalInt mode = in.helm().apply(SeatWords.AUTOPILOT_MODE);
+                if (mode.isEmpty()) {
+                    left.add("NO FEED");
+                } else {
+                    left.add(String.format(Locale.ROOT, "SPD %.1f M/S", SeatWords.speed(in.helm())));
+                    in.helm().apply(SeatWords.THROTTLE).ifPresent(t -> left.add("THR " + t / 10 + "%"));
+                    SeatWords.altitudeMetres(in.helm()).ifPresent(a -> left.add("ALT " + a + " M"));
+                    dev.voidcraft.model.helm.AutopilotMode[] modes = dev.voidcraft.model.helm.AutopilotMode.values();
+                    right.add("AUTOPILOT " + modes[Math.max(0, Math.min(modes.length - 1, mode.getAsInt()))].name());
+                    OptionalInt toGo = SeatWords.autopilotDistanceMetres(in.helm());
+                    if (toGo.isPresent() && toGo.getAsInt() > 0) {
+                        right.add("TO GO " + toGo.getAsInt() + " M");
+                    }
+                }
+            }
+            case COMBAT -> {
+                if (in.readiness().isEmpty()) {
+                    left.add("NO FEED");
+                } else {
+                    int rounds = 0;
+                    for (var launcher : in.readiness().get().launchers()) {
+                        rounds += launcher.magazine().map(m -> m.rounds()).orElse(0);
+                    }
+                    left.add("TUBES " + in.readiness().get().launchers().size() + "  ROUNDS " + rounds);
+                    left.add("PD MOUNTS " + in.readiness().get().pointDefense().size());
+                    right.add(in.readiness().get().targetKnown() ? "SOLUTION READY" : "NO SOLUTION");
+                    right.add("LOCKS " + in.lockCount());
+                }
+            }
+            case POWER -> {
+                if (in.own().pips().isEmpty()) {
+                    left.add("NO FEED");
+                } else {
+                    left.add("ENG");
+                    left.add("SHD");
+                    left.add("WPN");
+                }
+                in.systems().ifPresent(systems -> {
+                    for (var reactor : systems.reactors()) {
+                        if (right.size() >= 3) {
+                            break;
+                        }
+                        right.add(reactor.mode().name() + " " + reactor.utilizedPermille() / 10 + "%  HEAT "
+                                + reactor.heatPermille() / 10 + "%");
+                    }
+                });
+                if (in.systems().isEmpty()) {
+                    right.add("NO FEED");
+                }
+            }
+            case SENSORS -> {
+                left.add("CONTACTS " + in.target().contactsHeld());
+                left.add("LOCKS " + in.lockCount());
+                right.add(in.interference().map(i -> "EWAR " + i).orElse("NO FEED"));
+            }
+            case SYSTEMS -> {
+                if (in.own().hull().isEmpty()) {
+                    left.add("NO FEED");
+                } else {
+                    SeatHudModel.Hull hull = in.own().hull().get();
+                    left.add("LOST " + hull.destroyedBlocks());
+                    left.add("DAMAGED " + hull.damagedBlocks());
+                    left.add("BREACHES " + hull.breaches());
+                }
+                in.own().plant().ifPresent(p -> right.add("CORES " + p.running() + "/" + p.cores()));
+            }
+            default -> throw new IllegalStateException(in.mode().name());
+        }
+        for (int i = 0; i < left.size(); i++) {
+            ink.text(Component.literal(left.get(i)), x0, y + ink.line * (1.4 + i * 1.2), HudInk.TEXT, 0.85);
+        }
+        for (int i = 0; i < right.size(); i++) {
+            ink.text(Component.literal(right.get(i)), rx0, y + ink.line * (1.4 + i * 1.2), HudInk.TEXT, 0.85);
+        }
+    }
+}
