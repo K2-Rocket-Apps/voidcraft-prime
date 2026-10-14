@@ -231,6 +231,89 @@ public interface ScenarioStage {
     boolean deleteShip(PlateTicket ticket);
 
     /**
+     * Turns a ship about the vertical where she stands, through the physics engine's own supported command (Issue
+     * #315's spawn layout): a match hull is turned while she is still her plate, so her bow stays ship-local
+     * {@code +Z} and only her world orientation changes.
+     *
+     * @param ship the ship
+     * @param yawDegrees the right-handed rotation about world {@code +Y}, in degrees
+     * @return whether the engine had her to turn; a stage that cannot turn a ship answers false
+     */
+    default boolean turnShip(ShipKey ship, double yawDegrees) {
+        return false;
+    }
+
+    /**
+     * Every physics-engine ship, loaded or not, whose name begins with a prefix (Issue #315's crash sweep).
+     *
+     * @param prefix a name prefix, never blank
+     * @return their engine ids; empty when none, or when the stage cannot list them
+     */
+    default List<Long> engineShipsNamedWithPrefix(String prefix) {
+        return List.of();
+    }
+
+    /**
+     * Removes every loaded entity carrying a scoreboard tag, except those that also carry another (Issue #315: a
+     * match's crew, #336, carry the generic match tag and their own match's tag).
+     *
+     * <p>Reads every loaded entity once, so it is called by a reset or the crash sweep, never every tick.
+     *
+     * @param tag the tag an entity must carry to be removed
+     * @param unless a tag that spares an entity carrying it, or empty to spare none
+     * @return how many were removed
+     */
+    default int removeTaggedEntities(String tag, Optional<String> unless) {
+        return 0;
+    }
+
+    /**
+     * @param tag a scoreboard tag
+     * @return how many loaded entities carry it
+     */
+    default int countTaggedEntities(String tag) {
+        return 0;
+    }
+
+    /**
+     * @param dimension a dimension
+     * @return every chunk forced in it now, by anyone, packed as {@link ForcedChunks} packs them; empty when the
+     *     dimension is not loaded
+     */
+    default List<Long> forcedChunks(DimensionKey dimension) {
+        return List.of();
+    }
+
+    /** @return how many ships the physics engine holds, loaded or not; -1 when the stage cannot say */
+    default int engineShipCount() {
+        return -1;
+    }
+
+    /**
+     * The shipyard claim a physics-engine ship holds: the block region the engine gave her model space in, which no
+     * other ship is ever given (Issue #315).
+     *
+     * @param ticket her plate's ticket
+     * @return her claim, or empty when the engine no longer has her or the stage cannot say
+     */
+    default Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        return Optional.empty();
+    }
+
+    /**
+     * Deletes the world's saved chunks of a deleted ship's shipyard claim (Issue #315, ADR-0124 D7): the engine never
+     * reuses a claim, so without this every ship a match deletes leaves her region files in the save for good. Only
+     * region files wholly inside the claim are touched, and only once none of their chunks is loaded; the stage's own
+     * file-handling thread closes and deletes them, so nothing reads or writes one at the same time.
+     *
+     * @param claim a deleted ship's claim
+     * @return what happened
+     */
+    default Purge purgeShipyard(ShipyardClaim claim) {
+        return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "this stage cannot delete saved chunks");
+    }
+
+    /**
      * Where a player stands now, without recording anything: for a scenario that reacts to where its
      * player walks, as an airlock that cycles when someone steps up to it does.
      *
@@ -359,6 +442,54 @@ public interface ScenarioStage {
      *     heightmap reads the roof rather than the ground
      */
     record BuildLimits(int minY, int maxY, boolean ceiling) {
+    }
+
+    /**
+     * A shipyard claim, in chunk columns, inclusive.
+     *
+     * @param dimension the dimension whose save holds it
+     * @param minChunkX lowest chunk x
+     * @param minChunkZ lowest chunk z
+     * @param maxChunkX highest chunk x
+     * @param maxChunkZ highest chunk z
+     */
+    record ShipyardClaim(DimensionKey dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+        public ShipyardClaim {
+            Objects.requireNonNull(dimension, "dimension");
+            if (maxChunkX < minChunkX || maxChunkZ < minChunkZ) {
+                throw new IllegalArgumentException("an empty claim");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return dimension + " chunks " + minChunkX + "," + minChunkZ + " to " + maxChunkX + "," + maxChunkZ;
+        }
+    }
+
+    /**
+     * What one {@link #purgeShipyard} did.
+     *
+     * @param status whether it deleted, must wait, or cannot
+     * @param files how many region files it deleted
+     * @param bytes how many bytes they held
+     * @param detail why it waits or cannot, or what it deleted
+     */
+    record Purge(Status status, int files, long bytes, String detail) {
+        /** Whether a purge happened. */
+        public enum Status {
+            /** Every region file of the claim is gone (or there were none). */
+            PURGED,
+            /** A chunk of the claim is still loaded, or its dimension is: try again later. */
+            WAITING,
+            /** This stage cannot, or the claim is not one it may touch; never retried. */
+            UNSUPPORTED
+        }
+
+        public Purge {
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(detail, "detail");
+        }
     }
 
     /**

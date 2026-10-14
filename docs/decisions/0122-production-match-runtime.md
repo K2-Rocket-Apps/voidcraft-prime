@@ -134,6 +134,11 @@ The arena is searched for beside `-Dvoidcraft.match.arena=<namespace:path>,<x>,<
 x = z = 2048, by the existing survey. Side A's line stands at the arena origin and side B's **240** blocks south of it,
 slots **80** blocks apart. #315 replaces all of this.
 
+*Amended by [ADR-0124](0124-fixed-match-arena-reset-and-crash-sweep.md) (Issue #315).* The arena is fixed, in
+`voidcraft:space` by default, checked once at boot and never surveyed; ships spawn with no pad, bow to bow 160 m apart;
+the reset retries deletions, removes crew entities and verifies a clean arena before `IDLE`; and a crash sweep removes
+what a server killed mid-match left before the next match may start.
+
 ### D8. Fault isolation
 
 A step that throws or waits past its watchdog fails the staging run, and a failed run fails the match. A state that

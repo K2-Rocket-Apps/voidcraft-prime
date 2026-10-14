@@ -171,7 +171,16 @@ public enum ShipAlertKind {
 
     /** Point defense has fired at an inbound munition. */
     POINT_DEFENSE_ENGAGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 40, Visibility.ANNOUNCED,
-            CommandDomain.WEAPONS);
+            CommandDomain.WEAPONS),
+
+    /**
+     * The ship is near the edge of a match arena's play volume (CAUTION) or outside it (CRITICAL), Issue #315: outside
+     * for ten seconds, she counts as out of the fight until she is back. Raised on this ship only, so only her own crew
+     * are told, and announced to everyone aboard: the Helm can act on it, and everyone else should know why.
+     * Declared last so no existing kind's wire number moves.
+     */
+    ARENA_BOUNDARY(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 40, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

@@ -22,6 +22,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
@@ -295,16 +296,36 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @return the setup steps
      */
     public static List<ScenarioStep> strake(CrewedShip strake, String prefix, int dx, int dz) {
+        return strake(strake, prefix, dx, dz, BlockFacing.SOUTH, true);
+    }
+
+    /**
+     * {@link #strake(CrewedShip, String, int, int)} turned so that her bow faces {@code bow}, with or without the pad
+     * under her (Issue #315: a match in space builds none).
+     *
+     * @param strake her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> strake(CrewedShip strake, String prefix, int dx, int dz, BlockFacing bow,
+            boolean pad) {
         String name = strake.name();
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "strake-pad"), r -> {
-            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
-            return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 52),
-                    new BlockCell(at.x() + 24, at.y() - 1, at.z() + 56));
-        }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
+        if (pad) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "strake-pad"), r -> {
+                BlockCell at = r.context().requireSite().cell(dx, 1, dz);
+                return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 52),
+                        new BlockCell(at.x() + 24, at.y() - 1, at.z() + 56));
+            }));
+        }
+        steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(dx, 1, dz),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> StrakeHull.blueprint(), StrakeHull.fitted()));
+                (r, ship) -> ship.plateCentre(), (r, ship) -> StrakeHull.blueprint(), StrakeHull.fitted()),
+                pad, label(prefix, "strake-turn"), name, bow));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "strake-built"), "announce the ship",
                 r -> r.beat(name + " built: " + StrakeHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(strake.ship(r.context()).key()).size()
@@ -320,6 +341,20 @@ public final class SandboxScenario implements ScenarioDefinition {
                     strake.engineer = null;
                     r.beat(name + ": the setup engineer stood down; every console is free");
                 }));
+        return steps;
+    }
+
+    /**
+     * A ship's build steps with her turn after her assembly, before anything is committed to her: a padded build
+     * facing south, as every developer scenario builds, is left exactly as it was.
+     */
+    private static List<ScenarioStep> turned(List<ScenarioStep> build, boolean pad, String label, String name,
+            BlockFacing bow) {
+        if (pad && bow == BlockFacing.SOUTH) {
+            return build;
+        }
+        List<ScenarioStep> steps = new ArrayList<>(build);
+        steps.add(1, ScenarioBuild.turn(ScenarioLifecycle.SETUP, label, name, bow));
         return steps;
     }
 
@@ -349,16 +384,36 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @return the setup steps
      */
     public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz) {
+        return endeavour(endeavour, prefix, dx, dz, BlockFacing.SOUTH, true);
+    }
+
+    /**
+     * {@link #endeavour(CrewedShip, String, int, int)} turned so that her bow faces {@code bow}, with or without the
+     * pad under her (Issue #315: a match in space builds none).
+     *
+     * @param endeavour her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
+            boolean pad) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "endeavour-pad"), r -> {
-            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
-            return BlockRegion.between(new BlockCell(at.x() - 14, at.y() - 1, at.z() - 22),
-                    new BlockCell(at.x() + 14, at.y() - 1, at.z() + 34));
-        }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
+        if (pad) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label(prefix, "endeavour-pad"), r -> {
+                BlockCell at = r.context().requireSite().cell(dx, 1, dz);
+                return BlockRegion.between(new BlockCell(at.x() - 14, at.y() - 1, at.z() - 22),
+                        new BlockCell(at.x() + 14, at.y() - 1, at.z() + 34));
+            }));
+        }
+        steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(dx, 1, dz),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()));
+                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()),
+                pad, label(prefix, "endeavour-turn"), name, bow));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "endeavour-built"), "announce the ship",
                 r -> r.beat(name + " built: " + EndeavourHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()

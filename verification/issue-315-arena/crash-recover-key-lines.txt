@@ -1,0 +1,40 @@
+[Server thread/WARN] (voidcraft-match) match crash sweep: the last server stopped holding match 1: 2 ship(s), 16 forced chunk(s), 2 key(s)
+[Server thread/INFO] (voidcraft-match) match crash sweep: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1791744,768000 to -1791489,768255: 4 region file(s), 3473408 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1792000,768000 to -1791745,768255: 4 region file(s), 3473408 bytes
+[Server thread/INFO] (voidcraft-match) match entity guard: removed 97435a31-22ab-40cc-b7a1-de4e4035a5dc (minecraft:armor_stand) at BlockPos{x=40000, y=140, z=39894}: it carries voidcraft.match.crew and belongs to no running match
+[Server thread/INFO] (voidcraft-match) match entity guard: removed 50364df6-177d-4588-a5a6-4228ced75a84 (minecraft:armor_stand) at BlockPos{x=40002, y=140, z=39894}: it carries voidcraft.match.crew and belongs to no running match
+[Server thread/INFO] (voidcraft-match) match 1: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1791232,768000 to -1790977,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1791488,768000 to -1791233,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 2: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1790720,768000 to -1790465,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1790976,768000 to -1790721,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 3: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1790208,768000 to -1789953,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1790464,768000 to -1790209,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 4: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1789696,768000 to -1789441,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1789952,768000 to -1789697,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 5: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1789184,768000 to -1788929,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1789440,768000 to -1789185,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 6: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1788672,768000 to -1788417,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1788928,768000 to -1788673,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 7: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1788160,768000 to -1787905,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1788416,768000 to -1788161,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 8: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1787648,768000 to -1787393,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1787904,768000 to -1787649,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 9: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1787136,768000 to -1786881,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1787392,768000 to -1787137,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match 10: reset verified clean: 0 ships, 0 forced chunks, 0 crew entities (0 removed), 0 per-ship records
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1786624,768000 to -1786369,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-match) match: purged the deleted ship's saved shipyard voidcraft:space chunks -1786880,768000 to -1786625,768255: 4 region file(s), 8327168 bytes
+[Server thread/INFO] (voidcraft-scenario) [FLEET BATTLE] Endeavour A1 faces SOUTH, 0.00 degrees off
+[Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship 5 turned to yaw 180.0 degrees about (40000.50000002608, 128.5000000000002, 40107.49999998696) in minecraft:dimension:voidcraft:space: now 180.0 (0.0 degrees off)
+[Server thread/INFO] (voidcraft-scenario) [FLEET BATTLE] Endeavour B1 faces NORTH, 0.00 degrees off
+[Server thread/INFO] (Minecraft) 16 force loaded chunks were found in voidcraft:space at: [-1791873, 768126], [-1791872, 768126], [-1791617, 768126], [-1791616, 768126], [-1791873, 768127], [-1791872, 768127], [-1791617, 768127], [-1791616, 768127], [-1791873, 768128], [-1791872, 768128], [-1791617,
