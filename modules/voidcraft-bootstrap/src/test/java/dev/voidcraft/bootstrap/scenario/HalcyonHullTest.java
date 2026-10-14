@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class HalcyonHullTest {
 
     /** Committed block count of {@link HalcyonHull#blueprint()}. Updated deliberately when the hull changes. */
-    static final int BLOCKS = 685;
+    static final int BLOCKS = 686;
 
     private static final Blueprint HULL = HalcyonHull.blueprint();
 
@@ -71,6 +71,8 @@ class HalcyonHullTest {
         BlockCell front = new BlockCell(HalcyonHull.CONN.x(), HalcyonHull.CONN.y(), HalcyonHull.CONN.z() + 1);
         assertFalse(blocks.containsKey(front));
         assertFalse(blocks.containsKey(new BlockCell(front.x(), front.y() + 1, front.z())));
+        // ...and a floor under it, so standing up into a ship with no gravity does not leave the pilot floating.
+        assertTrue(blocks.containsKey(new BlockCell(front.x(), front.y() - 1, front.z())), "a floor under the front cell");
         // Her canopy: what the seated pilot looks through is clear glass ahead, overhead and either side, from the
         // dash up; the windshield's top edge and the canopy's shoulders are raked panes.
         for (BlockCell glass : List.of(new BlockCell(0, 2, HalcyonHull.BOW), new BlockCell(0, 3, HalcyonHull.BOW),

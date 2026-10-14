@@ -60,7 +60,8 @@ public final class HalcyonHull {
     /** Her scenario name. */
     public static final String SHIP_NAME = "Halcyon";
     /**
-     * The open air she needs: her hull is x -5..5, z -10..11 and five high, and her pad x -8..8, z -13..14. The
+     * The open air she needs: her hull is x -7..7 across her wings, z -10..12 and five high, and her pad x -8..8,
+     * z -13..14. The
      * extra height leaves her room to lift off the pad before anyone flies her.
      */
     static final ArenaPlan ARENA = new ArenaPlan(-10, 10, -16, 16, 16);
@@ -111,6 +112,8 @@ public final class HalcyonHull {
     public static final BlockCell CONN_BACK = new BlockCell(0, 3, 7);
     /** The plinth the seat stands on. */
     public static final BlockCell CONN_PLINTH = new BlockCell(0, 1, 7);
+    /** The plinth's step in front of the seat: the floor under the cell a pilot stands up into (ADR-0125 D5). */
+    public static final BlockCell CONN_STEP = new BlockCell(0, 1, 8);
 
     /**
      * Her plant: three light cores (384 W each, ADR-0070), which carry her whole fit at once, point defence's 400 W
@@ -285,6 +288,7 @@ public final class HalcyonHull {
                 ship.set(new BlockCell(x, 1, BOW - 1), SLOPE, BlockFacing.NORTH);
             }
             ship.set(CONN_PLINTH, PLATING);
+            ship.set(CONN_STEP, PLATING);
             // The roof: plating aft, glass over the cockpit, raked at the front and bevelled down its shoulders.
             ship.fill(new BlockCell(-HALF_WIDTH, ROOF, STERN), new BlockCell(HALF_WIDTH, ROOF, CANOPY_FROM - 1),
                     PLATING);

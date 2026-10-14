@@ -125,5 +125,8 @@ done
 shots="$(sed -n 's/^COCKPITTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt" | wc -l)"
 copied="$(ls "${out}"/*.png 2>/dev/null | wc -l)"
 echo "finished=${finished} shots=${shots} copied=${copied}"
-grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use)" "${out}/tour.txt"
-[ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ]
+grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use|hold)" "${out}/tour.txt"
+# A wait that ran out means the beat after it photographed something other than what it names.
+timed_out="$(grep -c "hold ended: timed out" "${out}/tour.txt")"
+[ "${timed_out}" -eq 0 ] || echo "FAIL: ${timed_out} wait(s) timed out"
+[ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ] && [ "${timed_out}" -eq 0 ]

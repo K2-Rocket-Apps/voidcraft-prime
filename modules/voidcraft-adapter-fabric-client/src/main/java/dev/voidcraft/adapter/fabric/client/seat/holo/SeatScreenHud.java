@@ -77,8 +77,12 @@ final class SeatScreenHud {
     private static Optional<Long> observedShip = Optional.empty();
     private static Optional<net.minecraft.core.BlockPos> observedChair = Optional.empty();
     private static long lastDrawnMs = Long.MIN_VALUE;
-    /** A gap longer than this between drawn frames (a screen, third person, standing) starts the reactions afresh. */
-    private static final long BASELINE_GAP_MS = 250;
+    /** Set when a frame went by without this HUD (a screen, third person, F1): the next one starts afresh. */
+    private static boolean missed = true;
+    /** A gap this long between drawn frames starts the reactions afresh too, for a pass that never reported one. */
+    private static final long BASELINE_GAP_MS = 2_000;
+    /** The viewer's palette for this frame. */
+    private static AccessibilityConfig palette = AccessibilityConfig.defaults();
 
     private SeatScreenHud() {
     }
@@ -102,7 +106,8 @@ final class SeatScreenHud {
         boolean noPower = in.own().power().map(p -> p.generationWatts() == 0 && p.capacityWatts() == 0)
                 .orElse(false);
         Optional<net.minecraft.core.BlockPos> chair = SeatClientState.chair();
-        if (!scene.ship().equals(observedShip) || !chair.equals(observedChair)
+        palette = accessibility;
+        if (missed || !scene.ship().equals(observedShip) || !chair.equals(observedChair)
                 || nowMs - lastDrawnMs > BASELINE_GAP_MS) {
             // A new seat, a new ship, or a return to the HUD after it was not drawn: what has already happened is
             // the baseline, never a hit, a salvo or a lock made now.
@@ -111,6 +116,7 @@ final class SeatScreenHud {
             observedChair = chair;
         }
         lastDrawnMs = nowMs;
+        missed = false;
         observeHits(in.systems(), nowMs);
         in.own().hull().ifPresent(hull -> {
             if (lastDestroyed >= 0 && hull.destroyedBlocks() > lastDestroyed) {
@@ -217,6 +223,11 @@ final class SeatScreenHud {
     }
 
     // ------------------------------------------------------------------ the state the HUD reacts to
+
+    /** Tells the HUD a frame went by without it, so what changed meanwhile is not shown as happening now. */
+    static void notDrawn() {
+        missed = true;
+    }
 
     /** Takes the reports as they stand as what has already happened. */
     private static void baseline(SeatPanelPainter.Inputs in, Optional<Long> ship) {
@@ -364,19 +375,20 @@ final class SeatScreenHud {
         y += ink.line * 4.0;
         ink.hair(x0, y, x1, y, HudInk.INK, 0.25);
         y += ink.line * 0.5;
-        // Plant: served against demand, storage, and the hottest core.
+        // Plant: served against demand, storage, and the hottest core, each bar starting after the widest label.
+        double barX = plantBarX(ink, x0, x1);
         if (own.power().isPresent()) {
             SeatHudModel.Power power = own.power().get();
             double served = power.demandWatts() <= 0 ? 1.0 : Math.min(1.0, power.servedWatts()
                     / (double) power.demandWatts());
-            ink.bar(x0 + colW * 0.6, y + ink.line * 0.45, x1 - x0 - colW * 0.6, served,
+            ink.bar(barX, y + ink.line * 0.45, x1 - barX, served,
                     served < 0.95 ? HudInk.AMBER : HudInk.INK);
-            ink.bar(x0 + colW * 0.6, y + ink.line * 1.45, x1 - x0 - colW * 0.6, power.storedPermille() / 1000.0,
+            ink.bar(barX, y + ink.line * 1.45, x1 - barX, power.storedPermille() / 1000.0,
                     HudInk.GLOW);
         }
         if (own.plant().isPresent()) {
             SeatHudModel.Plant plant = own.plant().get();
-            ink.bar(x0 + colW * 0.6, y + ink.line * 2.45, x1 - x0 - colW * 0.6, 1.0 - plant.hottestPermille() / 1000.0,
+            ink.bar(barX, y + ink.line * 2.45, x1 - barX, 1.0 - plant.hottestPermille() / 1000.0,
                     plant.hottestPermille() > 700 ? HudInk.RED : HudInk.GREEN);
         }
         y += ink.line * 4.2;
@@ -427,6 +439,12 @@ final class SeatScreenHud {
             double pulse = steady ? 0.5 : 0.5 + 0.5 * Math.abs(Math.sin(t * Math.PI * 4.0));
             ink.ellipse(cx, cy, rx * 1.15, rx * 0.45, HudInk.RED, pulse * (1.0 - t));
         }
+    }
+
+    /** Where the plant's bars start: after the widest label beside them, but never leaving them less than a third. */
+    private static double plantBarX(HudInk ink, double x0, double x1) {
+        double label = ink.textWidth(Component.literal("PWR 8888/8888 W"));
+        return Math.min(x0 + label + ink.line * 0.6, x1 - (x1 - x0) / 3.0);
     }
 
     // ------------------------------------------------------------------ the target
@@ -503,12 +521,10 @@ final class SeatScreenHud {
         return Optional.empty();
     }
 
+    /** A relation's colour in the viewer's own palette (colour-safe included), the overlay's own mapping. */
     static int relationRgb(Optional<IffRelation> relation) {
-        return relation.map(known -> switch (known) {
-            case HOSTILE -> HudInk.RED;
-            case FRIENDLY -> HudInk.GREEN;
-            default -> HudInk.AMBER;
-        }).orElse(0xC8D2DC);
+        return dev.voidcraft.client.bridge.ConsolePalette.stateArgb(
+                dev.voidcraft.client.hud.TacticalOverlay.colourStateOf(relation.orElse(null)), palette) & 0xFFFFFF;
     }
 
     // ------------------------------------------------------------------ the centre
@@ -690,9 +706,8 @@ final class SeatScreenHud {
         y += ink.line * 4.5;
         if (own.power().isPresent()) {
             SeatHudModel.Power p = own.power().get();
-            ink.text(Component.literal("PWR"), x0, y, HudInk.DIM, 1.0);
-            ink.textRight(Component.literal(p.servedWatts() + "/" + p.demandWatts() + " W"), x0 + colW * 0.58, y,
-                    HudInk.TEXT, 0.9);
+            ink.text(Component.literal("PWR " + p.servedWatts() + "/" + p.demandWatts() + " W"), x0, y, HudInk.TEXT,
+                    0.9);
             ink.text(Component.literal("STORE " + p.storedPermille() / 10 + "%"), x0, y + ink.line, HudInk.DIM, 1.0);
         } else {
             ink.text(Component.literal("POWER  NO FEED"), x0, y, HudInk.RED, 0.8);

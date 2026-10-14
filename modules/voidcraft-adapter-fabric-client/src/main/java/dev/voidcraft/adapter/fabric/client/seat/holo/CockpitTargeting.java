@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.hud.OverlayFrame;
 import dev.voidcraft.client.hud.OverlayMark;
@@ -54,9 +55,11 @@ final class CockpitTargeting {
      * @param roundSpeed the round speed the lead pip assumes
      * @param accessibility the viewer's settings
      * @param alpha how much of it is drawn: the rig's content, so it boots and fades with the rest
+     * @param cockpit whether the first-person screen HUD is up, which carries the salvo's answer itself
      */
     static void render(GuiGraphics graphics, Minecraft minecraft, ViewPose pose, Optional<Long> ship,
-            TacticalOverlay.LineOfSight sight, double roundSpeed, AccessibilityConfig accessibility, double alpha) {
+            TacticalOverlay.LineOfSight sight, double roundSpeed, AccessibilityConfig accessibility, double alpha,
+            boolean cockpit) {
         ScienceProjection current = ScienceClientState.current().orElse(null);
         if (current != decoded) {
             decoded = current;
@@ -79,7 +82,7 @@ final class CockpitTargeting {
         for (int i = 0; i < FRAME.size(); i++) {
             tag(ink, FRAME.mark(i));
         }
-        words(ink, ship, accessibility);
+        words(ink, ship, accessibility, cockpit);
     }
 
     private static double strength(OverlayMark mark) {
@@ -91,8 +94,9 @@ final class CockpitTargeting {
         return emphasis * mark.drawnOpacity();
     }
 
+    /** The mark's own colour, which the overlay took from the viewer's palette (colour-safe included). */
     private static int rgb(OverlayMark mark) {
-        return SeatScreenHud.relationRgb(mark.relation());
+        return mark.argb() & 0xFFFFFF;
     }
 
     private static void mark(HudInk ink, OverlayMark mark, long nowMs, boolean still) {
@@ -111,52 +115,81 @@ final class CockpitTargeting {
         }
     }
 
-    /** Four thin corners, as wide as the fix is loose; the selected contact carries a designator and its lock. */
+    /**
+     * The bracket. An exact fix is boxed at its own size (the hull it frames when that is known); a loose one gets a
+     * tight bracket drawn broken on its believed position and a faint broken ring as wide as the fix is loose, so
+     * nothing reads more precise than it was disclosed. A stale track is drawn broken too. The selected contact
+     * carries a designator and its lock.
+     */
     private static void bracket(HudInk ink, OverlayMark mark, int rgb, double s, long nowMs, boolean still) {
         double x = mark.x();
         double y = mark.y();
-        double fix = Math.max(5.0, mark.halfSize());
-        // A tight bracket on the believed position; when the fix is looser than that, its uncertainty is a faint
-        // broken ring round it, so a loose fix reads honestly without corners floating far from the ship.
-        double h = Math.min(fix, 11.0);
-        double arm = Math.max(2.5, h * 0.45);
+        double size = Math.max(5.0, mark.halfSize());
+        boolean loose = mark.fuzzy();
+        double h = loose ? Math.min(size, 11.0) : size;
+        double arm = Math.min(10.0, Math.max(2.5, h * 0.42));
+        boolean broken = loose || mark.dashed();
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 double cx = x + sx * h;
                 double cy = y + sy * h;
-                ink.line(cx, cy, cx - sx * arm, cy, rgb, s);
-                ink.line(cx, cy, cx, cy - sy * arm, rgb, s);
+                arm(ink, cx, cy, cx - sx * arm, cy, broken, rgb, s);
+                arm(ink, cx, cy, cx, cy - sy * arm, broken, rgb, s);
             }
         }
-        if (fix > h + 3.0) {
+        if (loose && size > h + 3.0) {
             for (int i = 0; i < 16; i++) {
                 double a0 = i * Math.PI / 8.0;
-                ink.arc(x, y, fix, a0, a0 + Math.PI / 16.0, rgb, s * 0.3);
+                ink.arc(x, y, size, a0, a0 + Math.PI / 16.0, rgb, s * 0.3);
             }
         }
-        // The designator, the lock and its progress hug the believed position itself, not the box.
-        double ring = h + 5.0;
+        double ring = Math.min(h, 11.0) + 5.0;
         if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
-            double top = y - ring - 4.0;
+            double top = y - h - 4.0;
             ink.line(x - 3.0, top - 3.0, x, top, rgb, s);
             ink.line(x, top, x + 3.0, top - 3.0, rgb, s);
         }
         LockState lock = mark.lockOrNull();
         if (lock == LockState.LOCKED) {
-            // Locked: a diamond round the position, turning slowly, in the hostile red whatever the relation.
+            // Locked: a diamond round the position, turning slowly, in red whatever the relation.
             double spin = still ? 0.0 : (nowMs % 6000L) / 6000.0 * Math.PI / 2.0;
-            for (int i = 0; i < 4; i++) {
-                double a0 = spin + i * Math.PI / 2.0;
-                double a1 = a0 + Math.PI / 2.0;
-                ink.line(x + Math.cos(a0) * ring, y + Math.sin(a0) * ring, x + Math.cos(a1) * ring,
-                        y + Math.sin(a1) * ring, HudInk.RED, 0.9 * s);
-            }
-        } else if (lock == LockState.ACQUIRING || lock == LockState.DEGRADED) {
+            diamond(ink, x, y, ring, spin, false, HudInk.RED, 0.9 * s);
+        } else if (lock == LockState.DEGRADED) {
+            // Still guiding, losing quality: the diamond stays, broken and amber, breathing.
+            double breathe = still ? 0.8 : 0.55 + 0.35 * Math.abs(Math.sin(nowMs * 0.005));
+            diamond(ink, x, y, ring, 0.0, true, HudInk.AMBER, breathe * s);
+        } else if (lock == LockState.ACQUIRING) {
             double progress = mark.lockProgressPermille() / 1000.0;
             ink.arc(x, y, ring, -Math.PI / 2.0, -Math.PI / 2.0 + Math.PI * 2.0 * progress, HudInk.AMBER, 0.9 * s);
+        } else if (lock == LockState.BROKEN) {
+            for (int i = 0; i < 8; i++) {
+                double a0 = i * Math.PI / 4.0;
+                ink.arc(x, y, ring, a0, a0 + Math.PI / 10.0, HudInk.RED, 0.45 * s);
+            }
         }
         if (mark.occluded()) {
             ink.hair(x - h, y + h + 2.0, x + h, y + h + 2.0, rgb, s * 0.5);
+        }
+    }
+
+    /** One arm of a bracket corner, whole or broken into two dashes. */
+    private static void arm(HudInk ink, double ax, double ay, double bx, double by, boolean broken, int rgb,
+            double s) {
+        if (!broken) {
+            ink.line(ax, ay, bx, by, rgb, s);
+            return;
+        }
+        ink.line(ax, ay, ax + (bx - ax) * 0.4, ay + (by - ay) * 0.4, rgb, s);
+        ink.line(ax + (bx - ax) * 0.65, ay + (by - ay) * 0.65, bx, by, rgb, s);
+    }
+
+    private static void diamond(HudInk ink, double x, double y, double r, double spin, boolean broken, int rgb,
+            double s) {
+        for (int i = 0; i < 4; i++) {
+            double a0 = spin + i * Math.PI / 2.0;
+            double a1 = a0 + Math.PI / 2.0;
+            arm(ink, x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r, broken,
+                    rgb, s);
         }
     }
 
@@ -198,9 +231,9 @@ final class CockpitTargeting {
         }
     }
 
-    /** A bracket's tag: its token and range, small, beside the box's upper right corner. */
+    /** A bracket's tag: its token, relation and range, small, beside the box; none for a mark behind the hull. */
     private static void tag(HudInk ink, OverlayMark mark) {
-        if (mark.kind() != OverlayMark.Kind.BRACKET && mark.kind() != OverlayMark.Kind.CHEVRON) {
+        if ((mark.kind() != OverlayMark.Kind.BRACKET && mark.kind() != OverlayMark.Kind.CHEVRON) || !mark.worded()) {
             return;
         }
         String range = switch (mark.range()) {
@@ -210,9 +243,22 @@ final class CockpitTargeting {
             case BAND -> "RNG " + (mark.rangeBucket() + 1) + "/" + mark.rangeBucketCount();
             case NONE -> "";
         };
-        String closing = mark.closing() ? String.format(Locale.ROOT, "  %+.0f", -mark.closingMetresPerSecond()) : "";
-        String label = "#" + mark.token().value() + (range.isEmpty() ? "" : "  " + range) + closing;
-        double h = mark.kind() == OverlayMark.Kind.BRACKET ? Math.min(Math.max(5.0, mark.halfSize()), 11.0) + 5.0 : 6.0;
+        // The range rate only when it is moving, as the Tactical overlay's tags show it (ADR-0094).
+        String closing = mark.closing() && Math.abs(mark.closingMetresPerSecond()) >= 1.0
+                ? String.format(Locale.ROOT, "  %s%.0f M/S", mark.closingMetresPerSecond() > 0 ? "-" : "+",
+                        Math.abs(mark.closingMetresPerSecond()))
+                : "";
+        String relation = mark.relation().map(known -> switch (known) {
+            case HOSTILE -> "HOS";
+            case SUSPECT -> "SUS";
+            case NEUTRAL -> "NEU";
+            case FRIENDLY -> "FRD";
+        }).orElse("UNK");
+        String label = "#" + mark.token().value() + " " + relation + (range.isEmpty() ? "" : "  " + range) + closing;
+        double h = mark.kind() == OverlayMark.Kind.BRACKET
+                ? (mark.fuzzy() ? Math.min(Math.max(5.0, mark.halfSize()), 11.0) : Math.max(5.0, mark.halfSize()))
+                        + 4.0
+                : 6.0;
         double x = mark.x() + h + 3.0;
         double y = mark.y() - h - ink.line * 0.2;
         Component text = Component.literal(label);
@@ -286,16 +332,40 @@ final class CockpitTargeting {
         ink.dot(mx, my, 1.4, HudInk.INK, 0.9);
     }
 
-    /** The trigger's group and mouse flight under the reticle, and the latest fire result while it is fresh. */
-    private static void words(HudInk ink, Optional<Long> ship, AccessibilityConfig accessibility) {
+    /**
+     * Under the reticle: what the sensors are being denied (jamming, and how many marks it is hiding), the trigger's
+     * group and mouse flight, the latest fire result while it is fresh, and, in third person where the screen HUD is
+     * not drawn, the last salvo's answer.
+     */
+    private static void words(HudInk ink, Optional<Long> ship, AccessibilityConfig accessibility, boolean cockpit) {
         double cx = ink.width / 2.0;
+        double base = ink.height * 0.68;
+        StringBuilder denied = new StringBuilder();
+        if (FRAME.interference() != dev.voidcraft.model.ewar.InterferenceBand.NONE) {
+            denied.append("JAMMING ").append(FRAME.interference().name());
+        }
+        if (FRAME.hidden() > 0) {
+            denied.append(denied.length() > 0 ? "   " : "").append("+").append(FRAME.hidden()).append(" HIDDEN");
+        }
+        if (denied.length() > 0) {
+            ink.textCentred(Component.literal(denied.toString()), cx, base - ink.line * 1.2, HudInk.AMBER, 0.9);
+        }
         List<SeatFireGroups.Group> groups = SeatFireGroups.of(ship.flatMap(TacticalReadinessClientState::report));
         SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
         String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT)
                 + (SeatClientState.mouseFlight() ? "   MOUSE FLIGHT" : "");
-        ink.textCentred(Component.literal(line), cx, ink.height * 0.68, HudInk.DIM, 0.85);
+        ink.textCentred(Component.literal(line), cx, base, HudInk.DIM, 0.85);
         if (ship.isEmpty()) {
             return;
+        }
+        if (!cockpit) {
+            Optional<dev.voidcraft.model.firecontrol.SalvoResult> salvo = FireResultClientState.salvo(ship.get());
+            if (salvo.isPresent()) {
+                String reading = TacticalConsolePanel.valueOf(
+                        dev.voidcraft.client.tactical.TacticalBanksPresentation.salvoReading(salvo), accessibility)
+                        .getString().toUpperCase(Locale.ROOT);
+                ink.textCentred(Component.literal(reading), cx, base + ink.line * 2.4, HudInk.TEXT, 0.85);
+            }
         }
         long age = FireResultClientState.ageOfLatest(ship.get(), ScienceClientState.tick());
         Optional<dev.voidcraft.model.firecontrol.FireResult> latest = FireResultClientState.latest(ship.get());
@@ -305,14 +375,9 @@ final class CockpitTargeting {
         FireFeedbackPresentation.Line feedback = FireFeedbackPresentation.lineOf(latest, age);
         String text = TacticalConsolePanel.valueOf(TacticalReading.known(feedback.text(), feedback.state()),
                 accessibility).getString().toUpperCase(Locale.ROOT);
-        int rgb = switch (feedback.state()) {
-            case CRITICAL, HOSTILE -> HudInk.RED;
-            case WARNING, SELECTED -> HudInk.AMBER;
-            case FRIENDLY -> HudInk.GREEN;
-            default -> HudInk.TEXT;
-        };
+        int rgb = ConsolePalette.stateArgb(feedback.state(), accessibility) & 0xFFFFFF;
         double fade = 1.0 - Math.max(0.0, age - FireFeedbackPresentation.FRESH_TICKS / 2.0)
                 / (FireFeedbackPresentation.FRESH_TICKS / 2.0);
-        ink.textCentred(Component.literal(text), cx, ink.height * 0.68 + ink.line * 1.2, rgb, 0.9 * fade);
+        ink.textCentred(Component.literal(text), cx, base + ink.line * 1.2, rgb, 0.9 * fade);
     }
 }

@@ -43,36 +43,58 @@ public final class SeatCanopyHud {
     }
 
     private static void render(GuiGraphics graphics, float tickDelta) {
+        if (!draw(graphics)) {
+            SeatScreenHud.notDrawn();
+        }
+        wayOut(graphics);
+    }
+
+    /**
+     * The way out (plan §6.6), drawn last so nothing covers it: how far a stand-up or release hold has got, and, when
+     * the rig is dark or the ship has no power, the keys that stand up and release control.
+     */
+    private static void wayOut(GuiGraphics graphics) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen != null
+                || !SeatClientState.seated()) {
+            return;
+        }
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        boolean cockpit = SeatHoloRenderer.cockpitHud();
+        int width = graphics.guiWidth();
+        int height = graphics.guiHeight();
+        holds(graphics, minecraft, width, height, accessibility, cockpit);
+        if (!SeatHoloRenderer.lit() || noPower(VsClientShipTransforms.shipCarrying(minecraft.player))) {
+            hint(graphics, minecraft, width, height, accessibility, cockpit);
+        }
+    }
+
+    /** Draws the pass, and answers whether the cockpit's screen HUD was drawn this frame. */
+    private static boolean draw(GuiGraphics graphics) {
         Minecraft minecraft = Minecraft.getInstance();
         boolean seated = SeatClientState.seated();
         boolean cockpit = SeatHoloRenderer.cockpitHud();
         if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen != null
                 || (!seated && !cockpit)) {
-            return;
+            return false;
         }
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
-        // In first person the cockpit's own HUD carries everything, and the way out stands above its lower displays.
-        if (seated) {
-            holds(graphics, minecraft, width, height, accessibility, cockpit);
-            if (!SeatHoloRenderer.lit() || noPower(ship)) {
-                hint(graphics, minecraft, width, height, accessibility, cockpit);
-            }
-        }
         if (!SeatHoloRenderer.visible()) {
-            return;
+            return false;
         }
         // The cockpit's readouts in first person; the targeting marks over the view from any camera, drawn last so
         // nothing covers them.
         Optional<SeatHoloRenderer.HudScene> scene = SeatHoloRenderer.hudScene();
-        if (cockpit) {
-            scene.ifPresent(hud -> SeatScreenHud.render(graphics, minecraft, hud, accessibility,
-                    net.minecraft.Util.getMillis()));
+        boolean drawn = false;
+        if (cockpit && scene.isPresent()) {
+            SeatScreenHud.render(graphics, minecraft, scene.get(), accessibility, net.minecraft.Util.getMillis());
+            drawn = true;
         }
         if (!SeatHoloRenderer.lit()) {
-            return;
+            return drawn;
         }
         Optional<ViewPose> pose = CameraViewPose.of(minecraft, width, height);
         if (pose.isPresent()) {
@@ -80,8 +102,9 @@ public final class SeatCanopyHud {
             double content = scene.map(hud -> hud.look().content()).orElse(1.0);
             CockpitTargeting.render(graphics, minecraft, pose.get(), ship, LINE_OF_SIGHT,
                     FireControlMount.roundSpeed(ship.flatMap(TacticalReadinessClientState::report)),
-                    accessibility, content);
+                    accessibility, content, cockpit);
         }
+        return drawn;
     }
 
     /** Whether the ship's systems report no generation and no capacity at all: the rig's NO POWER. */

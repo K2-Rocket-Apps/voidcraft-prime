@@ -310,7 +310,8 @@ public final class CockpitTour {
         add("blackout", 30, () -> grab(client, "25-power-failed"));
         // Stand up: the rig folds away.
         // The hold is 0.6 s (12 ticks), the server stands the player on the next tick, and the fold runs 0.4 s.
-        add("stand", 13, () -> standTicks = 30);
+        add("stand", 1, () -> standTicks = 30);
+        add("stand", 1, () -> hold(80, () -> !SeatClientState.seated()));
         add("shutdown", 3, () -> grab(client, "26-shutdown-a"));
         add("shutdown", 3, () -> grab(client, "27-shutdown-b"));
         add("stood", 30, () -> LOGGER.info("{} stood seated={} visible={}", TAG, SeatClientState.seated(),

@@ -250,8 +250,27 @@ any display shows or where its data comes from.
   - bevelled roof, belly and nacelle edges;
   - swept wings with sloped tips.
 
-  She is now 675 blocks (`HalcyonHullTest`). Her systems are unchanged, and `SoloScenarioIntegrationTest` still
-  carries her weight on every manoeuvre.
+  - the Conn seat raised a cell on a plinth, with a step in front, over a dash that slopes up to the coaming, so the
+    seated eye stands about 1.3 m over the dash and the windshield shows space;
+  - a faired chin lip, coaming lights, flank running lights and engine glows.
+
+  The live run also found a fitting defect: a light search array resolves no more than BASIC
+  (`SensorArrayTuning.inClass`), and her survey array looked down, so she could never classify or lock what she
+  pointed at. Both arrays now sit in blisters on the chin, looking forward. `SoloScenarioIntegrationTest` asserts
+  that the Conn classifies and locks the drone, and still carries her weight on every manoeuvre. She is 686 blocks
+  (`HalcyonHullTest`).
+
+**A4. The targeting marks in the seat are CockpitTargeting's.**
+
+- They come from the same `TacticalOverlay.compute` frame the Tactical console uses, so disclosure is identical.
+- They are drawn with the HUD's pen from any camera:
+  - **Bracket by fix.** An exact fix is bracketed at its own size. A loose one (`fuzzy()`) gets a tight, broken
+    bracket on its believed position, and a faint broken ring as wide as the fix is loose.
+  - **Stale tracks** are drawn broken.
+  - **Lock states each have their own mark:** LOCKED, DEGRADED, ACQUIRING and BROKEN.
+  - **Tags** carry token, relation word and range. No tag is drawn for a mark seen through the hull (ADR-0078 D5).
+  - **Colours** are the viewer's palette, colour-safe included.
+  - **Jamming** and the count of hidden marks are written under the reticle.
 
 **What this reverses.** Under "Alternatives considered", the first bullet rejected screen-space projections
 because they follow the head and nobody else could see them. Both remain true, and both are now accepted for the

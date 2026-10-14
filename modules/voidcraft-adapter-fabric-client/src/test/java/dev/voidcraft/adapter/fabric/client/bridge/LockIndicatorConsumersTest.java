@@ -51,8 +51,8 @@ class LockIndicatorConsumersTest {
     private static final Set<String> EXPECTED_READERS = Set.of(
             "sensor/ScienceHud.java",
             "bridge/TacticalConsoleScreen.java",
-            // ADR-0127: the seated pilot's canopy overlay and hologram rig read the same published tracker.
-            "seat/holo/SeatCanopyHud.java",
+            // ADR-0127: the seated pilot's screen HUD (Amendment 1) and hologram rig read the same published tracker.
+            "seat/holo/SeatScreenHud.java",
             "seat/holo/SeatHoloRenderer.java");
 
     @Test
