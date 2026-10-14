@@ -176,9 +176,9 @@ camera up again in the ship's frame and turns the view by the ship's rotation. T
 **Live check.** `verification/command-cockpit/capture.sh` presses V while seated in the Halcyon. It asserts from the
 client's own camera that:
 
-- the camera stands more than 8 m from the pilot's eye, detached, while the pilot stays seated and the screen HUD has
-  given way;
+- the camera stands more than 8 m from the chair (in world space), detached, while the pilot stays seated and the
+  screen HUD has given way;
 - it stays behind her while she turns;
-- a second V brings it back to the seat (under 1.5 m, not detached) and the screen HUD.
+- a second V brings it back to the seat (within 2.5 m of the chair, not detached) and the screen HUD.
 
 It photographs `22c-chase-view` and `22d-chase-turning`.

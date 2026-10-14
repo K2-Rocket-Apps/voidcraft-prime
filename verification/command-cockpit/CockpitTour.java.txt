@@ -436,13 +436,17 @@ public final class CockpitTour {
 
     /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */
     /**
-     * Logs where this frame's camera stands against the seated player's own eye, whether it is detached, and whether
+     * Logs where this frame's camera stands against the chair it is seated in, whether it is detached, and whether
      * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera.
      */
     private static void chase(Minecraft client, String label) {
         net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
-        Vec3 eye = client.player.getEyePosition();
-        double distance = camera.getPosition().distanceTo(eye);
+        // Measured from the chair in world space: a rider's own position is in the shipyard, not the world.
+        Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                .orElse(new org.joml.Matrix4d());
+        Vector3d seat = toWorld.transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 0.5,
+                chair.getZ() + 0.5));
+        double distance = camera.getPosition().distanceTo(new Vec3(seat.x, seat.y, seat.z));
         LOGGER.info("{} chase {} distance {} detached={} seated={} chaseOn={} cockpitHud={}", TAG, label,
                 String.format(Locale.ROOT, "%.1f", distance), camera.isDetached(), SeatClientState.seated(),
                 dev.voidcraft.adapter.fabric.client.seat.SeatChaseView.on(),

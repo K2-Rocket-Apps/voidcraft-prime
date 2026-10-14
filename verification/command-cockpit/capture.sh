@@ -144,8 +144,8 @@ check(on is not None and distance(on) > 8.0 and "detached=true" in on and "seate
       f"V while seated put the camera behind the ship, detached, still seated, the screen HUD given way ({on})")
 check(turning is not None and distance(turning) > 8.0 and "detached=true" in turning,
       f"it stayed behind her while she turned ({turning})")
-check(off is not None and 0.0 <= distance(off) < 1.5 and "detached=false" in off and "cockpitHud=true" in off,
-      f"a second V brought it back to the seat and the screen HUD ({off})")
+check(off is not None and 0.0 <= distance(off) < 2.5 and "detached=false" in off and "cockpitHud=true" in off,
+      f"a second V brought it back to the seat (within 2.5 m of the chair) and the screen HUD ({off})")
 PY
 timed_out="$(grep -c "hold ended: timed out" "${out}/tour.txt")"
 [ "${timed_out}" -eq 0 ] || echo "FAIL: ${timed_out} wait(s) timed out"
