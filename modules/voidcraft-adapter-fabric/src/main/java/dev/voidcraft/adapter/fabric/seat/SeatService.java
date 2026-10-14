@@ -399,6 +399,25 @@ public final class SeatService {
         return SEATED.containsKey(player.getUUID());
     }
 
+    /**
+     * The stations of every occupied chair, for the crew view (plan §6.5): an occupied chair is a display of its
+     * ship's bridge picture to the crew standing beside it.
+     *
+     * @return the occupied chairs' stations, at most one per seated player
+     */
+    public static List<dev.voidcraft.model.station.StationId> occupiedStations() {
+        List<dev.voidcraft.model.station.StationId> stations = new java.util.ArrayList<>(SEATED.size());
+        for (Seated seated : SEATED.values()) {
+            seated.station.ifPresent(stations::add);
+        }
+        return stations;
+    }
+
+    /** @return every player sitting in a chair, a copy */
+    public static java.util.Set<UUID> seatedPlayers() {
+        return java.util.Set.copyOf(SEATED.keySet());
+    }
+
     /** @return how many players sit in chairs on this server */
     public static int seatedCount() {
         return SEATED.size();

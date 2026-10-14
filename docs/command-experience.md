@@ -141,8 +141,15 @@ fade.
   report.
 - Decoys look exactly like contacts with the same disclosed fields.
 
-**Other players see none of this yet.** The crew view of a chair's shared projections is plan Phase 2b, and it needs
-an entitled crew-status projection first.
+**What crew beside the chair see.** A crew member standing within 6 m of someone else's occupied chair, aboard the
+same ship and not seated themselves, sees its projections drawn from their own feeds (ADR-0127 Amendment 2):
+
+- the target glass, the contact stack and the radar globe, from the bridge picture any wall screen shows them;
+- the status strip's alerts, from their own alert feed;
+- the two focus displays as frames and noise, never a value;
+- the own-ship glass reading NO FEED, until the crew-status projection exists.
+
+Only the nearest such chair is drawn.
 
 ## Evidence
 
@@ -160,7 +167,8 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - animated emitter pods and grips;
   - fitted to the crewed bridges;
   - owner visual sign-off.
-- **The crew's view of a chair (Phase 2b).**
+- **The crew's view of a chair, completed (Phase 2b):** the crew-status projection for the own-ship glass, and a
+  two-client live check.
 - **The real 3D target hull (M-E):** a disclosed, exterior-only `HULL_SILHOUETTE`, replacing the class glyph.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.

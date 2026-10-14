@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
 
@@ -43,6 +44,12 @@ public final class TacticalPictures {
      * sent.
      */
     public static final double DISPLAY_READ_RADIUS_METRES = 48.0;
+
+    /**
+     * How near an occupied command chair a crew member stands to read its shared projections (plan §6.5, D14): six
+     * metres, the projections' own size, against a wall screen's forty-eight.
+     */
+    public static final double CHAIR_READ_RADIUS_METRES = 6.0;
 
     private TacticalPictures() {
     }
@@ -138,6 +145,34 @@ public final class TacticalPictures {
             }
         }
         return recipients;
+    }
+
+    /**
+     * Who reads the ship's picture through an occupied command chair (plan §6.5, D14): an online player aboard that
+     * ship, within {@link #CHAIR_READ_RADIUS_METRES} of one of its occupied chairs, who is not sitting in a chair
+     * themselves. A seated player's own seat feeds already carry everything the picture would, so a chair adds no
+     * reader there; anyone not aboard that ship reads nothing through it, however near they stand.
+     *
+     * @param aboard which ship each online player is standing on
+     * @param online whether an actor id has a live connection
+     * @param seated every actor sitting in a chair
+     * @param chairsOf the cells of each ship's occupied chairs
+     * @param canRead whether an actor is within {@link #CHAIR_READ_RADIUS_METRES} of a cell on a ship
+     * @return the ship each entitled actor is shown, in the order {@code aboard} lists them
+     */
+    public static Map<Long, ShipKey> chairReaders(
+            Map<Long, ShipKey> aboard,
+            LongPredicate online,
+            Set<Long> seated,
+            Map<ShipKey, List<BlockCell>> chairsOf,
+            Reach canRead) {
+        Objects.requireNonNull(seated, "seated");
+        Objects.requireNonNull(chairsOf, "chairsOf");
+        if (chairsOf.isEmpty()) {
+            return Map.of();
+        }
+        return recipients(aboard, actor -> online.test(actor) && !seated.contains(actor),
+                ship -> chairsOf.getOrDefault(ship, List.of()), canRead);
     }
 
     /** Whether an actor stands within the read radius of one display cell on one ship. */

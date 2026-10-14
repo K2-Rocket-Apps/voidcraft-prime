@@ -274,7 +274,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
   `scripts/render-hull-shapes.py` generates (ADR-0127 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
-  GUI scale 3).
+  GUI scale 3). Crew standing within 6 m of someone else's occupied chair are sent the bridge picture
+  (`TacticalPictures.chairReaders`). `CrewRigRenderer` paints that chair's shared sheets from their own copy and its
+  focus displays as noise (ADR-0127 Amendment 2).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a

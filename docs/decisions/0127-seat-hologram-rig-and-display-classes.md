@@ -133,6 +133,8 @@ The fold that produces these values is `SeatHudModel`, which is pure and tested.
 where bystanders see the SHARED projections from their *own* entitled feeds and PRIVATE projections as shapes only,
 is not implemented. It needs Phase 2b's entitled crew-status projection. `RigPanel.shared()` already classifies each
 projection, so that work only has to add a reader. Until it lands, nothing about another player's rig reaches anyone.
+*(Amendment 2 builds the part that needs no new feed: an occupied chair is a 6 m display of the bridge picture, and
+a bystander's client paints its shared sheets from that.)*
 
 ### D7. Budgets
 
@@ -291,3 +293,55 @@ occupant's own first-person view only:
 - a blackout and the shutdown.
 
 It films the run as `cockpit.mp4`.
+
+## Amendment 2 (2026-10-14): the crew's view of an occupied chair, version 1
+
+**Why.** D6 left the shared crew view (plan §6.5, D14) to Phase 2b. This amendment builds the part of it that needs
+no new feed. The own-ship part still waits on the crew-status projection.
+
+**C1. An occupied chair is a display of its ship's bridge picture.**
+
+- While a chair is occupied, the server treats it as one more display of the ship's ADR-0066 tactical picture.
+- It is read from `TacticalPictures.CHAIR_READ_RADIUS_METRES`, 6 m, instead of a wall screen's 48.
+- `TacticalPictures.chairReaders` names who reads through it: an online player aboard that ship, within 6 m of one
+  of its occupied chairs, who is not sitting in a chair themselves.
+  - A seated player is never a reader through a chair. Their own seat's feeds already carry everything the picture
+    would.
+  - Anyone not aboard reads nothing through a chair.
+- The picture is the one a wall screen shows, under ADR-0066 D2's rule. A chair therefore discloses nothing a
+  physical display on the same bridge does not.
+- `TacticalPictureReplicationHook` reads the occupied chairs (`SeatService.occupiedStations`) and the seated players
+  once a refresh, not once a reader.
+- A reader who walks away is sent the existing clear.
+
+**C2. A bystander's client paints the chair from its own copy.**
+
+- `CrewRigRenderer` draws the nearest other occupied chair within 6 m of the camera, and only while the viewer is
+  not seated.
+- It draws at most one chair, into its own texture set.
+- **Shared sheets** are painted from the viewer's own `TacticalPictureClientState`:
+  - the target glass and contact stack;
+  - the status strip's alerts, which are the viewer's own `ship_alerts` (ADR-0056);
+  - the radar globe.
+- **Private sheets** (`RigPanel.LEFT_MFD`, `RIGHT_MFD`; `RigPanelSharingTest`) are painted by
+  `SeatPanelPainter.paintShapeOnly`, which takes no input but the panel and a noise seed. A bystander sees frames and
+  moving noise, never a value.
+- **The own-ship glass** (shields, damage, power) reads NO FEED. Its data belongs to the crew-status projection,
+  which does not exist yet, and it never borrows the occupant's feeds.
+- A chair whose ship the client has no transform for is not drawn.
+
+**C3. What this does not do yet:**
+
+- **The crew-status projection.** Plan Phase 2b's `CrewStatusProjection` (shield faces, coarse damage, power summary,
+  crew-filtered) is not built. Until it is, a bystander sees the occupant's chair without own-ship values.
+- **Crew-only chairs (D14's option).** A chair is read on the same terms as a wall screen. A boarder 6 m from an
+  occupied chair reads the picture, as they would at a viewscreen.
+- **Live evidence.** The view has not been run live with two clients. `verification/command-chair/` (plan Phase 6)
+  is that check, and it does not exist yet.
+- **Frame time.** The second rig's frame cost is unmeasured.
+
+**Tests:**
+
+- `TacticalPicturesTest.chairReaders`: the occupant, a player out of reach, an offline player and another ship's
+  crew read nothing.
+- `RigPanelSharingTest`: exactly the two focus displays are private.

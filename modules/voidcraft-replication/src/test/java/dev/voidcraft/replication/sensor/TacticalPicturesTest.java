@@ -95,6 +95,29 @@ class TacticalPicturesTest {
     }
 
     @Test
+    @DisplayName("an occupied chair is read by crew beside it aboard her, never by its occupant or another ship's")
+    void chairReaders() {
+        BlockCell chair = new BlockCell(0, 3, 4);
+        Map<Long, ShipKey> aboard = new LinkedHashMap<>();
+        aboard.put(20L, ENDEAVOUR);
+        aboard.put(21L, ENDEAVOUR);
+        aboard.put(22L, ENDEAVOUR);
+        aboard.put(23L, ENDEAVOUR);
+        aboard.put(24L, RAIDER);
+        Map<Long, ShipKey> shown = TacticalPictures.chairReaders(aboard,
+                actor -> actor != 23L,
+                Set.of(21L),
+                Map.of(ENDEAVOUR, List.of(chair)),
+                (actor, ship, cell) -> actor != 22L && ship.equals(ENDEAVOUR) && cell.equals(chair));
+        assertEquals(Map.of(20L, ENDEAVOUR), shown,
+                "21 sits in it, 22 stands out of reach, 23 is offline, 24 is aboard a ship with no occupied chair");
+        assertEquals(Map.of(), TacticalPictures.chairReaders(aboard, actor -> true, Set.of(), Map.of(),
+                (actor, ship, cell) -> true), "no occupied chair, no reader through one");
+        assertTrue(TacticalPictures.CHAIR_READ_RADIUS_METRES < TacticalPictures.DISPLAY_READ_RADIUS_METRES,
+                "a chair is read from beside it, a wall screen from across the bridge");
+    }
+
+    @Test
     @DisplayName("the cadence sends once, holds an unchanged picture, and goes out at once when manning changes")
     void cadence() {
         TacticalPictureCadence cadence = new TacticalPictureCadence();

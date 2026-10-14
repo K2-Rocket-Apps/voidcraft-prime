@@ -23,6 +23,7 @@ public final class SeatClientRegistrations {
         SeatInput.register();
         ClientTickEvents.END_CLIENT_TICK.register(SeatInput::tick);
         SeatHoloRenderer.registerAll();
+        dev.voidcraft.adapter.fabric.client.seat.holo.CrewRigRenderer.registerAll();
         SeatCanopyHud.registerAll();
     }
 }

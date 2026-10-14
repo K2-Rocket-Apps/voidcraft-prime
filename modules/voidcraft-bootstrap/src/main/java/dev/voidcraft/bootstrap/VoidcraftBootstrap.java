@@ -1623,6 +1623,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // players standing where they can read them.
         TacticalPictureReplicationHook tacticalPictureReplication =
                 new TacticalPictureReplicationHook(server, ships, bridgeStatus.displays());
+        // Plan §6.5: an occupied chair shows its ship's picture to the crew standing beside it, from their own feed.
+        tacticalPictureReplication.useChairs(() -> {
+            java.util.Map<ShipKey, java.util.List<dev.voidcraft.model.space.BlockCell>> cells =
+                    new java.util.LinkedHashMap<>();
+            for (dev.voidcraft.model.station.StationId station
+                    : dev.voidcraft.adapter.fabric.seat.SeatService.occupiedStations()) {
+                stations.descriptor(station).ifPresent(descriptor -> cells
+                        .computeIfAbsent(descriptor.ship(), ship -> new java.util.ArrayList<>())
+                        .add(descriptor.cell()));
+            }
+            return cells;
+        }, () -> {
+            java.util.Set<Long> sitting = new java.util.HashSet<>();
+            for (java.util.UUID player : dev.voidcraft.adapter.fabric.seat.SeatService.seatedPlayers()) {
+                sitting.add(dev.voidcraft.model.actor.ActorKeys.fromUuid(player).value());
+            }
+            return sitting;
+        });
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is

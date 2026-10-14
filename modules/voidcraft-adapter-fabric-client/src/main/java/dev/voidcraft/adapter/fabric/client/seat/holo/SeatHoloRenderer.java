@@ -250,7 +250,7 @@ public final class SeatHoloRenderer {
                 int order = 0;
                 for (RigPanel panel : SHEETS) {
                     HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
-                    drawSheet(draw, panel, sheet, look, accessibility);
+                    drawSheet(draw, TEXTURES, panel, sheet, look, accessibility);
                 }
             }
             drawLenses(draw, look);
@@ -355,7 +355,7 @@ public final class SeatHoloRenderer {
     // ------------------------------------------------------------------ drawing
 
     /** One frame's way from seat-local metres to the vertex buffer. */
-    private static final class Draw {
+    static final class Draw {
         final SeatFrame frame;
         final Matrix4dc shipToWorld;
         final double cameraX;
@@ -386,8 +386,8 @@ public final class SeatHoloRenderer {
         }
     }
 
-    private static void drawSheet(Draw draw, RigPanel panel, HoloRigLifecycle.Frame sheet, HoloRigLifecycle.Frame rig,
-            AccessibilityConfig accessibility) {
+    static void drawSheet(Draw draw, SeatPanelTextures textures, RigPanel panel, HoloRigLifecycle.Frame sheet,
+            HoloRigLifecycle.Frame rig, AccessibilityConfig accessibility) {
         if (sheet.brackets() <= 0.0 && sheet.content() <= 0.0) {
             return;
         }
@@ -396,7 +396,7 @@ public final class SeatHoloRenderer {
         double[] point = new double[3];
         // Glass, then content.
         Tesselator tesselator = Tesselator.getInstance();
-        int texture = TEXTURES.texture(panel);
+        int texture = textures.texture(panel);
         if (texture != 0 && sheet.content() > 0.0) {
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             RenderSystem.setShaderTexture(0, texture);
@@ -492,7 +492,7 @@ public final class SeatHoloRenderer {
         return draw.at(point);
     }
 
-    private static void drawLenses(Draw draw, HoloRigLifecycle.Frame look) {
+    static void drawLenses(Draw draw, HoloRigLifecycle.Frame look) {
         if (look.lens() <= 0.0) {
             return;
         }
@@ -522,7 +522,7 @@ public final class SeatHoloRenderer {
         }
     }
 
-    private static void drawRing(Draw draw, HoloRigLifecycle.Frame look) {
+    static void drawRing(Draw draw, HoloRigLifecycle.Frame look) {
         if (look.ring() < 0.0 || look.ringAlpha() <= 0.0) {
             return;
         }
@@ -558,7 +558,7 @@ public final class SeatHoloRenderer {
      * The boot's projection beams: from the emitter in the dash below the globe, a fan of light rising to the globe's
      * equator while the rig projects itself, fading as it settles.
      */
-    private static void drawBeams(Draw draw, HoloRigLifecycle.Frame look) {
+    static void drawBeams(Draw draw, HoloRigLifecycle.Frame look) {
         double strength = look.globe() > 0.0 && look.globe() < 1.0 ? 1.0 - look.globe() : look.scan() >= 0.0 ? 0.6
                 : 0.0;
         if (strength <= 0.0) {
@@ -613,7 +613,7 @@ public final class SeatHoloRenderer {
         }
     }
 
-    private static void drawGlobe(Draw draw, HoloRigLifecycle.Frame look, RadarGlobe.Picture picture,
+    static void drawGlobe(Draw draw, HoloRigLifecycle.Frame look, RadarGlobe.Picture picture,
             AccessibilityConfig accessibility, double seconds) {
         if (look.globe() <= 0.0) {
             return;
@@ -691,7 +691,7 @@ public final class SeatHoloRenderer {
         }
     }
 
-    private static int colourOf(Optional<IffRelation> relation, AccessibilityConfig accessibility) {
+    static int colourOf(Optional<IffRelation> relation, AccessibilityConfig accessibility) {
         if (relation.isEmpty()) {
             return UNKNOWN;
         }

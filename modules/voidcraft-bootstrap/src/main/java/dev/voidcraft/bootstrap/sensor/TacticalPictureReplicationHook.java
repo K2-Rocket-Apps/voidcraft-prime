@@ -17,9 +17,11 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.sensor.TacticalPictureCadence;
 import dev.voidcraft.replication.sensor.TacticalPictures;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -51,6 +53,8 @@ public final class TacticalPictureReplicationHook {
     private final Map<Long, Long> lastEngineIdOf = new LinkedHashMap<>();
     private Map<Long, ShipKey> readers = Map.of();
     private long lastRefresh = Long.MIN_VALUE;
+    private Supplier<Map<ShipKey, List<BlockCell>>> chairs = Map::of;
+    private Supplier<Set<Long>> seated = Set::of;
 
     /**
      * @param server the live server, used to list online players
@@ -62,6 +66,25 @@ public final class TacticalPictureReplicationHook {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.displays = Objects.requireNonNull(displays, "displays");
+    }
+
+    /**
+     * Occupied command chairs are displays too (plan §6.5, D14): a crew member within
+     * {@link TacticalPictures#CHAIR_READ_RADIUS_METRES} of one is shown the ship's picture, which is what their own
+     * client paints into that chair's shared projections. The occupant is not a reader through it: their own seat's
+     * feeds already carry everything the picture would.
+     *
+     * <p>Both are read once a refresh, not once a reader.
+     *
+     * @param occupied each ship's occupied chairs, as ship-local cells
+     * @param seatedActors every actor sitting in a chair
+     * @return this hook
+     */
+    public TacticalPictureReplicationHook useChairs(
+            Supplier<Map<ShipKey, List<BlockCell>>> occupied, Supplier<Set<Long>> seatedActors) {
+        this.chairs = Objects.requireNonNull(occupied, "occupied");
+        this.seated = Objects.requireNonNull(seatedActors, "seatedActors");
+        return this;
     }
 
     /**
@@ -100,8 +123,14 @@ public final class TacticalPictureReplicationHook {
                         .filter(active::containsKey)
                         .ifPresent(ship -> aboard.put(player.getKey(), ship));
             }
-            readers = Map.copyOf(TacticalPictures.recipients(aboard, online::containsKey, displays::live,
-                    (actor, ship, display) -> reads(actor, active.get(ship), display)));
+            Map<Long, ShipKey> reading = new LinkedHashMap<>(TacticalPictures.recipients(aboard, online::containsKey,
+                    displays::live, (actor, ship, display) -> reads(actor, active.get(ship), display,
+                            TacticalPictures.DISPLAY_READ_RADIUS_METRES)));
+            TacticalPictures.chairReaders(aboard, online::containsKey, seated.get(), chairs.get(),
+                    (actor, ship, chair) -> reads(actor, active.get(ship), chair,
+                            TacticalPictures.CHAIR_READ_RADIUS_METRES))
+                    .forEach(reading::putIfAbsent);
+            readers = Map.copyOf(reading);
             displays.roll();
         }
         int queued = 0;
@@ -140,12 +169,12 @@ public final class TacticalPictureReplicationHook {
         lastEngineIdOf.remove(id);
     }
 
-    private boolean reads(long actor, ShipHandle ship, BlockCell display) {
+    private boolean reads(long actor, ShipHandle ship, BlockCell display, double radius) {
         if (ship == null) {
             return false;
         }
         ShipResult<ProximityVerdict> verdict = ships.proximity().evaluate(new ProximityQuery(
-                new ActorKey(actor), ship, display, TacticalPictures.DISPLAY_READ_RADIUS_METRES));
+                new ActorKey(actor), ship, display, radius));
         return verdict.isAvailable() && verdict.orElseThrow() == ProximityVerdict.WITHIN;
     }
 }
