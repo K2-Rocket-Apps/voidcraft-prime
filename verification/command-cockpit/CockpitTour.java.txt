@@ -273,16 +273,19 @@ public final class CockpitTour {
         // forward shield through the shield system (`shield hit`: the region's real charge is drained and the
         // committed impact is what the bubble and the HUD draw), just off her nose where the canopy looks.
         double[] across = {-1.5, 0.0, 1.5, 0.5};
+        // A developer command's chat echo is no part of the cockpit, so it is not shown while the impacts land.
+        add("under-fire", 2, () -> command(client, "gamerule sendCommandFeedback false"));
         for (int i = 0; i < 4; i++) {
             int n = i;
             add("under-fire", 30, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
             add("under-fire", 3, () -> {
                 Vector3d at = local(client, across[n], 0.6, 6.5);
-                command(client, String.format(Locale.ROOT, "voidcraftdev shield hit here %.2f %.2f %.2f 70",
+                command(client, String.format(Locale.ROOT, "voidcraftdev shield hit here %.2f %.2f %.2f 320",
                         at.x, at.y, at.z));
             });
             add("under-fire", 2, () -> grab(client, "19-under-fire-" + n));
         }
+        add("under-fire", 2, () -> command(client, "gamerule sendCommandFeedback true"));
         // The focus modes.
         add("mode-power", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
         add("mode-power", 2, () -> grab(client, "20-mode-power"));

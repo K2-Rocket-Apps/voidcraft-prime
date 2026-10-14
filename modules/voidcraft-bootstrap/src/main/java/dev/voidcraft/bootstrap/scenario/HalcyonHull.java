@@ -276,11 +276,6 @@ public final class HalcyonHull {
             ship.fill(new BlockCell(-HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(-HALF_WIDTH, 3, BOW), CANOPY);
             ship.fill(new BlockCell(HALF_WIDTH, 1, CANOPY_FROM), new BlockCell(HALF_WIDTH, 3, BOW), CANOPY);
             ship.fill(new BlockCell(-3, 2, BOW), new BlockCell(3, 3, BOW), CANOPY);
-            // The windshield's frame: a plated pillar at each forward corner, where the side glass meets the front,
-            // so the seated pilot sees space framed by the canopy rather than a box of glass.
-            for (int side : new int[] {-HALF_WIDTH, HALF_WIDTH}) {
-                ship.fill(new BlockCell(side, 2, BOW), new BlockCell(side, 3, BOW), PLATING);
-            }
             // The dash: a plated coaming under the windshield, below the pilot's eye, that carries the nose
             // sensor's feed; and the chin's top row the fairing is cut from.
             ship.fill(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW), PLATING);

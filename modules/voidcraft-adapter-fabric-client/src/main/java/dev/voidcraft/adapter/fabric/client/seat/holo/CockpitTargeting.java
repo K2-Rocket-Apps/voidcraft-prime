@@ -115,21 +115,27 @@ final class CockpitTargeting {
     private static void bracket(HudInk ink, OverlayMark mark, int rgb, double s, long nowMs, boolean still) {
         double x = mark.x();
         double y = mark.y();
-        double h = Math.max(5.0, mark.halfSize());
-        // The box is as wide as the fix is loose; its corners stay short and fine whatever its size, so a loose fix
-        // close by never draws heavy lines across the view.
-        double arm = Math.min(10.0, Math.max(2.5, h * 0.42));
-        double edge = h > 40.0 ? s * 0.6 : s;
+        double fix = Math.max(5.0, mark.halfSize());
+        // A tight bracket on the believed position; when the fix is looser than that, its uncertainty is a faint
+        // broken ring round it, so a loose fix reads honestly without corners floating far from the ship.
+        double h = Math.min(fix, 11.0);
+        double arm = Math.max(2.5, h * 0.45);
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 double cx = x + sx * h;
                 double cy = y + sy * h;
-                ink.line(cx, cy, cx - sx * arm, cy, rgb, edge);
-                ink.line(cx, cy, cx, cy - sy * arm, rgb, edge);
+                ink.line(cx, cy, cx - sx * arm, cy, rgb, s);
+                ink.line(cx, cy, cx, cy - sy * arm, rgb, s);
+            }
+        }
+        if (fix > h + 3.0) {
+            for (int i = 0; i < 16; i++) {
+                double a0 = i * Math.PI / 8.0;
+                ink.arc(x, y, fix, a0, a0 + Math.PI / 16.0, rgb, s * 0.3);
             }
         }
         // The designator, the lock and its progress hug the believed position itself, not the box.
-        double ring = Math.min(h * 0.8, 13.0);
+        double ring = h + 5.0;
         if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
             double top = y - ring - 4.0;
             ink.line(x - 3.0, top - 3.0, x, top, rgb, s);
@@ -206,7 +212,7 @@ final class CockpitTargeting {
         };
         String closing = mark.closing() ? String.format(Locale.ROOT, "  %+.0f", -mark.closingMetresPerSecond()) : "";
         String label = "#" + mark.token().value() + (range.isEmpty() ? "" : "  " + range) + closing;
-        double h = mark.kind() == OverlayMark.Kind.BRACKET ? Math.max(5.0, mark.halfSize()) : 6.0;
+        double h = mark.kind() == OverlayMark.Kind.BRACKET ? Math.min(Math.max(5.0, mark.halfSize()), 11.0) + 5.0 : 6.0;
         double x = mark.x() + h + 3.0;
         double y = mark.y() - h - ink.line * 0.2;
         Component text = Component.literal(label);
