@@ -34,7 +34,13 @@ public final class SeatChaseView {
         on = false;
     }
 
-    /** @return whether the pilot asked for the chase view and is seated */
+    /**
+     * Whether the pilot asked for the chase view and is seated. The camera is the chase camera only when
+     * {@link #camera} has a pose as well; what the screen draws follows {@code HelmFlightView.chasing}, this frame's
+     * camera, not this.
+     *
+     * @return whether it is asked for
+     */
     public static boolean on() {
         return on && SeatClientState.seated();
     }

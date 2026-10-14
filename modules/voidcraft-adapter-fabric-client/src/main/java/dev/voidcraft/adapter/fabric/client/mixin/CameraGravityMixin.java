@@ -25,7 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * a player mounted on a ship, applied to a player standing in a field.
  *
  * <p>Task #34 (ADR-0099): while the Helm's flight view is up, the camera is its chase camera instead, behind and
- * above the ship, and detached, so the pilot's own hand is not drawn across it.
+ * above the ship, and detached, so the pilot's own hand is not drawn across it. ADR-0125 Amendment 2: so is a seated
+ * pilot's chase view, whose pose {@code GameRendererSeatChaseMixin} puts back after the ship mount.
  */
 @Mixin(Camera.class)
 public abstract class CameraGravityMixin {

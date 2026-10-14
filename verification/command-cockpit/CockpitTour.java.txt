@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -305,8 +306,9 @@ public final class CockpitTour {
         add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
         add("chase", 6, () -> chase(client, "on"));
         add("chase", 2, () -> grab(client, "22c-chase-view"));
-        add("chase", 30, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_D), 25));
-        add("chase", 2, () -> chase(client, "turning"));
+        // She yaws right on the Helm's yaw key, held 45 ticks, and is sampled near the end of the turn.
+        add("chase", 4, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 45));
+        add("chase", 38, () -> chase(client, "turning"));
         add("chase", 2, () -> grab(client, "22d-chase-turning"));
         add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
         add("chase", 6, () -> chase(client, "off"));
@@ -434,25 +436,35 @@ public final class CockpitTour {
         }
     }
 
-    /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */
     /**
      * Logs where this frame's camera stands against the chair it is seated in, whether it is detached, and whether
-     * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera.
+     * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera; and her
+     * heading, and how far the camera's line to the chair is off her bow, so it can tell the camera is behind her.
      */
     private static void chase(Minecraft client, String label) {
         net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+        if (transform.isEmpty()) {
+            LOGGER.info("{} chase {} no transform", TAG, label);
+            return;
+        }
         // Measured from the chair in world space: a rider's own position is in the shipyard, not the world.
-        Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
-                .orElse(new org.joml.Matrix4d());
-        Vector3d seat = toWorld.transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 0.5,
+        Vector3d seat = transform.get().transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 0.5,
                 chair.getZ() + 0.5));
-        double distance = camera.getPosition().distanceTo(new Vec3(seat.x, seat.y, seat.z));
-        LOGGER.info("{} chase {} distance {} detached={} seated={} chaseOn={} cockpitHud={}", TAG, label,
-                String.format(Locale.ROOT, "%.1f", distance), camera.isDetached(), SeatClientState.seated(),
-                dev.voidcraft.adapter.fabric.client.seat.SeatChaseView.on(),
-                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud());
+        Vec3 at = camera.getPosition();
+        double distance = at.distanceTo(new Vec3(seat.x, seat.y, seat.z));
+        Vector3d bow = transform.get().transformDirection(new Vector3d(0, 0, 1));
+        double heading = Math.toDegrees(Math.atan2(bow.x, bow.z));
+        double toChair = Math.toDegrees(Math.atan2(seat.x - at.x, seat.z - at.z));
+        double off = Math.abs(((toChair - heading) % 360 + 540) % 360 - 180);
+        LOGGER.info("{} chase {} distance {} detached={} seated={} chaseOn={} cockpitHud={} heading {} offBow {}",
+                TAG, label, String.format(Locale.ROOT, "%.1f", distance), camera.isDetached(),
+                SeatClientState.seated(), dev.voidcraft.adapter.fabric.client.seat.SeatChaseView.on(),
+                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud(),
+                String.format(Locale.ROOT, "%.1f", heading), String.format(Locale.ROOT, "%.1f", off));
     }
 
+    /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */
     private static void where(Minecraft client, String label) {
         net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
         Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId)

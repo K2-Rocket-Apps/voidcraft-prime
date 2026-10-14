@@ -11,7 +11,7 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.SeatShipHologram;
-import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
@@ -159,7 +159,7 @@ public final class SeatHoloRenderer {
         // Seated, or folding away in the moment after standing up: the fold is the HUD's own to draw.
         return LIFECYCLE.visible()
                 && (SeatClientState.seated() || LIFECYCLE.state() == HoloRigLifecycle.State.SHUTTING_DOWN)
-                && Minecraft.getInstance().options.getCameraType().isFirstPerson() && !SeatChaseView.on();
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson() && !HelmFlightView.chasing();
     }
 
     /** @return this frame's HUD scene, empty while no rig is drawn */
@@ -178,7 +178,9 @@ public final class SeatHoloRenderer {
         long now = Util.getMillis();
         Optional<BlockPos> chair = SeatClientState.chair();
         // The chase view stands outside her, as third person does: the rig is drawn round the chair, not as the HUD.
-        boolean firstPerson = minecraft.options.getCameraType().isFirstPerson() && !SeatChaseView.on();
+        // Only while this frame's camera really is the chase camera: asked for, but with her not yet rendered, the
+        // camera is still the seat's, and so is the HUD.
+        boolean firstPerson = minecraft.options.getCameraType().isFirstPerson() && !HelmFlightView.chasing();
         // Lit whatever the camera: in first person the rig is the screen HUD, in third person it stands round the
         // chair.
         boolean lit = chair.isPresent() && SeatClientState.status().isPresent();
