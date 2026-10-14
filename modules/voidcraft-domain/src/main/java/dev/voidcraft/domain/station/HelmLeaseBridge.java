@@ -46,7 +46,7 @@ import java.util.Set;
  * if this bridge was never registered.
  */
 @CalledOn(ThreadRole.GAME)
-public final class HelmLeaseBridge implements StationLeaseListener {
+public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaims.FlightHandover {
 
     /**
      * The roles a server grants the flight token to (ADR-0125): the Helm, and the Conn, whose one seat flies a
@@ -58,6 +58,10 @@ public final class HelmLeaseBridge implements StationLeaseListener {
     private final HelmCommands helm;
     private final Set<StationRole> flightRoles;
     private final Map<ShipKey, Long> controlling = new LinkedHashMap<>();
+    /** Each ship's latest live flight-role lease, held or not: who the token goes back to after a claim. */
+    private final Map<ShipKey, ControlLease> pilots = new LinkedHashMap<>();
+    /** Each ship whose token a Captain's FLIGHT claim holds, and the claiming lease (ADR-0127). */
+    private final Map<ShipKey, Long> claimed = new LinkedHashMap<>();
     private long refusedBindings;
 
     /**
@@ -113,6 +117,7 @@ public final class HelmLeaseBridge implements StationLeaseListener {
         if (!flightRoles.contains(lease.role())) {
             return;
         }
+        pilots.put(lease.ship(), lease);
         long incumbent = controlling.getOrDefault(lease.ship(), 0L);
         if (incumbent != 0L
                 && incumbent != lease.id()
@@ -135,6 +140,10 @@ public final class HelmLeaseBridge implements StationLeaseListener {
         if (!flightRoles.contains(lease.role())) {
             return;
         }
+        ControlLease pilot = pilots.get(lease.ship());
+        if (pilot != null && pilot.id() == lease.id()) {
+            pilots.remove(lease.ship());
+        }
         // Revoke only when the ending lease is still the one control is bound to. An
         // unconditional revoke would let a late-arriving end event for a superseded lease strip
         // control from the successor that already holds it.
@@ -150,6 +159,52 @@ public final class HelmLeaseBridge implements StationLeaseListener {
             controlling.remove(lease.ship());
         } else {
             refusedBindings++;
+        }
+    }
+
+    /**
+     * A Captain's FLIGHT claim (ADR-0127): the token is handed from whoever holds it to the claiming lease, with the
+     * autopilot set aside for it as on any handover (ADR-0091).
+     */
+    @Override
+    public boolean claim(ShipHandle ship, ControlLease claimant, TickStamp tick) {
+        if (helm.tokenOf(ship.ship()).isPresent()
+                && !helm.handOver(HelmCommandOrigin.SERVER, ship, tick).isAvailable()) {
+            refusedBindings++;
+            return false;
+        }
+        if (!helm.grant(HelmCommandOrigin.SERVER, ship, claimant.actor(), claimant.id(), tick).isAvailable()) {
+            refusedBindings++;
+            return false;
+        }
+        controlling.put(ship.ship(), claimant.id());
+        claimed.put(ship.ship(), claimant.id());
+        return true;
+    }
+
+    /**
+     * The FLIGHT claim's end: the token leaves the claiming lease and goes back to the ship's live flight station, if
+     * one still holds a lease, with the course handed on to it; with none it is revoked.
+     */
+    @Override
+    public void giveBack(ShipHandle ship, long claimant, TickStamp tick) {
+        if (claimed.remove(ship.ship(), claimant)
+                && helm.tokenOf(ship.ship()).filter(token -> token.id() == claimant).isPresent()) {
+            ControlLease pilot = pilots.get(ship.ship());
+            boolean handed = (pilot != null ? helm.handOver(HelmCommandOrigin.SERVER, ship, tick)
+                    : helm.revoke(HelmCommandOrigin.SERVER, ship, tick)).isAvailable();
+            controlling.remove(ship.ship());
+            if (!handed) {
+                refusedBindings++;
+                return;
+            }
+            if (pilot != null) {
+                if (helm.grant(HelmCommandOrigin.SERVER, ship, pilot.actor(), pilot.id(), tick).isAvailable()) {
+                    controlling.put(ship.ship(), pilot.id());
+                } else {
+                    refusedBindings++;
+                }
+            }
         }
     }
 }

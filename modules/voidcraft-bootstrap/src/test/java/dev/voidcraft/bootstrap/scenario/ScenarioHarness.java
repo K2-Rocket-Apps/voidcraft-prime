@@ -343,6 +343,9 @@ final class ScenarioHarness {
     final StationRegistry stations = new StationRegistry();
     final StationProtocol stationProtocol;
     final StationCommandBus stationBus;
+    /** The Flight token's bridge, and the Captain's console claims composed on it (ADR-0127). */
+    final HelmLeaseBridge helmLeases;
+    final dev.voidcraft.domain.station.ConsoleClaims consoleClaims;
     final StationTickDriver stationDriver;
     final StationGateway stationGateway;
     final SensorTickDriver sensorDriver;
@@ -672,7 +675,8 @@ final class ScenarioHarness {
         stationProtocol = new StationProtocol(stations, StationPolicy.standard(), StationPermissions.standard(),
                 world.proximity(), Optional.empty(), sides);
         helmCommands = new HelmCommands(helm);
-        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES));
+        helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
+        stationProtocol.addLeaseListener(helmLeases);
         PowerCommands powerCommands = new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =
                 new PowerAllocationCommands(allocation, new StationSwitchAuthority(stationProtocol));
@@ -743,6 +747,8 @@ final class ScenarioHarness {
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
+        consoleClaims = dev.voidcraft.domain.station.ConsoleClaims.composeOn(
+                stationProtocol, stationBus, helmLeases, sides);
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
@@ -754,6 +760,7 @@ final class ScenarioHarness {
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         world.lifecycle().addLifecycleListener(stationDriver);
         stationGateway = new StationGateway(stations, stationProtocol, stationBus, world.locator(), world.state());
+        stationGateway.useClaims(consoleClaims);
         engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
                 new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,

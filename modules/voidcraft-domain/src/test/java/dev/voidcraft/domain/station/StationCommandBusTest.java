@@ -144,6 +144,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.NAV_SET_TARGET));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SELECT_TARGET));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        bus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -422,6 +423,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SET_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SELECT_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

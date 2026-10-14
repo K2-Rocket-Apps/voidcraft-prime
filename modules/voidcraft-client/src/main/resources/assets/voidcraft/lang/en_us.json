@@ -1661,5 +1661,13 @@
   "voidcraft.seat.holo.compartments": "%s COMPARTMENTS",
   "voidcraft.seat.holo.components": "%s COMPONENTS",
   "voidcraft.seat.holo.repair_hint": "Repairs need a body: stand up",
-  "voidcraft.seat.holo.hint": "Hold %s to stand up, hold %s to release control"
+  "voidcraft.seat.holo.hint": "Hold %s to stand up, hold %s to release control",
+  "key.voidcraft.seat.claim_helm": "Command chair: take the Helm's controls",
+  "key.voidcraft.seat.claim_tactical": "Command chair: take Tactical's controls",
+  "key.voidcraft.seat.claim_engineering": "Command chair: take Engineering's controls",
+  "key.voidcraft.seat.claim_science": "Command chair: take Science's controls",
+  "key.voidcraft.seat.claim_return": "Command chair: hand every console back",
+  "message.voidcraft.seat.claims": "You hold: %s",
+  "message.voidcraft.seat.claims.none": "Every console's controls are back with its crew",
+  "message.voidcraft.console.refusal.domain_claimed": "the Captain has this console's controls"
 }

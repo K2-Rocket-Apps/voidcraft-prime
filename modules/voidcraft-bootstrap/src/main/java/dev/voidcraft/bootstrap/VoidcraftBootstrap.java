@@ -1252,8 +1252,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(hullImpactReplication);
         HelmCommands helmCommands = new HelmCommands(helm);
         // ADR-0125: a single-seat ship's Conn holds the stick as a Helm does.
-        stationProtocol.addLeaseListener(
-                new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES));
+        HelmLeaseBridge helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
+        stationProtocol.addLeaseListener(helmLeases);
         PowerCommands powerCommands =
                 new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =
@@ -1331,6 +1331,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
+        // ADR-0127: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
+        dev.voidcraft.domain.station.ConsoleClaims consoleClaims =
+                dev.voidcraft.domain.station.ConsoleClaims.composeOn(stationProtocol, stationBus, helmLeases,
+                        matchSides);
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1348,6 +1352,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
+        stationGateway.useClaims(consoleClaims);
         // ADR-0087: ENGAGE ALL is a crew of two server seats that fights through the same station
         // commands a person presses, and yields either console to any crew member who takes it.
         dev.voidcraft.application.automation.EngageAllAutomation engageAll =

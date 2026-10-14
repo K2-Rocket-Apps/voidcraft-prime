@@ -75,6 +75,26 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 Every press goes through the station pipeline under the seat's own session: the same stages, the same handlers, the
 same refusals as at a console.
 
+## Taking a console from the Captain's chair
+
+Seated in `voidcraft:command_chair`, the Captain can **claim** a console's controls for the chair
+([ADR-0127](decisions/0127-captain-console-claims.md)):
+
+| Key | Takes |
+|---|---|
+| K | the Helm (FLIGHT and NAVIGATION), with the flight token |
+| N | Tactical |
+| M | Engineering |
+| . | Science |
+| , | hands every claim back |
+
+- A claim is an ordinary station command (`command.claim_console`), audited and refused by name like any other.
+- While it stands, the console it was taken from is refused `DOMAIN_CLAIMED` ("taken by the Captain"); its officer
+  keeps the console and gets it back when the Captain hands back.
+- Every claim ends with the chair's lease: standing up, releasing, logging out or dying hands everything back.
+- The action bar names what the Captain holds whenever it changes.
+- Claims are refused on a ship a match owns until ADR-0120 Amendment 1 (A5) is accepted.
+
 ## What the holograms show
 
 A rig lights around you once the server has confirmed the seat:
@@ -121,7 +141,8 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - owner visual sign-off.
 - **The crew's view of a chair (Phase 2b).**
 - **The real 3D target hull (M-E):** a disclosed, exterior-only `HULL_SILHOUETTE`, replacing the class glyph.
-- **The Captain's domain claims on crewed ships (#436/#437).**
+- **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
+  keep their Captain's console until #432 fits the chair.
 - **Tactical targeting interface v3 on every ship (Phase 4b).**
 - **Solo Skirmish:** the ADR-0120 amendment, measured before any match code.
 - **Chase view while seated:** Valkyrien Skies' mounted camera wins over the chase camera today.

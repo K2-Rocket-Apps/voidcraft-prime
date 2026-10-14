@@ -104,4 +104,17 @@ public sealed interface SeatCommand {
     /** Take control again while seated, after a release or a lost lease: an ordinary seating attempt. */
     record Take() implements SeatCommand {
     }
+
+    /**
+     * A Captain taking, or handing back, one console's controls from the command chair (ADR-0127). It becomes a
+     * {@code voidcraft:command.claim_console} envelope; the pipeline decides whether this seat may.
+     *
+     * @param console whose controls: the page names the console role
+     * @param take true to take them, false to hand them back
+     */
+    record Claim(SeatPage console, boolean take) implements SeatCommand {
+        public Claim {
+            Objects.requireNonNull(console, "console");
+        }
+    }
 }

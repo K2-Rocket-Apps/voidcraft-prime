@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.seat;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.SeatPages;
 import dev.voidcraft.application.seat.SeatGateway;
 import dev.voidcraft.application.seat.SeatStand;
 import dev.voidcraft.contract.seat.SeatCodec;
@@ -78,6 +79,7 @@ public final class SeatService {
         Optional<SeatCommand.Stick> pendingStick = Optional.empty();
         SeatStatusProjection lastStatus;
         long lastStatusTick = Long.MIN_VALUE;
+        java.util.Set<dev.voidcraft.model.station.CommandDomain> lastClaims = java.util.Set.of();
 
         Seated(UUID seat, ResourceKey<Level> level, BlockPos chair) {
             this.seat = seat;
@@ -172,6 +174,11 @@ public final class SeatService {
         } else if (command instanceof SeatCommand.Throttle throttle) {
             chair.submitFromSeat(player, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(throttle.permille(), false));
+        } else if (command instanceof SeatCommand.Claim claim) {
+            // A Captain taking or handing back a console's controls (ADR-0127); the pipeline decides who may.
+            SeatPages.consoleOf(claim.console()).ifPresent(console -> chair.submitFromSeat(player,
+                    StationCommandKinds.COMMAND_CLAIM_CONSOLE,
+                    new CommandPayload.ConsoleClaimPayload(console, claim.take())));
         } else if (command instanceof SeatCommand.Designate designate) {
             chair.submitFromSeat(player, StationCommandKinds.TARGETING_SELECT,
                     new CommandPayload.TargetSelectionPayload(designate.contactToken(), OptionalInt.empty()));
@@ -253,11 +260,31 @@ public final class SeatService {
                         new CommandPayload.HelmIntentPayload(intentOf(seated.pendingStick.get())));
                 seated.pendingStick = Optional.empty();
             }
+            java.util.Set<dev.voidcraft.model.station.CommandDomain> claims = station.get().claimsOf(player);
+            if (!claims.equals(seated.lastClaims)) {
+                seated.lastClaims = claims;
+                player.displayClientMessage(claimsMessage(claims), true);
+            }
             long now = player.serverLevel().getGameTime();
             if (now - seated.lastStatusTick >= STATUS_INTERVAL_TICKS) {
                 sendStatus(player, station.get().seatStatus(player), seated, now, false);
             }
         }
+    }
+
+    /** What the occupant holds by the Captain's claims, said on the action bar whenever it changes. */
+    private static Component claimsMessage(java.util.Set<dev.voidcraft.model.station.CommandDomain> claims) {
+        if (claims.isEmpty()) {
+            return Component.translatable("message.voidcraft.seat.claims.none");
+        }
+        StringBuilder names = new StringBuilder();
+        for (dev.voidcraft.model.station.CommandDomain domain : claims) {
+            if (names.length() > 0) {
+                names.append(", ");
+            }
+            names.append(domain.name().replace('_', ' '));
+        }
+        return Component.translatable("message.voidcraft.seat.claims", names.toString());
     }
 
     /**

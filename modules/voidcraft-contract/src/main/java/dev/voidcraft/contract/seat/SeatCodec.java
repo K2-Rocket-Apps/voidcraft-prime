@@ -37,6 +37,7 @@ public final class SeatCodec {
     private static final int STAND = 4;
     private static final int RELEASE = 5;
     private static final int TAKE = 6;
+    private static final int CLAIM = 7;
 
     /**
      * @param command a request
@@ -71,6 +72,10 @@ public final class SeatCodec {
                 out.writeByte(RELEASE);
             } else if (command instanceof SeatCommand.Take) {
                 out.writeByte(TAKE);
+            } else if (command instanceof SeatCommand.Claim claim) {
+                out.writeByte(CLAIM);
+                out.writeByte(claim.console().ordinal());
+                out.writeBoolean(claim.take());
             } else {
                 throw new IllegalArgumentException("unknown seat command " + command);
             }
@@ -103,6 +108,8 @@ public final class SeatCodec {
                 case STAND -> new SeatCommand.Stand();
                 case RELEASE -> new SeatCommand.Release();
                 case TAKE -> new SeatCommand.Take();
+                case CLAIM -> new SeatCommand.Claim(constant(SeatPage.values(), in.readUnsignedByte()),
+                        flag(in.readUnsignedByte()));
                 default -> throw new IllegalArgumentException("unknown seat command kind " + kind);
             };
             if (in.available() > 0) {
@@ -181,6 +188,13 @@ public final class SeatCodec {
         } catch (IOException truncated) {
             throw new IllegalArgumentException("seat status is truncated", truncated);
         }
+    }
+
+    private static boolean flag(int value) {
+        if (value > 1) {
+            throw new IllegalArgumentException("a flag is 0 or 1");
+        }
+        return value == 1;
     }
 
     private static void version(DataInputStream in) throws IOException {

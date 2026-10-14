@@ -13,8 +13,9 @@ import java.util.Set;
  * Which console's buttons a chair's page answers with, and which pages a chair works (ADR-0125 D3).
  *
  * <p>A page imitates a console's controls; it grants nothing. Every press it carries is still decided by the station
- * pipeline against the chair's own role. A Conn works every page because its role holds every domain; a Captain's
- * chair works only the main viewer, the one control its console has.
+ * pipeline against the chair's own role. A Conn works every page because its role holds every domain. A Captain's
+ * chair works every page too, but its role holds only COMMAND and VIEWSCREEN: a press on another console's page is
+ * refused at stage 6 unless the Captain has claimed that console's controls (ADR-0127).
  */
 public final class SeatPages {
 
@@ -47,7 +48,7 @@ public final class SeatPages {
      */
     public static Set<SeatPage> pagesOf(StationRole seat) {
         Objects.requireNonNull(seat, "seat");
-        if (seat.equals(StationRoles.CONN)) {
+        if (seat.equals(StationRoles.CONN) || seat.equals(StationRoles.CAPTAIN)) {
             return EnumSet.allOf(SeatPage.class);
         }
         return EnumSet.of(SeatPage.VIEWSCREEN);

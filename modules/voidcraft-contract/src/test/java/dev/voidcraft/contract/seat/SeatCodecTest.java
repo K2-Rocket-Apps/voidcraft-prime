@@ -31,7 +31,9 @@ class SeatCodecTest {
                 new SeatCommand.Designate(Long.MAX_VALUE),
                 new SeatCommand.Stand(),
                 new SeatCommand.Release(),
-                new SeatCommand.Take());
+                new SeatCommand.Take(),
+                new SeatCommand.Claim(SeatPage.HELM, true),
+                new SeatCommand.Claim(SeatPage.TACTICAL, false));
         for (SeatCommand command : commands) {
             byte[] bytes = codec.encode(command);
             assertTrue(bytes.length <= SeatCodec.MAX_COMMAND_BYTES, command + " is " + bytes.length + " bytes");
@@ -52,6 +54,10 @@ class SeatCodecTest {
         assertThrows(IllegalArgumentException.class,
                 () -> codec.decodeCommand(new byte[] {1, 3, 0, 0, 0, 0, 0, 0, 0, 0}),
                 "a zero token");
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeCommand(new byte[] {1, 7, 0, 2}),
+                "a claim's flag is 0 or 1");
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeCommand(new byte[] {1, 7, 9, 1}),
+                "a claim names a console page");
         assertThrows(IllegalArgumentException.class, () -> codec.decodeCommand(new byte[] {1, 1, 0}));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeCommand(new byte[] {1, 4, 0}));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeCommand(new byte[11]));

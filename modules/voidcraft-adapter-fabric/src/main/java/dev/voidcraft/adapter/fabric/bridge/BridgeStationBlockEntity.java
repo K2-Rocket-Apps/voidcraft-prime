@@ -889,6 +889,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
+     * The command domains this chair's occupant holds by the Captain's console claims (ADR-0127).
+     *
+     * @param player the occupant
+     * @return the claimed domains, empty when none or when the chair is not on a ship
+     */
+    public java.util.Set<dev.voidcraft.model.station.CommandDomain> claimsOf(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty() || host.ship().isEmpty()) {
+            return java.util.Set.of();
+        }
+        return gateway.claimsOf(session.get(), host.ship().get());
+    }
+
+    /**
      * Where this chair's occupant stands up (ADR-0124 D5), through the seat gateway.
      *
      * @param gateway the seat gateway

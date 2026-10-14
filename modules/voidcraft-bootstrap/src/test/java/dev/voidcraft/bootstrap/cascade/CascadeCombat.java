@@ -358,6 +358,8 @@ final class CascadeCombat {
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));
+        dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
+                dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

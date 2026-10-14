@@ -67,6 +67,11 @@ public final class SeatInput {
     private static KeyMapping powerWeapons;
     private static KeyMapping powerBalance;
     private static final KeyMapping[] SHIELD_FOCUS = new KeyMapping[ShieldRegion.values().length];
+    /** ADR-0127: the command chair's keys that take a console's controls, and the one that hands them all back. */
+    private static final SeatPage[] CLAIMABLE = {SeatPage.HELM, SeatPage.TACTICAL, SeatPage.ENGINEERING,
+        SeatPage.SCIENCE};
+    private static final KeyMapping[] CLAIM = new KeyMapping[CLAIMABLE.length];
+    private static KeyMapping returnClaims;
     private static final HoldTimer STAND = new HoldTimer(STAND_TICKS);
     private static final HoldTimer RELEASE = new HoldTimer(RELEASE_TICKS);
 
@@ -93,6 +98,12 @@ public final class SeatInput {
         powerShields = key("power_shields", GLFW.GLFW_KEY_F7);
         powerWeapons = key("power_weapons", GLFW.GLFW_KEY_F8);
         powerBalance = key("power_balance", GLFW.GLFW_KEY_F9);
+        int[] claimKeys = {GLFW.GLFW_KEY_K, GLFW.GLFW_KEY_N, GLFW.GLFW_KEY_M, GLFW.GLFW_KEY_PERIOD};
+        for (int index = 0; index < CLAIMABLE.length; index++) {
+            CLAIM[index] = key("claim_" + CLAIMABLE[index].name().toLowerCase(java.util.Locale.ROOT),
+                    claimKeys[index]);
+        }
+        returnClaims = key("claim_return", GLFW.GLFW_KEY_COMMA);
         int[] numpad = {GLFW.GLFW_KEY_KP_8, GLFW.GLFW_KEY_KP_2, GLFW.GLFW_KEY_KP_4, GLFW.GLFW_KEY_KP_6,
             GLFW.GLFW_KEY_KP_9, GLFW.GLFW_KEY_KP_3};
         ShieldRegion[] regions = ShieldRegion.values();
@@ -238,6 +249,16 @@ public final class SeatInput {
         power(powerWeapons, PowerFamily.WEAPONS);
         while (powerBalance.consumeClick()) {
             SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM, HelmNavKeys.POWER_BALANCE));
+        }
+        for (int index = 0; index < CLAIMABLE.length; index++) {
+            while (CLAIM[index].consumeClick()) {
+                SeatNetworking.send(new SeatCommand.Claim(CLAIMABLE[index], true));
+            }
+        }
+        while (returnClaims.consumeClick()) {
+            for (SeatPage console : CLAIMABLE) {
+                SeatNetworking.send(new SeatCommand.Claim(console, false));
+            }
         }
         ShieldRegion[] regions = ShieldRegion.values();
         for (int index = 0; index < regions.length; index++) {
