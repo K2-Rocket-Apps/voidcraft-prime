@@ -217,13 +217,11 @@ for block, n in (("voidcraft:phaser_array@", 3), ("voidcraft:phaser_array_light@
                  ("voidcraft:phaser_array_capital@", 2)):
     check(sum(("from=" + block) in l for l in arrays) == n, f"{n} authored from {block[:-1]} blocks")
 
-# 2. The view selector: Sections -> Plot -> Banks, labelled with the page a press shows next.
+# 2. The pages: number keys 2 and 3 show Plot and Banks (ADR-0119's tabs answer them).
 opened = [l for l in beats.get("open-tactical", []) + beats.get("setup", []) if "SCREEN TacticalConsoleScreen" in l]
 check(bool(opened), "the Tactical console opened")
-check(any("SELECTOR pressed voidcraft.tactical.page.plot now voidcraft.tactical.page.banks" in l
-          for l in beats.get("selector-plot", [])), "the first press showed Plot (the key then offered Banks)")
-check(any("SELECTOR pressed voidcraft.tactical.page.banks now voidcraft.tactical.page.tractor" in l
-          for l in beats.get("selector-banks", [])), "the second press showed Banks (the key then offered Tractor)")
+check(any("PAGE PLOT" in l for l in beats.get("selector-plot", [])), "number key 2 showed Plot (ADR-0119)")
+check(any("PAGE BANKS" in l for l in beats.get("selector-banks", [])), "number key 3 showed Banks")
 
 # 3. No target: the whole-ship fire keys greyed, and the server answers a forged press with NO_TARGET.
 nt = beats.get("no-target", [])
@@ -246,6 +244,13 @@ check(row(port, "PHASER", "PORT")["FIRED"] == 3 and considered(port) == 3,
 designate = beats.get("designate", [])
 check(any(re.search(r"TARGET designated #\d+", l) for l in designate), "the drone was designated")
 check(any(re.search(r"LOCK #\d+ state=LOCKED", l) for l in designate), "the lock was made")
+tp = beats.get("target-page", [])
+check(any("PAGE TARGET" in l for l in tp) and any("TARGETPAGE designated=true" in l for l in tp),
+      "number key 4 showed the Target page, with the drone designated")
+shape = [l for l in beats.get("target-shape", []) if "TARGETPAGE" in l]
+check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
+      "seven seconds later the drone's own disclosed shell had reached the page (ADR-0130) "
+      f"({shape[-1] if shape else 'no line'})")
 
 # 6. Everything bearing, the salvo, one mount, point defense.
 check(any("KEY voidcraft.tactical.banks.fire_all_bearing pressed" in l for l in beats.get("fire-all-bearing", [])),

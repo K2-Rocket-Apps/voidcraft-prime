@@ -52,7 +52,8 @@ Tractor page (below, [ADR-0072](decisions/0072-tractor-beam-simulation.md)) subm
 `voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`. The ENGAGE ALL key (below,
 [ADR-0087](decisions/0087-engage-all-ship-automation.md)) submits `voidcraft:weapon.set_engage_all`.
 
-**Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
+**Pages.** The tabs on the title row (ADR-0119) and the number keys choose Combat, Plot, Banks and Target.
+Before ADR-0119, the view selector on the designation row (the Plot button's place) steps what shows over
 the section boxes: **Sections → Plot → Banks → Tractor**, then back to Sections. Its label names the
 page a press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
 server. The pages are `TacticalPage`'s constants in order. While any of this hull's tractor beams
@@ -60,6 +61,21 @@ holds a hull, the selector's label carries `TOW` after the page name (`Sections 
 and its tooltip says why, so a beam left holding is never out of sight behind another page; the cue
 is text, not only colour. The selector is 70 px wide, the designation row's Next target and Release
 keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
+
+## Target page
+
+Number key 4, or the fourth tab, shows the designated target as a turning hologram
+([ADR-0131](decisions/0131-tactical-v3-target-page.md), plan Phase 4b). Everything on the page comes from this
+seat's own sensor report, locks and silhouette store; the page sends nothing.
+
+- **Left:** the projector (`TargetProjector`, the same drawing as the command seat's target glass).
+  - Once the server has sent the contact's own exterior shell ([ADR-0130](decisions/0130-hull-silhouette-knowledge-field.md)),
+    it shows that shell, captioned **SHAPE RESOLVED**.
+  - Until then it shows the class glyph, captioned **CLASS ESTIMATE**.
+  - With nothing designated it is empty, captioned **NO TARGET DESIGNATED**.
+  - Colour is the disclosed relation, size the disclosed size band. The model turns about its own vertical, because
+    no orientation is disclosed, and it dims while the report is stale.
+- **Right:** the target's read-out (the same lines every Tactical surface shows) and every lock this seat holds.
 
 ## Where every value comes from
 

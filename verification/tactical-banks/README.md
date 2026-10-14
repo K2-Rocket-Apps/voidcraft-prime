@@ -23,7 +23,9 @@ Every wait inside the harness is bounded too, and one that runs out logs `TIMEOU
 It starts `/voidcraftdev scenario sandbox ship endeavour` and waits for "Endeavour is yours". Every
 press is a call a real mouse makes:
 - the console is opened with `MultiPlayerGameMode.useItemOn`;
-- the view selector, FIRE ALL BEARING, TORPEDO SALVO, PD AUTO, PD OFF and a mount-list FIRE key are
+- the pages are chosen with their number keys (2 Plot, 3 Banks, 4 Target), which is how ADR-0119's tabs answer
+  the keyboard; the screen's own page is logged after each press;
+- FIRE ALL BEARING, TORPEDO SALVO, PD AUTO, PD OFF and a mount-list FIRE key are
   pressed through the on-screen key's own `onPress`, and only while that key is showing and live;
 - bank keys and Next target are sent as the pinned button id the key sends
   (`handleInventoryButtonClick`).
@@ -33,11 +35,12 @@ press is a call a real mouse makes:
 | `arrays-placed` | `/setblock` seven arrays outside her skin, each beside a conduit: standard, light and capital at `(±8, 2, 13 / -4 / -12)` on port (`facing=east`, +X) and starboard (`west`), and a standard one at `(5, 2, 20)` facing the bow | |
 | `arrays-inspect` | `inspect component here voidcraft:weapon/phaser_array` | |
 | `open-tactical` | seated at Tactical `(2, 2, 16)` | `01-tactical-sections` |
-| `selector-plot`, `selector-banks` | the view selector pressed twice | `02-plot`, `03-banks` |
+| `selector-plot`, `selector-banks` | number keys 2 and 3 | `02-plot`, `03-banks` |
 | `no-target` | the whole-ship keys' state read off the screen | `04-banks-no-target` |
 | `forged-fire-all-bearing` | the FIRE ALL BEARING id sent although the key is greyed, as a modified client could | |
 | `port-bank-boresight` | the PORT PHASERS bank key, with no target | `05-port-bank-fired` |
 | `designate` | Next target until the drone is designated, then held until its lock is LOCKED | `06-target-locked` |
+| `target-page`, `target-shape` | number key 4 (ADR-0131's Target page), photographed at once and again 7 s later, with what the client's silhouette store holds for the designated contact; then key 3 back to Banks | `06b-target-page`, `06c-target-shape` |
 | `fire-all-bearing`, `torpedo-salvo` | the two keys pressed | `07-…`, `08-…` |
 | `mount-key` | the first live FIRE key in the mount list | `09-mount-key` |
 | `pd-off`, `pd-auto` | PD OFF, then PD AUTO, each followed by `inspect component here voidcraft:pointdefense/mount` | `10-pd-off`, `11-pd-auto` |
@@ -52,13 +55,15 @@ Component facts come from the `inspect` replies.
 1. `inspect` lists seven phaser arrays, all `OPERATIONAL`: two `class=LIGHT`, two `class=CAPITAL` and
    three standard. Three face `(1.0,0.0,0.0)`, three `(-1.0,0.0,0.0)` and one `(0.0,0.0,1.0)`. Each
    was authored from the block the harness set.
-2. The Tactical console opened. The selector's first press showed Plot, after which the key offered
-   Banks. Its second press showed Banks, after which it offered Tractor (ADR-0073 D6).
+2. The Tactical console opened. Number key 2 showed Plot and key 3 Banks. (Before ADR-0119's tabs, a view
+   selector stepped the pages; it is gone.)
 3. With no designation, FIRE ALL BEARING and TORPEDO SALVO are showing and greyed, and PD AUTO is
    live. A forged FIRE ALL BEARING is answered with all eight energy mounts (seven arrays and the
    nose turret) `NO_TARGET` and nothing fired.
 4. The PORT PHASERS key, with no target, fired all three port arrays along their facings (`FIRED 3`).
 5. The drone was designated and its lock reached `LOCKED`.
+5b. Number key 4 showed the Target page with the drone designated, and 7 s later the client's silhouette store
+   held the drone's own disclosed shell (ADR-0130), so the page draws its shape, not its class glyph.
 6. FIRE ALL BEARING, now live:
    - the nose turret (`BEAM/BOW`) and the bow array (`PHASER/BOW`) each `FIRED 1`;
    - the port and starboard arrays are each `NOT_BEARING 3`;

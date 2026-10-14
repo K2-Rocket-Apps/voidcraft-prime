@@ -164,6 +164,8 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
 - **The real 3D target hull (M-E):** done on the seat's target glass by [ADR-0130](decisions/0130-hull-silhouette-knowledge-field.md). Still missing: the Tactical console's and viewscreen's 3D viewport (P4b), orientation, and weak-point markers on the shell.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.
-- **Tactical targeting interface v3 on every ship (Phase 4b).**
+- **Tactical targeting interface v3 on every ship (Phase 4b).** Slice 1 is built: the Tactical console's Target page
+  draws the designated target as the same hologram as the seat's target glass (ADR-0131). The relaid pages and the
+  other surfaces are still to come.
 - **Solo Skirmish:** the ADR-0120 amendment, measured before any match code.
 - **Chase view while seated:** Valkyrien Skies' mounted camera wins over the chase camera today.

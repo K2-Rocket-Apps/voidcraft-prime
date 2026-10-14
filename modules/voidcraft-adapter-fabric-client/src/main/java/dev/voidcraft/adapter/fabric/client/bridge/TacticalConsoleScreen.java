@@ -18,7 +18,9 @@ import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
@@ -620,6 +622,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         } else if (page == TacticalPage.BANKS && present) {
             pageButton.visible = false;
             drawBanks(graphics, accessibility);
+        } else if (page == TacticalPage.TARGET && present) {
+            pageButton.visible = false;
+            drawTarget(graphics, locks, readouts, accessibility);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
@@ -661,6 +666,48 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         TacticalBanksPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastBanks,
                 banks.bankPage(), banks.mountPage(), accessibility);
     }
+
+    /**
+     * The Target page (plan Phase 4b, Tactical v3): the designated contact as a turning hologram on the left, its
+     * read-out and every lock this seat holds on the right. Everything is this seat's own report and locks, as the
+     * section boxes are; the hologram is its disclosed shell or, until one is disclosed, its class shape, labelled so.
+     */
+    private void drawTarget(GuiGraphics graphics, LockTracker locks, List<Readout> readouts,
+            AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x();
+        int y0 = topPos + region.y();
+        int split = x0 + region.width() * 11 / 20;
+        if (minecraft != null) {
+            dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector.draw(graphics, font, minecraft.getWindow(),
+                    x0 + 2, y0 + 2, split - 4, y0 + region.height() - 2, ScienceClientState.current(),
+                    ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
+        }
+        TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        int x = split + 4;
+        int width = x0 + region.width() - x;
+        int y = y0 + 4;
+        surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.page.target"), x, y,
+                ConsoleAccent.TACTICAL.headingArgb());
+        y += ROW_STEP + 2;
+        TargetStatus target = TargetStatus.of(ScienceClientState.current(), readouts, Optional.empty(),
+                ScienceClientState.ticksSinceReport());
+        for (dev.voidcraft.client.bridge.ConsoleText line : target.lines()) {
+            surface.text(ConsoleTypography.VALUE, surface.clip(TacticalConsolePanel.componentOf(line), width), x, y,
+                    ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility));
+            y += ROW_STEP;
+        }
+        y += 4;
+        long tick = ScienceClientState.tick();
+        int bottom = y0 + region.height() - ROW_STEP;
+        for (int index = 0; index < locks.size() && y < bottom; index++) {
+            y += surface.lockRow(x, y, locks.track(index), tick, accessibility);
+        }
+    }
+
+    /** One text row on the Target page. */
+    private static final int ROW_STEP = 11;
 
     /**
      * The firing-feedback line (ADR-0067): the server's answer to this seat's last fire or launch

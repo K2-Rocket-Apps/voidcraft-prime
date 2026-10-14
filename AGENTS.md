@@ -562,6 +562,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- The Tactical console's fourth page, **Target** (number key 4), draws the designated contact as a turning hologram:
+  its disclosed shell (ADR-0130) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
+  ([ADR-0131](docs/decisions/0131-tactical-v3-target-page.md)). `verification/tactical-banks/capture.sh` photographs it.
 - Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
   bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
   [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its

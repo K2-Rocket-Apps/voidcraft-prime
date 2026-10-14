@@ -311,13 +311,13 @@ public final class BanksTour {
         });
         add("selector-plot", 20, () -> {
             beat("selector-plot");
-            selector(client);
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
         });
         add("02-plot", 2, () -> grab(client, "02-plot"));
         // Long enough for this seat's readiness report to reach the page.
         add("selector-banks", 80, () -> {
             beat("selector-banks");
-            selector(client);
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3);
         });
         add("03-banks", 2, () -> grab(client, "03-banks"));
 
@@ -361,6 +361,21 @@ public final class BanksTour {
             fireKeys(client);
             grab(client, "06-target-locked");
         });
+
+        // 5b. Plan Phase 4b's Target page: number key 4, as the operator would press it. Photographed at once, and
+        // again once the drone's shell has had time to be disclosed (ADR-0130: settled 60 ticks, then sent).
+        add("target-page", 10, () -> {
+            beat("target-page");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_4);
+            targetShape();
+        });
+        add("06b-target-page", 2, () -> grab(client, "06b-target-page"));
+        add("target-shape", 140, () -> {
+            beat("target-shape");
+            targetShape();
+        });
+        add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
+        add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));
 
         // 6. Everything bearing, a torpedo salvo, one mount from the list, point defense off and on.
         add("fire-all-bearing", 80, () -> {
@@ -432,30 +447,36 @@ public final class BanksTour {
 
     // ------------------------------------------------------------------ the console
 
-    /** Presses the view selector, as the mouse would, and logs what it named before and after. */
-    private static void selector(Minecraft client) {
-        Optional<Button> key = pageSelector(client);
-        if (key.isEmpty()) {
-            LOGGER.info("{} SELECTOR not found on {}", TAG, client.screen == null ? "none"
-                    : client.screen.getClass().getSimpleName());
+    /**
+     * Presses a page's number key on the open console, as ADR-0119's tabs answer it, and logs the page the screen
+     * then shows (read from the screen itself).
+     */
+    private static void pageKey(Minecraft client, int key) {
+        if (client.screen == null) {
+            LOGGER.info("{} PAGE no screen", TAG);
             return;
         }
-        String before = labelKey(key.get());
-        key.get().onPress();
-        LOGGER.info("{} SELECTOR pressed {} now {}", TAG, before, pageSelector(client).map(BanksTour::labelKey)
-                .orElse("gone"));
+        client.screen.keyPressed(key, 0, 0);
+        String shown;
+        try {
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("page");
+            field.setAccessible(true);
+            shown = String.valueOf(field.get(client.screen));
+        } catch (ReflectiveOperationException e) {
+            shown = "unreadable " + e;
+        }
+        LOGGER.info("{} PAGE {}", TAG, shown);
     }
 
-    private static Optional<Button> pageSelector(Minecraft client) {
-        if (client.screen == null) {
-            return Optional.empty();
-        }
-        for (var child : client.screen.children()) {
-            if (child instanceof Button button && button.visible && labelKey(button).startsWith("voidcraft.tactical.page.")) {
-                return Optional.of(button);
-            }
-        }
-        return Optional.empty();
+    /** Logs whether the designated contact's own shell has reached this client (ADR-0130), or only its class. */
+    private static void targetShape() {
+        Optional<dev.voidcraft.model.sensor.ContactToken> designated = ScienceClientState.current()
+                .flatMap(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts().stream()
+                        .filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst())
+                .map(dev.voidcraft.client.hud.OverlayContact::token);
+        LOGGER.info("{} TARGETPAGE designated={} shape={}", TAG, designated.isPresent(), designated
+                .flatMap(dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState::shown)
+                .map(shell -> "SHAPE " + shell.outline().edges() + " edges").orElse("CLASS"));
     }
 
     private static List<Button> keys(Minecraft client, String labelKey) {
