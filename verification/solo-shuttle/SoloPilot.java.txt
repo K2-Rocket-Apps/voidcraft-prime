@@ -1,0 +1,332 @@
+package dev.voidcraft.adapter.fabric.client.seat;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
+import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
+import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.systems.SystemsShieldFace;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for {@code scripts/solo-shuttle-smoke.sh} (master plan Phase 9). It must never be
+ * committed into the mod source tree; it lives in {@code verification/solo-shuttle/} as a {@code .java.txt}, and the
+ * smoke copies it in for one run and takes it out again.
+ *
+ * <p>It is the pilot's hands and nothing else. The smoke appends one action a line to {@code solo-control.txt} in the
+ * client's game directory ({@code <sequence> <action> [arguments]}); this harness does it the way a player would
+ * (a right-click through {@code MultiPlayerGameMode.useItemOn}, keys through Minecraft's own {@code KeyMapping}s, the
+ * respawn button) and logs {@code SOLOPILOT <sequence> done ...} when it has. What the press did is decided by the
+ * server and judged from the server's own output, not from this log.
+ */
+public final class SoloPilot {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/solo-pilot");
+    private static final String TAG = "SOLOPILOT";
+
+    private static int processed;
+    private static int waitTicks;
+    private static long shipId = -1;
+    private static BlockPos chair;
+    private static Direction facing = Direction.SOUTH;
+    private static Vector3d lastBoardWorld;
+    private static Pending pending;
+
+    private SoloPilot() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SoloPilot::tick);
+    }
+
+    /** An action that takes more than one tick: it is ticked until it says it is done. */
+    private interface Pending {
+        /** @return true when done */
+        boolean tick(Minecraft client);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (pending != null) {
+            if (!pending.tick(client)) {
+                return;
+            }
+            pending = null;
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        List<String> lines;
+        try {
+            Path control = client.gameDirectory.toPath().resolve("solo-control.txt");
+            if (!Files.exists(control)) {
+                return;
+            }
+            lines = Files.readAllLines(control, StandardCharsets.UTF_8);
+        } catch (IOException failure) {
+            return;
+        }
+        if (processed >= lines.size()) {
+            return;
+        }
+        String line = lines.get(processed++).trim();
+        if (line.isEmpty()) {
+            return;
+        }
+        String[] words = line.split(" ");
+        try {
+            act(client, words);
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} {} failed: {}", TAG, words[0], failure.toString());
+            done(words[0], "error " + failure);
+        }
+    }
+
+    private static void act(Minecraft client, String[] words) {
+        String seq = words[0];
+        String action = words[1];
+        switch (action) {
+            case "find" -> find(client, seq, 0);
+            case "board" -> board(client, seq);
+            case "sit" -> sit(client, seq);
+            case "hold" -> hold(client, seq, key(words[2]), Integer.parseInt(words[3]));
+            case "click" -> {
+                KeyMapping.click(key(words[2]));
+                done(seq, "clicked " + words[2]);
+            }
+            case "stand" -> stand(client, seq);
+            case "status" -> done(seq, status(client));
+            case "nose" -> {
+                Vector3d at = local(client, 0, 0.6, 6.5);
+                done(seq, String.format(Locale.ROOT, "nose %.2f %.2f %.2f", at.x, at.y, at.z));
+            }
+            case "respawn" -> respawn(client, seq);
+            case "goto" -> goTo(client, seq);
+            case "shot" -> {
+                client.gui.getChat().clearMessages(false);
+                Screenshot.grab(client.gameDirectory, words[2] + ".png", client.getMainRenderTarget(), m -> { });
+                done(seq, "shot " + words[2]);
+            }
+            case "mark" -> done(seq, "mark " + words[2]);
+            default -> done(seq, "unknown action " + action);
+        }
+    }
+
+    private static void done(String seq, String what) {
+        LOGGER.info("{} {} done {}", TAG, seq, what);
+    }
+
+    // ------------------------------------------------------------------ the actions
+
+    /** Finds the Halcyon's Conn seat among the ships near the player, retrying for up to 30 s. */
+    private static void find(Minecraft client, String seq, int attempt) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 200, at.y - 96, at.z - 200, at.x + 200, at.y + 96, at.z + 200))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            for (int x = box.minX(); x <= box.maxX(); x++) {
+                for (int y = box.minY(); y <= box.maxY(); y++) {
+                    for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        BlockState state = client.level.getBlockState(pos);
+                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK)) {
+                            shipId = ship.getId();
+                            chair = pos;
+                            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                            done(seq, String.format(Locale.ROOT, "found ship=%d chair=%d,%d,%d facing=%s level=%s",
+                                    shipId, chair.getX(), chair.getY(), chair.getZ(), facing.getName(),
+                                    client.level.dimension().location()));
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (attempt >= 15) {
+            done(seq, "found none");
+            return;
+        }
+        int next = attempt + 1;
+        int[] left = {40};
+        pending = c -> {
+            if (--left[0] > 0) {
+                return false;
+            }
+            find(c, seq, next);
+            return pending == null;
+        };
+    }
+
+    /** Stands the player on the cockpit deck in front of the seat, where a walk in would bring them. */
+    private static void board(Minecraft client, String seq) {
+        Vector3d stand = local(client, 0, 0.1, 1.4);
+        lastBoardWorld = stand;
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", stand.x, stand.y, stand.z));
+        int[] left = {30};
+        pending = c -> {
+            if (--left[0] > 0) {
+                return false;
+            }
+            done(seq, String.format(Locale.ROOT, "boarded at %.2f %.2f %.2f", stand.x, stand.y, stand.z));
+            return true;
+        };
+    }
+
+    private static void sit(Minecraft client, String seq) {
+        Vec3 hit = Vec3.atCenterOf(chair).add(facing.getStepX() * 0.5, 0.0, facing.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, facing, chair, false));
+        int[] left = {40};
+        pending = c -> {
+            boolean riding = c.player.getVehicle() instanceof VoidcraftSeatEntity;
+            if (!riding && --left[0] > 0) {
+                return false;
+            }
+            done(seq, "use " + result + " riding=" + riding + " seated=" + SeatClientState.seated());
+            return true;
+        };
+    }
+
+    /** Holds one key down for a number of ticks, through the mappings bound to it, as a finger would. */
+    private static void hold(Minecraft client, String seq, InputConstants.Key key, int ticks) {
+        LOGGER.info("{} {} holding {} for {} ticks", TAG, seq, key.getName(), ticks);
+        int[] left = {ticks};
+        KeyMapping.set(key, true);
+        KeyMapping.click(key);
+        pending = c -> {
+            if (--left[0] > 0) {
+                KeyMapping.set(key, true);
+                return false;
+            }
+            KeyMapping.set(key, false);
+            done(seq, "held " + key.getName() + " " + ticks);
+            return true;
+        };
+    }
+
+    /** Holds Sneak until the seat lets the player up, and says how many ticks that took. */
+    private static void stand(Minecraft client, String seq) {
+        int[] ticks = {0};
+        pending = c -> {
+            boolean riding = c.player.getVehicle() instanceof VoidcraftSeatEntity;
+            if (riding && ticks[0] < 60) {
+                ticks[0]++;
+                c.options.keyShift.setDown(true);
+                return false;
+            }
+            c.options.keyShift.setDown(false);
+            done(seq, "stood=" + !riding + " after " + ticks[0] + " ticks seated=" + SeatClientState.seated());
+            return true;
+        };
+    }
+
+    /** What the seat's client knows: seated, and the forward shield face as the ship's systems report says. */
+    private static String status(Minecraft client) {
+        StringBuilder words = new StringBuilder("status riding=")
+                .append(client.player.getVehicle() instanceof VoidcraftSeatEntity)
+                .append(" seated=").append(SeatClientState.seated())
+                .append(" level=").append(client.level.dimension().location());
+        ShipSystemsClientState.projection(shipId).ifPresent(report -> {
+            for (SystemsShieldFace face : report.shields()) {
+                words.append(' ').append(face.region().name()).append('=').append(face.chargePermille())
+                        .append(face.collapsed() ? "c" : "");
+            }
+            words.append(" generation=").append(report.power().generationWatts());
+        });
+        return words.toString();
+    }
+
+    private static void respawn(Minecraft client, String seq) {
+        int[] left = {200};
+        pending = c -> {
+            if (c.screen instanceof DeathScreen || !c.player.isAlive()) {
+                c.player.respawn();
+                c.setScreen(null);
+            }
+            if (!c.player.isAlive() && --left[0] > 0) {
+                return false;
+            }
+            done(seq, "alive=" + c.player.isAlive() + " level=" + c.level.dimension().location());
+            return true;
+        };
+    }
+
+    /** Back to where the player last boarded, in space, and then aboard again by the seat. */
+    private static void goTo(Minecraft client, String seq) {
+        if (lastBoardWorld == null) {
+            done(seq, "goto nowhere");
+            return;
+        }
+        command(client, String.format(Locale.ROOT, "execute in voidcraft:space run tp @s %.3f %.3f %.3f",
+                lastBoardWorld.x, lastBoardWorld.y + 1.0, lastBoardWorld.z));
+        int[] left = {80};
+        pending = c -> {
+            if (--left[0] > 0) {
+                return false;
+            }
+            done(seq, "goto level=" + c.level.dimension().location());
+            return true;
+        };
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    /** A chair-local point in metres (x right, y up, z where the pilot looks) from the chair cell's floor centre. */
+    private static Vector3d local(Minecraft client, double x, double y, double z) {
+        Direction right = facing.getCounterClockWise();
+        double sx = chair.getX() + 0.5 + right.getStepX() * x + facing.getStepX() * z;
+        double sz = chair.getZ() + 0.5 + right.getStepZ() * x + facing.getStepZ() * z;
+        Matrix4dc transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                .orElse(new org.joml.Matrix4d());
+        return transform.transformPosition(new Vector3d(sx, chair.getY() + y, sz));
+    }
+
+    private static InputConstants.Key key(String name) {
+        return switch (name) {
+            case "mouse-left" -> InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            case "mouse-right" -> InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            default -> InputConstants.getKey("key.keyboard." + name);
+        };
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+}

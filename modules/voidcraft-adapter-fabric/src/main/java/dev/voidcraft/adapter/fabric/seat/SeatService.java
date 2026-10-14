@@ -151,6 +151,8 @@ public final class SeatService {
         SEATED.put(player.getUUID(),
                 new Seated(seat.getUUID(), level.dimension(), chair.immutable(), station.stationId()));
         player.displayClientMessage(Component.translatable("message.voidcraft.seat.seated"), true);
+        diagnose("{} sat in the {} seat at {}", player.getGameProfile().getName(), station.role().path(),
+                chair.toShortString());
         sendStatus(player, station.seatStatus(player), SEATED.get(player.getUUID()), level.getGameTime(), true);
         return true;
     }
@@ -176,6 +178,7 @@ public final class SeatService {
             // Never refused; only the answer is rate limited.
             station.ifPresent(chair -> chair.releaseSeat(player));
             if (seated.releases.admit(player.serverLevel().getGameTime())) {
+                diagnose("{} released control and stays seated", player.getGameProfile().getName());
                 player.displayClientMessage(Component.translatable("message.voidcraft.seat.released"), true);
             }
             return;
@@ -248,7 +251,7 @@ public final class SeatService {
             Seated seated = SEATED.get(id);
             ServerPlayer player = server.getPlayerList().getPlayer(id);
             if (player == null || player.isRemoved() || !player.isAlive()) {
-                forget(server, id, seated, player);
+                forget(server, id, seated, player, player == null || player.isRemoved() ? "gone" : "died");
                 continue;
             }
             Entity vehicle = player.getVehicle();
@@ -256,7 +259,8 @@ public final class SeatService {
                     || !player.level().dimension().equals(seated.level)) {
                 // Valkyrien Skies or vanilla let them go (a ship unloaded, a dimension change): the seat is over,
                 // and the station must not outlive it.
-                forget(server, id, seated, player);
+                forget(server, id, seated, player, player.level().dimension().equals(seated.level)
+                        ? "no longer riding the seat" : "left the level");
                 continue;
             }
             Optional<BridgeStationBlockEntity> station = stationOf(player, seated);
@@ -408,8 +412,9 @@ public final class SeatService {
         SEATED.clear();
     }
 
-    private static void forget(MinecraftServer server, UUID id, Seated seated, ServerPlayer player) {
+    private static void forget(MinecraftServer server, UUID id, Seated seated, ServerPlayer player, String why) {
         SEATED.remove(id);
+        diagnose("{} left the seat: {}", player == null ? id : player.getGameProfile().getName(), why);
         ServerLevel level = server.getLevel(seated.level);
         try {
             if (player != null) {
