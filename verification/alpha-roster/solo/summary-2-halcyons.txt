@@ -1,0 +1,49 @@
+# 2 Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0129)
+# host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v114
+# java: openjdk version "17.0.20.1" 2026-08-18
+# server heap -Xmx4G; idle 60 s; fire 30 s; forward burn 8 s
+# load average (1, 5, 15 min) at the start: 3.42 2.76 3.16; at the end: 1.68 2.35 2.96
+ok   the server exited cleanly (gradle status 0)
+ok   all 2 ships spawned
+ok   every ship was despawned
+setup: 5.1 s for 2 ships; each spawn 3.0, 2.0 s (sequential developer spawns on the overworld's ground, up to 1 s of polling each; not ADR-0120 D6's match staging in voidcraft:space)
+despawn: 1.0 s
+fire: 4 arrays found; 284 fire commands answered by the pipeline, 68 APPLIED; REJECTED COMPONENT_UNAVAILABLE 44, REJECTED INSUFFICIENT_RESOURCE 172; 0 console commands not parsed. Each array fires along its own facing: ship i at ship i+1, the last ship into space.
+ok   both phaser arrays of every ship were found (4 of 4)
+ok   the pipeline applied fire commands in the fire window
+
+server ticks by window (the whole server tick):
+window       ticks     mean      p50      p95      p99       max  >1s  (ms)
+warmup         418    6.233    2.612   23.727   67.201   435.555    0
+build          101   43.315   13.212  192.515  527.510   635.454    0
+idle          1201    9.284    8.134   15.787   28.718    84.880    0
+inspect         42    8.066    7.186   10.706   23.248    23.248    0
+fire           597   13.786   12.740   21.909   33.646    93.644    0
+fly            320   11.371   11.396   14.540   20.602    39.191    0
+despawn         20   14.930   11.398   33.599   43.398    43.398    0
+ok   the warmup window was measured
+ok   the build window was measured
+ok   the idle window was measured
+ok   the inspect window was measured
+ok   the fire window was measured
+ok   the fly window was measured
+ok   the despawn window was measured
+
+G1 pauses by window (count, total ms, longest ms):
+  warmup       38     928.6    132.0
+  build         1     118.3    118.3
+  idle          6     170.1     68.1
+  inspect       0       0.0      0.0
+  fire          3      69.4     25.0
+  fly           1      23.2     23.2
+  despawn       1      30.1     30.1
+heap: peak used 1492 MB of -Xmx4G (jstat, 5 s samples)
+
+ADR-0129 gates (decided only on the reference server and in a real-client run; this host decides nothing):
+MET     staging tick under 1,000 ms (build window max 635.454 ms)
+MET     setup at most 90 s (5.1 s)
+MET     server tick p95 at most 50 ms (worst of idle, fire, fly: 21.909 ms)
+MET     no tick over 1,000 ms (0 from the build window on; ADR-0129 asks it of a 15-minute match, and this run is a few minutes)
+(warmup, boot and forced chunks, not gated: 0 tick(s) over 1 s, longest 435.555 ms)
+NOT MEASURED  per-observer bandwidth: needs a client
+NOTE          every window ran on the superflat overworld's ground, not in voidcraft:space where matches are fought

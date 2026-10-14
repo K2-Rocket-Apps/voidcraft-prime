@@ -109,6 +109,41 @@ It extends `scripts/match-loop-smoke.sh` and the R710 harness (`scripts/space-co
 
 Until those numbers exist, this record stays Proposed.
 
+### The harness, and the first numbers (2026-10-14, not the reference server)
+
+**The harness.** `scripts/solo-skirmish-measure.sh <2-6>` is the server half of this plan for the Halcyon. It runs on a
+headless dedicated server, with no client:
+
+- **Setup:** sequential developer spawns, each one timed.
+- **Tick windows:** build (staging), idle, fire, fly and despawn. Each gives p50, p95, p99, max and the ticks over a
+  second.
+- **GC:** G1 pauses, placed in the window they fell in (`voidcraft.runGcLog`).
+- **Heap:** the peak.
+
+It prints the gates above as MET or NOT MET and leaves the decision to this record.
+
+**What it does not do yet:**
+- the Endeavour and Strake mixes;
+- the 8-hull run (the developer spawn's cap is 6);
+- a client, so no per-observer bandwidth;
+- a 15-minute match;
+- `voidcraft:space`.
+
+**First numbers, on the shared 4-CPU container this program was built on (not the R710).** Every gate printed MET at
+2 and at 4 Halcyons:
+
+| Hulls | Setup | Staging max | Worst p95 of idle, fire and fly | Ticks over 1 s |
+|---|---|---|---|---|
+| 2 | 5.1 s | 635 ms | 21.9 ms | 0 |
+| 4 | 9.2 s | 674 ms | 42.3 ms | 0 |
+
+The steady-state tick roughly doubled from 2 to 4 hulls. The fire window at 4 hulls (42.3 ms) is within 8 ms of its
+gate on this host.
+
+These numbers decide nothing. The gates stand on the R710 and in a real-client run, and this record stays Proposed
+until those runs are made. The summaries and their caveats are in
+[`verification/alpha-roster/solo/`](../../verification/alpha-roster/solo/README.md).
+
 ## Consequences (if accepted)
 
 - A second match definition beside Fleet Battle, sharing `MatchRuntime`, the fixed arena and the reset.

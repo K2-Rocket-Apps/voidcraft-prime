@@ -41,6 +41,7 @@
 #   SKIRMISH_FLY_SECONDS   how long the forward burn is held (default 8)
 #   SKIRMISH_OUT           output directory (default build/reports/solo-skirmish/<count>)
 #   SKIRMISH_GRADLE_OPTS   extra options for both Gradle invocations, e.g. --offline (default none)
+#   SKIRMISH_REPORT_ONLY   1 to write the summary again from a run already in SKIRMISH_OUT, starting no server
 # Exit: 0 when the server exited cleanly, every ship spawned, every window was measured and the despawn finished; 1
 # otherwise. Gates do not set the exit status: they are data for the owner's decision, not this script's.
 
@@ -82,6 +83,11 @@ java_bin="${JAVA_HOME:+${JAVA_HOME}/bin/}java"
 java_major="$("${java_bin}" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
 [ "${java_major}" = "17" ] || { echo "FAIL: run under Java 17 (found: ${java_major:-no java})" >&2; exit 1; }
 
+if [ "${SKIRMISH_REPORT_ONLY:-}" = "1" ]; then
+    [ -f "${state_file}" ] && [ -f "${server_log}" ] || { echo "no run in ${out} to report" >&2; exit 2; }
+    gradle_status="$(sed -n 's/^GRADLE_STATUS=//p' "${state_file}" | tail -1)"
+    gradle_status="${gradle_status:-0}"
+else
 mkdir -p "${out}" "${run_dir}"
 backup_dir="$(mktemp -d)"
 sampler_pid=""
@@ -289,9 +295,12 @@ drive_console | ./gradlew ${gradle_opts} runServer --no-daemon --console=plain -
     "-Dvoidcraft.runHeap=${heap}" "-Dvoidcraft.runJfr=${jfr_file}" "-Dvoidcraft.runGcLog=${gc_log}" 2>&1 \
     | tee -a "${server_log}" > /dev/null
 gradle_status="${PIPESTATUS[1]}"
+echo "GRADLE_STATUS=${gradle_status}" >> "${state_file}"
 set -e
 wait "${sampler_pid}" 2>/dev/null || true
 sampler_pid=""
+
+fi
 
 python3 - "${out}" "${count}" "${heap}" "${gradle_status}" "${idle_seconds}" "${fire_seconds}" "${fly_seconds}" \
     "${java_bin}" <<'PY'
@@ -317,7 +326,7 @@ def gate(ok, what):
 
 say(f"# {count} Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0129)")
 say(f"# host: {os.cpu_count()} CPUs, {os.popen('free -g').read().split()[7]} GB RAM, {os.popen('uname -r').read().strip()}")
-say(f"# java: {os.popen(java_bin + ' -version 2>&1').read().splitlines()[0]}")
+say(f"# java: {next((l for l in os.popen(java_bin + ' -version 2>&1').read().splitlines() if 'version' in l), '?')}")
 say(f"# server heap -Xmx{heap}; idle {idle} s; fire {fire} s; forward burn {fly} s")
 say(f"# load average (1, 5, 15 min) at the start: {state.get('LOADAVG_START', '?')}; at the end: "
     f"{state.get('LOADAVG_END', '?')}")
@@ -336,7 +345,7 @@ if "T_COMMAND" in state and "T_BUILT" in state:
 if "T_DESPAWN" in state and "T_DESPAWNED" in state:
     say(f"despawn: {float(state['T_DESPAWNED']) - float(state['T_DESPAWN']):.1f} s")
 arrays = sum(len(state.get(f'PHASERS_{i}', '').split()) for i in range(count))
-outcomes = re.findall(r"voidcraftdev station command: weapon\.\S+ for component#\d+ on ship#\d+ was (\w+)(?:, (\w+))?",
+outcomes = re.findall(r"voidcraftdev station command: \S*weapon\.\S+ for component#\d+ on ship#\d+ was (\w+)(?:, (\w+))?",
                       log)
 applied = sum(1 for status, _ in outcomes if status == "APPLIED")
 others = {}
