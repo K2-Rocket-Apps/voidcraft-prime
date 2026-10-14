@@ -324,6 +324,13 @@ On the client, how committed outcomes become pixels is [ADR-0060](decisions/0060
 
 ## Persistence and lifecycle
 
+Issue #491's [shield persistence policy](shield-persistence.md) isolates recoverable
+file I/O failures by ship, retains dirty state until a revision-matched write succeeds,
+and caps tick retry attempts with a fair cursor. Unique, forced and closed staging files
+are replaced atomically; an unsupported or denied replacement retains committed bytes.
+This preserves the existing schema and game-thread ownership. Its synchronous capture
+and disk-I/O limitations are explicit in that policy.
+
 All persisted domain state is versioned. Stable identity and migration must be defined for:
 
 - assembly and disassembly;

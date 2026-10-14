@@ -2503,7 +2503,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.combatStatus().tick(active.ships().tick().tick(), activeKeys);
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
-        active.shieldPersister().saveDirty(active.shields());
+        active.shieldPersister().saveDirty(active.shields(), failure -> LOGGER.error(
+                "Voidcraft shield {} failed for {}; pending state retained, retry in {} ticks",
+                failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
@@ -2669,7 +2671,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.flight().beginQuiesce();
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
-            active.shieldPersister().saveDirty(active.shields());
+            active.shieldPersister().flush(active.shields(), failure -> LOGGER.error(
+                    "Voidcraft shield {} did not flush for {} during shutdown; pending state was not saved",
+                    failure.operation(), failure.ship(), failure.cause()));
             active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
