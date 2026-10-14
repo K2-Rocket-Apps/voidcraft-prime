@@ -54,8 +54,13 @@ applying while seated.
 
 `SeatService` keeps a bounded registry of seated actors (no entity scan). Each tick it releases any seat whose rider
 died, dismounted, changed dimension or disconnected, and any seat whose chair is gone, whose ship was deleted, or
-whose ship unloaded. Each release ends the session and its lease, so no lease is left behind. The seat is not saved,
-so a player who logs out seated rejoins standing.
+whose ship unloaded. Each release ends the session and its lease, so no lease is left behind. A release never loads a
+chunk: when the chair's chunk is not loaded (her ship unloaded or was deleted), the session is closed through the
+station gateway by the player's own fixed session key, and only if that session is still at the chair's station. A
+stand-up removes the rider from the seat in a `finally`, so a failure part way through cannot keep them in it. The seat
+is not saved, so a player who logs out seated rejoins standing, and every seated player is stood up as the server
+stops, before the player list is saved. One player sits in a chair at a time: an occupant who released control still
+holds it.
 
 ### D5. Standing up is never refused
 
@@ -63,19 +68,23 @@ A stand-up places the player through `SeatGateway` (application layer). It tries
 its left, its right, behind it, and finally on top of the chair. It reads ship-local block samples through the Ship
 API and carries the chosen cell through the ship's live frame. The client is then sent ADR-0075's ship-frame
 placement, and gravity re-boards per ADR-0079 D3. VS's own dismount position is never used: it could put the player
-at a shipyard coordinate.
+at a shipyard coordinate. When no candidate is clear, the player is still put on top of the chair, even into a low
+ceiling: standing is never refused for want of room.
 
 ### D6. A safe exit whatever the ship's state (plan §6.6)
 
 - **STAND and RELEASE are seat lifecycle requests, not ship commands.** They arrive on `voidcraft:seat_command`
   (ADR-0125) and go straight to `SeatService` on the server thread, never through `StationGateway.submit`. No power,
-  domain, lease, handler or ship-condition check can refuse them, and they have their own rate allowance.
+  domain, lease, handler or ship-condition check can refuse them. Neither counts against the commands' rate limit;
+  the action-bar answer to RELEASE has its own allowance of four a second.
   - **STAND** is the client's hold of the sneak key for 0.6 s.
   - **RELEASE** is a hold of Backspace for 1 s. It ends the session and its lease but leaves the player seated, so a
     crewmate or NPC can take the station.
 - **Vanilla sneak-dismount is off for Voidcraft seats, server-side** (`SeatDismountMixin` on
-  `Player.wantsToStopRiding`). The exception is a failsafe: shift held continuously for **40 ticks** lets vanilla's
-  dismount proceed. The player can still get out if the client's seat layer, the seat channel or the holograms fail.
+  `Player.wantsToStopRiding`), for a rider `SeatService` counts as seated. The failsafe is server-side and needs
+  nothing of Voidcraft's client: the seat service counts the held shift key itself (vanilla's input packet), and
+  **40 ticks** of it stand the player up. A rider the service has no record of gets vanilla's dismount at once. The
+  player can still get out if the client's seat layer, the seat channel or the holograms fail.
 - **Sitting gives no shelter.** `CrewLifeSupportHook` exempts passengers only from weightless movement. Air and vacuum
   still apply to a seated player.
 - **The way out is always written.** While the rig is dark, the canopy layer names the stand-up and release keys

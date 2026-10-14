@@ -72,19 +72,31 @@ What else changed to make that true:
   both leases. At one CONN station it would take the pilot's only lease, and with it everything else. It answers
   NO_STATIONS with "she is flown from a single-seat Conn, which ENGAGE ALL cannot hold beside its pilot". A later ADR
   may add automation that holds a CONN station. This one does not.
+- **A Conn seat on a crewed hull is allowed, and it is just another pilot.** Nothing limits `conn_seat` to a
+  single-seat craft outside a match; inside one, `MatchBlockGuard` stops anyone placing blocks on match ships, and no
+  match hull carries one. On a hull that also has a Helm console, the Conn competes for the flight token exactly as a
+  second Helm console does: the first pilot lease holds it, and the other pilot's flight commands are refused at apply
+  until it is handed over. ENGAGE ALL on such a hull takes its Tactical and Helm consoles as it does on any hull; if the
+  Conn holds the token, the automation's Helm seat flies nothing, and its flight commands are refused by the Helm
+  handlers. Nothing is admitted that a second Helm console would not be admitted. The balance bound below assumes a
+  small hull, so any match use of a Conn needs the ADR-0120 amendment's data first. A binding rule (a Conn only on a
+  hull with no Helm or Tactical station) was considered and left out: it would forbid builders a layout that grants no
+  more authority than one they already have.
 
 ### D2. `voidcraft:seat_command`, serverbound, seats only
 
 The packet carries one `SeatCommand` from the closed set in `contract/seat`, in a strict codec (`SeatCodec`, version
 1, at most 10 bytes). Anything else is refused as malformed: an unknown kind, trailing bytes, a non-finite or
-out-of-range value, a zero token, or a page the seat lacks.
+out-of-range value, or a zero token. A page the seat does not work is not malformed: the codec cannot know the seat, and
+the server ignores such a press (`SeatPages.works`).
 
 The handler resolves the **sender's own seated session**. A packet never names a station, a session or a ship.
 
 | Command | What the server does |
 |---|---|
 | `Stand`, `Release` | Seat lifecycle (ADR-0124 D6): handled first, outside the rate limit, never refused |
-| `Take` | Re-acquires the seat's lease if it was released |
+| `Take` | Re-acquires the seat's lease if it was released. An occupant who still holds it is left alone, so a stray Take cannot end the lease and drop the flight token and autopilot |
+| `Claim(page, take)` | A Captain's console claim (ADR-0127), `command.claim_console` |
 | `Button(page, id)` | The console's own button handling for that page, under the seat's session. A Conn seat's pages are HELM, TACTICAL, ENGINEERING, SCIENCE, OPERATIONS and VIEWSCREEN (`SeatPages`), so a key means exactly what the same key means on that console |
 | `Stick(6 axes)` | A `helm.set_intent` with analog axes, coalesced to the latest of a tick and submitted as a desired state |
 | `Throttle(permille)` | `helm.set_throttle` |
@@ -97,7 +109,7 @@ per-tick admission still applies behind it.
 
 A seated client has no container menu, so it receives the status words each of its pages' consoles would write into
 its menu (`SeatStatusProjection`, at most 96 words a page). They are sent only when they change, at most every 4
-ticks, and only to the occupant. This is how the seat reads its own throttle, power pips, autopilot and flight token
+ticks, and only to the occupant who holds the chair's session: a rider who released it is sent no words. This is how the seat reads its own throttle, power pips, autopilot and flight token
 without widening `HelmStationProjection`.
 
 ## Consequences
@@ -112,8 +124,13 @@ without widening `HelmStationProjection`.
   - `TacticalPicturesTest`: CONN as a picture source.
   - `AirlockStationPathTest`
   - `SeatCodecTest`: round trip, malformed input, a 20,000-input fuzz, and status.
-  - `SoloScenarioIntegrationTest`: from a Conn seat, every Helm manoeuvre carries the hull's weight, and the seat
-    designates and fires with no other station aboard.
+  - `SoloScenarioIntegrationTest`: from the Conn **station** (a scenario server seat pressing the Helm's presets), every
+    Helm manoeuvre carries the hull's weight, and the station designates and fires with no other station aboard. It
+    does not use the seat channel.
+  - `SeatCommandIntentTest`: the analog stick becomes the Helm intent the seat submits, and the seat's rate limits.
+  - The seat channel itself (`SeatService`, page routing, `submitFromSeat`, release and retake) is exercised live by
+    `verification/command-seat/capture.sh`. Death, disconnect, dimension change and unload have no automated check
+    yet.
 
 ## Alternatives considered
 

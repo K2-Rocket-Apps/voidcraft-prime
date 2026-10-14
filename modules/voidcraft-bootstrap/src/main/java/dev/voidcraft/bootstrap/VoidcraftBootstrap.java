@@ -2503,6 +2503,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return;
         }
         try {
+            // Seated players stand first, while the station gateway and the seat gateway are still installed: the
+            // player list is saved after SERVER_STOPPING, and a player saved in a seat that is not persisted would
+            // come back wherever the seat entity was rather than on the deck (ADR-0124 D4).
+            try {
+                dev.voidcraft.adapter.fabric.seat.SeatService.standAll(server, "the server is stopping");
+            } catch (RuntimeException failed) {
+                LOGGER.error("Voidcraft could not stand seated players up during shutdown", failed);
+            }
             dev.voidcraft.bootstrap.match.MatchRuntime stoppingMatch = matchRuntime;
             matchRuntime = null;
             if (stoppingMatch != null) {

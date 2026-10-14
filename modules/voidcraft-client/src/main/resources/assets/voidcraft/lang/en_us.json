@@ -1590,6 +1590,7 @@
   "block.voidcraft.command_chair_back": "Captain's Chair Backrest",
   "entity.voidcraft.seat": "Seat",
   "message.voidcraft.seat.seated": "Seated. Hold Sneak to stand up; hold Backspace to release control",
+  "message.voidcraft.seat.occupied": "Someone is already sitting here",
   "message.voidcraft.seat.released": "Control released. You are still seated; press Take Control to resume",
   "message.voidcraft.seat.cannot_sit": "There is no room to sit here",
   "key.categories.voidcraft.seat": "Voidcraft Command Seat",

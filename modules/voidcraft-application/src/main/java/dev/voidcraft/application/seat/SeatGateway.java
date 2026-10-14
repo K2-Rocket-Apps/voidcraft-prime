@@ -24,8 +24,9 @@ import java.util.Optional;
  * <p>Standing up is never refused. This class only decides <i>where</i>: the first cell around the chair that
  * has room for a body, tried in a fixed order, carried through the ship's live frame to the world point the
  * platform moves the player to. A ship that has flown since the player sat down therefore puts them beside her
- * chair where it is now, not where it was. When no cell around the chair is clear, the player is put on top of
- * the chair, which is always inside the hull and never inside a block of it.
+ * chair where it is now, not where it was. When no cell around the chair is clear, the top of it included, the
+ * player is still put on top of the chair ({@link SeatStand#clear()} false), even into a low ceiling: standing is
+ * never refused for want of room.
  *
  * <p>Power, gravity, air, leases, the ship's condition and her combat status play no part: a blacked-out,
  * airless, mission-killed hull lets its pilot stand up exactly as a healthy one does (ADR-0124 D6). The only

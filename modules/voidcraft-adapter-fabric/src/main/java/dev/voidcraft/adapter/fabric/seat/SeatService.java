@@ -1,17 +1,23 @@
 package dev.voidcraft.adapter.fabric.seat;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.bridge.SeatPages;
 import dev.voidcraft.application.seat.SeatGateway;
 import dev.voidcraft.application.seat.SeatStand;
+import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.contract.seat.SeatCodec;
 import dev.voidcraft.contract.seat.SeatCommand;
 import dev.voidcraft.contract.seat.SeatStatusProjection;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.HelmIntent;
-import dev.voidcraft.model.station.CommandPayload;
-import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationId;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +67,12 @@ public final class SeatService {
     public static final int STATUS_INTERVAL_TICKS = 4;
     /** The most ship commands one occupant's client may send in a second; stand and release are never counted. */
     public static final int COMMANDS_PER_SECOND = 40;
+    /**
+     * The most release requests answered in a second. Releasing is never refused, but each one is answered on the
+     * action bar, and a client sending them without end must not be answered without end. Stand needs no allowance:
+     * once the player is up there is nothing left for it to do.
+     */
+    public static final int RELEASES_PER_SECOND = 4;
 
     private static final SeatCodec CODEC = new SeatCodec();
     private static final Map<UUID, Seated> SEATED = new HashMap<>();
@@ -73,18 +85,20 @@ public final class SeatService {
         final UUID seat;
         final ResourceKey<Level> level;
         final BlockPos chair;
+        final Optional<StationId> station;
         int shiftTicks;
-        int commandsThisSecond;
-        long secondStartedTick;
+        final SeatRateLimit commands = new SeatRateLimit(COMMANDS_PER_SECOND);
+        final SeatRateLimit releases = new SeatRateLimit(RELEASES_PER_SECOND);
         Optional<SeatCommand.Stick> pendingStick = Optional.empty();
         SeatStatusProjection lastStatus;
-        long lastStatusTick = Long.MIN_VALUE;
+        long lastStatusTick = Long.MIN_VALUE / 2;
         java.util.Set<dev.voidcraft.model.station.CommandDomain> lastClaims = java.util.Set.of();
 
-        Seated(UUID seat, ResourceKey<Level> level, BlockPos chair) {
+        Seated(UUID seat, ResourceKey<Level> level, BlockPos chair, Optional<StationId> station) {
             this.seat = seat;
             this.level = level;
             this.chair = chair;
+            this.station = station;
         }
     }
 
@@ -108,6 +122,11 @@ public final class SeatService {
         if (player.isPassenger() || player.isSpectator() || !player.isAlive()) {
             return false;
         }
+        if (occupied(level, chair)) {
+            // One person to a chair: an occupant who released control still sits in it (ADR-0124 D6).
+            player.displayClientMessage(Component.translatable("message.voidcraft.seat.occupied"), true);
+            return false;
+        }
         if (!(level.getBlockEntity(chair) instanceof BridgeStationBlockEntity station)) {
             return false;
         }
@@ -129,7 +148,8 @@ public final class SeatService {
         }
         player.setYRot(facing.toYRot());
         player.setYHeadRot(facing.toYRot());
-        SEATED.put(player.getUUID(), new Seated(seat.getUUID(), level.dimension(), chair.immutable()));
+        SEATED.put(player.getUUID(),
+                new Seated(seat.getUUID(), level.dimension(), chair.immutable(), station.stationId()));
         player.displayClientMessage(Component.translatable("message.voidcraft.seat.seated"), true);
         sendStatus(player, station.seatStatus(player), SEATED.get(player.getUUID()), level.getGameTime(), true);
         return true;
@@ -153,11 +173,14 @@ public final class SeatService {
         }
         Optional<BridgeStationBlockEntity> station = stationOf(player, seated);
         if (command instanceof SeatCommand.Release) {
+            // Never refused; only the answer is rate limited.
             station.ifPresent(chair -> chair.releaseSeat(player));
-            player.displayClientMessage(Component.translatable("message.voidcraft.seat.released"), true);
+            if (seated.releases.admit(player.serverLevel().getGameTime())) {
+                player.displayClientMessage(Component.translatable("message.voidcraft.seat.released"), true);
+            }
             return;
         }
-        if (station.isEmpty() || !admit(seated, player.serverLevel().getGameTime())) {
+        if (station.isEmpty() || !seated.commands.admit(player.serverLevel().getGameTime())) {
             return;
         }
         BridgeStationBlockEntity chair = station.orElseThrow();
@@ -209,15 +232,6 @@ public final class SeatService {
         } else {
             LOGGER.debug(format, arguments);
         }
-    }
-
-    private static boolean admit(Seated seated, long tick) {
-        if (tick - seated.secondStartedTick >= 20 || tick < seated.secondStartedTick) {
-            seated.secondStartedTick = tick;
-            seated.commandsThisSecond = 0;
-        }
-        seated.commandsThisSecond++;
-        return seated.commandsThisSecond <= COMMANDS_PER_SECOND;
     }
 
     /**
@@ -299,23 +313,28 @@ public final class SeatService {
         if (seated == null) {
             return;
         }
+        diagnose("{} stood up: {}", player.getGameProfile().getName(), why);
         ServerLevel level = player.server.getLevel(seated.level);
-        Optional<BridgeStationBlockEntity> station = level != null
-                && level.getBlockEntity(seated.chair) instanceof BridgeStationBlockEntity chair
-                ? Optional.of(chair) : Optional.empty();
-        station.ifPresent(chair -> chair.releaseSeat(player));
-        Optional<SeatStand> where = Optional.empty();
-        Optional<SeatGateway> gateway = SeatRegistrations.gateway();
-        if (station.isPresent() && gateway.isPresent()) {
-            BlockState state = level.getBlockState(seated.chair);
-            Direction facing = state.getBlock() instanceof CommandSeatBlock
-                    ? state.getValue(CommandSeatBlock.FACING) : Direction.NORTH;
-            where = station.get().standUp(gateway.get(), facing.getStepX(), facing.getStepZ());
-        }
         Entity seat = level == null ? null : level.getEntity(seated.seat);
-        player.stopRiding();
-        if (seat != null) {
-            seat.discard();
+        Optional<SeatStand> where = Optional.empty();
+        try {
+            // Never load a chunk to stand somebody up: a chair whose ship has unloaded or gone is released through
+            // the gateway by the session alone (loadedChair).
+            Optional<BridgeStationBlockEntity> station = loadedChair(level, seated);
+            release(player, seated, station);
+            Optional<SeatGateway> gateway = SeatRegistrations.gateway();
+            if (station.isPresent() && gateway.isPresent()) {
+                BlockState state = level.getBlockState(seated.chair);
+                Direction facing = state.getBlock() instanceof CommandSeatBlock
+                        ? state.getValue(CommandSeatBlock.FACING) : Direction.NORTH;
+                where = station.get().standUp(gateway.get(), facing.getStepX(), facing.getStepZ());
+            }
+        } finally {
+            // Whatever failed above, the player is out of the seat: nothing may keep them in a chair.
+            player.stopRiding();
+            if (seat != null) {
+                seat.discard();
+            }
         }
         if (where.isPresent()) {
             SeatStand stand = where.get();
@@ -331,6 +350,24 @@ public final class SeatService {
             }
         }
         clearStatus(player);
+    }
+
+    /**
+     * Stands every seated player up, while the server's gateways are still installed: called as the server stops,
+     * before the player list is saved.
+     *
+     * @param server the server
+     * @param why why, for the log
+     */
+    public static void standAll(MinecraftServer server, String why) {
+        for (UUID id : List.copyOf(SEATED.keySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null) {
+                stand(player, why);
+            } else {
+                SEATED.remove(id);
+            }
+        }
     }
 
     /** A chair was broken or replaced: whoever sat in it stands up first. */
@@ -374,17 +411,58 @@ public final class SeatService {
     private static void forget(MinecraftServer server, UUID id, Seated seated, ServerPlayer player) {
         SEATED.remove(id);
         ServerLevel level = server.getLevel(seated.level);
-        if (level != null && player != null
-                && level.getBlockEntity(seated.chair) instanceof BridgeStationBlockEntity chair) {
-            chair.releaseSeat(player);
-        }
-        Entity seat = level == null ? null : level.getEntity(seated.seat);
-        if (seat != null) {
-            seat.discard();
+        try {
+            if (player != null) {
+                release(player, seated, loadedChair(level, seated));
+            }
+        } finally {
+            Entity seat = level == null ? null : level.getEntity(seated.seat);
+            if (seat != null) {
+                seat.discard();
+            }
         }
         if (player != null) {
             clearStatus(player);
         }
+    }
+
+    /** The chair's block entity, only if its chunk is loaded now: a seat's end never loads one. */
+    private static Optional<BridgeStationBlockEntity> loadedChair(ServerLevel level, Seated seated) {
+        if (level == null || !level.isLoaded(seated.chair)) {
+            return Optional.empty();
+        }
+        return level.getBlockEntity(seated.chair) instanceof BridgeStationBlockEntity chair
+                ? Optional.of(chair) : Optional.empty();
+    }
+
+    /**
+     * Ends the seat's session and lease. Through the chair when it is loaded; otherwise through the gateway by the
+     * player's own session alone, and only if that session is still at the chair's station, so a ship that unloaded
+     * or was deleted leaves no lease behind (ADR-0124 D4).
+     */
+    private static void release(ServerPlayer player, Seated seated, Optional<BridgeStationBlockEntity> chair) {
+        if (chair.isPresent()) {
+            chair.get().releaseSeat(player);
+            return;
+        }
+        if (seated.station.isEmpty()) {
+            return;
+        }
+        BridgeStationBridge.gateway().ifPresent(gateway -> {
+            SessionKey session = PhysicalStationHost.sessionKeyOf(ActorKeys.fromUuid(player.getUUID()));
+            if (gateway.stationOfSession(session).filter(seated.station.get()::equals).isPresent()) {
+                gateway.closeSession(session, new TickStamp(player.serverLevel().getGameTime()));
+            }
+        });
+    }
+
+    private static boolean occupied(ServerLevel level, BlockPos chair) {
+        for (Seated other : SEATED.values()) {
+            if (other.chair.equals(chair) && other.level.equals(level.dimension())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Optional<BridgeStationBlockEntity> stationOf(ServerPlayer player, Seated seated) {

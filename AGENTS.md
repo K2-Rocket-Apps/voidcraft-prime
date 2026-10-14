@@ -262,7 +262,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
   the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
   hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
-  requests that nothing can refuse, with a 2 s held-shift vanilla failsafe. `/voidcraftdev ship spawn halcyon` and
+  requests that nothing can refuse, with a server-side failsafe of shift held 2 s. `/voidcraftdev ship spawn halcyon` and
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`

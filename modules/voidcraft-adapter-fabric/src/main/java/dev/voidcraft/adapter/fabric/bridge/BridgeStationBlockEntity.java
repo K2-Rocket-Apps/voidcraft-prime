@@ -536,7 +536,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         writeTactical(data, source, shipKey);
                     } else if (role.equals(StationRoles.SCIENCE)) {
                         writeScience(data, selection, source, shipKey);
-                    } else if (role.equals(StationRoles.CONN)) {
+                    } else if (role.equals(StationRoles.CONN)
+                            || getBlockState().getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock) {
                         // ADR-0125 D5: a chair has no menu; its occupant is sent every page it works, on the seat
                         // status channel, only while somebody sits in it.
                         writeSeatPages(source, shipKey);
@@ -799,7 +800,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when they hold a session here again
      */
     public boolean retake(ServerPlayer player) {
+        if (holdsLease(player)) {
+            // Already in control: reseating would close the live session, end the lease, and with it the flight
+            // token and the autopilot.
+            return true;
+        }
         return seatOperator(player).isSeated();
+    }
+
+    /** @return the station this block is bound to, if any */
+    public Optional<dev.voidcraft.model.station.StationId> stationId() {
+        return host.station();
     }
 
     /**
@@ -848,6 +859,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public dev.voidcraft.contract.seat.SeatStatusProjection seatStatus(Player player) {
         java.util.Map<dev.voidcraft.contract.seat.SeatPage, int[]> pages =
                 new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
+        if (sessionOf(player).isEmpty()) {
+            // Words go only to the occupant who holds this chair's session (ADR-0125 D3), never to a rider who
+            // released it.
+            return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, false);
+        }
         seatPages.forEach((page, words) -> {
             int[] copy = new int[STATUS_SIZE];
             for (int index = 0; index < STATUS_SIZE; index++) {

@@ -40,8 +40,11 @@ asset is #427's, and it needs the owner's art sign-off.
 - a lost lease, or an exhausted rate limit.
 
 STAND and RELEASE are not ship commands, so nothing on the ship can refuse them. If the client's own seat layer has
-failed, holding Sneak for 2 s lets vanilla's dismount through. You are put in front of the chair, or beside it, or on
-top of it, never inside a block. Sitting gives no shelter: air and vacuum still apply.
+failed, holding Sneak for 2 s stands you up anyway: the server counts the held key itself. A rider the seat service
+has no record of (a stand that failed half way) gets vanilla's sneak dismount at once. You are put in the first clear
+cell in front of the chair, beside it, behind it or on top of it. If none is clear you are still put on top of it,
+even into a low ceiling: standing is never refused for want of room. Sitting gives no shelter: air and vacuum still
+apply.
 
 ## Flying, fighting and running the ship from the Conn
 
