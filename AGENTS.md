@@ -248,7 +248,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|tempest> [x y z]` builds a whole Endeavour, the
+- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
   target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
   or the Tempest beside the player without starting, stopping or touching a running scenario or any
   ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
@@ -257,6 +257,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
+- **Command seats** ([ADR-0124](docs/decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0126](docs/decisions/0126-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+  domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
+  the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
+  hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
+  requests that nothing can refuse, with a 2 s held-shift vanilla failsafe. `/voidcraftdev ship spawn halcyon` and
+  `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
+  `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
+  `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
+  out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a

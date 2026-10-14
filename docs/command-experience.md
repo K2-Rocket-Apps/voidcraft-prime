@@ -1,0 +1,127 @@
+# The command seat
+
+A physical chair you sit in, whose holograms come on around you, and from which one player can run a whole small
+ship. The decisions are recorded in:
+
+- [ADR-0124](decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
+- [ADR-0125](decisions/0125-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0126](decisions/0126-seat-hologram-rig-and-display-classes.md): the hologram rig.
+
+The program they come from is the approved command-experience master plan. This page says what exists today, what
+it shows, how to use it, and what is still to come.
+
+## The chairs
+
+| Block | Station | Where |
+|---|---|---|
+| `voidcraft:conn_seat` | CONN: every command domain, one seat flies the whole ship | The [Halcyon](halcyon.md)'s cockpit; placeable anywhere aboard a ship |
+| `voidcraft:command_chair` | CAPTAIN: COMMAND and VIEWSCREEN, as the Captain's console | Placeable. Not yet fitted to the Endeavour, Strake, Tempest or Cosco, whose Captain keeps the console until #432 |
+
+Both are two blocks tall: the seat, and a backrest placed over it. They face whoever placed them. Breaking either
+half breaks the chair.
+
+Their models are **interim** (`art/command-seat/author_seats.py`), within today's block-model caps. The real chair
+asset is #427's, and it needs the owner's art sign-off.
+
+## Sitting down and getting up
+
+- **Sit:** right-click the seat (or its backrest).
+  - You open the chair's station exactly as a console would. The same refusals apply: not crew, occupied, not aboard
+    a ship.
+  - You sit, facing over the chair's front.
+  - You ride with the ship: the cockpit holds still while space turns outside.
+- **Stand up:** hold **Sneak** for 0.6 s.
+- **Release control without standing:** hold **Backspace** for 1 s. A tap of Backspace takes the station back.
+
+**Getting out always works**, whatever state the ship is in:
+
+- blackout, scram, empty storage, mission-killed or destroyed;
+- vacuum, or no gravity;
+- a lost lease, or an exhausted rate limit.
+
+STAND and RELEASE are not ship commands, so nothing on the ship can refuse them. If the client's own seat layer has
+failed, holding Sneak for 2 s lets vanilla's dismount through. You are put in front of the chair, or beside it, or on
+top of it, never inside a block. Sitting gives no shelter: air and vacuum still apply.
+
+## Flying, fighting and running the ship from the Conn
+
+Every binding below is in **Controls → Voidcraft Command Seat**, apart from the vanilla ones the seat borrows.
+
+| What | Key | Becomes |
+|---|---|---|
+| Strafe forward, back, left, right | Movement keys (W/S/A/D) | `helm.set_intent`, analog, at most once a tick |
+| Up / down | Jump / Sprint | `helm.set_intent` |
+| Pitch, yaw | The mouse while mouse flight is on (a virtual stick, with a dead zone), or the Helm's arrow keys | `helm.set_intent` |
+| Roll | The Helm's roll keys (Z / C) | `helm.set_intent` |
+| All stop | X | The Helm's all-stop |
+| Mouse flight on/off | Caps Lock | Client only |
+| Free look | Hold Left Alt | Client only: the mouse moves your head, not the stick |
+| Throttle | Mouse wheel (±2%), R / G | `helm.set_throttle` |
+| Fire the selected group | Left mouse | The Tactical console's bank keys (all bearing, phasers, each bank) |
+| Cycle the fire group | B | Client only |
+| Launch torpedoes | Right mouse | The Tactical console's torpedo salvo |
+| Designate the contact nearest the reticle | Y | `targeting.select_target`, from your own picture: a positioned contact by its direction, a bearing-only one when the reticle is inside its sector |
+| Next target / release target | U / J | The Tactical console's keys |
+| Point defence on/off | O | The Tactical console's key |
+| Power pips: engines, shields, weapons, balance | F6 / F7 / F8 / F9 | `helm.set_power_distribution` |
+| Shield focus: fore, aft, port, starboard, dorsal, ventral | Numpad 8 / 2 / 4 / 6 / 9 / 3 | The Engineering console's keys |
+| Focus mode: flight, combat, power, sensors, systems | 1–5 | Client only: the lower displays |
+
+- **Suppressed while seated:** using or dropping items, swapping hands, picking blocks, attacking and hotbar
+  scrolling.
+- **Never suppressed:** chat, Escape and the F keys.
+- **Seat input pauses** whenever any screen is open.
+
+Every press goes through the station pipeline under the seat's own session: the same stages, the same handlers, the
+same refusals as at a console.
+
+## What the holograms show
+
+A rig lights around you once the server has confirmed the seat:
+
+1. the emitter lenses on the headrest glow;
+2. a ring ripples out across the deck;
+3. a scan line sweeps the glass;
+4. each sheet draws its brackets, frame, glass and content, the content flickering in;
+5. your ship's hologram rises from the deck up, and the radar globe draws its rings.
+
+Standing up collapses the content to a line and the frames retract. Reduced motion turns all of that into one short
+fade.
+
+| Where | What | From |
+|---|---|---|
+| Left glass | Six shield faces, power served / demand / capacity, cores, hull losses and breaches, power pips, weapon banks | Your seat's `ship_systems`, `tactical_readiness` and Helm words |
+| Below it | A miniature of your own ship, in her own attitude | The MSD's own hull mesh (ADR-0084) |
+| Right glass | The target read-out every Tactical surface shows; a class glyph sized by the disclosed size band (a classification, not the ship); up to five contacts | Your seat's own sensor report |
+| Top strip | Mode tabs; shields, power and cooling bars; NO POWER; the ship's alerts | Same feeds |
+| Lower left and right | The focus mode's displays | Same feeds |
+| Dash | A radar globe: positioned contacts at their positions with stalks, bearing-only contacts on the equator, your target ringed | Your seat's own sensor report |
+| Over the view | The Tactical console's conformal overlay (brackets, lock rings, lead pip, tags), a boresight cross, the flight-path marker, and the last fire result | Your seat's own sensor report and fire results |
+
+- Each sheet says **LIVE**, or **NO FEED** when its report has not arrived. Nothing is shown as zero for want of a
+  report.
+- Decoys look exactly like contacts with the same disclosed fields.
+
+**Other players see none of this yet.** The crew view of a chair's shared projections is plan Phase 2b, and it needs
+an entitled crew-status projection first.
+
+## Evidence
+
+`verification/command-seat/capture.sh` runs the whole thing in a real development client. See its
+[README](../verification/command-seat/README.md) for the beats, what each check decides, and the last run's result.
+
+## Still to come
+
+Each of these is a defined milestone of the master plan, not a gap papered over:
+
+- **The real chair (#427/#432):**
+  - modelled to the owner-approved concept;
+  - animated emitter pods and grips;
+  - fitted to the crewed bridges;
+  - owner visual sign-off.
+- **The crew's view of a chair (Phase 2b).**
+- **The real 3D target hull (M-E):** a disclosed, exterior-only `HULL_SILHOUETTE`, replacing the class glyph.
+- **The Captain's domain claims on crewed ships (#436/#437).**
+- **Tactical targeting interface v3 on every ship (Phase 4b).**
+- **Solo Skirmish:** the ADR-0120 amendment, measured before any match code.
+- **Chase view while seated:** Valkyrien Skies' mounted camera wins over the chase camera today.

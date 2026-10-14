@@ -1,0 +1,82 @@
+# Command seat: real-client check
+
+`capture.sh` is the live check for the Conn seat and its hologram rig:
+
+- [ADR-0124](../../docs/decisions/0124-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in
+  and out.
+- [ADR-0125](../../docs/decisions/0125-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0126](../../docs/decisions/0126-seat-hologram-rig-and-display-classes.md): the hologram rig.
+
+It runs in a real development client with its integrated server, under Xvfb, and the whole run is filmed.
+
+```
+verification/command-seat/capture.sh [out-dir]     # needs JDK 17, Xvfb, ffmpeg, python3 with Pillow
+```
+
+It copies `SeatTour.java.txt` into the client source tree for the one run and takes it out again, as the other tours
+do. The harness does only what a player does:
+
+| Action | How the harness does it |
+|---|---|
+| Starts the scenario | Types `/voidcraftdev scenario solo` |
+| Sits | Right-clicks the Halcyon's Conn seat with `MultiPlayerGameMode.useItemOn`, as a mouse click does |
+| Uses the seat's keys | Through Minecraft's own key bindings (`KeyMapping.click`, `setDown`), as a keyboard does |
+| Cuts the power | Removes her reactors with `/fill` |
+| Stands up | Holds Shift |
+
+## Beats
+
+1. **01–02.** The Halcyon from outside: bow quarter and stern quarter.
+2. **03.** Her Conn seat, from the cockpit deck.
+3. **Sit.** The player rides a `voidcraft:seat` and faces over the chair's front.
+4. **04–07.** The boot, about 0.1, 0.4, 0.7 and 1.0 s after sitting.
+5. **08–11.** The lit rig:
+   - 08: straight ahead;
+   - 09: turned 33° left (the left glass);
+   - 10: turned 33° right (the right glass);
+   - 11: looking down 30° (the dash globe, the focus displays and the hull miniature).
+6. **12.** Focus mode 3 (POWER), then back to 2 (COMBAT).
+7. **13.** **Y** designates the contact nearest the reticle. **U** (Next Target) is pressed only if it did not.
+8. **14.** **Left mouse** fires the selected group, *ALL BEARING*. The server answers with a bank salvo.
+9. **15.** Ten seconds under the drone's fire.
+10. **16.** Blackout: her three reactors and her storage removed.
+11. **17.** Shift held until she lets the player up.
+
+## Checks
+
+`capture.sh` decides each check from the client's own `SEATTOUR` log lines and from the frames. "Hologram light" is
+the count of bright blue-green pixels in a frame:
+
+- the harness finished;
+- `scenario solo` built the Halcyon, and the client found her Conn seat;
+- right-clicking the seat sat the player on a Voidcraft seat;
+- sitting turned the pilot to face over the chair's front;
+- the server sent the seat's status, and the rig lit;
+- the lit rig adds hologram light to the view, compared with the frame taken before sitting;
+- the boot brightens as it runs;
+- the left glass, the right glass and the dash each show hologram light;
+- the drone opened fire once the Conn was held;
+- the seat's own keys designated a contact;
+- the seat's fire key fired her bank, and was answered on the fire-result channel;
+- holding Shift stood the player up within 20 ticks, with the ship blacked out;
+- the player is no longer seated;
+- the rig shut down;
+- every frame was taken and copied;
+- the run was filmed.
+
+## What it does not prove
+
+- **Nobody else's view.** The crew view of a chair is plan Phase 2b and is not built yet.
+- **Frame time.** The run is software-rendered under Xvfb, so no frame time is recorded. The rig's frame-time budget
+  (plan §10) needs a run on a real GPU.
+- **Flight from the seat.** The in-process `SoloScenarioIntegrationTest` asserts every Helm manoeuvre from the Conn
+  seat carries her weight. This run does not fly her.
+- **Looks.** Whether the rig looks right is the owner's judgement from the frames, not a pixel count's.
+
+## Last run
+
+2026-10-14, on this container (Xvfb, software rendering): 17 of 18 checks passed.
+
+The one failure was the harness reading the wrong channel: it read single-mount fire results while a bank key
+answers with a salvo. The server's own log for that run shows the salvo: both bow phasers fired, sequence 2. The
+harness and the canopy now read salvos. The next run records the result here.
