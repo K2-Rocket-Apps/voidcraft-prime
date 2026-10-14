@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #319: two real clients, production dedicated server, maximum-roster real-font screenshots.
+"""Issue #319/#490: two real clients plus real-font preview and maximum-roster HUD screenshots.
 
 Run only after the normal Gradle build, with no other Gradle process using its outputs. This script
 never invokes Gradle and temporarily installs its witness in GENERATED development outputs only.
@@ -95,7 +95,7 @@ def main():
             directory.mkdir(exist_ok=True)
             (directory / "results-witness-control.txt").unlink(missing_ok=True)
             (directory / "options.txt").write_text("guiScale:2\nonboardAccessibility:false\n"
-                                                "renderDistance:2\nsimulationDistance:2\nmaxFps:30\n")
+                                                "renderDistance:2\nsimulationDistance:5\nmaxFps:30\n")
             cp = entries
             if side == "server":
                 cp = [entry for entry in entries if not any(part in entry.lower().replace("\\", "/")
@@ -186,6 +186,35 @@ def main():
             (preview_dir / "results-witness-control.txt").write_text(f"{sequence} {command}\n")
             wait(preview_log, f"RESULTS-WITNESS CONTROL {sequence} ", preview)
 
+        for window_width, window_height, gui_name in ((640, 480, "320x240"), (1280, 720, "640x360")):
+            control(f"size {window_width} {window_height}")
+            for scenario in ("victory", "draw", "defeat"):
+                tag = f"{scenario}-{gui_name}"
+                control("scenario " + scenario)
+                control("shot " + tag)
+                wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+                capture = re.search(re.escape("CAPTURE " + tag)
+                                    + r" .* gui=(\d+)x(\d+) .* failures=(\d+)", text(preview_log))
+                screenshot = preview_dir / "screenshots" / (tag + ".png")
+                expected_gui = tuple(map(int, gui_name.split("x")))
+                check(tag + " real-font capture and screenshot",
+                      capture is not None and tuple(map(int, capture.groups()[:2])) == expected_gui
+                      and capture.group(3) == "0" and screenshot.is_file() and screenshot.stat().st_size > 0)
+
+        for window_height, gui_height in ((616, 308), (664, 332)):
+            control(f"size 1280 {window_height}")
+            for fixture in ("victory", "maximum"):
+                control("scenario victory" if fixture == "victory" else "max")
+                tag = f"transition-640x{gui_height}-{fixture}"
+                control("shot " + tag)
+                wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+                capture = re.search(re.escape("CAPTURE " + tag)
+                                    + r" .* gui=(\d+)x(\d+) .* failures=(\d+)", text(preview_log))
+                screenshot = preview_dir / "screenshots" / (tag + ".png")
+                check(tag + " summary transition font audit and screenshot",
+                      capture is not None and tuple(map(int, capture.groups()[:2])) == (640, gui_height)
+                      and capture.group(3) == "0" and screenshot.is_file() and screenshot.stat().st_size > 0)
+
         control("max")
         for width, height in ((640, 480), (1280, 720)):
             control(f"size {width} {height}")
@@ -195,6 +224,9 @@ def main():
                 tag = f"maximum-{width // 2}x{height // 2}-{page.lower()}"
                 control("shot " + tag)
                 wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+                capture = re.search(re.escape("CAPTURE " + tag)
+                                    + r" .* failures=(\d+)", text(preview_log))
+                check(tag + " screenshot real-font capture", capture is not None and capture.group(1) == "0")
                 control("audit " + tag)
                 wait(preview_log, "RESULTS-WITNESS AUDIT-ALL " + tag, preview)
                 check(tag + " every row font audit", re.search(
@@ -217,6 +249,62 @@ def main():
             control("scroll 9999")
             control("shot " + tag)
             wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+        control("size 1280 720")
+        control("scale 3")
+        scale_log = re.search(r"RESULTS-WITNESS GUI-SCALE requested=3 gui=(\d+)x(\d+)", text(preview_log))
+        check("GUI scale 3 uses the compact real GUI viewport",
+              scale_log is not None and tuple(map(int, scale_log.groups())) == (427, 240))
+        for page in ("SUMMARY", "SHIPS", "CREW"):
+            control("page " + page)
+            tag = "maximum-gui-scale-3-" + page.lower()
+            control("shot " + tag)
+            wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+            capture = re.search(re.escape("CAPTURE " + tag)
+                                + r" .* gui=(\d+)x(\d+) .* failures=(\d+)", text(preview_log))
+            screenshot = preview_dir / "screenshots" / (tag + ".png")
+            check(tag + " real-font capture and screenshot",
+                  capture is not None and tuple(map(int, capture.groups()[:2])) == (427, 240)
+                  and capture.group(3) == "0" and screenshot.is_file() and screenshot.stat().st_size > 0)
+            control("audit " + tag)
+            wait(preview_log, "RESULTS-WITNESS AUDIT-ALL " + tag, preview)
+            check(tag + " every row font audit", re.search(
+                re.escape("AUDIT-ALL " + tag) + r" .*failures=0", text(preview_log)) is not None)
+            if page != "SUMMARY":
+                control("audit-details " + tag + "-details")
+                wait(preview_log, "RESULTS-WITNESS AUDIT-ALL " + tag + "-details", preview)
+                check(tag + " every selected detail font audit", re.search(
+                    re.escape("AUDIT-ALL " + tag + "-details") + r" .*failures=0", text(preview_log)) is not None)
+        control("page CREW")
+        control("scroll 9999")
+        tag = "maximum-gui-scale-3-crew-last"
+        control("shot " + tag)
+        wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+        last_capture = re.search(re.escape("CAPTURE " + tag)
+                                 + r" .* first=(\d+) rows=(\d+) failures=(\d+)", text(preview_log))
+        screenshot = preview_dir / "screenshots" / (tag + ".png")
+        check(tag + " scrolling reaches the last crew rows",
+              last_capture is not None and int(last_capture.group(1)) > 0
+              and last_capture.group(2) == "64" and last_capture.group(3) == "0"
+              and screenshot.is_file() and screenshot.stat().st_size > 0)
+        control("select 63")
+        tag = "maximum-gui-scale-3-crew-detail-last"
+        control("shot " + tag)
+        wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+        capture = re.search(re.escape("CAPTURE " + tag) + r" .* failures=(\d+)", text(preview_log))
+        screenshot = preview_dir / "screenshots" / (tag + ".png")
+        check(tag + " keyboard selection opens last crew details",
+              capture is not None and capture.group(1) == "0"
+              and screenshot.is_file() and screenshot.stat().st_size > 0)
+        control("page SHIPS")
+        control("select 3")
+        tag = "maximum-gui-scale-3-ship-detail-last"
+        control("shot " + tag)
+        wait(preview_log, "RESULTS-WITNESS SHOT " + tag, preview)
+        capture = re.search(re.escape("CAPTURE " + tag) + r" .* failures=(\d+)", text(preview_log))
+        screenshot = preview_dir / "screenshots" / (tag + ".png")
+        check(tag + " keyboard selection opens last ship details",
+              capture is not None and capture.group(1) == "0"
+              and screenshot.is_file() and screenshot.stat().st_size > 0)
         control("quit")
         if not args.preview_only:
             wait(server_log, "RESETTING -> IDLE", server, 120)

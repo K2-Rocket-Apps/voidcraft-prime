@@ -1642,5 +1642,12 @@
   "voidcraft.match.results.shield_share": "Shield crew share",
   "voidcraft.match.results.hull_share": "Hull crew share",
   "voidcraft.match.results.share_hint": "This crew member's share of damage sustained by their ship",
-  "voidcraft.match.results.team_score": "Ships %s | K %s A %s"
+  "voidcraft.match.results.team_score": "Ships %s | K %s A %s",
+  "voidcraft.match.results.hud_title": "BATTLE REPORT",
+  "voidcraft.match.results.hud_final": "TACTICAL DEBRIEF / BOTH TEAMS",
+  "voidcraft.match.results.hud_scroll": "%s-%s / %s ENTRIES",
+  "voidcraft.match.results.no_winner": "NO WINNING TEAM",
+  "voidcraft.match.results.debrief": "TACTICAL DEBRIEF",
+  "voidcraft.match.results.fleet_registry": "FLEET REGISTRY",
+  "voidcraft.match.results.crew_performance": "CREW PERFORMANCE"
 }
