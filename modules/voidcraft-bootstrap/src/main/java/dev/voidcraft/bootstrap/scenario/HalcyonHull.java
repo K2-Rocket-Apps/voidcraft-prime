@@ -164,9 +164,13 @@ public final class HalcyonHull {
     /** Astern: at the bow either side of the canopy, exhausting forward. */
     public static final List<BlockCell> REVERSE_THRUSTERS =
             List.of(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW));
-    /** Down: in the roof, exhausting up. */
+    /**
+     * Down: in the roof, exhausting up, over her centre of mass. Nothing else on her pushes down, and in
+     * voidcraft:space Down and the hover's hold ask them for more than they have; 6 m aft (where they were) that was
+     * a pitch couple only an aft lift engine, pushing up, could cancel, and she tipped 40 degrees still climbing.
+     */
     public static final List<BlockCell> DOWN_THRUSTERS =
-            List.of(new BlockCell(-2, ROOF, -6), new BlockCell(2, ROOF, -6));
+            List.of(new BlockCell(-2, ROOF, 0), new BlockCell(2, ROOF, 0));
 
     private HalcyonHull() {
     }
