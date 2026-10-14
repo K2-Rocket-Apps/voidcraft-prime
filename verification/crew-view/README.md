@@ -24,8 +24,8 @@ The run writes these to `build/reports/crew-view/`:
 
 | Phase | What happens | Judged from |
 |---|---|---|
-| Halcyon | `scenario solo`. Pilot sits in her Conn seat; Crew is put on her deck in front of it. She has **no screen**. | **Server:** no `voidcraft/tactical-picture` readers line ever names her: a chair narrows an entitlement and never opens one. **Crew's client:** `voidcraft/crew-rig` draws the Pilot's chair with "own picture none", so no values are drawn. |
-| Endeavour | `ship spawn endeavour`, 6 km away. A Conn seat is set with `/setblock` behind her Captain's console; Pilot sits in it and Crew stands in front. Her main viewscreen is live. | **Server:** the readers line names Crew "through a chair", and never the seated Pilot. **Crew's client:** draws the chair from its own manned picture. |
+| Halcyon | `scenario solo`. Pilot sits in her Conn seat; Crew is put on her deck in front of it. She has **no screen**. | **Server:** no `voidcraft/tactical-picture` readers line ever names her: a chair narrows an entitlement and never opens one. **Crew's client:** `voidcraft/crew-rig` draws the Pilot's chair with "own picture none" and "crew status none", so no values are drawn. |
+| Endeavour | `ship spawn endeavour`, 6 km away. A Conn seat is set with `/setblock` behind her Captain's console; Pilot sits in it and Crew stands in front. Her main viewscreen is live. | **Server:** the readers line names Crew "through a chair", and never the seated Pilot. **Crew's client:** draws the chair from its own manned picture, and holds her crew status (Amendment 3: "crew status held"). |
 
 Both lines are logged at INFO under `-Dvoidcraft.bridgeDiagnostics=true`, and only when what they report changes.
 
@@ -38,7 +38,10 @@ game directory.
 
 ## What it does not prove
 
-- **The own-ship glass's values.** They need the crew-status projection, which is not built; the glass reads NO FEED.
+- **That the own-ship glass draws the crew status.** The client's line reports that the status is held, not what was
+  painted. `CrewStatusOwnShipTest` (`OwnShip.fed()`) is the check that the glass no longer reads NO FEED with one.
+- **The match rule** (only her crew are sent the status in a match). It is covered in process by
+  `CrewStatusCoordinatorTest`; no match is run here.
 - **Crew-only chairs.** Not built.
 - **A capital hull, a crowded bridge, frame time.** Software rendering.
 - **That the chair adds a reader nobody else would have.** On the Endeavour's bridge, Crew is within 48 m of the live
@@ -48,6 +51,13 @@ game directory.
   chair sees them from behind, mirrored. See `frames/crew-view-endeavour.png`.
 
 ## Last run
+
+2026-10-14, on this container, with ADR-0127 Amendment 3's crew status: **15 of 15 assertions passed.**
+
+- **Halcyon:** Crew's client held no crew status for her.
+- **Endeavour:** Crew's client logged "own picture manned, 0 contacts, crew status held".
+
+## Run before: Amendment 2 only
 
 2026-10-14, on this container, run 2: **13 of 13 assertions passed.**
 

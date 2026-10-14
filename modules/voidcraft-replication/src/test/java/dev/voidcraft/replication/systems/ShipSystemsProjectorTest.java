@@ -43,6 +43,18 @@ class ShipSystemsProjectorTest {
     private final ShipSystemsProjector projector = new ShipSystemsProjector();
 
     @Test
+    @DisplayName("the crew status's lean path agrees with reducing the Captain's projection (ADR-0127 Amendment 3)")
+    void crewStatusAgreesWithTheReduction() {
+        ShipKey ship = fixture.admit(7);
+        fixture.register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        fixture.register(ship, PowerTypes.CONDUIT, new BlockCell(1, 0, 0), 0);
+        fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(2, 0, 0), 8);
+        assertEquals(dev.voidcraft.contract.systems.CrewStatusProjection.of(
+                        projector.project(fixture.sources(), ship, fixture.clock())),
+                projector.crewStatus(fixture.sources(), ship));
+    }
+
+    @Test
     @DisplayName("systems come before conduits, and the type table names each type once in first-use order")
     void systemsBeforeConduits() {
         ShipKey ship = fixture.admit(1);

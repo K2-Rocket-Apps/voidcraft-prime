@@ -343,8 +343,8 @@ no new feed. The own-ship part still waits on the crew-status projection.
 
 **C3. What this does not do yet:**
 
-- **The crew-status projection.** Plan Phase 2b's `CrewStatusProjection` (shield faces, coarse damage, power summary,
-  crew-filtered) is not built. Until it is, a bystander sees the occupant's chair without own-ship values.
+- **The crew-status projection.** *(Built since: Amendment 3.)* Until it was, a bystander saw the occupant's chair
+  without own-ship values.
 - **Crew-only chairs (D14's option).** A chair is read on the same terms as a wall screen. A boarder 6 m from an
   occupied chair reads the picture, as they would at a viewscreen.
 - **Live evidence, partly.** `scripts/crew-view-smoke.sh` runs it with two real clients
@@ -371,3 +371,94 @@ no new feed. The own-ship part still waits on the crew-status projection.
 - three should-fix findings, all fixed: sheet starvation at low frame rates, chair flicker between two chairs, and
   the client and server measuring the radius differently;
 - six nits, of which the shutdown fold, the boot beams and the docs are fixed and the rest are listed above.
+
+## Amendment 3 (2026-10-14): the crew status, the own-ship glass for crew beside a chair
+
+**Why.** Amendment 2 left a bystander's own-ship glass reading NO FEED. Its shields, power and hull belong to a crew
+projection the plan placed in Phase 2b, which did not exist.
+
+**S1. The crew status is a strict reduction of the Captain's systems projection.** `CrewStatusProjection`
+(`voidcraft-contract`, beside `ShipSystemsProjection`) carries only what the own-ship glass draws:
+
+- the six shield faces (fitted, raised, collapsed, charge);
+- the power budget;
+- how many reactors run, and the hottest one's heat;
+- how many hull blocks are destroyed, damaged and open to vacuum.
+
+`CrewStatusProjection.of` is the only way it is built. Nothing in it places anything on the hull: no component,
+compartment, breach cell or damaged block. So, unlike the Captain's display, it discloses no interior layout.
+`CrewStatusTest` pins its fields, so adding one fails a test first.
+
+**S2. It goes to the chair's readers; in a match, only to her crew. Outside a match this is a new entitlement.**
+
+- Its readers are Amendment 2's chair readers: aboard, within 6 m of an occupied chair, not seated, on a ship whose
+  picture is on a live screen.
+- On a ship on a side of the running match, it goes only to her own crew (`MatchSideRegistry.crewShipOf`). A boarder
+  standing at an enemy's chair reads her picture, as at her viewscreen (ADR-0066 D2), but not her shields or power.
+- `CrewStatusCoordinator.entitled` is that rule, tested without a server.
+- **Outside a match it opens an entitlement.** Unlike the picture, which a chair only narrows, the crew status gives
+  anyone aboard within 6 m of an occupied chair her shields, power and hull counts, a boarder included. Before it, only
+  a seat holding the COMMAND domain was shown any of that, and no viewscreen shows it.
+  - This is the plan's own table (§6.5: "outside matches, aboard and within 6 m"). ADR-0056 holds that being aboard
+    is proximity, not allegiance, and there is no allegiance outside a match to test.
+  - It is counts only: where anything is stays the Captain's.
+
+**S3. Delivery.**
+
+- **Channel:** `voidcraft:crew_status`, reliable. The engine id, a present flag, then `CrewStatusCodec`'s bytes.
+- **Size and strictness:** at most 60 bytes (`CrewStatusCodec.MAXIMUM_BYTES`), 42 without power; about 70 on the wire
+  with the engine id, the present flag and the length. The codec refuses unknown flags, out-of-range values and
+  trailing bytes.
+- **Cadence:** `CrewStatusCoordinator` is keyed by actor, not seat, because a bystander holds no station. It is
+  change-only, and gated at the systems display's own 10-tick interval.
+- **Cost:** a ship's status is built at most once per interval, however many read it and however their gates fall.
+  It is built by `ShipSystemsProjector.crewStatus`, which reads the faces, the power budget, the reactors and three
+  counts and nothing else: no component rows, compartments or damage cells. The damaged count is the damage state's
+  own, unchecked against the blocks standing now, unlike the Captain's.
+- **Clearing:** a reader who steps away, or now reads another ship, is sent a removal. So is one whose ship has nothing
+  to report. A removal goes under the engine id the status was sent under, so it still reaches the client after the
+  ship has left the active set.
+- **Hold-back:** a reader held back from the picture that tick (sent a Science report) is held back here too, and
+  keeps their place.
+
+**S4. The client.**
+
+- `CrewStatusClientState` holds the status per ship, emptied at both connection boundaries.
+- `CrewRigRenderer` draws the own-ship glass from it (`SeatHudModel.ownShip(CrewStatusProjection)`), with no pips and no
+  banks: those are the occupant's own feeds.
+- Without a status it still reads NO FEED.
+- Its diagnostics line says whether a status is held.
+
+**Tests:**
+
+- `CrewStatusTest` (contract): the reduction, the fields, the round trip, malformed bytes, and a 20,000-input fuzz whose
+  every decode re-encodes to its bytes.
+- `CrewStatusCoordinatorTest` (replication):
+  - the match rule;
+  - the interval;
+  - change-only delivery;
+  - one reduction per ship;
+  - the clear on leaving or moving to another ship.
+- `CrewStatusOwnShipTest` (client): the glass from the status alone.
+- `scripts/crew-view-smoke.sh`: the Halcyon's crewmate holds no status, and the Endeavour's crewmate holds hers.
+
+**What this still does not do:**
+
+- **Crew-only chairs outside a match.** The status follows the picture's reach.
+- **Damage markers on the hull hologram.** The status carries counts, not cells; placing them would disclose layout.
+- **A reactor beyond the projection's reactor cap** is counted in the total but not as running, so a hull past the
+  cap can show a plant warning. This is the Captain's glass's behaviour too.
+
+**Review.** An independent review (protocol and disclosure, then lifecycle) found:
+
+- **1 blocker, fixed.** The own-ship glass decided "NO FEED" from the seat's systems display, so a crewmate holding a
+  status was still shown NO FEED. It is now `OwnShip.fed()`, from the values themselves, and `CrewStatusOwnShipTest`
+  pins it.
+- **4 should-fixes:**
+  - **A removal was lost when the ship left the active set.** Fixed: the sent engine id is remembered.
+  - **Every reader read the whole Captain projection, out of phase, unpruned.** Fixed: the lean
+    `ShipSystemsProjector.crewStatus`, and one build per ship per interval.
+  - **The disclosure wording.** Fixed: stated above.
+  - **The live harness in the working tree.** It is restored by the smoke, and never committed.
+- **Nits:** the size is now stated correctly, the hold-back is done, and the import order is fixed. The plant-cap
+  warning above is left as is, because it matches the Captain's glass.

@@ -145,7 +145,8 @@ final class SeatPanelPainter {
 
     private static void ownShip(GuiGraphics g, Font font, int w, int h, Inputs in) {
         frame(g, w, h, HoloChrome.CYAN);
-        boolean feed = in.systems().isPresent();
+        // The occupant's systems display or, on a crewmate's view of the chair, the crew status (ADR-0127 Amendment 3).
+        boolean feed = in.own().fed();
         title(g, font, w, Component.translatable("voidcraft.seat.holo.own_ship"), feed, in.accessibility());
         SeatHudModel.OwnShip own = in.own();
         int y = 18;

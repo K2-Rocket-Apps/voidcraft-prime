@@ -1670,6 +1670,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             return sitting;
         });
+        // ADR-0127 Amendment 3: the same chair readers are shown her own-ship summary; in a match, only her crew.
+        dev.voidcraft.replication.systems.ShipSystemsProjector crewStatusProjector =
+                new dev.voidcraft.replication.systems.ShipSystemsProjector();
+        tacticalPictureReplication.useCrewStatus(
+                (ship, tick) -> Optional.of(crewStatusProjector.crewStatus(shipSystems, ship)),
+                ship -> matchSides.sideOf(ship).isPresent(),
+                (actor, ship) -> matchSides.crewShipOf(new dev.voidcraft.model.actor.ActorKey(actor))
+                        .filter(ship::equals).isPresent());
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is

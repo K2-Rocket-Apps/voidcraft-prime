@@ -129,6 +129,9 @@ check(bool(none_h) and not manned_h,
       f"the Crew's client drew the Pilot's chair with no picture of its own: no values ({len(none_h)} line(s), "
       f"{len(manned_h)} with a picture)")
 
+check(not any("crew status held" in m.group(3) for m in rig_h),
+      "and no crew status of the Halcyon reached it: her own-ship glass reads NO FEED (ADR-0127 Amendment 3)")
+
 # --- the Endeavour: a live screen ---------------------------------------------------------------------------------
 pilot_e = holder("ENDEAVOUR-SEATED") or holder("ENDEAVOUR-HELD")
 check(pilot_e is not None, f"the Pilot sat in the Conn seat set on the Endeavour's bridge (actor {pilot_e})")
@@ -141,6 +144,10 @@ rig_e = rig_lines("crew-view-halcyon", "crew-view-endeavour")
 manned_e = [m for m in rig_e if m.group(3).startswith("manned")]
 check(bool(manned_e), f"the Crew's client drew the chair from its own manned picture of the Endeavour "
                       f"({manned_e[-1].group(0) if manned_e else 'no such line'})")
+
+held_e = [m for m in rig_e if "crew status held" in m.group(3)]
+check(bool(held_e), "and the Crew's client held the Endeavour's crew status, so her own-ship glass shows her shields, "
+                    f"power and hull (ADR-0127 Amendment 3) ({held_e[-1].group(0) if held_e else 'no such line'})")
 
 check(any("All dimensions are saved" in line for line in lines), "the server saved every dimension and stopped")
 

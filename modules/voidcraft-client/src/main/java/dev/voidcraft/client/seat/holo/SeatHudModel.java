@@ -117,6 +117,16 @@ public final class SeatHudModel {
     public record OwnShip(List<Face> faces, Optional<Power> power, Optional<Plant> plant, Optional<Hull> hull,
             Optional<Pips> pips, List<Bank> banks, int moreBanks) {
 
+        /**
+         * Whether a feed filled the glass: the seat's own systems display, or a crewmate's crew status. Both set the
+         * hull only when they have it; without either the glass reads NO FEED.
+         *
+         * @return true when the faces, power, plant and hull came from a feed
+         */
+        public boolean fed() {
+            return hull.isPresent();
+        }
+
         /** Nothing has arrived. */
         public static final OwnShip UNKNOWN = new OwnShip(List.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), 0);
@@ -250,6 +260,28 @@ public final class SeatHudModel {
         Optional<Pips> unpacked = pipsWord.isPresent()
                 ? Optional.of(pips.apply(pipsWord.getAsInt())) : Optional.empty();
         return new OwnShip(List.copyOf(faces), power, plant, hull, unpacked, List.copyOf(banks), more);
+    }
+
+    /**
+     * The own-ship glass as a crew member beside someone else's chair sees it (ADR-0127 Amendment 3): the faces, power,
+     * plant and hull from the crew status the server sent this viewer, and no pips or banks, which are the occupant's
+     * own feeds.
+     *
+     * @param status the crew status this viewer holds for the chair's ship
+     * @return the panel's values
+     */
+    public static OwnShip ownShip(dev.voidcraft.contract.systems.CrewStatusProjection status) {
+        Objects.requireNonNull(status, "status");
+        List<Face> faces = new ArrayList<>();
+        for (dev.voidcraft.contract.systems.CrewStatusProjection.Face face : status.faces()) {
+            faces.add(new Face(face.region(), face.fitted(), face.enabled(), face.collapsed(), face.chargePermille()));
+        }
+        Optional<Power> power = status.power().map(p -> new Power(p.generationWatts(), p.capacityWatts(),
+                p.demandWatts(), p.servedWatts(), p.storedPermille()));
+        return new OwnShip(List.copyOf(faces), power,
+                Optional.of(new Plant(status.reactorsRunning(), status.reactors(), status.hottestReactorPermille())),
+                Optional.of(new Hull(status.destroyedBlocks(), status.damagedBlocks(), status.breaches())),
+                Optional.empty(), List.of(), 0);
     }
 
     /**

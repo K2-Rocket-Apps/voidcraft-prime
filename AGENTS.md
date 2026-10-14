@@ -277,7 +277,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3). Crew standing within 6 m of someone else's occupied chair are sent the bridge picture, on a ship
   whose picture is already on a live screen (`TacticalPictures.chairReaders`). `CrewRigRenderer` paints that chair's shared sheets from their own copy and its
-  focus displays as noise (ADR-0127 Amendment 2). `scripts/crew-view-smoke.sh` is its two-client live check
+  focus displays as noise (ADR-0127 Amendment 2); its own-ship glass is their `voidcraft:crew_status`, a counts-only
+  reduction of the systems display, sent only to her crew in a match (Amendment 3). `scripts/crew-view-smoke.sh` is its two-client live check
   (`voidcraft/tactical-picture` and `voidcraft/crew-rig` lines under `-Dvoidcraft.bridgeDiagnostics=true`).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her

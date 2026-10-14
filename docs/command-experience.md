@@ -148,7 +148,8 @@ a ship that already shows her picture on a live screen; on the Halcyon, which ha
 - the target glass, the contact stack and the radar globe, from the bridge picture any wall screen shows them;
 - the status strip's alerts, from their own alert feed;
 - the two focus displays as frames and noise, never a value;
-- the own-ship glass reading NO FEED, until the crew-status projection exists.
+- the own-ship glass from the ship's crew status: her shields, power, plant and hull damage counts, never where
+  anything is (ADR-0127 Amendment 3). In a match only her own crew are sent it.
 
 Only the nearest such chair is drawn.
 
@@ -168,8 +169,7 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - animated emitter pods and grips;
   - fitted to the crewed bridges;
   - owner visual sign-off.
-- **The crew's view of a chair, completed (Phase 2b):** the crew-status projection for the own-ship glass.
-  (`scripts/crew-view-smoke.sh` is the two-client live check of version 1.)
+- **Crew-only chairs (D14's option)** and damage markers on a bystander's hull hologram.
 - **The real 3D target hull (M-E):** a disclosed, exterior-only `HULL_SILHOUETTE`, replacing the class glyph.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.

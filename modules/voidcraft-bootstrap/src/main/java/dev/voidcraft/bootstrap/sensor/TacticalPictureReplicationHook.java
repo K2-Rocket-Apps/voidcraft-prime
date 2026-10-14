@@ -1,8 +1,10 @@
 package dev.voidcraft.bootstrap.sensor;
 
 import dev.voidcraft.adapter.fabric.sensor.TacticalPictureSend;
+import dev.voidcraft.adapter.fabric.systems.CrewStatusSend;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.sensor.TacticalPictureProjection;
+import dev.voidcraft.contract.systems.CrewStatusProjection;
 import dev.voidcraft.domain.ship.ProximityQuery;
 import dev.voidcraft.domain.ship.ProximityVerdict;
 import dev.voidcraft.model.fault.ShipResult;
@@ -16,11 +18,16 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.sensor.TacticalPictureCadence;
 import dev.voidcraft.replication.sensor.TacticalPictures;
+import dev.voidcraft.replication.systems.CrewStatusCoordinator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,8 +61,14 @@ public final class TacticalPictureReplicationHook {
     private Map<Long, ShipKey> readers = Map.of();
     private long lastRefresh = Long.MIN_VALUE;
     private Supplier<Map<ShipKey, List<BlockCell>>> chairs = Map::of;
-    /** Who read through a chair at the last refresh, for the diagnostics line. */
-    private Set<Long> chairReaders = Set.of();
+    /** Who read through a chair at the last refresh, and which ship's picture. */
+    private Map<Long, ShipKey> chairReaders = Map.of();
+    private final CrewStatusCoordinator crewStatus = new CrewStatusCoordinator();
+    /** The engine id each reader's crew status was sent under, so a removal reaches it after the ship is gone. */
+    private final Map<Long, Long> statusEngineIdOf = new LinkedHashMap<>();
+    private BiFunction<ShipKey, Long, Optional<CrewStatusProjection>> crewStatusOf = (ship, tick) -> Optional.empty();
+    private Predicate<ShipKey> inMatch = ship -> false;
+    private BiPredicate<Long, ShipKey> crewOf = (actor, ship) -> false;
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("voidcraft/tactical-picture");
     /** {@code -Dvoidcraft.bridgeDiagnostics=true} raises the readers line from DEBUG to INFO. */
     private static final boolean VERBOSE = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
@@ -90,6 +103,25 @@ public final class TacticalPictureReplicationHook {
             Supplier<Map<ShipKey, List<BlockCell>>> occupied, Supplier<Set<Long>> seatedActors) {
         this.chairs = Objects.requireNonNull(occupied, "occupied");
         this.seated = Objects.requireNonNull(seatedActors, "seatedActors");
+        return this;
+    }
+
+    /**
+     * The own-ship glass of an occupied chair (ADR-0127 Amendment 3): each crew member reading a ship's picture through
+     * a chair is also sent her crew status, a summary of shields, power and hull damage; on a ship in a match, only her
+     * own crew are.
+     *
+     * @param statusOf a ship's current crew status at a tick, empty when it has none
+     * @param shipInMatch whether a ship is on a side of the running match
+     * @param actorCrews whether an actor crews a ship in the running match
+     * @return this hook
+     */
+    public TacticalPictureReplicationHook useCrewStatus(
+            BiFunction<ShipKey, Long, Optional<CrewStatusProjection>> statusOf, Predicate<ShipKey> shipInMatch,
+            BiPredicate<Long, ShipKey> actorCrews) {
+        this.crewStatusOf = Objects.requireNonNull(statusOf, "statusOf");
+        this.inMatch = Objects.requireNonNull(shipInMatch, "shipInMatch");
+        this.crewOf = Objects.requireNonNull(actorCrews, "actorCrews");
         return this;
     }
 
@@ -136,7 +168,7 @@ public final class TacticalPictureReplicationHook {
                     seated.get(), displays::live, chairs.get(), (actor, ship, chair) -> reads(actor, active.get(ship),
                             chair, TacticalPictures.CHAIR_READ_RADIUS_METRES));
             throughChairs.forEach(reading::putIfAbsent);
-            if (!reading.equals(readers) || !throughChairs.keySet().equals(chairReaders)) {
+            if (!reading.equals(readers) || !throughChairs.equals(chairReaders)) {
                 // Who is shown which ship's picture, and who only through an occupied chair: the line a live check
                 // reads to show a chair adds a reader only where a screen already shows the picture.
                 String line = "tactical picture readers: " + reading + ", through a chair: " + throughChairs.keySet();
@@ -146,7 +178,7 @@ public final class TacticalPictureReplicationHook {
                     LOG.debug(line);
                 }
             }
-            chairReaders = Set.copyOf(throughChairs.keySet());
+            chairReaders = Map.copyOf(throughChairs);
             readers = Map.copyOf(reading);
             displays.roll();
         }
@@ -176,6 +208,27 @@ public final class TacticalPictureReplicationHook {
                 queued++;
             }
         }
+        // Held back with the picture, on the tick a reader was sent a Science report, as the picture is.
+        Map<Long, ShipKey> statusReaders = CrewStatusCoordinator.entitled(chairReaders, inMatch, crewOf);
+        queued += crewStatus.publish(statusReaders, ship -> crewStatusOf.apply(ship, tick.tick()), tick.tick(),
+                new CrewStatusCoordinator.Sink() {
+                    @Override
+                    public boolean send(long actor, ShipKey ship, CrewStatusProjection status) {
+                        Long engineId = engineIds.get(ship);
+                        if (engineId == null || !CrewStatusSend.status(online.get(actor), engineId, status)) {
+                            return false;
+                        }
+                        statusEngineIdOf.put(actor, engineId);
+                        return true;
+                    }
+
+                    @Override
+                    public boolean clear(long actor, ShipKey ship) {
+                        // The id it was sent under: the ship may have left the active set, and her id with it.
+                        Long engineId = statusEngineIdOf.remove(actor);
+                        return engineId != null && CrewStatusSend.clear(online.get(actor), engineId);
+                    }
+                }, heldBack::contains);
         return queued;
     }
 
@@ -184,6 +237,8 @@ public final class TacticalPictureReplicationHook {
         long id = Objects.requireNonNull(actor, "actor").value();
         cadence.disconnect(id);
         lastEngineIdOf.remove(id);
+        crewStatus.disconnect(id);
+        statusEngineIdOf.remove(id);
     }
 
     private boolean reads(long actor, ShipHandle ship, BlockCell display, double radius) {

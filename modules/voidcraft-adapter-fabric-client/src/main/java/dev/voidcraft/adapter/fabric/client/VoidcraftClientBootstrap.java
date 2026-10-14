@@ -109,6 +109,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
         ShipSystemsClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.systems.CrewStatusClientState.registerAll();
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();

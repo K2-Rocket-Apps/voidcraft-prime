@@ -54,8 +54,10 @@ import org.joml.Vector3d;
  * screen shows, so a chair narrows an entitlement and never opens one: on a hull with no screen, such as the
  * Halcyon, a bystander sees the chair's frames and no values at all. The radar globe and the target read-out are
  * painted from it. The PRIVATE projections, the two focus displays, are drawn as frames and noise, never a value. The
- * own-ship sheet's shield, damage and power figures belong to the crew status projection, which does not exist yet, so
- * it reads NO FEED rather than borrowing anyone's. The status strip lights the COMBAT tab whatever the occupant's focus
+ * own-ship sheet's shield, power, plant and hull figures are this viewer's own crew status for that ship (ADR-0127
+ * Amendment 3), which the server sends the same chair readers, in a match only her crew; without one it reads NO
+ * FEED rather than borrowing anyone's. Unlike the picture, the crew status is an entitlement the chair opens: counts
+ * only, never where anything is. The status strip lights the COMBAT tab whatever the occupant's focus
  * is, because a bystander is not told it: that tab is a known inaccuracy of version 1, not the occupant's focus.
  *
  * <p><b>Bounded.</b> At most one other chair is drawn: the nearest occupied one within
@@ -255,12 +257,12 @@ public final class CrewRigRenderer {
     }
 
     /**
-     * What one shared sheet's content depends on. The own-ship glass reads NO FEED whatever happens; the status strip
-     * only its alerts; the target glass everything in the picture.
+     * What one shared sheet's content depends on. The own-ship glass only its crew status; the status strip only its
+     * alerts; the target glass everything in the picture.
      */
     private static int sheetHash(RigPanel panel, SeatPanelPainter.Inputs inputs) {
         return switch (panel) {
-            case OWN_SHIP -> inputs.accessibility().hashCode();
+            case OWN_SHIP -> java.util.Objects.hash(inputs.own(), inputs.accessibility());
             case STATUS -> java.util.Objects.hash(inputs.alerts(), inputs.accessibility());
             default -> inputs.contentHash();
         };
@@ -268,12 +270,14 @@ public final class CrewRigRenderer {
 
     /**
      * One line each time what is drawn changes: which chair, of which ship, and whether this viewer's own picture of
-     * that ship is manned and how many contacts it holds. What a live check reads to show the bystander's sheets are
-     * filled from their own picture, and empty where they hold none.
+     * that ship is manned and how many contacts it holds, and whether it holds a crew status for her. What a live check
+     * reads to show the bystander's sheets are filled from their own feeds, and empty where they hold none.
      */
     private static void logDrawn(Occupied chair, Optional<TacticalPictureProjection> picture, int contacts) {
         String line = "crew rig: drawing the chair at " + chair.chair().toShortString() + " of ship " + chair.ship()
-                + ", own picture " + (picture.isPresent() ? "manned, " + contacts + " contacts" : "none");
+                + ", own picture " + (picture.isPresent() ? "manned, " + contacts + " contacts" : "none")
+                + ", crew status " + dev.voidcraft.adapter.fabric.client.systems.CrewStatusClientState
+                        .status(chair.ship()).map(status -> "held").orElse("none");
         if (line.equals(lastLogged)) {
             return;
         }
@@ -289,8 +293,11 @@ public final class CrewRigRenderer {
     private static SeatPanelPainter.Inputs inputs(Occupied chair, Optional<TacticalPictureProjection> picture,
             Vec3 camera, AccessibilityConfig accessibility) {
         Optional<ScienceProjection> report = picture.map(TacticalPictureProjection::picture);
-        SeatHudModel.OwnShip own = SeatHudModel.ownShip(Optional.empty(), Optional.empty(), OptionalInt.empty(),
-                word -> new SeatHudModel.Pips(0, 0, 0));
+        // ADR-0127 Amendment 3: the own-ship glass from the crew status sent to this viewer, NO FEED without one.
+        SeatHudModel.OwnShip own = dev.voidcraft.adapter.fabric.client.systems.CrewStatusClientState
+                .status(chair.ship()).map(SeatHudModel::ownShip)
+                .orElseGet(() -> SeatHudModel.ownShip(Optional.empty(), Optional.empty(), OptionalInt.empty(),
+                        word -> new SeatHudModel.Pips(0, 0, 0)));
         LockTracker locks = TacticalPictureClientState.locks();
         List<Readout> readouts = new ArrayList<>(locks.size());
         int live = 0;

@@ -79,6 +79,28 @@ public final class ShipSystemsProjector {
     private final CompartmentBounds bounds = new CompartmentBounds();
 
     /**
+     * The crew status of one hull (ADR-0127 Amendment 3): the faces, the power budget and the reactors this projector
+     * reads for the Captain's display, and three counts, without the component rows, compartments or damage cells.
+     *
+     * @param sources the authoritative state
+     * @param ship the hull
+     * @return its crew status
+     */
+    public dev.voidcraft.contract.systems.CrewStatusProjection crewStatus(ShipSystemsSources sources, ShipKey ship) {
+        Objects.requireNonNull(sources, "sources");
+        Objects.requireNonNull(ship, "ship");
+        List<SystemsReactorRow> reactors = new ArrayList<>();
+        int omittedReactors = reactorsOf(sources, ship, reactors);
+        // The damaged count is the damage state's own, unchecked: the Captain's display checks each entry against the
+        // block standing there, a lookup per entry this summary does not pay. A block mined out after a hit is counted
+        // until the damage or repair path next touches its cell.
+        return dev.voidcraft.contract.systems.CrewStatusProjection.of(shieldsOf(sources, ship),
+                powerOf(sources, ship, sources.allocation().apply(ship)), reactors, saturate(omittedReactors),
+                sources.destroyedBlocks().applyAsInt(ship), sources.damage().integrityCount(ship),
+                sources.breaches().count(ship));
+    }
+
+    /**
      * Projects one hull for its Captain.
      *
      * @param sources the authoritative state
