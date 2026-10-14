@@ -11,6 +11,16 @@ import java.util.UUID;
  */
 public interface MatchParticipantPort {
 
+    /** Participant display name from the server; UUID fallback for non-Fabric tests. */
+    default String name(UUID player) {
+        return player.toString();
+    }
+
+    /** Sends the one bounded public result, or returns false for chat fallback/offline retry. */
+    default boolean sendResults(UUID player, dev.voidcraft.contract.match.MatchResultsProjection results) {
+        return false;
+    }
+
     /**
      * @param player a participant
      * @return whether they are connected now

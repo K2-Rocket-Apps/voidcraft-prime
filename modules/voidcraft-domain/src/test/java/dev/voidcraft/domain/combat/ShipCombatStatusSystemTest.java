@@ -369,6 +369,65 @@ class ShipCombatStatusSystemTest {
     }
 
     @Test
+    void delayedStructuralRecountCarriesTheCommittedRemovalProvenance() {
+        fit();
+        blocks = OptionalInt.of(200);
+        tick(1);
+        ShipKey attacker = new ShipKey(99);
+        var hit = committedRemoval(attacker, "hull-finish");
+        system.onDamageOutcome(hit);
+        blocks = OptionalInt.of(100);
+        structureChanged();
+        tick(2);
+        assertEquals(ShipCombatStatus.OPERATIONAL, system.status(SHIP));
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS);
+        var destroyed = changes.get(changes.size() - 1);
+        assertEquals(Optional.of(DestructionKind.STRUCTURAL), destroyed.after().cause().destruction());
+        assertEquals(Optional.of(dev.voidcraft.model.combat.StrikeProvenance.of(Optional.of(attacker),
+                "hull-finish", hit.tick().tick())), destroyed.destructionStrike());
+    }
+
+    @Test
+    void environmentalRemovalCannotReuseAnEarlierHostileStructuralStrike() {
+        fit();
+        blocks = OptionalInt.of(200);
+        tick(1);
+        system.onDamageOutcome(committedRemoval(new ShipKey(99), "hostile"));
+        blocks = OptionalInt.of(101);
+        structureChanged();
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS);
+        system.onDamageOutcome(committedRemoval(null, "environment"));
+        blocks = OptionalInt.of(100);
+        structureChanged();
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS);
+        var destroyed = changes.get(changes.size() - 1);
+        assertEquals("environment", destroyed.destructionStrike().orElseThrow().causeRef());
+        assertTrue(destroyed.destructionStrike().orElseThrow().sourceShip().isEmpty());
+    }
+
+    private dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome committedRemoval(
+            ShipKey source, String cause) {
+        var handle = new dev.voidcraft.model.ship.ShipHandle(SHIP, dev.voidcraft.model.ship.ShipEpoch.INITIAL);
+        var request = new dev.voidcraft.model.damage.DamageRequest(handle, 1,
+                new dev.voidcraft.model.space.WorldPoint(0, 0, 0), new dev.voidcraft.model.space.WorldPoint(0, 0, -1),
+                Optional.empty(), 10, 10, dev.voidcraft.model.damage.DamageKind.RAY,
+                dev.voidcraft.model.damage.DamageIngress.LEGACY_EXTERNAL, 0, 1, cause, now,
+                source == null ? Optional.empty() : Optional.of(dev.voidcraft.model.damage.DamageProvenance
+                        .automation(new dev.voidcraft.model.actor.ActorKey(11), source)));
+        var queued = new dev.voidcraft.model.damage.QueuedDamage(now, request,
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0), new dev.voidcraft.model.space.ModelPoint(0, 0, -1),
+                Optional.empty(), Optional.empty(), now, 0);
+        var plan = new dev.voidcraft.model.damage.DamagePlan(2, handle, now, now,
+                dev.voidcraft.model.damage.DamageKind.RAY, cause,
+                List.of(new dev.voidcraft.model.block.BlockMutation.RemoveBlock(new BlockCell(0, 0, 0))), List.of(),
+                new dev.voidcraft.model.damage.EnergyAccount(10, 0, 0, 10, 0, 10, 0, 0),
+                new dev.voidcraft.model.damage.SplitObservation(
+                        dev.voidcraft.model.damage.PartitionVerdict.INCONCLUSIVE, 0, 1), List.of(), List.of(), false);
+        return new dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome(queued,
+                Optional.of(plan), Optional.empty(), Optional.empty(), stamp());
+    }
+
+    @Test
     @DisplayName("a hull dismantled by hand is her new whole: only what a Voidcraft commit took counts as broken")
     void dismantlingByHandRebaselines() {
         fit();

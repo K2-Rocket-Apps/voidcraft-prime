@@ -258,6 +258,23 @@ leave, death and disconnect), #317.
 
 ## Decision record
 
+### Results credit refinement (Issue #319, owner chosen 2026-10-13)
+
+- Award at most one official hostile mission kill per ship per match. Further operational-to-disabled
+  transitions are separate disables; a subsequent destruction is recorded without another official kill.
+- Credit the latest committed hostile damage responsible for the lost capability. Other hostile
+  contributors within the preceding 60 seconds (1,200 Voidcraft ticks) receive assists. Friendly fire,
+  refused damage and unrelated failures earn no credit. Historical weapon damage does not prove a later
+  loss of power or ammunition; an outcome with no attributable causal source remains uncredited.
+- Preserve shield and hull energy separately from the damage pipeline's committed accounts.
+- Combat MVP considers kills, assists, then damage. Engineering MVP recognizes completed repairs.
+  Humans and AI receive separate recognition. These scores never decide victory: D4 still does.
+- Both sides' final statistical totals are public at ENDED; enemy component identities, positions,
+  loadouts and sensor-only information remain absent from the results packet.
+
+Implemented by #319; its JSON records preserve authoritative provenance in the outcome cause for operators.
+
+
 The owner was offered these options on 2026-10-12, with the recommendation first, and chose:
 
 | # | Question | Options offered | Chosen |

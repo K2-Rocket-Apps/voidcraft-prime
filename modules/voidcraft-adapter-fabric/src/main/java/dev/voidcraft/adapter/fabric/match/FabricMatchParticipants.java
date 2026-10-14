@@ -171,6 +171,18 @@ public final class FabricMatchParticipants implements MatchParticipantPort {
     }
 
     @Override
+    public String name(UUID player) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        return online == null ? player.toString() : online.getGameProfile().getName();
+    }
+
+    @Override
+    public boolean sendResults(UUID player, dev.voidcraft.contract.match.MatchResultsProjection result) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        return online != null && MatchResultsSend.send(online, result);
+    }
+
+    @Override
     public void tell(UUID player, String line) {
         ServerPlayer online = server.getPlayerList().getPlayer(player);
         if (online != null) {
