@@ -300,6 +300,16 @@ public final class CockpitTour {
         add("third-person", 20, () -> client.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         add("third-person", 2, () -> grab(client, "23-third-person-front"));
         add("first-person", 20, () -> client.options.setCameraType(CameraType.FIRST_PERSON));
+        // ADR-0125 Amendment 2: the Helm flight view's key (V) while seated puts the camera behind the ship, over
+        // Valkyrien Skies' mounted camera, and a second press brings it back to the seat.
+        add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
+        add("chase", 6, () -> chase(client, "on"));
+        add("chase", 2, () -> grab(client, "22c-chase-view"));
+        add("chase", 30, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_D), 25));
+        add("chase", 2, () -> chase(client, "turning"));
+        add("chase", 2, () -> grab(client, "22d-chase-turning"));
+        add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
+        add("chase", 6, () -> chase(client, "off"));
         // The plant fails: her three cores and her battery, two cells under the raised seat, are cut out.
         add("blackout", 4, () -> command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
                 chair.getX() - 1, chair.getY() - 2, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 2,
@@ -425,6 +435,20 @@ public final class CockpitTour {
     }
 
     /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */
+    /**
+     * Logs where this frame's camera stands against the seated player's own eye, whether it is detached, and whether
+     * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera.
+     */
+    private static void chase(Minecraft client, String label) {
+        net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        Vec3 eye = client.player.getEyePosition();
+        double distance = camera.getPosition().distanceTo(eye);
+        LOGGER.info("{} chase {} distance {} detached={} seated={} chaseOn={} cockpitHud={}", TAG, label,
+                String.format(Locale.ROOT, "%.1f", distance), camera.isDetached(), SeatClientState.seated(),
+                dev.voidcraft.adapter.fabric.client.seat.SeatChaseView.on(),
+                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud());
+    }
+
     private static void where(Minecraft client, String label) {
         net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
         Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId)

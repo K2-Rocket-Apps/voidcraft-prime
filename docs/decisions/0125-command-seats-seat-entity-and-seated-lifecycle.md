@@ -107,8 +107,8 @@ Seat-only mappings take only free keys. Item use, attack and hotbar scrolling ar
 ## Consequences
 
 - The same seat entity is the mechanism #336's NPC crew should sit in. Whichever lands second consumes it.
-- Chase view while seated is not claimed here. VS's mounted camera is applied after `Camera.setup`, so
-  `CameraGravityMixin`'s chase view does not win while mounted (plan §6.3, spike S1).
+- Chase view while seated was not claimed here: VS's mounted camera is applied after `Camera.setup`, so
+  `CameraGravityMixin`'s chase view does not win while mounted (plan §6.3, spike S1). Amendment 2 adds it.
 - **Tests:**
   - `SeatGatewayTest`: stand-cell order, the boxed-in fallback, and a lost ship.
   - `SeatCodecTest`: seat channel strictness.
@@ -124,3 +124,61 @@ Seat-only mappings take only free keys. Item use, attack and hotbar scrolling ar
   depend on a class name.
 - **Leaving vanilla sneak-dismount on.** That puts the player at a shipyard coordinate. A client-side key filter
   cannot stop it either, because the server reads the shift packet.
+
+## Amendment 2 (2026-10-14): a seated chase view
+
+**Status:** Proposed, with the pull request that builds it.
+
+**Why.** Plan §6.3 gives a seated pilot the Helm's chase camera on V. Spike S1 found Valkyrien Skies' mounted camera
+wins: VS wraps `LevelRenderer.prepareCullFrustum` in `GameRenderer.renderLevel`, and inside that wrapper it sets the
+camera up again in the ship's frame and turns the view by the ship's rotation. That runs after `Camera.setup`, so
+`CameraGravityMixin`'s chase pose was lost for anyone riding a seat. The plan named two ways out:
+(a) a wrap on the same call, if it is clean, or (b) the chase view on the hologram glass.
+
+**C1. Option (a): an inner wrap on the same call.**
+
+- `GameRendererSeatChaseMixin` wraps the same `prepareCullFrustum` call at mixin priority 900, below VS's default
+  of 1000. A lower priority is applied first, so it runs innermost: VS's wrapper calls it after mounting the camera.
+- With the chase view on, it puts the chase pose back on the camera (detached, at the chase camera's position and
+  angles, through `CameraAccessor`).
+- It then rebuilds the view rotation vanilla builds from the camera's angles, from scratch, on this frame's own
+  stack, and republishes the inverse view rotation the sky and particles read.
+- It culls from the chase camera's position.
+- With the view off it passes the call through untouched, so a seated pilot's camera is VS's mounted one, as before.
+- It names no VS type: it wraps a vanilla call.
+
+**C2. The key and its state.**
+
+- **The key** is the Helm flight view's own key (`key.voidcraft.helm.flight_view`, V by default). The seat's input
+  layer reads it while seated with no screen open (`HelmFlightView.consumeToggle`), and throws presses made while
+  standing away, as it does every seat key.
+- **Standing up** turns the view off, so the next sit starts in the seat.
+- **The pose** is the Helm flight view's own (`HelmFlightView.chaseOfShipCarrying`): behind and above the ship
+  carrying the player, by her length.
+- **Client only.** Nothing is sent, and flight, fire and every other seat key work as before.
+
+**C3. What the view shows.**
+
+- **As in third person:**
+  - the seat's screen HUD gives way (`SeatHoloRenderer.cockpitHud` is false);
+  - the rig stands round the chair;
+  - the hand and crosshair are hidden (`HelmFlightView.chasing`);
+  - the gravity view turn is skipped.
+- The conformal marks are drawn from this camera's pose, like every frame's.
+
+**Not done:**
+
+- No chase view of a ship the player is not riding.
+- No orbit or zoom of the chase camera.
+- **Ordering assumption:** the wrap relies on VS keeping its wrapper at the default priority. The live check below
+  fails if the order ever changes.
+
+**Live check.** `verification/command-cockpit/capture.sh` presses V while seated in the Halcyon. It asserts from the
+client's own camera that:
+
+- the camera stands more than 8 m from the pilot's eye, detached, while the pilot stays seated and the screen HUD has
+  given way;
+- it stays behind her while she turns;
+- a second V brings it back to the seat (under 1.5 m, not detached) and the screen HUD.
+
+It photographs `22c-chase-view` and `22d-chase-turning`.

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
@@ -58,7 +59,8 @@ public abstract class CameraGravityMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void voidcraft$standOnTheDeck(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
             float partialTick, CallbackInfo callback) {
-        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera();
+        // The Helm's flight view, or a seated pilot's chase view (ADR-0125 Amendment 2): the same camera behind her.
+        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera().or(SeatChaseView::camera);
         HelmFlightView.chasing(chase.isPresent());
         if (chase.isPresent()) {
             ChaseCamera.Pose pose = chase.get();

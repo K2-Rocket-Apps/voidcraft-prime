@@ -127,6 +127,26 @@ copied="$(ls "${out}"/*.png 2>/dev/null | wc -l)"
 echo "finished=${finished} shots=${shots} copied=${copied}"
 grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use|hold)" "${out}/tour.txt"
 # A wait that ran out means the beat after it photographed something other than what it names.
+# ADR-0125 Amendment 2: the seated chase view, decided from the client's own camera.
+python3 - "${out}/tour.txt" <<'PY'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+def line(label):
+    return next((l for l in lines if f"chase {label} distance" in l), None)
+def check(ok, what):
+    print(("PASS " if ok else "FAIL ") + what)
+on, turning, off = line("on"), line("turning"), line("off")
+def distance(l):
+    m = re.search(r"distance ([0-9.]+)", l or "")
+    return float(m.group(1)) if m else -1.0
+check(on is not None and distance(on) > 8.0 and "detached=true" in on and "seated=true" in on
+      and "cockpitHud=false" in on,
+      f"V while seated put the camera behind the ship, detached, still seated, the screen HUD given way ({on})")
+check(turning is not None and distance(turning) > 8.0 and "detached=true" in turning,
+      f"it stayed behind her while she turned ({turning})")
+check(off is not None and 0.0 <= distance(off) < 1.5 and "detached=false" in off and "cockpitHud=true" in off,
+      f"a second V brought it back to the seat and the screen HUD ({off})")
+PY
 timed_out="$(grep -c "hold ended: timed out" "${out}/tour.txt")"
 [ "${timed_out}" -eq 0 ] || echo "FAIL: ${timed_out} wait(s) timed out"
 [ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ] && [ "${timed_out}" -eq 0 ]

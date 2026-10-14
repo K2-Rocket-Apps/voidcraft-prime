@@ -226,6 +226,10 @@ public final class SeatInput {
                     // Discarded.
                 }
             }
+            while (HelmFlightView.consumeToggle()) {
+                // Discarded too: the chase view key, read here only while seated.
+            }
+            SeatChaseView.reset();
             return;
         }
         Options options = minecraft.options;
@@ -257,6 +261,10 @@ public final class SeatInput {
         }
         while (mouseFlight.consumeClick()) {
             SeatClientState.toggleMouseFlight();
+        }
+        // The Helm flight view's key, V by default: the chase camera behind the ship, and back (ADR-0125 Am. 2).
+        while (HelmFlightView.consumeToggle()) {
+            SeatChaseView.toggle();
         }
         while (throttleUp.consumeClick()) {
             pendingThrottle += 100;
