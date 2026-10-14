@@ -11,9 +11,9 @@ import java.util.UUID;
  */
 public interface MatchParticipantPort {
 
-    /** Participant display name from the server; UUID fallback for non-Fabric tests. */
+    /** Public participant display name; unknown identities must never fall back to private UUIDs. */
     default String name(UUID player) {
-        return player.toString();
+        return "Crew member";
     }
 
     /** Sends the one bounded public result, or returns false for chat fallback/offline retry. */

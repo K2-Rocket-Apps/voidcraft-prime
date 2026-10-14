@@ -35,6 +35,8 @@ delayed recount; core-loss destruction follows the latest destroyed/removed gene
 of earlier weapon losses. The ledger resolves the event's exact cause/tick/source to a committed actor.
 The existing three-argument event constructor remains available; the combat record's persisted schema
 does not change. Automatic AI fallback names contain public ship/role labels, never server actor keys.
+Disconnected participants retain names from Minecraft's profile cache; an unknown participant is
+labelled "Crew member". Private participant UUIDs are never used as public name fallbacks.
 
 `MatchRuntime` freezes an immutable `MatchResults` at normal end, abort, abandonment, failure or
 shutdown, before any ship or crew is released. It sends the public projection once to each connected

@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.match;
 
+import com.mojang.authlib.GameProfile;
 import dev.voidcraft.application.match.MatchParticipantPort;
 import java.io.IOException;
 import java.io.InputStream;
@@ -173,7 +174,15 @@ public final class FabricMatchParticipants implements MatchParticipantPort {
     @Override
     public String name(UUID player) {
         ServerPlayer online = server.getPlayerList().getPlayer(player);
-        return online == null ? player.toString() : online.getGameProfile().getName();
+        if (online != null) {
+            return online.getGameProfile().getName();
+        }
+        var cache = server.getProfileCache();
+        return offlineName(cache == null ? Optional.empty() : cache.get(player));
+    }
+
+    static String offlineName(Optional<GameProfile> profile) {
+        return profile.map(GameProfile::getName).filter(name -> !name.isBlank()).orElse("Crew member");
     }
 
     @Override
