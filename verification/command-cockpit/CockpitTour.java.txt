@@ -309,8 +309,15 @@ public final class CockpitTour {
         // She yaws right on the Helm's yaw key, held 60 ticks, and is sampled 40 ticks after it is let go: the first
         // live run sampled 38 ticks into the hold and read her heading unchanged, the integrated server's lag
         // under software rendering putting the turn later than that, and 16 ticks later she had turned 11.8 degrees.
-        add("chase", 4, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 60));
-        add("chase", 100, () -> chase(client, "turning"));
+        add("chase", 4, () -> {
+            chaseHeading = heading(client);
+            hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 60);
+        });
+        // Until her heading has moved 5 degrees, up to 30 s: the integrated server has run more than 5 s behind the
+        // client under software rendering, so a fixed delay sampled her before the turn had reached it.
+        add("chase", 2, () -> hold(600, () -> Math.abs(((heading(client) - chaseHeading) % 360 + 540) % 360 - 180)
+                > 5.0));
+        add("chase", 2, () -> chase(client, "turning"));
         add("chase", 2, () -> grab(client, "22d-chase-turning"));
         add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
         add("chase", 6, () -> chase(client, "off"));
@@ -443,6 +450,17 @@ public final class CockpitTour {
      * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera; and her
      * heading, and how far the camera's line to the chair is off her bow, so it can tell the camera is behind her.
      */
+    /** Her heading when the chase turn began. */
+    private static double chaseHeading;
+
+    /** Her heading in degrees, from her render transform; NaN when she is not rendered. */
+    private static double heading(Minecraft client) {
+        return VsClientShipTransforms.renderShipToWorld(client.level, shipId).map(toWorld -> {
+            Vector3d bow = toWorld.transformDirection(new Vector3d(0, 0, 1));
+            return Math.toDegrees(Math.atan2(bow.x, bow.z));
+        }).orElse(Double.NaN);
+    }
+
     private static void chase(Minecraft client, String label) {
         net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
         Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
