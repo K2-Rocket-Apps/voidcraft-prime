@@ -7,13 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
 import java.util.List;
@@ -153,5 +162,102 @@ class SoloScenarioIntegrationTest {
         }
         rig.manager.stop();
         assertTrue(failures.isEmpty(), failures + "\n" + log);
+    }
+
+    /**
+     * The solo smoke's Down beat in {@code voidcraft:space}: Up until she climbs, All Stop, then Down held for the four
+     * seconds the smoke holds it, at the engine's three physics steps a tick, weighed and turned by her own blocks.
+     * Live, her only downward thrust sat 6 m aft of her centre of mass, so every Down was a pitch couple that only an
+     * aft lift engine (pushing up) could cancel: the allocator flipped between pitching her and pushing her up, her
+     * bow reversers pushed her astern, and she tipped to 40 degrees still climbing at 7 m/s.
+     */
+    @Test
+    void weightlessDownAfterAClimbSlowsHerLevelAndNeverPushesHerUp() {
+        Rig rig = new Rig();
+        ScenarioContext ctx = rig.run.context();
+        ScenarioShip halcyon = ctx.ship(HalcyonHull.SHIP_NAME);
+        var world = rig.harness.world;
+        world.moveToDimension(halcyon.key(), DimensionGravity.SPACE, world.frameOf(halcyon.key()).worldAnchor());
+        world.recentreOnBlocks(halcyon.key(), ScenarioHarness.ENGINE_MASSES);
+        world.setMomentOfInertia(halcyon.key(), inertiaOfBlocks(1_000.0));
+        world.integrateRotation(true);
+        world.linearDamping(0.0);
+        world.gravity(0.0);
+        rig.harness.physicsStepsPerTick = 3;
+        rig.harness.runUntil(rig.manager, 3, () -> false);
+        CrewSeat conn = ctx.crew().seat("pilot at the Conn", halcyon, StationRoles.CONN, true);
+        rig.harness.runUntil(rig.manager, 3, () -> false);
+
+        ctx.crew().helm(conn, HelmManeuvers.UP);
+        rig.harness.runUntil(rig.manager, 80, () -> false);
+        assertTrue(velocity(rig, halcyon).y() > 5.0, "Up climbs her: " + velocity(rig, halcyon));
+        ctx.crew().helm(conn, HelmManeuvers.ALL_STOP);
+        rig.harness.runUntil(rig.manager, 30, () -> false);
+
+        CrewAction down = ctx.crew().helm(conn, HelmManeuvers.DOWN);
+        assertTrue(down.refusedLocally().isEmpty(), down.describe());
+        WorldVector before = velocity(rig, halcyon);
+        int ticks = 80;
+        double tilt = 0.0;
+        List<String> upward = new ArrayList<>();
+        for (int tick = 0; tick < ticks; tick++) {
+            rig.harness.runUntil(rig.manager, 1, () -> false);
+            ShipFrame frame = world.frameOf(halcyon.key());
+            tilt = Math.max(tilt, tiltDegrees(frame));
+            PropulsionSolution s = ctx.systems().propulsion().solutionOf(halcyon.key()).orElseThrow();
+            double lift = s.allocation().achieved().forceNewtons().dot(frame.toModel(new WorldVector(0, 1, 0)));
+            if (lift > 1.0) {
+                upward.add("tick " + tick + ": " + Math.round(lift) + " N up, " + s.allocation().outcome());
+            }
+        }
+        WorldVector after = velocity(rig, halcyon);
+        double mass = world.state().kinematicsOf(world.handleOf(halcyon.key())).orElseThrow().mass().massKg();
+        rig.manager.stop();
+
+        assertTrue(tilt < 1.0, "she stays level while Down is held: " + tilt + " degrees");
+        assertTrue(upward.isEmpty(), "Down never pushes her up: " + upward);
+        assertEquals(0.0, Math.hypot(after.x(), after.z()), 0.1, "and never sends her astern: " + after);
+        double downward = HalcyonHull.DOWN_THRUSTERS.size() * ThrusterRatings.maxThrustNewtons(
+                ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.LIGHT);
+        double reachable = downward / mass * ticks / 20.0;
+        assertTrue(before.y() - after.y() > 0.75 * reachable, String.format(
+                "Down slows her climb on her whole downward thrust: %.3f -> %.3f m/s, %.3f m/s reachable",
+                before.y(), after.y(), reachable));
+    }
+
+    private static WorldVector velocity(Rig rig, ScenarioShip ship) {
+        return rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(ship.key())).orElseThrow()
+                .linearVelocityMetresPerSecond();
+    }
+
+    private static double tiltDegrees(ShipFrame frame) {
+        ModelVector up = frame.toModel(new WorldVector(0, 1, 0));
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, FlightController.SHIP_UP.dot(up)))));
+    }
+
+    /** Her blocks as point masses about their own centroid, as {@code StrakeSystemsIntegrationTest} weighs hers. */
+    static InertiaTensor inertiaOfBlocks(double kgPerBlock) {
+        var cells = HalcyonHull.blueprint().blocks().keySet();
+        double cx = cells.stream().mapToDouble(cell -> cell.x() + 0.5).average().orElseThrow();
+        double cy = cells.stream().mapToDouble(cell -> cell.y() + 0.5).average().orElseThrow();
+        double cz = cells.stream().mapToDouble(cell -> cell.z() + 0.5).average().orElseThrow();
+        double xx = 0;
+        double yy = 0;
+        double zz = 0;
+        double xy = 0;
+        double xz = 0;
+        double yz = 0;
+        for (BlockCell cell : cells) {
+            double x = cell.x() + 0.5 - cx;
+            double y = cell.y() + 0.5 - cy;
+            double z = cell.z() + 0.5 - cz;
+            xx += kgPerBlock * (y * y + z * z);
+            yy += kgPerBlock * (x * x + z * z);
+            zz += kgPerBlock * (x * x + y * y);
+            xy -= kgPerBlock * x * y;
+            xz -= kgPerBlock * x * z;
+            yz -= kgPerBlock * y * z;
+        }
+        return new InertiaTensor(xx, xy, xz, xy, yy, yz, xz, yz, zz);
     }
 }
