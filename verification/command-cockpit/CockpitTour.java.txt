@@ -58,6 +58,9 @@ public final class CockpitTour {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/cockpit-tour");
     private static final String TAG = "COCKPITTOUR";
+    /** The window, written in by capture.sh from COCKPIT_SIZE. */
+    private static final int WIDTH = 1280;
+    private static final int HEIGHT = 720;
     private static final List<Step> STEPS = new ArrayList<>();
 
     private static Phase phase = Phase.TITLE;
@@ -124,6 +127,7 @@ public final class CockpitTour {
     }
 
     private static void createWorld(Minecraft client) {
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), WIDTH, HEIGHT);
         if (client.screen instanceof AccessibilityOnboardingScreen) {
             client.options.onboardAccessibility = false;
             client.setScreen(new TitleScreen());
@@ -229,6 +233,7 @@ public final class CockpitTour {
         add("boot", 10, () -> grab(client, "10-boot-1.4s"));
         add("lit", 40, () -> LOGGER.info("{} seated={} lit={} cockpitHud={}", TAG, SeatClientState.seated(),
                 SeatHoloRenderer.lit(), SeatHoloRenderer.cockpitHud()));
+        add("lit", 2, () -> where(client, "ahead"));
         add("lit", 2, () -> grab(client, "11-cockpit-ahead"));
         add("look-down", 10, () -> turn(client, 0f, 28f));
         add("look-down", 2, () -> grab(client, "12-dash-globe"));
@@ -362,6 +367,27 @@ public final class CockpitTour {
         if (client.player != null && client.player.connection != null) {
             client.player.connection.sendCommand(command);
         }
+    }
+
+    /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */
+    private static void where(Minecraft client, String label) {
+        net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                .orElse(new org.joml.Matrix4d());
+        org.joml.Matrix4d toShip = new org.joml.Matrix4d(toWorld).invert();
+        Vec3 at = camera.getPosition();
+        Vector3d eye = toShip.transformPosition(new Vector3d(at.x, at.y, at.z));
+        org.joml.Vector3f look = camera.getLookVector();
+        Vector3d dir = toShip.transformDirection(new Vector3d(look.x(), look.y(), look.z()));
+        LOGGER.info("{} where {} eye ship-local ({}, {}, {}) from chair ({}, {}, {}) look ({}, {}, {}) yRot {} "
+                + "vehicle yRot {}", TAG, label,
+                String.format(Locale.ROOT, "%.2f", eye.x - chair.getX()),
+                String.format(Locale.ROOT, "%.2f", eye.y - chair.getY()),
+                String.format(Locale.ROOT, "%.2f", eye.z - chair.getZ()),
+                chair.getX(), chair.getY(), chair.getZ(),
+                String.format(Locale.ROOT, "%.2f", dir.x), String.format(Locale.ROOT, "%.2f", dir.y),
+                String.format(Locale.ROOT, "%.2f", dir.z), client.player.getYRot(),
+                client.player.getVehicle() == null ? "none" : String.valueOf(client.player.getVehicle().getYRot()));
     }
 
     private static void grab(Minecraft client, String name) {

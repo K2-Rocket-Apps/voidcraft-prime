@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.IntFunction;
 
@@ -16,12 +17,18 @@ final class SeatWords {
     private SeatWords() {
     }
 
-    /** @return the hull's speed in metres a second, 0 before the Helm page arrives */
-    static double speed(IntFunction<OptionalInt> helm) {
-        double x = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_X).orElse(0) / 100.0;
-        double y = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_Y).orElse(0) / 100.0;
-        double z = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_Z).orElse(0) / 100.0;
-        return Math.sqrt(x * x + y * y + z * z);
+    /** @return the hull's speed in metres a second, empty until every axis of her velocity has arrived */
+    static OptionalDouble speed(IntFunction<OptionalInt> helm) {
+        OptionalInt x = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_X);
+        OptionalInt y = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_Y);
+        OptionalInt z = pair(helm, BridgeStationBlockEntity.HELM_IDX_VEL_Z);
+        if (x.isEmpty() || y.isEmpty() || z.isEmpty()) {
+            return OptionalDouble.empty();
+        }
+        double vx = x.getAsInt() / 100.0;
+        double vy = y.getAsInt() / 100.0;
+        double vz = z.getAsInt() / 100.0;
+        return OptionalDouble.of(Math.sqrt(vx * vx + vy * vy + vz * vz));
     }
 
     /** @return her altitude in whole metres, empty before the Helm page arrives */

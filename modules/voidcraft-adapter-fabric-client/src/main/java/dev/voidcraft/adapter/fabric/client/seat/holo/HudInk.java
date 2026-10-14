@@ -53,7 +53,10 @@ final class HudInk {
         this.height = graphics.guiHeight();
         double guiScale = window.getGuiScale();
         this.px = 1.0 / guiScale;
-        int multiple = Math.max(1, window.getHeight() / 1000 + (window.getHeight() >= 1000 ? 1 : 0));
+        // The text grows with the window's height, but the panels are fractions of its width: a narrow window
+        // (4:3, 5:4) is sized as if it were 16:9 at its width, so words still fit their columns.
+        int rows = Math.min(window.getHeight(), window.getWidth() * 9 / 16);
+        int multiple = Math.max(1, rows / 1000 + (rows >= 1000 ? 1 : 0));
         this.textScale = (float) (multiple / guiScale);
         this.line = 10.0 * textScale;
     }

@@ -3,10 +3,12 @@
 
 The wedges are `voidcraft_mesh_v1` models (StaticMeshData): a true 45 degree slope, which Minecraft's own cuboid
 model elements cannot draw. Each face's winding is checked against the outward normal it must have, so a face never
-turns its back to the camera. The canopy glass texture is nearly clear, with a faint tint and two soft reflections.
+turns its back to the camera. The canopy glass texture is nearly clear, with a faint tint and one soft reflection. hull_shape_index.json names
+every file written, because the mesh loader loads only meshes an owned index names.
 
 Usage: python3 scripts/render-hull-shapes.py   (rewrites the files in place; run from the repository root)
 """
+import hashlib
 import json
 import os
 import struct
@@ -86,11 +88,17 @@ def blockstate(model):
     return {"variants": variants}
 
 
+WRITTEN = {}
+
+
+def write_bytes(relative, data):
+    with open(os.path.join(ASSETS, relative), "wb") as out:
+        out.write(data)
+    WRITTEN[relative] = hashlib.sha256(data).hexdigest()
+
+
 def write_json(relative, value):
-    path = os.path.join(ASSETS, relative)
-    with open(path, "w", encoding="utf-8") as out:
-        json.dump(value, out, indent=2)
-        out.write("\n")
+    write_bytes(relative, (json.dumps(value, indent=2) + "\n").encode("utf-8"))
 
 
 def png(width, height, pixels):
@@ -104,20 +112,18 @@ def png(width, height, pixels):
 
 
 def canopy_texture():
-    """Nearly clear: a faint blue tint, a soft diagonal reflection, and a slightly brighter rim at the top."""
+    """Nearly clear: a faint blue tint and one soft reflection across the pane, so space reads through it.
+
+    The reflection is a broad, faint band rather than a hard streak: tiled across a canopy, hard streaks repeat
+    every block and read as rain.
+    """
     rows = []
     for y in range(16):
         row = []
         for x in range(16):
-            alpha = 26
-            r, g, b = 150, 210, 240
-            streak = abs((x + y) - 9)
-            if streak <= 1:
-                alpha += 34 - streak * 14
-                r, g, b = 200, 236, 255
-            if abs((x + y) - 14) == 0:
-                alpha += 12
-            row.append((r, g, b, min(255, alpha)))
+            band = abs((x + y) - 15) / 15.0
+            alpha = 14 + int(10 * max(0.0, 1.0 - band * 2.5))
+            row.append((170, 218, 242, alpha))
         rows.append(row)
     return png(16, 16, rows)
 
@@ -134,9 +140,10 @@ def main():
     write_json("blockstates/canopy_glass.json", {"variants": {"": {"model": "voidcraft:block/canopy_glass"}}})
     for name in ("hull_slope", "hull_slope_inverted", "canopy_glass", "canopy_slope"):
         write_json("models/item/" + name + ".json", {"parent": "voidcraft:block/" + name})
-    with open(os.path.join(ASSETS, "textures", "block", "canopy_glass.png"), "wb") as out:
-        out.write(canopy_texture())
-    print("wrote the sculpted hull's assets")
+    write_bytes("textures/block/canopy_glass.png", canopy_texture())
+    # The mesh loader (StaticMeshModels) reads only the files an owned index names; this is this script's index.
+    write_json("hull_shape_index.json", {"generated": dict(sorted(WRITTEN.items()))})
+    print("wrote the sculpted hull's assets and hull_shape_index.json")
 
 
 if __name__ == "__main__":

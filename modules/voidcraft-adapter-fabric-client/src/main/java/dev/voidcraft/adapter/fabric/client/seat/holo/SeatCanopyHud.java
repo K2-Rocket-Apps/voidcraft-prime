@@ -69,17 +69,29 @@ public final class SeatCanopyHud {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
-        holds(graphics, minecraft, width, height, accessibility);
+        // In first person the cockpit's own HUD carries everything, crisp, and the way out stands above its lower
+        // displays; in third person the Tactical console's overlay is drawn over the view as before.
+        boolean cockpit = SeatHoloRenderer.cockpitHud();
+        holds(graphics, minecraft, width, height, accessibility, cockpit);
         if (!SeatHoloRenderer.lit() || noPower(ship)) {
-            hint(graphics, minecraft, width, height, accessibility);
+            hint(graphics, minecraft, width, height, accessibility, cockpit);
         }
         if (!SeatHoloRenderer.visible()) {
             return;
         }
-        // The cockpit's readouts, first: the targeting overlay is drawn over them, never under.
-        if (minecraft.options.getCameraType().isFirstPerson()) {
-            SeatHoloRenderer.hudScene().ifPresent(scene -> SeatScreenHud.render(graphics, minecraft, scene,
-                    accessibility, net.minecraft.Util.getMillis()));
+        if (cockpit) {
+            Optional<SeatHoloRenderer.HudScene> scene = SeatHoloRenderer.hudScene();
+            scene.ifPresent(hud -> SeatScreenHud.render(graphics, minecraft, hud, accessibility,
+                    net.minecraft.Util.getMillis()));
+            Optional<ViewPose> pose = CameraViewPose.of(minecraft, width, height);
+            if (pose.isPresent() && SeatHoloRenderer.lit()) {
+                LINE_OF_SIGHT.from(minecraft.gameRenderer.getMainCamera().getPosition(), ship);
+                double content = scene.map(hud -> hud.look().content()).orElse(1.0);
+                CockpitTargeting.render(graphics, minecraft, pose.get(), ship, LINE_OF_SIGHT,
+                        FireControlMount.roundSpeed(ship.flatMap(TacticalReadinessClientState::report)),
+                        accessibility, content);
+            }
+            return;
         }
         if (!SeatHoloRenderer.lit()) {
             return;
@@ -167,7 +179,7 @@ public final class SeatCanopyHud {
 
     /** How far a stand-up or release hold has got, as a filling bar with its name. */
     private static void holds(GuiGraphics graphics, Minecraft minecraft, int width, int height,
-            AccessibilityConfig accessibility) {
+            AccessibilityConfig accessibility, boolean cockpit) {
         double stand = SeatInput.standProgress();
         double release = SeatInput.releaseProgress();
         if (stand <= 0.0 && release <= 0.0) {
@@ -179,7 +191,8 @@ public final class SeatCanopyHud {
                 : "voidcraft.seat.holo.hold.release");
         int barWidth = 120;
         int left = width / 2 - barWidth / 2;
-        int top = height - 58;
+        // Over the cockpit's lower displays, which stand from about four fifths of the view down.
+        int top = cockpit ? (int) (height * 0.80) - 2 : height - 58;
         int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
         graphics.fill(left, top, left + barWidth, top + 3, 0x60000000);
         graphics.fill(left, top, left + (int) Math.round(barWidth * Math.min(1.0, progress)), top + 3, colour);
@@ -233,11 +246,11 @@ public final class SeatCanopyHud {
 
     /** The way out, named at the foot of the view while the rig is dark. */
     private static void hint(GuiGraphics graphics, Minecraft minecraft, int width, int height,
-            AccessibilityConfig accessibility) {
+            AccessibilityConfig accessibility, boolean cockpit) {
         Component text = Component.translatable("voidcraft.seat.holo.hint",
                 minecraft.options.keyShift.getTranslatedKeyMessage(),
                 SeatInput.releaseKey().orElse(Component.literal("?")));
-        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 46,
+        graphics.drawCenteredString(minecraft.font, text, width / 2, cockpit ? (int) (height * 0.735) : height - 46,
                 ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility));
     }
 }

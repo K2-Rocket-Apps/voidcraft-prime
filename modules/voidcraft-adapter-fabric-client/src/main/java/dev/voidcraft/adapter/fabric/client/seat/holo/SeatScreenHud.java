@@ -24,6 +24,7 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -67,6 +68,12 @@ final class SeatScreenHud {
     private static Optional<SalvoResult> shownSalvo = Optional.empty();
     private static LockState lastLock = LockState.RELEASED;
     private static long lockedAt;
+    /** The ship and chair the reactions were last observed for, and when the HUD last drew. */
+    private static Optional<Long> observedShip = Optional.empty();
+    private static Optional<net.minecraft.core.BlockPos> observedChair = Optional.empty();
+    private static long lastDrawnMs = Long.MIN_VALUE;
+    /** A gap longer than this between drawn frames (a screen, third person, standing) starts the reactions afresh. */
+    private static final long BASELINE_GAP_MS = 250;
 
     private SeatScreenHud() {
     }
@@ -89,6 +96,16 @@ final class SeatScreenHud {
         boolean steady = accessibility.flashReduced();
         boolean noPower = in.own().power().map(p -> p.generationWatts() == 0 && p.capacityWatts() == 0)
                 .orElse(false);
+        Optional<net.minecraft.core.BlockPos> chair = SeatClientState.chair();
+        if (!scene.ship().equals(observedShip) || !chair.equals(observedChair)
+                || nowMs - lastDrawnMs > BASELINE_GAP_MS) {
+            // A new seat, a new ship, or a return to the HUD after it was not drawn: what has already happened is
+            // the baseline, never a hit, a salvo or a lock made now.
+            baseline(in, scene.ship());
+            observedShip = scene.ship();
+            observedChair = chair;
+        }
+        lastDrawnMs = nowMs;
         observeHits(in.systems(), nowMs);
         observeSalvo(scene.ship(), nowMs);
 
@@ -110,7 +127,10 @@ final class SeatScreenHud {
             graphics.pose().translate(shakeX, ink.height / 2.0 * (1.0 - squash), 0.0);
             graphics.pose().scale(1.0f, (float) squash, 1.0f);
             Layout layout = new Layout(ink.width, ink.height);
-            if (look.hull() > 0.05 && scene.ship().isPresent() && content > 0.05) {
+            // The hull hologram is drawn into its own viewport, which the fold and the shudder cannot move: it is
+            // left out while the HUD folds, and flickers out with the rest while the plant has failed.
+            boolean schematicSteady = look.collapse() <= 0.0 && (!noPower || unstable > 0.6);
+            if (look.hull() > 0.05 && scene.ship().isPresent() && content > 0.05 && schematicSteady) {
                 SCHEMATIC.draw(graphics, minecraft, scene.ship().get(), (int) layout.ownX0 + 4,
                         (int) layout.schematicY0, (int) (layout.ownX1 - layout.ownX0) - 8,
                         (int) (layout.schematicY1 - layout.schematicY0), nowMs / 1000.0, accessibility);
@@ -186,6 +206,22 @@ final class SeatScreenHud {
     }
 
     // ------------------------------------------------------------------ the state the HUD reacts to
+
+    /** Takes the reports as they stand as what has already happened. */
+    private static void baseline(SeatPanelPainter.Inputs in, Optional<Long> ship) {
+        java.util.Arrays.fill(lastCharge, 0);
+        java.util.Arrays.fill(faceHitAt, 0L);
+        in.systems().ifPresent(systems -> {
+            for (SystemsShieldFace face : systems.shields()) {
+                lastCharge[face.region().ordinal()] = face.chargePermille();
+            }
+        });
+        lastSalvoSequence = ship.flatMap(FireResultClientState::salvo).map(SalvoResult::sequence).orElse(-1L);
+        shownSalvo = Optional.empty();
+        lastLock = selectedLock(in.contacts().stream().filter(SeatHudModel.ContactRow::selected).findFirst())
+                .map(Readout::state).orElse(LockState.RELEASED);
+        lockedAt = 0L;
+    }
 
     /** A face whose charge fell since the last frame was struck: it lights, and an edge of the screen flashes. */
     private static void observeHits(Optional<ShipSystemsProjection> systems, long nowMs) {
@@ -360,10 +396,11 @@ final class SeatScreenHud {
         Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
                 .findFirst();
         boolean stale = ScienceClientState.ticksSinceReport() > 40;
-        if (selected.isPresent() && in.selectedSize().isPresent()) {
+        if (selected.isPresent()) {
             int rgb = relationRgb(selected.get().relation());
-            SeatHudModel.Band band = in.selectedSize().get();
-            double scale = band.count() <= 1 ? 1.0 : 0.55 + 0.45 * band.bucket() / (double) (band.count() - 1);
+            // Sized by the disclosed size band; with none disclosed, drawn at a middling size, which claims nothing.
+            double scale = in.selectedSize().map(band -> band.count() <= 1 ? 1.0
+                    : 0.55 + 0.45 * band.bucket() / (double) (band.count() - 1)).orElse(0.75);
             double spin = still ? 0.6 : nowMs / 2600.0;
             TargetHologram.draw(ink, (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0, (x1 - x0) * 0.42 * scale, spin, rgb,
                     stale ? 0.45 : 0.95);
@@ -436,8 +473,9 @@ final class SeatScreenHud {
             boolean steady) {
         // Speed tape: ticks every metre a second, scrolling past a fixed pointer.
         OptionalInt throttle = in.helm().apply(SeatWords.THROTTLE);
-        if (throttle.isPresent()) {
-            double speed = SeatWords.speed(in.helm());
+        OptionalDouble speeds = SeatWords.speed(in.helm());
+        if (throttle.isPresent() && speeds.isPresent()) {
+            double speed = speeds.getAsDouble();
             double span = l.tapeY1 - l.tapeY0;
             double perUnit = span / 30.0;
             ink.hair(l.speedX, l.tapeY0, l.speedX, l.tapeY1, HudInk.INK, 0.4);
@@ -663,17 +701,18 @@ final class SeatScreenHud {
         double boxY1 = boxY0 + (x1 - x0) * 0.46;
         Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
                 .findFirst();
-        if (selected.isPresent() && in.selectedSize().isPresent()) {
-            SeatHudModel.Band band = in.selectedSize().get();
-            ink.text(Component.literal("CLASS " + (band.bucket() + 1) + "/" + band.count()), x0, boxY0, HudInk.DIM,
-                    0.9);
+        if (selected.isPresent()) {
+            ink.text(Component.literal(in.selectedSize().map(band -> "CLASS " + (band.bucket() + 1) + "/"
+                    + band.count()).orElse("CLASS --")), x0, boxY0, HudInk.DIM, 0.9);
             ink.textRight(Component.literal("#" + selected.get().token()), x1, boxY0,
                     relationRgb(selected.get().relation()), 1.0);
         } else {
             ink.textCentred(Component.literal("NO TARGET"), (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0 + ink.line * 2.0,
                     HudInk.DIM, 0.9);
-            ink.textCentred(Component.literal("Y DESIGNATES THE CONTACT ON THE RETICLE"), (x0 + x1) / 2.0,
-                    (boxY0 + boxY1) / 2.0 + ink.line * 3.2, HudInk.DIM, 0.6);
+            String hint = ink.font.plainSubstrByWidth("Y DESIGNATES THE CONTACT ON THE RETICLE",
+                    (int) ((x1 - x0) / ink.textScale));
+            ink.textCentred(Component.literal(hint), (x0 + x1) / 2.0, (boxY0 + boxY1) / 2.0 + ink.line * 3.2,
+                    HudInk.DIM, 0.6);
         }
         double y = boxY1 + ink.line * 0.8;
         int lines = 0;
@@ -695,7 +734,9 @@ final class SeatScreenHud {
         } else {
             ink.text(Component.literal("NO LOCK"), x0, lockY, HudInk.DIM, 0.8);
         }
-        ink.textRight(Component.literal("CONTACTS " + in.target().contactsHeld()), x1, lockY, HudInk.DIM, 0.9);
+        if (ScienceClientState.current().isPresent()) {
+            ink.textRight(Component.literal("CONTACTS " + in.target().contactsHeld()), x1, lockY, HudInk.DIM, 0.9);
+        }
         y = lockY + ink.line * 2.0;
         for (SeatHudModel.ContactRow row : in.contacts()) {
             if (y > l.panelY1 - ink.line * 1.2) {
@@ -713,8 +754,9 @@ final class SeatScreenHud {
 
     private static void centreTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in, long nowMs) {
         OptionalInt throttle = in.helm().apply(SeatWords.THROTTLE);
-        if (throttle.isPresent()) {
-            double speed = SeatWords.speed(in.helm());
+        OptionalDouble speeds = SeatWords.speed(in.helm());
+        if (throttle.isPresent() && speeds.isPresent()) {
+            double speed = speeds.getAsDouble();
             ink.textRight(Component.literal("M/S"), l.speedX - 2, l.tapeY0 - ink.line * 1.3, HudInk.DIM, 1.0);
             Component value = Component.literal(String.format(Locale.ROOT, "%.1f", speed));
             ink.headline(value, l.speedX - ink.headlineWidth(value) - l.w * 0.016, l.cy - ink.line * 0.9, HudInk.TEXT,
@@ -764,11 +806,14 @@ final class SeatScreenHud {
                 if (mode.isEmpty()) {
                     left.add("NO FEED");
                 } else {
-                    left.add(String.format(Locale.ROOT, "SPD %.1f M/S", SeatWords.speed(in.helm())));
+                    OptionalDouble speed = SeatWords.speed(in.helm());
+                    left.add(speed.isPresent() ? String.format(Locale.ROOT, "SPD %.1f M/S", speed.getAsDouble())
+                            : "SPD NO FEED");
                     in.helm().apply(SeatWords.THROTTLE).ifPresent(t -> left.add("THR " + t / 10 + "%"));
                     SeatWords.altitudeMetres(in.helm()).ifPresent(a -> left.add("ALT " + a + " M"));
                     dev.voidcraft.model.helm.AutopilotMode[] modes = dev.voidcraft.model.helm.AutopilotMode.values();
-                    right.add("AUTOPILOT " + modes[Math.max(0, Math.min(modes.length - 1, mode.getAsInt()))].name());
+                    int known = mode.getAsInt();
+                    right.add("AUTOPILOT " + (known >= 0 && known < modes.length ? modes[known].name() : "UNKNOWN"));
                     OptionalInt toGo = SeatWords.autopilotDistanceMetres(in.helm());
                     if (toGo.isPresent() && toGo.getAsInt() > 0) {
                         right.add("TO GO " + toGo.getAsInt() + " M");
@@ -780,10 +825,16 @@ final class SeatScreenHud {
                     left.add("NO FEED");
                 } else {
                     int rounds = 0;
+                    boolean counted = true;
                     for (var launcher : in.readiness().get().launchers()) {
-                        rounds += launcher.magazine().map(m -> m.rounds()).orElse(0);
+                        if (launcher.magazine().isEmpty()) {
+                            counted = false;
+                        } else {
+                            rounds += launcher.magazine().get().rounds();
+                        }
                     }
-                    left.add("TUBES " + in.readiness().get().launchers().size() + "  ROUNDS " + rounds);
+                    left.add("TUBES " + in.readiness().get().launchers().size() + "  ROUNDS "
+                            + (counted ? Integer.toString(rounds) : "--"));
                     left.add("PD MOUNTS " + in.readiness().get().pointDefense().size());
                     right.add(in.readiness().get().targetKnown() ? "SOLUTION READY" : "NO SOLUTION");
                     right.add("LOCKS " + in.lockCount());
@@ -811,8 +862,12 @@ final class SeatScreenHud {
                 }
             }
             case SENSORS -> {
-                left.add("CONTACTS " + in.target().contactsHeld());
-                left.add("LOCKS " + in.lockCount());
+                if (ScienceClientState.current().isEmpty()) {
+                    left.add("NO FEED");
+                } else {
+                    left.add("CONTACTS " + in.target().contactsHeld());
+                    left.add("LOCKS " + in.lockCount());
+                }
                 right.add(in.interference().map(i -> "EWAR " + i).orElse("NO FEED"));
             }
             case SYSTEMS -> {

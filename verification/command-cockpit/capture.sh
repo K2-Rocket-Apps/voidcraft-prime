@@ -54,6 +54,7 @@ restore() {
 trap restore EXIT
 
 cp "${here}/CockpitTour.java.txt" "${harness}"
+sed -i -e "s/WIDTH = 1280;/WIDTH = ${size%x*};/" -e "s/HEIGHT = 720;/HEIGHT = ${size#*x};/" "${harness}"
 python3 - "${bootstrap}" <<'PY'
 import sys
 path = sys.argv[1]

@@ -23,6 +23,7 @@ import dev.voidcraft.model.sensor.IffRelation;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -437,9 +438,10 @@ final class SeatPanelPainter {
                     line(g, font, Component.translatable("voidcraft.seat.holo.no_feed"), y, in);
                     break;
                 }
-                double speed = SeatWords.speed(in.helm());
-                line(g, font, Component.translatable("voidcraft.seat.holo.speed",
-                        String.format(Locale.ROOT, "%.1f", speed)), y, in);
+                OptionalDouble speed = SeatWords.speed(in.helm());
+                line(g, font, speed.isPresent() ? Component.translatable("voidcraft.seat.holo.speed",
+                        String.format(Locale.ROOT, "%.1f", speed.getAsDouble()))
+                        : Component.translatable("voidcraft.seat.holo.no_feed"), y, in);
                 line(g, font, throttle.isPresent()
                         ? Component.translatable("voidcraft.seat.holo.throttle", throttle.getAsInt() / 10)
                         : Component.translatable("voidcraft.seat.holo.no_feed"), y + 11, in);

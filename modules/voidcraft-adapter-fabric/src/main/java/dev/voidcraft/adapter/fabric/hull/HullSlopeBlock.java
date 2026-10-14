@@ -33,6 +33,7 @@ public class HullSlopeBlock extends Block {
 
     private final Map<Direction, VoxelShape> shapes = new EnumMap<>(Direction.class);
     private final boolean glass;
+    private final boolean inverted;
 
     /**
      * @param properties the block's properties
@@ -42,6 +43,7 @@ public class HullSlopeBlock extends Block {
     public HullSlopeBlock(Properties properties, boolean inverted, boolean glass) {
         super(properties);
         this.glass = glass;
+        this.inverted = inverted;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
         for (Direction facing : Direction.Plane.HORIZONTAL) {
             VoxelShape shape = Shapes.empty();
@@ -86,6 +88,40 @@ public class HullSlopeBlock extends Block {
     @Override
     public float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
         return glass ? 1.0f : super.getShadeBrightness(state, level, pos);
+    }
+
+    /** Whether this wedge's face on that side covers the whole of the cell's side: its base and its back. */
+    public boolean fullFace(BlockState state, Direction side) {
+        return side == (inverted ? Direction.UP : Direction.DOWN) || side == state.getValue(FACING).getOpposite();
+    }
+
+    /** Whether it is a canopy pane. */
+    public boolean glass() {
+        return glass;
+    }
+
+    /**
+     * A glass wedge draws no face where it meets more canopy: a pane's face covers its own full faces and side
+     * triangles, and a wedge beside a wedge of the same lie shares its side triangle. Two translucent layers in one
+     * plane would show as a darker seam.
+     */
+    @Override
+    public boolean skipRendering(BlockState state, BlockState adjacent, Direction direction) {
+        if (glass) {
+            if (adjacent.getBlock() instanceof CanopyGlassBlock) {
+                return true;
+            }
+            if (adjacent.getBlock() instanceof HullSlopeBlock other && other.glass) {
+                boolean sameLie = other.inverted == inverted
+                        && adjacent.getValue(FACING) == state.getValue(FACING)
+                        && direction.getAxis().isHorizontal()
+                        && direction.getAxis() != state.getValue(FACING).getAxis();
+                if (sameLie || (fullFace(state, direction) && other.fullFace(adjacent, direction.getOpposite()))) {
+                    return true;
+                }
+            }
+        }
+        return super.skipRendering(state, adjacent, direction);
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
@@ -14,11 +15,21 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Resource-owned static meshes. Preparation stores identifiers and geometry, never old atlas sprites. */
+/**
+ * Resource-owned static meshes. Preparation stores identifiers and geometry, never old atlas sprites.
+ *
+ * <p>A mesh is loaded only when an owned index names its file: {@code asset_pipeline_index.json}, which
+ * {@code scripts/asset_pipeline.py} writes for the Blockbench assets, and {@code hull_shape_index.json}, which
+ * {@code scripts/render-hull-shapes.py} writes for the sculpted hull's wedges (ADR-0127 Amendment 1). Each script
+ * owns its own index, so neither's drift check sees the other's files.
+ */
 public final class StaticMeshModels {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/static-mesh");
-    private static final ResourceLocation INDEX = new ResourceLocation("voidcraft", "asset_pipeline_index.json");
+    /** The owned indexes, each required. */
+    static final List<ResourceLocation> INDEXES = List.of(
+            new ResourceLocation("voidcraft", "asset_pipeline_index.json"),
+            new ResourceLocation("voidcraft", "hull_shape_index.json"));
     private static final int MAX_RESOURCE_BYTES = 262_144;
     private static final int MAX_INDEX_ENTRIES = 4_096;
 
@@ -36,14 +47,22 @@ public final class StaticMeshModels {
     }
 
     private static Map<ResourceLocation, Prepared> prepare(ResourceManager resources) {
-        Resource indexResource = resources.getResource(INDEX).orElse(null);
-        if (indexResource == null) {
-            throw new IllegalStateException("Voidcraft static mesh asset index is missing: " + INDEX);
-        }
         Map<ResourceLocation, Prepared> result = new HashMap<>();
+        for (ResourceLocation index : INDEXES) {
+            prepare(resources, index, result);
+        }
+        return Map.copyOf(result);
+    }
+
+    private static void prepare(ResourceManager resources, ResourceLocation index,
+            Map<ResourceLocation, Prepared> result) {
+        Resource indexResource = resources.getResource(index).orElse(null);
+        if (indexResource == null) {
+            throw new IllegalStateException("Voidcraft static mesh asset index is missing: " + index);
+        }
         try {
-            JsonObject index = JsonParser.parseString(read(indexResource)).getAsJsonObject();
-            JsonObject generated = index.getAsJsonObject("generated");
+            JsonObject generated = JsonParser.parseString(read(indexResource)).getAsJsonObject()
+                    .getAsJsonObject("generated");
             if (generated == null || generated.size() > MAX_INDEX_ENTRIES) {
                 throw new IllegalArgumentException("invalid owned asset index");
             }
@@ -67,9 +86,8 @@ public final class StaticMeshModels {
                 }
             }
         } catch (IOException | RuntimeException failure) {
-            throw new IllegalStateException("Voidcraft static mesh asset index cannot be prepared", failure);
+            throw new IllegalStateException("Voidcraft static mesh asset index cannot be prepared: " + index, failure);
         }
-        return Map.copyOf(result);
     }
 
     private static String read(Resource resource) throws IOException {

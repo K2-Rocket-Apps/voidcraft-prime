@@ -1,0 +1,17 @@
+{
+  "generated": {
+    "blockstates/canopy_glass.json": "6648228ada99efe8a47e1038f60169e14418d089fd31381dc5c9e4e55e207173",
+    "blockstates/canopy_slope.json": "70c5060f94aaa95cd3d675ef5caef54b345aded26145ac057f5fff43be83a011",
+    "blockstates/hull_slope.json": "0aa5b15fc708fb6b35035b6f6003949d8114048a5a1645f601af8a10dadcb148",
+    "blockstates/hull_slope_inverted.json": "621fbdec13a0db26ff442a5161a57af6fe34c7f34b31459bafd7f4e79a4acb52",
+    "models/block/canopy_glass.json": "f15595f720b4e295c383a594e81aa9732adca891e99bb70c246dd5e5de827e44",
+    "models/block/canopy_slope.json": "9742e99d38f553f3e4a703fef1b2a519699051e1eb98fd7368a930659ae4b4c4",
+    "models/block/hull_slope.json": "85296f852a321f23057aa6b07c0f7a5a3504c0e198fc1e60c6a9f768787878d6",
+    "models/block/hull_slope_inverted.json": "67df6655c64972b6e48a57fa3edf60f7c8b5ff609dd349d6c72e0d30086c38f4",
+    "models/item/canopy_glass.json": "5a4c02b13dc6e02f99ffdb841e8becb93af476db8906bbaed7ba1ee4b11bdf88",
+    "models/item/canopy_slope.json": "41aa3b9eeb53ff9527e3c9c744ddc89a6e239780aa5ee24828b4e2350af00d75",
+    "models/item/hull_slope.json": "1bedb9f91041deb4ad55c80fc531254c7785aa32e88fa7e97994ebaf6eb34421",
+    "models/item/hull_slope_inverted.json": "ae0692b76f913fb1e35f61e65a9c5562fd9e5a4853c414b25825faf0b7da09ea",
+    "textures/block/canopy_glass.png": "2b611bdd1808f6ea562d3cb19559f93ebc7d3334830cb42681032db061a0be9a"
+  }
+}
