@@ -395,6 +395,17 @@ public final class SeatService {
      * @param player the departing player
      */
     public static void disconnect(ServerPlayer player) {
+        MinecraftServer server = player.server;
+        if (server != null && !server.isSameThread()) {
+            // Vanilla can fire the disconnect on a network thread (a kick's send listener closing the channel). The
+            // seat map, the station and the world are the server thread's: stand them up there, and wait, so they
+            // are on the deck before the player is saved. Only for a seated player on a running server, so a
+            // disconnect during shutdown (when standAll has already stood everyone) never waits on a stopped thread.
+            if (server.isRunning() && server.submit(() -> SEATED.containsKey(player.getUUID())).join()) {
+                server.executeBlocking(() -> stand(player, "disconnected"));
+            }
+            return;
+        }
         stand(player, "disconnected");
     }
 

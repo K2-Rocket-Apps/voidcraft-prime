@@ -37,7 +37,8 @@ class SeatInputTest {
     void composition() {
         StickComposer.Keys keys =
                 new StickComposer.Keys(true, false, true, false, false, true, true, false, false, true, true, false);
-        assertArrayEquals(new int[] {127, -127, 127, 127, -127, -127}, StickComposer.compose(keys, null));
+        // Pitch up is the bow rising: a negative turn about +X, as the Helm console's PITCH_UP.
+        assertArrayEquals(new int[] {127, -127, 127, -127, -127, -127}, StickComposer.compose(keys, null));
         assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0}, StickComposer.compose(StickComposer.Keys.NONE, null));
         VirtualStick stick = new VirtualStick();
         stick.move(-1000.0, 0.0);
