@@ -123,7 +123,9 @@ public final class SeatCanopyHud {
         Component text = Component.translatable("voidcraft.seat.holo.seat_line", group.label(),
                 Component.translatable(SeatClientState.mouseFlight()
                         ? "voidcraft.seat.holo.mouse_flight.on" : "voidcraft.seat.holo.mouse_flight.off"));
-        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 84,
+        // Just above the hotbar, under the lower focus displays (which stand at about a fifth of the view's height
+        // from its foot): a line over them would cover their words.
+        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 34,
                 ConsolePalette.stateArgb(ConsoleState.NORMAL, accessibility));
     }
 
@@ -169,7 +171,7 @@ public final class SeatCanopyHud {
                 : "voidcraft.seat.holo.hold.release");
         int barWidth = 120;
         int left = width / 2 - barWidth / 2;
-        int top = height - 96;
+        int top = height - 58;
         int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
         graphics.fill(left, top, left + barWidth, top + 3, 0x60000000);
         graphics.fill(left, top, left + (int) Math.round(barWidth * Math.min(1.0, progress)), top + 3, colour);
@@ -227,7 +229,7 @@ public final class SeatCanopyHud {
         Component text = Component.translatable("voidcraft.seat.holo.hint",
                 minecraft.options.keyShift.getTranslatedKeyMessage(),
                 SeatInput.releaseKey().orElse(Component.literal("?")));
-        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 72,
+        graphics.drawCenteredString(minecraft.font, text, width / 2, height - 46,
                 ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility));
     }
 }

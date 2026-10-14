@@ -85,8 +85,17 @@ the count of bright blue-green pixels in a frame:
 
 ## Last run
 
-2026-10-14, on this container (Xvfb, software rendering): 17 of 18 checks passed.
+2026-10-14, on this container (Xvfb, software rendering): **21 of 21 checks passed**.
 
-The one failure was the harness reading the wrong channel: it read single-mount fire results while a bank key
-answers with a salvo. The server's own log for that run shows the salvo: both bow phasers fired, sequence 2. The
-harness and the canopy now read salvos. The next run records the result here.
+- Holding W flew her 14.8 m on the seat channel.
+- Holding Backspace released control with the player still seated, and a tap took it back.
+- The bow bank fired a salvo, three mounts fired and two hit, answered on the fire-result channel.
+- Holding Shift stood the player up after 14 ticks with her reactors and storage gone.
+- The rig shut down.
+
+Two layout faults showed in that run's frames:
+
+- The canopy's trigger and mouse-flight line sat over the lower focus displays. It now sits just above the hotbar,
+  with the way-out hint and the hold bar above it. This move has not been re-run live yet.
+- The overlay's contact tag can cross the left glass. That is by design: the conformal overlay is drawn over the view,
+  not in the cockpit (ADR-0127 D1).
