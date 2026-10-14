@@ -347,8 +347,13 @@ no new feed. The own-ship part still waits on the crew-status projection.
   crew-filtered) is not built. Until it is, a bystander sees the occupant's chair without own-ship values.
 - **Crew-only chairs (D14's option).** A chair is read on the same terms as a wall screen. A boarder 6 m from an
   occupied chair reads the picture, as they would at a viewscreen.
-- **Live evidence.** The view has not been run live with two clients. `verification/command-chair/` (plan Phase 6)
-  is that check, and it does not exist yet.
+- **Live evidence, partly.** `scripts/crew-view-smoke.sh` runs it with two real clients
+  (`verification/crew-view/`, 13 of 13).
+  - On the Halcyon, which has no screen, the server names no reader and the bystander's rig draws no picture.
+  - On the Endeavour, the server names the bystander a reader through the chair (not the seated pilot) and the
+    bystander's rig draws its own manned picture.
+  - It does not show the chair adding a reader the viewscreen would not, nor readable sheets from in front: they face
+    the seat.
 - **Frame time.** The second rig's frame cost is unmeasured.
 - **Known inaccuracies of version 1:**
   - The status strip lights the COMBAT tab whatever the occupant's focus is: a bystander is not told it.

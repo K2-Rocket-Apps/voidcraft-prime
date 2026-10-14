@@ -80,6 +80,10 @@ public final class CrewRigRenderer {
     private static final ShipAlertPresentation ALERTS = new ShipAlertPresentation();
     private static final RigPanel[] PAINT_ORDER = new RigPanel[SHEETS.length];
     private static Occupied shown;
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("voidcraft/crew-rig");
+    /** {@code -Dvoidcraft.bridgeDiagnostics=true} raises the drawn-chair line from DEBUG to INFO. */
+    private static final boolean VERBOSE = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
+    private static String lastLogged = "";
     private static long noise;
 
     private CrewRigRenderer() {
@@ -145,6 +149,7 @@ public final class CrewRigRenderer {
         List<OverlayContact> contacts = picture.map(p -> OverlayContacts.of(p.picture()).contacts())
                 .orElse(List.of());
         RadarGlobe.Picture globe = RadarGlobe.of(contacts, camera.x, camera.y, camera.z, worldToSeat);
+        logDrawn(chair, picture, contacts.size());
 
         TEXTURES.beginFrame();
         noise++;
@@ -259,6 +264,25 @@ public final class CrewRigRenderer {
             case STATUS -> java.util.Objects.hash(inputs.alerts(), inputs.accessibility());
             default -> inputs.contentHash();
         };
+    }
+
+    /**
+     * One line each time what is drawn changes: which chair, of which ship, and whether this viewer's own picture of
+     * that ship is manned and how many contacts it holds. What a live check reads to show the bystander's sheets are
+     * filled from their own picture, and empty where they hold none.
+     */
+    private static void logDrawn(Occupied chair, Optional<TacticalPictureProjection> picture, int contacts) {
+        String line = "crew rig: drawing the chair at " + chair.chair().toShortString() + " of ship " + chair.ship()
+                + ", own picture " + (picture.isPresent() ? "manned, " + contacts + " contacts" : "none");
+        if (line.equals(lastLogged)) {
+            return;
+        }
+        lastLogged = line;
+        if (VERBOSE) {
+            LOG.info(line);
+        } else {
+            LOG.debug(line);
+        }
     }
 
     /** What the shared sheets show, from this viewer's own picture of that ship. */

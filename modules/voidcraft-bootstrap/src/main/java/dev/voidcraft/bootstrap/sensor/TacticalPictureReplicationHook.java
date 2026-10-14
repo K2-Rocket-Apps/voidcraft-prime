@@ -54,6 +54,11 @@ public final class TacticalPictureReplicationHook {
     private Map<Long, ShipKey> readers = Map.of();
     private long lastRefresh = Long.MIN_VALUE;
     private Supplier<Map<ShipKey, List<BlockCell>>> chairs = Map::of;
+    /** Who read through a chair at the last refresh, for the diagnostics line. */
+    private Set<Long> chairReaders = Set.of();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("voidcraft/tactical-picture");
+    /** {@code -Dvoidcraft.bridgeDiagnostics=true} raises the readers line from DEBUG to INFO. */
+    private static final boolean VERBOSE = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
     private Supplier<Set<Long>> seated = Set::of;
 
     /**
@@ -127,10 +132,21 @@ public final class TacticalPictureReplicationHook {
             Map<Long, ShipKey> reading = new LinkedHashMap<>(TacticalPictures.recipients(aboard, online::containsKey,
                     displays::live, (actor, ship, display) -> reads(actor, active.get(ship), display,
                             TacticalPictures.DISPLAY_READ_RADIUS_METRES)));
-            TacticalPictures.chairReaders(aboard, online::containsKey, seated.get(), displays::live, chairs.get(),
-                    (actor, ship, chair) -> reads(actor, active.get(ship), chair,
-                            TacticalPictures.CHAIR_READ_RADIUS_METRES))
-                    .forEach(reading::putIfAbsent);
+            Map<Long, ShipKey> throughChairs = TacticalPictures.chairReaders(aboard, online::containsKey,
+                    seated.get(), displays::live, chairs.get(), (actor, ship, chair) -> reads(actor, active.get(ship),
+                            chair, TacticalPictures.CHAIR_READ_RADIUS_METRES));
+            throughChairs.forEach(reading::putIfAbsent);
+            if (!reading.equals(readers) || !throughChairs.keySet().equals(chairReaders)) {
+                // Who is shown which ship's picture, and who only through an occupied chair: the line a live check
+                // reads to show a chair adds a reader only where a screen already shows the picture.
+                String line = "tactical picture readers: " + reading + ", through a chair: " + throughChairs.keySet();
+                if (VERBOSE) {
+                    LOG.info(line);
+                } else {
+                    LOG.debug(line);
+                }
+            }
+            chairReaders = Set.copyOf(throughChairs.keySet());
             readers = Map.copyOf(reading);
             displays.roll();
         }

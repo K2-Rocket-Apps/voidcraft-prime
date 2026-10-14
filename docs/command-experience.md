@@ -168,8 +168,8 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - animated emitter pods and grips;
   - fitted to the crewed bridges;
   - owner visual sign-off.
-- **The crew's view of a chair, completed (Phase 2b):** the crew-status projection for the own-ship glass, and a
-  two-client live check.
+- **The crew's view of a chair, completed (Phase 2b):** the crew-status projection for the own-ship glass.
+  (`scripts/crew-view-smoke.sh` is the two-client live check of version 1.)
 - **The real 3D target hull (M-E):** a disclosed, exterior-only `HULL_SILHOUETTE`, replacing the class glyph.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.

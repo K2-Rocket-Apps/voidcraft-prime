@@ -46,6 +46,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew checkLifecycleEvidence` | the committed Issue #5 Valkyrien Skies runtime evidence still satisfies its acceptance criteria |
   | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
+  | `scripts/crew-view-smoke.sh` | ADR-0127 Amendment 2's two-client live check: on the Halcyon (no screen) nobody is made a reader through her occupied Conn seat and the crewmate's client draws it with no picture; on the Endeavour the server names the crewmate, never the seated pilot, a reader through the chair, and the crewmate's client draws it from its own manned picture ([`verification/crew-view/`](verification/crew-view/README.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
@@ -276,7 +277,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3). Crew standing within 6 m of someone else's occupied chair are sent the bridge picture, on a ship
   whose picture is already on a live screen (`TacticalPictures.chairReaders`). `CrewRigRenderer` paints that chair's shared sheets from their own copy and its
-  focus displays as noise (ADR-0127 Amendment 2).
+  focus displays as noise (ADR-0127 Amendment 2). `scripts/crew-view-smoke.sh` is its two-client live check
+  (`voidcraft/tactical-picture` and `voidcraft/crew-rig` lines under `-Dvoidcraft.bridgeDiagnostics=true`).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
