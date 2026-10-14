@@ -76,7 +76,30 @@ Component facts come from the `inspect` replies.
     behind her front wall, while the clear bow array still `FIRED 1`.
 11. No bounded wait ran out, and every frame the harness took was written.
 
-## Last run — 2026-09-29, PASS (48 of 48)
+## Last run — 2026-10-14, Target page PASS; 14 Banks checks out of date
+
+Run twice on this container (Xvfb, software rendering) for ADR-0131, at `04837da` and again at `e74f1dc` after the
+review fixes. Both runs gave the same result: 36 checks ok, 14 failed.
+
+**The Target page passed, both runs:**
+- Number key 4 showed `PAGE TARGET` with the drone designated.
+- 152 ticks later the client held the drone's own disclosed shell, and the report entitled it to be drawn:
+  `shape=SHAPE 230 edges`.
+- The frames are kept in [`target-page/`](target-page/): `06b-target-page.png` and `06c-target-shape.png`.
+
+**The 14 failures are this harness being older than #469, not the Target page.** #469 (2026-10-12) gave the
+Endeavour her own LIGHT phaser arrays, so:
+- `inspect` lists 9 arrays, not 7;
+- two more face each side;
+- the port and starboard bank counts are one higher;
+- the forged FIRE ALL BEARING now finds the Endeavour's own arrays able to fire along their facings.
+
+The torpedo-salvo key was not live with a target in either run; that was not investigated here.
+
+None of the 14 touches the Target page. Bringing the Banks assertions up to the Endeavour's current fit is a separate
+change, left for a follow-up rather than widening ADR-0131's.
+
+## Run before — 2026-09-29, PASS (48 of 48)
 
 Host: the cloud build container (Linux, 16 GB, no GPU), with Xvfb and Mesa llvmpipe software rendering.
 
