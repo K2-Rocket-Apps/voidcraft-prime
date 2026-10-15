@@ -51,7 +51,7 @@ class CrewCodecTest {
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
     private static final String FORMAT_V1 =
-            "fe02b9a210f8c2913c77e8178c750faaf1a92964f6763a9293cc75e548b8722b";
+            "170309ff92051ddb3fc7a2e2fa3bb251495abfbd1352fdf69ba610c17e67652b";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

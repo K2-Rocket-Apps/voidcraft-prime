@@ -204,6 +204,7 @@ class StationIntegrationTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new ShieldColourHandler(shieldPower));
+        bus.register(new ShieldEnabledHandler(shieldPower));
         // This suite never submits a weapon fire command; the real handler exists only to satisfy
         // start()'s "every declared kind has a handler" invariant, exactly as the shield kinds do
         // above for Issue #21.
