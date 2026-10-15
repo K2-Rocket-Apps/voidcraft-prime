@@ -247,11 +247,15 @@ drive() {
     witness look voidcraft:sol || true
     shoot earth-air-sun 2
 
-    # Stop tracking before anything is built: the hulls need their chunks.
-    : > "${pack_dir}/data/vis/functions/track.mcfunction"
+    # Stop tracking before anything is built: the hulls need their chunks. A view over the south pole stands far below
+    # the world, where the void kills even a spectator once nothing teleports it each tick (a run lost its camera
+    # so), and a reload is asynchronous, so a teleport sent with it is undone by the old function. The function left
+    # behind therefore parks the camera at the Cradle whenever it is below the world, and does nothing otherwise.
+    printf 'execute in voidcraft:space as @a[name=%s,y=-30000000,dy=29999000] run tp @s 150000.5 128.5 0.5\n' \
+        "${player}" > "${pack_dir}/data/vis/functions/track.mcfunction"
     echo "reload"
     echo "gamerule spectatorsGenerateChunks true"
-    sleep 3
+    sleep 5
 
     # A hull in sunlight, then the same hull in Earth's shadow: a deck and a tower built between the camera and
     # Earth, so one shot pitched a little down holds both.
