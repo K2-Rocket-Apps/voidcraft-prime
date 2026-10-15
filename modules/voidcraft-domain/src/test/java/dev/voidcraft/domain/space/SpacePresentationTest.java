@@ -94,7 +94,7 @@ class SpacePresentationTest {
     }
 
     @Test
-    @DisplayName("stars, planets and moons carry a presentation; its turn comes from content and the tick")
+    @DisplayName("stars, planets and moons carry a presentation; its turn is a phase at game tick zero and a rate")
     void presentationAndSpin() {
         looks.replace(Map.of(EARTH, earthLook()));
         BodyPresentation at0 = find(interest.project(new WorldPoint(150_000, 0, 0), 1, 0L).orElseThrow().bodies(),
@@ -103,7 +103,14 @@ class SpacePresentationTest {
                 .bodies(), EARTH).presentation().orElseThrow();
         assertEquals(SurfaceCategory.TERRAN, at0.category());
         assertEquals(0.0, at0.spinAngleRadians(), 1.0e-12);
-        assertEquals(Math.PI / 2.0, at600.spinAngleRadians(), 1.0e-9, "600 of 2,400 ticks is a quarter turn");
+        assertEquals(at0.spinAngleRadians(), at600.spinAngleRadians(), 1.0e-12,
+                "the same phase in every sky: the client turns the body by its own game time");
+        looks.replace(Map.of(EARTH, new BodyLook(16_000_000_000L, 2_400L, 600L, 409, SurfaceCategory.TERRAN, 0x6FB4FF,
+                700, 60, 450, 0, 0, 0)));
+        BodyPresentation phased = find(interest.project(new WorldPoint(150_000, 0, 0), 1, 0L).orElseThrow().bodies(),
+                EARTH).presentation().orElseThrow();
+        assertEquals(Math.PI / 2.0, phased.spinAngleRadians(), 1.0e-9, "a phase of 600 in 2,400 ticks: a quarter turn");
+        looks.replace(Map.of(EARTH, earthLook()));
         assertEquals(2.0 * Math.PI / 2_400.0, at0.spinRadiansPerTick(), 1.0e-12);
         assertEquals(Math.cos(0.409), at0.spinAxis().y(), 1.0e-9);
         assertEquals(1.0, at0.spinAxis().length(), 1.0e-9);

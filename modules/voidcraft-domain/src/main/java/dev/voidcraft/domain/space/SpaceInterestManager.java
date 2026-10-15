@@ -286,7 +286,9 @@ public final class SpaceInterestManager {
         double rate = 0.0;
         if (look.rotationPeriodTicks() > 0) {
             long period = look.rotationPeriodTicks();
-            long into = Math.floorMod(tick + look.rotationPhaseTicks() % period, period);
+            // The angle at game tick zero, not at this sky's tick: a client turns the body by its own synced game
+            // time, so a sky that arrives late, or is not resent for a while, turns nothing late (ADR-0126 D2).
+            long into = Math.floorMod(look.rotationPhaseTicks() % period, period);
             angle = 2.0 * Math.PI * into / period;
             rate = Math.min(BodyPresentation.MAX_SPIN_RADIANS_PER_TICK, 2.0 * Math.PI / period);
             if (angle >= 2.0 * Math.PI) {

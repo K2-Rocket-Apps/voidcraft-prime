@@ -62,7 +62,8 @@ final class CelestialPass {
     private final SkySettings settings;
     private final Optional<SkyDraw.Celestial> star;
     private final double now;
-    private final double sinceSky;
+    private final long gameTime;
+    private final float partialTick;
     private boolean anyDrawn;
 
     CelestialPass(Matrix4f view, SkySettings settings, SkyScene.Frame frame) {
@@ -74,7 +75,9 @@ final class CelestialPass {
                 .filter(SkyDraw.Celestial::star)
                 .findFirst();
         this.now = System.nanoTime() / 1.0e9;
-        this.sinceSky = SkyProjectionClientState.secondsSinceReceived();
+        Minecraft client = Minecraft.getInstance();
+        this.gameTime = client.level == null ? 0L : client.level.getGameTime();
+        this.partialTick = client.getFrameTime();
     }
 
     /** Forget every glide and notice: a new world, a new dimension. */
@@ -107,7 +110,7 @@ final class CelestialPass {
         // The cube is one unit away and its inscribed sphere has the apparent radius: tan, as the server's atan2.
         double half = Math.tan(Math.min(pose.angularRadius(), 1.5));
 
-        double spin = look.spinAngleRadians() + look.spinRadiansPerTick() * sinceSky * 20.0;
+        double spin = spinAt(look, gameTime, partialTick);
         Matrix4f worldToBody = worldToBody(look.spinAxis(), spin);
         noticeInside(body.key(), worldToBody, centre, half);
 
@@ -250,6 +253,24 @@ final class CelestialPass {
      * The rotation from world axes into the body's: the body's +Y is its spin axis, and it has turned
      * {@code spin} radians about it.
      */
+    /**
+     * How far a body has turned at a game tick (ADR-0126 D2): its angle at tick zero, plus whole turns' remainder of
+     * the ticks since, so a sky that arrived late or has not been resent turns nothing late.
+     *
+     * @param look the body's presentation
+     * @param gameTime the client's synced game time
+     * @param partialTick how far into the next tick this frame is
+     * @return the angle in radians
+     */
+    static double spinAt(BodyPresentation look, long gameTime, float partialTick) {
+        if (look.spinRadiansPerTick() <= 0.0) {
+            return look.spinAngleRadians();
+        }
+        long period = Math.max(1L, Math.round(2.0 * Math.PI / look.spinRadiansPerTick()));
+        double into = Math.floorMod(gameTime, period) + partialTick;
+        return look.spinAngleRadians() + 2.0 * Math.PI * into / period;
+    }
+
     static Matrix4f worldToBody(WorldVector axis, double spin) {
         Quaternionf tilt = new Quaternionf().rotationTo(0.0f, 1.0f, 0.0f, (float) axis.x(), (float) axis.y(),
                 (float) axis.z());

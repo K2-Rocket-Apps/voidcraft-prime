@@ -23,9 +23,11 @@ import java.util.Optional;
  *
  * @param category what the surface is drawn as
  * @param spinAxis the body's spin axis, a unit vector in world axes, tilted from up toward +Z or -Z only
- * @param spinAngleRadians how far the body has turned about its axis when the sky was built, in [0, 2π)
+ * @param spinAngleRadians how far the body has turned about its axis at game tick zero, in [0, 2π); at game tick
+ *     {@code t} it has turned {@code spinAngleRadians + spinRadiansPerTick * t}, so a client turns it by its own synced
+ *     game time and never by when a sky happened to arrive
  * @param spinRadiansPerTick how fast it turns, never negative (a retrograde body is tilted past a quarter turn);
- *     the client advances the angle by this each tick
+ *     the client turns the body by this for every game tick
  * @param sunward the unit direction from the body to its star; empty for a star, or a body with none
  * @param depthRank 0 for the farthest presented body of the sky, rising toward the observer
  * @param atmosphereRgb the atmosphere's colour, {@code 0xRRGGBB}
@@ -97,7 +99,7 @@ public record BodyPresentation(
      *
      * @param look the body's content look
      * @param spinAxis the spin axis in world axes
-     * @param spinAngleRadians the angle at the sky's tick
+     * @param spinAngleRadians the angle at game tick zero
      * @param spinRadiansPerTick the rate
      * @param sunward the direction to the body's star, if it has one
      * @param depthRank the body's order by distance in this sky

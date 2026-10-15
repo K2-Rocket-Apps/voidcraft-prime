@@ -84,7 +84,7 @@ and `SkyProjectionCodec` moves to version 5: a presence bit in each body's appea
 presentation. A sky presents at most `BodyPresentation.MAX_PER_SKY` (7) bodies, stars first and then the largest; the
 rest are drawn as plain discs. A presentation carries:
 - the surface category;
-- the spin axis, the spin angle at the sky's tick, and the spin rate;
+- the spin axis, the spin angle at game tick zero, and the spin rate;
 - `sunward`, the unit direction from the body to its star;
 - `depthRank`, the order of the presented bodies by distance, 0 the farthest;
 - the atmosphere's colour, density and thickness, the cloud cover, and the ring's edges and colour, as bytes.
@@ -101,8 +101,12 @@ rest are drawn as plain discs. A presentation carries:
 `SkyProjectionCodecTest.presentationIsNotPositional` pins that the record names no position, distance, range,
 coordinate or point, and that its only doubles are the spin.
 
-**Spin authority.** The spin angle is computed on the server from content data and the tick, so every observer sees
-the same turn. The client advances it by the rate for the time since the sky arrived.
+**Spin authority.** The spin is computed on the server from content data alone, as its angle at game tick zero and
+its rate, so every observer sees the same turn. The client turns each body by its own game time, which the server
+keeps synced, plus the frame's partial tick. An earlier version sent the angle at the sky's tick and advanced it by
+the time since the sky arrived; the in-game capture caught that going wrong. A sky built at one tick reached a
+software-rendered client 150 ticks later, Earth showed 22° behind its true turn, and a camera held over a face's
+centre stood inside the cube.
 
 ## Decision D3: black space, and a galaxy behind the stars
 

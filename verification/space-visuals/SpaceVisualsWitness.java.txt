@@ -191,9 +191,8 @@ public final class SpaceVisualsWitness {
         }
         Minecraft client = Minecraft.getInstance();
         long gameTime = client.level == null ? -1L : client.level.getGameTime();
-        LOGGER.info("{} SKY {} available={} bodies={} gametime={} sinceSky={}{}", TAG, tag, sky.available(),
-                sky.bodies().size(), gameTime,
-                String.format(Locale.ROOT, "%.2f", SkyProjectionClientState.secondsSinceReceived()), line);
+        LOGGER.info("{} SKY {} available={} bodies={} gametime={}{}", TAG, tag, sky.available(), sky.bodies().size(),
+                gameTime, line);
     }
 
     private static void pixels(Minecraft client, String tag) {
