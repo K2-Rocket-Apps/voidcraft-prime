@@ -4,7 +4,8 @@
 - Date: 2026-10-09
 - Implements: Issue #426; corrects Issue #157 / ADR-0042's coordinate projection
 - Origin: first prepared with [#459](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/459);
-  extracted into `codex/thruster-effects-only`. The machinery PR is not required or merged.
+  extracted in [#497](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/497) into develop.
+  The machinery PR is not required or merged.
 
 ## Context
 

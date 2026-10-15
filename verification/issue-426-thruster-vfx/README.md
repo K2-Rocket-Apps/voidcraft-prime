@@ -23,7 +23,9 @@ exhaust presentation; saves require no migration. See
 
 ## Verification
 
-The integration branch is based on develop `bfc6de34018c9cbb3399a230ba645c5be9d14f1b`.
+The extraction was locally qualified on develop `bfc6de34018c9cbb3399a230ba645c5be9d14f1b`.
+It was then rebased without conflicts onto `adbb45fe5a2b1b9803c7f68fb05f622f03b2dede`;
+[#497](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/497) checks that combined revision.
 Independent GPT-6.1 Sol review found the missing origin, producer/codec and audio prerequisites
 in the first extraction; its client compilation failed on those missing APIs. Earlier
 independent reviews of the effect itself found OFF continuity, alpha ordering, aggregate
