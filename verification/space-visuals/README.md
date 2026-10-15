@@ -43,14 +43,14 @@ key frames are kept in [`frames/`](frames/), as 960-pixel JPEGs.
 
 ## Results
 
-Run 10, the final run, on the final sizes (Earth 145 km, Venus 82 km, no moon): software rendering, 1600 × 900, no
+Run 13, the final run, on the final sizes (Earth 145 km, Venus 82 km, no moon): software rendering, 1600 × 900, no
 frame times (see "What this does not show"). Every frame passed the blank-frame check.
 
 | Goal | Verdict | Evidence |
 |---|---|---|
 | Bodies read as massive from home | PASS | [`cradle-earth`](frames/cradle-earth.jpg): Earth a lit cube with clouds and its air's rim, a rock of the Cradle Field beside it, the galaxy band behind; [`cradle-venus`](frames/cradle-venus.jpg): Venus a cloud-covered cube |
 | An approach grows one body by perspective, with no step or pop | PASS | [`earth-10R`](frames/earth-10R.jpg) → [`4R`](frames/earth-4R.jpg) → [`2R`](frames/earth-2R.jpg) → [`1.3R`](frames/earth-1.3R.jpg): one cube, one texture, one terminator; at 2 R a continent under cloud fills the frame, and at 1.3 R the polar face's ice under a low Sun fills it |
-| Sizes stay consistent | PASS | the `SKY` lines: Earth 53.08° across at 2 R (wanted 53.13°), 75.10° at 1.3 R (75.14°), 88.26° at 1.03 R (88.31°). (`earth-air`'s own line reads 35.5°: it was logged two ticks after the camera was moved, before the next sky arrived; its picture, a second later, and `earth-air-sun`'s line show the air view) |
+| Sizes stay consistent | PASS | the `SKY` lines: Earth 53.08° across at 2 R (wanted 53.13°), 75.10° at 1.3 R (75.14°), 88.26° at 1.03 R (88.31°). |
 | An atmosphere limb is visible | PASS | [`earth-2R`](frames/earth-2R.jpg) and [`earth-crescent`](frames/earth-crescent.jpg): a blue limb on the lit side, sunset orange at the terminator |
 | A night side reads as a shape, not a hole | PASS after a fix | run 3's Moon was black; the ambient was raised, and [`earth-crescent`](frames/earth-crescent.jpg) shows dim continents |
 | Hulls have a hard terminator | PASS | [`hull-sunlit`](frames/hull-sunlit.jpg): the tower's sunward and shadow faces differ sharply; [`hull-eclipse`](frames/hull-eclipse.jpg): the hull goes dark in Earth's shadow |
@@ -70,6 +70,9 @@ frame times (see "What this does not show"). Every frame passed the blank-frame 
 | 7, 8 | the noon view stood inside the cube; the witness's new spin log showed the client's Earth 22° behind its true turn, from a sky built 150 ticks before the client drew it | **a product fix**: a body's spin is now sent as its phase at game tick zero and the client turns it by its own synced game time (ADR-0126 D2), so a late sky turns nothing late |
 | 9 | the spin now matched the server's to the tick, and the noon view still stood inside the cube | the noon view rides a face that turns 3° a second, so the *direction* to Earth the client drew was still that late sky's. Every other view holds its direction to Earth fixed. How late this software-rendered client takes its skies is the harness's limit, not the renderer's, so the noon view was dropped rather than chased. The run's 1.3 R view, at 50° round from the Sun, stood inside one of Earth's corners: a cube's corners reach √3 times its inscribed radius |
 | 10 | (after the fix below) every frame as intended | **a product fix**: the clearance counts a turning cube's corners (`BodyLook.outerExtentMetres`). By corners the first sizes overlapped, so Earth is 145 km, Venus 82 km, and New Luna is gone (`docs/space-visuals-plan.md`, "Why the sizes came down"); the 1.3 R view is taken over the pole |
+| 11 | after the second review's fixes, the camera died: over the south pole a tracked view stands far below the world, and once tracking stopped the void killed it; the hull shots photographed the death screen | the stop leaves a guard that parks the camera at the Cradle whenever it is below the world |
+| 12 | the guard never matched: a volume selector without `dx` and `dz` is a column at the command's own position | the guard's box is put at the player with `at @s` |
+| 13 | every frame as intended; the clouds' edges square | the frames in [`frames/`](frames/) |
 
 ## Before
 
