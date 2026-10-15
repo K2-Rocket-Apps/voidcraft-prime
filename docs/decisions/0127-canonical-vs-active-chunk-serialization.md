@@ -1,7 +1,7 @@
 # ADR-0127: Canonical Valkyrien Skies active-chunk serialization
 
-- Status: Proposed, implementation and live qualification in Issue #494.
-- Date: 2026-10-14.
+- Status: Proposed; implementation and pinned-runtime qualification in Issue #494, pending merge.
+- Date: 2026-10-15.
 - Owning issue: [#494](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/494).
 - Amends ADR-0001/ADR-0002 only for the adapter-scoped mapper hook below.
 
@@ -57,12 +57,16 @@ must compare equal charge and crew policy and report the actual outcome.
 ## Qualification and limits
 
 `VsActiveChunksSerializationTest` characterizes the unpatched loss and proves identical create
-baselines, exact membership under six update schedules, repeated updates and removal. The real-client
-witness must show fresh Strake, Tempest and Cosco without leaving, reconnecting or remeshing, with
-Endeavour as a control; dedicated-server startup qualifies common-side class loading.
+baselines, exact membership under six update schedules, late join, a replacement receiver after
+unload, repeated updates and removal. The real-client witness shows fresh Strake, Tempest and Cosco
+without leaving, reconnecting or remeshing, with Endeavour as a control. Their block-coordinate/state
+hashes and active sets match the server. Disabling only this hook reproduces the original two missing
+solid columns. Two headless dedicated-server boots qualify common-side class loading and shutdown.
 See `verification/issue-494-large-hulls/` for the final execution record and photos.
 
 Existing worlds require no migration. Existing blocks and saved ship identities are unchanged.
+The tube correction belongs to newly built Strake blueprints; a persistent older hull keeps its
+player-owned blocks. Rebuild that developer spawn, or move its tube/feed to the documented cells.
 Mixed patched/unpatched peers have different baseline order and are not qualified. Pin upgrades
 must requalify the actual protocol and this narrow hook, rather than treating these obfuscated
 codec names as supported APIs.

@@ -124,6 +124,7 @@ def main():
                 environment.pop("JDK_JAVA_OPTIONS", None)
                 log_path = directory / "client.log"
                 print("Starting Minecraft witness for " + ship, flush=True)
+                (ROOT / "run").mkdir(exist_ok=True)
                 with log_path.open("w", encoding="utf-8") as log:
                     process = subprocess.Popen([args.java, "@" + str(argument_file)], cwd=ROOT / "run",
                                                env=environment, stdout=log, stderr=subprocess.STDOUT,
@@ -140,6 +141,8 @@ def main():
                             last_progress = time.monotonic()
                     contents = log_path.read_text(errors="replace")
                     check(ship + " client exits cleanly", process.poll() == 0, str(process.poll()))
+                    check(ship + " no Minecraft crash report", not list((directory / "crash-reports").glob("*.txt"))
+                          and "Exception in server tick loop" not in contents)
                 if args.unpatched:
                     check(ship + " unpatched regression reproduced",
                           "HULLWITNESS FAIL strake serverBlocks=10782 clientBlocks=10782"

@@ -86,6 +86,8 @@ The old tube at `(0,4,47)` faced its own conduit and nose. The legacy primary La
 the bank's own-hull check, so the old test missed the refusal players saw through TORPEDOES and
 ENGAGE ALL. The tube now sits beside the bow beam at `(1,4,52)`, fed at `(1,4,51)`. Refreshing the
 blueprint router's flood after routing the beam includes this new branch. She remains 10,782 blocks.
+New Strake spawns receive that layout. Persistent older hulls retain their blocks and need that tube/feed
+relocated, or a rebuilt developer spawn; the serializer fix applies to them without a block migration.
 
 The standard audit exercises the production placement, discovery, resource and station systems:
 
@@ -139,17 +141,28 @@ python scripts/large-hull-visibility-smoke.py --prepare --out build/reports/issu
 python scripts/large-hull-visibility-smoke.py --out build/reports/issue494-live-final
 python scripts/large-hull-visibility-smoke.py --unpatched --ships strake --out build/reports/issue494-unpatched-final
 python scripts/large-hull-dedicated-smoke.py --out build/reports/issue494-dedicated-final
+python scripts/large-hull-visibility-smoke.py --prepare --out build/reports/issue494-integrated-live
+python scripts/large-hull-visibility-smoke.py --unpatched --ships strake --out build/reports/issue494-integrated-negative
+python scripts/large-hull-dedicated-smoke.py --out build/reports/issue494-integrated-dedicated
 python -m py_compile scripts/large-hull-visibility-smoke.py scripts/large-hull-dedicated-smoke.py
 .\gradlew.bat :test --tests '*StrakeCombatComparisonTest' --console=plain
 .\gradlew.bat build capitalScenarioTest --console=plain
+.\gradlew.bat checkFormat checkArchitectureSources checkArchitectureBytecode --console=plain
 ```
 
-The full build plus capital suite passed in 18 m 2 s on the original `bfc6de34` develop base:
-2,845 root/integration tests and 14 capital scenarios, zero failures/errors/skips. Unchanged module
-suites were UP-TO-DATE (their per-module totals are recorded). This includes source/bytecode
+The full build plus capital suite passed in **14 m 53 s** after rebasing onto develop
+`adbb45fe5a2b1b9803c7f68fb05f622f03b2dede`: 2,865 root/integration tests and 14 capital scenarios,
+zero failures/errors/skips. Module suites also have zero failures (their per-module totals and
+Gradle's cache decisions are recorded). This includes source/bytecode
 architecture, formatting, dependency pins, lifecycle/force evidence and asset gates.
 [Build result counts](logs/build-results.txt) and compressed complete Gradle output are archived.
-The final integration record below will identify qualification after current develop is incorporated.
+The earlier build on `bfc6de34` also passed; the archived build output is the integrated run above.
+All four live hulls, the two dedicated boots and the negative control were re-executed after this
+integration. The committed photos and raw runtime logs are those integrated runs. The normal runs
+pass every assertion; the negative control again holds every block but loses the exact two original
+solid columns. Generated metadata, mixin config and witness classes were verified restored afterward,
+and the built mod jars contain no witness class.
+The final format/source/bytecode gate command also passed (1 m 14 s); its raw output is archived.
 
 The first matrix exposed oracle gaps fixed by independent review; the strict final matrix is the
 accepted evidence. Do not run Gradle concurrently with client captures: their temporary witness

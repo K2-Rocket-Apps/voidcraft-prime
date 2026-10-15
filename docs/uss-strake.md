@@ -124,4 +124,8 @@ beams, torpedo tubes and shields. Strake's larger structure and STANDARD flank p
 every frontal engagement an automatic victory; the controlled comparison uses equal initial
 charge and the same production crew policy, and reports the outcome rather than prescribing one.
 
+The corrected tube is authored on newly spawned/template-built Strakes. A persistent older hull
+keeps its existing blocks: move the tube to `(1,4,52)` and feed it at `(1,4,51)`, relative to its hull
+origin, or rebuild the developer spawn. The rendering correction applies on load without relocating blocks.
+
 The airlock still (`17-airlock`) is a poor frame: it shows the lock's inner wall, not the doors.

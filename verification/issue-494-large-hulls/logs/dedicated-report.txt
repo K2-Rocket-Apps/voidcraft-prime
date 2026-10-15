@@ -1,0 +1,6 @@
+PASS boot 1 client-free server starts
+PASS boot 1 production Strake built
+PASS boot 1 saves and shuts down cleanly
+PASS boot 2 client-free server starts
+PASS boot 2 production Strake built
+PASS boot 2 saves and shuts down cleanly

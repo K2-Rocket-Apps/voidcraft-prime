@@ -1,0 +1,12 @@
+PASS launch classpath exists
+PASS witness compiles against the real client
+PASS strake fresh world directory: choose a new --out directory when repeating a run
+PASS strake client exits cleanly: 0
+PASS strake no Minecraft crash report
+PASS strake unpatched regression reproduced
+PASS strake negative control has no witness exception
+PASS strake capture completed
+PASS strake starboard-high Minecraft framebuffer
+PASS strake port-high Minecraft framebuffer
+PASS strake bow-quarter Minecraft framebuffer
+PASS strake dorsal Minecraft framebuffer

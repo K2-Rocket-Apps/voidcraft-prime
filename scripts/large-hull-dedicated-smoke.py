@@ -110,7 +110,11 @@ def main():
     finally:
         if process is not None and process.poll() is None:
             process.terminate()
-            process.wait(timeout=30)
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
         (out / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     return int(any(line.startswith("FAIL ") for line in report))
 
