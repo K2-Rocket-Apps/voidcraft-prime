@@ -15,7 +15,10 @@
     "EntityTurnGravityMixin",
     "GameRendererGravityMixin",
     "GuiFlightViewMixin",
-    "PlayerTravelGravityMixin"
+    "PlayerTravelGravityMixin",
+    "LightTextureSpaceTintMixin",
+    "ClientPacketListenerTransitionMixin",
+    "ReceivingLevelScreenTransitionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

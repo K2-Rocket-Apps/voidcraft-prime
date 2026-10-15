@@ -2,9 +2,13 @@ package dev.voidcraft.domain.space;
 
 import dev.voidcraft.domain.content.AppearanceTable;
 import dev.voidcraft.domain.content.ContentInterest;
+import dev.voidcraft.domain.content.LookTable;
 import dev.voidcraft.domain.content.Visibility;
+import dev.voidcraft.model.celestial.BodyLook;
+import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
@@ -17,7 +21,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -42,6 +48,7 @@ public final class SpaceInterestManager {
     private final LodPolicy lod;
     private final ContentInterest content;
     private final AppearanceTable appearances;
+    private final LookTable looks;
 
     /**
      * An interest manager over one registry and no content: the celestial sky, each body with the
@@ -72,6 +79,28 @@ public final class SpaceInterestManager {
             LodPolicy lod,
             ContentInterest content,
             AppearanceTable appearances) {
+        this(registry, layout, lod, content, appearances, new LookTable());
+    }
+
+    /**
+     * An interest manager over one registry, the content layered on it, and how its bodies are drawn
+     * (ADR-0126).
+     *
+     * @param registry the authoritative registry
+     * @param layout the sector lattice
+     * @param lod the detail thresholds and the projection cap
+     * @param content the content interest
+     * @param appearances the look of each celestial body that is not its kind's default
+     * @param looks each body's drawn radius, surface, atmosphere, ring and turn, as admitted
+     */
+    public SpaceInterestManager(
+            CelestialRegistry registry,
+            SectorLayout layout,
+            LodPolicy lod,
+            ContentInterest content,
+            AppearanceTable appearances,
+            LookTable looks) {
+        this.looks = Objects.requireNonNull(looks, "looks");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.layout = Objects.requireNonNull(layout, "layout");
         this.lod = Objects.requireNonNull(lod, "lod");
@@ -119,10 +148,15 @@ public final class SpaceInterestManager {
             return SpaceResult.unavailable(around.fault().orElseThrow());
         }
         List<CelestialProjection> projections = new ArrayList<>();
+        Map<CelestialKey, Double> distances = new HashMap<>();
         for (SectorIndex sector : around.orElseThrow()) {
             for (CelestialKey systemKey : registry.systemsAnchoredIn(sector)) {
                 for (CelestialKey bodyKey : registry.bodiesOf(systemKey).orElseThrow()) {
-                    projectBody(bodyKey, observer, tick).ifPresent(projections::add);
+                    Optional<Projected> projected = projectBody(bodyKey, observer, tick);
+                    if (projected.isPresent()) {
+                        projections.add(projected.get().projection());
+                        distances.put(bodyKey, projected.get().distance());
+                    }
                 }
             }
         }
@@ -135,10 +169,39 @@ public final class SpaceInterestManager {
         if (visible > cap) {
             projections = new ArrayList<>(projections.subList(0, cap));
         }
+        rankByDepth(projections, distances);
         return SpaceResult.of(new InterestSet(projections, visible));
     }
 
-    private Optional<CelestialProjection> projectBody(
+    /**
+     * Orders the presented bodies of one sky from farthest (rank 0) to nearest, so a client can draw a
+     * near moon over a far planet without being told either distance (ADR-0126 D2).
+     */
+    private static void rankByDepth(List<CelestialProjection> projections, Map<CelestialKey, Double> distances) {
+        List<Integer> presented = new ArrayList<>();
+        for (int index = 0; index < projections.size(); index++) {
+            if (projections.get(index).presentation().isPresent()
+                    && distances.containsKey(projections.get(index).key())) {
+                presented.add(index);
+            }
+        }
+        presented.sort(Comparator.<Integer>comparingDouble(
+                index -> distances.get(projections.get(index).key())).reversed()
+                .thenComparing(index -> projections.get(index).key().toString()));
+        for (int rank = 0; rank < presented.size(); rank++) {
+            int index = presented.get(rank);
+            CelestialProjection projection = projections.get(index);
+            int depthRank = rank;
+            projections.set(index, projection.withPresentation(
+                    projection.presentation().map(presentation -> presentation.withDepthRank(depthRank))));
+        }
+    }
+
+    /** A projected body and its distance, which stays on the server: it only orders the depth ranks. */
+    private record Projected(CelestialProjection projection, double distance) {
+    }
+
+    private Optional<Projected> projectBody(
             CelestialKey bodyKey, WorldPoint observer, long tick) {
         SpaceResult<WorldPoint> located = registry.worldPositionOf(bodyKey, tick, layout);
         if (!located.isAvailable()) {
@@ -157,7 +220,11 @@ public final class SpaceInterestManager {
         SystemDescriptor system = registry.system(body.system()).orElseThrow();
         // The body's own radius is in registry metres and has to be compressed by the same factor
         // its position was, or a star would render at its true size inside a shrunken system.
-        double worldRadius = (double) body.radiusMetres() / (double) system.metresPerWorldMetre();
+        // A body's look may name a visual radius (ADR-0126 D1): the sky uses it at every distance, so an
+        // approach grows the body by perspective alone and never swaps its size.
+        BodyLook look = looks.of(bodyKey, body.kind());
+        double worldRadius = (double) look.drawnRadiusMetres(body.radiusMetres())
+                / (double) system.metresPerWorldMetre();
         if (worldRadius <= 0.0) {
             return Optional.empty();
         }
@@ -167,9 +234,46 @@ public final class SpaceInterestManager {
             return Optional.empty();
         }
         WorldVector direction = separation.scaled(1.0 / distance);
-        return Optional.of(new CelestialProjection(
+        return Optional.of(new Projected(new CelestialProjection(
                 bodyKey, body.kind(), unit(direction), angularRadius, level.get(),
-                appearances.of(bodyKey, body.kind())));
+                appearances.of(bodyKey, body.kind()), presentationOf(body, look, at, tick)), distance));
+    }
+
+    /**
+     * How a star, planet or moon is drawn and turned at {@code tick} (ADR-0126 D2): its spin from content
+     * data and the tick alone, so every observer sees the same turn, and the direction from it to its
+     * system's star. Everything else is drawn as a glyph and gets none.
+     */
+    private Optional<BodyPresentation> presentationOf(CelestialBody body, BodyLook look, WorldPoint at, long tick) {
+        if (body.kind() != CelestialKind.STAR && body.kind() != CelestialKind.PLANET
+                && body.kind() != CelestialKind.MOON) {
+            return Optional.empty();
+        }
+        double tilt = look.axialTiltMilliradians() / 1_000.0;
+        WorldVector axis = new WorldVector(0.0, Math.cos(tilt), Math.sin(tilt));
+        double angle = 0.0;
+        double rate = 0.0;
+        if (look.rotationPeriodTicks() > 0) {
+            long period = look.rotationPeriodTicks();
+            long into = Math.floorMod(tick + look.rotationPhaseTicks() % period, period);
+            angle = 2.0 * Math.PI * into / period;
+            rate = Math.min(BodyPresentation.MAX_SPIN_RADIANS_PER_TICK, 2.0 * Math.PI / period);
+            if (angle >= 2.0 * Math.PI) {
+                angle = 0.0;
+            }
+        }
+        Optional<WorldVector> sunward = Optional.empty();
+        if (body.kind() != CelestialKind.STAR && !body.system().equals(body.key())) {
+            SpaceResult<WorldPoint> star = registry.worldPositionOf(body.system(), tick, layout);
+            if (star.isAvailable()) {
+                WorldVector toStar = star.orElseThrow().minus(at);
+                double length = toStar.length();
+                if (length > 0.0) {
+                    sunward = Optional.of(unit(toStar.scaled(1.0 / length)));
+                }
+            }
+        }
+        return Optional.of(BodyPresentation.of(look, unit(axis), angle, rate, sunward, 0));
     }
 
     /**

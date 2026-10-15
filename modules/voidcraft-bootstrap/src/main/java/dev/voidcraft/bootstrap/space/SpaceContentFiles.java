@@ -1,11 +1,13 @@
 package dev.voidcraft.bootstrap.space;
 
+import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialPoint;
 import dev.voidcraft.model.celestial.OrbitElements;
 import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.celestial.SurfaceCategory;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.content.ContentClass;
 import dev.voidcraft.model.content.ContentContents;
@@ -181,6 +183,11 @@ public final class SpaceContentFiles {
         Objects.requireNonNull(overlay, "overlay");
         Map<CelestialKey, SkyAppearance> appearances = new LinkedHashMap<>(base.appearances());
         appearances.putAll(overlay.appearances());
+        // A body the overlay redeclares takes the overlay's look, or none: a look belongs to the declaration it was
+        // written in, not to whichever file last mentioned the key.
+        Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>(base.looks());
+        overlay.bodies().forEach(body -> looks.remove(body.key()));
+        looks.putAll(overlay.looks());
         return new ContentContents(
                 replaceByKey(base.systems(), overlay.systems(), SystemDescriptor::key),
                 replaceByKey(base.bodies(), overlay.bodies(), CelestialBody::key),
@@ -192,7 +199,8 @@ public final class SpaceContentFiles {
                 overlay.tuning().equals(ContentTuning.none()) ? base.tuning() : overlay.tuning(),
                 overlay.limits().equals(ContentLimits.standard()) ? base.limits() : overlay.limits(),
                 replaceByKey(base.vessels(), overlay.vessels(), VesselDeclaration::key),
-                replaceByKey(base.templates(), overlay.templates(), VesselTemplate::key));
+                replaceByKey(base.templates(), overlay.templates(), VesselTemplate::key),
+                looks);
     }
 
     private static <T> List<T> replaceByKey(List<T> base, List<T> overlay, Function<T, CelestialKey> key) {
@@ -233,7 +241,7 @@ public final class SpaceContentFiles {
         }
     }
 
-    private record BodyEntry(CelestialBody body, Optional<SkyAppearance> look) {
+    private record BodyEntry(CelestialBody body, Optional<SkyAppearance> look, Optional<BodyLook> drawn) {
     }
 
     private static final class Mapper {
@@ -271,12 +279,15 @@ public final class SpaceContentFiles {
             }
             List<CelestialBody> bodies = new ArrayList<>();
             Map<CelestialKey, SkyAppearance> appearances = new LinkedHashMap<>();
+            Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
             for (BodyEntry entry : bodyEntries) {
                 bodies.add(entry.body());
                 entry.look().ifPresent(look -> appearances.putIfAbsent(entry.body().key(), look));
+                entry.drawn().ifPresent(drawn -> looks.putIfAbsent(entry.body().key(), drawn));
             }
             return new ParseResult(Optional.of(new ContentContents(systems, bodies, appearances, types, regions,
-                    distributions, curated, tuning, limits, vessels)), errors, warnings, droppedElements);
+                    distributions, curated, tuning, limits, vessels, List.of(), looks)), errors, warnings,
+                    droppedElements);
         }
 
         /**
@@ -359,7 +370,8 @@ public final class SpaceContentFiles {
         }
 
         private BodyEntry body(Fields f) {
-            f.known(Set.of("id", "kind", "system", "position", "orbit", "radius_m", "appearance"));
+            f.known(Set.of("id", "kind", "system", "position", "orbit", "radius_m", "appearance", "visual_radius_m",
+                    "rotation", "look"));
             // An unknown key is reported whatever else is wrong with the element, and so is a field of the
             // wrong shape: all of them are read before any value is judged. A review found the id, kind,
             // system and appearance were judged first, so a misspelt orbit key or a malformed field escaped
@@ -367,6 +379,27 @@ public final class SpaceContentFiles {
             Optional<Fields> orbit = f.optObject("orbit");
             orbit.ifPresent(o -> o.known(
                     Set.of("parent", "radius_m", "period_ticks", "phase_ticks", "inclination_mrad", "node_mrad")));
+            OptionalLong visualRadius = f.optInteger("visual_radius_m");
+            Optional<Fields> rotation = f.optObject("rotation");
+            rotation.ifPresent(r -> r.known(Set.of("period_ticks", "phase_ticks", "tilt_mrad")));
+            Optional<Fields> lookFields = f.optObject("look");
+            lookFields.ifPresent(l -> l.known(Set.of("category", "atmosphere", "clouds_permille", "ring")));
+            Optional<Fields> atmosphere = lookFields.flatMap(l -> l.optObject("atmosphere"));
+            atmosphere.ifPresent(a -> a.known(Set.of("rgb", "density_permille", "thickness_permille")));
+            Optional<Fields> ring = lookFields.flatMap(l -> l.optObject("ring"));
+            ring.ifPresent(r -> r.known(Set.of("inner_permille", "outer_permille", "rgb")));
+            OptionalLong rotationPeriod = rotation.map(r -> r.optInteger("period_ticks")).orElse(OptionalLong.empty());
+            OptionalLong rotationPhase = rotation.map(r -> r.optInteger("phase_ticks")).orElse(OptionalLong.empty());
+            OptionalLong tilt = rotation.map(r -> r.optInteger("tilt_mrad")).orElse(OptionalLong.empty());
+            Optional<String> categoryText = lookFields.flatMap(l -> l.optString("category"));
+            OptionalLong clouds = lookFields.map(l -> l.optInteger("clouds_permille")).orElse(OptionalLong.empty());
+            Optional<String> airRgb = atmosphere.flatMap(a -> a.optString("rgb"));
+            OptionalLong airDensity = atmosphere.map(a -> a.optInteger("density_permille")).orElse(OptionalLong.empty());
+            OptionalLong airThickness = atmosphere.map(a -> a.optInteger("thickness_permille"))
+                    .orElse(OptionalLong.empty());
+            OptionalLong ringInner = ring.map(r -> r.optInteger("inner_permille")).orElse(OptionalLong.empty());
+            OptionalLong ringOuter = ring.map(r -> r.optInteger("outer_permille")).orElse(OptionalLong.empty());
+            Optional<String> ringRgb = ring.flatMap(r -> r.optString("rgb"));
             String id = f.string("id");
             String kindText = f.string("kind");
             String systemText = f.string("system");
@@ -409,7 +442,41 @@ public final class SpaceContentFiles {
                         period, phase, toInt(inclination.orElse(0L), "inclination_mrad"),
                         toInt(node.orElse(0L), "node_mrad")), radius);
             }
-            return new BodyEntry(body, look);
+            Optional<BodyLook> drawn = Optional.empty();
+            if (visualRadius.isPresent() || rotation.isPresent() || lookFields.isPresent()) {
+                if (ring.isPresent() && (ringInner.isEmpty() || ringOuter.isEmpty())) {
+                    throw new ElementError("a ring needs both \"inner_permille\" and \"outer_permille\"");
+                }
+                if (atmosphere.isPresent() && airRgb.isEmpty()) {
+                    throw new ElementError("an atmosphere needs an \"rgb\" colour");
+                }
+                SurfaceCategory category = categoryText.map(text -> SurfaceCategory.fromId(text).orElseThrow(
+                        () -> new ElementError("unknown surface category \"" + text + "\"")))
+                        .orElse(SurfaceCategory.defaultFor(kind));
+                try {
+                    drawn = Optional.of(new BodyLook(visualRadius.orElse(0L), rotationPeriod.orElse(0L),
+                            rotationPhase.orElse(0L), toInt(tilt.orElse(0L), "tilt_mrad"), category,
+                            airRgb.map(this::rgb).orElse(0), toInt(airDensity.orElse(atmosphere.isPresent() ? 500L : 0L),
+                            "density_permille"), toInt(airThickness.orElse(atmosphere.isPresent() ? 60L : 0L),
+                            "thickness_permille"), toInt(clouds.orElse(0L), "clouds_permille"),
+                            toInt(ringInner.orElse(0L), "inner_permille"), toInt(ringOuter.orElse(0L),
+                            "outer_permille"), ringRgb.map(this::rgb).orElse(0)));
+                } catch (IllegalArgumentException invalid) {
+                    throw new ElementError("its look is invalid: " + invalid.getMessage());
+                }
+            }
+            return new BodyEntry(body, look, drawn);
+        }
+
+        private int rgb(String text) {
+            if (text.length() != 7 || text.charAt(0) != '#') {
+                throw new ElementError("colour \"" + text + "\" is not of the form #RRGGBB");
+            }
+            try {
+                return Integer.parseInt(text.substring(1), 16);
+            } catch (NumberFormatException notHex) {
+                throw new ElementError("colour \"" + text + "\" is not of the form #RRGGBB");
+            }
         }
 
         private ContentType type(Fields f) {

@@ -14,6 +14,7 @@ public final class SkyProjectionClientState {
 
     private static SkyProjection current = SkyProjection.omitted();
     private static long received;
+    private static long receivedAtNanos = System.nanoTime();
 
     private SkyProjectionClientState() {
     }
@@ -22,6 +23,7 @@ public final class SkyProjectionClientState {
     public static void accept(SkyProjection sky) {
         current = Objects.requireNonNull(sky, "sky");
         received++;
+        receivedAtNanos = System.nanoTime();
     }
 
     /** Forget the sky, on join and disconnect. */
@@ -33,6 +35,14 @@ public final class SkyProjectionClientState {
     /** @return the last sky the server sent, omitted when it has sent none */
     public static SkyProjection current() {
         return current;
+    }
+
+    /**
+     * @return seconds since the current sky arrived, by this client's own clock: how far to turn each body from the
+     *     angle the sky carried (ADR-0126 D2)
+     */
+    public static double secondsSinceReceived() {
+        return (System.nanoTime() - receivedAtNanos) / 1.0e9;
     }
 
     /** @return how many projections arrived since the last join */

@@ -15,6 +15,7 @@ import dev.voidcraft.client.space.SkyScene;
 import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
@@ -118,7 +119,6 @@ public final class SpaceSkyRenderer {
             RenderSystem.enableBlend();
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
             Tesselator tesselator = Tesselator.getInstance();
@@ -127,6 +127,12 @@ public final class SpaceSkyRenderer {
             int emitted = frame.starCount() + frame.dustCount();
             Basis basis = new Basis();
 
+            // ADR-0126 D3: the galaxy's light behind everything, added to the black.
+            if (SpaceVisualSettings.backdrop()) {
+                SpaceTextures.backdrop(settings.colorSafePalette()).ifPresent(id -> backdrop(buffer, tesselator, pose, id));
+            }
+
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             try {
@@ -142,12 +148,27 @@ public final class SpaceSkyRenderer {
                 tesselator.end();
             }
 
-            if (draws.size() > emitted) {
+            // ADR-0126 D4: stars, planets and moons as themselves, farthest first.
+            List<SkyDraw> glyphs = new ArrayList<>();
+            CelestialPass celestials = new CelestialPass(pose, settings, frame);
+            for (int i = emitted; i < draws.size(); i++) {
+                SkyDraw draw = draws.get(i);
+                if (draw instanceof SkyDraw.Celestial celestial) {
+                    if (!celestials.draw(celestial)) {
+                        glyphs.add(celestial.fallback());
+                    }
+                } else {
+                    glyphs.add(draw);
+                }
+            }
+            celestials.finish();
+
+            if (!glyphs.isEmpty()) {
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
                 RenderSystem.defaultBlendFunc();
                 buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
                 try {
-                    for (int i = emitted; i < draws.size(); i++) {
-                        SkyDraw draw = draws.get(i);
+                    for (SkyDraw draw : glyphs) {
                         if (draw instanceof SkyDraw.Point point) {
                             triangles(buffer, pose, point, basis);
                         } else if (draw instanceof SkyDraw.Disc disc) {
@@ -166,6 +187,47 @@ public final class SpaceSkyRenderer {
             RenderSystem.disableBlend();
             poses.popPose();
         }
+    }
+
+    /** Latitude and longitude steps of the backdrop's sphere. */
+    private static final int BACKDROP_RINGS = 24;
+    private static final int BACKDROP_SEGMENTS = 48;
+
+    /**
+     * The galaxy backdrop as a textured sphere around the camera, added to what is there: it can only brighten
+     * the black, so it never dims a star.
+     */
+    private static void backdrop(BufferBuilder buffer, Tesselator tesselator, Matrix4f pose, int texture) {
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0, texture);
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        try {
+            double radius = SKY_RADIUS * 1.2;
+            for (int ring = 0; ring < BACKDROP_RINGS; ring++) {
+                double v0 = (double) ring / BACKDROP_RINGS;
+                double v1 = (double) (ring + 1) / BACKDROP_RINGS;
+                for (int segment = 0; segment < BACKDROP_SEGMENTS; segment++) {
+                    double u0 = (double) segment / BACKDROP_SEGMENTS;
+                    double u1 = (double) (segment + 1) / BACKDROP_SEGMENTS;
+                    backdropVertex(buffer, pose, radius, u0, v0);
+                    backdropVertex(buffer, pose, radius, u0, v1);
+                    backdropVertex(buffer, pose, radius, u1, v1);
+                    backdropVertex(buffer, pose, radius, u1, v0);
+                }
+            }
+        } finally {
+            tesselator.end();
+        }
+    }
+
+    /** One backdrop vertex at the picture's {@code (u, v)}, in GalaxyBackdrop's layout. */
+    private static void backdropVertex(BufferBuilder buffer, Matrix4f pose, double radius, double u, double v) {
+        double latitude = Math.PI / 2.0 - Math.PI * v;
+        double longitude = 2.0 * Math.PI * u;
+        double ring = Math.cos(latitude);
+        buffer.vertex(pose, (float) (radius * ring * Math.cos(longitude)), (float) (radius * Math.sin(latitude)),
+                (float) (radius * ring * Math.sin(longitude))).uv((float) u, (float) v).endVertex();
     }
 
     /**

@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.celestial.SurfaceCategory;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.ByteArrayOutputStream;
@@ -19,6 +21,7 @@ import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -266,15 +269,15 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("the codec is version 4, and a version 1, 2 or 3 sky is refused as a version, not misread")
+    @DisplayName("the codec is version 5, and a version 1, 2, 3 or 4 sky is refused as a version, not misread")
     void olderVersionsAreRefused() throws IOException {
-        assertEquals(4, SkyProjectionCodec.VERSION);
+        assertEquals(5, SkyProjectionCodec.VERSION);
         byte[] v1 = versionOnePayload();
         MalformedSkyProjectionException refusal =
                 assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
         assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        assertEquals(4, good[0]);
+        assertEquals(5, good[0]);
         byte[] v2 = good.clone();
         v2[0] = 2;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v2))
@@ -283,9 +286,13 @@ class SkyProjectionCodecTest {
         v3[0] = 3;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v3))
                 .getMessage().contains("version"), "a version 3 sky is refused for its version, not for an ordinal");
-        byte[] v5 = good.clone();
-        v5[0] = 5;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v5));
+        byte[] v4 = good.clone();
+        v4[0] = 4;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v4))
+                .getMessage().contains("version"), "a version 4 sky is refused for its version (ADR-0126)");
+        byte[] v6 = good.clone();
+        v6[0] = 6;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v6));
         byte[] v0 = good.clone();
         v0[0] = 0;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
@@ -354,19 +361,19 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("worst case: 64 bodies at the longest keys encode to exactly header + 64 bodies and fit 16 KiB")
+    @DisplayName("worst case: 64 presented bodies at the longest keys encode to exactly header + 64 bodies and fit 16 KiB")
     void worstCaseIsExact() {
         List<CelestialProjection> bodies = new ArrayList<>();
         for (int i = 0; i < 64; i++) {
             bodies.add(new CelestialProjection(
                     new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS),
                             String.format("%0" + SkyProjectionCodec.MAX_KEY_PART_CHARS + "d", i)),
-                    CelestialKind.ASTEROID, new WorldVector(0, 0, 1), 1.0e-4, SpaceLod.IMPOSTOR,
-                    SkyAppearance.DUST_GREY));
+                    CelestialKind.MOON, new WorldVector(0, 0, 1), 1.0e-4, SpaceLod.IMPOSTOR,
+                    SkyAppearance.DUST_GREY, Optional.of(presentation())));
         }
         byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE));
         assertEquals(SkyProjectionCodec.HEADER_BYTES + 64 * SkyProjectionCodec.MAX_BODY_BYTES, bytes.length);
-        assertEquals(16 + 64 * 151, bytes.length);
+        assertEquals(16 + 64 * (152 + SkyProjectionCodec.PRESENTATION_BYTES), bytes.length);
         assertTrue(bytes.length <= 16 * 1024, bytes.length + " bytes is over the 16 KiB per-tick ceiling");
         assertEquals(SkyProjectionCodec.MAX_BODY_BYTES, SkyProjectionCodec.bodyBytes(bodies.get(0)));
     }
@@ -384,6 +391,87 @@ class SkyProjectionCodecTest {
                         || component.getName().equals("angularRadiusRadians"),
                         "a double other than the angular radius: " + component.getName());
             }
+        }
+    }
+
+    /** A presentation with every field away from its default, so a round trip proves each one. */
+    private static BodyPresentation presentation() {
+        double tilt = 0.41;
+        return new BodyPresentation(SurfaceCategory.GAS_GIANT, new WorldVector(0.0, Math.cos(tilt), Math.sin(tilt)),
+                2.5, 0.0026, Optional.of(new WorldVector(0.6, 0.0, -0.8)), 3, 0x6FB4FF, 179, 31, 115, 60, 120,
+                0xC8B08A);
+    }
+
+    @Test
+    @DisplayName("wire v5: a presentation round-trips, and a body without one costs one byte more than before")
+    void presentationRoundTrips() {
+        CelestialProjection planet = new CelestialProjection(new CelestialKey("voidcraft", "sol/earth"),
+                CelestialKind.PLANET, new WorldVector(0, 0, 1), 0.1, SpaceLod.NEAR_FIELD, SkyAppearance.OCEAN_BLUE,
+                Optional.of(presentation()));
+        CelestialProjection rock = body("rock", 1, 0, 0, 1.0e-3);
+        SkyProjection sky = new SkyProjection(true, 9L, List.of(planet, rock), 0);
+        SkyProjection decoded = codec.decode(codec.encode(sky));
+        assertSameSky(sky, decoded);
+        BodyPresentation want = planet.presentation().orElseThrow();
+        BodyPresentation got = decoded.bodies().get(0).presentation().orElseThrow();
+        assertEquals(want.category(), got.category());
+        assertEquals(want.spinAxis().y(), got.spinAxis().y(), 1.0e-6);
+        assertEquals(want.spinAxis().z(), got.spinAxis().z(), 1.0e-6);
+        assertEquals((float) want.spinAngleRadians(), (float) got.spinAngleRadians());
+        assertEquals((float) want.spinRadiansPerTick(), (float) got.spinRadiansPerTick());
+        assertEquals(want.sunward().orElseThrow().x(), got.sunward().orElseThrow().x(), 1.0e-6);
+        assertEquals(want.depthRank(), got.depthRank());
+        assertEquals(want.atmosphereRgb(), got.atmosphereRgb());
+        assertEquals(want.atmosphereDensity(), got.atmosphereDensity());
+        assertEquals(want.atmosphereThickness(), got.atmosphereThickness());
+        assertEquals(want.cloudCover(), got.cloudCover());
+        assertEquals(want.ringInner(), got.ringInner());
+        assertEquals(want.ringOuter(), got.ringOuter());
+        assertEquals(want.ringRgb(), got.ringRgb());
+        assertTrue(decoded.bodies().get(1).presentation().isEmpty());
+        assertEquals(SkyProjectionCodec.encodedBytes(sky), codec.encode(sky).length);
+        assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.bodyBytes(planet)
+                + SkyProjectionCodec.bodyBytes(rock), codec.encode(sky).length);
+    }
+
+    @Test
+    @DisplayName("wire v5: a star's presentation has no sunward direction, and that survives the trip")
+    void starHasNoSunward() {
+        BodyPresentation star = new BodyPresentation(SurfaceCategory.STELLAR, new WorldVector(0, 1, 0), 0.0, 0.001,
+                Optional.empty(), 0, 0xFFB347, 153, 153, 0, 0, 0, 0);
+        CelestialProjection sun = new CelestialProjection(new CelestialKey("voidcraft", "sol"), CelestialKind.STAR,
+                new WorldVector(1, 0, 0), 0.05, SpaceLod.NEAR_FIELD, SkyAppearance.STAR_YELLOW, Optional.of(star));
+        BodyPresentation got = codec.decode(codec.encode(new SkyProjection(true, 1L, List.of(sun), 0)))
+                .bodies().get(0).presentation().orElseThrow();
+        assertTrue(got.sunward().isEmpty());
+        assertEquals(SurfaceCategory.STELLAR, got.category());
+    }
+
+    @Test
+    @DisplayName("wire v5: an unknown surface category or a presentation direction off unit length is refused")
+    void badPresentationIsRefused() {
+        CelestialProjection planet = new CelestialProjection(new CelestialKey("voidcraft", "p"), CelestialKind.PLANET,
+                new WorldVector(0, 0, 1), 0.1, SpaceLod.SHELL, SkyAppearance.OCEAN_BLUE, Optional.of(presentation()));
+        byte[] good = codec.encode(new SkyProjection(true, 1L, List.of(planet), 0));
+        int category = good.length - SkyProjectionCodec.PRESENTATION_BYTES;
+        byte[] badCategory = good.clone();
+        badCategory[category] = (byte) 0x7f;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badCategory));
+        byte[] badAxis = good.clone();
+        badAxis[category + 1] = (byte) 0x40;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badAxis));
+    }
+
+    @Test
+    @DisplayName("a presentation names no position, distance, range or coordinate, and its only doubles are a turn")
+    void presentationIsNotPositional() {
+        for (RecordComponent component : BodyPresentation.class.getRecordComponents()) {
+            String name = component.getName().toLowerCase(java.util.Locale.ROOT);
+            for (String forbidden : List.of("position", "distance", "range", "coordinate", "point")) {
+                assertTrue(!name.contains(forbidden), "BodyPresentation." + component.getName());
+            }
+            assertTrue(component.getType() != double.class || name.startsWith("spin"),
+                    "a double other than the spin: " + component.getName());
         }
     }
 }

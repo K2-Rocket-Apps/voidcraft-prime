@@ -1642,5 +1642,6 @@
   "voidcraft.match.results.shield_share": "Shield crew share",
   "voidcraft.match.results.hull_share": "Hull crew share",
   "voidcraft.match.results.share_hint": "This crew member's share of damage sustained by their ship",
-  "voidcraft.match.results.team_score": "Ships %s | K %s A %s"
+  "voidcraft.match.results.team_score": "Ships %s | K %s A %s",
+  "voidcraft.space.no_surface": "Inside the planet's drawn body: there is no surface to land on yet (Issues #39 and #41)."
 }

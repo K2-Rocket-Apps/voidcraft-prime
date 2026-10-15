@@ -1,0 +1,131 @@
+package dev.voidcraft.model.celestial;
+
+import java.util.Objects;
+
+/**
+ * How content data says a celestial body looks and turns (ADR-0126 D1). Server-side data: the
+ * client never receives this record, only the {@link BodyPresentation} the server derives from it.
+ *
+ * <p><b>The visual radius.</b> Sol is compressed 100,000:1, so Earth's true world radius is about
+ * 64 m and it would be a sub-pixel point from anywhere a player stands. A body may therefore name a
+ * <i>visual</i> radius, in the same registry metres as its {@code radius_m}, which the sky uses for
+ * its apparent size at <b>every</b> distance. One radius at every distance is what keeps an approach
+ * consistent: the body grows by perspective alone and never swaps size at a level-of-detail boundary.
+ * It is a presentation radius only. Nothing collides with it, and no surface exists inside it
+ * (Issues #39 and #41).
+ *
+ * @param visualRadiusMetres the radius the sky draws, in registry metres; zero means the true radius
+ * @param rotationPeriodTicks one turn about the spin axis, in ticks; zero means the body does not turn
+ * @param rotationPhaseTicks where in its turn the body is at tick zero
+ * @param axialTiltMilliradians the spin axis's tilt from world up, toward +Z
+ * @param category what the surface is drawn as
+ * @param atmosphereRgb the atmosphere's colour, {@code 0xRRGGBB}
+ * @param atmosphereDensityPermille how opaque the atmosphere's glow is, 0 (none) to 1000
+ * @param atmosphereThicknessPermille how far the atmosphere reaches above the surface, in thousandths of
+ *     the radius, 0 to 500
+ * @param cloudCoverPermille how much of the surface clouds hide, 0 to 1000
+ * @param ringInnerPermille the ring's inner edge in thousandths of the radius; zero when there is no ring
+ * @param ringOuterPermille the ring's outer edge in thousandths of the radius
+ * @param ringRgb the ring's colour, {@code 0xRRGGBB}
+ */
+public record BodyLook(
+        long visualRadiusMetres,
+        long rotationPeriodTicks,
+        long rotationPhaseTicks,
+        int axialTiltMilliradians,
+        SurfaceCategory category,
+        int atmosphereRgb,
+        int atmosphereDensityPermille,
+        int atmosphereThicknessPermille,
+        int cloudCoverPermille,
+        int ringInnerPermille,
+        int ringOuterPermille,
+        int ringRgb) {
+
+    /** The largest atmosphere, in thousandths of the radius. */
+    public static final int MAX_ATMOSPHERE_THICKNESS_PERMILLE = 500;
+
+    /** The farthest a ring may reach, in thousandths of the radius. */
+    public static final int MAX_RING_PERMILLE = 5_000;
+
+    /** The tilt limit: a half turn either way. */
+    public static final int MAX_TILT_MILLIRADIANS = 3_142;
+
+    public BodyLook {
+        Objects.requireNonNull(category, "category");
+        if (visualRadiusMetres < 0 || visualRadiusMetres > CelestialBody.MAX_RADIUS_METRES) {
+            throw new IllegalArgumentException("visual radius must be in [0, " + CelestialBody.MAX_RADIUS_METRES
+                    + "], got " + visualRadiusMetres);
+        }
+        if (rotationPeriodTicks < 0) {
+            throw new IllegalArgumentException("rotation period must not be negative, got " + rotationPeriodTicks);
+        }
+        if (rotationPhaseTicks < 0) {
+            throw new IllegalArgumentException("rotation phase must not be negative, got " + rotationPhaseTicks);
+        }
+        if (Math.abs(axialTiltMilliradians) > MAX_TILT_MILLIRADIANS) {
+            throw new IllegalArgumentException("axial tilt must be within a half turn, got " + axialTiltMilliradians);
+        }
+        rgb("atmosphere colour", atmosphereRgb);
+        rgb("ring colour", ringRgb);
+        range("atmosphere density", atmosphereDensityPermille, 0, 1_000);
+        range("atmosphere thickness", atmosphereThicknessPermille, 0, MAX_ATMOSPHERE_THICKNESS_PERMILLE);
+        range("cloud cover", cloudCoverPermille, 0, 1_000);
+        if (ringInnerPermille != 0 || ringOuterPermille != 0) {
+            range("ring inner edge", ringInnerPermille, 1_000, MAX_RING_PERMILLE);
+            range("ring outer edge", ringOuterPermille, 1_000, MAX_RING_PERMILLE);
+            if (ringOuterPermille <= ringInnerPermille) {
+                throw new IllegalArgumentException("a ring's outer edge must be beyond its inner edge");
+            }
+        }
+    }
+
+    /**
+     * The look a body has when content names none: its true radius, no turn, no atmosphere.
+     *
+     * @param kind what the body is
+     * @return the plain look
+     */
+    public static BodyLook plain(CelestialKind kind) {
+        return new BodyLook(0L, 0L, 0L, 0, SurfaceCategory.defaultFor(kind), 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    /** @return whether the body has a ring */
+    public boolean hasRing() {
+        return ringOuterPermille > 0;
+    }
+
+    /**
+     * @param trueRadiusMetres the body's own radius
+     * @return the radius the sky draws: the visual radius when one is named, otherwise the true one
+     */
+    public long drawnRadiusMetres(long trueRadiusMetres) {
+        return visualRadiusMetres > 0 ? visualRadiusMetres : trueRadiusMetres;
+    }
+
+    /**
+     * How far the drawn body reaches, atmosphere and ring included, in registry metres: what must stay
+     * clear of every other body and every place content is built.
+     *
+     * @param trueRadiusMetres the body's own radius
+     * @return the outer extent
+     */
+    public long outerExtentMetres(long trueRadiusMetres) {
+        long drawn = drawnRadiusMetres(trueRadiusMetres);
+        int reach = Math.max(1_000 + atmosphereThicknessPermille, hasRing() ? ringOuterPermille : 0);
+        // drawn is at most 2e12 and reach at most 5,000, so the product fits in a long.
+        return drawn * reach / 1_000L;
+    }
+
+    private static void rgb(String name, int value) {
+        if (value < 0 || value > 0xFFFFFF) {
+            throw new IllegalArgumentException(name + " must be 0xRRGGBB, got " + Integer.toHexString(value));
+        }
+    }
+
+    private static void range(String name, int value, int min, int max) {
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(name + " must be in [" + min + ", " + max + "], got " + value);
+        }
+    }
+}

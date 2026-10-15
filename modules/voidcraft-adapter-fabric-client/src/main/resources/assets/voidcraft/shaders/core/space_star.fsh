@@ -1,0 +1,117 @@
+#version 150
+
+// ADR-0126 D4: a star as a cube of light. The same ray-and-cube frame as space_body; brightness comes
+// from how close the ray passes to the cube's centre in Chebyshev distance, so the core is a square of
+// white heat that softens through the star's colour into a corona, and a wide, faint glare surrounds
+// it at any distance. Drawn additively: a star only adds light.
+
+in vec3 worldRay;
+
+uniform sampler2D Sampler0;
+
+uniform mat4 WorldToBody;
+uniform vec3 BodyCentre;
+uniform float HalfExtent;
+uniform vec3 CoreColor;
+uniform vec4 CoronaColor;   // rgb, reach in half-extents beyond the surface
+uniform vec2 Glare;         // strength, the smallest glare radius in radians
+uniform vec4 Texel;
+uniform float Opacity;
+
+out vec4 fragColor;
+
+float maxAbs(vec3 p) {
+    vec3 q = abs(p);
+    return max(q.x, max(q.y, q.z));
+}
+
+vec2 boxHits(vec3 origin, vec3 dir, float extent) {
+    vec3 inv = 1.0 / dir;
+    vec3 a = (-extent - origin) * inv;
+    vec3 b = (extent - origin) * inv;
+    vec3 lo = min(a, b);
+    vec3 hi = max(a, b);
+    return vec2(max(max(lo.x, lo.y), lo.z), min(min(hi.x, hi.y), hi.z));
+}
+
+float closestBoxDistance(vec3 o, vec3 d, float t0, float t1) {
+    float best = min(maxAbs(o + d * t0), maxAbs(o + d * t1));
+    for (int i = 0; i < 3; i++) {
+        for (int j = i + 1; j < 3; j++) {
+            float den1 = d[i] - d[j];
+            if (abs(den1) > 1.0e-6) {
+                best = min(best, maxAbs(o + d * clamp((o[j] - o[i]) / den1, t0, t1)));
+            }
+            float den2 = d[i] + d[j];
+            if (abs(den2) > 1.0e-6) {
+                best = min(best, maxAbs(o + d * clamp(-(o[i] + o[j]) / den2, t0, t1)));
+            }
+        }
+    }
+    return best;
+}
+
+vec2 atlasUv(vec3 p, float extent) {
+    vec3 q = abs(p);
+    int face;
+    vec2 ab;
+    if (q.x >= q.y && q.x >= q.z) {
+        face = p.x > 0.0 ? 0 : 1;
+        ab = vec2(p.z, p.y);
+    } else if (q.y >= q.z) {
+        face = p.y > 0.0 ? 2 : 3;
+        ab = vec2(p.x, p.z);
+    } else {
+        face = p.z > 0.0 ? 4 : 5;
+        ab = vec2(p.x, p.y);
+    }
+    vec2 uv = clamp(ab / extent * 0.5 + 0.5, 0.0005, 0.9995);
+    float column = float(face - (face / 3) * 3);
+    float row = float(face / 3);
+    vec2 atlas = vec2((column + uv.x) / 3.0, (row + 1.0 - uv.y) / 2.0);
+    if (Texel.z > 0.5) {
+        atlas = (floor(atlas * Texel.xy) + 0.5) / Texel.xy;
+    }
+    return atlas;
+}
+
+void main() {
+    float h = HalfExtent;
+    vec3 rayW = normalize(worldRay);
+    vec3 o = (WorldToBody * vec4(-BodyCentre, 0.0)).xyz;
+    vec3 d = normalize((WorldToBody * vec4(rayW, 0.0)).xyz);
+
+    float far = length(o) * 4.0 + h * 8.0;
+    float closest = closestBoxDistance(o, d, 0.0, far) / h;
+
+    vec3 light = vec3(0.0);
+    float alpha = 0.0;
+    vec2 hit = boxHits(o, d, h);
+    if (hit.x <= hit.y && hit.y > 0.0) {
+        // The photosphere: the face's granulation, brightening to white toward the cube's heart.
+        vec3 p = o + d * max(hit.x, 0.0);
+        vec3 granules = texture(Sampler0, atlasUv(p, h)).rgb;
+        float core = 1.0 - clamp(closest, 0.0, 1.0);
+        light = mix(granules * CoreColor, vec3(1.0), smoothstep(0.15, 0.9, core) * 0.85) * 1.15;
+        alpha = 1.0;
+    } else {
+        // The corona: a falloff with distance from the surface, in the star's own colours.
+        float beyond = max(closest - 1.0, 0.0);
+        float corona = exp(-beyond / max(CoronaColor.a, 0.02) * 2.2);
+        light = CoronaColor.rgb * corona * 0.95 + CoreColor * corona * corona * 0.6;
+        alpha = corona;
+    }
+
+    // Glare: a soft halo by angle from the star's centre, never smaller than a few pixels, so a star far off is
+    // still a bright point with a glow and not a sub-pixel speck.
+    float angle = acos(clamp(dot(rayW, normalize(BodyCentre)), -1.0, 1.0));
+    float size = max(atan(h), Glare.y);
+    float glare = Glare.x * size * size / (angle * angle + size * size * 0.6);
+    light += mix(CoronaColor.rgb, CoreColor, 0.5) * glare * 0.55;
+
+    vec3 colour = light * Opacity;
+    if (max(colour.r, max(colour.g, colour.b)) < 0.002) {
+        discard;
+    }
+    fragColor = vec4(colour, 1.0);
+}

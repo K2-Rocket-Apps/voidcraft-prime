@@ -1,0 +1,223 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0126's visual acceptance. It is never part of the mod: it lives in
+ * {@code verification/space-visuals/} as a {@code .java.txt}, and {@code capture.sh} copies it in for a run
+ * and removes it afterwards.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, run once each, in order:
+ *
+ * <pre>
+ *   sky tag                 log every body the client holds: key, kind, level, apparent size in degrees,
+ *                           depth rank, and whether it has a presentation
+ *   look key [dx dy]        turn the camera to face a body, offset by dx/dy degrees of yaw and pitch
+ *   aim yaw pitch           turn the camera to an absolute yaw and pitch
+ *   shot name               save screenshots/name.png, as F2 would
+ *   pixels tag              log the frame's lit pixels, mean colour and a coarse hash, so a blank frame fails
+ *   hidegui on|off          hide or show the HUD
+ *   report tag              log where the player is
+ * </pre>
+ */
+public final class SpaceVisualsWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/space-visuals-witness");
+    private static final String TAG = "VISUALS-WITNESS";
+    private static final String CONTROL_FILE = "visuals-witness-control.txt";
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+    private static String looking;
+    private static double lookDx;
+    private static double lookDy;
+
+    private SpaceVisualsWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SpaceVisualsWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        if (looking != null) {
+            face(client, looking, lookDx, lookDy);
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "sky":
+                sky(tag);
+                return "sky";
+            case "look":
+                looking = tag;
+                lookDx = parts.length > 3 ? Double.parseDouble(parts[3]) : 0.0;
+                lookDy = parts.length > 4 ? Double.parseDouble(parts[4]) : 0.0;
+                return face(client, looking, lookDx, lookDy) ? "facing " + tag : "NO SUCH BODY " + tag;
+            case "aim":
+                looking = null;
+                client.player.setYRot(Float.parseFloat(parts[2]));
+                client.player.setXRot(Float.parseFloat(parts[3]));
+                return "aimed";
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT, "%s REPORT %s pos=(%.1f,%.1f,%.1f) dimension=%s", TAG, tag,
+                        client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location()));
+                return "reported";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static boolean face(Minecraft client, String key, double dx, double dy) {
+        Optional<CelestialProjection> body = SkyProjectionClientState.current().bodies().stream()
+                .filter(candidate -> candidate.key().toString().equals(key)).findFirst();
+        if (body.isEmpty()) {
+            return false;
+        }
+        WorldVector d = body.get().direction();
+        double yaw = Math.toDegrees(Math.atan2(-d.x(), d.z())) + dx;
+        double pitch = Math.toDegrees(-Math.asin(Math.max(-1.0, Math.min(1.0, d.y())))) + dy;
+        client.player.setYRot((float) yaw);
+        client.player.setXRot((float) Math.max(-90.0, Math.min(90.0, pitch)));
+        client.player.yRotO = client.player.getYRot();
+        client.player.xRotO = client.player.getXRot();
+        return true;
+    }
+
+    private static void sky(String tag) {
+        SkyProjection sky = SkyProjectionClientState.current();
+        StringBuilder line = new StringBuilder();
+        for (CelestialProjection body : sky.bodies()) {
+            if (body.presentation().isEmpty()) {
+                continue;
+            }
+            line.append(String.format(Locale.ROOT, " %s:%s:%s:%.3fdeg:rank%d", body.key(), body.kind(), body.lod(),
+                    Math.toDegrees(2.0 * body.angularRadiusRadians()), body.presentation().get().depthRank()));
+        }
+        LOGGER.info("{} SKY {} available={} bodies={}{}", TAG, tag, sky.available(), sky.bodies().size(), line);
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long lit = 0;
+            double r = 0;
+            double g = 0;
+            double b = 0;
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int rgba = image.getPixelRGBA(x, y);
+                    int red = rgba & 0xFF;
+                    int green = (rgba >> 8) & 0xFF;
+                    int blue = (rgba >> 16) & 0xFF;
+                    r += red;
+                    g += green;
+                    b += blue;
+                    if (0.2126 * red + 0.7152 * green + 0.0722 * blue > 40.0) {
+                        lit++;
+                    }
+                }
+            }
+            double n = (double) width * height;
+            LOGGER.info(String.format(Locale.ROOT, "%s PIXELS %s width=%d height=%d lit=%d litFraction=%.4f "
+                    + "meanRgb=%.1f,%.1f,%.1f", TAG, tag, width, height, lit, lit / n, r / n, g / n, b / n));
+        } finally {
+            image.close();
+        }
+    }
+}

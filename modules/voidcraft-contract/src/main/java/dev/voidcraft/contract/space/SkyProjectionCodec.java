@@ -1,11 +1,13 @@
 package dev.voidcraft.contract.space;
 
+import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SkyAppearance;
 import dev.voidcraft.model.celestial.SpaceLod;
+import dev.voidcraft.model.celestial.SurfaceCategory;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The sky's wire format (ADR-0025 D6, D8): a version, whether the observer has a sky, and a
@@ -52,8 +55,16 @@ public final class SkyProjectionCodec {
      * when something is realized nearby, so the version says it up front instead. A version 2 sky is refused
      * for its version. Version 4 is the same layout again with the ordinals of slice 3 (the anomaly and vessel kinds
      * and the ion current and hull looks), for the same reason: a version 3 sky is refused for its version.
+     * Version 5 appends a presence byte to each body and, for a star, planet or moon, its {@link BodyPresentation}
+     * (ADR-0126 D2): surface, atmosphere, ring, spin and the direction to its star, never a position.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
+
+    /**
+     * One presentation's bytes: category, spin axis, angle, rate, the sunward flag and direction, depth rank,
+     * atmosphere colour, density and thickness, cloud cover, ring edges and colour.
+     */
+    public static final int PRESENTATION_BYTES = 1 + 12 + 4 + 4 + 1 + 12 + 1 + 3 + 1 + 1 + 1 + 1 + 1 + 3;
 
     /** The longest namespace or path, in characters: {@link CelestialKey}'s replicable cap. */
     public static final int MAX_KEY_PART_CHARS = CelestialKey.MAX_REPLICABLE_PART_CHARS;
@@ -62,7 +73,8 @@ public final class SkyProjectionCodec {
     public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2;
 
     /** The largest a body can encode to: two capped key parts, kind, direction, angle, level, appearance. */
-    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1 + 1;
+    public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1 + 1 + 1
+            + PRESENTATION_BYTES;
 
     /** The largest payload this codec writes or reads: the absolute body cap at the longest keys. */
     public static final int MAX_ENCODED_BYTES = HEADER_BYTES + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES;
@@ -73,13 +85,15 @@ public final class SkyProjectionCodec {
     private static final CelestialKind[] KINDS = CelestialKind.values();
     private static final SpaceLod[] LODS = SpaceLod.values();
     private static final SkyAppearance[] APPEARANCES = SkyAppearance.values();
+    private static final SurfaceCategory[] CATEGORIES = SurfaceCategory.values();
 
     /**
      * @param body one projected body
      * @return how many bytes it occupies on the wire
      */
     public static int bodyBytes(CelestialProjection body) {
-        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 4 + 1 + 1;
+        return 2 + body.key().namespace().length() + 2 + body.key().path().length() + 1 + 12 + 4 + 1 + 1 + 1
+                + (body.presentation().isPresent() ? PRESENTATION_BYTES : 0);
     }
 
     /**
@@ -129,6 +143,10 @@ public final class SkyProjectionCodec {
                 out.writeFloat((float) body.angularRadiusRadians());
                 out.writeByte(body.lod().ordinal());
                 out.writeByte(body.appearance().ordinal());
+                out.writeBoolean(body.presentation().isPresent());
+                if (body.presentation().isPresent()) {
+                    writePresentation(out, body.presentation().get());
+                }
             }
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -184,15 +202,86 @@ public final class SkyProjectionCodec {
                 if (appearance >= APPEARANCES.length) {
                     throw new MalformedSkyProjectionException("unknown appearance ordinal");
                 }
+                Optional<BodyPresentation> presentation = in.readBoolean()
+                        ? Optional.of(readPresentation(in)) : Optional.empty();
                 bodies.add(new CelestialProjection(key, KINDS[kind],
                         new WorldVector(x / length, y / length, z / length), angle, LODS[lod],
-                        APPEARANCES[appearance]));
+                        APPEARANCES[appearance], presentation));
             }
             requireEnd(in);
             return new SkyProjection(true, revision, bodies, truncated);
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedSkyProjectionException("sky projection is not decodable", failure);
         }
+    }
+
+    private static void writePresentation(DataOutputStream out, BodyPresentation presentation) throws IOException {
+        out.writeByte(presentation.category().ordinal());
+        writeUnit(out, presentation.spinAxis());
+        out.writeFloat((float) presentation.spinAngleRadians());
+        out.writeFloat((float) presentation.spinRadiansPerTick());
+        out.writeBoolean(presentation.sunward().isPresent());
+        writeUnit(out, presentation.sunward().orElse(new WorldVector(0.0, 1.0, 0.0)));
+        out.writeByte(presentation.depthRank());
+        writeRgb(out, presentation.atmosphereRgb());
+        out.writeByte(presentation.atmosphereDensity());
+        out.writeByte(presentation.atmosphereThickness());
+        out.writeByte(presentation.cloudCover());
+        out.writeByte(presentation.ringInner());
+        out.writeByte(presentation.ringOuter());
+        writeRgb(out, presentation.ringRgb());
+    }
+
+    private static BodyPresentation readPresentation(DataInputStream in) throws IOException {
+        int category = in.readUnsignedByte();
+        if (category >= CATEGORIES.length) {
+            throw new MalformedSkyProjectionException("unknown surface category ordinal");
+        }
+        WorldVector axis = readUnit(in);
+        double angle = in.readFloat();
+        double rate = in.readFloat();
+        boolean hasSunward = in.readBoolean();
+        WorldVector sunward = readUnit(in);
+        int rank = in.readUnsignedByte();
+        int atmosphere = readRgb(in);
+        int density = in.readUnsignedByte();
+        int thickness = in.readUnsignedByte();
+        int clouds = in.readUnsignedByte();
+        int ringInner = in.readUnsignedByte();
+        int ringOuter = in.readUnsignedByte();
+        int ring = readRgb(in);
+        // A float angle can round up to exactly 2π; the record wants [0, 2π).
+        double wrapped = angle >= 2.0 * Math.PI || angle < 0.0 ? 0.0 : angle;
+        return new BodyPresentation(CATEGORIES[category], axis, wrapped, rate,
+                hasSunward ? Optional.of(sunward) : Optional.empty(), rank, atmosphere, density, thickness, clouds,
+                ringInner, ringOuter, ring);
+    }
+
+    private static void writeUnit(DataOutputStream out, WorldVector unit) throws IOException {
+        out.writeFloat((float) unit.x());
+        out.writeFloat((float) unit.y());
+        out.writeFloat((float) unit.z());
+    }
+
+    private static WorldVector readUnit(DataInputStream in) throws IOException {
+        double x = in.readFloat();
+        double y = in.readFloat();
+        double z = in.readFloat();
+        double length = Math.sqrt(x * x + y * y + z * z);
+        if (!(Math.abs(length - 1.0) <= DECODED_UNIT_SLACK)) {
+            throw new MalformedSkyProjectionException("presentation direction is not a unit vector");
+        }
+        return new WorldVector(x / length, y / length, z / length);
+    }
+
+    private static void writeRgb(DataOutputStream out, int rgb) throws IOException {
+        out.writeByte((rgb >> 16) & 0xFF);
+        out.writeByte((rgb >> 8) & 0xFF);
+        out.writeByte(rgb & 0xFF);
+    }
+
+    private static int readRgb(DataInputStream in) throws IOException {
+        return (in.readUnsignedByte() << 16) | (in.readUnsignedByte() << 8) | in.readUnsignedByte();
     }
 
     private static void writeKeyPart(DataOutputStream out, String part) throws IOException {
