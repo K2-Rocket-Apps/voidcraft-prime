@@ -228,10 +228,16 @@ drive() {
     # shellcheck disable=SC2046
     witness aim $(cat "${aim_file}") || true
     shoot earth-air 3
-    witness look voidcraft:sol/earth || true
-    shoot earth-air-down 2
     witness look voidcraft:sol || true
     shoot earth-air-sun 2
+
+    # Inside the air over the face nearest the Sun, turning with Earth: the ground at noon, straight down and toward
+    # the horizon.
+    track_view earth-noon
+    witness look voidcraft:sol/earth || true
+    shoot earth-noon-down 3
+    witness look voidcraft:sol/earth 0 -60 || true
+    shoot earth-noon-horizon 2
 
     # Stop tracking before anything is built: the hulls need their chunks.
     : > "${pack_dir}/data/vis/functions/track.mcfunction"

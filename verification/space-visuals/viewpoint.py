@@ -9,6 +9,8 @@ Viewpoints, all relative to Earth's drawn radius R:
   earth-lit-<k>   k R from Earth's centre, 50 degrees round from the Sun, so the lit face shows with its terminator
   earth-crescent  3 R out, 150 degrees round from the Sun: a thin lit crescent and a lit atmosphere limb
   earth-air       inside the air: 1.03 R out along Earth's spin axis, over a face's centre whatever its turn
+  earth-noon      inside the air: 1.035 R out over the centre of the equatorial face nearest the Sun, turning with
+                  Earth's spin (a pole is often ice under cloud with the Sun low)
   earth-shadow    4 R out directly behind Earth from the Sun: in its shadow, the Sun hidden
 
 "track <viewpoint> <tick> <ticks> <aim-file>" prints instead a function for the capture's datapack: one teleport for
@@ -63,7 +65,14 @@ def hull(name, tick):
         print(f"execute in voidcraft:space run setblock {bx} {by} {bz} {block}")
 
 
+NOON_FACE = None
+
+
 def track(name, start, ticks, aim_file):
+    global NOON_FACE
+    if name == "earth-noon":
+        # The equatorial face nearest the Sun a few seconds in, when the shots are taken; held for the whole track.
+        NOON_FACE = max(range(4), key=lambda face: sunward_dot(face_normal(face, start + 200), start + 200))
     for k in range(ticks):
         x, y, z = where(name, start + k)
         print(f"execute if score #t vis matches {start + k} in voidcraft:space run tp VisualsWitness "
@@ -105,6 +114,30 @@ def air_up(tick):
     return tuple(sign * c for c in axis)
 
 
+def face_normal(face, tick):
+    """Earth's equatorial face normal (0 to 3: body +X, +Z, -X, -Z) in world axes at a tick: the body turned by its
+    spin about +Y, then tilted about +X so +Y becomes the spin axis, as CelestialPass.worldToBody builds it."""
+    pack = json.loads(PACK.read_text())
+    earth = next(b for b in pack["bodies"] if b["id"] == "voidcraft:sol/earth")
+    rotation = earth["rotation"]
+    tilt = rotation["tilt_mrad"] / 1000.0
+    period = rotation["period_ticks"]
+    spin = 2.0 * math.pi * ((tick + rotation["phase_ticks"] % period) % period) / period
+    local = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][face]
+    lx, lz = local
+    # rotateY(spin): x' = cos x + sin z, z' = -sin x + cos z.
+    vx = math.cos(spin) * lx + math.sin(spin) * lz
+    vz = -math.sin(spin) * lx + math.cos(spin) * lz
+    # Then about +X by the tilt: y' = -sin t z, z' = cos t z (the body's y is 0 here).
+    return vx, -math.sin(tilt) * vz, math.cos(tilt) * vz
+
+
+def sunward_dot(normal, tick):
+    ex, ez = earth_at(tick)
+    length = math.hypot(ex, ez)
+    return (-ex * normal[0] - ez * normal[2]) / length
+
+
 def luna_at(tick):
     pack = json.loads(PACK.read_text())
     scale = pack["systems"][0]["metres_per_world_metre"]
@@ -144,6 +177,10 @@ def where(name, tick):
         up = air_up(tick)
         out = 1.035 * drawn
         return ex + out * up[0], out * up[1], ez + out * up[2]
+    elif name == "earth-noon":
+        n = face_normal(NOON_FACE if NOON_FACE is not None else 0, tick)
+        out = 1.035 * drawn
+        return ex + out * n[0], out * n[1], ez + out * n[2]
     elif name == "earth-shadow":
         k, round_from_sun = 4.0, 180.0
     else:
