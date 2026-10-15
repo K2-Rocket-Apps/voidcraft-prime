@@ -62,7 +62,8 @@ backup_dir="$(mktemp -d)"
 # Stop the development client JVMs this run started, and each one's daemon if this run started that too: never a
 # client or daemon that was already running when the script began (another harness, or a developer's own).
 script_started="$(date +%s)"
-clients_before=" $(pgrep -f -- '-Dfabric.dli.env=client' | tr '\n' ' ')"
+# pgrep exits 1 when nothing matches, which set -e and pipefail would take for a failure.
+clients_before=" $( (pgrep -f -- '-Dfabric.dli.env=client' || true) | tr '\n' ' ')"
 started_by_us() {
     local age
     age="$(ps -o etimes= -p "$1" | tr -d ' ')"
