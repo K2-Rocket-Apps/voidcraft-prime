@@ -251,7 +251,9 @@ drive() {
     # the world, where the void kills even a spectator once nothing teleports it each tick (a run lost its camera
     # so), and a reload is asynchronous, so a teleport sent with it is undone by the old function. The function left
     # behind therefore parks the camera at the Cradle whenever it is below the world, and does nothing otherwise.
-    printf 'execute in voidcraft:space as @a[name=%s,y=-30000000,dy=29999000] run tp @s 150000.5 128.5 0.5\n' \
+    # (A volume selector without dx and dz is a column at the command's own position, so the box is put at the
+    # player's x and z with `at @s` and spans y from -20,000,000 to -1,000.)
+    printf 'execute in voidcraft:space as @a[name=%s] at @s positioned ~ -20000000 ~ if entity @s[dy=19999000] run tp @s 150000.5 128.5 0.5\n' \
         "${player}" > "${pack_dir}/data/vis/functions/track.mcfunction"
     echo "reload"
     echo "gamerule spectatorsGenerateChunks true"
