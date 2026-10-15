@@ -237,6 +237,20 @@ public record ShieldRegionState(
     }
 
     /**
+     * This state with the region switched on or off. Charge, collapse and every commanded level are
+     * kept, so raising a stood-down region again resumes from what it held.
+     *
+     * @param newEnabled whether the region is intended to operate
+     * @return the updated state
+     */
+    public ShieldRegionState withEnabled(boolean newEnabled) {
+        return new ShieldRegionState(region, capacity, charge, newEnabled, collapsed, frequency,
+                emitters, heat, overcharge, overchargeStress, tripTicksRemaining,
+                recoveryTicksRemaining, overchargeTargetPermille, targetFrequencyDeciGhz,
+                modulationPhaseTicks, reinforcementPermille);
+    }
+
+    /**
      * This state with a different commanded overcharge ceiling.
      *
      * @param permille the commanded ceiling, at least 1000

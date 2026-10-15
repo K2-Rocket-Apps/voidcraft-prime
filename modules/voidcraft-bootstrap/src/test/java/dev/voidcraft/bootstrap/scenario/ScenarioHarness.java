@@ -132,6 +132,7 @@ import dev.voidcraft.domain.station.ReactorShutdownHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ShieldEnabledHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -692,6 +693,7 @@ final class ScenarioHarness {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
+        stationBus.register(new ShieldEnabledHandler(shieldPower));
         fireResults = new dev.voidcraft.domain.firecontrol.FireResultLedger(
                 registry, dev.voidcraft.domain.firecontrol.SeatContacts.of(knowledge, targetDesignations),
                 (ship, mount) -> allocation.last(ship)

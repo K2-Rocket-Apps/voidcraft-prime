@@ -114,6 +114,15 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Whether the ship's shield is raised at all. Tactical's, in the SHIELDS domain, and desired
+     * state: the crew asks for ON or OFF and a newer request supersedes an undrained older one.
+     * The whole ship has one bubble, so the target is the ship itself ({@link CommandTarget#NONE}).
+     */
+    public static final StationCommandKind SHIELD_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "shield.set_enabled", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * A weapon mount's fire request. Tactical's WEAPONS-domain action, alongside SHIELDS: losing
      * one of two fire requests is not the same as losing one of two throttle settings.
      */
@@ -325,6 +334,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_FREQUENCY,
                 SHIELD_SET_REINFORCEMENT,
                 SHIELD_SET_COLOUR,
+                SHIELD_SET_ENABLED,
                 WEAPON_REQUEST_FIRE,
                 LAUNCHER_REQUEST_LAUNCH,
                 POINT_DEFENSE_SET_MODE,
