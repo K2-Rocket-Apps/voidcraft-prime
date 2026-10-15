@@ -213,9 +213,11 @@ void main() {
         float sunDot = hasLight > 0.5 ? dot(normalize(at), light) : 1.0;
         float thickness;
         if (insideAir) {
-            // From inside the air the sky itself is the atmosphere, brightest toward the horizon.
-            float up = dot(normalize(o), d);
-            thickness = mix(1.0, 0.55, clamp(up, 0.0, 1.0));
+            // From inside the air, the haze is the air the ray crosses: its length to the ground, or out of the air,
+            // against the air's own depth. Straight down from high up is nearly clear, toward the horizon it thickens
+            // to a glow, and straight up from high up the sky is already nearly space.
+            float path = (hitsSurface ? surface.x : air.y) / (h * AtmosphereReach);
+            thickness = 1.0 - exp(-0.9 * path);
             sunDot = hasLight > 0.5 ? dot(normalize(o), light) : 1.0;
         } else if (hitsSurface) {
             // Over the ground the haze thickens toward the limb.
