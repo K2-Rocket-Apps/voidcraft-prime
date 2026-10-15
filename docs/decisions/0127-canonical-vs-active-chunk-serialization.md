@@ -3,6 +3,7 @@
 - Status: Proposed; implementation and pinned-runtime qualification in Issue #494, pending merge.
 - Date: 2026-10-15.
 - Owning issue: [#494](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/494).
+- Implementing PR: [#498](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/498), targeting `develop`.
 - Amends ADR-0001/ADR-0002 only for the adapter-scoped mapper hook below.
 
 ## Context and root cause

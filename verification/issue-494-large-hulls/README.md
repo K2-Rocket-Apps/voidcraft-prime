@@ -1,6 +1,7 @@
 # Issue #494: invisible large-hull sections and Strake standard systems
 
 Owning issue: [#494](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/494).
+Implementing PR: [#498](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/498), targeting `develop`.
 Root-cause/adapter decision: [ADR-0127](../../docs/decisions/0127-canonical-vs-active-chunk-serialization.md).
 The screenshots below are unchanged PNGs from Minecraft's actual framebuffer. No generated imagery,
 compositing, resource replacement, remeshing, reconnect or distance-reload workaround is used.
