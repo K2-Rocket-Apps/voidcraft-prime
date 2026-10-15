@@ -269,8 +269,10 @@ class SpaceSkyServiceTest {
             // ADR-0003 D5's smallest mean budget is 8 KiB/s per observer for all Voidcraft traffic.
             // A review found the sky alone could exceed it at a 20-tick refresh: 64 bodies at the
             // longest keys is ~9.7 KB a refresh. The interval is what bounds the mean.
+            // ADR-0126 added at most MAX_PER_SKY presentations to a sky.
             int worstSky = SkyProjectionCodec.HEADER_BYTES
-                    + LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
+                    + LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES
+                    + SkyProjectionCodec.MAX_PRESENTATIONS_BYTES;
             double bytesPerSecond = worstSky * (20.0 / SpaceSkyService.REFRESH_INTERVAL_TICKS);
             assertTrue(bytesPerSecond <= 8 * 1024 * 0.6,
                     "worst-case sky mean is " + bytesPerSecond + " B/s; it must leave room for everything else");

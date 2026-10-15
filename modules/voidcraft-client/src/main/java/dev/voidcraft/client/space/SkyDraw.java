@@ -1,6 +1,9 @@
 package dev.voidcraft.client.space;
 
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.celestial.BodyPresentation;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialKind;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -62,6 +65,36 @@ public sealed interface SkyDraw {
          */
         public double opacityFactor(double seconds) {
             return pulses ? 0.75 + 0.25 * Math.sin(PULSE_RATE * seconds) : 1.0;
+        }
+    }
+
+    /**
+     * A star, planet or moon drawn as itself (ADR-0126 D4): an oriented cube with its own surface, atmosphere,
+     * clouds and ring, lit from its star. The renderer draws it with the space shaders, and falls back to
+     * {@link #fallback} when they are unavailable.
+     *
+     * @param key which body, for its surface map and for smoothing its motion
+     * @param kind what it is
+     * @param direction a unit vector from the observer
+     * @param radiusRadians the angular radius of its inscribed sphere, as the server reports it
+     * @param rgb its palette colour, {@code 0xRRGGBB}
+     * @param presentation how it is drawn and turned
+     * @param fallback the plain disc drawn in its place without shaders
+     */
+    record Celestial(CelestialKey key, CelestialKind kind, WorldVector direction, double radiusRadians, int rgb,
+            BodyPresentation presentation, Disc fallback) implements SkyDraw {
+
+        public Celestial {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(direction, "direction");
+            Objects.requireNonNull(presentation, "presentation");
+            Objects.requireNonNull(fallback, "fallback");
+        }
+
+        /** @return whether it is a star, drawn as emitted light */
+        public boolean star() {
+            return kind == CelestialKind.STAR;
         }
     }
 }
