@@ -90,6 +90,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- `python scripts/large-hull-visibility-smoke.py --prepare` runs Issue #494's real-client hull
+  census and framebuffer captures for Strake, Tempest, Cosco and the Endeavour control. Run it
+  without concurrent Gradle work: its temporary witness occupies generated outputs, restored on
+  exit. It checks exact server/client blocks and active columns in fresh worlds without a reload
+  or remesh. See `verification/issue-494-large-hulls/README.md` and ADR-0127.
+
 - `python3 scripts/asset_pipeline.py export|verify` generates and checks Issue #424's
   Blockbench sample assets; `./gradlew checkAssetPipeline` runs source/export drift
   and seeded-defect tests on every build. See

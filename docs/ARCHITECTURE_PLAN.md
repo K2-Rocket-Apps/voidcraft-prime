@@ -49,6 +49,10 @@ The architecture therefore separates:
 
 Dependencies point inward: domain systems may depend on Voidcraft interfaces and value types, never on VS implementation types. The adapter may depend on both.
 
+Issue #494's [ADR-0127](decisions/0127-canonical-vs-active-chunk-serialization.md) adds a narrow
+`voidcraft-adapter-vs` mapper hook to keep VS active-column delta baselines canonical. It does not
+expose VS types to gameplay or change ship authority, coordinates, interest or block ownership.
+
 [ADR-0002 Decision D1](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d1--module-boundaries-and-the-dependency-rule) names the fourteen proposed modules that realise this picture — `voidcraft-model`, `-contract`, `-domain`, `-application`, `-persistence`, `-replication`, `-diagnostics`, `-adapter-fake`, `-adapter-vs`, `-adapter-vs-client`, `-adapter-fabric`, `-adapter-fabric-client`, `-client`, and `-bootstrap` — together with the permitted dependency edges, the packages each module may name, and an executable rule that fails the build when the boundary is crossed. Five consequences are worth restating here: the tick driver, the persistence codecs, and the replication projections name no Minecraft type; the transport modules that decode client bytes cannot reach the domain at all; the composition root that can reach the domain may not touch the network layer; no module outside the two VS adapters may name a Valkyrien Skies package, and no module anywhere may expose one in a public signature; and the client presentation module cannot reach a domain, persistence, replication, or server adapter module.
 
 ## Responsibility boundary
