@@ -13,11 +13,13 @@ import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Whether a body's drawn extent can ever reach something it must not (ADR-0126 D1).
@@ -159,21 +161,18 @@ public final class VisualClearance {
             }
             boolean otherIsAncestor = isAncestor(other, self, sweeps);
             boolean selfIsAncestor = isAncestor(self, other, sweeps);
-            if (otherIsAncestor && self.parent().equals(Optional.of(other.body().key()))) {
-                if (self.orbitRadius() - extent - otherExtent <= 0.0) {
+            // Both bodies' sweeps about the nearest body they share: a parent and its moon, two moons of one planet,
+            // a moon's moon and its grandparent planet, and two planets round their star are all this one test.
+            CelestialKey common = commonAncestor(self, other, sweeps);
+            double[] mine = about(self, common, sweeps);
+            double[] theirs = about(other, common, sweeps);
+            if (mine[0] - extent <= theirs[1] + otherExtent && theirs[0] - otherExtent <= mine[1] + extent) {
+                if (self.parent().equals(Optional.of(other.body().key()))) {
                     return Optional.of("its parent " + other.body().key() + ", which it orbits");
                 }
-                continue;
-            }
-            if (selfIsAncestor && other.parent().equals(Optional.of(self.body().key()))) {
-                if (other.orbitRadius() - extent - otherExtent <= 0.0) {
+                if (other.parent().equals(Optional.of(self.body().key()))) {
                     return Optional.of("its moon " + other.body().key());
                 }
-                continue;
-            }
-            // Any other pair, a grandparent and its grandchild included: their sweeps about the root must not touch.
-            if (self.minimum() - extent <= other.maximum() + otherExtent
-                    && other.minimum() - otherExtent <= self.maximum() + extent) {
                 return Optional.of(otherIsAncestor || selfIsAncestor
                         ? "its " + (otherIsAncestor ? "ancestor " : "descendant ") + other.body().key()
                         : "the orbit of " + other.body().key());
@@ -203,8 +202,55 @@ public final class VisualClearance {
         return false;
     }
 
+    /** A body with no admitted look is still drawn as a turning cube at its true radius, so its corners count too. */
     private static double plainExtent(Sweep sweep) {
-        return (double) sweep.body().radiusMetres() / sweep.compression();
+        return Math.sqrt(3.0) * sweep.body().radiusMetres() / sweep.compression();
+    }
+
+    /** The nearest body both are, or orbit (one of them, when one is the other's ancestor); else the system's root. */
+    private static CelestialKey commonAncestor(Sweep a, Sweep b, Map<CelestialKey, Sweep> sweeps) {
+        Set<CelestialKey> lineage = new HashSet<>();
+        Sweep at = a;
+        int guard = 0;
+        while (at != null && guard++ < 64) {
+            lineage.add(at.body().key());
+            at = at.parent().map(sweeps::get).orElse(null);
+        }
+        at = b;
+        guard = 0;
+        while (at != null && guard++ < 64) {
+            if (lineage.contains(at.body().key())) {
+                return at.body().key();
+            }
+            at = at.parent().map(sweeps::get).orElse(null);
+        }
+        return a.body().system();
+    }
+
+    /**
+     * The nearest and farthest a body can be from one of its ancestors (or itself), by the orbits between them: the
+     * top orbit plus or minus every orbit below it. A body with no orbit chain to the ancestor is judged by its sweep
+     * about the system's root.
+     */
+    private static double[] about(Sweep body, CelestialKey ancestor, Map<CelestialKey, Sweep> sweeps) {
+        if (body.body().key().equals(ancestor)) {
+            return new double[] {0.0, 0.0};
+        }
+        double below = 0.0;
+        Sweep at = body;
+        int guard = 0;
+        while (at != null && guard++ < 64) {
+            Optional<CelestialKey> parent = at.parent();
+            if (parent.isEmpty()) {
+                break;
+            }
+            if (parent.get().equals(ancestor)) {
+                return new double[] {Math.max(0.0, at.orbitRadius() - below), at.orbitRadius() + below};
+            }
+            below += at.orbitRadius();
+            at = sweeps.get(parent.get());
+        }
+        return new double[] {body.minimum(), body.maximum()};
     }
 
     private static Optional<Sweep> sweep(CelestialBody body, CelestialRegistry registry, SectorLayout layout,

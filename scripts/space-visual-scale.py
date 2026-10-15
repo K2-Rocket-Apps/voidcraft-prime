@@ -6,7 +6,9 @@ each body's apparent size (full angle, degrees, as the server computes it: 2 * a
 drawn radius) from each named viewpoint, plus its minimum and maximum. It also checks the clearance
 VisualClearance enforces at load, with the same extent (a turning cube's corners reach sqrt(3) times its
 inscribed radius, air included): a moon clear of its planet, every two planets' sweeps round their star
-apart (a planet's sweep carries its moons'), and every place players stand clear of every sweep.
+apart (a planet's sweep carries its moons'), every planet clear of its star, and every place players
+stand, with its keep-clear radius, clear of every sweep. VisualClearance is the authority; this is its
+check for the default pack's own places, run before anything is screenshotted.
 
 Exits non-zero when a target in TARGETS is missed, so a change to a visual radius that breaks the look
 the owner approved fails here before it is screenshotted.
@@ -27,6 +29,10 @@ VIEWPOINTS = {
     "arena": (40_000.5, 40_000.5),  # the default match arena (ADR-0124)
     "belt": (3_600_000.0, 0.0),   # a belt segment
 }
+
+# How far round each viewpoint must stay clear of every drawn body: the Cradle Field's radius and the arena's
+# keep-clear radius (VisualClearance's places). The belt point is only a viewpoint.
+KEEP_CLEAR = {"cradle": 3_000.0, "arena": 400.0, "belt": 0.0}
 
 # (viewpoint, body, minimum degrees across at its farthest, maximum degrees across at its nearest)
 TARGETS = [
@@ -122,12 +128,18 @@ def main():
             print(f"{'PASS' if gap > 0 else 'FAIL'} {a} and {b} sweep {gap / 1000:.1f} km apart")
             if gap <= 0:
                 failed.append(a)
+    for key in planets:
+        star = bs[bs[key]["parent"]]
+        gap = bs[key]["orbit"] - reach(key) - star["extent"]
+        print(f"{'PASS' if gap > 0 else 'FAIL'} {key} sweeps {gap / 1000:.1f} km clear of its star")
+        if gap <= 0:
+            failed.append(key)
     for name, (vx, vz) in VIEWPOINTS.items():
         r = math.hypot(vx, vz)
         for key in planets:
-            gap = abs(r - bs[key]["orbit"]) - reach(key)
+            gap = abs(r - bs[key]["orbit"]) - reach(key) - KEEP_CLEAR[name]
             if gap <= 0:
-                print(f"FAIL {name} stands inside {key}'s sweep")
+                print(f"FAIL {name} (and {KEEP_CLEAR[name]:.0f} m round it) is inside {key}'s sweep")
                 failed.append(key)
     return 1 if failed else 0
 

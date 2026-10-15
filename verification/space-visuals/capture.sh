@@ -59,14 +59,24 @@ aim_file="${report_dir}/aim.txt"
 backup_dir="$(mktemp -d)"
 # The client runs in a single-use Gradle daemon that Gradle forks outside the client's process group, so killing the
 # group leaves the client JVM and its daemon running (three runs left 9 GB behind and the fourth was killed for memory).
-# Stop every development client JVM and the daemon that forked it.
+# Stop the development client JVMs this run started, and each one's daemon if this run started that too: never a
+# client or daemon that was already running when the script began (another harness, or a developer's own).
+script_started="$(date +%s)"
+clients_before=" $(pgrep -f -- '-Dfabric.dli.env=client' | tr '\n' ' ')"
+started_by_us() {
+    local age
+    age="$(ps -o etimes= -p "$1" | tr -d ' ')"
+    [ -n "${age}" ] && [ "${age}" -le "$(( $(date +%s) - script_started ))" ]
+}
 stop_client() {
     local pid parent
     [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
     for pid in $(pgrep -f -- '-Dfabric.dli.env=client' || true); do
+        case "${clients_before}" in *" ${pid} "*) continue ;; esac
+        started_by_us "${pid}" || continue
         parent="$(ps -o ppid= -p "${pid}" | tr -d ' ')"
         kill -TERM "${pid}" 2>/dev/null
-        if [ -n "${parent}" ] && ps -o args= -p "${parent}" | grep -q GradleDaemon; then
+        if [ -n "${parent}" ] && ps -o args= -p "${parent}" | grep -q GradleDaemon && started_by_us "${parent}"; then
             kill -TERM "${parent}" 2>/dev/null
         fi
     done

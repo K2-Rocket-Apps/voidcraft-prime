@@ -146,9 +146,12 @@ Each fragment casts its own ray in the body's frame, where the cube is one unit 
 coordinate (ADR-0060 D8). A body wider than about a radian is drawn on a box around the camera, so a planet seen from
 low orbit is whole.
 
-**Face maps.** `CelestialTextures` paints each body's 3 x 2 atlas of 64-texel faces from a seed hashed from its key,
+**Face maps.** `CelestialTextures` paints each body's 3 x 2 atlas of 128-texel faces from a seed hashed from its key,
 per category (terran, oceanic, desert, frozen, volcanic, barren, irradiated, gas giant, stellar). Alpha is emitted
-light (lava, a photosphere). A resource pack may replace a map at `voidcraft:textures/space/body/<ns>/<path>.png`.
+light (lava, a photosphere). A map is a hundred thousand texels, so `SpaceTextures` paints it on a background thread
+and uploads it on the render thread; until it is ready the body is drawn as its plain disc, and a map that fails to
+paint leaves it a disc for good, named once. A resource pack may replace a map at
+`voidcraft:textures/space/body/<ns>/<path>.png`.
 
 **Draw order and motion.**
 - The scene draws presented bodies farthest first by `depthRank`, before every glyph. A program that fails to load,

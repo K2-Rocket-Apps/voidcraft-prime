@@ -147,6 +147,37 @@ class SpaceVisualsTest {
     }
 
     @Nested
+    @DisplayName("spin")
+    class Spin {
+
+        private BodyPresentation turning(double phase, long periodTicks) {
+            return new BodyPresentation(SurfaceCategory.TERRAN, new WorldVector(0, 1, 0), phase,
+                    periodTicks == 0L ? 0.0 : 2.0 * Math.PI / periodTicks, Optional.empty(), 0, 0x6FB4FF, 0, 0, 0, 0,
+                    0, 0);
+        }
+
+        @Test
+        @DisplayName("a body turns by the game time from its phase at tick zero, at every period the wire carries")
+        void turnsByGameTime() {
+            BodyPresentation earth = turning(0.5, 2_400L);
+            assertEquals(0.5, BodySpin.angleAt(earth, 0L, 0.0f), 1.0e-12);
+            assertEquals(0.5 + Math.PI / 2.0, BodySpin.angleAt(earth, 600L, 0.0f), 1.0e-9, "a quarter of 2,400");
+            assertEquals(0.5 + Math.PI / 2.0, BodySpin.angleAt(earth, 600L + 2_400L * 1_000_000L, 0.0f), 1.0e-9,
+                    "a million turns later, the same angle");
+            assertEquals(0.5 + 2.0 * Math.PI * 600.5 / 2_400.0, BodySpin.angleAt(earth, 600L, 0.5f), 1.0e-9,
+                    "the frame's partial tick");
+            assertEquals(0.5 + Math.PI * 3.0 / 2.0, BodySpin.angleAt(earth, -600L, 0.0f), 1.0e-9,
+                    "a negative game time wraps forward");
+            for (long period : new long[] {4L, 7L, 2_400L, 0xFFFFFFL}) {
+                BodyPresentation body = turning(0.0, period);
+                assertEquals(2.0 * Math.PI * 3.0 / period, BodySpin.angleAt(body, period + 3L, 0.0f), 1.0e-9,
+                        "period " + period + " recovered from its rate");
+            }
+            assertEquals(1.25, BodySpin.angleAt(turning(1.25, 0L), 12_345L, 0.7f), 1.0e-12, "a body with no turn");
+        }
+    }
+
+    @Nested
     @DisplayName("smoothing")
     class Smoothing {
 

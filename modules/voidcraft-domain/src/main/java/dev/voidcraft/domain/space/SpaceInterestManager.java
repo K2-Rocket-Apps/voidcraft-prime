@@ -271,9 +271,9 @@ public final class SpaceInterestManager {
     }
 
     /**
-     * How a star, planet or moon is drawn and turned at {@code tick} (ADR-0126 D2): its spin from content
-     * data and the tick alone, so every observer sees the same turn, and the direction from it to its
-     * system's star. Everything else is drawn as a glyph and gets none.
+     * How a star, planet or moon is drawn and turned (ADR-0126 D2): its spin from content data alone, as its angle
+     * at game tick zero and its rate, so every observer sees the same turn, and the direction from it to its
+     * system's star at {@code tick}. Everything else is drawn as a glyph and gets none.
      */
     private Optional<BodyPresentation> presentationOf(CelestialBody body, BodyLook look, WorldPoint at, long tick) {
         if (body.kind() != CelestialKind.STAR && body.kind() != CelestialKind.PLANET

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.client.space.BodySpin;
 import dev.voidcraft.client.space.CelestialTextures;
 import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
@@ -110,7 +111,7 @@ final class CelestialPass {
         // The cube is one unit away and its inscribed sphere has the apparent radius: tan, as the server's atan2.
         double half = Math.tan(Math.min(pose.angularRadius(), 1.5));
 
-        double spin = spinAt(look, gameTime, partialTick);
+        double spin = BodySpin.angleAt(look, gameTime, partialTick);
         Matrix4f worldToBody = worldToBody(look.spinAxis(), spin);
         noticeInside(body.key(), worldToBody, centre, half);
 
@@ -253,24 +254,6 @@ final class CelestialPass {
      * The rotation from world axes into the body's: the body's +Y is its spin axis, and it has turned
      * {@code spin} radians about it.
      */
-    /**
-     * How far a body has turned at a game tick (ADR-0126 D2): its angle at tick zero, plus whole turns' remainder of
-     * the ticks since, so a sky that arrived late or has not been resent turns nothing late.
-     *
-     * @param look the body's presentation
-     * @param gameTime the client's synced game time
-     * @param partialTick how far into the next tick this frame is
-     * @return the angle in radians
-     */
-    static double spinAt(BodyPresentation look, long gameTime, float partialTick) {
-        if (look.spinRadiansPerTick() <= 0.0) {
-            return look.spinAngleRadians();
-        }
-        long period = Math.max(1L, Math.round(2.0 * Math.PI / look.spinRadiansPerTick()));
-        double into = Math.floorMod(gameTime, period) + partialTick;
-        return look.spinAngleRadians() + 2.0 * Math.PI * into / period;
-    }
-
     static Matrix4f worldToBody(WorldVector axis, double spin) {
         Quaternionf tilt = new Quaternionf().rotationTo(0.0f, 1.0f, 0.0f, (float) axis.x(), (float) axis.y(),
                 (float) axis.z());

@@ -124,7 +124,8 @@ public record BodyLook(
         long drawn = drawnRadiusMetres(trueRadiusMetres);
         double cube = CORNER * (1_000 + atmosphereThicknessPermille);
         double reach = Math.max(cube, hasRing() ? ringOuterPermille : 0);
-        // drawn is at most 2e12 and reach under 5,200, so the product is far inside a double's exact range for this.
+        // drawn is at most 2e12 and reach under 5,200: past 2^53, a double can be a metre out, which no clearance
+        // notices; ceil keeps it from ever coming out short by more than that.
         return (long) Math.ceil(drawn * reach / 1_000.0);
     }
 

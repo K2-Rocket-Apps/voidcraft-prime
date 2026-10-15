@@ -161,6 +161,37 @@ class VisualClearanceTest {
     }
 
     @Test
+    @DisplayName("a moon's moon, and two moons of one planet, are judged about the body they share, and admitted clear")
+    void nestedAndSiblingMoons() {
+        // Only the Sun and Earth: Earth's moons sweep far round the Sun and would cross Venus's orbit.
+        registry = new CelestialRegistry(RegistryLimits.standard());
+        registry.defineSystem(new SystemDescriptor(SOL, CelestialPoint.ORIGIN, SectorIndex.ORIGIN, 100_000L));
+        registry.addBody(CelestialBody.anchored(SOL, CelestialKind.STAR, SOL, CelestialPoint.ORIGIN, 696_000_000L));
+        registry.addBody(CelestialBody.orbiting(EARTH, CelestialKind.PLANET, SOL,
+                OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L));
+        withLuna();
+        CelestialKey inner = new CelestialKey("voidcraft", "sol/inner");
+        registry.addBody(CelestialBody.orbiting(inner, CelestialKind.MOON, SOL,
+                OrbitElements.flat(EARTH, 10_000_000_000L, 2_000L, 0L), 100_000L));
+        CelestialKey moonlet = new CelestialKey("voidcraft", "sol/luna/moonlet");
+        registry.addBody(CelestialBody.orbiting(moonlet, CelestialKind.MOON, SOL,
+                OrbitElements.flat(LUNA, 1_000_000_000L, 500L, 0L), 100_000L));
+        Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
+        looks.put(EARTH, sized(1_000_000_000L));
+        looks.put(LUNA, sized(200_000_000L));
+        looks.put(inner, sized(200_000_000L));
+        looks.put(moonlet, sized(100_000_000L));
+        VisualClearance.Admission admission = admit(looks, List.of(), List.of());
+        // Earth 10 km, its moons 100 km and 400 km out, Luna's moonlet 10 km from Luna: all clear of each other.
+        assertEquals(4, admission.looks().size(), admission.refusals().toString());
+
+        // The inner moon grown to 300 km sweeps into Luna's orbit about Earth: refused, naming Luna.
+        looks.put(inner, sized(30_000_000_000L));
+        VisualClearance.Admission crowded = admit(looks, List.of(), List.of());
+        assertTrue(!crowded.looks().containsKey(inner), crowded.toString());
+    }
+
+    @Test
     @DisplayName("a moon whose sweep reaches its grandparent star is refused, naming the star")
     void grandparent() {
         registry.addBody(CelestialBody.orbiting(new CelestialKey("voidcraft", "sol/vulcan"), CelestialKind.PLANET, SOL,

@@ -253,7 +253,11 @@ void main() {
             // Snap to the face's own grid first (cells of two map texels), then turn into the deck's frame: the
             // cloud pixels stay square on the face and the deck drifts across them rather than its grid turning.
             float cells = Texel.x / 12.0;
+            // Only the two axes in the face are snapped: the third is the face's own +-1, which a float sits either
+            // side of from pixel to pixel, and snapping it too would speckle every cloud bank's edge.
+            vec3 onFace = faceNormal(p);
             vec3 g = (floor(p / h * cells) + 0.5) / cells;
+            g = mix(g, onFace, abs(onFace));
             vec3 q = vec3(c * g.x - s * g.z, g.y, s * g.x + c * g.z);
             float cover = cloudCover(q, Clouds.x);
             float cloudLit = hasLight > 0.5 ? lightAt(n, light) : 1.0;

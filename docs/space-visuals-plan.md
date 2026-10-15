@@ -205,6 +205,10 @@ PASS voidcraft:sol/mercury and voidcraft:sol/mars sweep 1487.8 km apart
 PASS voidcraft:sol/venus and voidcraft:sol/earth sweep 6.4 km apart
 PASS voidcraft:sol/venus and voidcraft:sol/mars sweep 890.5 km apart
 PASS voidcraft:sol/earth and voidcraft:sol/mars sweep 361.7 km apart
+PASS voidcraft:sol/mercury sweeps 511.5 km clear of its star
+PASS voidcraft:sol/venus sweeps 920.1 km clear of its star
+PASS voidcraft:sol/earth sweeps 1219.1 km clear of its star
+PASS voidcraft:sol/mars sweeps 2103.2 km clear of its star
 ```
 
 A cube's silhouette is up to √3 its inscribed size when seen corner-on. The table uses the inscribed radius, which is
@@ -266,3 +270,26 @@ The new test for the presentation cap (`SpacePresentationTest.presentationCapKee
 more than seven presented bodies the star lost its presentation, because bodies over the cap still counted against
 it. The cap now reserves the stars' places. The same family of model did the review; no cross-model review was asked
 for (AGENTS.md).
+
+### A second review
+
+A second independent review, in its own agent context, took everything after the first in-game captures: the spin
+by game time, the corner clearance, the textures painted off the render thread, the capture harness and the docs. It
+found more defects, each fixed and re-run:
+
+| Finding | Fix | Re-verified by |
+|---|---|---|
+| A moon's moon was refused against its grandparent planet whatever its size, and two moons of one planet against each other: every non-root ancestor was judged by its sweep round the star | every pair is judged by both bodies' sweeps about the nearest body they share | `VisualClearanceTest.nestedAndSiblingMoons`, which fails on the old code |
+| Clouds snapped the face's own axis as well, so a cloud bank's edge speckled where a float sat either side of ±1 | only the two axes in the face are snapped | the next capture |
+| A body with no admitted look is still a turning cube, but its extent left out the corners | √3 for it too | `VisualClearanceTest` |
+| `CelestialPass.spinAt` had no test | moved to `BodySpin` in `voidcraft-client`, tested at every period the wire carries, at a negative game time and a partial tick | `SpaceVisualsTest.Spin` |
+| The capture's cleanup stopped every development client on the machine | it stops only clients, and their daemons, that this run started | the next capture |
+| Stale docs: the turn "from the tick", 64-texel faces, no word of the disc while a map paints; the rotation period's limit undocumented; a precision comment overstated | corrected; `docs/space-content.md` names the 4 to 16,777,215-tick limit | reading |
+| The scale script checked less than it said | it checks each planet against its star and each place with its keep-clear radius | the script's output above |
+
+Two of its minor findings were left as they are, deliberately:
+- **Ring rounding.** A ring's outer edge can round up past the clearance extent by at most one wire step (1/50 of the
+  radius).
+- **Eviction pop.** Reaching 48 body maps drops them all at once, and every body is a disc for a few frames while
+  they repaint. A sky holds a few dozen bodies at most.
+
