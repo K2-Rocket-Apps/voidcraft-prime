@@ -78,6 +78,28 @@ float hash3(vec3 p) {
 }
 
 // Which face a point on the cube is on, and where on it, in the layout CelestialTextures paints.
+// Smooth value noise, so clouds form banks and swirls rather than static.
+float valueNoise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x);
+    float b = mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x);
+    float c = mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x);
+    float e = mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x);
+    return mix(mix(a, b, f.y), mix(c, e, f.y), f.z);
+}
+
+// The cloud deck at a point on the unit cube: banks of cloud stretched along the turn, sampled on a grid of
+// the face map's own pixels so they read as part of the same pixel art.
+float cloudCover(vec3 q, float cover) {
+    vec3 cell = (floor(q * 32.0) + 0.5) / 32.0;
+    vec3 stretched = vec3(cell.x * 2.2, cell.y * 5.5, cell.z * 2.2);
+    float n = valueNoise(stretched + 3.1) * 0.55 + valueNoise(stretched * 2.3 + 17.0) * 0.3
+            + valueNoise(stretched * 5.1 + 41.0) * 0.15;
+    return smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.05, n * (0.75 + 0.5 * cover));
+}
+
 vec2 atlasUv(vec3 p, float extent) {
     vec3 q = abs(p);
     int face;
@@ -227,11 +249,12 @@ void main() {
             float c = cos(Clouds.y);
             float s = sin(Clouds.y);
             vec3 q = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) / h;
-            vec3 cell = floor(q * 10.0);
-            float body = hash3(cell) * 0.6 + hash3(floor(q * 5.0) + 11.0) * 0.4;
-            float cover = smoothstep(1.0 - Clouds.x - 0.04, 1.0 - Clouds.x + 0.04, body);
+            float cover = cloudCover(q, Clouds.x);
             float cloudLit = hasLight > 0.5 ? lightAt(n, light) : 1.0;
-            ground = mix(ground, vec3(0.93, 0.95, 0.97) * cloudLit * SunColor, cover * 0.92);
+            // Thick decks (Venus) take the atmosphere's tint; thin ones are white.
+            vec3 deck = mix(vec3(0.94, 0.95, 0.97), mix(Atmosphere.rgb, vec3(1.0), 0.45), smoothstep(0.6, 0.95, Clouds.x));
+            float shade = 0.82 + 0.18 * valueNoise(q * 18.0);
+            ground = mix(ground, deck * shade * cloudLit * SunColor, cover * 0.94);
         }
         colour += (1.0 - colour.a) * vec4(ground, 1.0);
     }

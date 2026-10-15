@@ -108,10 +108,13 @@ witness() {
     wait_for "${client_log}" "VISUALS-WITNESS ${sequence} " 90
 }
 
-# The game time the server reports, read back off the log.
-game_time() {
+# Ask the server its game time; read it back with read_game_time. Two steps, because the command must go to the
+# server's console (this function's stdout) and the answer comes back through its log.
+ask_game_time() {
     echo "time query gametime"
     sleep 2
+}
+read_game_time() {
     grep -oE 'The time is [0-9]+' "${log_file}" | tail -1 | grep -oE '[0-9]+'
 }
 
@@ -169,7 +172,8 @@ drive() {
 
     # An approach to Earth, seen from the sunlit side.
     for k in 10 4 2 1.3; do
-        t="$(game_time)"
+        ask_game_time
+        t="$(read_game_time)"
         stand "$(viewpoint "earth-lit-${k}" "$((t + 100))")"
         sleep 4
         witness look voidcraft:sol/earth || true
@@ -177,21 +181,24 @@ drive() {
     done
 
     # A crescent: Earth against the Sun's side, the atmosphere's lit limb.
-    t="$(game_time)"
+    ask_game_time
+    t="$(read_game_time)"
     stand "$(viewpoint earth-crescent "$((t + 100))")"
     sleep 4
     witness look voidcraft:sol/earth || true
     shoot earth-crescent 4
 
     # Inside Earth's air, looking out over the horizon.
-    t="$(game_time)"
+    ask_game_time
+    t="$(read_game_time)"
     stand "$(viewpoint earth-air "$((t + 100))")"
     sleep 4
     witness look voidcraft:sol/earth 0 -55 || true
     shoot earth-air 4
 
     # A hull in sunlight, then the same hull in Earth's shadow.
-    t="$(game_time)"
+    ask_game_time
+    t="$(read_game_time)"
     at="$(viewpoint earth-lit-3 "$((t + 60))")"
     stand "${at}"
     sleep 4
@@ -202,7 +209,8 @@ drive() {
     sleep 3
     witness look voidcraft:sol/earth 25 10 || true
     shoot hull-sunlit 4
-    t="$(game_time)"
+    ask_game_time
+    t="$(read_game_time)"
     at="$(viewpoint earth-shadow "$((t + 60))")"
     stand "${at}"
     sleep 4

@@ -49,7 +49,7 @@
       "appearance": "cloudy_pale",
       "visual_radius_m": 10000000000,
       "rotation": {"period_ticks": 9000, "phase_ticks": 2000, "tilt_mrad": 3096},
-      "look": {"category": "desert", "clouds_permille": 950,
+      "look": {"category": "desert", "clouds_permille": 900,
         "atmosphere": {"rgb": "#F2D9A0", "density_permille": 800, "thickness_permille": 80}}
     },
     {

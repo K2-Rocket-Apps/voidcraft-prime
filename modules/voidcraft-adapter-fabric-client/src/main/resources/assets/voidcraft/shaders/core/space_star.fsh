@@ -105,9 +105,11 @@ void main() {
     // Glare: a soft halo by angle from the star's centre, never smaller than a few pixels, so a star far off is
     // still a bright point with a glow and not a sub-pixel speck.
     float angle = acos(clamp(dot(rayW, normalize(BodyCentre)), -1.0, 1.0));
+    // Two layers: a bright near halo about the star's own size, and a wide faint bloom a few times larger.
     float size = max(atan(h), Glare.y);
-    float glare = Glare.x * size * size / (angle * angle + size * size * 0.6);
-    light += mix(CoronaColor.rgb, CoreColor, 0.5) * glare * 0.55;
+    float near = size * size / (angle * angle + size * size * 0.35);
+    float wide = exp(-angle / (size * 4.5));
+    light += mix(CoronaColor.rgb, CoreColor, 0.55) * Glare.x * (near * 0.55 + wide * 0.35);
 
     vec3 colour = light * Opacity;
     if (max(colour.r, max(colour.g, colour.b)) < 0.002) {

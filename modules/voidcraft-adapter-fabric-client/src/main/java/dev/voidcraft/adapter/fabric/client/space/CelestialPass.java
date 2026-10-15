@@ -109,7 +109,7 @@ final class CelestialPass {
         double reach;
         if (body.star()) {
             reach = Math.max(Math.atan(half * (1.0 + 3.0 * look.atmosphereFraction()) * CORNER * 2.5),
-                    glareRadius() * 7.0);
+                    Math.max(glareRadius() * 7.0, Math.atan(half) * 9.0));
             setStarUniforms(shader, body, look, centre, half, worldToBody);
         } else {
             double ring = look.hasRing() ? look.ringOuter() / 50.0 : 0.0;
@@ -122,6 +122,9 @@ final class CelestialPass {
         try {
             modelView.mulPoseMatrix(view);
             RenderSystem.applyModelViewMatrix();
+            // Every body's square lies on its own tangent plane; with the depth test on, two that overlap would cut
+            // each other along the planes' intersection. Order is the depth ranks' job, never the depth buffer's.
+            RenderSystem.disableDepthTest();
             RenderSystem.setShader(() -> shader);
             RenderSystem.setShaderTexture(0, SpaceTextures.body(body.key(), look.category()));
             if (body.star()) {
@@ -141,6 +144,7 @@ final class CelestialPass {
         } finally {
             modelView.popPose();
             RenderSystem.applyModelViewMatrix();
+            RenderSystem.enableDepthTest();
             RenderSystem.defaultBlendFunc();
         }
         anyDrawn = true;
