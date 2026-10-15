@@ -125,7 +125,8 @@ class SpaceContentFilesTest {
             assertEquals(2_400L, earth.rotationPeriodTicks());
             assertEquals(409, earth.axialTiltMilliradians());
             assertEquals(SurfaceCategory.STELLAR, pack.looks().get(key("voidcraft:sol")).category());
-            assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(), "the Sun keeps its true size");
+            assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(),
+                    "the Sun keeps its true size");
             assertEquals(SurfaceCategory.BARREN, pack.looks().get(key("voidcraft:sol/luna")).category());
             assertEquals(6, pack.looks().size());
         }

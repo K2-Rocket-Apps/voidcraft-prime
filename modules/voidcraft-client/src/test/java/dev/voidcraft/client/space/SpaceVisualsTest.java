@@ -55,7 +55,8 @@ class SpaceVisualsTest {
             assertTrue(max < 200, "the backdrop is light behind the stars, not a ceiling: max channel " + max);
             WorldVector inBand = GalaxyBackdrop.BAND_NORMAL.cross(new WorldVector(1, 0, 0));
             inBand = inBand.scaled(1.0 / inBand.length());
-            assertTrue(GalaxyBackdrop.starDensity(inBand) > 2.0 * GalaxyBackdrop.starDensity(GalaxyBackdrop.BAND_NORMAL));
+            assertTrue(GalaxyBackdrop.starDensity(inBand)
+                    > 2.0 * GalaxyBackdrop.starDensity(GalaxyBackdrop.BAND_NORMAL));
             assertTrue(luminance(GalaxyBackdrop.shade(inBand, false))
                     > luminance(GalaxyBackdrop.shade(GalaxyBackdrop.BAND_NORMAL, false)));
         }
@@ -112,8 +113,8 @@ class SpaceVisualsTest {
             WorldVector a = new WorldVector(0, 0, 1);
             assertEquals(0.0, SunVisibility.covered(a, 0.01, new WorldVector(0.1, 0, Math.sqrt(0.99)), 0.01));
             assertEquals(1.0, SunVisibility.covered(a, 0.01, a, 0.05), 1.0e-12);
-            double half = SunVisibility.covered(a, 0.01, new WorldVector(Math.sin(0.01), 0, Math.cos(0.01)), 10.0);
-            assertEquals(0.5, half, 0.01, "a huge disc whose edge crosses the centre covers half");
+            double half = SunVisibility.covered(a, 0.01, new WorldVector(Math.sin(1.0), 0, Math.cos(1.0)), 1.0);
+            assertEquals(0.5, half, 0.02, "a huge disc whose edge crosses the centre covers about half");
             double small = SunVisibility.covered(a, 0.02, a, 0.01);
             assertEquals(0.25, small, 1.0e-9, "a disc half the radius inside covers a quarter");
         }

@@ -122,7 +122,8 @@ public final class VisualClearance {
             if (self == null) {
                 continue;
             }
-            double extent = (double) entry.getValue().outerExtentMetres(self.body().radiusMetres()) / self.compression();
+            double extent = (double) entry.getValue().outerExtentMetres(self.body().radiusMetres())
+                    / self.compression();
             Optional<String> reached = reaches(self, extent, sweeps, extents, places);
             if (reached.isPresent()) {
                 refusals.add(new ContentCatalog.Refusal("look", entry.getKey(), SpaceFaultCode.VISUAL_OVERLAP,

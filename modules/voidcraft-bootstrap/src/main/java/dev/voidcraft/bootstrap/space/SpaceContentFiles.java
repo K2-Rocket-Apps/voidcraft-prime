@@ -394,7 +394,8 @@ public final class SpaceContentFiles {
             Optional<String> categoryText = lookFields.flatMap(l -> l.optString("category"));
             OptionalLong clouds = lookFields.map(l -> l.optInteger("clouds_permille")).orElse(OptionalLong.empty());
             Optional<String> airRgb = atmosphere.flatMap(a -> a.optString("rgb"));
-            OptionalLong airDensity = atmosphere.map(a -> a.optInteger("density_permille")).orElse(OptionalLong.empty());
+            OptionalLong airDensity = atmosphere.map(a -> a.optInteger("density_permille"))
+                    .orElse(OptionalLong.empty());
             OptionalLong airThickness = atmosphere.map(a -> a.optInteger("thickness_permille"))
                     .orElse(OptionalLong.empty());
             OptionalLong ringInner = ring.map(r -> r.optInteger("inner_permille")).orElse(OptionalLong.empty());
@@ -456,7 +457,8 @@ public final class SpaceContentFiles {
                 try {
                     drawn = Optional.of(new BodyLook(visualRadius.orElse(0L), rotationPeriod.orElse(0L),
                             rotationPhase.orElse(0L), toInt(tilt.orElse(0L), "tilt_mrad"), category,
-                            airRgb.map(this::rgb).orElse(0), toInt(airDensity.orElse(atmosphere.isPresent() ? 500L : 0L),
+                            airRgb.map(this::rgb).orElse(0),
+                            toInt(airDensity.orElse(atmosphere.isPresent() ? 500L : 0L),
                             "density_permille"), toInt(airThickness.orElse(atmosphere.isPresent() ? 60L : 0L),
                             "thickness_permille"), toInt(clouds.orElse(0L), "clouds_permille"),
                             toInt(ringInner.orElse(0L), "inner_permille"), toInt(ringOuter.orElse(0L),

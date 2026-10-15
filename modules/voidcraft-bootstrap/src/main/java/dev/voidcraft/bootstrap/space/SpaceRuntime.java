@@ -220,7 +220,8 @@ public final class SpaceRuntime {
         });
         // ADR-0126 D1: no planet may be drawn through the match arena. Set before boot so the first content applied is
         // judged against it.
-        dev.voidcraft.bootstrap.match.MatchArena arena = dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties();
+        dev.voidcraft.bootstrap.match.MatchArena arena =
+                dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties();
         if (arena.dimension().equals(dev.voidcraft.bootstrap.match.MatchArena.SPACE)) {
             service.keepClear(List.of(new dev.voidcraft.domain.content.VisualClearance.KeepClear("the match arena",
                     arena.centre(), Math.sqrt((double) arena.halfX() * arena.halfX() + (double) arena.halfY()

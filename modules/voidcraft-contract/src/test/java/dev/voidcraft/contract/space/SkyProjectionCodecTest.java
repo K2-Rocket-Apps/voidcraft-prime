@@ -361,7 +361,7 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("worst case: 64 presented bodies at the longest keys encode to exactly header + 64 bodies and fit 16 KiB")
+    @DisplayName("worst case: 64 bodies at the longest keys, seven of them presented, encode exactly and fit 16 KiB")
     void worstCaseIsExact() {
         List<CelestialProjection> bodies = new ArrayList<>();
         for (int i = 0; i < 64; i++) {
@@ -369,13 +369,15 @@ class SkyProjectionCodecTest {
                     new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS),
                             String.format("%0" + SkyProjectionCodec.MAX_KEY_PART_CHARS + "d", i)),
                     CelestialKind.MOON, new WorldVector(0, 0, 1), 1.0e-4, SpaceLod.IMPOSTOR,
-                    SkyAppearance.DUST_GREY, Optional.of(presentation())));
+                    SkyAppearance.DUST_GREY,
+                    i < BodyPresentation.MAX_PER_SKY ? Optional.of(presentation()) : Optional.empty()));
         }
         byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE));
-        assertEquals(SkyProjectionCodec.HEADER_BYTES + 64 * SkyProjectionCodec.MAX_BODY_BYTES, bytes.length);
-        assertEquals(16 + 64 * (152 + SkyProjectionCodec.PRESENTATION_BYTES), bytes.length);
+        assertEquals(SkyProjectionCodec.HEADER_BYTES + 64 * SkyProjectionCodec.MAX_BODY_BYTES
+                + SkyProjectionCodec.MAX_PRESENTATIONS_BYTES, bytes.length);
+        assertEquals(16 + 64 * 151 + 7 * 21, bytes.length);
         assertTrue(bytes.length <= 16 * 1024, bytes.length + " bytes is over the 16 KiB per-tick ceiling");
-        assertEquals(SkyProjectionCodec.MAX_BODY_BYTES, SkyProjectionCodec.bodyBytes(bodies.get(0)));
+        assertEquals(SkyProjectionCodec.MAX_BODY_BYTES, SkyProjectionCodec.bodyBytes(bodies.get(63)));
     }
 
     @Test
@@ -403,7 +405,7 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("wire v5: a presentation round-trips, and a body without one costs one byte more than before")
+    @DisplayName("wire v5: a presentation round-trips, and a body without one costs exactly what it did in v4")
     void presentationRoundTrips() {
         CelestialProjection planet = new CelestialProjection(new CelestialKey("voidcraft", "sol/earth"),
                 CelestialKind.PLANET, new WorldVector(0, 0, 1), 0.1, SpaceLod.NEAR_FIELD, SkyAppearance.OCEAN_BLUE,
@@ -415,11 +417,14 @@ class SkyProjectionCodecTest {
         BodyPresentation want = planet.presentation().orElseThrow();
         BodyPresentation got = decoded.bodies().get(0).presentation().orElseThrow();
         assertEquals(want.category(), got.category());
-        assertEquals(want.spinAxis().y(), got.spinAxis().y(), 1.0e-6);
-        assertEquals(want.spinAxis().z(), got.spinAxis().z(), 1.0e-6);
-        assertEquals((float) want.spinAngleRadians(), (float) got.spinAngleRadians());
-        assertEquals((float) want.spinRadiansPerTick(), (float) got.spinRadiansPerTick());
-        assertEquals(want.sunward().orElseThrow().x(), got.sunward().orElseThrow().x(), 1.0e-6);
+        // Quantised to what a picture needs: the tilt and the star's direction to about 1.4 degrees, the turn to
+        // about 0.006 degrees, the spin as a whole number of ticks a turn.
+        assertEquals(want.spinAxis().y(), got.spinAxis().y(), 0.02);
+        assertEquals(want.spinAxis().z(), got.spinAxis().z(), 0.02);
+        assertEquals(want.spinAngleRadians(), got.spinAngleRadians(), 1.0e-4);
+        assertEquals(want.spinRadiansPerTick(), got.spinRadiansPerTick(), want.spinRadiansPerTick() * 1.0e-3);
+        assertEquals(want.sunward().orElseThrow().x(), got.sunward().orElseThrow().x(), 0.02);
+        assertEquals(want.sunward().orElseThrow().z(), got.sunward().orElseThrow().z(), 0.02);
         assertEquals(want.depthRank(), got.depthRank());
         assertEquals(want.atmosphereRgb(), got.atmosphereRgb());
         assertEquals(want.atmosphereDensity(), got.atmosphereDensity());
@@ -457,9 +462,29 @@ class SkyProjectionCodecTest {
         byte[] badCategory = good.clone();
         badCategory[category] = (byte) 0x7f;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badCategory));
-        byte[] badAxis = good.clone();
-        badAxis[category + 1] = (byte) 0x40;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badAxis));
+        byte[] badPitch = good.clone();
+        badPitch[category + 7] = (byte) 0x10;
+        badPitch[category + 8] = (byte) 0xFF;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badPitch));
+        byte[] tooFast = good.clone();
+        tooFast[category + 4] = 0;
+        tooFast[category + 5] = 0;
+        tooFast[category + 6] = 2;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(tooFast));
+    }
+
+    @Test
+    @DisplayName("wire v5: a sky with more presentations than the per-sky cap is refused both ways")
+    void presentationCap() {
+        List<CelestialProjection> bodies = new ArrayList<>();
+        for (int i = 0; i <= BodyPresentation.MAX_PER_SKY; i++) {
+            bodies.add(new CelestialProjection(new CelestialKey("voidcraft", "p" + i), CelestialKind.PLANET,
+                    new WorldVector(0, 0, 1), 0.1, SpaceLod.SHELL, SkyAppearance.OCEAN_BLUE,
+                    Optional.of(presentation())));
+        }
+        assertThrows(IllegalArgumentException.class, () -> codec.encode(new SkyProjection(true, 1L, bodies, 0)));
+        byte[] fits = codec.encode(new SkyProjection(true, 1L, bodies.subList(0, BodyPresentation.MAX_PER_SKY), 0));
+        assertEquals(BodyPresentation.MAX_PER_SKY, codec.decode(fits).bodies().size());
     }
 
     @Test

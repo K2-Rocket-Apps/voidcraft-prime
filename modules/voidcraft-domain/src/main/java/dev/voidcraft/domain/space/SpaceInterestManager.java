@@ -169,8 +169,24 @@ public final class SpaceInterestManager {
         if (visible > cap) {
             projections = new ArrayList<>(projections.subList(0, cap));
         }
+        keepPresentationCap(projections);
         rankByDepth(projections, distances);
         return SpaceResult.of(new InterestSet(projections, visible));
+    }
+
+    /**
+     * Keeps a presentation on the largest {@link BodyPresentation#MAX_PER_SKY} presented bodies, in the list's own
+     * order (largest apparent size first), and draws the rest as plain discs, so the sky's worst case stays inside
+     * its budget (ADR-0126 D2).
+     */
+    private static void keepPresentationCap(List<CelestialProjection> projections) {
+        int kept = 0;
+        for (int index = 0; index < projections.size(); index++) {
+            CelestialProjection projection = projections.get(index);
+            if (projection.presentation().isPresent() && ++kept > BodyPresentation.MAX_PER_SKY) {
+                projections.set(index, projection.withPresentation(Optional.empty()));
+            }
+        }
     }
 
     /**

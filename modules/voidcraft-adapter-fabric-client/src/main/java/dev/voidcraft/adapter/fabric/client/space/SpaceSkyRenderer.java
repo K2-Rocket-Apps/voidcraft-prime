@@ -129,7 +129,8 @@ public final class SpaceSkyRenderer {
 
             // ADR-0126 D3: the galaxy's light behind everything, added to the black.
             if (SpaceVisualSettings.backdrop()) {
-                SpaceTextures.backdrop(settings.colorSafePalette()).ifPresent(id -> backdrop(buffer, tesselator, pose, id));
+                SpaceTextures.backdrop(settings.colorSafePalette())
+                        .ifPresent(id -> backdrop(buffer, tesselator, pose, id));
             }
 
             RenderSystem.setShader(GameRenderer::getPositionColorShader);

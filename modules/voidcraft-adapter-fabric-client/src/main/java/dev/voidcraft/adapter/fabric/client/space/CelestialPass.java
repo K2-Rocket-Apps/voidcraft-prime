@@ -174,7 +174,8 @@ final class CelestialPass {
         shader.safeGetUniform("AtmosphereReach").set((float) look.atmosphereFraction());
         // The cloud deck turns a little faster than the ground under it, unless the player asked for less motion.
         double drift = settings.motionReduced() ? 0.0 : (now % 100_000.0) * 0.004;
-        shader.safeGetUniform("Clouds").set(look.cloudCover() / 255.0f, (float) ((spin * 0.15 + drift) % (2 * Math.PI)));
+        float deck = (float) ((spin * 0.15 + drift) % (2 * Math.PI));
+        shader.safeGetUniform("Clouds").set(look.cloudCover() / 255.0f, deck);
         if (look.hasRing()) {
             shader.safeGetUniform("Ring").set(look.ringInner() / 50.0f, look.ringOuter() / 50.0f, 1.0f, 0.0f);
         } else {

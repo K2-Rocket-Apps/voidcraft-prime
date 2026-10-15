@@ -22,7 +22,7 @@ import java.util.Optional;
  * <p>The looks are bytes so the wire stays small: each scale is stated beside its field.
  *
  * @param category what the surface is drawn as
- * @param spinAxis the body's spin axis, a unit vector in world axes
+ * @param spinAxis the body's spin axis, a unit vector in world axes, tilted from up toward +Z or -Z only
  * @param spinAngleRadians how far the body has turned about its axis when the sky was built, in [0, 2π)
  * @param spinRadiansPerTick how fast it turns; the client advances the angle by this each tick
  * @param sunward the unit direction from the body to its star; empty for a star, or a body with none
@@ -53,6 +53,12 @@ public record BodyPresentation(
     /** How far a unit vector may drift from unit length before it is refused. */
     public static final double UNIT_TOLERANCE = 1.0e-5;
 
+    /**
+     * The most bodies one sky presents. Sol has six; more are drawn as plain discs, largest kept, so the sky's worst
+     * case stays inside ADR-0003's mean budget ({@code SkyProjectionCodec#MAX_PRESENTATIONS_BYTES}).
+     */
+    public static final int MAX_PER_SKY = 7;
+
     /** The fastest turn accepted: a quarter turn a tick is already a blur. */
     public static final double MAX_SPIN_RADIANS_PER_TICK = Math.PI / 2.0;
 
@@ -61,6 +67,9 @@ public record BodyPresentation(
         Objects.requireNonNull(spinAxis, "spinAxis");
         Objects.requireNonNull(sunward, "sunward");
         unit("spin axis", spinAxis);
+        if (Math.abs(spinAxis.x()) > UNIT_TOLERANCE) {
+            throw new IllegalArgumentException("a spin axis tilts from up toward +Z or -Z only, got x " + spinAxis.x());
+        }
         sunward.ifPresent(direction -> unit("sunward", direction));
         if (!Double.isFinite(spinAngleRadians) || spinAngleRadians < 0.0 || spinAngleRadians >= 2.0 * Math.PI + 1e-6) {
             throw new IllegalArgumentException("spin angle must be in [0, 2π), got " + spinAngleRadians);

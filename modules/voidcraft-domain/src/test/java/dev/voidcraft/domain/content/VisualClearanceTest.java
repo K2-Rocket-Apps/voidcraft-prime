@@ -73,23 +73,29 @@ class VisualClearanceTest {
     }
 
     @Test
-    @DisplayName("a moon inside its planet's drawn body is refused, naming the planet")
-    void moonInsideItsPlanet() {
+    @DisplayName("a moon too big for its orbit is refused naming its planet; a planet over its moon names the moon")
+    void moonAndPlanet() {
         Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
-        looks.put(EARTH, sized(23_000_000_000L));
-        looks.put(LUNA, sized(3_000_000_000L));
+        looks.put(EARTH, sized(16_000_000_000L));
+        looks.put(LUNA, sized(9_000_000_000L));
         VisualClearance.Admission admission = admit(looks, List.of(), List.of());
         assertTrue(admission.looks().containsKey(EARTH));
         assertTrue(!admission.looks().containsKey(LUNA));
         assertEquals(SpaceFaultCode.VISUAL_OVERLAP, admission.refusals().get(0).code());
         assertTrue(admission.refusals().get(0).detail().contains("sol/earth"), admission.refusals().get(0).detail());
+
+        VisualClearance.Admission swallowed = admit(Map.of(EARTH, sized(23_000_000_000L)), List.of(), List.of());
+        assertTrue(swallowed.looks().isEmpty());
+        assertTrue(swallowed.refusals().get(0).detail().contains("its moon voidcraft:sol/luna"),
+                swallowed.refusals().get(0).detail());
     }
 
     @Test
-    @DisplayName("two planets whose drawn orbits touch are refused: the later look is dropped")
+    @DisplayName("two planets whose drawn orbits touch are refused: the later look is dropped, naming the first")
     void planetsWhoseOrbitsTouch() {
         Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
-        looks.put(VENUS, sized(20_000_000_000L));
+        // Venus at 150 km stays clear of the Moon's sweep round the Sun; Earth at 250 km reaches into Venus's.
+        looks.put(VENUS, sized(15_000_000_000L));
         looks.put(EARTH, sized(25_000_000_000L));
         VisualClearance.Admission admission = admit(looks, List.of(), List.of());
         assertTrue(admission.looks().containsKey(VENUS));

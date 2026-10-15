@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
  * ADR-0126 D3: the space dimension keeps a forced-bright lightmap, so hulls stay readable with no sky light, but not
- * the green cast vanilla gives a forced-bright lightmap (it was made for the End's sky). In {@code voidcraft:space} only,
+ * the green cast vanilla gives a forced-bright lightmap (it was made for the End's sky). In
+ * {@code voidcraft:space} only,
  * the green channel of that blend is left at one: every other dimension is untouched.
  */
 @Mixin(LightTexture.class)
