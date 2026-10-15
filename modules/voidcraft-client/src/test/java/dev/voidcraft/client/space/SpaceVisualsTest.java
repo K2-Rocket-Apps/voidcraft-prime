@@ -133,6 +133,17 @@ class SpaceVisualsTest {
             assertEquals(1.0, SunVisibility.of(behind, false).orElseThrow().visible(), 1.0e-12);
             assertTrue(SunVisibility.of(SkyProjection.omitted(), false).isEmpty());
         }
+
+        @Test
+        @DisplayName("a star sent without its presentation has no depth rank, so nothing is said to eclipse it")
+        void noRankNoEclipse() {
+            WorldVector toSun = new WorldVector(0, 0, 1);
+            CelestialProjection plainStar = new CelestialProjection(new CelestialKey("voidcraft", "sol"),
+                    CelestialKind.STAR, toSun, 0.05, SpaceLod.NEAR_FIELD, SkyAppearance.STAR_YELLOW, Optional.empty());
+            SkyProjection sky = new SkyProjection(true, 1L, List.of(plainStar,
+                    presented("sol/earth", CelestialKind.PLANET, toSun, 0.2, SurfaceCategory.TERRAN, 1)), 0);
+            assertEquals(1.0, SunVisibility.of(sky, false).orElseThrow().visible(), 1.0e-12);
+        }
     }
 
     @Nested

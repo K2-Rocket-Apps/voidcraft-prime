@@ -228,3 +228,25 @@ capture record, with every picture and its pass or fail against these goals, is 
 - **Software-rendered evidence only.** No real-GPU frame time was measured in this container.
 - **Shader packs.** With an active pack the cube bodies and the sunlight pass fall back, and no shader-pack
   compatibility is claimed.
+
+## 8. Review record
+
+An independent review ran in a separate agent context with its own brief: the wire, authority and disclosure, the
+pack's validation, and the client's resource lifetimes. It found real defects. Each one below was fixed and
+re-verified by running the named tests or the in-game capture again:
+
+| Finding | Fix | Re-verified by |
+|---|---|---|
+| The tilt byte truncated, so a tilt of -π decoded far from where it was sent | rounds over the whole turn, `/256` on decode | `SkyProjectionCodecTest` |
+| `SkyProjector`'s burst allowance left out the presentations, so a full sky could exceed it | `BURST_BYTES` includes `MAX_PRESENTATIONS_BYTES` | `SpaceSkyServiceTest` |
+| `VisualClearance` judged looks in the map's order, so which of two clashing bodies was refused could change | judges in the registry's order | `VisualClearanceTest.deterministicOrder` |
+| A moon's moon was checked only against its direct parent | every ancestor, and other systems' bodies | `VisualClearanceTest.grandparent` |
+| Two ring edges closer than the wire's step quantised to one value, and the presentation refused itself | the outer edge stays at least one step beyond the inner | `SpacePresentationTest.closeRingEdges` |
+| A failed backdrop painting was retried every frame and logged nothing useful | painted once, failure logged once, the sky drawn without it | the in-game capture |
+| An eclipse was computed against a star with no presentation, from no depth rank | no eclipse without the star's rank | `SpaceVisualsTest.noRankNoEclipse` |
+| The ADR's disclosure text claimed `sunward` adds no range; it gives the ratio of two body ranges | the text states the ratio plainly | the ADR, D2 |
+
+The new test for the presentation cap (`SpacePresentationTest.presentationCapKeepsTheStar`) then found one more: with
+more than seven presented bodies the star lost its presentation, because bodies over the cap still counted against
+it. The cap now reserves the stars' places. The same family of model did the review; no cross-model review was asked
+for (AGENTS.md).

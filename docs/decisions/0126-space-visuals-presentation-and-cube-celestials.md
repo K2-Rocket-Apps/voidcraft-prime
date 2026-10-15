@@ -80,8 +80,9 @@ approved target is missed:
 ## Decision D2: a body presentation on the wire, and what it discloses
 
 `CelestialProjection` gains `Optional<BodyPresentation> presentation`. It is present for stars, planets and moons,
-and `SkyProjectionCodec` moves to version 5, adding a presence byte per body and 46 bytes per presentation. A
-presentation carries:
+and `SkyProjectionCodec` moves to version 5: a presence bit in each body's appearance byte, and 21 quantised bytes per
+presentation. A sky presents at most `BodyPresentation.MAX_PER_SKY` (7) bodies, stars first and then the largest; the
+rest are drawn as plain discs. A presentation carries:
 - the surface category;
 - the spin axis, the spin angle at the sky's tick, and the spin rate;
 - `sunward`, the unit direction from the body to its star;
@@ -95,7 +96,6 @@ presentation carries:
   range between celestial bodies, which is disclosed here deliberately: the absolute scale still comes only from the
   apparent size ADR-0025 already accepted, and none of this applies to ships, stations or content, which carry no
   presentation. (Stated plainly after the independent review.)
-  not a range.
 - `depthRank` is an ordering, coarser than the apparent sizes that already rank most bodies.
 
 `SkyProjectionCodecTest.presentationIsNotPositional` pins that the record names no position, distance, range,
@@ -209,9 +209,11 @@ dimension change, and a frame older than 20 s is not shown.
 
 ## Consequences
 
-- **Wire size.** The sky wire grows by 1 byte per body and 46 per presented body. Sol's six presented bodies add
-  282 bytes per sky. The worst case (64 presented bodies at the longest keys) is 12,688 bytes, inside ADR-0003 D5's
-  16 KiB per-tick ceiling (`SkyProjectionCodecTest.worstCaseIsExact`).
+- **Wire size.** A plain body costs what it did; each presented body adds 21 bytes, so Sol's six (the Sun, four
+  planets and New Luna) add 126 bytes per sky. The worst case (64 bodies at the longest keys, 7 presented) is
+  16 + 64 × 151 + 7 × 21 = 9,827 bytes, and at the sky's refresh that is 4,913.5 B/s against ADR-0003's sky share of
+  4,915.2 B/s (`SkyProjectionCodecTest`, `SpaceSkyServiceTest`). The cap of 7 is what makes that fit: it is a budget
+  limit, not a taste.
 - **Version handshake.** A version 4 client is refused a version 5 sky, says so once, and draws its own stars.
 - **Pack schema.** The pack's schema stays 1. The new keys are optional and strictly validated: an unknown key under
   `look`, `rotation`, `atmosphere` or `ring` refuses the file, and a bad value drops the element by name.
