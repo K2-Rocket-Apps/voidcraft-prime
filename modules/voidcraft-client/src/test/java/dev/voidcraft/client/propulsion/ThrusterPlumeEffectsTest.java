@@ -17,10 +17,38 @@ import org.junit.jupiter.api.Test;
 
 class ThrusterPlumeEffectsTest {
 
+    @Test
+    void onlyFreshPublishedBurnsMayDepositNewTrailPoints() {
+        ThrusterPlumeEffects store = new ThrusterPlumeEffects();
+        store.accept(SHIP, List.of(plume(0, 1)), 10);
+        assertEquals(1, store.freshExhaust(10).get(0).plumes().size());
+
+        store.accept(SHIP, List.of(), 11);
+        assertTrue(store.freshExhaust(11).isEmpty());
+        assertFalse(store.exhaust(11, 0).isEmpty(), "the old jet may still fade visually");
+
+        store.accept(SHIP, List.of(plume(0, 1)), 20);
+        assertTrue(store.freshExhaust(20 + ThrusterPlumeCadence.CLIENT_STALE_TICKS).isEmpty());
+    }
+
     private static final long SHIP = 11L;
     private static final ModelVector AFT = new ModelVector(0.0, 0.0, 1.0);
 
     private final ThrusterPlumeEffects effects = new ThrusterPlumeEffects();
+
+    @Test
+    void thePublicationAnchorIsHeldAndReplacementsDoNotReinterpretOldFadingSamples() {
+        ModelPoint first = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        ModelPoint replacement = new ModelPoint(-28699990, 128, 12300000);
+        effects.accept(SHIP, first, List.of(plume(1, 1)), 0L);
+        var held = effects.exhaust(5, 0).get(0);
+        assertEquals(first, held.modelAnchor());
+        effects.accept(SHIP, replacement, List.of(plume(2, 1)), 5L);
+        var updated = effects.exhaust(5, 0).get(0);
+        assertEquals(replacement, updated.modelAnchor());
+        assertEquals(1, updated.plumes().size(), "old fade samples cannot acquire the replacement origin");
+        assertEquals(plume(2, 1), updated.plumes().get(0).sample());
+    }
 
     private static ActuatorPlumeSample plume(double x, double magnitude) {
         return ActuatorPlumeSample.of(
