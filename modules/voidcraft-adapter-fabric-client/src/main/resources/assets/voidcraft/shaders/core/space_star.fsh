@@ -15,7 +15,7 @@ uniform float HalfExtent;
 uniform vec3 CoreColor;
 uniform vec4 CoronaColor;   // rgb, reach in half-extents beyond the surface
 uniform vec2 Glare;         // strength, the smallest glare radius in radians
-uniform vec4 Texel;
+uniform vec4 Texel;           // atlas width, height, 1 to sample whole texels, the drawn square's reach in radians
 uniform float Opacity;
 
 out vec4 fragColor;
@@ -109,7 +109,11 @@ void main() {
     float size = max(atan(h), Glare.y);
     float near = size * size / (angle * angle + size * size * 0.35);
     float wide = exp(-angle / (size * 4.5));
+    // Fade every layer to nothing before the edge of the square it is drawn on (Texel.w, its reach in radians),
+    // so no edge of that square ever shows.
+    float edge = 1.0 - smoothstep(Texel.w * 0.55, Texel.w * 0.95, angle);
     light += mix(CoronaColor.rgb, CoreColor, 0.55) * Glare.x * (near * 0.55 + wide * 0.35);
+    light *= edge;
 
     vec3 colour = light * Opacity;
     if (max(colour.r, max(colour.g, colour.b)) < 0.002) {

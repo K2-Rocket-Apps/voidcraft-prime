@@ -24,7 +24,8 @@ import java.util.Optional;
  * @param category what the surface is drawn as
  * @param spinAxis the body's spin axis, a unit vector in world axes, tilted from up toward +Z or -Z only
  * @param spinAngleRadians how far the body has turned about its axis when the sky was built, in [0, 2π)
- * @param spinRadiansPerTick how fast it turns; the client advances the angle by this each tick
+ * @param spinRadiansPerTick how fast it turns, never negative (a retrograde body is tilted past a quarter turn);
+ *     the client advances the angle by this each tick
  * @param sunward the unit direction from the body to its star; empty for a star, or a body with none
  * @param depthRank 0 for the farthest presented body of the sky, rising toward the observer
  * @param atmosphereRgb the atmosphere's colour, {@code 0xRRGGBB}
@@ -74,7 +75,8 @@ public record BodyPresentation(
         if (!Double.isFinite(spinAngleRadians) || spinAngleRadians < 0.0 || spinAngleRadians >= 2.0 * Math.PI + 1e-6) {
             throw new IllegalArgumentException("spin angle must be in [0, 2π), got " + spinAngleRadians);
         }
-        if (!Double.isFinite(spinRadiansPerTick) || Math.abs(spinRadiansPerTick) > MAX_SPIN_RADIANS_PER_TICK) {
+        if (!Double.isFinite(spinRadiansPerTick) || spinRadiansPerTick < 0.0
+                || spinRadiansPerTick > MAX_SPIN_RADIANS_PER_TICK) {
             throw new IllegalArgumentException("spin rate is out of range: " + spinRadiansPerTick);
         }
         unsignedByte("depth rank", depthRank);
@@ -109,9 +111,14 @@ public record BodyPresentation(
                 (int) Math.round(look.atmosphereDensityPermille() * 255.0 / 1_000.0),
                 (int) Math.round(look.atmosphereThicknessPermille() * 510.0 / 1_000.0),
                 (int) Math.round(look.cloudCoverPermille() * 255.0 / 1_000.0),
-                look.hasRing() ? Math.max(1, Math.min(254, look.ringInnerPermille() / 20)) : 0,
-                look.hasRing() ? Math.max(2, Math.min(255, look.ringOuterPermille() / 20)) : 0,
+                look.hasRing() ? ringInner(look) : 0,
+                look.hasRing() ? Math.max(ringInner(look) + 1, Math.min(255, look.ringOuterPermille() / 20)) : 0,
                 look.ringRgb());
+    }
+
+    /** A ring's inner edge in the wire's steps (a fiftieth of the radius), leaving room for an outer edge beyond it. */
+    private static int ringInner(BodyLook look) {
+        return Math.max(1, Math.min(254, look.ringInnerPermille() / 20));
     }
 
     /**

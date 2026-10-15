@@ -175,15 +175,30 @@ public final class SpaceInterestManager {
     }
 
     /**
-     * Keeps a presentation on the largest {@link BodyPresentation#MAX_PER_SKY} presented bodies, in the list's own
-     * order (largest apparent size first), and draws the rest as plain discs, so the sky's worst case stays inside
-     * its budget (ADR-0126 D2).
+     * Keeps a presentation on every star and then the largest presented bodies, {@link BodyPresentation#MAX_PER_SKY}
+     * in all, in the list's own order (largest apparent size first), and draws the rest as plain discs, so the sky's
+     * worst case stays inside its budget (ADR-0126 D2).
      */
     private static void keepPresentationCap(List<CelestialProjection> projections) {
-        int kept = 0;
+        // Stars first: the star is what lights everything else and what an eclipse is measured against, so it keeps
+        // its presentation whatever else the sky holds.
+        int stars = 0;
+        int others = 0;
+        int starLimit = BodyPresentation.MAX_PER_SKY;
+        for (CelestialProjection projection : projections) {
+            if (projection.presentation().isPresent() && projection.kind() == CelestialKind.STAR) {
+                stars++;
+            }
+        }
+        int otherLimit = BodyPresentation.MAX_PER_SKY - Math.min(stars, starLimit);
+        stars = 0;
         for (int index = 0; index < projections.size(); index++) {
             CelestialProjection projection = projections.get(index);
-            if (projection.presentation().isPresent() && ++kept > BodyPresentation.MAX_PER_SKY) {
+            if (projection.presentation().isEmpty()) {
+                continue;
+            }
+            boolean keep = projection.kind() == CelestialKind.STAR ? ++stars <= starLimit : ++others <= otherLimit;
+            if (!keep) {
                 projections.set(index, projection.withPresentation(Optional.empty()));
             }
         }

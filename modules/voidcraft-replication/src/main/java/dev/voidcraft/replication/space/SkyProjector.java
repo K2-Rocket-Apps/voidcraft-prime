@@ -106,10 +106,12 @@ public final class SkyProjector {
 
     /**
      * The most a bucket holds, and so the largest burst: a worst-case sky of the standard policy, 64
-     * bodies at the longest keys (9,680 bytes), which is under ADR-0003 D5's 16 KiB per tick.
+     * bodies at the longest keys and seven of them presented (9,827 bytes, ADR-0126), which is under ADR-0003 D5's
+     * 16 KiB per tick.
      */
     public static final double BURST_BYTES = SkyProjectionCodec.HEADER_BYTES
-            + (double) LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES;
+            + (double) LodPolicy.standard().maxProjectedBodies() * SkyProjectionCodec.MAX_BODY_BYTES
+            + SkyProjectionCodec.MAX_PRESENTATIONS_BYTES;
 
     private record Sent(long revision, long contentRevision, SectorIndex sector, int radiusSectors, long bucket,
             long visibilityVersion, long aboard, long tick, WorldPoint at) {

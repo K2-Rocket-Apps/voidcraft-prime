@@ -137,4 +137,29 @@ class SpacePresentationTest {
         assertEquals(0, sun);
         assertTrue(luna < earth, "the moon behind Earth is drawn before it");
     }
+
+    @Test
+    @DisplayName("a ring whose edges are closer than the wire's step still projects, outer edge beyond the inner")
+    void closeRingEdges() {
+        looks.replace(Map.of(EARTH, new BodyLook(16_000_000_000L, 0L, 0L, 0, SurfaceCategory.GAS_GIANT, 0, 0, 0, 0,
+                1_300, 1_310, 0xC8B08A)));
+        BodyPresentation earth = find(interest.project(new WorldPoint(150_000, 0, 0), 1, 0L).orElseThrow().bodies(),
+                EARTH).presentation().orElseThrow();
+        assertTrue(earth.ringOuter() > earth.ringInner());
+    }
+
+    @Test
+    @DisplayName("more presented bodies than the cap: the star keeps its presentation, the smallest lose theirs")
+    void presentationCapKeepsTheStar() {
+        for (int i = 0; i < 9; i++) {
+            registry.addBody(CelestialBody.orbiting(new CelestialKey("voidcraft", "sol/p" + i), CelestialKind.PLANET,
+                    SOL, OrbitElements.flat(SOL, 30_000_000_000L + i * 1_000_000_000L, 24_000L, 0L),
+                    2_000_000_000L));
+        }
+        List<CelestialProjection> sky = interest.project(new WorldPoint(150_000, 0, 0), 1, 0L).orElseThrow()
+                .bodies();
+        assertEquals(BodyPresentation.MAX_PER_SKY,
+                sky.stream().filter(projection -> projection.presentation().isPresent()).count());
+        assertTrue(find(sky, SOL).presentation().isPresent(), "the star always keeps its presentation");
+    }
 }

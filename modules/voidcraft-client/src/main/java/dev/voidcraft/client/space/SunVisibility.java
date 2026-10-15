@@ -1,7 +1,6 @@
 package dev.voidcraft.client.space;
 
 import dev.voidcraft.contract.space.SkyProjection;
-import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.space.WorldVector;
@@ -16,6 +15,10 @@ import java.util.Optional;
  * of the farther one it covers. The depth ranks the server sends say which is nearer. So a ship that
  * flies into a planet's shadow goes dark because the client sees the planet cover the star, exactly as
  * a crew member at a window would.
+ *
+ * <p>The test uses the sky as sent, not the glided picture ({@code SkySmoother}): for up to the glide's two seconds
+ * after a new sky the light can lead the drawn discs by the distance a body moved, which at orbital speed is a few
+ * hundredths of a degree from the Cradle.
  *
  * <p>Discs are compared in the small-angle plane, which is exact enough well past the sizes a star
  * shows. A cube is treated as the disc of its inscribed radius, the size the server reports.
@@ -56,8 +59,14 @@ public final class SunVisibility {
         if (star == null) {
             return Optional.empty();
         }
-        int starRank = star.presentation().map(BodyPresentation::depthRank).orElse(-1);
         double visible = 1.0;
+        if (star.presentation().isEmpty()) {
+            // Without the star's depth rank nothing can be said to stand in front of it: no eclipse rather than a
+            // false one.
+            return Optional.of(new Sunlight(star.direction(), star.angularRadiusRadians(),
+                    SkyPalette.rgbOf(star.appearance(), colorSafe), visible));
+        }
+        int starRank = star.presentation().get().depthRank();
         for (CelestialProjection body : sky.bodies()) {
             if (body == star || body.presentation().isEmpty() || body.kind() == CelestialKind.STAR) {
                 continue;

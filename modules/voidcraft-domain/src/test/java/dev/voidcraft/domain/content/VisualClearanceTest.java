@@ -114,4 +114,34 @@ class VisualClearanceTest {
                 List.of(new VisualClearance.KeepClear("the match arena", new WorldPoint(1_500_000, 0, 0), 400)));
         assertTrue(arena.refusals().get(0).detail().contains("the match arena"));
     }
+
+    @Test
+    @DisplayName("the judging order is the registry's, not the map's: one look is refused whatever order it came in")
+    void deterministicOrder() {
+        Map<CelestialKey, BodyLook> venusFirst = new LinkedHashMap<>();
+        venusFirst.put(VENUS, sized(15_000_000_000L));
+        venusFirst.put(EARTH, sized(25_000_000_000L));
+        Map<CelestialKey, BodyLook> earthFirst = new LinkedHashMap<>();
+        earthFirst.put(EARTH, sized(25_000_000_000L));
+        earthFirst.put(VENUS, sized(15_000_000_000L));
+        assertEquals(admit(venusFirst, List.of(), List.of()).looks().keySet(),
+                admit(earthFirst, List.of(), List.of()).looks().keySet());
+        assertEquals(admit(venusFirst, List.of(), List.of()).looks().keySet(),
+                admit(Map.copyOf(earthFirst), List.of(), List.of()).looks().keySet());
+    }
+
+    @Test
+    @DisplayName("a moon whose sweep reaches its grandparent star is refused, naming the star")
+    void grandparent() {
+        registry.addBody(CelestialBody.orbiting(new CelestialKey("voidcraft", "sol/vulcan"), CelestialKind.PLANET, SOL,
+                OrbitElements.flat(SOL, 3_000_000_000L, 4_000L, 0L), 1_000_000L));
+        CelestialKey moonlet = new CelestialKey("voidcraft", "sol/vulcan/moonlet");
+        registry.addBody(CelestialBody.orbiting(moonlet, CelestialKind.MOON, SOL,
+                OrbitElements.flat(new CelestialKey("voidcraft", "sol/vulcan"), 2_000_000_000L, 1_000L, 0L), 100_000L));
+        // The moonlet sweeps 10 to 50 km from the Sun; drawn 8 km across, it reaches the Sun's 7 km.
+        VisualClearance.Admission admission = admit(Map.of(moonlet, sized(400_000_000L)), List.of(), List.of());
+        assertTrue(admission.looks().isEmpty(), admission.toString());
+        assertTrue(admission.refusals().get(0).detail().contains("ancestor voidcraft:sol"),
+                admission.refusals().get(0).detail());
+    }
 }

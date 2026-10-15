@@ -90,8 +90,11 @@ presentation carries:
 
 **What this discloses.** ADR-0025 D8's rule (no position and no range) holds:
 - The spin is a body's own and is the same for every observer.
-- `sunward`, with the observer's directions to the star and the body, closes a triangle whose *scale* is already
-  given by the apparent size. ADR-0025 accepted apparent size as a range cue by nature, so `sunward` adds a shape,
+- `sunward`, with the observer's directions to the star and to the body, closes a triangle whose angles give the
+  *ratio* of the observer's distances to the two (by the law of sines), with no radius needed. That is a relative
+  range between celestial bodies, which is disclosed here deliberately: the absolute scale still comes only from the
+  apparent size ADR-0025 already accepted, and none of this applies to ships, stations or content, which carry no
+  presentation. (Stated plainly after the independent review.)
   not a range.
 - `depthRank` is an ordering, coarser than the apparent sizes that already rank most bodies.
 

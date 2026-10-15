@@ -42,6 +42,8 @@ public final class SpaceShaders {
             body = null;
             star = null;
             sunlight = null;
+            // A reload may have changed a resource pack's body maps: paint and read them again.
+            SpaceTextures.release();
             load(context, "space_body", shader -> body = shader);
             load(context, "space_star", shader -> star = shader);
             load(context, "space_sunlight", shader -> sunlight = shader);

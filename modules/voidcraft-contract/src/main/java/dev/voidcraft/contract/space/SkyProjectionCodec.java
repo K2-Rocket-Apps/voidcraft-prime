@@ -237,7 +237,7 @@ public final class SkyProjectionCodec {
         out.writeByte(presentation.category().ordinal());
         WorldVector axis = presentation.spinAxis();
         double tilt = Math.atan2(axis.z(), axis.y());
-        out.writeByte((int) Math.round((tilt + Math.PI) / (2.0 * Math.PI) * 255.0));
+        out.writeByte((int) (Math.round((tilt + Math.PI) / (2.0 * Math.PI) * 256.0) & 0xFF));
         out.writeShort((int) (Math.round(presentation.spinAngleRadians() / (2.0 * Math.PI) * 65_536.0) & 0xFFFF));
         long period = presentation.spinRadiansPerTick() == 0.0 ? 0L
                 : Math.max(4L, Math.min(0xFFFFFFL,
@@ -269,7 +269,7 @@ public final class SkyProjectionCodec {
         if (category >= CATEGORIES.length) {
             throw new MalformedSkyProjectionException("unknown surface category ordinal");
         }
-        double tilt = in.readUnsignedByte() / 255.0 * 2.0 * Math.PI - Math.PI;
+        double tilt = in.readUnsignedByte() / 256.0 * 2.0 * Math.PI - Math.PI;
         double angle = in.readUnsignedShort() / 65_536.0 * 2.0 * Math.PI;
         long period = ((long) in.readUnsignedByte() << 16) | in.readUnsignedShort();
         if (period != 0L && period < 4L) {

@@ -196,30 +196,27 @@ drive() {
     witness look voidcraft:sol/earth 0 -55 || true
     shoot earth-air 4
 
-    # A hull in sunlight, then the same hull in Earth's shadow.
+    # A hull in sunlight, then the same hull in Earth's shadow: a deck and a tower built between the camera and
+    # Earth, so one shot pitched a little down holds both.
     ask_game_time
     t="$(read_game_time)"
     at="$(viewpoint earth-lit-3 "$((t + 60))")"
     stand "${at}"
     sleep 4
-    echo "execute in voidcraft:space positioned ${at} run fill ~6 ~-4 ~-5 ~14 ~3 ~5 minecraft:light_gray_concrete"
-    echo "execute in voidcraft:space positioned ${at} run fill ~7 ~-3 ~-4 ~13 ~2 ~4 minecraft:air"
-    echo "execute in voidcraft:space positioned ${at} run fill ~5 ~-6 ~-2 ~16 ~-5 ~2 minecraft:smooth_quartz"
-    echo "execute in voidcraft:space positioned ${at} run setblock ~6 ~0 ~0 minecraft:sea_lantern"
-    sleep 3
-    witness look voidcraft:sol/earth 25 10 || true
+    python3 -I verification/space-visuals/viewpoint.py hull earth-lit-3 "$((t + 60))"
+    sleep 4
+    witness look voidcraft:sol/earth 0 14 || true
     shoot hull-sunlit 4
     ask_game_time
     t="$(read_game_time)"
     at="$(viewpoint earth-shadow "$((t + 60))")"
     stand "${at}"
     sleep 4
-    echo "execute in voidcraft:space positioned ${at} run fill ~6 ~-4 ~-5 ~14 ~3 ~5 minecraft:light_gray_concrete"
-    echo "execute in voidcraft:space positioned ${at} run fill ~5 ~-6 ~-2 ~16 ~-5 ~2 minecraft:smooth_quartz"
-    sleep 3
+    python3 -I verification/space-visuals/viewpoint.py hull earth-shadow "$((t + 60))"
+    sleep 4
     witness look voidcraft:sol 0 0 || true
     shoot eclipse 4
-    witness look voidcraft:sol/earth 25 10 || true
+    witness look voidcraft:sol/earth 0 14 || true
     shoot hull-eclipse 3
 
     witness report done || true

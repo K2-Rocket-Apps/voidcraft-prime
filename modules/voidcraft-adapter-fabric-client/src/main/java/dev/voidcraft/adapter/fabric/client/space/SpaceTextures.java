@@ -8,8 +8,10 @@ import dev.voidcraft.model.celestial.SurfaceCategory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -23,13 +25,15 @@ import org.slf4j.LoggerFactory;
  * The space sky's GPU textures (ADR-0126 D3, D4): the galaxy backdrop and one face atlas per body.
  *
  * <p>Pictures are painted by the pure classes in {@code voidcraft-client}; this class only uploads them.
- * The backdrop is painted once on a background thread, since it is half a million pixels, and the sky draws
- * no backdrop until it is ready. A body's atlas is small and painted on first sight.
+ * Both are painted on a background thread: the backdrop is two million pixels and a body's atlas a hundred thousand
+ * (six faces of {@link CelestialTextures#FACE} squared), each taking far longer than a frame. Until a picture is
+ * ready the sky draws no backdrop, and the body as its plain disc.
  *
  * <p><b>A resource pack may replace a body's map</b> at {@code voidcraft:textures/space/body/<ns>/<path>.png}, in
  * the {@link CelestialTextures} layout; a file of the wrong size is ignored and named once.
  *
- * <p>Render thread only. {@link #release} frees everything, on disconnect and on resource reload.
+ * <p>Render thread only. {@link #release} frees everything, on disconnect and on resource reload
+ * ({@link SpaceShaders} calls it from the reload's shader registration).
  */
 final class SpaceTextures {
 
@@ -43,70 +47,127 @@ final class SpaceTextures {
     private static final int MAX_BODIES = 48;
 
     private static CompletableFuture<int[]> backdropPainting;
-    private static boolean backdropColorSafe;
+    private static boolean paintingColorSafe;
     private static DynamicTexture backdrop;
-    private static final Map<CelestialKey, DynamicTexture> BODIES = new HashMap<>();
+    private static boolean backdropColorSafe;
+    private static boolean backdropFailed;
+    private static final Map<CelestialKey, Atlas> BODIES = new HashMap<>();
+    private static final Map<CelestialKey, CompletableFuture<int[]>> PAINTING = new HashMap<>();
+    private static final Set<CelestialKey> FAILED = new HashSet<>();
+
+    /**
+     * One body's face atlas on the GPU and its size, which the shader needs to draw whole texels.
+     *
+     * @param id the texture id
+     * @param width its width in texels
+     * @param height its height in texels
+     */
+    record Atlas(int id, int width, int height) {
+    }
+
+    private static final Map<CelestialKey, DynamicTexture> TEXTURES = new HashMap<>();
 
     private SpaceTextures() {
     }
 
     /**
      * @param colorSafe whether the backdrop should use the colour-safe palette
-     * @return the backdrop's texture id, once it is painted
+     * @return the backdrop's texture id, once a painting is ready; the previous palette's picture is shown while
+     *     the new one paints
      */
     static Optional<Integer> backdrop(boolean colorSafe) {
-        if (backdrop != null && backdropColorSafe == colorSafe) {
-            return Optional.of(backdrop.getId());
-        }
-        if (backdropPainting == null || backdropColorSafe != colorSafe) {
-            backdropColorSafe = colorSafe;
-            backdropPainting = CompletableFuture.supplyAsync(
-                    () -> GalaxyBackdrop.paint(BACKDROP_WIDTH, BACKDROP_HEIGHT, colorSafe), Util.backgroundExecutor());
-            return backdrop == null ? Optional.empty() : Optional.of(backdrop.getId());
-        }
-        if (!backdropPainting.isDone()) {
-            return backdrop == null ? Optional.empty() : Optional.of(backdrop.getId());
-        }
-        int[] pixels = backdropPainting.getNow(null);
-        backdropPainting = null;
-        if (pixels == null) {
+        if (backdropFailed) {
             return Optional.empty();
         }
-        if (backdrop != null) {
-            backdrop.close();
+        boolean current = backdrop != null && backdropColorSafe == colorSafe;
+        if (!current && (backdropPainting == null || paintingColorSafe != colorSafe)) {
+            paintingColorSafe = colorSafe;
+            backdropPainting = CompletableFuture.supplyAsync(
+                    () -> GalaxyBackdrop.paint(BACKDROP_WIDTH, BACKDROP_HEIGHT, colorSafe), Util.backgroundExecutor());
         }
-        backdrop = upload(pixels, BACKDROP_WIDTH, BACKDROP_HEIGHT, true);
-        return Optional.of(backdrop.getId());
+        if (backdropPainting != null && backdropPainting.isDone()) {
+            CompletableFuture<int[]> done = backdropPainting;
+            backdropPainting = null;
+            if (done.isCompletedExceptionally() || done.isCancelled()) {
+                backdropFailed = true;
+                LOGGER.warn("The galaxy backdrop could not be painted; space is drawn without it",
+                        done.handle((pixels, failure) -> failure).join());
+                return Optional.empty();
+            }
+            if (backdrop != null) {
+                backdrop.close();
+            }
+            backdrop = upload(done.join(), BACKDROP_WIDTH, BACKDROP_HEIGHT, true);
+            backdropColorSafe = paintingColorSafe;
+        }
+        return backdrop == null ? Optional.empty() : Optional.of(backdrop.getId());
     }
 
     /**
      * @param key the body
      * @param category its surface
-     * @return its face atlas's texture id
+     * @return its face atlas, or empty while it is being painted (the sky then draws the body's plain disc)
      */
-    static int body(CelestialKey key, SurfaceCategory category) {
-        DynamicTexture texture = BODIES.get(key);
-        if (texture == null) {
-            if (BODIES.size() >= MAX_BODIES) {
-                BODIES.values().forEach(DynamicTexture::close);
-                BODIES.clear();
-            }
-            texture = override(key).orElseGet(() -> upload(CelestialTextures.paint(key, category),
-                    CelestialTextures.WIDTH, CelestialTextures.HEIGHT, true));
-            BODIES.put(key, texture);
+    static Optional<Atlas> body(CelestialKey key, SurfaceCategory category) {
+        Atlas atlas = BODIES.get(key);
+        if (atlas != null) {
+            return Optional.of(atlas);
         }
-        return texture.getId();
+        if (FAILED.contains(key)) {
+            return Optional.empty();
+        }
+        if (BODIES.size() >= MAX_BODIES) {
+            releaseBodies();
+        }
+        Optional<DynamicTexture> override = PAINTING.containsKey(key) ? Optional.empty() : override(key);
+        DynamicTexture texture;
+        if (override.isPresent()) {
+            texture = override.get();
+        } else {
+            CompletableFuture<int[]> painting = PAINTING.computeIfAbsent(key, ignored -> CompletableFuture
+                    .supplyAsync(() -> CelestialTextures.paint(key, category), Util.backgroundExecutor()));
+            if (!painting.isDone()) {
+                return Optional.empty();
+            }
+            PAINTING.remove(key);
+            if (painting.isCompletedExceptionally() || painting.isCancelled()) {
+                LOGGER.warn("{}'s map could not be painted; it is drawn as a disc", key,
+                        painting.handle((pixels, failure) -> failure).join());
+                // Remembered, so a failing painter is not restarted every frame.
+                FAILED.add(key);
+                return Optional.empty();
+            }
+            texture = upload(painting.join(), CelestialTextures.WIDTH, CelestialTextures.HEIGHT, true);
+        }
+        NativeImage pixels = texture.getPixels();
+        atlas = new Atlas(texture.getId(), pixels == null ? CelestialTextures.WIDTH : pixels.getWidth(),
+                pixels == null ? CelestialTextures.HEIGHT : pixels.getHeight());
+        TEXTURES.put(key, texture);
+        BODIES.put(key, atlas);
+        return Optional.of(atlas);
     }
 
-    /** Frees every texture. */
-    static void release() {
-        BODIES.values().forEach(DynamicTexture::close);
+    private static void releaseBodies() {
+        TEXTURES.values().forEach(DynamicTexture::close);
+        TEXTURES.clear();
         BODIES.clear();
+        // A painting still running finishes into nothing: its future is dropped with the map.
+        PAINTING.clear();
+        FAILED.clear();
+    }
+
+    /**
+     * Frees every texture: on disconnect, and on every resource reload (a resource pack may have added or removed a
+     * body's map, and a body's category may have changed with new content).
+     */
+    static void release() {
+        releaseBodies();
         if (backdrop != null) {
             backdrop.close();
             backdrop = null;
         }
         backdropPainting = null;
+        backdropFailed = false;
     }
 
     private static Optional<DynamicTexture> override(CelestialKey key) {

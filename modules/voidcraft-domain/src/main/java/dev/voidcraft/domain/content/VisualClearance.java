@@ -29,7 +29,8 @@ import java.util.Optional;
  * extent, atmosphere and ring included, stays clear <b>at every orbital phase</b> of:
  * <ul>
  *   <li>every other body of its system, each at its own admitted extent;
- *   <li>its parent and its parent's parent: a moon must orbit outside its planet;
+ *   <li>its parent (a moon must orbit outside its planet) and every further ancestor, whose sweep it must not
+ *       touch;
  *   <li>every content region, curated object, and any place the caller names (the match arena).
  * </ul>
  *
@@ -38,8 +39,9 @@ import java.util.Optional;
  * refused even when the bodies would never meet in phase. A refused look is dropped, so the body is
  * drawn at its true radius, and the refusal names what it would have reached.
  *
- * <p>Pure and deterministic: bodies are judged in registry order, and a look admitted earlier is
- * the extent a later one is judged against.
+ * <p>Pure and deterministic: bodies are judged in registry order (never the looks map's, whose order a
+ * copy may not keep), and a look admitted earlier is the extent a later one is judged against. Bodies of
+ * other systems are kept apart conservatively: each stays inside a ball about its own root.
  */
 public final class VisualClearance {
 
@@ -117,21 +119,23 @@ public final class VisualClearance {
         }
         Map<CelestialKey, BodyLook> admitted = new LinkedHashMap<>();
         List<ContentCatalog.Refusal> refusals = new ArrayList<>();
-        for (Map.Entry<CelestialKey, BodyLook> entry : looks.entrySet()) {
-            Sweep self = sweeps.get(entry.getKey());
-            if (self == null) {
+        // Judged in registry order, never the map's: a look admitted earlier is what a later one is judged against,
+        // so the order decides which of two conflicting looks is kept, and it must be the same on every boot.
+        for (CelestialBody body : registry.bodies()) {
+            BodyLook look = looks.get(body.key());
+            Sweep self = sweeps.get(body.key());
+            if (look == null || self == null) {
                 continue;
             }
-            double extent = (double) entry.getValue().outerExtentMetres(self.body().radiusMetres())
-                    / self.compression();
+            double extent = (double) look.outerExtentMetres(self.body().radiusMetres()) / self.compression();
             Optional<String> reached = reaches(self, extent, sweeps, extents, places);
             if (reached.isPresent()) {
-                refusals.add(new ContentCatalog.Refusal("look", entry.getKey(), SpaceFaultCode.VISUAL_OVERLAP,
+                refusals.add(new ContentCatalog.Refusal("look", body.key(), SpaceFaultCode.VISUAL_OVERLAP,
                         "its drawn extent of " + Math.round(extent) + " m could reach " + reached.get()
                                 + "; it is drawn at its true radius"));
             } else {
-                admitted.put(entry.getKey(), entry.getValue());
-                extents.put(entry.getKey(), extent);
+                admitted.put(body.key(), look);
+                extents.put(body.key(), extent);
             }
         }
         return new Admission(admitted, refusals);
@@ -140,27 +144,39 @@ public final class VisualClearance {
     private static Optional<String> reaches(Sweep self, double extent, Map<CelestialKey, Sweep> sweeps,
             Map<CelestialKey, Double> extents, List<KeepClear> places) {
         for (Sweep other : sweeps.values()) {
-            if (other == self || !other.root().equals(self.root())) {
+            if (other == self) {
                 continue;
             }
             double otherExtent = extents.get(other.body().key());
-            if (isAncestor(other, self, sweeps)) {
-                if (self.parent().equals(Optional.of(other.body().key()))
-                        && self.orbitRadius() - extent - otherExtent <= 0.0) {
+            if (!other.root().equals(self.root())) {
+                // Another system: each body stays inside a ball about its own root, and two balls apart are clear.
+                double apart = other.root().minus(self.root()).length();
+                if (apart <= self.maximum() + extent + other.maximum() + otherExtent) {
+                    return Optional.of("the bodies of the system round " + other.body().system()
+                            + ", whose sweep it could cross");
+                }
+                continue;
+            }
+            boolean otherIsAncestor = isAncestor(other, self, sweeps);
+            boolean selfIsAncestor = isAncestor(self, other, sweeps);
+            if (otherIsAncestor && self.parent().equals(Optional.of(other.body().key()))) {
+                if (self.orbitRadius() - extent - otherExtent <= 0.0) {
                     return Optional.of("its parent " + other.body().key() + ", which it orbits");
                 }
                 continue;
             }
-            if (isAncestor(self, other, sweeps)) {
-                if (other.parent().equals(Optional.of(self.body().key()))
-                        && other.orbitRadius() - extent - otherExtent <= 0.0) {
+            if (selfIsAncestor && other.parent().equals(Optional.of(self.body().key()))) {
+                if (other.orbitRadius() - extent - otherExtent <= 0.0) {
                     return Optional.of("its moon " + other.body().key());
                 }
                 continue;
             }
+            // Any other pair, a grandparent and its grandchild included: their sweeps about the root must not touch.
             if (self.minimum() - extent <= other.maximum() + otherExtent
                     && other.minimum() - otherExtent <= self.maximum() + extent) {
-                return Optional.of("the orbit of " + other.body().key());
+                return Optional.of(otherIsAncestor || selfIsAncestor
+                        ? "its " + (otherIsAncestor ? "ancestor " : "descendant ") + other.body().key()
+                        : "the orbit of " + other.body().key());
             }
         }
         for (KeepClear place : places) {

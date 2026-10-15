@@ -27,7 +27,7 @@ import java.util.Objects;
 public final class CelestialTextures {
 
     /** Texels along one face's edge. */
-    public static final int FACE = 64;
+    public static final int FACE = 128;
 
     /** The atlas's width: three faces. */
     public static final int WIDTH = FACE * 3;

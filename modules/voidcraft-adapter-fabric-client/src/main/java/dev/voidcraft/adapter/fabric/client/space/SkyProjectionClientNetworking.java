@@ -52,5 +52,6 @@ public final class SkyProjectionClientNetworking {
         SkyProjectionClientState.reset();
         CelestialPass.reset();
         SpaceTextures.release();
+        TransitionFrame.release();
     }
 }

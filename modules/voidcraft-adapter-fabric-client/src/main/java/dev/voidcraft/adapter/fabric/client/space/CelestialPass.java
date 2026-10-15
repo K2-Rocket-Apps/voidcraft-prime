@@ -97,6 +97,11 @@ final class CelestialPass {
         }
         ShaderInstance shader = program.get();
         BodyPresentation look = body.presentation();
+        Optional<SpaceTextures.Atlas> painted = SpaceTextures.body(body.key(), look.category());
+        if (painted.isEmpty()) {
+            return false;
+        }
+        SpaceTextures.Atlas atlas = painted.get();
         SkySmoother.Pose pose = SMOOTHER.pose(body.key(), body.direction(), body.radiusRadians(), now);
         WorldVector centre = pose.direction();
         // The cube is one unit away and its inscribed sphere has the apparent radius: tan, as the server's atan2.
@@ -110,11 +115,11 @@ final class CelestialPass {
         if (body.star()) {
             reach = Math.max(Math.atan(half * (1.0 + 3.0 * look.atmosphereFraction()) * CORNER * 2.5),
                     Math.max(glareRadius() * 7.0, Math.atan(half) * 9.0));
-            setStarUniforms(shader, body, look, centre, half, worldToBody);
+            setStarUniforms(shader, body, look, centre, half, worldToBody, atlas, reach);
         } else {
             double ring = look.hasRing() ? look.ringOuter() / 50.0 : 0.0;
             reach = Math.atan(half * Math.max(1.0 + look.atmosphereFraction() * 1.3, ring) * CORNER);
-            setBodyUniforms(shader, body, look, centre, half, worldToBody, spin);
+            setBodyUniforms(shader, body, look, centre, half, worldToBody, spin, atlas);
         }
 
         PoseStack modelView = RenderSystem.getModelViewStack();
@@ -126,7 +131,7 @@ final class CelestialPass {
             // each other along the planes' intersection. Order is the depth ranks' job, never the depth buffer's.
             RenderSystem.disableDepthTest();
             RenderSystem.setShader(() -> shader);
-            RenderSystem.setShaderTexture(0, SpaceTextures.body(body.key(), look.category()));
+            RenderSystem.setShaderTexture(0, atlas.id());
             if (body.star()) {
                 RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
             } else {
@@ -159,7 +164,7 @@ final class CelestialPass {
     }
 
     private void setBodyUniforms(ShaderInstance shader, SkyDraw.Celestial body, BodyPresentation look,
-            WorldVector centre, double half, Matrix4f worldToBody, double spin) {
+            WorldVector centre, double half, Matrix4f worldToBody, double spin, SpaceTextures.Atlas atlas) {
         shader.safeGetUniform("WorldToBody").set(worldToBody);
         shader.safeGetUniform("BodyCentre").set((float) centre.x(), (float) centre.y(), (float) centre.z());
         shader.safeGetUniform("HalfExtent").set((float) half);
@@ -188,13 +193,14 @@ final class CelestialPass {
         int ring = look.ringRgb();
         shader.safeGetUniform("RingColor").set(((ring >> 16) & 0xFF) / 255.0f, ((ring >> 8) & 0xFF) / 255.0f,
                 (ring & 0xFF) / 255.0f);
-        shader.safeGetUniform("Texel").set((float) CelestialTextures.WIDTH, (float) CelestialTextures.HEIGHT,
-                sharpTexels(body) ? 1.0f : 0.0f, 0.0f);
+        shader.safeGetUniform("Texel").set((float) atlas.width(), (float) atlas.height(),
+                sharpTexels(body, atlas) ? 1.0f : 0.0f, 0.0f);
         shader.safeGetUniform("Opacity").set(1.0f);
     }
 
     private void setStarUniforms(ShaderInstance shader, SkyDraw.Celestial body, BodyPresentation look,
-            WorldVector centre, double half, Matrix4f worldToBody) {
+            WorldVector centre, double half, Matrix4f worldToBody, SpaceTextures.Atlas atlas,
+            double reach) {
         shader.safeGetUniform("WorldToBody").set(worldToBody);
         shader.safeGetUniform("BodyCentre").set((float) centre.x(), (float) centre.y(), (float) centre.z());
         shader.safeGetUniform("HalfExtent").set((float) half);
@@ -207,8 +213,8 @@ final class CelestialPass {
         // flashReduced caps the glare's peak; it never flickers either way.
         float glare = settings.flashReduced() ? 0.45f : 1.0f;
         shader.safeGetUniform("Glare").set(settings.secondaryPass() ? glare * 0.6f : glare, (float) glareRadius());
-        shader.safeGetUniform("Texel").set((float) CelestialTextures.WIDTH, (float) CelestialTextures.HEIGHT,
-                sharpTexels(body) ? 1.0f : 0.0f, 0.0f);
+        shader.safeGetUniform("Texel").set((float) atlas.width(), (float) atlas.height(),
+                sharpTexels(body, atlas) ? 1.0f : 0.0f, (float) Math.min(reach, BOX_ABOVE + 0.5));
         shader.safeGetUniform("Opacity").set(1.0f);
     }
 
@@ -218,8 +224,8 @@ final class CelestialPass {
     }
 
     /** Whether a face is big enough on screen that its texels should be drawn as crisp pixels. */
-    private boolean sharpTexels(SkyDraw.Celestial body) {
-        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > CelestialTextures.FACE * 1.5;
+    private boolean sharpTexels(SkyDraw.Celestial body, SpaceTextures.Atlas atlas) {
+        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > atlas.width() / 3.0 * 1.5;
     }
 
     /**

@@ -90,10 +90,9 @@ float valueNoise(vec3 p) {
     return mix(mix(a, b, f.y), mix(c, e, f.y), f.z);
 }
 
-// The cloud deck at a point on the unit cube: banks of cloud stretched along the turn, sampled on a grid of
-// the face map's own pixels so they read as part of the same pixel art.
-float cloudCover(vec3 q, float cover) {
-    vec3 cell = (floor(q * 32.0) + 0.5) / 32.0;
+// The cloud deck at a point of the deck's own frame (already snapped to the surface's pixel grid and turned by the
+// deck's drift): banks of cloud stretched along the turn.
+float cloudCover(vec3 cell, float cover) {
     vec3 stretched = vec3(cell.x * 2.2, cell.y * 5.5, cell.z * 2.2);
     float n = valueNoise(stretched + 3.1) * 0.55 + valueNoise(stretched * 2.3 + 17.0) * 0.3
             + valueNoise(stretched * 5.1 + 41.0) * 0.15;
@@ -248,7 +247,11 @@ void main() {
         if (Clouds.x > 0.0) {
             float c = cos(Clouds.y);
             float s = sin(Clouds.y);
-            vec3 q = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) / h;
+            // Snap to the face's own grid first (cells of two map texels), then turn into the deck's frame: the
+            // cloud pixels stay square on the face and the deck drifts across them rather than its grid turning.
+            float cells = Texel.x / 12.0;
+            vec3 g = (floor(p / h * cells) + 0.5) / cells;
+            vec3 q = vec3(c * g.x - s * g.z, g.y, s * g.x + c * g.z);
             float cover = cloudCover(q, Clouds.x);
             float cloudLit = hasLight > 0.5 ? lightAt(n, light) : 1.0;
             // Thick decks (Venus) take the atmosphere's tint; thin ones are white.

@@ -48,6 +48,9 @@ public record BodyLook(
     /** The farthest a ring may reach, in thousandths of the radius. */
     public static final int MAX_RING_PERMILLE = 5_000;
 
+    /** The longest turn: what the sky's wire can carry, 16,777,215 ticks, about 233 hours. */
+    public static final long MAX_ROTATION_PERIOD_TICKS = 0xFFFFFFL;
+
     /** The tilt limit: a half turn either way. */
     public static final int MAX_TILT_MILLIRADIANS = 3_142;
 
@@ -57,8 +60,10 @@ public record BodyLook(
             throw new IllegalArgumentException("visual radius must be in [0, " + CelestialBody.MAX_RADIUS_METRES
                     + "], got " + visualRadiusMetres);
         }
-        if (rotationPeriodTicks < 0) {
-            throw new IllegalArgumentException("rotation period must not be negative, got " + rotationPeriodTicks);
+        if (rotationPeriodTicks < 0 || rotationPeriodTicks > MAX_ROTATION_PERIOD_TICKS
+                || rotationPeriodTicks > 0 && rotationPeriodTicks < 4) {
+            throw new IllegalArgumentException("rotation period must be 0 or 4 to " + MAX_ROTATION_PERIOD_TICKS
+                    + " ticks, got " + rotationPeriodTicks);
         }
         if (rotationPhaseTicks < 0) {
             throw new IllegalArgumentException("rotation phase must not be negative, got " + rotationPhaseTicks);
