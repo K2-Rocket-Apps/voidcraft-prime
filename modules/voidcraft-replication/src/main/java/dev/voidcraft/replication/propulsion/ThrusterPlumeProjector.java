@@ -115,8 +115,19 @@ public final class ThrusterPlumeProjector {
      */
     public List<ActuatorPlumeSample> project(
             PropulsionSolution solution, List<ActuatorPlumeSample> previouslyPublished) {
+        return project(solution, previouslyPublished, dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.ZERO);
+    }
+
+    /** Converts raw actuator placement into offsets from this publication's explicit stable model anchor. */
+    public List<ActuatorPlumeSample> project(
+            PropulsionSolution solution, List<ActuatorPlumeSample> previouslyPublished,
+            dev.voidcraft.model.space.ModelPoint modelAnchor) {
         Objects.requireNonNull(solution, "solution");
         Objects.requireNonNull(previouslyPublished, "previouslyPublished");
+        Objects.requireNonNull(modelAnchor, "modelAnchor");
+        if (!dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.validAnchor(modelAnchor)) {
+            return List.of();
+        }
         Map<ComponentKey, FeasibleActuator> feasible = new LinkedHashMap<>();
         for (FeasibleActuator actuator : solution.feasibility().feasible()) {
             feasible.put(actuator.descriptor().key(), actuator);
@@ -140,16 +151,17 @@ public final class ThrusterPlumeProjector {
             if (magnitude < ActuatorPlumeSample.MIN_VISIBLE_MAGNITUDE) {
                 continue;
             }
-            if (!ActuatorPlumeSample.withinWireRange(descriptor.applicationInModel())) {
-                // A ship-local position the wire cannot carry exactly. No real placement reaches
-                // this, and sending a coordinate the client would decode as a different point is
-                // worse than drawing nothing for one actuator.
+            var position = dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.relative(
+                    descriptor.applicationInModel(), modelAnchor);
+            if (!ActuatorPlumeSample.withinWireRange(position)) {
+                // Only the displacement from the transmitted origin is wire-bounded. Real shipyard
+                // coordinates are large; an actuator beyond the relative wire span is still refused.
                 continue;
             }
             candidates.add(new Candidate(
                     descriptor.key(),
                     ActuatorPlumeSample.of(
-                            descriptor.applicationInModel(),
+                            position,
                             descriptor.thrustDirection(),
                             descriptor.actuatorClass(),
                             magnitude,

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.propulsion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.space.ModelPoint;
@@ -19,6 +20,57 @@ import org.junit.jupiter.api.Test;
  * client must not carry a burn into a session whose ship ids may have been re-minted.
  */
 class ThrusterPlumeClientStateTest {
+
+    @Test
+    void secondaryViewsCannotReplaceThePrimaryLevelOrClearItsBurn() {
+        Object primary = new Object();
+        Object other = new Object();
+        ThrusterPlumeClientState.observeLevel(primary);
+        long tick = ThrusterPlumeClientState.tick();
+        ThrusterPlumeClientState.effects().accept(7, List.of(ActuatorPlumeSample.of(
+                ModelPoint.ORIGIN, new ModelVector(0, 0, 1),
+                ActuatorClass.MAIN_ENGINE, 1, false)), tick);
+        assertTrue(!ThrusterPlumeClientState.beginRender(other, true));
+        assertTrue(ThrusterPlumeClientState.beginRender(primary, true));
+        assertEquals(1, ThrusterPlumeClientState.effects().freshExhaust(tick).size());
+        ThrusterPlumeClientState.reset();
+    }
+
+    @Test
+    void resourceReloadDropsWakeButRetainsFreshAuthoritativeBurn() {
+        long tick = ThrusterPlumeClientState.tick();
+        var burn = ActuatorPlumeSample.of(ModelPoint.ORIGIN, new ModelVector(0, 0, 1),
+                ActuatorClass.MAIN_ENGINE, 1, false);
+        ThrusterPlumeClientState.effects().accept(7, List.of(burn), tick);
+        ThrusterPlumeClientState.trails().advance(tick,
+                List.of(new ThrusterTrailHistory.Source(7, ModelPoint.ORIGIN, burn,
+                        new ThrusterTrailHistory.WorldPoint(0, 0, 0))));
+        ThrusterPlumeClientState.resourceReloaded();
+        assertTrue(ThrusterPlumeClientState.trails().snapshot(tick).isEmpty());
+        assertEquals(1, ThrusterPlumeClientState.effects().freshExhaust(tick).size());
+        ThrusterPlumeClientState.reset();
+    }
+
+    @Test
+    void levelIdentityChangeClearsBurnsAndWorldSpaceWake() {
+        Object first = new Object();
+        Object second = new Object();
+        long tick = ThrusterPlumeClientState.tick();
+        ActuatorPlumeSample burn = ActuatorPlumeSample.of(ModelPoint.ORIGIN,
+                new ModelVector(0, 0, 1), ActuatorClass.MAIN_ENGINE, 1, false);
+        ThrusterPlumeClientState.observeLevel(first);
+        ThrusterPlumeClientState.effects().accept(7, List.of(burn), tick);
+        ThrusterPlumeClientState.trails().advance(tick,
+                List.of(new ThrusterTrailHistory.Source(7, ModelPoint.ORIGIN, burn,
+                        new ThrusterTrailHistory.WorldPoint(0, 0, 0))));
+
+        ThrusterPlumeClientState.observeLevel(first);
+        assertEquals(1, ThrusterPlumeClientState.trails().snapshot(tick).size());
+        ThrusterPlumeClientState.observeLevel(second);
+        assertTrue(ThrusterPlumeClientState.trails().snapshot(tick).isEmpty());
+        assertTrue(ThrusterPlumeClientState.effects().freshExhaust(tick).isEmpty());
+        ThrusterPlumeClientState.reset();
+    }
 
     @Test
     @DisplayName("the clock advances one tick at a time and never goes backwards")

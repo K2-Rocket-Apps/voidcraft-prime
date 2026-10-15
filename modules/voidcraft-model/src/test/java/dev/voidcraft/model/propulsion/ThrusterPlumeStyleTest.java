@@ -124,4 +124,19 @@ class ThrusterPlumeStyleTest {
         assertEquals(style.glowColorArgb(), style.glowColorArgb(false));
         assertEquals(style.impairedGlowColorArgb(), style.glowColorArgb(true));
     }
+
+    @Test
+    void eachPaletteHasAColoredCoreAndDistinctBody() {
+        for (ThrusterPlumeStyle.Palette palette : ThrusterPlumeStyle.Palette.values()) {
+            assertTrue(palette.coreColorArgb() != 0xFFFFFFFF);
+            assertTrue(palette.bodyColorArgb() != 0xFFFFFFFF);
+            assertTrue(palette.fringeColorArgb() != 0xFFFFFFFF);
+            assertTrue(palette.flareColorArgb() != 0xFFFFFFFF);
+            assertTrue(palette.coreColorArgb() != palette.bodyColorArgb());
+        }
+        assertSame(ThrusterPlumeStyle.Palette.PURPLE,
+                ThrusterPlumeStyle.defaultPalette(ActuatorClass.MAIN_ENGINE));
+        assertSame(ThrusterPlumeStyle.Palette.CYAN,
+                ThrusterPlumeStyle.defaultPalette(ActuatorClass.MANEUVERING_THRUSTER));
+    }
 }
