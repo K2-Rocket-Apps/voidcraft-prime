@@ -184,10 +184,16 @@ public final class SpaceVisualsWitness {
             if (body.presentation().isEmpty()) {
                 continue;
             }
-            line.append(String.format(Locale.ROOT, " %s:%s:%s:%.3fdeg:rank%d", body.key(), body.kind(), body.lod(),
-                    Math.toDegrees(2.0 * body.angularRadiusRadians()), body.presentation().get().depthRank()));
+            line.append(String.format(Locale.ROOT, " %s:%s:%s:%.3fdeg:rank%d:spin%.4f@%.4f", body.key(), body.kind(),
+                    body.lod(), Math.toDegrees(2.0 * body.angularRadiusRadians()),
+                    body.presentation().get().depthRank(), body.presentation().get().spinAngleRadians(),
+                    body.presentation().get().spinRadiansPerTick()));
         }
-        LOGGER.info("{} SKY {} available={} bodies={}{}", TAG, tag, sky.available(), sky.bodies().size(), line);
+        Minecraft client = Minecraft.getInstance();
+        long gameTime = client.level == null ? -1L : client.level.getGameTime();
+        LOGGER.info("{} SKY {} available={} bodies={} gametime={} sinceSky={}{}", TAG, tag, sky.available(),
+                sky.bodies().size(), gameTime,
+                String.format(Locale.ROOT, "%.2f", SkyProjectionClientState.secondsSinceReceived()), line);
     }
 
     private static void pixels(Minecraft client, String tag) {
