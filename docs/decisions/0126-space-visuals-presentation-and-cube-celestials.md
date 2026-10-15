@@ -70,12 +70,18 @@ approved target is missed:
 
 | Body | Visual radius | Seen from the Cradle | Seen from the arena | Seen from the belt |
 |---|---|---|---|---|
-| Earth | 160 km | 11.1–13.6° across | 11.8–12.7° | 3.6–8.7° |
-| Venus | 100 km | 9.3–12.3° | | |
+| Earth (4% air) | 145 km | 10.1–12.3° across | 10.7–11.5° | 3.3–7.9° |
+| Venus (3% air) | 82 km | 7.6–10.1° | | |
 | Mars | 90 km | 4.2–4.8° | | |
 | Mercury | 30 km | 4.7–8.0° | | |
-| Luna (new, orbiting Earth at 240 km) | 30 km | 1.9–3.0° | | |
 | Sun (true radius) | 6.96 km | 5.3° | 14° | |
+
+**The extent is the corners' sweep.** A body is drawn as a cube whose inscribed radius is the visual radius, and it
+turns, so everything above is checked against a sphere √3 times that radius, air included (a ring reaches its own
+outer edge). The first version of this decision checked inscribed radii, with Earth at 160 km, Venus at 100 km and a
+new moon, New Luna, 240 km from Earth. The in-game capture then put a camera at 1.3 R inside one of Earth's
+corners. Counted by corners, those sizes overlapped, and no orbit for the moon cleared both Earth and Venus. So the
+sizes came down and the moon was removed (`docs/space-visuals-plan.md`, "Why the sizes came down").
 
 ## Decision D2: a body presentation on the wire, and what it discloses
 
@@ -213,8 +219,8 @@ dimension change, and a frame older than 20 s is not shown.
 
 ## Consequences
 
-- **Wire size.** A plain body costs what it did; each presented body adds 21 bytes, so Sol's six (the Sun, four
-  planets and New Luna) add 126 bytes per sky. The worst case (64 bodies at the longest keys, 7 presented) is
+- **Wire size.** A plain body costs what it did; each presented body adds 21 bytes, so Sol's five (the Sun and its
+  four planets) add 105 bytes per sky. The worst case (64 bodies at the longest keys, 7 presented) is
   16 + 64 × 151 + 7 × 21 = 9,827 bytes, and at the sky's refresh that is 4,913.5 B/s against ADR-0003's sky share of
   4,915.2 B/s (`SkyProjectionCodecTest`, `SpaceSkyServiceTest`). The cap of 7 is what makes that fit: it is a budget
   limit, not a taste.

@@ -45,12 +45,21 @@ class VisualClearanceTest {
                 OrbitElements.flat(SOL, 108_208_000_000L, 14_756L, 0L), 6_051_800L));
         registry.addBody(CelestialBody.orbiting(EARTH, CelestialKind.PLANET, SOL,
                 OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L));
+    }
+
+    /** A moon of Earth 400 km out, clear of Earth's own corners: only the test about moons has one. */
+    private void withLuna() {
         registry.addBody(CelestialBody.orbiting(LUNA, CelestialKind.MOON, SOL,
-                OrbitElements.flat(EARTH, 24_000_000_000L, 6_000L, 0L), 1_737_400L));
+                OrbitElements.flat(EARTH, 40_000_000_000L, 6_000L, 0L), 1_737_400L));
     }
 
     private static BodyLook sized(long visualRadiusMetres) {
-        return new BodyLook(visualRadiusMetres, 0L, 0L, 0, SurfaceCategory.TERRAN, 0x6FB4FF, 700, 60, 0, 0, 0, 0);
+        return sized(visualRadiusMetres, 60);
+    }
+
+    private static BodyLook sized(long visualRadiusMetres, int airPermille) {
+        return new BodyLook(visualRadiusMetres, 0L, 0L, 0, SurfaceCategory.TERRAN, 0x6FB4FF, 700, airPermille, 0, 0, 0,
+                0);
     }
 
     private VisualClearance.Admission admit(Map<CelestialKey, BodyLook> looks, List<DiscRegion> regions,
@@ -59,22 +68,29 @@ class VisualClearanceTest {
     }
 
     @Test
-    @DisplayName("the default pack's sizes are admitted: Earth 160 km, Venus 100 km, Luna 30 km 240 km out")
+    @DisplayName("the default pack's sizes are admitted: Earth 145 km with 4% air, Venus 82 km with 3%")
     void defaultSizesAreClear() {
         Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
-        looks.put(VENUS, sized(10_000_000_000L));
-        looks.put(EARTH, sized(16_000_000_000L));
-        looks.put(LUNA, sized(3_000_000_000L));
+        looks.put(VENUS, sized(8_200_000_000L, 30));
+        looks.put(EARTH, sized(14_500_000_000L, 40));
         VisualClearance.Admission admission = admit(looks, List.of(new DiscRegion(new CelestialKey("voidcraft",
                 "cradle"), 150_000, 0, 3_000)), List.of(new VisualClearance.KeepClear("the match arena",
                 new WorldPoint(40_000.5, 128, 40_000.5), 400)));
-        assertEquals(3, admission.looks().size(), admission.refusals().toString());
+        assertEquals(2, admission.looks().size(), admission.refusals().toString());
         assertTrue(admission.refusals().isEmpty());
     }
 
     @Test
     @DisplayName("a moon too big for its orbit is refused naming its planet; a planet over its moon names the moon")
     void moonAndPlanet() {
+        // Only the Sun, Earth and the moon: a moon 400 km from Earth also sweeps across Venus's orbit, which is a
+        // different refusal from the one this test is about.
+        registry = new CelestialRegistry(RegistryLimits.standard());
+        registry.defineSystem(new SystemDescriptor(SOL, CelestialPoint.ORIGIN, SectorIndex.ORIGIN, 100_000L));
+        registry.addBody(CelestialBody.anchored(SOL, CelestialKind.STAR, SOL, CelestialPoint.ORIGIN, 696_000_000L));
+        registry.addBody(CelestialBody.orbiting(EARTH, CelestialKind.PLANET, SOL,
+                OrbitElements.flat(SOL, 149_597_870_700L, 24_000L, 0L), 6_371_000L));
+        withLuna();
         Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
         looks.put(EARTH, sized(16_000_000_000L));
         looks.put(LUNA, sized(9_000_000_000L));
@@ -94,7 +110,8 @@ class VisualClearanceTest {
     @DisplayName("two planets whose drawn orbits touch are refused: the later look is dropped, naming the first")
     void planetsWhoseOrbitsTouch() {
         Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
-        // Venus at 150 km stays clear of the Moon's sweep round the Sun; Earth at 250 km reaches into Venus's.
+        // Venus at 150 km reaches 275 km with its corners and air; Earth at 250 km reaches 459 km, and their orbits
+        // are 414 km apart.
         looks.put(VENUS, sized(15_000_000_000L));
         looks.put(EARTH, sized(25_000_000_000L));
         VisualClearance.Admission admission = admit(looks, List.of(), List.of());
@@ -128,6 +145,19 @@ class VisualClearanceTest {
                 admit(earthFirst, List.of(), List.of()).looks().keySet());
         assertEquals(admit(venusFirst, List.of(), List.of()).looks().keySet(),
                 admit(Map.copyOf(earthFirst), List.of(), List.of()).looks().keySet());
+    }
+
+    @Test
+    @DisplayName("a turning cube's corners count: two bodies clear by their inscribed radii can still be refused")
+    void cornersCount() {
+        // Venus 100 km and Earth 160 km, both with 6% air: 106 + 170 = 276 km by their inscribed radii, inside the
+        // 414 km between their orbits; by their corners, 184 + 294 = 478 km, which is not.
+        Map<CelestialKey, BodyLook> looks = new LinkedHashMap<>();
+        looks.put(VENUS, sized(10_000_000_000L));
+        looks.put(EARTH, sized(16_000_000_000L));
+        VisualClearance.Admission admission = admit(looks, List.of(), List.of());
+        assertTrue(admission.looks().containsKey(VENUS));
+        assertTrue(!admission.looks().containsKey(EARTH), admission.toString());
     }
 
     @Test

@@ -211,11 +211,16 @@ drive() {
     shoot arena-sun 4
 
     # An approach to Earth, seen from the sunlit side, each view held beside Earth by the tracking datapack.
-    for k in 10 4 2 1.3; do
+    for k in 10 4 2; do
         track_view "earth-lit-${k}"
         witness look voidcraft:sol/earth || true
         shoot "earth-${k}R" 3
     done
+    # Closer than 1.9 R a turning cube's corner can sweep over the camera, so the last step is taken over the lit
+    # pole, which stays over a face's centre.
+    track_view earth-pole-1.3
+    witness look voidcraft:sol/earth || true
+    shoot earth-1.3R 3
 
     # A crescent: Earth against the Sun's side, the atmosphere's lit limb.
     track_view earth-crescent
@@ -230,14 +235,6 @@ drive() {
     shoot earth-air 3
     witness look voidcraft:sol || true
     shoot earth-air-sun 2
-
-    # Inside the air over the face nearest the Sun, turning with Earth: the ground at noon, straight down and toward
-    # the horizon.
-    track_view earth-noon
-    witness look voidcraft:sol/earth || true
-    shoot earth-noon-down 3
-    witness look voidcraft:sol/earth 0 -60 || true
-    shoot earth-noon-horizon 2
 
     # Stop tracking before anything is built: the hulls need their chunks.
     : > "${pack_dir}/data/vis/functions/track.mcfunction"

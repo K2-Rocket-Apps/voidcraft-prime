@@ -93,12 +93,12 @@ class SpaceContentFilesTest {
         }
 
         @Test
-        @DisplayName("Sol, its four planets and the Moon load into a registry cleanly and each has a world position")
+        @DisplayName("Sol and its four planets load into a registry cleanly and each has a world position")
         void celestialBodies() {
             ContentContents pack = SpaceContentFiles.defaultPack();
             assertEquals(1, pack.systems().size());
             assertEquals(Set.of("voidcraft:sol", "voidcraft:sol/mercury", "voidcraft:sol/venus",
-                            "voidcraft:sol/earth", "voidcraft:sol/mars", "voidcraft:sol/luna"),
+                            "voidcraft:sol/earth", "voidcraft:sol/mars"),
                     pack.bodies().stream().map(body -> body.key().toString()).collect(Collectors.toSet()));
             CelestialRegistry registry = new CelestialRegistry(RegistryLimits.standard());
             RegistryLoadReport report = registry.load(pack.systems(), pack.bodies());
@@ -119,7 +119,7 @@ class SpaceContentFilesTest {
         void looks() {
             ContentContents pack = SpaceContentFiles.defaultPack();
             BodyLook earth = pack.looks().get(key("voidcraft:sol/earth"));
-            assertEquals(16_000_000_000L, earth.visualRadiusMetres());
+            assertEquals(14_500_000_000L, earth.visualRadiusMetres());
             assertEquals(SurfaceCategory.TERRAN, earth.category());
             assertEquals(0x6FB4FF, earth.atmosphereRgb());
             assertEquals(2_400L, earth.rotationPeriodTicks());
@@ -127,8 +127,8 @@ class SpaceContentFilesTest {
             assertEquals(SurfaceCategory.STELLAR, pack.looks().get(key("voidcraft:sol")).category());
             assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(),
                     "the Sun keeps its true size");
-            assertEquals(SurfaceCategory.BARREN, pack.looks().get(key("voidcraft:sol/luna")).category());
-            assertEquals(6, pack.looks().size());
+            assertEquals(SurfaceCategory.BARREN, pack.looks().get(key("voidcraft:sol/mercury")).category());
+            assertEquals(5, pack.looks().size());
         }
 
         @Test

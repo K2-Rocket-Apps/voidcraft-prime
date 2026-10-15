@@ -57,7 +57,7 @@ public record BodyPresentation(
     public static final double UNIT_TOLERANCE = 1.0e-5;
 
     /**
-     * The most bodies one sky presents. Sol has six; more are drawn as plain discs, largest kept, so the sky's worst
+     * The most bodies one sky presents. Sol has five; more are drawn as plain discs, largest kept, so the sky's worst
      * case stays inside ADR-0003's mean budget ({@code SkyProjectionCodec#MAX_PRESENTATIONS_BYTES}).
      */
     public static final int MAX_PER_SKY = 7;

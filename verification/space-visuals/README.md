@@ -35,7 +35,7 @@ line and the per-frame statistics are in `build/reports/space-visuals/`.
 | `arena-sun` | the match arena, (40 km, 128, 40 km) | the Sun close enough to fill the frame |
 | `earth-10R`, `earth-4R`, `earth-2R`, `earth-1.3R` | 50° round from the Sun, k drawn radii from Earth's centre | an approach: no step, no pop, one size growing by perspective |
 | `earth-crescent` | 3 R, 150° round from the Sun | a thin lit crescent, the lit limb of the air |
-| `earth-air`, `earth-air-down`, `earth-air-sun` | 1.035 R over Earth's lit pole, inside the air | the horizon, the ground straight down, the Sun through the air |
+| `earth-air`, `earth-air-sun` | 1.035 R over Earth's lit pole, inside the air | the horizon from inside the air, and toward the Sun |
 | `hull-sunlit` | 3 R, a deck and tower built toward Earth | a hard terminator on blocks lit by the Sun |
 | `eclipse`, `hull-eclipse` | 4 R directly behind Earth | the ring of fire, and the same kind of hull in Earth's shadow |
 
@@ -52,7 +52,7 @@ Software rendering, 1600 × 900, no frame times (see "What this does not show").
 | A night side reads as a shape, not a hole | PASS after a fix | run 3's Moon was black; the ambient was raised and run 5's crescent shows dim continents |
 | Hulls have a hard terminator | PASS | `hull-sunlit`: the tower's sunward and shadow faces differ sharply; `hull-eclipse`: the hull goes dark in Earth's shadow |
 | An eclipse | PASS | `eclipse`: the Sun hidden behind Earth, the air lit round its edge |
-| Inside the air | see run 6 below | run 5's haze hid the ground entirely; the haze now follows the ray's path through the air |
+| Inside the air | PASS, with a limit | `earth-air` (run 9): the polar cap overhead, the coast at the horizon under a blue rim of air, a dimmed starry sky with the Sun and planets in it. The camera is under the south pole, so the planet is above and the horizon tilted: Minecraft's camera cannot roll. The pole is ice under cloud by design; a noon view over the ground was tried and dropped (run 9 below) |
 
 ### Run history
 
@@ -63,6 +63,9 @@ Software rendering, 1600 × 900, no frame times (see "What this does not show").
 | 3 | the 1.3 R view was inside the Moon and the air view inside Earth: Earth had moved between the aim and the shot; the Moon's night side was black; gaps in the deck | the tracking datapack; the 1.3 R side chosen away from the Moon; the ambient raised; a gap-free deck |
 | 4 | the server was killed for memory after the second `/reload` | three earlier runs' clients had never been stopped (Gradle forks them outside the process group); the script now stops them |
 | 5 | every close view held to the tick; the air's haze hid the ground | haze from the air the ray crosses |
+| 6 | straight down from the pole is the polar cloud deck, lit by a low Sun | a noon view over the equatorial face nearest the Sun, turning with Earth |
+| 7, 8 | the noon view stood inside the cube; the witness's new spin log showed the client's Earth 22° behind its true turn, from a sky built 150 ticks before the client drew it | **a product fix**: a body's spin is now sent as its phase at game tick zero and the client turns it by its own synced game time (ADR-0126 D2), so a late sky turns nothing late |
+| 9 | the spin now matched the server's to the tick, and the noon view still stood inside the cube | the noon view rides a face that turns 3° a second, so the *direction* to Earth the client drew was still that late sky's. Every other view holds its direction to Earth fixed. How late this software-rendered client takes its skies is the harness's limit, not the renderer's, so the noon view was dropped rather than chased |
 
 ## Before
 

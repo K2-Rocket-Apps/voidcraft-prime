@@ -112,15 +112,24 @@ public record BodyLook(
      * How far the drawn body reaches, atmosphere and ring included, in registry metres: what must stay
      * clear of every other body and every place content is built.
      *
+     * <p>A body is drawn as a cube whose <i>inscribed</i> radius is the drawn radius, and it turns, so its corners
+     * sweep a sphere {@code √3} times as far out, and its air's corners {@code √3} times the air's reach. That sphere
+     * is the extent; a ring is a flat disc and reaches only its own outer edge. (The first version used the inscribed
+     * radius, and a capture at 1.3 R stood inside one of Earth's corners.)
+     *
      * @param trueRadiusMetres the body's own radius
      * @return the outer extent
      */
     public long outerExtentMetres(long trueRadiusMetres) {
         long drawn = drawnRadiusMetres(trueRadiusMetres);
-        int reach = Math.max(1_000 + atmosphereThicknessPermille, hasRing() ? ringOuterPermille : 0);
-        // drawn is at most 2e12 and reach at most 5,000, so the product fits in a long.
-        return drawn * reach / 1_000L;
+        double cube = CORNER * (1_000 + atmosphereThicknessPermille);
+        double reach = Math.max(cube, hasRing() ? ringOuterPermille : 0);
+        // drawn is at most 2e12 and reach under 5,200, so the product is far inside a double's exact range for this.
+        return (long) Math.ceil(drawn * reach / 1_000.0);
     }
+
+    /** How far a cube's corner reaches past its inscribed radius. */
+    private static final double CORNER = Math.sqrt(3.0);
 
     private static void rgb(String name, int value) {
         if (value < 0 || value > 0xFFFFFF) {

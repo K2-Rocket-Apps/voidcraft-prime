@@ -3,8 +3,10 @@
 
 Reads the packaged default pack, sweeps every orbit through a full turn (one degree a step), and prints
 each body's apparent size (full angle, degrees, as the server computes it: 2 * atan2(R, d) with R the
-drawn radius) from each named viewpoint, plus its minimum and maximum. It also prints how far a body's
-drawn extent stays from the next, the clearance VisualClearance enforces at load.
+drawn radius) from each named viewpoint, plus its minimum and maximum. It also checks the clearance
+VisualClearance enforces at load, with the same extent (a turning cube's corners reach sqrt(3) times its
+inscribed radius, air included): a moon clear of its planet, every two planets' sweeps round their star
+apart (a planet's sweep carries its moons'), and every place players stand clear of every sweep.
 
 Exits non-zero when a target in TARGETS is missed, so a change to a visual radius that breaks the look
 the owner approved fails here before it is screenshotted.
@@ -29,7 +31,7 @@ VIEWPOINTS = {
 # (viewpoint, body, minimum degrees across at its farthest, maximum degrees across at its nearest)
 TARGETS = [
     ("cradle", "voidcraft:sol/earth", 10.0, 16.0),
-    ("cradle", "voidcraft:sol/venus", 8.0, 16.0),
+    ("cradle", "voidcraft:sol/venus", 7.0, 16.0),
     ("cradle", "voidcraft:sol", 4.0, 8.0),
     ("arena", "voidcraft:sol/earth", 10.0, 16.0),
     ("arena", "voidcraft:sol", 10.0, 20.0),
@@ -53,7 +55,9 @@ def bodies(pack):
             "phase": b.get("orbit", {}).get("phase_ticks", 0),
             "fixed": b.get("position"),
             "drawn": drawn,
-            "extent": drawn * max(1.0 + air.get("thickness_permille", 60 if air else 0) / 1000.0, 1.0),
+            # A turning cube's corners sweep sqrt(3) times its inscribed radius, air included (BodyLook).
+            "extent": drawn * max(math.sqrt(3.0) * (1.0 + air.get("thickness_permille", 60 if air else 0) / 1000.0),
+                                  look.get("ring", {}).get("outer_permille", 0) / 1000.0),
         }
     return out
 
@@ -106,6 +110,24 @@ def main():
             gap = b["orbit"] - b["extent"] - parent["extent"]
             print(f"{'PASS' if gap > 0 else 'FAIL'} {key} orbits {gap / 1000:.1f} km clear of {b['parent']}")
             if gap <= 0:
+                failed.append(key)
+    print()
+    planets = [k for k, b in bs.items() if b["parent"] and bs[b["parent"]]["parent"] is None]
+    def reach(key):
+        moons = [m for m, mb in bs.items() if mb["parent"] == key]
+        return max([bs[key]["extent"]] + [bs[m]["orbit"] + bs[m]["extent"] for m in moons])
+    for i, a in enumerate(planets):
+        for b in planets[i + 1:]:
+            gap = abs(bs[a]["orbit"] - bs[b]["orbit"]) - reach(a) - reach(b)
+            print(f"{'PASS' if gap > 0 else 'FAIL'} {a} and {b} sweep {gap / 1000:.1f} km apart")
+            if gap <= 0:
+                failed.append(a)
+    for name, (vx, vz) in VIEWPOINTS.items():
+        r = math.hypot(vx, vz)
+        for key in planets:
+            gap = abs(r - bs[key]["orbit"]) - reach(key)
+            if gap <= 0:
+                print(f"FAIL {name} stands inside {key}'s sweep")
                 failed.append(key)
     return 1 if failed else 0
 

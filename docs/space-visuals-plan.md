@@ -153,7 +153,7 @@ The survey below is file-verified at the commit this work started from, `bfc6de3
 
 | Phase | What | Key files |
 |---|---|---|
-| 1 | Presentation data and authority: `BodyLook`, `BodyPresentation`, `SurfaceCategory`; sky wire v5; pack keys; `LookTable`; `VisualClearance`; visual radius, spin, sunward and depth rank in `SpaceInterestManager`; default pack radii, looks and Luna | `voidcraft-model/.../celestial/`, `SkyProjectionCodec`, `SpaceInterestManager`, `VisualClearance`, `SpaceContentFiles`, `default-pack.json` |
+| 1 | Presentation data and authority: `BodyLook`, `BodyPresentation`, `SurfaceCategory`; sky wire v5; pack keys; `LookTable`; `VisualClearance`; visual radius, spin, sunward and depth rank in `SpaceInterestManager`; default pack radii and looks | `voidcraft-model/.../celestial/`, `SkyProjectionCodec`, `SpaceInterestManager`, `VisualClearance`, `SpaceContentFiles`, `default-pack.json` |
 | 2 | Black space and the backdrop: `SpaceDimensionEffects`, `GalaxyBackdrop`, band-biased `Starfield` | `voidcraft-client/.../space/`, `adapter-fabric-client/.../space/` |
 | 3 | Cube celestials: `space_body` and `space_star` shaders, `CelestialTextures`, `CelestialPass`, `SkySmoother`, disc fallback | `assets/voidcraft/shaders/core/space_*`, `CelestialPass`, `SpaceTextures` |
 | 4 | Sunlight and eclipses: `space_sunlight`, `SpaceSunlightPass`, `SunVisibility` | as named |
@@ -187,23 +187,39 @@ Output of `python3 scripts/space-visual-scale.py`:
 body                                cradle             arena              belt
 voidcraft:sol               5.31-  5.31 deg   14.03- 14.03 deg    0.22-  0.22 deg
 voidcraft:sol/mercury       4.71-  8.00 deg    5.40-  6.57 deg    0.82-  1.14 deg
-voidcraft:sol/venus         9.28- 12.25 deg   10.04- 11.14 deg    2.45-  4.55 deg
-voidcraft:sol/earth        11.10- 13.56 deg   11.77- 12.69 deg    3.60-  8.70 deg
+voidcraft:sol/venus         7.62- 10.06 deg    8.24-  9.14 deg    2.01-  3.73 deg
+voidcraft:sol/earth        10.07- 12.30 deg   10.67- 11.50 deg    3.26-  7.88 deg
 voidcraft:sol/mars          4.24-  4.84 deg    4.41-  4.64 deg    1.75-  7.80 deg
-voidcraft:sol/luna          1.85-  3.00 deg    1.92-  2.87 deg    0.66-  1.80 deg
 
-PASS voidcraft:sol/earth from cradle: 11.10-13.56 deg, wanted 10.0-16.0
-PASS voidcraft:sol/venus from cradle: 9.28-12.25 deg, wanted 8.0-16.0
+PASS voidcraft:sol/earth from cradle: 10.07-12.30 deg, wanted 10.0-16.0
+PASS voidcraft:sol/venus from cradle: 7.62-10.06 deg, wanted 7.0-16.0
 PASS voidcraft:sol from cradle: 5.31-5.31 deg, wanted 4.0-8.0
-PASS voidcraft:sol/earth from arena: 11.77-12.69 deg, wanted 10.0-16.0
+PASS voidcraft:sol/earth from arena: 10.67-11.50 deg, wanted 10.0-16.0
 PASS voidcraft:sol from arena: 14.03-14.03 deg, wanted 10.0-20.0
-PASS voidcraft:sol/earth from belt: 3.60-8.70 deg, wanted 1.0-10.0
+PASS voidcraft:sol/earth from belt: 3.26-7.88 deg, wanted 1.0-10.0
 
-PASS voidcraft:sol/luna orbits 40.4 km clear of voidcraft:sol/earth
+
+PASS voidcraft:sol/mercury and voidcraft:sol/venus sweep 304.7 km apart
+PASS voidcraft:sol/mercury and voidcraft:sol/earth sweep 603.7 km apart
+PASS voidcraft:sol/mercury and voidcraft:sol/mars sweep 1487.8 km apart
+PASS voidcraft:sol/venus and voidcraft:sol/earth sweep 6.4 km apart
+PASS voidcraft:sol/venus and voidcraft:sol/mars sweep 890.5 km apart
+PASS voidcraft:sol/earth and voidcraft:sol/mars sweep 361.7 km apart
 ```
 
 A cube's silhouette is up to √3 its inscribed size when seen corner-on. The table uses the inscribed radius, which is
-what the server reports.
+what the server reports. The clearance does not: a body turns, so its corners sweep a sphere √3 times its inscribed
+radius, air included, and that is the extent `BodyLook.outerExtentMetres` and the script both check.
+
+**Why the sizes came down.** The first values (Earth 160 km, Venus 100 km, both with 6–8% air, and a new moon of
+Earth, New Luna, 240 km out) were checked by inscribed radii. A capture at 1.3 R then stood inside one of Earth's
+corners, which is how the extent was found to be √3 too small. Counted by corners, Venus and Earth reached 478 km
+into the 414 km between their orbits, and no orbit for a moon of Earth cleared both Earth's corners (346 km out) and
+Venus's sweep, so:
+- Earth is 145 km with 4% air, and Venus 82 km with 3%. Their sweeps are 6 km apart, and the Venus target from the
+  Cradle is 7° rather than 8°.
+- New Luna is gone. It was added by this change, and the pack has no room for it while Venus reads from the Cradle.
+- The home-sky target "two major bodies 10–14°" is now Earth at 10.1–12.3° and Venus at 7.6–10.1°.
 
 ## 6. Visual acceptance
 
