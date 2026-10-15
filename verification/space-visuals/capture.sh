@@ -57,9 +57,24 @@ printf 'execute store result score #t vis run time query gametime\nfunction vis:
 aim_file="${report_dir}/aim.txt"
 
 backup_dir="$(mktemp -d)"
+# The client runs in a single-use Gradle daemon that Gradle forks outside the client's process group, so killing the
+# group leaves the client JVM and its daemon running (three runs left 9 GB behind and the fourth was killed for memory).
+# Stop every development client JVM and the daemon that forked it.
+stop_client() {
+    local pid parent
+    [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
+    for pid in $(pgrep -f -- '-Dfabric.dli.env=client' || true); do
+        parent="$(ps -o ppid= -p "${pid}" | tr -d ' ')"
+        kill -TERM "${pid}" 2>/dev/null
+        if [ -n "${parent}" ] && ps -o args= -p "${parent}" | grep -q GradleDaemon; then
+            kill -TERM "${parent}" 2>/dev/null
+        fi
+    done
+}
+
 restore() {
     set +e
-    [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
+    stop_client
     [ -n "${xvfb_pid:-}" ] && kill "${xvfb_pid}" 2>/dev/null
     rm -f "${witness_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
@@ -257,7 +272,7 @@ set +e
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
 status="${PIPESTATUS[1]}"
 set -e
-[ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null || true
+stop_client
 printf 'SERVER_EXIT=%s\n' "${status}" >> "${summary_file}"
 
 python3 -I - "${client_log}" "${client_dir}" "${evidence_dir}" "${summary_file}" <<'PY'
