@@ -292,4 +292,3 @@ Two of its minor findings were left as they are, deliberately:
   radius).
 - **Eviction pop.** Reaching 48 body maps drops them all at once, and every body is a disc for a few frames while
   they repaint. A sky holds a few dozen bodies at most.
-
