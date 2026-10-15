@@ -171,7 +171,7 @@ track_view() {
         > "${pack_dir}/data/vis/functions/track.mcfunction"
     echo "gamerule spectatorsGenerateChunks false"
     echo "reload"
-    sleep 9
+    sleep 12
 }
 
 drive() {

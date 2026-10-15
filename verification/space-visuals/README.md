@@ -14,7 +14,7 @@ on exit, like every other evidence harness); `viewpoint.py` works out where each
   so a shot is aimed by what the sky is drawn from.
 - **Tracked.** Earth moves about 7.8 km/s, a twentieth of its drawn radius each second. A camera stood once at a
   close viewpoint has drifted by the time the shot is taken: an early run put the air view inside the planet's cube
-  and the 1.3 R view inside the Moon. The close views are therefore held by a small datapack whose tick function
+  and the 1.3 R view inside the Moon (since removed). The close views are therefore held by a small datapack whose tick function
   teleports the camera to the viewpoint's exact place for the current game tick (`viewpoint.py track`).
 - **Checked, not judged, by script.** The script fails a frame that is blank (under 0.05% lit pixels) and records
   each sky the client held. Whether a picture is *good* is judged by looking at it, below.
@@ -24,8 +24,9 @@ verification/space-visuals/capture.sh
 SPACE_VISUALS_PROPS="-Dvoidcraft.space.cubeBodies=off" SPACE_VISUALS_TAG=fallback verification/space-visuals/capture.sh
 ```
 
-The first writes `captures/`, the second `captures-fallback/` (the plain-disc fallback). The run's log, every `SKY`
-line and the per-frame statistics are in `build/reports/space-visuals/`.
+The first writes `captures/`, the second `captures-fallback/` (the plain-disc fallback); neither is committed.
+The run's log, every `SKY` line and the per-frame statistics are in `build/reports/space-visuals/`. The final run's
+key frames are kept in [`frames/`](frames/), as 960-pixel JPEGs.
 
 ## Viewpoints
 
@@ -33,26 +34,28 @@ line and the per-frame statistics are in `build/reports/space-visuals/`.
 |---|---|---|
 | `cradle-earth`, `cradle-venus`, `cradle-sun`, `cradle-galaxy` | the Cradle, (150 km, 128, 0) | the home sky: bodies read as massive, the galaxy band |
 | `arena-sun` | the match arena, (40 km, 128, 40 km) | the Sun close enough to fill the frame |
-| `earth-10R`, `earth-4R`, `earth-2R`, `earth-1.3R` | 50° round from the Sun, k drawn radii from Earth's centre | an approach: no step, no pop, one size growing by perspective |
+| `earth-10R`, `earth-4R`, `earth-2R` | 50° round from the Sun, k drawn radii from Earth's centre | an approach: no step, no pop, one size growing by perspective |
+| `earth-1.3R` | 1.3 R over Earth's lit pole | the last step of the approach. Closer than 1.9 R, a turning cube's corner (and its air) can sweep over a camera beside it; over a pole the camera stays over a face's centre |
 | `earth-crescent` | 3 R, 150° round from the Sun | a thin lit crescent, the lit limb of the air |
-| `earth-air`, `earth-air-sun` | 1.035 R over Earth's lit pole, inside the air | the horizon from inside the air, and toward the Sun |
+| `earth-air`, `earth-air-sun` | 1.03 R over Earth's lit pole, inside the air (which reaches 1.04 R) | the horizon from inside the air, and toward the Sun |
 | `hull-sunlit` | 3 R, a deck and tower built toward Earth | a hard terminator on blocks lit by the Sun |
 | `eclipse`, `hull-eclipse` | 4 R directly behind Earth | the ring of fire, and the same kind of hull in Earth's shadow |
 
 ## Results
 
-Software rendering, 1600 × 900, no frame times (see "What this does not show").
+Run 10, the final run, on the final sizes (Earth 145 km, Venus 82 km, no moon): software rendering, 1600 × 900, no
+frame times (see "What this does not show"). Every frame passed the blank-frame check.
 
 | Goal | Verdict | Evidence |
 |---|---|---|
-| Bodies read as massive from home | PASS | `cradle-earth`: Earth a lit cube with clouds, Venus and the Moon beside it, the galaxy band behind |
-| An approach grows one body by perspective, with no step or pop | PASS | `earth-10R` → `4R` → `2R` → `1.3R`: one cube, one texture, one terminator; at 1.3 R the coast fills the frame |
-| Sizes stay consistent | PASS | the `SKY` lines: Earth 53.1° across at 2 R (wanted 53.1°), 75.1° at 1.3 R (75.0°), 88.0° at 1.035 R |
-| An atmosphere limb is visible | PASS | `earth-2R` and `earth-crescent`: a blue limb on the lit side, sunset orange at the terminator |
-| A night side reads as a shape, not a hole | PASS after a fix | run 3's Moon was black; the ambient was raised and run 5's crescent shows dim continents |
-| Hulls have a hard terminator | PASS | `hull-sunlit`: the tower's sunward and shadow faces differ sharply; `hull-eclipse`: the hull goes dark in Earth's shadow |
-| An eclipse | PASS | `eclipse`: the Sun hidden behind Earth, the air lit round its edge |
-| Inside the air | PASS, with a limit | `earth-air` (run 9): the polar cap overhead, the coast at the horizon under a blue rim of air, a dimmed starry sky with the Sun and planets in it. The camera is under the south pole, so the planet is above and the horizon tilted: Minecraft's camera cannot roll. The pole is ice under cloud by design; a noon view over the ground was tried and dropped (run 9 below) |
+| Bodies read as massive from home | PASS | [`cradle-earth`](frames/cradle-earth.jpg): Earth a lit cube with clouds and its air's rim, a rock of the Cradle Field beside it, the galaxy band behind; [`cradle-venus`](frames/cradle-venus.jpg): Venus a cloud-covered cube |
+| An approach grows one body by perspective, with no step or pop | PASS | [`earth-10R`](frames/earth-10R.jpg) → [`4R`](frames/earth-4R.jpg) → [`2R`](frames/earth-2R.jpg) → [`1.3R`](frames/earth-1.3R.jpg): one cube, one texture, one terminator; at 2 R a continent under cloud fills the frame, and at 1.3 R the polar face's ice under a low Sun fills it |
+| Sizes stay consistent | PASS | the `SKY` lines: Earth 53.08° across at 2 R (wanted 53.13°), 75.10° at 1.3 R (75.14°), 88.26° at 1.03 R (88.31°). (`earth-air`'s own line reads 35.5°: it was logged two ticks after the camera was moved, before the next sky arrived; its picture, a second later, and `earth-air-sun`'s line show the air view) |
+| An atmosphere limb is visible | PASS | [`earth-2R`](frames/earth-2R.jpg) and [`earth-crescent`](frames/earth-crescent.jpg): a blue limb on the lit side, sunset orange at the terminator |
+| A night side reads as a shape, not a hole | PASS after a fix | run 3's Moon was black; the ambient was raised, and [`earth-crescent`](frames/earth-crescent.jpg) shows dim continents |
+| Hulls have a hard terminator | PASS | [`hull-sunlit`](frames/hull-sunlit.jpg): the tower's sunward and shadow faces differ sharply; [`hull-eclipse`](frames/hull-eclipse.jpg): the hull goes dark in Earth's shadow |
+| An eclipse | PASS | [`eclipse`](frames/eclipse.jpg): the Sun hidden behind Earth, the air lit round its edge |
+| Inside the air | PASS, with a limit | [`earth-air`](frames/earth-air.jpg): the polar cap overhead, the coast at the horizon under a blue rim of air, a dimmed starry sky with the Sun and planets in it. The camera is under the south pole, so the planet is above and the horizon tilted: Minecraft's camera cannot roll. The pole is ice under cloud by design; a noon view over the ground was tried and dropped (run 9 below) |
 
 ### Run history
 
@@ -65,7 +68,8 @@ Software rendering, 1600 × 900, no frame times (see "What this does not show").
 | 5 | every close view held to the tick; the air's haze hid the ground | haze from the air the ray crosses |
 | 6 | straight down from the pole is the polar cloud deck, lit by a low Sun | a noon view over the equatorial face nearest the Sun, turning with Earth |
 | 7, 8 | the noon view stood inside the cube; the witness's new spin log showed the client's Earth 22° behind its true turn, from a sky built 150 ticks before the client drew it | **a product fix**: a body's spin is now sent as its phase at game tick zero and the client turns it by its own synced game time (ADR-0126 D2), so a late sky turns nothing late |
-| 9 | the spin now matched the server's to the tick, and the noon view still stood inside the cube | the noon view rides a face that turns 3° a second, so the *direction* to Earth the client drew was still that late sky's. Every other view holds its direction to Earth fixed. How late this software-rendered client takes its skies is the harness's limit, not the renderer's, so the noon view was dropped rather than chased |
+| 9 | the spin now matched the server's to the tick, and the noon view still stood inside the cube | the noon view rides a face that turns 3° a second, so the *direction* to Earth the client drew was still that late sky's. Every other view holds its direction to Earth fixed. How late this software-rendered client takes its skies is the harness's limit, not the renderer's, so the noon view was dropped rather than chased. The run's 1.3 R view, at 50° round from the Sun, stood inside one of Earth's corners: a cube's corners reach √3 times its inscribed radius |
+| 10 | (after the fix below) every frame as intended | **a product fix**: the clearance counts a turning cube's corners (`BodyLook.outerExtentMetres`). By corners the first sizes overlapped, so Earth is 145 km, Venus 82 km, and New Luna is gone (`docs/space-visuals-plan.md`, "Why the sizes came down"); the 1.3 R view is taken over the pole |
 
 ## Before
 
