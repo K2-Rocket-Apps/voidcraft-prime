@@ -45,7 +45,7 @@ import java.util.Map;
  *   <li><b>Engineering</b> ({@code z = -38..-16}): six STANDARD reactor cores in two towers, a
  *       three-block storage bank, a breaker in series on the main bus, and a second Engineering
  *       console.
- *   <li><b>Outside</b>: a bow beam and a torpedo tube buried in the nose with two magazines, STANDARD
+ *   <li><b>Outside</b>: a bow beam and an exposed bow torpedo tube with two magazines, STANDARD
  *       phaser arrays on both nacelles and the stern, a tractor emitter under the keel, six face shield
  *       emitters, four main engines on each nacelle and four retro engines on her wing edges, a bank of
  *       lift engines in the keel, sixteen maneuvering thrusters, point defense and both sensor arrays on
@@ -136,8 +136,8 @@ public final class StrakeHull {
     public static final BlockCell BREAKER = new BlockCell(0, 1, -14);
 
     public static final BlockCell BEAM = new BlockCell(0, 4, BOW);
-    /** Buried in the nose core: a round never tests its own hull, so the tube needs no open muzzle. */
-    public static final BlockCell LAUNCHER = new BlockCell(0, 4, 47);
+    /** Beside the bow beam: the crew's salvo interlock must have a clear muzzle. */
+    public static final BlockCell LAUNCHER = new BlockCell(1, 4, BOW);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 4, 47), new BlockCell(1, 4, 47));
     public static final BlockCell SURVEY_ARRAY = brow(-3, 30);
     public static final BlockCell SEARCH_ARRAY = brow(3, 30);
@@ -479,7 +479,12 @@ public final class StrakeHull {
             }
             ship.set(new BlockCell(-9, 1, AIRLOCK_Z - 1), CONDUIT);
             ship.set(new BlockCell(-9, 1, AIRLOCK_Z + 1), CONDUIT);
+            // This exposed tube shares the beam's nose feed; the hidden-only router cannot cross its skin.
+            ship.set(new BlockCell(1, 4, BOW - 1), CONDUIT);
             StrakePower wiring = new StrakePower(ship, volume, equipment.keySet());
+            wiring.flood(WARP_CORE);
+            wiring.feed(List.of(BEAM));
+            // Include the authored tube branch once the beam's hidden run has reached the plant.
             wiring.flood(WARP_CORE);
             List<BlockCell> loads = new ArrayList<>();
             loads.addAll(LIFE_SUPPORT);
