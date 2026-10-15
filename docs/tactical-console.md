@@ -432,7 +432,9 @@ inert until one arrives.
   quick presses coalesce to the last. The press is `voidcraft:shield.set_enabled` (SHIELDS domain, aimed
   at the ship), so it needs this console's lease and a seat without SHIELDS is refused.
 - **What it means.** A stood-down face holds nothing up and asks the power network for no recharge
-  power. Its charge, collapse and commanded levels are kept, so `SHD ON` resumes from them. The server
+  power. Anything it holds above nominal (overcharge, its stress and its commanded target) is vented at once,
+  so an OFF shield cannot keep heating or collapse. Base charge, collapse state and the other commanded
+  levels are kept, so `SHD ON` resumes from them at nominal. The server
   decides; a client origin is refused.
 - Covered by `ShieldStationHandlersTest`, `TacticalShieldPowerButtonTest` and `ShieldPowerControlTest`.
 

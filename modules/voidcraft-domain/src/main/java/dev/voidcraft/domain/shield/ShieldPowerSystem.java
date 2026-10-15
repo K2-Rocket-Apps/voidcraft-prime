@@ -715,7 +715,9 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
      *
      * <p>A CLIENT origin is refused before any state is read. A stood-down region holds nothing up
      * and asks the network for no recharge power ({@code ShieldPowerMath.demand}); its charge,
-     * collapse state and commanded levels are kept, so raising it again resumes from them. A region
+     * collapse state and other commanded levels are kept, so raising it again resumes from them. Overcharge,
+     * its stress and its commanded target are vented (see {@link ShieldRegionState#withEnabled}), so a
+     * stood-down region cannot keep heating or collapse. A region
      * that is already in the requested state is written unchanged, as every desired-state command
      * here writes what it was asked to.
      *

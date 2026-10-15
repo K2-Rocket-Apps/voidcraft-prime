@@ -634,20 +634,52 @@ class ShieldStationHandlersTest {
     }
 
     @Test
-    @DisplayName("a stood-down shield asks the network for no recharge power")
+    @DisplayName("a stood-down shield asks the network for no recharge power and does not recharge")
     void standDownDeclaresNoDemand() {
         seat(GUNNER_SESSION, GUNNER, tactical);
         protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        // Drain the region while it is still up: a stood-down region absorbs nothing, so draining it
+        // afterwards would leave nothing for the demand check to measure.
+        shieldPower.applyTestImpact(handle(), ShieldRegion.FORWARD, 8, 500, stamp());
+        tickShields();
+        assertTrue(forwardDemandWatts() > 0, "the drained region asks for recharge power while it is up");
+
         TickStamp now = stamp();
         bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), now);
-        bus.drain(now);
-        // Drain a region so it would want recharging were it up.
-        shieldPower.applyTestImpact(handle(), ShieldRegion.FORWARD, 8, 500, stamp());
-        double drained = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge();
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        double held = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge();
         tickShields();
         tickShields();
-        assertEquals(drained, shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge(),
+        assertEquals(0, forwardDemandWatts(), "a stood-down region declares no demand");
+        assertEquals(held, shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge(),
                 "a stood-down region does not recharge");
+    }
+
+    @Test
+    @DisplayName("standing down vents overcharge, so an OFF shield cannot keep heating, stressing or collapsing")
+    void standDownVentsOvercharge() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        ShieldRegionState up = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        ShieldRegionState overcharged = new ShieldRegionState(
+                ShieldRegion.FORWARD, up.capacity(), up.charge(), true, false, up.frequency(),
+                up.emitters(), 0, 200, 800, 0, 0, 1300);
+        assertTrue(shields.replaceRegions(ship, shields.snapshot(ship).orElseThrow().revision(),
+                java.util.Map.of(ShieldRegion.FORWARD, overcharged)).isAvailable());
+
+        TickStamp now = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        for (int step = 0; step < 4; step++) {
+            tickShields();
+        }
+        ShieldRegionState down = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertFalse(down.enabled());
+        assertEquals(0, down.overcharge(), "overcharge is vented on stand-down");
+        assertEquals(0, down.overchargeStress(), "and so is its stress");
+        assertEquals(1000, down.overchargeTargetPermille(), "the commanded target returns to nominal");
+        assertFalse(down.collapsed(), "an OFF shield does not collapse");
+        assertEquals(up.charge(), down.charge(), "base charge is kept");
     }
 
     @Test
@@ -746,6 +778,10 @@ class ShieldStationHandlersTest {
         return new CommandEnvelope(
                 session, sequence, StationCommandKinds.SHIELD_SET_COLOUR, handle(),
                 station.id(), CommandTarget.NONE, new CommandPayload.ShieldColourPayload(colour));
+    }
+
+    private int forwardDemandWatts() {
+        return shieldPower.last(ship).orElseThrow().region(ShieldRegion.FORWARD).orElseThrow().demandWatts();
     }
 
     private CommandEnvelope enabledEnvelope(
