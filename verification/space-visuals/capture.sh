@@ -45,6 +45,17 @@ printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${log_file}"
 : > "${summary_file}"
 
+# The tracking datapack: its tick function teleports the camera to the tracked viewpoint for the current game tick
+# (viewpoint.py's `track`), so close views hold their place beside a planet moving at orbital speed.
+pack_dir="${run_dir}/${level_name}/datapacks/space-visuals-track"
+mkdir -p "${pack_dir}/data/vis/functions" "${pack_dir}/data/minecraft/tags/functions"
+printf '{"pack": {"pack_format": 15, "description": "space visuals capture tracking"}}\n' > "${pack_dir}/pack.mcmeta"
+printf '{"values": ["vis:tick"]}\n' > "${pack_dir}/data/minecraft/tags/functions/tick.json"
+printf 'execute store result score #t vis run time query gametime\nfunction vis:track\n' \
+    > "${pack_dir}/data/vis/functions/tick.mcfunction"
+: > "${pack_dir}/data/vis/functions/track.mcfunction"
+aim_file="${report_dir}/aim.txt"
+
 backup_dir="$(mktemp -d)"
 restore() {
     set +e
@@ -135,6 +146,19 @@ stand() {
     echo "execute in voidcraft:space run tp ${player} $1"
 }
 
+# Hold the camera at a named viewpoint for the next 30 s, tick by tick, from 6 s after the server's current time; no
+# chunks are generated along the way (nothing is built at a tracked view, and it moves 393 m a tick).
+track_view() {
+    ask_game_time
+    local t
+    t="$(read_game_time)"
+    python3 -I verification/space-visuals/viewpoint.py track "$1" "$((t + 120))" 600 "${aim_file}" \
+        > "${pack_dir}/data/vis/functions/track.mcfunction"
+    echo "gamerule spectatorsGenerateChunks false"
+    echo "reload"
+    sleep 9
+}
+
 drive() {
     wait_for "${log_file}" 'For help, type' 600 || { echo "stop"; return 0; }
     wait_for "${log_file}" 'Voidcraft space content: types=' 120 || true
@@ -151,6 +175,7 @@ drive() {
     printf 'CLIENT_GROUP=%s\nXVFB_PID=%s\n' "${client_group}" "${xvfb_pid}" >> "${summary_file}"
     wait_for "${client_log}" 'VISUALS-WITNESS JOINED' 900 || { echo "stop"; return 0; }
     echo "gamemode spectator ${player}"
+    echo "scoreboard objectives add vis dummy"
     sleep 3
     witness hidegui on || true
 
@@ -170,31 +195,34 @@ drive() {
     witness look voidcraft:sol 0 0 || true
     shoot arena-sun 4
 
-    # An approach to Earth, seen from the sunlit side.
+    # An approach to Earth, seen from the sunlit side, each view held beside Earth by the tracking datapack.
     for k in 10 4 2 1.3; do
-        ask_game_time
-        t="$(read_game_time)"
-        stand "$(viewpoint "earth-lit-${k}" "$((t + 100))")"
-        sleep 4
+        track_view "earth-lit-${k}"
         witness look voidcraft:sol/earth || true
-        shoot "earth-${k}R" 4
+        shoot "earth-${k}R" 3
     done
 
     # A crescent: Earth against the Sun's side, the atmosphere's lit limb.
-    ask_game_time
-    t="$(read_game_time)"
-    stand "$(viewpoint earth-crescent "$((t + 100))")"
-    sleep 4
+    track_view earth-crescent
     witness look voidcraft:sol/earth || true
-    shoot earth-crescent 4
+    shoot earth-crescent 3
 
-    # Inside Earth's air, looking out over the horizon.
-    ask_game_time
-    t="$(read_game_time)"
-    stand "$(viewpoint earth-air "$((t + 100))")"
-    sleep 4
-    witness look voidcraft:sol/earth 0 -55 || true
-    shoot earth-air 4
+    # Inside Earth's air over its lit pole, looking along the ground toward the Sun; then straight down, and at the
+    # Sun itself through the air.
+    track_view earth-air
+    # shellcheck disable=SC2046
+    witness aim $(cat "${aim_file}") || true
+    shoot earth-air 3
+    witness look voidcraft:sol/earth || true
+    shoot earth-air-down 2
+    witness look voidcraft:sol || true
+    shoot earth-air-sun 2
+
+    # Stop tracking before anything is built: the hulls need their chunks.
+    : > "${pack_dir}/data/vis/functions/track.mcfunction"
+    echo "reload"
+    echo "gamerule spectatorsGenerateChunks true"
+    sleep 3
 
     # A hull in sunlight, then the same hull in Earth's shadow: a deck and a tower built between the camera and
     # Earth, so one shot pitched a little down holds both.

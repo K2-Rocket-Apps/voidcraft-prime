@@ -130,11 +130,12 @@ vec3 faceNormal(vec3 p) {
     return vec3(0.0, 0.0, sign(p.z));
 }
 
-// The light a lit point receives: a soft terminator, a little ambient so the night side reads.
+// The light a lit point receives: a soft terminator, and enough ambient (starlight, and the light of nearer bodies,
+// which the sky does not trace) that a night side reads as a dark shape against black space, never a hole in it.
 float lightAt(vec3 normal, vec3 light) {
     float facing = dot(normal, light);
     float lit = smoothstep(-0.10, 0.55, facing);
-    return 0.035 + 1.05 * lit;
+    return 0.075 + 1.0 * lit;
 }
 
 // The atmosphere's colour where the sun stands at `sunDot` over the point: day, sunset, night.
