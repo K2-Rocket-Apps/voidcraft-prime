@@ -98,29 +98,42 @@ sends nothing.
   marked on the model (ADR-0134 Amendment 1). On a Tactical seat the subsystem fields are Science's and read UNKNOWN
   (role).
 
-## Plot page: 2D plot or radar globe
+## Plot page: 2D plot or radar
 
-The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **3D globe** key, in
-the designation row's third place, draws the same report on a radar globe instead
-([ADR-0134 Amendment 2](decisions/0134-tactical-v3-target-page.md#amendment-2-2026-10-14-the-plot-pages-radar-globe)),
-and **2D plot** turns back. The choice is local to the screen and sends nothing.
+The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **Radar** key, in
+the designation row's third place, draws the same report on a flat radar disc instead
+([ADR-0134 Amendment 2](decisions/0134-tactical-v3-target-page.md#amendment-2-2026-10-16-the-plot-pages-radar)),
+and **2D plot** turns back. The choice is local to the screen and sends nothing. The radar is drawn after the
+command seat's Sensor Radar (`CockpitDash`), by `RadarProjector` from `PlotRadar`'s picture.
 
-- **Left:** the globe (`GlobeProjector`, the command seat's dash globe drawn in a rectangle). It is north up, like
-  the 2D plot, seen from above and behind at 28 degrees, and centred on the operator. Its rings are the equator, two
-  latitudes either side and half range; its range is the smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds
-  every positioned contact, named in the caption (`GLOBE 250 M · NORTH UP`, `GLOBE 2 KM · NORTH UP`).
+- **Left: the disc.** It is centred on the operator and turns with the ship: her bow is up and her starboard right
+  (ship-local `+Z` ahead and `-X` right, ADR-0015), read off the transform the client renders her with, as the Helm
+  reads her heading. The caption says `RADAR 250 M · BOW UP`. Off a ship, or before the client has her transform, it
+  is north up instead and the caption says `NORTH UP`.
+  - Four range rings; the half-range and full-range rings are labelled. The range is the smallest of 250 m, 500 m,
+    1, 2, 5 and 10 km that holds every positioned contact, at one scale on both axes.
+  - Rim ticks every 10 degrees, longer every 30; a small amber triangle on the rim, labelled `N`, marks north.
+  - Her own mark at the centre: a dart pointing at her bow (a dot when north up).
+  - A sweep turns clockwise once every 4 s. It is presentation, not when the sensors looked.
 - **Contacts:**
-  - A contact with a disclosed estimated position stands at it on a stalk from the equator, so its height above or
-    below the operator reads as height.
-  - A contact with a bearing and a range band but no position is a short strobe on the equator at its sector's
-    middle, as far out as its band's share of the bands. That distance is **not** on the globe's scale, and the
-    caption then adds `STROBES BY BAND`. No height is claimed for it.
-  - A contact with only one of a bearing and a range band is not drawn on the globe (the 2D plot draws it); a LOST
-    track is not drawn, as the plot leaves it out.
-  - Beyond 10 km, a contact is pinned to the shell and drawn fainter. The far side of the globe is fainter too.
-  - An aged observation fades as on the 2D plot, and a degraded or stale track is drawn hollow.
-  - A lock the seat holds, in any state but released, is ringed; the designated contact has an amber ring at its foot.
-  - Colour is the disclosed relation, or unknown.
+  - A contact with a disclosed estimated position stands at its horizontal place. A tick rises from it when it is
+    above her deck and falls when below, up to a quarter of the radius.
+  - A contact further than 10 km stands on the rim at its bearing with an outward chevron, never at a range it was
+    not told.
+  - A contact with a bearing sector but no position is a strobe on the rim at the sector's middle, whether or not a
+    range band was told. A band is not a distance, so it is never drawn at one, and the frame's corner says
+    `Rim strobe: bearing only`.
+  - A contact with a range band alone, or a LOST track, is not drawn (the 2D plot draws a band-only ring).
+  - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
+    circle, in the console's palette (colour-safe when that setting is on). A decoy reported as a contact is drawn
+    exactly as a contact with the same fields.
+  - An aged observation fades as on the 2D plot, and a degraded or stale track is drawn with broken edges.
+  - The designated contact is ringed. A lock is marked by its state: a turning lock ring when `LOCKED`, the same in the
+    warning colour when `DEGRADED`, one arc while `ACQUIRING`, and nothing when `BROKEN`.
+  - With no sensor report the disc is drawn empty and dim, with no sweep, and reads **NO FEED**. A stale report dims
+    the disc and the corner says `Stale report`.
+- **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
+  flashing steadies the acquiring arc's pulse. Every cue that colour carries is also carried by a shape or a word.
 - **Right:** the contacts as rows, the designated and the locked first, each with its relation, its range (or range
   band) and its lock's state by name: `ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN` or `NO LOCK`. A row that would
   not fit whole is counted as `+N more`.

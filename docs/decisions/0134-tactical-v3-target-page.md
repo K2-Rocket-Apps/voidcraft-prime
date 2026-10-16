@@ -263,73 +263,137 @@ Before it, the builder's own pass from the live frames had fixed four things:
 - `1 mounts located`;
 - the projector's frame touched the key row under it.
 
-## Amendment 2 (2026-10-14): the Plot page's radar globe
+## Amendment 2 (2026-10-16): the Plot page's radar
 
 **Status:** Proposed, with the pull request that builds it; the owner signs off from the live stills.
 
-Plan §5.4 puts a 3D radar globe, or the 2D contact plot, at the foot of the Tactical v3 layout, with a toggle that
-keeps the 2D plot for accessibility and low-end clients. This slice puts that globe on the console's existing Plot
-page, where the 2D plot is today. The plan's full relayout, with the globe in a bottom region, is still to come.
+Plan §5.4 puts a radar, or the 2D contact plot, at the foot of the Tactical v3 layout, with a toggle that keeps the 2D
+plot for accessibility and low-end clients. This slice puts the radar on the console's existing Plot page, where the
+2D plot is today. The plan's full relayout, with the radar in a bottom region, is still to come.
 
-### A1. A 3D globe key on the Plot page
+**What it replaces.** The first draft of this amendment (2026-10-14) drew a north-up 3D globe seen from above and
+behind (`PlotGlobe`, `GlobeProjector`). The owner judged it poor and pointed to his reference's SENSOR RADAR: a flat,
+nose-up disc with range rings, rim ticks, a sweep line, and contacts as small relation-coloured shapes. The cockpit HUD
+gained such a radar first (`CockpitDash.sensorRadar`, ADR-0130 Amendment 2). The globe is removed; this records the
+radar that replaced it. The globe's live stills stay under `verification/tactical-banks/target-page/` as
+`06d-plot-globe*.png`, as the record of what was judged.
 
-- The Plot page gains one key, **3D globe**, in the designation row's third place. That place belongs to the View's
-  zoom, which only the View shows, and the Plot page is never open under the View, so the two never show together.
-- A press draws the page as a radar globe, and the key then reads **2D plot**, which turns back.
+### A1. A Radar key on the Plot page
+
+- The Plot page gains one key, **Radar**, in the designation row's third place. That place belongs to the View's zoom,
+  which only the View shows, and the Plot page is never open under the View, so the two never show together.
+- A press draws the page as the radar, and the key then reads **2D plot**, which turns back.
 - The choice is local to the screen. It sends nothing, adds no button id, and survives a resize, as the page does.
+  Nothing about it is saved, so nothing keeps the old "globe" name.
 - The 2D plot stays the default, and its legend's page key and `]` act only while it shows.
 
-### A2. The same picture as the command seat's globe, north up
+### A2. Her deck seen from above, bow up
 
-- `PlotGlobe` is ADR-0130's `RadarGlobe` turned north up, because the 2D plot beside it is north up and the console
-  has no chair facing to turn it by.
-- It is seen from above and behind at a fixed 28-degree tilt.
-- **It places only what `RadarGlobe` places:**
-  - a disclosed estimated position, on a stalk from the equator;
-  - for a contact with a bearing sector and a range band but no position, the sector's middle at the band's share of
-    the bands, as a strobe on the equator with no height claimed. That distance is not on the globe's scale, and the
-    caption says `STROBES BY BAND` whenever one is drawn;
-  - nothing for a contact with only one of a bearing and a band, or neither, which the 2D plot does draw;
-  - nothing for a track whose state carries no plotted estimate (LOST), as the plot and the overlay leave it out.
-- So the two pages do not place contacts identically: the globe uses the disclosed position, with height, where the
-  plot draws the bearing and band region.
-- Its range is the smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds every positioned contact; beyond that a
-  contact is pinned to the shell, fainter. The two shorter steps are new, for the seat's globe too: the first live run
-  put a drone 106 m off on the 1 km globe, on top of the own-ship mark.
-- Colour is the disclosed relation, or unknown. A decoy reported as a contact is drawn exactly as a contact with the
-  same fields, as on the seat's globe (`HoloRigTest.globeDecoyIndistinguishable`).
-- `GlobeProjector` draws it with the seat HUD's pen, clipped to its frame, fainter on the far side and while the
-  report is stale; the sweep stops under reduced motion.
-- **Contact state, on the seat's globe too.** `RadarGlobe` now leaves out a track with no plotted estimate and gives
-  each blip the 2D plot's fade for its observation's age (`ContactPlotPresentation.fadeOf`) and whether it is degraded
-  or stale. The console draws a degraded or stale track hollow; the cockpit's dash globe dims it.
-- A lock the seat holds in any state but released is ringed. The ring does not say which state; the row does.
+- **Frame.** The disc's up is her bow and its right her starboard: ship-local `+Z` and `-X` (ADR-0015; Minecraft is
+  right-handed, so facing `+Z` the right hand is `-X`), and height is along her `+Y`. `PlotRadar.bowUp` reads them off
+  the transform the client already renders her with (`VsClientShipTransforms.renderShipToWorld`), the one the Helm
+  reads her heading from (`ShipAttitude`). It is a chair facing her bow (`SeatHoloRenderer.worldToSeat`), so the
+  cockpit's own arithmetic places contacts unchanged: `RadarGlobe.of` with that rotation, then `DashGeometry.place`
+  and `DashGeometry.bearing`.
+- **The whole rotation, not the heading alone.** Her artificial gravity makes her deck the operator's floor
+  (ADR-0079), so a contact level with her in the world while she climbs is drawn ahead and below her deck.
+- **Off a ship, or before the client has her transform,** the disc is north up (east right) and its caption says
+  `NORTH UP` instead of `BOW UP`. It never claims a bow it does not have.
+- **Placement, only what was disclosed:**
+  - a contact with a disclosed estimated position at its horizontal place, at one scale on both axes, with a tick
+    rising (above her deck) or falling (below) for its height, at most a quarter of the radius;
+  - one past the range (only past 10 km, the largest step) on the rim at its bearing with an outward chevron;
+  - one with a bearing sector but no position as a strobe on the rim at the sector's middle, with or without a range
+    band. A band is not a distance, so it is never drawn at one, and the frame's corner says `Rim strobe: bearing
+    only`. (The globe needed the band to place it at a share of the bands; the rim does not.);
+  - nothing for a contact with a range band alone, or with no plotted estimate (LOST), as before.
+- **Range.** The smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds every positioned contact (`RadarGlobe.RANGES`,
+  `DashGeometry.radarRange`). Four rings; the half-range and full-range rings are labelled.
+- **Dressing.** Rim ticks every 10 degrees, longer every 30. World north is a small amber triangle on the rim,
+  labelled `N`. Her own mark is a dart pointing at her bow (a dot when north up). A sweep turns clockwise once every
+  4 s. The sweep is presentation: it does not show when the sensors looked.
+- **Contacts.**
+  - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
+    circle, in the console's palette (`ConsolePalette`, so colour-safe when that setting is on).
+  - A decoy reported as a contact is drawn exactly as a contact with the same fields
+    (`PlotRadarTest.decoyIndistinguishable`).
+  - An aged observation fades as on the 2D plot (`ContactPlotPresentation.fadeOf`); a degraded or stale track is drawn
+    with broken edges.
+  - The designated contact is ringed in the selection colour and drawn over the rest.
+  - **A lock is marked by its own state.** `RadarGlobe.Blip` now carries the lock's state, not only whether one is
+    held (`locked()` remains, as before). LOCKED is a turning three-arc lock ring; DEGRADED the same in the warning
+    colour, with shorter arcs; ACQUIRING a single arc; BROKEN nothing, since a broken lock is no lock (the row names
+    it). The globe ringed all of them alike.
+- **No report is NO FEED.** With no sensor report the disc is drawn dim and empty with no sweep, and reads **NO FEED**,
+  never an empty sky. A report older than 40 ticks dims the disc and the corner says `Stale report`.
+- **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
+  flashing steadies the acquiring arc's pulse. Relation is shown by shape as well as colour, and lock state by form.
 - **Right of it:** the contacts as rows (`SeatHudModel.contacts`, the seat's own ordering), each with its lock's state
   by name (`ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN`, `NO LOCK`), each drawn whole or counted as `+N more`.
-- The north mark is drawn in the console's own type, so it matches its other labels.
+- The words (`N`, the ring labels, NO FEED, the notes, the caption) are drawn in the console's own type, so they match
+  its other labels. `RadarProjector` draws the light, with the seat HUD's pen, clipped to its frame.
+- **Kept from the globe, on the seat's globe too:** `RadarGlobe` leaves out a track with no plotted estimate and gives
+  each blip the 2D plot's fade and dash; the 250 m and 500 m steps.
 
 ### A3. What this does not do
 
-- **Not the plan's layout.** The globe is on the Plot page, not in a bottom region under the target viewport.
-- **Not a volumetric mesh.** It is the GUI's lines, like the target viewport.
-- **No frame-time measurement.** At most 64 blips (`RadarGlobe.MAX_BLIPS`) and about 400 line segments are drawn.
-  Their cost is not measured.
-- **Owner sign-off.** The look is the owner's call, from the live run's still `06d-plot-globe.png`, kept under
-  `verification/tactical-banks/target-page/` once the run has been made.
+- **Not the plan's layout.** The radar is on the Plot page, not in a bottom region under the target viewport.
+- **Her heading is the client's render transform,** not a disclosed field: it is her own pose, which the client draws
+  her hull with and the Helm already reads. No field about another ship is used to turn the disc.
+- **The two pages still differ.** The 2D plot is north up and draws bearing and band regions; the radar is bow up and
+  draws positions and rim strobes. A band-only contact is on the plot and not on the radar.
+- **No frame-time measurement.** At most 64 contacts (`RadarGlobe.MAX_BLIPS`) and about 200 line segments of dressing
+  are drawn. Their cost is not measured.
+- **NO FEED, reduced motion and reduced flashing were not run live.** The harness cannot take the seat's report away
+  mid-run. `PlotRadarTest` covers the still sweep's arithmetic; NO FEED is the screen's own branch on an absent report.
+- **Owner sign-off.** The look is the owner's call, from the live stills `06e-plot-radar.png` and
+  `06f-plot-radar-sweep.png` under `verification/tactical-banks/target-page/`.
 
 ### Tests and live check
 
-- `PlotGlobeTest` checks:
-  - north is the front and drawn at the top, and east is right;
-  - a strobe points the way `ContactPlotLayout`'s own offsets do, at eighteen bearings;
-  - height reads as height, with a vertical stalk;
-  - depth;
-  - the caption's range;
-  - a LOST track is left off, and an aged, stale one fades to the plot's floor and is marked degraded.
-- `TacticalLangKeysTest` covers the lock-state keys the rows build from `LockState`; `ConsoleScreenLiteralsTest`
-  checks the screen carries no raw text.
-- `verification/tactical-banks/capture.sh` presses number key 2 and then the 3D globe key with the drone designated
-  and locked. It asserts from the screen's own record of its last frame (`globeDrawn`, the blips it drew; -1 when it
-  drew no globe) that the globe was drawn with at least one blip, and from the client's report that the designated
-  drone's lock is LOCKED. It photographs the page and turns back to the 2D plot, after which the screen records no
-  globe.
+- `PlotRadarTest` checks:
+  - at rest her bow (`+Z`) is up the screen and her starboard (`-X`) right;
+  - turned to the east, east is ahead, south to starboard and north on the left rim, and the Helm reads her heading
+    270 off the same transform;
+  - at every 30 degrees of heading and every 45 degrees of bearing, each contact stands exactly where the Helm's own
+    heading-up plot (`NavPlot.place`) puts the same point;
+  - while she climbs 30 degrees, a contact level with her and ahead is drawn ahead and below her deck;
+  - with no transform, north up, east right, and north on the top of the rim;
+  - the 250 m step for a drone 106 m off, one scale on both axes, and past 10 km the rim, marked clipped;
+  - a bearing strobe on the rim, with and without a band, and nothing for a band alone;
+  - a LOST track left off, and an aged, stale one keeping the plot's fade and dash;
+  - the designated first (a strobe too), and each lock's mark by its state;
+  - a decoy with a contact's fields drawn identically;
+  - the sweep's period and direction, and reduced motion standing it still, ahead;
+  - the range labels.
+- `DashGeometryTest` and `HoloRigTest` still pass with the lock state on `RadarGlobe.Blip`.
+- `TacticalLangKeysTest` covers the lock-state keys the rows build from `LockState` and the caption key for each way
+  up; `ConsoleScreenLiteralsTest` checks the screen carries no raw text.
+- `verification/tactical-banks/capture.sh` presses number key 2 and then the Radar key with the drone designated and
+  locked. It asserts from the screen's own record of its last frame (`radarDrawn`, the contacts it drew, -1 when it drew
+  no radar or had no report; `radarUp`) that the radar was drawn bow up with at least one contact, that the client's
+  report has the designated drone's lock LOCKED, and that the drone was placed inside the range. It photographs the
+  page twice, a second apart, and turns back to the 2D plot, after which the screen records no radar.
+
+### Live run
+
+Run twice on this container (2026-10-16; Xvfb, software rendering, 1280x720, GUI scale 2) with the working tree that
+became `fdcec2a`. Both runs gave 40 checks ok and the same 14 out-of-date Banks failures the harness's README explains;
+all four radar checks were ok both times:
+`RADAR shown=true drawn=1 up=BOW range=250 selected=LOCKED at=PLACED(0.01,-0.42,h0.01) heading=0.0`, then
+`shown=false drawn=-1`. The drone, 106 m off her bow, stands 0.42 radii up the 250 m disc, as `106 / 250` says.
+
+- **First run.** The disc was right, but two things were fixed from its frames: the `N` under the rim ran into the
+  caption, so the disc is now 0.40 of the region (was 0.44) and the label sits just outside its triangle; and the
+  second frame was taken in the same second as the first, because a harness step's delay runs after it, so the wait
+  moved to the first frame.
+- **Second run.** The frames kept are its own: `06e-plot-radar.png` and, a second later with the sweep a quarter turn
+  on and the lock ring turned, `06f-plot-radar-sweep.png`.
+
+### Review
+
+**No independent review was made.** The builder could not start a separate agent context from where this work ran.
+The builder's own pass, with the brief "rendering correctness, disclosure honesty, frame-of-reference signs", found one
+defect: a designated bearing strobe with no band could be dropped from a disc already holding 64 contacts. It is fixed
+in `Plot radar: a full disc still takes the designated bearing strobe`, with a test, and the unit tests were re-run;
+the live scene has one contact, so the live run does not exercise it. An independent review is still owed.
