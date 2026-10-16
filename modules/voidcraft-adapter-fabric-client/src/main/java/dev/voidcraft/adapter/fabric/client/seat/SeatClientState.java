@@ -9,7 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 
 /**
- * What this client knows about its own seat (ADR-0125, ADR-0126): whether the local player sits in a Voidcraft
+ * What this client knows about its own seat (ADR-0128, ADR-0129): whether the local player sits in a Voidcraft
  * chair, the console words the server sent its occupant, and the pilot's own client-side choices (focus mode and
  * fire group). Nothing here is authority: every choice that changes the ship is a request the
  * server decides.

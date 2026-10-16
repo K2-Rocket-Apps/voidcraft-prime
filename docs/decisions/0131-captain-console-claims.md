@@ -1,4 +1,4 @@
-# ADR-0128: The Captain's console claims
+# ADR-0131: The Captain's console claims
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with the command-experience pull request.
 - **Decision date:** 2026-10-14
@@ -10,8 +10,8 @@
   - [ADR-0018](0018-station-sessions-leases-and-the-shared-command-surface.md)'s stage 6: a command is admitted when
     the session's role grants its domain **or** the session holds a claim on that domain, and refused
     `DOMAIN_CLAIMED` when another session holds the claim.
-- **Builds on:** [ADR-0125](0125-command-seats-seat-entity-and-seated-lifecycle.md) (the chair),
-  [ADR-0126](0126-conn-role-and-seat-command-channel.md) (the seat channel, `HelmLeaseBridge.PILOT_ROLES`), and
+- **Builds on:** [ADR-0128](0128-command-seats-seat-entity-and-seated-lifecycle.md) (the chair),
+  [ADR-0129](0129-conn-role-and-seat-command-channel.md) (the seat channel, `HelmLeaseBridge.PILOT_ROLES`), and
   [ADR-0123](0123-match-sides-crew-gated-consoles-and-side-claims.md) (which ships a match owns).
 
 ## Context

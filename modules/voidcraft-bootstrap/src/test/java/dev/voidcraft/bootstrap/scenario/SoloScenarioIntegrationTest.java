@@ -31,7 +31,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code scenario solo} in process (ADR-0126): the Halcyon is built and fitted, her one Conn seat is bound, a seat
+ * {@code scenario solo} in process (ADR-0129): the Halcyon is built and fitted, her one Conn seat is bound, a seat
  * there flies, designates and fires through the ordinary station pipeline with no other station aboard, and the drone
  * holds its fire until somebody holds her Conn.
  */

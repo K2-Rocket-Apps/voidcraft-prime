@@ -22,7 +22,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * A chair's backrest (ADR-0125): the cell above a {@link CommandSeatBlock}. It carries nothing of its own — no
+ * A chair's backrest (ADR-0128): the cell above a {@link CommandSeatBlock}. It carries nothing of its own — no
  * station, no block entity, no item — and goes when its seat goes. It wears its seat's alert level, so the crown and
  * status strips light with the rest of the chair, and using it sits the player down exactly as the seat does.
  */

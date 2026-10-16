@@ -35,7 +35,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * A physical chair a player sits in to hold a station (ADR-0125): the Conn of a single-seat ship, or a crewed
+ * A physical chair a player sits in to hold a station (ADR-0128): the Conn of a single-seat ship, or a crewed
  * bridge's Captain's chair.
  *
  * <p>Two cells tall: this block is the seat, and carries the station, its block entity (an ordinary

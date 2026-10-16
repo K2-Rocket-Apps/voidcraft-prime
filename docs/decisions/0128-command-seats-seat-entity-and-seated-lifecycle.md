@@ -1,4 +1,4 @@
-# ADR-0125: Command seats, the seat entity, and the seated lifecycle
+# ADR-0128: Command seats, the seat entity, and the seated lifecycle
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with the command-experience pull request.
 - **Decision date:** 2026-10-14
@@ -15,7 +15,7 @@
 ## Context
 
 Nobody could sit in anything. The Captain's "chair" was a console block, and "seated" meant only that a player held a
-console's lease while its menu was open. A solo craft (ADR-0126) and a Captain who commands from a chair both need a
+console's lease while its menu was open. A solo craft (ADR-0129) and a Captain who commands from a chair both need a
 player who is physically in a seat with no menu open, whose camera rides the ship, and who can always get out.
 
 The pinned Valkyrien Skies jar was read for the mounting path: `VSGameUtilsKt.getShipMountedToData` treats any vehicle
@@ -27,7 +27,7 @@ spawned in the shipyard out into the world. Only a pairing or a name match keeps
 
 ### D1. Two chairs, one mechanism
 
-- `voidcraft:conn_seat` binds a **CONN** station (ADR-0126) and `voidcraft:command_chair` a **CAPTAIN** station. Each
+- `voidcraft:conn_seat` binds a **CONN** station (ADR-0129) and `voidcraft:command_chair` a **CAPTAIN** station. Each
   is a real two-cell chair: the lower block holds the station and its block entity (the same
   `BridgeStationBlockEntity` a console uses, with the role the block declares), and an upper backrest block stands
   over it. Breaking either half breaks the chair. The backrest copies the seat's facing and alert level.
@@ -74,7 +74,7 @@ ceiling: standing is never refused for want of room.
 ### D6. A safe exit whatever the ship's state (plan §6.6)
 
 - **STAND and RELEASE are seat lifecycle requests, not ship commands.** They arrive on `voidcraft:seat_command`
-  (ADR-0126) and go straight to `SeatService` on the server thread, never through `StationGateway.submit`. No power,
+  (ADR-0129) and go straight to `SeatService` on the server thread, never through `StationGateway.submit`. No power,
   domain, lease, handler or ship-condition check can refuse them. Neither counts against the commands' rate limit;
   the action-bar answer to RELEASE has its own allowance of four a second.
   - **STAND** is the client's hold of the sneak key for 0.6 s.
@@ -88,7 +88,7 @@ ceiling: standing is never refused for want of room.
 - **Sitting gives no shelter.** `CrewLifeSupportHook` exempts passengers only from weightless movement. Air and vacuum
   still apply to a seated player.
 - **The way out is always written.** While the rig is dark, the canopy layer names the stand-up and release keys
-  (ADR-0127).
+  (ADR-0130).
 
 ### D7. What the client reuses
 

@@ -9,7 +9,7 @@ import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.HelmIntent;
 import org.junit.jupiter.api.Test;
 
-/** What the seat channel turns a stick into, and how much of it a seat may send (ADR-0126 D2, D4). */
+/** What the seat channel turns a stick into, and how much of it a seat may send (ADR-0129 D2, D4). */
 class SeatCommandIntentTest {
 
     @Test

@@ -3,12 +3,12 @@ package dev.voidcraft.contract.seat;
 import java.util.Objects;
 
 /**
- * One request from a seated player's client (ADR-0126 D4): what the {@code voidcraft:seat_command} channel carries.
+ * One request from a seated player's client (ADR-0129 D4): what the {@code voidcraft:seat_command} channel carries.
  *
  * <p>A request names nothing but itself. The server resolves the sender's own seat, session, station and ship;
  * a client can never name another seat, another session or another ship. Ship commands among these become ordinary
  * station envelopes through the same ten stages a console's do. {@link Stand} and {@link Release} are not ship
- * commands at all: they are the seat's own lifecycle, which nothing about the ship may refuse (ADR-0125 D6).
+ * commands at all: they are the seat's own lifecycle, which nothing about the ship may refuse (ADR-0128 D6).
  */
 public sealed interface SeatCommand {
 
@@ -93,11 +93,11 @@ public sealed interface SeatCommand {
         }
     }
 
-    /** Stand up: release control and leave the seat. Never refused (ADR-0125 D6). */
+    /** Stand up: release control and leave the seat. Never refused (ADR-0128 D6). */
     record Stand() implements SeatCommand {
     }
 
-    /** Release control and stay seated (ADR-0125 D6). Never refused. */
+    /** Release control and stay seated (ADR-0128 D6). Never refused. */
     record Release() implements SeatCommand {
     }
 
@@ -106,7 +106,7 @@ public sealed interface SeatCommand {
     }
 
     /**
-     * A Captain taking, or handing back, one console's controls from the command chair (ADR-0128). It becomes a
+     * A Captain taking, or handing back, one console's controls from the command chair (ADR-0131). It becomes a
      * {@code voidcraft:command.claim_console} envelope; the pipeline decides whether this seat may.
      *
      * @param console whose controls: the page names the console role

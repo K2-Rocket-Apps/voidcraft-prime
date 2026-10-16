@@ -51,7 +51,7 @@ class CrewCodecTest {
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
     private static final String FORMAT_V1 =
-            // ADR-0128 added CommandPayload.ConsoleClaimPayload and #495 ShieldEnabledPayload: new sealed variants,
+            // ADR-0131 added CommandPayload.ConsoleClaimPayload and #495 ShieldEnabledPayload: new sealed variants,
             // stored by their simple names, so additive; no old file names either.
             "dc7188eb5484d1e55d06e6876665cbcbb5b70b9358cffb85217febc4614d6923";
 

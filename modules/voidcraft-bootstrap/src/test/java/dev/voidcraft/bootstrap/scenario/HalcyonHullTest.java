@@ -19,7 +19,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the Halcyon-class runabout (ADR-0126): her size, her light-class fit, one Conn seat with room to stand up from
+ * Pins the Halcyon-class runabout (ADR-0129): her size, her light-class fit, one Conn seat with room to stand up from
  * it, a sealed one-cell airlock, every mount looking out, and every load fed from her reactor.
  */
 class HalcyonHullTest {
@@ -67,7 +67,7 @@ class HalcyonHullTest {
         long seats = blocks.values().stream().filter(p -> p.type().path().endsWith("_console")
                 || p.type().equals(HalcyonHull.CONN_SEAT)).count();
         assertEquals(1, seats, "one seat runs her: no console anywhere");
-        // ADR-0125 D5's first choice, the cell in front of the seat, has a body's room.
+        // ADR-0128 D5's first choice, the cell in front of the seat, has a body's room.
         BlockCell front = new BlockCell(HalcyonHull.CONN.x(), HalcyonHull.CONN.y(), HalcyonHull.CONN.z() + 1);
         assertFalse(blocks.containsKey(front));
         assertFalse(blocks.containsKey(new BlockCell(front.x(), front.y() + 1, front.z())));
