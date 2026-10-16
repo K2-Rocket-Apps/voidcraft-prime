@@ -40,7 +40,7 @@ press is a call a real mouse makes:
 | `forged-fire-all-bearing` | the FIRE ALL BEARING id sent although the key is greyed, as a modified client could | |
 | `port-bank-boresight` | the PORT PHASERS bank key, with no target | `05-port-bank-fired` |
 | `designate` | Next target until the drone is designated, then held until its lock is LOCKED | `06-target-locked` |
-| `target-page`, `target-shape` | number key 4 (ADR-0134's Target page), photographed at once and again 7 s later, with what the client's silhouette store holds for the designated contact; then key 3 back to Banks | `06b-target-page`, `06c-target-shape` |
+| `target-page`, `target-shape` | number key 4 (ADR-0134's Target page), photographed at once (mid boot-in) and again 7 s later, with what the client's silhouette store holds for the designated contact and what the page's model folded (`TARGETMODEL`); then a frame while the scan sweep is over the model, by the page's own clock; then key 3 back to Banks | `06b-target-page`, `06c-target-shape`, `06d-target-sweep` |
 | `fire-all-bearing`, `torpedo-salvo` | the two keys pressed | `07-…`, `08-…` |
 | `mount-key` | the first live FIRE key in the mount list | `09-mount-key` |
 | `pd-off`, `pd-auto` | PD OFF, then PD AUTO, each followed by `inspect component here voidcraft:pointdefense/mount` | `10-pd-off`, `11-pd-auto` |
@@ -63,7 +63,9 @@ Component facts come from the `inspect` replies.
 4. The PORT PHASERS key, with no target, fired all three port arrays along their facings (`FIRED 3`).
 5. The drone was designated and its lock reached `LOCKED`.
 5b. Number key 4 showed the Target page with the drone designated, and 7 s later the client's silhouette store
-   held the drone's own disclosed shell (ADR-0133), so the page draws its shape, not its class glyph.
+   held the drone's own disclosed shell (ADR-0133), so the page draws its shape, not its class glyph. The
+   `TARGETMODEL` line (ADR-0134 Amendment 1: shields, hull, damage, lock, range, closing) is printed as `info`, not
+   asserted.
 6. FIRE ALL BEARING, now live:
    - the nose turret (`BEAM/BOW`) and the bow array (`PHASER/BOW`) each `FIRED 1`;
    - the port and starboard arrays are each `NOT_BEARING 3`;
@@ -76,7 +78,22 @@ Component facts come from the `inspect` replies.
     behind her front wall, while the clear bow array still `FIRED 1`.
 11. No bounded wait ran out, and every frame the harness took was written.
 
-## Last run — 2026-10-14, Target page PASS; 14 Banks checks out of date
+## Last run — 2026-10-16, Target page v2 (ADR-0134 Amendment 1) PASS; the same 14 Banks checks out of date
+
+Run twice on this container (Xvfb, software rendering, 1280x720, GUI scale 2) while the page was tuned; the second run
+is the one kept. Both gave 36 checks ok and the same 14 failures as below.
+
+- Number key 4 showed `PAGE TARGET` with the drone designated, and its shell was already held:
+  `shape=SHAPE 230 edges`.
+- `TARGETMODEL`: shields `RAISED`, band 16/16; faces `NOT_ENTITLED` (a Tactical seat has no `SENSORS`); hull
+  integrity `NO_DATA`; damage: mounts located 1, weak points `NO_DATA`, subsystems `NOT_ENTITLED`; range 110 m from the
+  operator's eye.
+- The frames in [`target-page/`](target-page/) are this run's: `06b-target-page.png` (the model assembling, its
+  printing line near the bottom), `06c-target-shape.png` and `06d-target-sweep.png` (the sweep over the bubble).
+- What a still cannot show: the turn, the boot-in's timing and the reduced-motion paths. Those are
+  `TargetHoloMotionTest`'s; reduced motion and flashing were not run live.
+
+## Run of 2026-10-14, Target page PASS; 14 Banks checks out of date
 
 Run twice on this container (Xvfb, software rendering) for ADR-0134, at `04837da` and again at `e74f1dc` after the
 review fixes. Both runs gave the same result: 36 checks ok, 14 failed.
@@ -85,7 +102,7 @@ review fixes. Both runs gave the same result: 36 checks ok, 14 failed.
 - Number key 4 showed `PAGE TARGET` with the drone designated.
 - 152 ticks later the client held the drone's own disclosed shell, and the report entitled it to be drawn:
   `shape=SHAPE 230 edges`.
-- The frames are kept in [`target-page/`](target-page/): `06b-target-page.png` and `06c-target-shape.png`.
+- Its frames were replaced by the 2026-10-16 run's.
 
 **The 14 failures are this harness being older than #469, not the Target page.** #469 (2026-10-12) gave the
 Endeavour her own LIGHT phaser arrays, so:

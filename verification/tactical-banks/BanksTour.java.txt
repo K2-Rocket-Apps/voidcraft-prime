@@ -375,6 +375,16 @@ public final class BanksTour {
             targetShape();
         });
         add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
+        // ADR-0134 Amendment 1: the scan sweep passing over the model, caught by the page's own clock.
+        until("06d-target-sweep", 1, 200, () -> {
+            double sweep = dev.voidcraft.client.tactical.TargetHoloMotion.sweep(net.minecraft.Util.getMillis(),
+                    dev.voidcraft.client.bridge.AccessibilityConfig.defaults());
+            if (Double.isNaN(sweep) || sweep < 0.3 || sweep > 0.6) {
+                return false;
+            }
+            grab(client, "06d-target-sweep");
+            return true;
+        });
         add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));
 
         // 6. Everything bearing, a torpedo salvo, one mount from the list, point defense off and on.
@@ -477,6 +487,19 @@ public final class BanksTour {
         LOGGER.info("{} TARGETPAGE designated={} shape={}", TAG, designated.isPresent(), designated
                 .flatMap(dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState::shown)
                 .map(shell -> "SHAPE " + shell.outline().edges() + " edges").orElse("CLASS"));
+        // ADR-0134 Amendment 1: what the page draws round the model and in large type, as the page folds it.
+        List<dev.voidcraft.client.lock.LockIndicatorPresentation.Readout> readouts = new ArrayList<>();
+        dev.voidcraft.client.lock.LockTracker locks = ScienceClientState.locks();
+        for (int index = 0; index < locks.size(); index++) {
+            readouts.add(locks.track(index).readout());
+        }
+        dev.voidcraft.client.tactical.TargetPageModel.Readings readings = dev.voidcraft.client.tactical.TargetPageModel
+                .of(ScienceClientState.current(), readouts, Optional.empty(), ScienceClientState.ticksSinceReport())
+                .readings();
+        LOGGER.info("{} TARGETMODEL shield={} band={}/{} faces={} hull={} damage={} lock={} range={} closing={}", TAG,
+                readings.shield().presence(), readings.shield().litSegments(), readings.shield().bandCount(),
+                readings.shield().faces().map(Object::toString).orElse("-"), readings.hull().reading(),
+                readings.damage(), readings.lock(), readings.range(), readings.closing());
     }
 
     private static List<Button> keys(Minecraft client, String labelKey) {

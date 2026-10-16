@@ -253,6 +253,10 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
       "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0133) "
       f"({shape[-1] if shape else 'no line'})")
 
+# 5c. What the Target page drew round the model and in large type (ADR-0134 Amendment 1), for the record.
+for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
+    print("info " + l)
+
 # 6. Everything bearing, the salvo, one mount, point defense.
 check(any("KEY voidcraft.tactical.banks.fire_all_bearing pressed" in l for l in beats.get("fire-all-bearing", [])),
       "FIRE ALL BEARING was live with a target and pressed")
