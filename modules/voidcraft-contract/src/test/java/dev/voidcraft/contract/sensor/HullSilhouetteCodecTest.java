@@ -12,7 +12,7 @@ import java.util.BitSet;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0130: the silhouette payload is strict, bounded, and the same shell both ways. */
+/** ADR-0133: the silhouette payload is strict, bounded, and the same shell both ways. */
 class HullSilhouetteCodecTest {
 
     private final HullSilhouetteCodec codec = new HullSilhouetteCodec();

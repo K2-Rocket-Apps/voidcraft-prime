@@ -464,7 +464,7 @@ final class SeatScreenHud {
             double scale = in.selectedSize().map(band -> band.count() <= 1 ? 1.0
                     : 0.55 + 0.45 * band.bucket() / (double) (band.count() - 1)).orElse(0.75);
             double spin = still ? 0.6 : nowMs / 2600.0;
-            // ADR-0130: the contact's own disclosed shell once it has been sent, the class shape until then.
+            // ADR-0133: the contact's own disclosed shell once it has been sent, the class shape until then.
             Optional<dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState.Shell> shell =
                     dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState.shown(
                             new dev.voidcraft.model.sensor.ContactToken(selected.get().token()));

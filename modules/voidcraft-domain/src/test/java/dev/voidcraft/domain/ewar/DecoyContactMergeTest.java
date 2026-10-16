@@ -371,7 +371,7 @@ class DecoyContactMergeTest {
     }
 
     @Nested
-    @DisplayName("a decoy wears its launcher's shape (ADR-0130 D5)")
+    @DisplayName("a decoy wears its launcher's shape (ADR-0133 D5)")
     class Shape {
 
         @Test
