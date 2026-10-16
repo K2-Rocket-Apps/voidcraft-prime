@@ -227,6 +227,45 @@ class TargetPageModelTest {
     }
 
     @Test
+    @DisplayName("a range is never finer than its fix: twenty metres on the tightest, two hundred on a loose one")
+    void rangeFollowsTheFix() {
+        ContactProjection target = contact(4).bearing(0, 16).range(4, 16).position(0, 0, -523).velocity(0, 0, 0)
+                .relation(IffRelation.HOSTILE).build();
+        ScienceProjection tight = report().with(target).band(4, 0).select(4).build();
+        ScienceProjection loose = report().with(target).band(4, 4).select(4).build();
+        assertEquals(new ConsoleText(TargetPageModel.Keys.RANGE_METRES, List.of(520L)),
+                text(of(tight).readings().range()));
+        assertEquals(new ConsoleText(TargetPageModel.Keys.RANGE_METRES, List.of(600L)),
+                text(of(loose).readings().range()), "a loose fix's 128 m error is not told to the ten metres");
+        assertEquals(600.0, of(loose).status().rangeMetres().getAsDouble(), 1e-9,
+                "the read-out under it agrees");
+    }
+
+    @Test
+    @DisplayName("a range rate under half a metre a second is steady, in large type and in the read-out alike")
+    void steadyRange() {
+        ScienceProjection still = report().with(analysed(8).build()).select(8).build();
+        TargetPageModel model = of(still);
+        assertEquals(TargetPageModel.Keys.LABEL_RANGE_RATE, model.readings().closingLabelKey());
+        assertEquals(TargetPageModel.Keys.STEADY, text(model.readings().closing()).key());
+        ConsoleText geometry = model.status().lines().stream()
+                .filter(line -> line.key().equals(TargetStatus.Keys.GEOMETRY)).findFirst().orElseThrow();
+        assertEquals(new ConsoleText(dev.voidcraft.client.hud.OverlayKeys.TAG_STEADY, List.of()),
+                geometry.args().get(2), "never \"opening 0 m/s\" beside \"closing\"");
+    }
+
+    @Test
+    @DisplayName("with the operator's own velocity unknown, the closing rate is unknown, not zero")
+    void closingNeedsTheOperatorsVelocity() {
+        ScienceProjection report = report().with(analysed(8).build()).select(8).build();
+        TargetStatus.Viewpoint drifting = new TargetStatus.Viewpoint(0, 0, 0, false, 0, 0, 0);
+        TargetPageModel.Readings readings = of(report, Optional.of(drifting)).readings();
+        assertEquals(UnknownReason.NO_DATA, reason(readings.closing()));
+        assertEquals(TargetPageModel.Keys.LABEL_CLOSING, readings.closingLabelKey());
+        assertEquals(new ConsoleText(TargetPageModel.Keys.RANGE_METRES, List.of(500L)), text(readings.range()));
+    }
+
+    @Test
     @DisplayName("the lock: one word, its progress or quality beside it, and the bar under it")
     void theLock() {
         ScienceProjection acquiring = report().with(analysed(8).build()).lock(8, LockState.ACQUIRING, 450)

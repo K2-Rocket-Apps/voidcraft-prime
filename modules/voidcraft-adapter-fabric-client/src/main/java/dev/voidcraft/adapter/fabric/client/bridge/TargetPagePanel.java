@@ -11,19 +11,18 @@ import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TargetPageModel;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
  * The Target page's read-out column (ADR-0134 Amendment 1), beside the projector: the three numbers an operator
- * fights by in large type (the lock, the range, the closing rate), the target's shields, hull and damage in one line
- * each, and under a rule the full read-out every Tactical surface shows, smaller and dimmer.
+ * fights by in large type (the lock, the range, the closing rate), the target's shields, hull and analysis one
+ * labelled row each, and under a rule the full read-out every Tactical surface shows, smaller and dimmer.
  *
  * <p>It draws {@link TargetPageModel} and decides nothing: every value is a disclosed field or a function of one, and
- * an unknown one is drawn as UNKNOWN with its reason.
+ * an unknown one is drawn as UNKNOWN with its reason, each on its own labelled row. Nothing is drawn below
+ * {@code bottom}, which the screen sets above its command bar.
  */
 final class TargetPagePanel {
 
@@ -35,6 +34,9 @@ final class TargetPagePanel {
 
     /** A small value row. */
     private static final int ROW = 10;
+
+    /** Where a row's value starts after its label, at least. */
+    private static final int LABEL_COLUMN = 52;
 
     private TargetPagePanel() {
     }
@@ -73,7 +75,8 @@ final class TargetPagePanel {
             // The lock: one large word, its progress or quality to the right of its label, and the bar under it.
             if (readings.lockDetail().isPresent()) {
                 TacticalReading detail = readings.lockDetail().get();
-                Component text = TacticalConsolePanel.componentOf(detail.text());
+                int room = width - font.width(Component.translatable(TargetPageModel.Keys.LABEL_LOCK)) - 6;
+                Component text = ConsoleChrome.fit(font, TacticalConsolePanel.valueOf(detail, accessibility), room);
                 graphics.drawString(font, text, x + width - font.width(text), y, colour(detail, accessibility), false);
             }
             y = big(graphics, font, TargetPageModel.Keys.LABEL_LOCK, readings.lock(), x, y, width, accessibility);
@@ -91,15 +94,20 @@ final class TargetPagePanel {
             y = line(graphics, font, TargetPageModel.Keys.LABEL_SHIELDS, readings.shield().reading(), x, y, width,
                     accessibility);
             if (readings.shield().faces().isPresent()) {
-                TacticalReading faces = readings.shield().faces().get();
-                if (faces instanceof TacticalReading.Known) {
-                    small(graphics, font, faces, x + 6, y, width - 6, accessibility);
-                    y += ROW;
-                }
+                // Shown whenever shields are up, known or UNKNOWN with its reason.
+                y = line(graphics, font, TargetPageModel.Keys.LABEL_FACES, readings.shield().faces().get(), x, y,
+                        width, accessibility);
             }
             y = line(graphics, font, TargetPageModel.Keys.LABEL_HULL, readings.hull().reading(), x, y, width,
                     accessibility);
-            y = damage(graphics, font, readings.damage(), x, y, width, accessibility);
+            // The analysis, one row each, UNKNOWN with its reason where it was not told. Mounts are not damage, so
+            // each row carries its own label rather than one DAMAGE heading.
+            TargetPageModel.Damage damage = readings.damage();
+            y = line(graphics, font, TargetPageModel.Keys.LABEL_WEAK_POINTS, damage.weakPoints(), x, y, width,
+                    accessibility);
+            y = line(graphics, font, TargetPageModel.Keys.LABEL_MOUNTS, damage.mounts(), x, y, width, accessibility);
+            y = line(graphics, font, TargetPageModel.Keys.LABEL_SUBSYSTEMS, damage.subsystems(), x, y, width,
+                    accessibility);
         }
         // The full read-out, secondary: under a rule, small and dim, then this seat's locks while they fit whole.
         y += 3;
@@ -137,7 +145,8 @@ final class TargetPagePanel {
         graphics.drawString(font, Component.translatable(labelKey), x, y, ConsolePalette.textArgb(
                 ConsoleTypography.LABEL), false);
         y += LABEL_ROW;
-        Component value = TacticalConsolePanel.componentOf(reading.text());
+        // With its state's cue when the viewer asked for text alternatives, as every other value on the console.
+        Component value = TacticalConsolePanel.valueOf(reading, accessibility);
         int argb = colour(reading, accessibility);
         if (font.width(value) * 2 <= width) {
             graphics.pose().pushPose();
@@ -156,35 +165,9 @@ final class TargetPagePanel {
             int width, AccessibilityConfig accessibility) {
         Component label = Component.translatable(labelKey);
         graphics.drawString(font, label, x, y, ConsolePalette.textArgb(ConsoleTypography.LABEL), false);
-        int after = x + Math.max(font.width(label) + 6, 46);
+        int after = x + Math.max(font.width(label) + 6, LABEL_COLUMN);
         small(graphics, font, reading, after, y, x + width - after, accessibility);
         return y + ROW;
-    }
-
-    /**
-     * What the scan resolved of the target's damage: the known counts on one row, or, when none is known, one
-     * UNKNOWN with its reason rather than three.
-     */
-    private static int damage(GuiGraphics graphics, Font font, TargetPageModel.Damage damage, int x, int y,
-            int width, AccessibilityConfig accessibility) {
-        if (!damage.anyKnown()) {
-            return line(graphics, font, TargetPageModel.Keys.LABEL_DAMAGE, damage.weakPoints(), x, y, width,
-                    accessibility);
-        }
-        List<TacticalReading> known = new ArrayList<>();
-        for (TacticalReading reading : List.of(damage.weakPoints(), damage.mounts(), damage.subsystems())) {
-            if (reading instanceof TacticalReading.Known) {
-                known.add(reading);
-            }
-        }
-        Component label = Component.translatable(TargetPageModel.Keys.LABEL_DAMAGE);
-        graphics.drawString(font, label, x, y, ConsolePalette.textArgb(ConsoleTypography.LABEL), false);
-        int after = x + Math.max(font.width(label) + 6, 46);
-        for (TacticalReading reading : known) {
-            small(graphics, font, reading, after, y, x + width - after, accessibility);
-            y += ROW;
-        }
-        return y;
     }
 
     private static void small(GuiGraphics graphics, Font font, TacticalReading reading, int x, int y, int width,

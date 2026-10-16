@@ -119,13 +119,19 @@ public final class TargetProjector {
         return caption;
     }
 
-    /** A gauge's name, to the left of its first cell. */
+    /**
+     * A gauge's name, to the left of its first cell, in the console's own type (the font at one GUI pixel), so it
+     * keeps its size against the panel at every window size and GUI scale.
+     */
     private static void label(HudInk ink, Component text, double x, double y, int left, TargetHoloMotion.Phase phase) {
-        if (Double.isNaN(x)) {
+        // A string drawn with almost no alpha is drawn opaque, so a label still booting is not drawn at all.
+        if (Double.isNaN(x) || phase.model() < 0.1) {
             return;
         }
-        ink.text(text, Math.max(left + 4.0, x - ink.textWidth(text) - 3.0), y - ink.line / 2.0, HudInk.DIM,
-                0.9 * phase.model());
+        int width = ink.font.width(text);
+        int at = (int) Math.round(Math.max(left + 4.0, x - width - 3.0));
+        ink.graphics.drawString(ink.font, text, at, (int) Math.round(y - 4.0), ink.colour(HudInk.DIM, phase.model()),
+                false);
     }
 
     /** Where the two gauges' labels go, found while the lines were drawn; {@code NaN} when a gauge was not drawn. */

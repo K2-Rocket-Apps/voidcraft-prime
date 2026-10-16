@@ -67,7 +67,8 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
      * @param lockDetail acquisition progress or guidance quality beside it, when the lock reports one
      * @param lockBarPermille the bar under the lock word: progress while acquiring, quality once guiding
      * @param range the believed distance, or the disclosed band, large
-     * @param closingLabelKey the label over the closing rate: closing, or opening when it is negative
+     * @param closingLabelKey the label over the closing rate: closing, opening when it is negative, and the range rate
+     *     when it is steady
      * @param closing the closing rate's magnitude, large
      * @param shield the target's shields
      * @param hull the disclosed hull integrity band
@@ -188,8 +189,8 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
     }
 
     /**
-     * What the scan resolved of the target's damage, counted. None of it is placed on the model: see the class
-     * comment.
+     * What the analysis resolved of the target's weak points, weapon mounts and subsystems, counted. The mounts are
+     * not damage, and are drawn under their own label. None of it is placed on the model: see the class comment.
      *
      * @param weakPoints {@code STRUCTURAL_WEAKNESS}: how many damaged components are disclosed as weak points
      * @param mounts {@code WEAPON_MOUNT_CELLS}: how many weapon mounts were located
@@ -243,15 +244,15 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
         }
         ContactProjection contact = known.get();
         OverlayContact overlay = drawn.get();
-        boolean closingOut = status.closingMetresPerSecond().isPresent()
-                && Math.round(status.closingMetresPerSecond().getAsDouble()) < 0;
+        long rate = status.closingMetresPerSecond().isPresent()
+                ? Math.round(status.closingMetresPerSecond().getAsDouble()) : 1L;
         Readings readings = new Readings(
                 relationReading(contact, overlay),
                 lock,
                 lockDetail,
                 lockBar,
                 rangeReading(status, contact),
-                closingOut ? Keys.LABEL_OPENING : Keys.LABEL_CLOSING,
+                rate < 0L ? Keys.LABEL_OPENING : rate == 0L ? Keys.LABEL_RANGE_RATE : Keys.LABEL_CLOSING,
                 closingReading(status, contact, overlay),
                 shield(contact),
                 band(contact, KnowledgeField.HULL_INTEGRITY_BAND),
@@ -343,8 +344,12 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
     private static TacticalReading closingReading(TargetStatus status, ContactProjection contact,
             OverlayContact overlay) {
         if (status.closingMetresPerSecond().isPresent()) {
-            // The magnitude: the label over it says closing or opening.
+            // The magnitude: the label over it says closing or opening. Under half a metre a second the range is
+            // steady, as the read-out under it says, never "closing 0".
             long rate = Math.round(status.closingMetresPerSecond().getAsDouble());
+            if (rate == 0L) {
+                return TacticalReading.known(ConsoleText.of(Keys.STEADY), ConsoleState.NORMAL);
+            }
             return TacticalReading.known(ConsoleText.of(Keys.CLOSING_VALUE, Math.abs(rate)),
                     rate > 0 ? ConsoleState.WARNING : ConsoleState.NORMAL);
         }
@@ -462,7 +467,12 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
         public static final String LABEL_OPENING = "voidcraft.tactical.target_view.label.opening";
         public static final String LABEL_SHIELDS = "voidcraft.tactical.target_view.label.shields";
         public static final String LABEL_HULL = "voidcraft.tactical.target_view.label.hull";
-        public static final String LABEL_DAMAGE = "voidcraft.tactical.target_view.label.damage";
+        public static final String LABEL_RANGE_RATE = "voidcraft.tactical.target_view.label.range_rate";
+        public static final String LABEL_FACES = "voidcraft.tactical.target_view.label.faces";
+        public static final String LABEL_WEAK_POINTS = "voidcraft.tactical.target_view.label.weak_points";
+        public static final String LABEL_MOUNTS = "voidcraft.tactical.target_view.label.mounts";
+        public static final String LABEL_SUBSYSTEMS = "voidcraft.tactical.target_view.label.subsystems";
+        public static final String STEADY = "voidcraft.tactical.target_view.steady";
         public static final String LOCK_PREFIX = "voidcraft.tactical.target_view.lock.";
         public static final String LOCK_NONE = LOCK_PREFIX + "none";
         public static final String LOCK_PROGRESS = "voidcraft.tactical.target_view.lock_progress";
@@ -486,7 +496,8 @@ public record TargetPageModel(TargetStatus status, Optional<OverlayContact> cont
 
         static {
             List<String> all = new java.util.ArrayList<>(List.of(LABEL_LOCK, LABEL_RANGE, LABEL_CLOSING,
-                    LABEL_OPENING, LABEL_SHIELDS, LABEL_HULL, LABEL_DAMAGE, LOCK_NONE,
+                    LABEL_OPENING, LABEL_SHIELDS, LABEL_HULL, LABEL_RANGE_RATE, LABEL_FACES,
+                    LABEL_WEAK_POINTS, LABEL_MOUNTS, LABEL_SUBSYSTEMS, STEADY, LOCK_NONE,
                     LOCK_PROGRESS, LOCK_QUALITY, RANGE_METRES, RANGE_KILOMETRES, RANGE_BAND, CLOSING_VALUE,
                     SHIELDS_UP, SHIELDS_BAND, SHIELDS_NONE, SHIELDS_FACES, BAND, DAMAGE_WEAK_POINTS, DAMAGE_MOUNTS,
                     DAMAGE_SUBSYSTEMS, DAMAGE_SUBSYSTEMS_ZERO));

@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
+import dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
@@ -23,11 +24,7 @@ import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
-import dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector;
-import dev.voidcraft.client.tactical.TargetHoloMotion;
-import dev.voidcraft.client.tactical.TargetPageModel;
 import dev.voidcraft.client.tactical.TargetStatus;
-import dev.voidcraft.client.tactical.TargetViewportCaption;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -39,6 +36,9 @@ import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalPage;
+import dev.voidcraft.client.tactical.TargetHoloMotion;
+import dev.voidcraft.client.tactical.TargetPageModel;
+import dev.voidcraft.client.tactical.TargetViewportCaption;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
@@ -747,7 +747,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             graphics.drawString(font, text, x0 + 12, y0 + 7, ConsoleAccent.TACTICAL.headingArgb(), false);
         }
         int x = split + 4;
-        TargetPagePanel.render(graphics, font, x, y0 + 4, x0 + region.width() - x, bottom, model, locks,
+        // The column stops above the command bar, which reaches under the page's right side.
+        int columnBottom = Math.min(bottom, topPos + TacticalConsolePanel.fireSlot().y() - 2);
+        TargetPagePanel.render(graphics, font, x, y0 + 4, x0 + region.width() - x, columnBottom, model, locks,
                 ScienceClientState.tick(), accessibility);
     }
 
