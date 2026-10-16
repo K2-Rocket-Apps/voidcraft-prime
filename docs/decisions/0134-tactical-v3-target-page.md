@@ -287,31 +287,53 @@ radar that replaced it. The globe's live stills stay under `verification/tactica
   Nothing about it is saved, so nothing keeps the old "globe" name.
 - The 2D plot stays the default, and its legend's page key and `]` act only while it shows.
 
-### A2. Her deck seen from above, bow up
+### A2. Heading up, on the world's level
 
-- **Frame.** The disc's up is her bow and its right her starboard: ship-local `+Z` and `-X` (ADR-0015; Minecraft is
-  right-handed, so facing `+Z` the right hand is `-X`), and height is along her `+Y`. `PlotRadar.bowUp` reads them off
-  the transform the client already renders her with (`VsClientShipTransforms.renderShipToWorld`), the one the Helm
-  reads her heading from (`ShipAttitude`). It is a chair facing her bow (`SeatHoloRenderer.worldToSeat`), so the
-  cockpit's own arithmetic places contacts unchanged: `RadarGlobe.of` with that rotation, then `DashGeometry.place`
-  and `DashGeometry.bearing`.
-- **The whole rotation, not the heading alone.** Her artificial gravity makes her deck the operator's floor
-  (ADR-0079), so a contact level with her in the world while she climbs is drawn ahead and below her deck.
-- **Off a ship, or before the client has her transform,** the disc is north up (east right) and its caption says
-  `NORTH UP` instead of `BOW UP`. It never claims a bow it does not have.
+- **Frame.** Up the disc is her heading, the Helm's own (`ShipAttitude`, ADR-0062): her bow (`+Z`, ADR-0015) laid on
+  the world's horizontal plane. Right is her heading plus 90 degrees (facing `+Z`, that is `-X`: Minecraft is
+  right-handed). Height is the world's up. `PlotRadar.headingOf` reads the heading off the transform the client already
+  renders her with (`VsClientShipTransforms.renderShipToWorld`). Every contact therefore stands exactly where the
+  Helm's own heading-up plot (`NavPlot.place`) puts the same point, and `PlotRadarTest` checks that it does.
+- **Why her yaw alone.** A `BEARING` is a compass bearing on the world's level with no elevation. The first build of
+  this amendment turned contacts by her whole rotation. The independent review showed that this draws bearings where
+  they were never told:
+  - nose straight up, the sectors either side of north land on opposite rims;
+  - rolled 90 degrees, east is drawn astern;
+  - inverted, the disc is the Helm's plot mirrored;
+  - climbing, a contact 200 m north is drawn on her own dart.
+
+  On the level, none of that can happen. The cost is that the disc does not tilt with her deck. A contact's height is
+  the world's, not above or below her deck.
+- **No heading.** With her bow within 3 degrees of straight up or down she has no heading. `PlotRadar.Keeper` then holds
+  her last good heading while she is the same ship. It also holds it for up to 10 frames with no transform, so a frame's
+  miss does not flip the caption. Otherwise the disc is north up and its caption says `NORTH UP` instead of `HEADING
+  UP`. Nothing it draws is ever NaN.
+- **Whose heading.** The console's own ship is the ship that owns the bridge-station block the console was opened at
+  (`VsClientShipTransforms.shipOwningPlacedBlock`, found once from the block under the crosshair). When that block
+  cannot be read, it is the ship carrying the player, which is how every other value on this screen finds her. Off a
+  ship, the disc is north up.
 - **Placement, only what was disclosed:**
-  - a contact with a disclosed estimated position at its horizontal place, at one scale on both axes, with a tick
-    rising (above her deck) or falling (below) for its height, at most a quarter of the radius;
-  - one past the range (only past 10 km, the largest step) on the rim at its bearing with an outward chevron;
-  - one with a bearing sector but no position as a strobe on the rim at the sector's middle, with or without a range
-    band. A band is not a distance, so it is never drawn at one, and the frame's corner says `Rim strobe: bearing
-    only`. (The globe needed the band to place it at a share of the bands; the rim does not.);
-  - nothing for a contact with a range band alone, or with no plotted estimate (LOST), as before.
+  - a contact with a disclosed estimated position at its horizontal place, at one scale on both axes. This uses the
+    cockpit's own `RadarGlobe.of` and `DashGeometry.place`, given the heading frame. A tick rises (above her) or falls
+    (below) for its height, at most a quarter of the radius;
+  - one past the range (only past 10 km, the largest step) on the rim at its bearing with an outward chevron. One
+    nearly straight above or below her (its level offset under 5% of its distance) stands at the centre with an up
+    or down chevron by its height's sign;
+  - one with a bearing sector but no position as a strobe on the rim at the sector's middle, whether or not a range
+    band was told. A faint arc under it spans the whole sector, so a coarse bearing (a 0 to 90 degree sector) never
+    reads as a sharp line. A band is not a distance, so it is never drawn at one, and the frame's corner says
+    `Rim strobe: bearing only`. This is the radar's own arithmetic, not the cockpit's: the cockpit's radar draws only
+    sectors with a band, because its globe places them at the band's share of the bands;
+  - nothing for a contact with a range band alone, or with no plotted estimate (LOST).
+- **What is left off is counted.** At most 64 contacts are drawn (`RadarGlobe.MAX_BLIPS`). Every candidate, positioned
+  or strobe, banded or not, is ranked first: the designated first, then the locked. The cap then trims the rest. The
+  frame's corner says `+N not on disc` for every contact of the report the disc does not draw, past the cap, band-only
+  or LOST. It says `Target not on disc` when the designated contact is one of them.
 - **Range.** The smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds every positioned contact (`RadarGlobe.RANGES`,
   `DashGeometry.radarRange`). Four rings; the half-range and full-range rings are labelled.
 - **Dressing.** Rim ticks every 10 degrees, longer every 30. World north is a small amber triangle on the rim,
-  labelled `N`. Her own mark is a dart pointing at her bow (a dot when north up). A sweep turns clockwise once every
-  4 s. The sweep is presentation: it does not show when the sensors looked.
+  labelled `N`. Her own mark is a dart pointing up her heading (a dot when north up). A sweep turns clockwise once
+  every 4 s. The sweep is presentation: it does not show when the sensors looked.
 - **Contacts.**
   - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
     circle, in the console's palette (`ConsolePalette`, so colour-safe when that setting is on).
@@ -320,18 +342,24 @@ radar that replaced it. The globe's live stills stay under `verification/tactica
   - An aged observation fades as on the 2D plot (`ContactPlotPresentation.fadeOf`); a degraded or stale track is drawn
     with broken edges.
   - The designated contact is ringed in the selection colour and drawn over the rest.
-  - **A lock is marked by its own state.** `RadarGlobe.Blip` now carries the lock's state, not only whether one is
-    held (`locked()` remains, as before). LOCKED is a turning three-arc lock ring; DEGRADED the same in the warning
-    colour, with shorter arcs; ACQUIRING a single arc; BROKEN nothing, since a broken lock is no lock (the row names
-    it). The globe ringed all of them alike.
+  - **A lock is marked by its own state.** `RadarGlobe.Blip` carries the lock's state. Its `locked()` is now true only
+    for a lock record (acquiring, locked, degraded or broken), never for `UNLOCKED` or `RELEASED`, as its doc always
+    said; the globe's ordering uses the same rule (`RadarGlobe.held`). The cockpit dash and the seat globe only ring
+    a held lock with it, so an `UNLOCKED` contact is no longer ringed there. `HoloRigTest` and `DashGeometryTest` pass.
+    On the disc: LOCKED is a turning three-arc lock ring; DEGRADED the same in the warning colour, with shorter arcs;
+    ACQUIRING a single arc; BROKEN nothing, since a broken lock is no lock (the row names it).
 - **No report is NO FEED.** With no sensor report the disc is drawn dim and empty with no sweep, and reads **NO FEED**,
-  never an empty sky. A report older than 40 ticks dims the disc and the corner says `Stale report`.
+  never an empty sky. A report older than 40 ticks dims the disc and the corner says `Stale report`. The 2D plot does
+  not dim on a report's age; both fade each contact by its own observation's age.
 - **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
   flashing steadies the acquiring arc's pulse. Relation is shown by shape as well as colour, and lock state by form.
 - **Right of it:** the contacts as rows (`SeatHudModel.contacts`, the seat's own ordering), each with its lock's state
   by name (`ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN`, `NO LOCK`), each drawn whole or counted as `+N more`.
 - The words (`N`, the ring labels, NO FEED, the notes, the caption) are drawn in the console's own type, so they match
   its other labels. `RadarProjector` draws the light, with the seat HUD's pen, clipped to its frame.
+- **Per frame.** The picture is folded again only when the report (by identity), the frame or the block the eye is in
+  changes (`PlotRadar.Cache`). A still frame costs no fold. The range labels are made once each, and the icons are
+  drawn without allocating.
 - **Kept from the globe, on the seat's globe too:** `RadarGlobe` leaves out a track with no plotted estimate and gives
   each blip the 2D plot's fade and dash; the 250 m and 500 m steps.
 
@@ -340,60 +368,132 @@ radar that replaced it. The globe's live stills stay under `verification/tactica
 - **Not the plan's layout.** The radar is on the Plot page, not in a bottom region under the target viewport.
 - **Her heading is the client's render transform,** not a disclosed field: it is her own pose, which the client draws
   her hull with and the Helm already reads. No field about another ship is used to turn the disc.
-- **The two pages still differ.** The 2D plot is north up and draws bearing and band regions; the radar is bow up and
-  draws positions and rim strobes. A band-only contact is on the plot and not on the radar.
-- **No frame-time measurement.** At most 64 contacts (`RadarGlobe.MAX_BLIPS`) and about 200 line segments of dressing
-  are drawn. Their cost is not measured.
+- **The two pages still differ.** The 2D plot is north up and draws bearing and band regions; the radar is heading up
+  and draws positions and rim strobes. A band-only contact is on the plot and counted off the radar.
+- **No frame-time measurement.** At most 64 contacts and about 200 line segments of dressing are drawn. Their cost is
+  not measured.
 - **NO FEED, reduced motion and reduced flashing were not run live.** The harness cannot take the seat's report away
   mid-run. `PlotRadarTest` covers the still sweep's arithmetic; NO FEED is the screen's own branch on an absent report.
-- **Owner sign-off.** The look is the owner's call, from the live stills `06e-plot-radar.png` and
-  `06f-plot-radar-sweep.png` under `verification/tactical-banks/target-page/`.
+- **Owner sign-off.** The look is the owner's call, from the live stills under `verification/tactical-banks/target-page/`.
 
 ### Tests and live check
 
-- `PlotRadarTest` checks:
-  - at rest her bow (`+Z`) is up the screen and her starboard (`-X`) right;
-  - turned to the east, east is ahead, south to starboard and north on the left rim, and the Helm reads her heading
-    270 off the same transform;
-  - at every 30 degrees of heading and every 45 degrees of bearing, each contact stands exactly where the Helm's own
-    heading-up plot (`NavPlot.place`) puts the same point;
-  - while she climbs 30 degrees, a contact level with her and ahead is drawn ahead and below her deck;
-  - with no transform, north up, east right, and north on the top of the rim;
-  - the 250 m step for a drone 106 m off, one scale on both axes, and past 10 km the rim, marked clipped;
-  - a bearing strobe on the rim, with and without a band, and nothing for a band alone;
-  - a LOST track left off, and an aged, stale one keeping the plot's fade and dash;
-  - the designated first (a strobe too), and each lock's mark by its state;
-  - a decoy with a contact's fields drawn identically;
-  - the sweep's period and direction, and reduced motion standing it still, ahead;
-  - the range labels.
+- `PlotRadarTest` checks every geometry case against the Helm's `NavPlot.place`, not against the radar itself. The
+  cases:
+  - at rest, her heading (`+Z`) is up the screen and her starboard (`-X`) right;
+  - at every 30 degrees of heading, rolled 90, inverted (rolled 180), pitched 45, pitched 45 and yawed 30, and a mixed
+    yaw, roll and pitch, each at twelve bearings: a positioned contact (40 m above her, which must not matter), a
+    banded strobe and an unbanded strobe at the same bearing land where `NavPlot` puts that point;
+  - nose straight up, straight down and 1.5 degrees off vertical: no heading, north up, equal to `NavPlot` at
+    heading 180, never NaN;
+  - the keeper holds the last good heading through a vertical bow and 10 frames without a transform, then goes north
+    up, and another ship does not inherit it;
+  - climbing 60 degrees, a contact level with her ahead is level and ahead, and one 200 m north is astern, not on
+    her dart;
+  - north up without her: east right, north ahead and on the top rim;
+  - the frame is a symmetric reflection (determinant -1);
+  - the 250 m step for a drone 106 m off, one scale on both axes, past 10 km the rim, and straight above or below at
+    the centre with its height's sign;
+  - a sector's span runs clockwise and its edges land where `NavPlot` puts them; a band alone is counted off the disc;
+  - on a full disc a locked unbanded strobe, a designated strobe and a banded strobe stay, and the rest are counted;
+    a designated band-only contact is named as off the disc;
+  - LOST left off, fade and dash kept, each lock's mark by its state, UNLOCKED holds no lock;
+  - a decoy drawn identically, the cache folding only on a change, the sweep, and the range labels.
+- **Mutation runs** (each applied, run, and reverted):
+  - Reading the frame's level rows as columns in the rim projection (`m[0] * wx + m[6] * wz`,
+    `m[2] * wx + m[8] * wz`) is the reviewer's mutant against the first build. In the heading frame it passes every
+    test. That is because it is an equivalent mutant: the frame is a rotation about the vertical composed with a
+    mirror, which is symmetric, so its rows are its columns. `theFrameIsSymmetric` states it.
+  - Swapping the bearing's world axes in the same line (`m[0] * wz + m[2] * wx`) fails five tests, `NavPlot`'s among
+    them.
+  - Mirroring the frame's starboard (`{az, 0, -ax, ...}`) fails seven.
 - `DashGeometryTest` and `HoloRigTest` still pass with the lock state on `RadarGlobe.Blip`.
 - `TacticalLangKeysTest` covers the lock-state keys the rows build from `LockState` and the caption key for each way
   up; `ConsoleScreenLiteralsTest` checks the screen carries no raw text.
 - `verification/tactical-banks/capture.sh` presses number key 2 and then the Radar key with the drone designated and
-  locked. It asserts from the screen's own record of its last frame (`radarDrawn`, the contacts it drew, -1 when it drew
-  no radar or had no report; `radarUp`) that the radar was drawn bow up with at least one contact, that the client's
-  report has the designated drone's lock LOCKED, and that the drone was placed inside the range. It photographs the
-  page twice, a second apart, and turns back to the 2D plot, after which the screen records no radar.
+  locked. Its `RADAR` line is read from the screen itself:
+  - `radarDrawn`, the contacts the last frame drew (-1 when it drew no radar or had no report);
+  - `radarUp`, `radarHeading` and `radarShip`;
+  - where the designated drone stands in the picture the screen's own cache last made, which is the one it drew.
 
-### Live run
+  Beside that, the harness computes where the Helm's `NavPlot.place` puts the same drone from the same eye and heading,
+  and its own reading of her attitude. It asserts that the radar is heading up and LOCKED, and that the drone is placed
+  inside the range where `NavPlot` puts it. It photographs the page twice, a second apart, and turns back to the 2D
+  plot, after which the screen records no radar. At the end of the tour it yaws her to port with
+  `/voidcraftdev helm <ship> yawleft`, then `stop`, and opens the radar again. It asserts that the heading follows
+  her attitude, at least 10 degrees off where she started, and that the drone, dead ahead before, now stands to
+  starboard where `NavPlot` puts it.
 
-Run twice on this container (2026-10-16; Xvfb, software rendering, 1280x720, GUI scale 2) with the working tree that
-became `fdcec2a`. Both runs gave 40 checks ok and the same 14 out-of-date Banks failures the harness's README explains;
-all four radar checks were ok both times:
-`RADAR shown=true drawn=1 up=BOW range=250 selected=LOCKED at=PLACED(0.01,-0.42,h0.01) heading=0.0`, then
-`shown=false drawn=-1`. The drone, 106 m off her bow, stands 0.42 radii up the 250 m disc, as `106 / 250` says.
+### Live runs
 
-- **First run.** The disc was right, but two things were fixed from its frames: the `N` under the rim ran into the
-  caption, so the disc is now 0.40 of the region (was 0.44) and the label sits just outside its triangle; and the
-  second frame was taken in the same second as the first, because a harness step's delay runs after it, so the wait
-  moved to the first frame.
-- **Second run.** The frames kept are its own: `06e-plot-radar.png` and, a second later with the sweep a quarter turn
-  on and the lock ring turned, `06f-plot-radar-sweep.png`.
+**Before the review.** Run twice on this container (2026-10-16; Xvfb, software rendering, 1280x720, GUI scale 2) with
+the first build, which turned contacts by her whole rotation (`up=BOW`). Both runs gave 40 checks ok and the same 14
+out-of-date Banks failures the harness's README explains; the four radar checks then were ok. The first run's frames
+had the `N` under the rim running into the caption and both frames in one second; both were fixed before the second.
+
+**After the review.** Run four more times. The tour now also yaws her at its end. The last run gave 42 checks ok and
+the same 14 Banks failures; all six radar checks were ok:
+
+- Before the yaw, the screen drew the drone 106 m off her bow where `NavPlot` puts it, and turned the disc by the
+  console's own ship: `up=HEADING heading=3.976372232284091E-5 ship=CONSOLE range=250 selected=LOCKED
+  at=PLACED(0.006,-0.423,h0.01) helm=(0.006,-0.423) attitude=0.0`.
+- After `/voidcraftdev helm here yawleft` for 80 ticks and `stop`, she had turned 56 degrees to port:
+  `up=HEADING heading=304.1359788275829 selected=BROKEN at=STROBE(0.921,-0.389,h0.00) helm=(0.921,-0.389)
+  attitude=304.1`. The drone left her arrays' view, so the report kept only its bearing and the lock broke. The radar
+  drew it as a strobe on the starboard rim, where `NavPlot` puts that bearing.
+- The three runs before the last taught three things:
+  - the client's ship id is not the server's (`helm 4` was `SHIP_UNKNOWN`; `here` works);
+  - after the turn the drone had only a bearing, so the harness compares a strobe's direction with `NavPlot`'s;
+  - the strobe was too faint beside its selection ring, so it was given two lines and a stronger sector arc.
+- The frames under `verification/tactical-banks/target-page/` are the last run's:
+  - `06e-plot-radar.png`: heading up, the drone ringed and locked dead ahead;
+  - `06f-plot-radar-sweep.png`: a second later, the sweep a quarter turn on and the lock ring turned;
+  - `06g-plot-radar-yawed.png`: after the yaw, north on the lower left rim and the drone a strobe to starboard.
+
+  An aged bearing-only contact is drawn faded, as the 2D plot fades it, so in `06g` its selection ring reads more
+  strongly than the strobe.
 
 ### Review
 
-**No independent review was made.** The builder could not start a separate agent context from where this work ran.
-The builder's own pass, with the brief "rendering correctness, disclosure honesty, frame-of-reference signs", found one
-defect: a designated bearing strobe with no band could be dropped from a disc already holding 64 contacts. It is fixed
-in `Plot radar: a full disc still takes the designated bearing strobe`, with a test, and the unit tests were re-run;
-the live scene has one contact, so the live run does not exercise it. An independent review is still owed.
+**An independent review was made** by a separate agent context of the same model family. It reviewed `fdcec2a`,
+`64a1877` and `fc93fca` with the brief "geometry against the rest of the client, edge inputs, test strength,
+per-frame cost, docs". It found these, and each is fixed and re-verified by execution (`PlotRadarTest`,
+`DashGeometryTest`, `HoloRigTest`, `TacticalLangKeysTest`, `ConsoleScreenLiteralsTest`, the full build and the live
+run above):
+
+1. **The whole-rotation frame invented bearings.** A bearing has no elevation, so turning it by her pitch and roll put
+   it where it was never told:
+   - nose up, the sectors either side of north landed on opposite rims;
+   - rolled 90 degrees, east was drawn astern;
+   - inverted, the disc was the Helm's plot mirrored;
+   - climbing, a contact 200 m north was drawn on her own dart.
+
+   The reviewer also showed a transposed read of the frame passed every test. **Fixed:** heading up on the world's
+   level, as A2 says, with `PlotRadarTest` comparing every case with `NavPlot` and the mutation runs above.
+2. **A locked strobe on a full disc was dropped.** 64 positioned contacts and one LOCKED bearing without a band drew
+   no strobe. **Fixed:** every candidate is ranked before the cap.
+3. **A coarse sector was a single sharp line.** **Fixed:** the faint sector arc under the strobe.
+4. **`RadarGlobe.Blip.locked()` was true for `UNLOCKED`**, against its own doc. **Fixed** (`RadarGlobe.held`). The
+   seat's globe and the cockpit dash now leave an `UNLOCKED` contact unringed, as the doc always said.
+5. **Contacts left off the disc were silent.** **Fixed:** the `+N not on disc` and `Target not on disc` notes.
+6. **The disc turned by the ship carrying the player, not the console's.** A one-frame miss also flipped the caption.
+   **Fixed:** the console's own ship from its block, falling back to the carrying ship, and `PlotRadar.Keeper` holding
+   the last heading for 10 frames.
+7. **A clipped contact straight above or below was drawn at the centre with no cue.** **Fixed:** an up or down
+   chevron by its height's sign.
+8. **Per-frame cost.** The picture, the contacts and the range labels were made every frame, and the icons allocated
+   arrays. **Fixed:** `PlotRadar.Cache`, kept labels, and icons drawn edge by edge.
+9. **Docs.** **Fixed:**
+   - "drawn after the cockpit's Sensor Radar, its arithmetic unchanged" was wrong for strobes;
+   - the harness's `at=PLACED` was the harness folding its own picture and is now the screen's;
+   - the screen's stale-report comment said the 2D plot dims on a report's age, and it does not.
+
+**Left, and why:**
+- The reviewer's transposed-frame mutant passes against the heading frame. It is equivalent there, not missed: the
+  frame is symmetric. `theFrameIsSymmetric` says so, and two non-equivalent mutants of the same lines fail.
+- The console's own ship is found from the block under the crosshair when the screen first draws the radar. The menu
+  carries no block position to the client, and adding one is a network change outside this slice. When that block
+  cannot be read, the disc falls back to the ship carrying the player, as every other value on this screen does. The
+  live run reports `ship=CONSOLE`.
+- Before it, the builder's own pass (not independent) had found the dropped designated strobe on a full disc, fixed in
+  `64a1877`; finding 2 is the same defect for a locked one.

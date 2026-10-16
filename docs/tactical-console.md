@@ -103,35 +103,40 @@ sends nothing.
 The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **Radar** key, in
 the designation row's third place, draws the same report on a flat radar disc instead
 ([ADR-0134 Amendment 2](decisions/0134-tactical-v3-target-page.md#amendment-2-2026-10-16-the-plot-pages-radar)),
-and **2D plot** turns back. The choice is local to the screen and sends nothing. The radar is drawn after the
-command seat's Sensor Radar (`CockpitDash`), by `RadarProjector` from `PlotRadar`'s picture.
+and **2D plot** turns back. The choice is local to the screen and sends nothing. The radar has the look of the
+command seat's Sensor Radar (`CockpitDash`); it is drawn by `RadarProjector` from `PlotRadar`'s picture.
 
-- **Left: the disc.** It is centred on the operator and turns with the ship: her bow is up and her starboard right
-  (ship-local `+Z` ahead and `-X` right, ADR-0015), read off the transform the client renders her with, as the Helm
-  reads her heading. The caption says `RADAR 250 M · BOW UP`. Off a ship, or before the client has her transform, it
-  is north up instead and the caption says `NORTH UP`.
+- **Left: the disc.** It is centred on the operator and heading up: up is her heading, the Helm's own, read off the
+  transform the client renders her with, and right is her heading plus 90 degrees. It lies on the world's level and
+  ignores her pitch and roll, because a bearing is a compass bearing on the level. So every contact stands where the
+  Helm's heading-up plot (`NavPlot`) puts it. The caption says `RADAR 250 M · HEADING UP`.
+  - Her ship is the one that owns the console block. Her last heading is held while her bow points nearly straight up
+    or down, and for a few frames without her transform.
+  - Off a ship, or with no heading to hold, it is north up instead and the caption says `NORTH UP`.
   - Four range rings; the half-range and full-range rings are labelled. The range is the smallest of 250 m, 500 m,
     1, 2, 5 and 10 km that holds every positioned contact, at one scale on both axes.
   - Rim ticks every 10 degrees, longer every 30; a small amber triangle on the rim, labelled `N`, marks north.
-  - Her own mark at the centre: a dart pointing at her bow (a dot when north up).
+  - Her own mark at the centre: a dart pointing up her heading (a dot when north up).
   - A sweep turns clockwise once every 4 s. It is presentation, not when the sensors looked.
 - **Contacts:**
   - A contact with a disclosed estimated position stands at its horizontal place. A tick rises from it when it is
-    above her deck and falls when below, up to a quarter of the radius.
+    above her and falls when below, up to a quarter of the radius.
   - A contact further than 10 km stands on the rim at its bearing with an outward chevron, never at a range it was
-    not told.
-  - A contact with a bearing sector but no position is a strobe on the rim at the sector's middle, whether or not a
-    range band was told. A band is not a distance, so it is never drawn at one, and the frame's corner says
-    `Rim strobe: bearing only`.
+    not told. One nearly straight above or below her stands at the centre with an up or down chevron.
+  - A contact with a bearing sector but no position is a strobe on the rim at the sector's middle, over a faint arc of
+    the whole sector, whether or not a range band was told. A band is not a distance, so it is never drawn at one,
+    and the frame's corner says `Rim strobe: bearing only`.
   - A contact with a range band alone, or a LOST track, is not drawn (the 2D plot draws a band-only ring).
+  - At most 64 are drawn, the designated and then the locked first. The corner counts the report's contacts the disc
+    does not draw (`+N not on disc`) and says `Target not on disc` when the designated one is among them.
   - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
     circle, in the console's palette (colour-safe when that setting is on). A decoy reported as a contact is drawn
     exactly as a contact with the same fields.
   - An aged observation fades as on the 2D plot, and a degraded or stale track is drawn with broken edges.
   - The designated contact is ringed. A lock is marked by its state: a turning lock ring when `LOCKED`, the same in the
     warning colour when `DEGRADED`, one arc while `ACQUIRING`, and nothing when `BROKEN`.
-  - With no sensor report the disc is drawn empty and dim, with no sweep, and reads **NO FEED**. A stale report dims
-    the disc and the corner says `Stale report`.
+  - With no sensor report the disc is drawn empty and dim, with no sweep, and reads **NO FEED**. A report older than
+    two seconds dims the disc and the corner says `Stale report`.
 - **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
   flashing steadies the acquiring arc's pulse. Every cue that colour carries is also carried by a shape or a word.
 - **Right:** the contacts as rows, the designated and the locked first, each with its relation, its range (or range

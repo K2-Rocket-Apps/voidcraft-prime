@@ -257,17 +257,41 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
 for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
     print("info " + l)
 
-# 5d. The Plot page's radar (ADR-0134 Amendment 2), then back to the 2D plot.
+# 5d. The Plot page's radar (ADR-0134 Amendment 2), then back to the 2D plot. The RADAR line is read from the screen:
+# its last frame's count, frame and ship, and the picture its own cache last made (the one it drew); `helm=` is where
+# the Helm's NavPlot puts the same designated contact from the same eye and heading.
+RADAR = re.compile(r"RADAR shown=(\S+) drawn=(-?\d+) up=(\S*) heading=(\S+) ship=(\S+) range=(-?\d+) "
+                   r"selected=(\S+) at=(\w+)\(([-\d.]+),([-\d.]+),h[-\d.]+\) helm=\(([-\d.]+),([-\d.]+)\) "
+                   r"attitude=(\S+)")
+
+
+def radar_line(beat):
+    return next((l for l in beats.get(beat, []) if "RADAR" in l), "no line")
+
+
+def agrees(m, tolerance=0.02):
+    return m is not None and abs(float(m.group(9)) - float(m.group(11))) <= tolerance \
+        and abs(float(m.group(10)) - float(m.group(12))) <= tolerance
+
+
 pg = beats.get("plot-radar", [])
 check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.radar.show pressed" in l for l in pg),
       "number key 2 showed the Plot page and its Radar key was live and pressed")
-pd = beats.get("plot-radar-drawn", [])
-radar = next((l for l in pd if "RADAR" in l), "no line")
-check(re.search(r"RADAR shown=true drawn=[1-9]\d* up=BOW range=\d+ selected=LOCKED", radar) is not None,
-      "a few frames later the page's last frame had drawn the radar, her bow up, with at least one contact, and "
+radar = radar_line("plot-radar-drawn")
+m = RADAR.search(radar)
+check(m is not None and m.group(1) == "true" and int(m.group(2)) >= 1 and m.group(3) == "HEADING"
+      and m.group(7) == "LOCKED",
+      "a few frames later the page's last frame had drawn the radar, heading up, with at least one contact, and "
       f"the designated drone's lock was LOCKED ({radar})")
-check(re.search(r"at=PLACED\(", radar) is not None,
-      f"the designated drone stands on the disc at its believed place, inside the range ({radar})")
+check(m is not None and m.group(8) == "PLACED" and agrees(m),
+      f"the screen drew the designated drone inside the range where the Helm's NavPlot puts it ({radar})")
+first_attitude = 0.0
+if m is not None:
+    print(f"info radar ship source: {m.group(5)}; screen heading {m.group(4)}, her attitude {m.group(13)}")
+    try:
+        first_attitude = float(m.group(13))
+    except ValueError:
+        pass
 pf = beats.get("plot-flat", [])
 pfd = beats.get("plot-flat-drawn", [])
 check(any("KEY voidcraft.tactical.radar.flat pressed" in l for l in pf)
@@ -306,6 +330,26 @@ check(bool(header) and "live=8 " in header[-1], "the eighth array was authored")
 bow = only_salvo("own-hull-fire", "family=PHASER, sector=BOW")
 check(row(bow, "PHASER", "BOW")["OWN_HULL"] == 1, f"the array behind her front wall: OWN HULL IN LINE ({row(bow, 'PHASER', 'BOW')})")
 check(row(bow, "PHASER", "BOW")["FIRED"] == 1, "the clear bow array still fired")
+
+# 8. The radar again with her yawed to port: the drone, dead ahead before, now stands to starboard, where NavPlot
+# puts it, and the screen's heading is her attitude's.
+radar = radar_line("plot-radar-yawed-drawn")
+m = RADAR.search(radar)
+
+
+def turned(m):
+    try:
+        return abs((float(m.group(13)) - first_attitude + 180.0) % 360.0 - 180.0) >= 10.0 \
+            and abs((float(m.group(4)) - float(m.group(13)) + 180.0) % 360.0 - 180.0) <= 2.0
+    except ValueError:
+        return False
+
+
+check(m is not None and m.group(1) == "true" and m.group(3) == "HEADING" and turned(m),
+      f"yawed, the radar was drawn heading up at her own attitude's heading, at least 10 degrees off ({radar})")
+check(m is not None and m.group(8) in ("PLACED", "STROBE") and float(m.group(9)) > 0.1 and agrees(m),
+      f"and the drone stood to starboard (right), at its place or as a strobe at its bearing, where the Helm's "
+      f"NavPlot puts it ({radar})")
 
 check(not any("TIMEOUT" in l for l in lines), "no bounded wait ran out")
 check(any(l.startswith("BANKSTOUR DONE") for l in lines), "the tour finished")

@@ -456,6 +456,25 @@ public final class BanksTour {
             press(client, TacticalBankButtons.bank(new WeaponBank(BankFamily.PHASER, BankSector.BOW)));
         });
         add("12-own-hull-in-line", 2, () -> grab(client, "12-own-hull-in-line"));
+
+        // 8. ADR-0134 Amendment 2 again, with the drone off her bow: she is yawed to port with the Helm's own
+        // server grant, so the drone, which was dead ahead, must now stand to starboard on the radar, where the Helm's
+        // NavPlot puts it.
+        add("yaw", 80, () -> {
+            beat("yaw");
+            command(client, "voidcraftdev helm here yawleft");
+        });
+        add("yaw-stop", 100, () -> command(client, "voidcraftdev helm here stop"));
+        add("plot-radar-yawed", 10, () -> {
+            beat("plot-radar-yawed");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
+            pressKey(client, "voidcraft.tactical.radar.show");
+        });
+        add("plot-radar-yawed-drawn", 6, () -> {
+            beat("plot-radar-yawed-drawn");
+            radar(client);
+        });
+        add("06g-plot-radar-yawed", 2, () -> grab(client, "06g-plot-radar-yawed"));
         add("close", 10, () -> {
             beat("close");
             client.player.closeContainer();
@@ -502,48 +521,77 @@ public final class BanksTour {
     }
 
     /**
-     * Logs what the Plot page's last frame drew (the screen's own {@code radarDrawn}: -1 when no radar was drawn, or
-     * it had no report), what was up the disc ({@code radarUp}), the radar's range folded as the screen folds it, where
-     * the designated contact stands on the disc, and its lock state as the report gives it, which the radar marks.
+     * Logs what the Plot page's last frame drew, read from the screen itself: whether the radar is shown, how many
+     * contacts its last frame drew ({@code radarDrawn}: -1 when it drew no radar or had no report), what was up the disc
+     * and at which heading, whose ship turned it, and, from the picture the screen's own cache last made (the one it
+     * drew), where the designated contact stood. Beside that, from the same eye and the same heading, where the Helm's
+     * own heading-up plot ({@code NavPlot.place}) puts the designated contact's believed position, so capture.sh can
+     * compare the two; and the designated contact's lock state from the client's report.
      */
     private static void radar(Minecraft client) {
-        String shown;
-        String drawn;
-        String up;
+        Object screen = client.screen;
+        String shown = field(screen, "plotRadar");
+        String drawn = field(screen, "radarDrawn");
+        String up = field(screen, "radarUp");
+        String heading = field(screen, "radarHeading");
+        String ship = field(screen, "radarShip");
+        Optional<dev.voidcraft.client.tactical.PlotRadar.Picture> picture = Optional.empty();
         try {
-            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("plotRadar");
-            field.setAccessible(true);
-            shown = String.valueOf(field.get(client.screen));
-            java.lang.reflect.Field count = client.screen.getClass().getDeclaredField("radarDrawn");
-            count.setAccessible(true);
-            drawn = String.valueOf(count.get(client.screen));
-            java.lang.reflect.Field frame = client.screen.getClass().getDeclaredField("radarUp");
-            frame.setAccessible(true);
-            up = String.valueOf(frame.get(client.screen));
-        } catch (ReflectiveOperationException | NullPointerException e) {
-            shown = "unreadable " + e;
-            drawn = "unreadable";
-            up = "unreadable";
+            java.lang.reflect.Field cache = screen.getClass().getDeclaredField("radarCache");
+            cache.setAccessible(true);
+            picture = ((dev.voidcraft.client.tactical.PlotRadar.Cache) cache.get(screen)).last();
+        } catch (ReflectiveOperationException | NullPointerException | ClassCastException e) {
+            LOGGER.warn("{} radar cache unreadable: {}", TAG, e.toString());
         }
         var eye = client.gameRenderer.getMainCamera().getPosition();
         var contacts = ScienceClientState.current()
                 .map(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts()).orElse(List.of());
-        var ship = client.player == null ? Optional.<Long>empty()
-                : dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(client.player);
-        var pose = ship.flatMap(id -> dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms
-                .renderShipToWorld(client.level, id));
-        var picture = dev.voidcraft.client.tactical.PlotRadar.of(contacts, eye.x, eye.y, eye.z,
-                dev.voidcraft.client.tactical.PlotRadar.frameOf(pose));
-        String selected = contacts.stream().filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst()
-                .map(contact -> contact.lock().map(Enum::name).orElse("NONE")).orElse("NOT_DESIGNATED");
-        String at = picture.marks().stream().filter(mark -> mark.blip().selected()).findFirst()
-                .map(mark -> String.format(java.util.Locale.ROOT, "%s(%.2f,%.2f,h%.2f)", mark.kind(), mark.x(),
-                        mark.y(), mark.height()))
+        var target = contacts.stream().filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst();
+        String selected = target.map(contact -> contact.lock().map(Enum::name).orElse("NONE")).orElse("NOT_DESIGNATED");
+        String at = picture.flatMap(p -> p.marks().stream().filter(mark -> mark.blip().selected()).findFirst())
+                .map(mark -> String.format(Locale.ROOT, "%s(%.3f,%.3f,h%.2f)", mark.kind(), mark.x(), mark.y(),
+                        mark.height()))
                 .orElse("none");
-        String heading = pose.map(m -> String.format(java.util.Locale.ROOT, "%.1f",
-                dev.voidcraft.client.helm.ShipAttitude.fromShipToWorld(m).headingDegrees())).orElse("none");
-        LOGGER.info("{} RADAR shown={} drawn={} up={} range={} selected={} at={} heading={}", TAG, shown, drawn, up,
-                (long) picture.rangeMetres(), selected, at, heading);
+        String helm = "none";
+        double headingDegrees = parse(heading);
+        if (picture.isPresent() && target.isPresent() && target.get().positioned() && !Double.isNaN(headingDegrees)) {
+            dev.voidcraft.client.helm.NavPlot.Mark mark = dev.voidcraft.client.helm.NavPlot.place(eye.x, eye.z,
+                    headingDegrees, target.get().positionX(), target.get().positionZ(), picture.get().rangeMetres());
+            helm = String.format(Locale.ROOT, "(%.3f,%.3f)", mark.x(), mark.y());
+        } else if (target.isPresent() && target.get().bearing() && !Double.isNaN(headingDegrees)) {
+            // Bearing only: NavPlot's direction to a point 1 m along the sector's middle, on a 1 m plot, so a unit
+            // vector to compare with the strobe's.
+            double middle = Math.toRadians((target.get().bearingFromDegrees() + target.get().bearingToDegrees()) / 2);
+            dev.voidcraft.client.helm.NavPlot.Mark mark = dev.voidcraft.client.helm.NavPlot.place(eye.x, eye.z,
+                    headingDegrees, eye.x + Math.sin(middle), eye.z - Math.cos(middle), 1.0);
+            helm = String.format(Locale.ROOT, "(%.3f,%.3f)", mark.x(), mark.y());
+        }
+        String attitude = Optional.ofNullable(endeavourId == 0 ? null : endeavourId)
+                .flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id))
+                .map(m -> String.format(Locale.ROOT, "%.1f",
+                        dev.voidcraft.client.helm.ShipAttitude.fromShipToWorld(m).headingDegrees()))
+                .orElse("none");
+        LOGGER.info("{} RADAR shown={} drawn={} up={} heading={} ship={} range={} selected={} at={} helm={} "
+                + "attitude={}", TAG, shown, drawn, up, heading, ship,
+                picture.map(p -> (long) p.rangeMetres()).orElse(-1L), selected, at, helm, attitude);
+    }
+
+    private static String field(Object screen, String name) {
+        try {
+            java.lang.reflect.Field field = screen.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return String.valueOf(field.get(screen));
+        } catch (ReflectiveOperationException | NullPointerException e) {
+            return "unreadable";
+        }
+    }
+
+    private static double parse(String value) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
     }
 
     /** Logs whether the designated contact's own shell has reached this client (ADR-0133), or only its class. */

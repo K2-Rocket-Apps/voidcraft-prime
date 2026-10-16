@@ -146,10 +146,10 @@ tracker), over `TacticalConsolePanel.plotRegion()`.
 - **Nothing sent.** Opening the view or paging it sends nothing to the server.
 - **Empty report.** Unlike the HUD, the view draws a vacant report as an empty sky reading
   `No contacts held`, because whoever is looking at it is seated at the console.
-- **Radar.** The Plot page's **Radar** key draws the same report on a flat radar disc instead, her bow up, and
+- **Radar.** The Plot page's **Radar** key draws the same report on a flat radar disc instead, her heading up, and
   **2D plot** turns back ([`tactical-console.md`](tactical-console.md), "Plot page: 2D plot or radar"). The 2D plot
   stays the default and the accessible view. The two do not place contacts the same way: the 2D plot is north up and
-  the radar bow up, and the radar puts a contact with a disclosed estimated position at that position, where the plot
+  the radar heading up, and the radar puts a contact with a disclosed estimated position at that position, where the plot
   draws its bearing sector and range band. The radar draws a contact with a bearing but no position as a strobe on
   its rim, and leaves out a contact with a range band but no bearing, which the plot does draw; it still counts in
   the radar's contact rows.
