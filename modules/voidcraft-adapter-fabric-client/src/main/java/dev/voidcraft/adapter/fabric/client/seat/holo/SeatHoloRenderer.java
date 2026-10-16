@@ -148,9 +148,18 @@ public final class SeatHoloRenderer {
      * @param globe the radar globe's picture, in seat-local axes
      * @param look the rig's lifecycle at this frame
      * @param ship the pilot's ship, by its Valkyrien Skies id
+     * @param worldToSeat the rotation from world axes to seat-local axes, row-major 3x3
      */
     record HudScene(SeatPanelPainter.Inputs painter, RadarGlobe.Picture globe, HoloRigLifecycle.Frame look,
-            Optional<Long> ship) {
+            Optional<Long> ship, double[] worldToSeat) {
+
+        /**
+         * @return the chair's forward as a world unit vector (east, up, south): where her bow guns bear. A rotation's
+         *         inverse is its transpose, so the seat's +Z in world axes is the third row of world-to-seat.
+         */
+        double[] nose() {
+            return new double[] {worldToSeat[6], worldToSeat[7], worldToSeat[8]};
+        }
     }
 
     /** @return whether the seat's screen HUD owns the screen: seated, rig drawn, first person */
@@ -212,7 +221,7 @@ public final class SeatHoloRenderer {
         } else if (LIFECYCLE.state() == HoloRigLifecycle.State.SHUTTING_DOWN && lastSeatedInputs != null) {
             inputs = lastSeatedInputs;
         }
-        hudScene = new HudScene(inputs.painter(), inputs.globe(), look, ship);
+        hudScene = new HudScene(inputs.painter(), inputs.globe(), look, ship, inputs.worldToSeat());
         // In first person the readouts are the screen HUD (SeatScreenHud), crisp at the screen's own pixels; what
         // stands in the cockpit is the physical projection: the dash's radar globe and its emitters. The flat sheets
         // and the miniature are what the chair projects for a camera behind it.
@@ -256,7 +265,12 @@ public final class SeatHoloRenderer {
             drawLenses(draw, look);
             drawRing(draw, look);
             drawBeams(draw, look);
-            drawGlobe(draw, look, inputs.globe(), accessibility, reduced ? 0.0 : now / 1000.0);
+            // In first person the dash's Tactical Map and Sensor Radar stand where the globe would (ADR-0130
+            // Amendment 2), and the globe drawn through them read as clutter; it still stands on the dash for every
+            // camera behind the chair.
+            if (!firstPerson) {
+                drawGlobe(draw, look, inputs.globe(), accessibility, reduced ? 0.0 : now / 1000.0);
+            }
         } finally {
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
@@ -277,7 +291,7 @@ public final class SeatHoloRenderer {
     // ------------------------------------------------------------------ inputs
 
     /** Everything the rig shows this frame, folded once. */
-    private record Inputs(SeatPanelPainter.Inputs painter, RadarGlobe.Picture globe) {
+    private record Inputs(SeatPanelPainter.Inputs painter, RadarGlobe.Picture globe, double[] worldToSeat) {
     }
 
     private static Inputs inputs(Optional<Long> ship, Vec3 camera, AccessibilityConfig accessibility, SeatFrame frame,
@@ -316,7 +330,7 @@ public final class SeatHoloRenderer {
                 accessibility);
         double[] worldToSeat = worldToSeat(frame, shipToWorld);
         RadarGlobe.Picture globe = RadarGlobe.of(contacts, camera.x, camera.y, camera.z, worldToSeat);
-        return new Inputs(painter, globe);
+        return new Inputs(painter, globe, worldToSeat);
     }
 
     /** The rotation from world axes to seat-local axes: the ship's rotation undone, then the chair's quarter-turn. */

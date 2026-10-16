@@ -104,18 +104,20 @@ Seated in `voidcraft:command_chair`, the Captain can **claim** a console's contr
 
 ## What the holograms show
 
-In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0130 Amendment 1).
+In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0130 Amendments 1 and 2).
 
 | Band | What it shows |
 |---|---|
-| Top | Focus tabs, one status line and the first alert |
-| Left | Your ship's hull hologram with her shield bubble and damage, six face gauges, plant, storage and weapons |
-| Right | The target's class hologram, its read-out, the lock and your contacts |
-| Centre | Speed and throttle tapes, the lock reticle and the banks' readiness |
-| Bottom | Power pips |
+| Top | Focus tabs, the target bar (relation, class, SHIELD and HULL gauges from what your sensors disclosed) and the first alert |
+| Left | Your ship's hull hologram with her shield bubble and damage, plant, storage and weapons |
+| Right | The target's hologram, its read-out, the lock and your contacts |
+| Centre | Speed and throttle tapes and the layered look reticle with the lock forming on it; a cross where your bow points |
+| Over the dash | Two cards for the focus mode: in COMBAT, WEAPON BANKS and TORPEDO LAUNCHER |
+| Dash | Shield Status (a fan of your four side faces, dorsal and ventral named under it), a Tactical Map grid zoomed to the fight, and a Sensor Radar with the Sun and planets on its rim at their bearings |
 
 - The hotbar and crosshair are hidden while you sit.
-- The radar globe, the emitters and the boot beams stand in the cockpit itself.
+- The emitters and the boot beams stand in the cockpit itself; the radar globe on the dash is drawn for any camera
+  behind the chair, and in first person the dash's map and radar take its place.
 - The sheets and the miniature described below are what the chair projects for a camera behind it (F5).
 
 A rig lights around you once the server has confirmed the seat:
@@ -137,7 +139,7 @@ fade.
 | Top strip | Mode tabs; shields, power and cooling bars; NO POWER; the ship's alerts | Same feeds |
 | Lower left and right | The focus mode's displays | Same feeds |
 | Dash | A radar globe: positioned contacts at their positions with stalks, bearing-only contacts on the equator, your target ringed | Your seat's own sensor report |
-| Over the view | The Tactical console's conformal overlay (brackets, lock rings, lead pip, tags), a boresight cross, the flight-path marker, and the last fire result | Your seat's own sensor report and fire results |
+| Over the view | The Tactical console's conformal overlay (brackets, lock rings, lead pip, tags), the nose cross, the flight-path marker, and the last fire result | Your seat's own sensor report and fire results |
 
 - Each sheet says **LIVE**, or **NO FEED** when its report has not arrived. Nothing is shown as zero for want of a
   report.

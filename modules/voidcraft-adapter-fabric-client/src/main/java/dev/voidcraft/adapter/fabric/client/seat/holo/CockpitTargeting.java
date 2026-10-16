@@ -31,7 +31,7 @@ import net.minecraft.network.chat.Component;
  * relation's colour, a designator over the selected contact, a lock diamond, the lead pip, sector strobes as faint
  * edge ticks, and edge chevrons, each with a small tag.
  *
- * <p>Beside them the seat's own marks: the boresight, the flight-path marker, the virtual stick's ring, the trigger's
+ * <p>Beside them the seat's own marks: the nose, the flight-path marker, the trigger's
  * group and the last fire result. Only this client draws any of it, from this client's own reports.
  */
 final class CockpitTargeting {
@@ -55,10 +55,11 @@ final class CockpitTargeting {
      * @param accessibility the viewer's settings
      * @param alpha how much of it is drawn: the rig's content, so it boots and fades with the rest
      * @param cockpit whether the first-person screen HUD is up, which carries the salvo's answer itself
+     * @param nose the chair's forward as a world unit vector, empty when unknown
      */
     static void render(GuiGraphics graphics, Minecraft minecraft, ViewPose pose, Optional<Long> ship,
             TacticalOverlay.LineOfSight sight, double roundSpeed, AccessibilityConfig accessibility, double alpha,
-            boolean cockpit) {
+            boolean cockpit, Optional<double[]> nose) {
         ScienceProjection current = ScienceClientState.current().orElse(null);
         if (current != decoded) {
             decoded = current;
@@ -74,7 +75,7 @@ final class CockpitTargeting {
         for (int i = 0; i < FRAME.size(); i++) {
             mark(ink, FRAME.mark(i), nowMs, still);
         }
-        boresight(ink, pose);
+        nose.ifPresent(forward -> nose(ink, pose, forward));
         flightPath(ink, pose);
         ink.end();
         for (int i = 0; i < FRAME.size(); i++) {
@@ -266,15 +267,38 @@ final class CockpitTargeting {
         ink.text(text, x, Math.max(1.0, y), rgb(mark), strength(mark));
     }
 
-    /** A small open cross on the ship's boresight, which the seated camera looks along at rest. */
-    private static void boresight(HudInk ink, ViewPose pose) {
-        double cx = pose.width() / 2.0;
-        double cy = pose.height() / 2.0;
+    /**
+     * The nose: where the chair faces, which is where her bow guns bear, projected through the camera. Since the mouse
+     * looks round the cockpit (ADR-0129 Amendment 1) the middle of the view is where the pilot looks, not where she
+     * points, so the nose is marked on its own: a bracketed cross, as the reference's boresight.
+     */
+    private static void nose(HudInk ink, ViewPose pose, double[] forward) {
+        double x = forward[0] * pose.rightX() + forward[1] * pose.rightY() + forward[2] * pose.rightZ();
+        double y = forward[0] * pose.upX() + forward[1] * pose.upY() + forward[2] * pose.upZ();
+        double z = forward[0] * pose.forwardX() + forward[1] * pose.forwardY() + forward[2] * pose.forwardZ();
+        if (z <= 0.05) {
+            return;
+        }
+        double scale = pose.focalPixels() / z;
+        double cx = pose.width() / 2.0 + x * scale;
+        double cy = pose.height() / 2.0 - y * scale;
+        if (cx < 0 || cy < 0 || cx > pose.width() || cy > pose.height()) {
+            return;
+        }
         double inner = 3.0;
         double outer = 8.0;
-        ink.line(cx - outer, cy, cx - inner, cy, HudInk.INK, 0.85);
-        ink.line(cx + inner, cy, cx + outer, cy, HudInk.INK, 0.85);
-        ink.line(cx, cy + inner, cx, cy + outer * 0.7, HudInk.INK, 0.85);
+        ink.line(cx - outer, cy, cx - inner, cy, HudInk.INK, 0.9);
+        ink.line(cx + inner, cy, cx + outer, cy, HudInk.INK, 0.9);
+        ink.line(cx, cy - outer, cx, cy - inner, HudInk.INK, 0.9);
+        ink.line(cx, cy + inner, cx, cy + outer, HudInk.INK, 0.9);
+        double b = 12.0;
+        double t = 4.0;
+        for (int sx = -1; sx <= 1; sx += 2) {
+            ink.line(cx + sx * b, cy - b, cx + sx * b, cy - b + t, HudInk.INK, 0.75);
+            ink.line(cx + sx * b, cy - b, cx + sx * (b - t), cy - b, HudInk.INK, 0.75);
+            ink.line(cx + sx * b, cy + b, cx + sx * b, cy + b - t, HudInk.INK, 0.75);
+            ink.line(cx + sx * b, cy + b, cx + sx * (b - t), cy + b, HudInk.INK, 0.75);
+        }
         ink.dot(cx, cy, 0.6, HudInk.INK, 0.8);
     }
 
@@ -309,13 +333,15 @@ final class CockpitTargeting {
     }
 
     /**
-     * Under the reticle: what the sensors are being denied (jamming, and how many marks it is hiding), the trigger's
-     * group, the latest fire result while it is fresh, and, in third person where the screen HUD is
-     * not drawn, the last salvo's answer.
+     * What the sensors are being denied (jamming, and how many marks it is hiding) and, behind the chair where the
+     * screen HUD is not drawn, the trigger's group and the last salvo's answer: under the reticle there, under the
+     * warning line in the cockpit (where the weapon card names the trigger).
      */
     private static void words(HudInk ink, Optional<Long> ship, AccessibilityConfig accessibility, boolean cockpit) {
         double cx = ink.width / 2.0;
-        double base = ink.height * 0.68;
+        // In the cockpit the words sit under the warning line at the top, clear of the reticle, the weapon cards and
+        // the dash (ADR-0130 Amendment 2); behind the chair, under the reticle.
+        double base = cockpit ? ink.height * 0.25 + ink.line * 1.2 : ink.height * 0.68;
         StringBuilder denied = new StringBuilder();
         if (FRAME.interference() != dev.voidcraft.model.ewar.InterferenceBand.NONE) {
             denied.append("JAMMING ").append(FRAME.interference().name());
@@ -328,8 +354,11 @@ final class CockpitTargeting {
         }
         List<SeatFireGroups.Group> groups = SeatFireGroups.of(ship.flatMap(TacticalReadinessClientState::report));
         SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
-        String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT);
-        ink.textCentred(Component.literal(line), cx, base, HudInk.DIM, 0.85);
+        // In the cockpit the trigger's group is named on the weapon card instead (ADR-0130 Amendment 2).
+        if (!cockpit) {
+            String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT);
+            ink.textCentred(Component.literal(line), cx, base, HudInk.DIM, 0.85);
+        }
         if (ship.isEmpty()) {
             return;
         }

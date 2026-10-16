@@ -121,8 +121,9 @@ public final class CockpitTour {
             case TITLE -> createWorld(client);
             case JOIN -> join(client);
             case SPACE -> {
-                command(client, "voidcraftdev space go");
-                LOGGER.info("{} command /voidcraftdev space go", TAG);
+                String go = earthAhead(client);
+                command(client, go);
+                LOGGER.info("{} command /{}", TAG, go);
                 phase = Phase.START;
                 waitTicks = 200;
             }
@@ -167,6 +168,62 @@ public final class CockpitTour {
         command(client, "gamerule doMobSpawning false");
         phase = Phase.SPACE;
         waitTicks = 60;
+    }
+
+    /** About how many ticks after the jump the cockpit photographs are taken (the setup, the boarding, the boot). */
+    private static final long SHOTS_AFTER_TICKS = 1_650;
+    /** Earth's orbit in the default pack, in blocks (100,000:1) and ticks: radius, period, phase. */
+    private static final double EARTH_ORBIT = 149_597_870_700.0 / 100_000.0;
+    private static final long EARTH_PERIOD = 24_000;
+    /** How far north of Earth the fight is staged, blocks: Earth's 145 km disc is about 30 degrees across from here. */
+    private static final double EARTH_STANDOFF = 550_000.0;
+
+    /**
+     * Where to fight so Earth fills the canopy (ADR-0126's sky). The Halcyon is built with her bow to +Z and the arena
+     * ahead of the player, so the jump is to a point due north of where Earth will be when the photographs are taken:
+     * her pilot then looks south, past the drone, at Earth. The orbit is the pack's own (x = r cos, z = r sin of the
+     * overworld's game time); nothing is moved or invented, only the place and the moment are chosen.
+     */
+    private static String earthAhead(Minecraft client) {
+        long tick = client.level.getGameTime() + SHOTS_AFTER_TICKS;
+        double angle = 2.0 * Math.PI * Math.floorMod(tick, EARTH_PERIOD) / EARTH_PERIOD;
+        double ex = EARTH_ORBIT * Math.cos(angle);
+        double ez = EARTH_ORBIT * Math.sin(angle);
+        LOGGER.info("{} earth predicted at tick {}: ({}, {}); fighting {} blocks north of it", TAG, tick,
+                String.format(Locale.ROOT, "%.0f", ex), String.format(Locale.ROOT, "%.0f", ez), EARTH_STANDOFF);
+        return String.format(Locale.ROOT, "voidcraftdev space go %.1f 128 %.1f", ex, ez - EARTH_STANDOFF);
+    }
+
+    /** The designated contact's believed position, from the seat's own report, when it was disclosed. */
+    private static java.util.Optional<Vec3> targetPosition() {
+        return ScienceClientState.current().map(dev.voidcraft.client.hud.OverlayContacts::of)
+                .flatMap(contacts -> contacts.contacts().stream()
+                        .filter(contact -> contact.selected() && contact.positioned()).findFirst())
+                .map(contact -> new Vec3(contact.positionX(), contact.positionY(), contact.positionZ()));
+    }
+
+    /**
+     * Logs where Earth stands in the seat's sky, its direction and how wide it looks, and asserts it is within 20
+     * degrees of the chair's forward: the staging chose the place so it would be, and a miss is a failed run.
+     */
+    private static void earth(String label, Minecraft client) {
+        Vector3d from = local(client, 0, 1.5, 0);
+        Vector3d ahead = local(client, 0, 1.5, 10);
+        Vector3d forward = new Vector3d(ahead).sub(from).normalize();
+        dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState.current().bodies().stream()
+                .filter(body -> body.key().path().endsWith("earth")).findFirst()
+                .ifPresentOrElse(body -> {
+                    double dot = body.direction().x() * forward.x + body.direction().y() * forward.y
+                            + body.direction().z() * forward.z;
+                    double off = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
+                    LOGGER.info("{} earth {} direction ({}, {}, {}) across {} degrees, {} degrees off her bow", TAG,
+                            label, String.format(Locale.ROOT, "%.2f", body.direction().x()),
+                            String.format(Locale.ROOT, "%.2f", body.direction().y()),
+                            String.format(Locale.ROOT, "%.2f", body.direction().z()),
+                            String.format(Locale.ROOT, "%.1f", Math.toDegrees(body.angularRadiusRadians()) * 2.0),
+                            String.format(Locale.ROOT, "%.1f", off));
+                    LOGGER.info("{} ASSERT earth-ahead {}", TAG, off <= 20.0 ? "PASS" : "FAIL");
+                }, () -> LOGGER.info("{} ASSERT earth-ahead FAIL not in the sky", TAG));
     }
 
     private static void find(Minecraft client) {
@@ -220,6 +277,19 @@ public final class CockpitTour {
     // ------------------------------------------------------------------ the tour
 
     private static void script(Minecraft client) {
+        // Two more ships out ahead, so the fight is not one drone alone: built while the photographs outside are
+        // taken, by the developer spawn (each surveys its own arena beside the point).
+        add("fleet", 4, () -> {
+            Vector3d a = local(client, -34, 6, 96);
+            command(client, String.format(Locale.ROOT, "voidcraftdev ship spawn drone %d %d %d", Math.round(a.x),
+                    Math.round(a.y), Math.round(a.z)));
+        });
+        // The developer spawn builds one ship at a time and refuses a second while the first is still building.
+        add("fleet", 240, () -> {
+            Vector3d b = local(client, 38, -8, 120);
+            command(client, String.format(Locale.ROOT, "voidcraftdev ship spawn drone %d %d %d", Math.round(b.x),
+                    Math.round(b.y), Math.round(b.z)));
+        });
         // Outside, from a spectator's eye, against space.
         add("outside", 30, () -> {
             client.options.hideGui = true;
@@ -246,9 +316,10 @@ public final class CockpitTour {
         add("lit", 40, () -> LOGGER.info("{} seated={} lit={} cockpitHud={}", TAG, SeatClientState.seated(),
                 SeatHoloRenderer.lit(), SeatHoloRenderer.cockpitHud()));
         add("lit", 2, () -> where(client, "ahead"));
+        add("lit", 1, () -> earth("ahead", client));
         add("lit", 2, () -> grab(client, "11-cockpit-ahead"));
         add("look-down", 10, () -> turn(client, 0f, 28f));
-        add("look-down", 2, () -> grab(client, "12-dash-globe"));
+        add("look-down", 2, () -> grab(client, "12-look-down-the-dash"));
         add("look-left", 10, () -> turn(client, -55f, 5f));
         add("look-left", 2, () -> grab(client, "13-port-canopy"));
         add("look-ahead", 10, () -> turn(client, 0f, 0f));
@@ -264,6 +335,15 @@ public final class CockpitTour {
         add("locked", 2, () -> hold(600, CockpitTour::locked));
         add("locked", 20, () -> LOGGER.info("{} designated={} locked={}", TAG, designated(), locked()));
         add("locked", 2, () -> grab(client, "16-target-locked"));
+        // The drone's bubble taking hits, where the canopy sees it: real salvos from her bow arrays, each photographed a
+        // few ticks after the trigger, as the beams land. (A developer `shield hit` names the ship the player stands
+        // on, so it cannot strike the drone from the seat; these are the ship's own weapons, through the seat.)
+        for (int i = 0; i < 3; i++) {
+            int n = i;
+            add("drone-hit", 30, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
+            add("drone-hit", 3, () -> grab(client, "16" + (char) ('b' + n) + "-salvo-on-the-drone"));
+        }
+        add("drone-hit", 2, () -> LOGGER.info("{} salvo {}", TAG, salvo(client)));
         // Fire, and the answer on the reticle.
         add("fire", 3, () -> click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT)));
         add("fire", 2, () -> grab(client, "17-fired"));
@@ -290,7 +370,8 @@ public final class CockpitTour {
         add("mode-power", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
         add("mode-power", 2, () -> grab(client, "20-mode-power"));
         add("mode-flight", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_1)));
-        // A sideways burn, so the drone slides across the canopy and its brackets follow it.
+        // A yaw to starboard on D (the keys fly, ADR-0129 Amendment 1), so the drone slides across the canopy and its
+        // brackets follow it.
         add("fly", 40, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_D), 30));
         add("fly", 2, () -> grab(client, "21-flying"));
         add("mode-combat", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_2)));

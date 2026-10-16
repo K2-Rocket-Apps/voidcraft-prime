@@ -117,6 +117,12 @@ public final class SeatInput {
         }
     }
 
+    /** @return the designate-at-the-reticle key's current binding, for the hint that names it; empty before */
+    public static java.util.Optional<net.minecraft.network.chat.Component> targetKey() {
+        return targetReticle == null ? java.util.Optional.empty()
+                : java.util.Optional.of(targetReticle.getTranslatedKeyMessage());
+    }
+
     /** @return the release-control key's current binding, for the hint that names it; empty before registration */
     public static java.util.Optional<net.minecraft.network.chat.Component> releaseKey() {
         return release == null ? java.util.Optional.empty() : java.util.Optional.of(release.getTranslatedKeyMessage());
