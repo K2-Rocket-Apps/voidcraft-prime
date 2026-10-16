@@ -1,9 +1,9 @@
 # Solo shuttle: live acceptance
 
 `scripts/solo-shuttle-smoke.sh` is master plan Phase 9's live check of the single-seat Halcyon
-([ADR-0125](../../docs/decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md),
-[ADR-0126](../../docs/decisions/0126-conn-role-and-seat-command-channel.md),
-[ADR-0127](../../docs/decisions/0127-seat-hologram-rig-and-display-classes.md)).
+([ADR-0128](../../docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md),
+[ADR-0129](../../docs/decisions/0129-conn-role-and-seat-command-channel.md),
+[ADR-0130](../../docs/decisions/0130-seat-hologram-rig-and-display-classes.md)).
 
 One real development client, `Pilot`, joins a real dedicated server over TCP. It flies, fights and leaves the
 Halcyon's Conn seat using only the seat's own keys: no screen is ever opened. Each beat is then judged from the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Master plan Phase 9's live acceptance for the single-seat Halcyon (ADR-0125, ADR-0126, ADR-0127): one real
+# Master plan Phase 9's live acceptance for the single-seat Halcyon (ADR-0128, ADR-0129, ADR-0130): one real
 # development client flies, fights and leaves her Conn seat on a real dedicated server, and every beat is judged from
 # the server's own output by scripts/solo-shuttle-judge.py, PASS or FAIL per assertion.
 #
@@ -10,7 +10,7 @@
 #     harness copied into it for this run (verification/solo-shuttle/SoloPilot.java.txt) is the pilot's hands: it
 #     right-clicks the seat with MultiPlayerGameMode.useItemOn and holds and clicks keys through Minecraft's own
 #     KeyMapping, so every packet the server receives is one a player's input would have sent. No screen is ever
-#     opened: everything is the seat's own keys (ADR-0126 D6).
+#     opened: everything is the seat's own keys (ADR-0129 D6).
 #   * This script decides WHEN, by appending one action a line to the client's solo-control.txt and waiting for the
 #     harness to say it did it. The server console does what a player cannot do with keys, and what the judge needs
 #     to read: it starts the scenario as the player (`execute as Pilot`), lands one shield hit off her nose
