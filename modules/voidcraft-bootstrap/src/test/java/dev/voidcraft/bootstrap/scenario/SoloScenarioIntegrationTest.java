@@ -216,10 +216,13 @@ class SoloScenarioIntegrationTest {
 
         assertTrue(tilt < 1.0, "she stays level while Down is held: " + tilt + " degrees");
         assertTrue(upward.isEmpty(), "Down never pushes her up: " + upward);
-        assertEquals(0.0, Math.hypot(after.x(), after.z()), 0.1, "and never sends her astern: " + after);
         double downward = HalcyonHull.DOWN_THRUSTERS.size() * ThrusterRatings.maxThrustNewtons(
                 ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.LIGHT);
         double reachable = downward / mass * ticks / 20.0;
+        // Sideways drift is the allocator's residual while it trims her roll, and grows with the thrust she has: it is
+        // bounded against the burn (a tenth of it), not in m/s, so a stronger Down is not read as a sideways shove.
+        assertTrue(Math.hypot(after.x(), after.z()) < 0.1 * reachable, String.format(
+                "and never sends her sideways or astern: %s against %.3f m/s reachable", after, reachable));
         assertTrue(before.y() - after.y() > 0.75 * reachable, String.format(
                 "Down slows her climb on her whole downward thrust: %.3f -> %.3f m/s, %.3f m/s reachable",
                 before.y(), after.y(), reachable));

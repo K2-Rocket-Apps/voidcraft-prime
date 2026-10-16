@@ -168,9 +168,11 @@ public final class HalcyonHull {
      * Down: in the roof, exhausting up, over her centre of mass. Nothing else on her pushes down, and in
      * voidcraft:space Down and the hover's hold ask them for more than they have; 6 m aft (where they were) that was
      * a pitch couple only an aft lift engine, pushing up, could cancel, and she tipped 40 degrees still climbing.
+     * Two pairs since the owner found one pair (0.29 m/s^2) too slow a descent: the second pair stands a metre astern
+     * of the first, so the four still centre on her centre of mass.
      */
-    public static final List<BlockCell> DOWN_THRUSTERS =
-            List.of(new BlockCell(-2, ROOF, 0), new BlockCell(2, ROOF, 0));
+    public static final List<BlockCell> DOWN_THRUSTERS = List.of(new BlockCell(-2, ROOF, 0), new BlockCell(2, ROOF, 0),
+            new BlockCell(-2, ROOF, -1), new BlockCell(2, ROOF, -1));
 
     private HalcyonHull() {
     }
