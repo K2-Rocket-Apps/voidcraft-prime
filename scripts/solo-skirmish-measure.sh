@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Plan Phase 11a (ADR-0129, the proposed ADR-0120 Amendment 1): what N Halcyon-class solo craft cost a real dedicated
+# Plan Phase 11a (ADR-0132, the proposed ADR-0120 Amendment 1): what N Halcyon-class solo craft cost a real dedicated
 # server, measured before any Solo Skirmish match code exists. It follows scripts/capital-hull-server-compare.sh's
 # method, and no client is involved:
 #
@@ -26,8 +26,8 @@
 #   4. jstat samples the heap every 5 s. The G1 log's pauses are placed in the window they fell in by wall clock, so
 #      a tick over a second can be read against the collections of its window.
 #
-# Gates (ADR-0129 "Gates"): staging tick under 1,000 ms; setup at most 90 s; server tick p95 at most 50 ms; no tick
-# over 1,000 ms (ADR-0129 asks it of a 15-minute match; this run is a few minutes). They are printed as MET or NOT MET. They are decided only on the reference server (the R710) and in a
+# Gates (ADR-0132 "Gates"): staging tick under 1,000 ms; setup at most 90 s; server tick p95 at most 50 ms; no tick
+# over 1,000 ms (ADR-0132 asks it of a 15-minute match; this run is a few minutes). They are printed as MET or NOT MET. They are decided only on the reference server (the R710) and in a
 # real-client run: a number from any other host is labelled with that host and decides nothing. Per-observer bandwidth
 # needs a client and is not measured here.
 #
@@ -324,7 +324,7 @@ def check(ok, what):
 def gate(ok, what):
     say(("MET     " if ok else "NOT MET ") + what)
 
-say(f"# {count} Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0129)")
+say(f"# {count} Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0132)")
 say(f"# host: {os.cpu_count()} CPUs, {os.popen('free -g').read().split()[7]} GB RAM, {os.popen('uname -r').read().strip()}")
 say(f"# java: {next((l for l in os.popen(java_bin + ' -version 2>&1').read().splitlines() if 'version' in l), '?')}")
 say(f"# server heap -Xmx{heap}; idle {idle} s; fire {fire} s; forward burn {fly} s")
@@ -406,7 +406,7 @@ for r in rows:
 say(f"heap: peak used {heap_used / 1024:.0f} MB of -Xmx{heap} (jstat, 5 s samples)")
 
 say("")
-say("ADR-0129 gates (decided only on the reference server and in a real-client run; this host decides nothing):")
+say("ADR-0132 gates (decided only on the reference server and in a real-client run; this host decides nothing):")
 build = windows.get("build")
 gate(build is not None and build["max"] < 1000.0,
      f"staging tick under 1,000 ms (build window max {build['max'] if build else '?'} ms)")
@@ -415,7 +415,7 @@ steady = [w for w in ("idle", "fire", "fly") if w in windows]
 worst = max((windows[w]["p95"] for w in steady), default=None)
 gate(worst is not None and worst <= 50.0, f"server tick p95 at most 50 ms (worst of idle, fire, fly: {worst} ms)")
 over = sum(windows[w]["over"] for w in windows if w != "warmup")
-gate(over == 0, f"no tick over 1,000 ms ({over} from the build window on; ADR-0129 asks it of a 15-minute match, "
+gate(over == 0, f"no tick over 1,000 ms ({over} from the build window on; ADR-0132 asks it of a 15-minute match, "
      "and this run is a few minutes)")
 if "warmup" in windows:
     say(f"(warmup, boot and forced chunks, not gated: {windows['warmup']['over']} tick(s) over 1 s, longest "

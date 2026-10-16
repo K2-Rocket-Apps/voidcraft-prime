@@ -1,4 +1,4 @@
-# Solo craft on a dedicated server (plan Phase 11a, ADR-0129)
+# Solo craft on a dedicated server (plan Phase 11a, ADR-0132)
 
 `scripts/solo-skirmish-measure.sh <2-6>` measures what N Halcyon-class solo craft cost a headless dedicated server
 before any Solo Skirmish match code exists. For each run:
@@ -10,7 +10,7 @@ before any Solo Skirmish match code exists. For each run:
 - **GC:** G1 pauses, placed in the window they fell in.
 - **Heap:** the peak.
 
-It prints ADR-0129's gates as MET or NOT MET. They are **decided only on the R710 and in a real-client run**, and
+It prints ADR-0132's gates as MET or NOT MET. They are **decided only on the R710 and in a real-client run**, and
 per-observer bandwidth needs a client, so neither run here decides anything.
 
 ## Runs on this container, 2026-10-14 (not the reference server)
