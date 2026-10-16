@@ -6,7 +6,7 @@ import java.util.OptionalInt;
 import java.util.function.IntFunction;
 
 /**
- * The seat's Helm status words the rig paints (ADR-0126 D5), read by the Helm console's own indices and its own
+ * The seat's Helm status words the rig paints (ADR-0129 D5), read by the Helm console's own indices and its own
  * two-word integer packing, so the seat shows what a Helm console's screen shows.
  */
 final class SeatWords {

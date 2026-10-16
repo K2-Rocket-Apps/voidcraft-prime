@@ -1,6 +1,7 @@
 package dev.voidcraft.client.propulsion;
 
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.propulsion.ThrusterPlumeCadence;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import java.util.ArrayList;
@@ -90,9 +91,22 @@ public final class ThrusterPlumeEffects {
      * @param nowTick the current client tick
      */
     public void accept(long shipId, List<ActuatorPlumeSample> plumes, long nowTick) {
+        accept(shipId, dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.ZERO, plumes, nowTick);
+    }
+
+    /** Holds the producer's explicit origin with the samples, including while they decay. */
+    public boolean accept(long shipId, ModelPoint modelAnchor, List<ActuatorPlumeSample> plumes, long nowTick) {
+        Objects.requireNonNull(modelAnchor, "modelAnchor");
+        if (!dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.validAnchor(modelAnchor)) {
+            throw new IllegalArgumentException("plume model anchor exceeds the shipyard coordinate bound");
+        }
         Objects.requireNonNull(plumes, "plumes");
         List<ActuatorPlumeSample> accepted = brightest(visible(plumes), maxPerShip);
         ShipState previous = ships.remove(shipId);
+        boolean originChanged = previous != null && !previous.modelAnchor().equals(modelAnchor);
+        if (originChanged) {
+            previous = null;
+        }
         List<Fading> fading = new ArrayList<>();
         if (previous != null) {
             for (Fading stillFading : previous.fading()) {
@@ -107,10 +121,11 @@ public final class ThrusterPlumeEffects {
             }
         }
         // Re-inserted last, so the map's iteration order is least-recently-updated first.
-        ships.put(shipId, new ShipState(accepted, List.copyOf(fading), nowTick));
+        ships.put(shipId, new ShipState(modelAnchor, accepted, List.copyOf(fading), nowTick));
         while (ships.size() > MAX_TRACKED_SHIPS) {
             ships.remove(ships.keySet().iterator().next());
         }
+        return originChanged;
     }
 
     /**
@@ -130,10 +145,32 @@ public final class ThrusterPlumeEffects {
             if (plumes.isEmpty()) {
                 continue;
             }
-            exhaust.add(new ShipExhaust(entry.getKey(), plumes));
+            exhaust.add(new ShipExhaust(entry.getKey(), entry.getValue().modelAnchor(), plumes));
             drawn += plumes.size();
         }
         return drawn <= maxTotal ? List.copyOf(exhaust) : trimToTotal(exhaust, drawn);
+    }
+
+    /** Fresh authoritative entries only. Fading and stale plumes cannot seed a new wake point. */
+    public List<ShipExhaust> freshExhaust(long nowTick) {
+        prune(nowTick);
+        List<ShipExhaust> fresh = new ArrayList<>();
+        int count = 0;
+        for (Map.Entry<Long, ShipState> entry : ships.entrySet()) {
+            ShipState state = entry.getValue();
+            if (nowTick - state.updateTick() >= ThrusterPlumeCadence.CLIENT_STALE_TICKS) {
+                continue;
+            }
+            List<Plume> plumes = new ArrayList<>();
+            for (ActuatorPlumeSample sample : state.live()) {
+                plumes.add(new Plume(sample, sample.magnitude()));
+            }
+            if (!plumes.isEmpty()) {
+                fresh.add(new ShipExhaust(entry.getKey(), state.modelAnchor(), plumes));
+                count += plumes.size();
+            }
+        }
+        return count <= maxTotal ? List.copyOf(fresh) : trimToTotal(fresh, count);
     }
 
     /**
@@ -205,7 +242,7 @@ public final class ThrusterPlumeEffects {
                 }
             }
             if (!kept.isEmpty()) {
-                trimmed.add(new ShipExhaust(ship.shipId(), kept));
+                trimmed.add(new ShipExhaust(ship.shipId(), ship.modelAnchor(), kept));
             }
         }
         return List.copyOf(trimmed);
@@ -267,9 +304,14 @@ public final class ThrusterPlumeEffects {
     }
 
     /** One ship's drawable exhaust for one frame. */
-    public record ShipExhaust(long shipId, List<Plume> plumes) {
+    public record ShipExhaust(long shipId, ModelPoint modelAnchor, List<Plume> plumes) {
+
+        public ShipExhaust(long shipId, List<Plume> plumes) {
+            this(shipId, dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.ZERO, plumes);
+        }
 
         public ShipExhaust {
+            Objects.requireNonNull(modelAnchor, "modelAnchor");
             Objects.requireNonNull(plumes, "plumes");
             plumes = List.copyOf(plumes);
         }
@@ -299,7 +341,7 @@ public final class ThrusterPlumeEffects {
 
     /** One ship's live set, its fading set, and when the ship was last heard from. */
     private record ShipState(
-            List<ActuatorPlumeSample> live, List<Fading> fading, long updateTick) {
+            ModelPoint modelAnchor, List<ActuatorPlumeSample> live, List<Fading> fading, long updateTick) {
 
         /**
          * How brightly the live set still burns.
@@ -340,7 +382,7 @@ public final class ThrusterPlumeEffects {
                 }
             }
             return kept.size() == fading.size()
-                    ? this : new ShipState(live, List.copyOf(kept), updateTick);
+                    ? this : new ShipState(modelAnchor, live, List.copyOf(kept), updateTick);
         }
     }
 }

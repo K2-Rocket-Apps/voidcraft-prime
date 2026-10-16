@@ -381,6 +381,20 @@ public final class TacticalConsolePanel {
         return new Slot(shieldColourSlot().x() - CELL_GAP / 2 - ENGAGE_BUTTON_WIDTH, TITLE_Y, ENGAGE_BUTTON_WIDTH);
     }
 
+    /** The shield ON/OFF key's width: its longer label, {@code SHD OFF}, drawn whole in the client's own font. */
+    public static final int SHIELD_POWER_BUTTON_WIDTH = 44;
+
+    /**
+     * The shield ON/OFF key: at the right end of the Own shields heading row, beside the overcharge keys it
+     * belongs with. The title row has no room left for it, since the ship's condition needs the rest.
+     *
+     * @return the shield ON/OFF key's slot
+     */
+    public static Slot shieldPowerSlot() {
+        return new Slot(RIGHT_X + COLUMN_WIDTH - SHIELD_POWER_BUTTON_WIDTH,
+                box(TacticalSection.Id.OWN_SHIELDS).y(), SHIELD_POWER_BUTTON_WIDTH);
+    }
+
 
     /**
      * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it

@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat;
 
 /**
- * Which system a seated pilot has in focus (ADR-0126 D6). A focus changes only the lower panels, the panel cursor's
+ * Which system a seated pilot has in focus (ADR-0129 D6). A focus changes only the lower panels, the panel cursor's
  * actions and a few contextual keys: flight, weapons, targeting and the canopy overlay stay live in every mode,
  * which is what keeps a solo pilot's combat awareness while they work another system.
  */

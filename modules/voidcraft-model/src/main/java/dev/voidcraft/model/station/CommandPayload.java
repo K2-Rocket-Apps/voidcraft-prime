@@ -215,6 +215,15 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * Whether the crew wants the ship's shield raised. The ship is the envelope's own; the target is
+     * {@link CommandTarget#NONE}. Both values are legal requests.
+     *
+     * @param enabled {@code true} to raise every region, {@code false} to stand them all down
+     */
+    record ShieldEnabledPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
      * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
      * request, so the shape check is only that one is named.
@@ -528,7 +537,7 @@ public sealed interface CommandPayload {
 
     /**
      * The Captain taking, or handing back, the controls of one console's role on their own ship
-     * ({@code voidcraft:command.claim_console}, ADR-0128): every command domain that role holds and the Captain
+     * ({@code voidcraft:command.claim_console}, ADR-0131): every command domain that role holds and the Captain
      * does not.
      *
      * @param console the console role whose domains are claimed or returned

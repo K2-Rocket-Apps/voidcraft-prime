@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** ADR-0126 D6: while seated, the wheel moves the throttle lever rather than the hotbar. */
+/** ADR-0129 D6: while seated, the wheel moves the throttle lever rather than the hotbar. */
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerSeatMixin {
 

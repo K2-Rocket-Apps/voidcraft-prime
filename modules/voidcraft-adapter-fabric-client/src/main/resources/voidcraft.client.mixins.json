@@ -18,9 +18,11 @@
     "PlayerTravelGravityMixin",
     "MinecraftSeatMixin",
     "MouseHandlerSeatMixin",
-    "EntityTurnSeatMixin",
     "GuiSeatMixin",
-    "GameRendererSeatHandMixin"
+    "GameRendererSeatHandMixin",
+    "LightTextureSpaceTintMixin",
+    "ClientPacketListenerTransitionMixin",
+    "ReceivingLevelScreenTransitionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

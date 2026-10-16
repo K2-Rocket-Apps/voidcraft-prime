@@ -90,6 +90,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- `python scripts/large-hull-visibility-smoke.py --prepare` runs Issue #494's real-client hull
+  census and framebuffer captures for Strake, Tempest, Cosco and the Endeavour control. Run it
+  without concurrent Gradle work: its temporary witness occupies generated outputs, restored on
+  exit. It checks exact server/client blocks and active columns in fresh worlds without a reload
+  or remesh. See `verification/issue-494-large-hulls/README.md` and ADR-0127.
+
 - `python3 scripts/asset_pipeline.py export|verify` generates and checks Issue #424's
   Blockbench sample assets; `./gradlew checkAssetPipeline` runs source/export drift
   and seeded-defect tests on every build. See
@@ -258,8 +264,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
-- **Command seats** ([ADR-0125](docs/decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md) to
-  [ADR-0127](docs/decisions/0127-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+- **Command seats** ([ADR-0128](docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0130](docs/decisions/0130-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
   the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
   hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
@@ -267,12 +273,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
-  hands them back ([ADR-0128](docs/decisions/0128-captain-console-claims.md), `ConsoleClaimsTest`).
+  hands them back ([ADR-0131](docs/decisions/0131-captain-console-claims.md), `ConsoleClaimsTest`).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
   In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are
   hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
-  `scripts/render-hull-shapes.py` generates (ADR-0127 Amendment 1). `verification/command-cockpit/capture.sh`
+  `scripts/render-hull-shapes.py` generates (ADR-0130 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
 - **Hull silhouettes** ([ADR-0130](docs/decisions/0130-hull-silhouette-knowledge-field.md), milestone M-E): a contact
@@ -491,6 +497,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   pre-change world to it, `scripts/space-taller-live-smoke.sh` (a real client) builds in the new range and checks that a
   world whose band does not fit is refused, and `verification/issue-415-taller-space/` holds the measurement harness that
   decided the height (re-run on another host: see its README).
+- ADR-0126's space visuals (cube stars and planets with atmospheres, clouds and rings at a visual radius, the galaxy
+  backdrop, sunlight and eclipses on hulls, drifting motes, the held frame across a dimension change) each turn off by
+  name for a before-and-after or a frame-time comparison: `-Dvoidcraft.space.cubeBodies=off`, `...backdrop=off`,
+  `...sunlight=off`, `...motes=off` (forwarded to `runClient`). Under an active shader pack the cube bodies and sunlight
+  fall back by themselves. `verification/space-visuals/capture.sh` photographs the named viewpoints from a real client
+  (`SPACE_VISUALS_PROPS`, `SPACE_VISUALS_TAG`), and `python3 scripts/space-visual-scale.py` checks every visual radius
+  against the approved apparent sizes. See [`docs/space-visuals-plan.md`](docs/space-visuals-plan.md) and
+  [ADR-0126](docs/decisions/0126-space-visuals-presentation-and-cube-celestials.md).
 - `/voidcraftdev space go [x y z]` puts the player who runs it in `voidcraft:space` (the default arrival is in front of the
   default pack's Cradle), and vanilla's `/execute in minecraft:overworld run tp @s ...` brings them back.
 - `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,

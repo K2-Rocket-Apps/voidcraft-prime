@@ -16,7 +16,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The textures a seat rig's sheets are painted into (ADR-0127 D6): one per sheet, allocated the first time the rig
+ * The textures a seat rig's sheets are painted into (ADR-0130 D6): one per sheet, allocated the first time the rig
  * is lit and kept until the client leaves its level, painted at a bounded rate.
  *
  * <p>A sheet is repainted only when what it shows changed or while it is animating, at most {@link #MAX_HZ} times a

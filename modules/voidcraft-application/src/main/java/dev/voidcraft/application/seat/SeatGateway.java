@@ -19,7 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Where a seated player is put when they stand up (ADR-0125 D5).
+ * Where a seated player is put when they stand up (ADR-0128 D5).
  *
  * <p>Standing up is never refused. This class only decides <i>where</i>: the first cell around the chair that
  * has room for a body, tried in a fixed order, carried through the ship's live frame to the world point the
@@ -29,7 +29,7 @@ import java.util.Optional;
  * never refused for want of room.
  *
  * <p>Power, gravity, air, leases, the ship's condition and her combat status play no part: a blacked-out,
- * airless, mission-killed hull lets its pilot stand up exactly as a healthy one does (ADR-0125 D6). The only
+ * airless, mission-killed hull lets its pilot stand up exactly as a healthy one does (ADR-0128 D6). The only
  * thing that can stop a placement is the ship being gone, and then the platform leaves the player where Valkyrien
  * Skies has already put them.
  *

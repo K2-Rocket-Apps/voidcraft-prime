@@ -79,6 +79,11 @@ with VS Core `api`, `internal`, `impl`, and `util` selected transitively at
 `1.1.0+cf208d8b56`. Direct source use is limited to Core `api`; the runtime
 presence of artifacts named `internal`/`impl` does not authorize imports.
 
+Issue #494's [ADR-0127](decisions/0127-canonical-vs-active-chunk-serialization.md) records one
+adapter-scoped exception: a required common mixin registers canonical active-column serialization
+in the pinned core's mapper before delta baselines are created. The wire schema and dependency
+pins remain unchanged. Both peers require the fix; a pin update must requalify the hook and codec.
+
 The curated repository set is:
 
 ```text

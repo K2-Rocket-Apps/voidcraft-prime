@@ -241,7 +241,16 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by {@code ContentCatalog} admission (Issue #414).
      */
-    SITE_OVERLAPS_CONTENT(FaultClass.DEGRADED);
+    SITE_OVERLAPS_CONTENT(FaultClass.DEGRADED),
+
+    /**
+     * A body's drawn extent (its visual radius, atmosphere and ring) could reach another body's, or a place content is
+     * built: the sky would show one planet through another, or a station inside a planet. The look is dropped, so the
+     * body is drawn at its true radius, and the refusal names what it would have reached.
+     *
+     * <p>Produced by {@code VisualClearance} (ADR-0126 D1).
+     */
+    VISUAL_OVERLAP(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0127 Amendment 1: a seated pilot's hands are on the stick and throttle, not held up in front of the canopy.
+ * ADR-0130 Amendment 1: a seated pilot's hands are on the stick and throttle, not held up in front of the canopy.
  * While the seat's first-person HUD is up the held item and arm are not drawn, so nothing but the cockpit stands
  * between the eye and the view.
  */

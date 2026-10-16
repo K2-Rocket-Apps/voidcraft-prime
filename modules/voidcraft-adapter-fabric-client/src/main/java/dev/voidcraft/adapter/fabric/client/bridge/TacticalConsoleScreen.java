@@ -30,6 +30,7 @@ import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.TacticalBanksPresentation;
 import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
@@ -173,6 +174,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Button shieldColourButton;
     private ShieldColourControl shieldColour;
 
+    /** The shield ON/OFF control and what it last showed; see {@link #refreshShieldPower}. */
+    private Button shieldPowerButton;
+    private ShieldPowerControl shieldPower;
+
     /**
      * @param menu the synced menu
      * @param inventory the viewing player's inventory
@@ -245,6 +250,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .accent(HoloChrome.CONSOLE_TACTICAL).build());
         coveredByOverlay.add(shieldColourButton);
+        TacticalConsolePanel.Slot powerSlot = TacticalConsolePanel.shieldPowerSlot();
+        shieldPowerButton = addRenderableWidget(ConsoleButton.command(Component.empty(),
+                        button -> requestShieldPower())
+                .bounds(leftPos + powerSlot.x(), topPos + powerSlot.y(), powerSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
+        coveredByPage.add(shieldPowerButton);
         TacticalConsolePanel.Slot engageSlot = TacticalConsolePanel.engageSlot();
         engageButton = addRenderableWidget(ConsoleButton.command(Component.translatable(ENGAGE_KEY),
                         button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL))
@@ -256,6 +268,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         refreshEngage();
         shieldColour = null;
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
+        shieldPower = null;
+        refreshShieldPower(currentShip().flatMap(BridgeReadoutClientState::readout));
         tabs.clear();
         for (TacticalPage each : TacticalPage.values()) {
             TacticalConsolePanel.Slot slot = TacticalConsolePanel.tabSlot(each.ordinal());
@@ -542,6 +556,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 : Component.translatable("voidcraft.tactical.engage.engaging_unknown", done, held);
     }
 
+    /**
+     * Shows whether this seat's readout reports the shield raised and what a press would ask for.
+     * Re-derived only when the control would say something different.
+     */
+    private void refreshShieldPower(Optional<BridgeReadoutProjection> readout) {
+        ShieldPowerControl control = ShieldPowerControl.of(readout);
+        if (control.equals(shieldPower)) {
+            return;
+        }
+        shieldPower = control;
+        shieldPowerButton.setMessage(TacticalConsolePanel.componentOf(control.label()));
+        shieldPowerButton.setTooltip(Tooltip.create(TacticalConsolePanel.componentOf(control.tooltip())));
+        shieldPowerButton.active = control.offered().isPresent();
+    }
+
     static String endKey(EngagementEnd end) {
         return keyOf("voidcraft.engage.end", end.name());
     }
@@ -553,6 +582,17 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         shieldColour.offered().ifPresent(next -> minecraft.gameMode.handleInventoryButtonClick(
                 menu.containerId, BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_COLOUR_BASE + next.wireId()));
+    }
+
+    /** Asks the server to stand the shield down, or raise it again, by the button id of the state offered. */
+    private void requestShieldPower() {
+        if (shieldPower == null || minecraft == null || minecraft.gameMode == null) {
+            return;
+        }
+        shieldPower.offered().ifPresent(raise -> minecraft.gameMode.handleInventoryButtonClick(
+                menu.containerId, raise
+                        ? BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_ON
+                        : BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_OFF));
     }
 
     private static String keyOf(String prefix, String constant) {
@@ -602,6 +642,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             lastView = TacticalConsolePresentation.viewOf(
                     inputs.science(), inputs.locks(), inputs.readout(), inputs.readiness());
             refreshShieldColour(inputs.readout());
+            refreshShieldPower(inputs.readout());
         }
         TacticalConsoleView view = lastView;
         refreshEngage();

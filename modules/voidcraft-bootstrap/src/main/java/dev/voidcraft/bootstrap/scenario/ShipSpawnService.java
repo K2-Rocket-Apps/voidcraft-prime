@@ -80,7 +80,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
         STRAKE("strake", SandboxScenario.STRAKE, new ArenaPlan(-24, 24, -56, 56, 28)),
-        /** The Halcyon-class runabout (ADR-0126): one Conn seat runs the whole ship. */
+        /** The Halcyon-class runabout (ADR-0129): one Conn seat runs the whole ship. */
         HALCYON("halcyon", HalcyonHull.SHIP_NAME, HalcyonHull.ARENA),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST));
