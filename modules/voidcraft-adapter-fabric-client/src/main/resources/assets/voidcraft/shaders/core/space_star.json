@@ -1,0 +1,27 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "1",
+        "dstrgb": "1"
+    },
+    "vertex": "voidcraft:space_sky",
+    "fragment": "voidcraft:space_star",
+    "attributes": [
+        "Position"
+    ],
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "WorldToBody", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "BodyCentre", "type": "float", "count": 3, "values": [ 0.0, 0.0, -1.0 ] },
+        { "name": "HalfExtent", "type": "float", "count": 1, "values": [ 0.1 ] },
+        { "name": "CoreColor", "type": "float", "count": 3, "values": [ 1.0, 0.95, 0.8 ] },
+        { "name": "CoronaColor", "type": "float", "count": 4, "values": [ 1.0, 0.7, 0.3, 0.3 ] },
+        { "name": "Glare", "type": "float", "count": 2, "values": [ 1.0, 0.004 ] },
+        { "name": "Texel", "type": "float", "count": 4, "values": [ 192.0, 128.0, 0.0, 0.0 ] },
+        { "name": "Opacity", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}

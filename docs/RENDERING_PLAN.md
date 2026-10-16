@@ -165,7 +165,7 @@ does, and needs a disclosure decision before it is built.
 | Impacts and explosions | committed `IMPACT` / `INTERCEPT` / `MISS`, id, munition family, position | shield-versus-hull needs #262's committed terminus; severity-scaled layering needs a committed severity class on the wire, or scales by munition family only (#257) |
 | Debris | nothing: hull hits spawn sparks and smoke | a bounded channel naming destroyed cells and a coarse material class (#258) |
 | Component failure | station routing only (#159, open) | an entitlement-scoped world channel for damaged components (#259) |
-| Space | no sky renderer; Phase 12 is not composed (#37, #38) | owned by #38 and #40, not this initiative |
+| Space | the space sky (#38) and ADR-0126's cube celestials, backdrop, sunlight pass and motes ([`space-visuals-plan.md`](space-visuals-plan.md)) | owned by #38 and #40, not this initiative; the sky follows D5's fallback and D9's shader-pack policy |
 | Distant ships | nothing past 192 m | research first (#261) |
 
 ## 4. Approaches considered

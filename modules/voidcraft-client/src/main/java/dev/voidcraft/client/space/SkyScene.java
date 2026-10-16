@@ -7,6 +7,7 @@ import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -136,11 +137,25 @@ public final class SkyScene {
             }
         }
 
+        // ADR-0126 D4: stars, planets and moons with a presentation are drawn as themselves, farthest first, so a
+        // near moon passes in front of a far planet; every other body is a glyph drawn after them.
+        List<SkyDraw> glyphs = new ArrayList<>();
+        List<SkyDraw.Celestial> celestials = new ArrayList<>();
         for (CelestialProjection body : drawable) {
             if (body.kind() != CelestialKind.FIELD) {
-                draws.add(drawBody(body, minRadius, settings, light));
+                SkyDraw draw = drawBody(body, minRadius, settings, light);
+                if (draw instanceof SkyDraw.Disc disc && body.presentation().isPresent()) {
+                    celestials.add(new SkyDraw.Celestial(body.key(), body.kind(), body.direction(),
+                            body.angularRadiusRadians(), disc.rgb(), body.presentation().get(), disc));
+                } else {
+                    glyphs.add(draw);
+                }
             }
         }
+        celestials.sort(Comparator.comparingInt((SkyDraw.Celestial celestial) -> celestial.presentation().depthRank())
+                .thenComparing(celestial -> celestial.key().toString()));
+        draws.addAll(celestials);
+        draws.addAll(glyphs);
         return new Frame(draws, stars.size(), dustCount, drawable.size());
     }
 

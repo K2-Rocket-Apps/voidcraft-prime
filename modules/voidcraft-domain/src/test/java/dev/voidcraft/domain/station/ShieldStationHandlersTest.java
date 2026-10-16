@@ -2,6 +2,7 @@ package dev.voidcraft.domain.station;
 
 import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -16,6 +17,7 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -34,6 +36,7 @@ import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -158,6 +161,7 @@ class ShieldStationHandlersTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new ShieldColourHandler(shieldPower));
+        bus.register(new ShieldEnabledHandler(shieldPower));
         // This suite never submits a weapon fire command; the real handler exists only to satisfy
         // start()'s "every declared kind has a handler" invariant now that Issue #25 registers
         // WEAPON_REQUEST_FIRE too, exactly as the shield kinds did for reactor-only suites.
@@ -607,6 +611,114 @@ class ShieldStationHandlersTest {
     }
 
     @Test
+    @DisplayName("a seated tactical lease holder can stand every region down and raise them again")
+    void tacticalShieldOffAndOn() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        var before = shields.snapshot(ship).orElseThrow();
+        TickStamp off = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), off);
+        assertEquals(CommandStatus.APPLIED, bus.drain(off).get(0).status());
+        var down = shields.snapshot(ship).orElseThrow();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            assertFalse(down.region(region).enabled(), region + " must be stood down");
+            assertEquals(before.region(region).charge(), down.region(region).charge(),
+                    region + " keeps its charge");
+        }
+        TickStamp on = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 2L, tactical, true), on);
+        assertEquals(CommandStatus.APPLIED, bus.drain(on).get(0).status());
+        for (ShieldRegion region : ShieldRegion.values()) {
+            assertTrue(shields.snapshot(ship).orElseThrow().region(region).enabled(),
+                    region + " must be raised again");
+        }
+    }
+
+    @Test
+    @DisplayName("a stood-down shield asks the network for no recharge power and does not recharge")
+    void standDownDeclaresNoDemand() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        // Drain the region while it is still up: a stood-down region absorbs nothing, so draining it
+        // afterwards would leave nothing for the demand check to measure.
+        shieldPower.applyTestImpact(handle(), ShieldRegion.FORWARD, 8, 500, stamp());
+        tickShields();
+        assertTrue(forwardDemandWatts() > 0, "the drained region asks for recharge power while it is up");
+
+        TickStamp now = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        double held = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge();
+        tickShields();
+        tickShields();
+        assertEquals(0, forwardDemandWatts(), "a stood-down region declares no demand");
+        assertEquals(held, shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).charge(),
+                "a stood-down region does not recharge");
+    }
+
+    @Test
+    @DisplayName("standing down vents overcharge, so an OFF shield cannot keep heating, stressing or collapsing")
+    void standDownVentsOvercharge() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        ShieldRegionState up = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        ShieldRegionState overcharged = new ShieldRegionState(
+                ShieldRegion.FORWARD, up.capacity(), up.charge(), true, false, up.frequency(),
+                up.emitters(), 0, 200, 800, 0, 0, 1300);
+        assertTrue(shields.replaceRegions(ship, shields.snapshot(ship).orElseThrow().revision(),
+                java.util.Map.of(ShieldRegion.FORWARD, overcharged)).isAvailable());
+
+        TickStamp now = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        for (int step = 0; step < 4; step++) {
+            tickShields();
+        }
+        ShieldRegionState down = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertFalse(down.enabled());
+        assertEquals(0, down.overcharge(), "overcharge is vented on stand-down");
+        assertEquals(0, down.overchargeStress(), "and so is its stress");
+        assertEquals(1000, down.overchargeTargetPermille(), "the commanded target returns to nominal");
+        assertFalse(down.collapsed(), "an OFF shield does not collapse");
+        assertEquals(up.charge(), down.charge(), "base charge is kept");
+    }
+
+    @Test
+    @DisplayName("science and engineering seats are refused the shield ON/OFF command by domain")
+    void onlyShieldsSeatsMayStandDown() {
+        seat(SCIENCE_SESSION, SCIENTIST, science);
+        protocol.acquire(SCIENCE_SESSION, stamp()).orElseThrow();
+        seat(CHIEF_SESSION, CHIEF, engineering);
+        protocol.acquire(CHIEF_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(enabledEnvelope(SCIENCE_SESSION, 1L, science, false), now);
+        bus.submit(enabledEnvelope(CHIEF_SESSION, 1L, engineering, false), now);
+        for (CommandAcknowledgement ack : bus.drain(now)) {
+            assertEquals(StationFaultCode.NO_PERMISSION, ack.reason().orElseThrow(), ack.toString());
+        }
+        assertTrue(shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).enabled());
+    }
+
+    @Test
+    @DisplayName("without a lease the shield OFF command changes nothing")
+    void shieldOffWithoutLeaseChangesNothing() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        TickStamp now = stamp();
+        bus.submit(enabledEnvelope(GUNNER_SESSION, 1L, tactical, false), now);
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE, bus.drain(now).get(0).reason().orElseThrow());
+        assertTrue(shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).enabled());
+    }
+
+    @Test
+    @DisplayName("a client-origin ON/OFF is refused before any state is read")
+    void clientOriginCannotStandTheShieldDown() {
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN,
+                shieldPower.setEnabled(ShieldCommandOrigin.CLIENT, handle(), false)
+                        .fault().orElseThrow().code());
+        assertTrue(shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).enabled());
+    }
+
+    @Test
     @DisplayName("a privileged test impact absorbs energy and drains the region's charge")
     void privilegedImpactDrainsCharge() {
         double before = shields.snapshot(ship).orElseThrow()
@@ -667,6 +779,17 @@ class ShieldStationHandlersTest {
         return new CommandEnvelope(
                 session, sequence, StationCommandKinds.SHIELD_SET_COLOUR, handle(),
                 station.id(), CommandTarget.NONE, new CommandPayload.ShieldColourPayload(colour));
+    }
+
+    private int forwardDemandWatts() {
+        return shieldPower.last(ship).orElseThrow().region(ShieldRegion.FORWARD).orElseThrow().demandWatts();
+    }
+
+    private CommandEnvelope enabledEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, boolean enabled) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_ENABLED, handle(),
+                station.id(), CommandTarget.NONE, new CommandPayload.ShieldEnabledPayload(enabled));
     }
 
     private void tickShields() {

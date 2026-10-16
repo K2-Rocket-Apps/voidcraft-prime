@@ -35,6 +35,13 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
             it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
         }
+        // ADR-0126: each space visual layer can be turned off by name, so a before-and-after picture and a
+        // frame-time comparison can be taken from one build.
+        for (String layer : ["cubeBodies", "backdrop", "sunlight", "motes"]) {
+            if ("off".equalsIgnoreCase(System.getProperty("voidcraft.space." + layer, ""))) {
+                it.jvmArgs("-Dvoidcraft.space." + layer + "=off")
+            }
+        }
         // Task #54: keep a scenario's whole surveyed arena force-loaded rather than narrowing it to the ground
         // its ships stand on, forwarded by name so the two can be measured against each other, and so a ship
         // that ever falls where the arena was let go can be told apart from one that falls for another reason.
