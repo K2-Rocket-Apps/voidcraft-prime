@@ -87,7 +87,12 @@ and every fire result on `voidcraft/fire-result`.
 
 ## Last run
 
-2026-10-14, on this container (Xvfb, software rendering), run 5: **74 of 74 assertions passed**.
+2026-10-16, on this container (Xvfb, software rendering): **80 of 80 assertions passed**, flying the seat's new keys
+(W/S pitch, A/D yaw, Q/E roll, Space/Ctrl lift and lower; ADR-0129 Amendment 1) and the Helm's six attitude keys
+beside them, fourteen axes in all, with F stepping the throttle down. The branch carries #480 at `567465fe` (the
+second pair of down thrusters and the flank emitters standing where they serve port and starboard).
+
+Before it: 2026-10-14, run 5, 74 of 74 on the old key layout (twelve axes).
 
 The commands, from the repository root:
 
