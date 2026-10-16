@@ -155,6 +155,13 @@ public final class ThrusterLoopController {
         return List.copyOf(commands);
     }
 
+    /** Ends one ship's old-origin loop without disturbing any other ship's followed sound. */
+    public List<Command> stop(long shipId) {
+        Double previous = followed.remove(shipId);
+        return previous == null ? List.of()
+                : List.of(new Command(Kind.STOP, shipId, 0.0f, pitchAt(previous)));
+    }
+
     /**
      * How many loops are running, including any winding down.
      *

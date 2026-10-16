@@ -13,7 +13,6 @@ import dev.voidcraft.client.hud.OverlayFrame;
 import dev.voidcraft.client.hud.OverlayMark;
 import dev.voidcraft.client.hud.TacticalOverlay;
 import dev.voidcraft.client.hud.ViewPose;
-import dev.voidcraft.client.seat.VirtualStick;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -26,7 +25,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The cockpit's camera-conformal targeting marks (ADR-0127 D1 Class B, as Amendment 1 draws them in first person):
+ * The cockpit's camera-conformal targeting marks (ADR-0130 D1 Class B, as Amendment 1 draws them in first person):
  * the same marks the Tactical console's overlay computes ({@link TacticalOverlay#compute}, from the seat's own
  * report), drawn with the seated HUD's pen so they are as crisp as the rest of it: thin corner brackets in the
  * relation's colour, a designator over the selected contact, a lock diamond, the lead pip, sector strobes as faint
@@ -77,7 +76,6 @@ final class CockpitTargeting {
         }
         boresight(ink, pose);
         flightPath(ink, pose);
-        stickRing(ink, pose);
         ink.end();
         for (int i = 0; i < FRAME.size(); i++) {
             tag(ink, FRAME.mark(i));
@@ -310,31 +308,9 @@ final class CockpitTargeting {
         ink.line(sx, sy - 3.5, sx, sy - 7.0, HudInk.GREEN, 0.9);
     }
 
-    /** The virtual stick: a faint ring at full deflection and where the stick is held, since it does not re-centre. */
-    private static void stickRing(HudInk ink, ViewPose pose) {
-        if (!SeatClientState.mouseFlight() || SeatClientState.freeLook()) {
-            return;
-        }
-        double cx = pose.width() / 2.0;
-        double cy = pose.height() / 2.0;
-        double radius = pose.focalPixels() * Math.tan(Math.toRadians(VirtualStick.RADIUS_DEGREES));
-        for (int i = 0; i < 24; i++) {
-            double a0 = i * Math.PI * 2.0 / 24.0;
-            ink.arc(cx, cy, radius, a0, a0 + Math.PI / 48.0, HudInk.DIM, 0.45);
-        }
-        if (SeatClientState.stick().magnitude() <= VirtualStick.DEAD_ZONE) {
-            return;
-        }
-        double[] offset = SeatClientState.stick().offsetDegrees();
-        double mx = cx + pose.focalPixels() * Math.tan(Math.toRadians(offset[0]));
-        double my = cy + pose.focalPixels() * Math.tan(Math.toRadians(offset[1]));
-        ink.hair(cx, cy, mx, my, HudInk.INK, 0.35);
-        ink.dot(mx, my, 1.4, HudInk.INK, 0.9);
-    }
-
     /**
      * Under the reticle: what the sensors are being denied (jamming, and how many marks it is hiding), the trigger's
-     * group and mouse flight, the latest fire result while it is fresh, and, in third person where the screen HUD is
+     * group, the latest fire result while it is fresh, and, in third person where the screen HUD is
      * not drawn, the last salvo's answer.
      */
     private static void words(HudInk ink, Optional<Long> ship, AccessibilityConfig accessibility, boolean cockpit) {
@@ -352,8 +328,7 @@ final class CockpitTargeting {
         }
         List<SeatFireGroups.Group> groups = SeatFireGroups.of(ship.flatMap(TacticalReadinessClientState::report));
         SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
-        String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT)
-                + (SeatClientState.mouseFlight() ? "   MOUSE FLIGHT" : "");
+        String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT);
         ink.textCentred(Component.literal(line), cx, base, HudInk.DIM, 0.85);
         if (ship.isEmpty()) {
             return;

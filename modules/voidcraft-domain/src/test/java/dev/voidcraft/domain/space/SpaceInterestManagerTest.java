@@ -118,7 +118,10 @@ class SpaceInterestManagerTest {
                             .toList();
             // Issue #38 added `appearance`, an enum naming a look. It is not a position or a range,
             // so the rule this pins still holds; the list is edited to name it, never loosened.
-            assertEquals(List.of("key", "kind", "direction", "angularRadiusRadians", "lod", "appearance"),
+            // ADR-0126 added `presentation`: a look and a turn, with no position or range in it
+            // (SkyProjectionCodecTest.presentationIsNotPositional pins that record's own components).
+            assertEquals(List.of("key", "kind", "direction", "angularRadiusRadians", "lod", "appearance",
+                    "presentation"),
                     components);
             for (RecordComponent component : CelestialProjection.class.getRecordComponents()) {
                 assertFalse(CelestialPoint.class.isAssignableFrom(component.getType()),

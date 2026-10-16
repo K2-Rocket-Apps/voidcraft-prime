@@ -59,6 +59,18 @@ public final class Starfield {
             long h = ContentRandom.mix(SEED ^ ((long) i << 20));
             double y = 2.0 * ContentRandom.unit(ContentRandom.mix(h + 1)) - 1.0;
             double angle = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 2));
+            // ADR-0126 D3: the field is denser along the galaxy's band, so the stars and the backdrop agree. Each star
+            // is still drawn from its own index's stream alone, so a smaller field stays a prefix of a larger one.
+            for (int attempt = 1; attempt < 8; attempt++) {
+                double ringTry = Math.sqrt(Math.max(0.0, 1.0 - y * y));
+                WorldVector candidate = new WorldVector(ringTry * Math.cos(angle), y, ringTry * Math.sin(angle));
+                double keep = GalaxyBackdrop.starDensity(candidate) / 3.6;
+                if (ContentRandom.unit(ContentRandom.mix(h + 100 + attempt)) < keep) {
+                    break;
+                }
+                y = 2.0 * ContentRandom.unit(ContentRandom.mix(h + 200 + attempt)) - 1.0;
+                angle = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 300 + attempt));
+            }
             double ring = Math.sqrt(Math.max(0.0, 1.0 - y * y));
             double brightness = ContentRandom.unit(ContentRandom.mix(h + 3));
             double size = ContentRandom.unit(ContentRandom.mix(h + 4));

@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The radar globe's picture (ADR-0127 D6, plan §5.1 G): where each contact the seat's own report holds stands on a
+ * The radar globe's picture (ADR-0130 D6, plan §5.1 G): where each contact the seat's own report holds stands on a
  * sphere about the ship, in seat-local axes, so the globe's front is the way the chair faces.
  *
  * <p><b>Only what was disclosed.</b> A contact with a believed position stands at that position, scaled by the

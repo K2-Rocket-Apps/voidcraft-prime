@@ -31,7 +31,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The seated pilot's screen HUD (ADR-0127 Amendment 1): the cockpit's projections, drawn at the screen's own pixels
+ * The seated pilot's screen HUD (ADR-0130 Amendment 1): the cockpit's projections, drawn at the screen's own pixels
  * so every line is one pixel and every glyph is whole, laid out as the owner's reference lays out a fighter's canopy.
  *
  * <ul>

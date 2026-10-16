@@ -1,0 +1,43 @@
+PASS pinned client launch prepared
+PASS launch classpath exists
+PASS witness compiles against the real client
+PASS strake fresh world directory: choose a new --out directory when repeating a run
+PASS strake client exits cleanly: 0
+PASS strake no Minecraft crash report
+PASS strake exact block and active-column comparison
+PASS strake no witness failure
+PASS strake capture completed
+PASS strake starboard-high Minecraft framebuffer
+PASS strake port-high Minecraft framebuffer
+PASS strake bow-quarter Minecraft framebuffer
+PASS strake dorsal Minecraft framebuffer
+PASS tempest fresh world directory: choose a new --out directory when repeating a run
+PASS tempest client exits cleanly: 0
+PASS tempest no Minecraft crash report
+PASS tempest exact block and active-column comparison
+PASS tempest no witness failure
+PASS tempest capture completed
+PASS tempest starboard-high Minecraft framebuffer
+PASS tempest port-high Minecraft framebuffer
+PASS tempest bow-quarter Minecraft framebuffer
+PASS tempest dorsal Minecraft framebuffer
+PASS cosco fresh world directory: choose a new --out directory when repeating a run
+PASS cosco client exits cleanly: 0
+PASS cosco no Minecraft crash report
+PASS cosco exact block and active-column comparison
+PASS cosco no witness failure
+PASS cosco capture completed
+PASS cosco starboard-high Minecraft framebuffer
+PASS cosco port-high Minecraft framebuffer
+PASS cosco bow-quarter Minecraft framebuffer
+PASS cosco dorsal Minecraft framebuffer
+PASS endeavour fresh world directory: choose a new --out directory when repeating a run
+PASS endeavour client exits cleanly: 0
+PASS endeavour no Minecraft crash report
+PASS endeavour exact block and active-column comparison
+PASS endeavour no witness failure
+PASS endeavour capture completed
+PASS endeavour starboard-high Minecraft framebuffer
+PASS endeavour port-high Minecraft framebuffer
+PASS endeavour bow-quarter Minecraft framebuffer
+PASS endeavour dorsal Minecraft framebuffer
