@@ -493,10 +493,19 @@ public final class BanksTour {
         for (int index = 0; index < locks.size(); index++) {
             readouts.add(locks.track(index).readout());
         }
+        // From the operator's own eye, as the page measures it (TacticalConsoleScreen.drawTarget).
+        Minecraft client = Minecraft.getInstance();
+        Optional<dev.voidcraft.client.tactical.TargetStatus.Viewpoint> eye = dev.voidcraft.adapter.fabric.client.hud
+                .CameraViewPose.of(client, client.getWindow().getGuiScaledWidth(),
+                        client.getWindow().getGuiScaledHeight())
+                .map(pose -> new dev.voidcraft.client.tactical.TargetStatus.Viewpoint(pose.eyeX(), pose.eyeY(),
+                        pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(), pose.observerVelocityY(),
+                        pose.observerVelocityZ()));
         dev.voidcraft.client.tactical.TargetPageModel.Readings readings = dev.voidcraft.client.tactical.TargetPageModel
-                .of(ScienceClientState.current(), readouts, Optional.empty(), ScienceClientState.ticksSinceReport())
+                .of(ScienceClientState.current(), readouts, eye, ScienceClientState.ticksSinceReport())
                 .readings();
-        LOGGER.info("{} TARGETMODEL shield={} band={}/{} faces={} hull={} damage={} lock={} range={} closing={}", TAG,
+        LOGGER.info("{} TARGETMODEL eye={} shield={} band={}/{} faces={} hull={} damage={} lock={} range={} closing={}",
+                TAG, eye.isPresent(),
                 readings.shield().presence(), readings.shield().litSegments(), readings.shield().bandCount(),
                 readings.shield().faces().map(Object::toString).orElse("-"), readings.hull().reading(),
                 readings.damage(), readings.lock(), readings.range(), readings.closing());

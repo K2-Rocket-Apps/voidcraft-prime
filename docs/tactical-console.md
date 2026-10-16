@@ -84,10 +84,14 @@ sends nothing.
     is disclosed.
   - **Holo dressing:** faint scanlines; when the target changes or its shape resolves, the frame traces in and the
     model assembles from the top over 0.6 s; a scan sweep passes over the model every few seconds.
-- **Right:** in large type, the lock (its word, its progress or quality, a bar), the range (metres from the operator's
-  eye, or the disclosed band) and the closing rate (labelled **OPENING** when it is negative). Under them one line each
-  for shields (with `faces raised N, weakest x%` when disclosed), hull and damage. Under a rule, smaller and dimmer,
-  the full read-out every Tactical surface shows, then this seat's locks while they fit whole (`+N more` beyond).
+- **Right:** in large type, the lock (its word, its progress or quality, a bar), the range and the closing rate.
+  - The range is in metres from the operator's eye, rounded no finer than the fix's own error, or the disclosed band.
+  - The closing rate is labelled **OPENING** when it is negative, and **RANGE RATE: STEADY** under half a metre a
+    second.
+  - Under them, one labelled row each: SHIELDS, FACES (`N raised, weakest x%`, while shields are up), HULL, WEAK PTS,
+    MOUNTS and SUBSYS. A value that was not told reads UNKNOWN with its reason.
+  - Under a rule, smaller and dimmer, the full read-out every Tactical surface shows, then this seat's locks while they
+    fit whole (`+N more` beyond). Nothing is drawn under the command bar.
 - **Damage is counted, not placed.** Weak points (`STRUCTURAL_WEAKNESS`), located mounts (`WEAPON_MOUNT_CELLS`) and
   resolved subsystems with how many read zero points (`SUBSYSTEM_INVENTORY`, `SUBSYSTEM_HEALTH`) are listed as counts.
   Their cells are in the target's own block frame and the shell's placement over it is not disclosed, so they are not

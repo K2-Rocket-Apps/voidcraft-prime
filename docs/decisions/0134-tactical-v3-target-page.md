@@ -141,8 +141,8 @@ a hologram's look. This amendment does all four, from disclosed fields only.
   - The band is also a segmented arc over the bubble, one cell per bucket, `index + 1` lit. With no band there is no
     arc.
   - The bubble is even because nothing more is known. `SHIELD_REGION_CHARGE` is one entry per raised region, and
-    `ShieldTruthContributor` emits it with no region named. So no face is lit apart from another; the column says
-    `faces raised N, weakest x%` instead.
+    `ShieldTruthContributor` emits it with no region named. So no face is lit apart from another; the column's FACES
+    row says `N raised, weakest x%` instead.
 - **The hull integrity band** (`HULL_INTEGRITY_BAND`, `BETTER`) is drawn as segments along the projector's ground ring.
   They are coloured normal above half, warning above a quarter and critical below. With no band disclosed, the ring
   is plain.
@@ -151,9 +151,15 @@ a hologram's look. This amendment does all four, from disclosed fields only.
     word, its progress or quality beside its label, a bar under it), the range and the closing rate.
   - The range is in metres from the operator's own eye (`CameraViewPose`, as the overlay view's read-out measures
     it), or the disclosed band without a position. It was always the band before.
-  - The closing rate's label reads **OPENING** when it is negative.
-  - Then one line each for shields, hull and damage.
-  - Under a rule, small and dim, the full read-out, then this seat's locks while they fit whole.
+  - The range is rounded to the finest of 10, 20, 50, 100, 200, 500 and 1,000 m no finer than the believed
+    position's own error radius (`TargetStatus.roundedRange`), as the bearing already was. Every surface showing
+    `TargetStatus` now does this, not only this page.
+  - The closing rate's label reads **OPENING** when it is negative. Under half a metre a second it reads **RANGE
+    RATE: STEADY**, and the read-out under it says `range steady`, not `opening 0 m/s`.
+  - Then one labelled row each: SHIELDS, FACES (while shields are up), HULL, WEAK PTS, MOUNTS and SUBSYS. A value
+    that was not told is drawn as UNKNOWN with its reason. Mounts are not damage, so they have their own label.
+  - Under a rule, small and dim, the full read-out, then this seat's locks while they fit whole. The column stops
+    above the command bar, which reaches under the page's right side.
 - **The holo dressing (`TargetHoloMotion`, `HoloLook`):**
   - faint scanlines across the projector;
   - a boot-in whenever what it draws changes (another contact, or its shape resolving): the frame traces in over
@@ -175,9 +181,9 @@ a hologram's look. This amendment does all four, from disclosed fields only.
   coordinates in the millions). The shell (ADR-0133 D2) is laid over the hull's voxel extent (`ShipBlockPort.extentOf`),
   and that extent is never disclosed: neither its corner nor its length in blocks. So a cell cannot be placed on the
   shell without inventing that mapping. The page counts the cells instead and marks none:
-  - `weak points 2`;
-  - `mounts located 3`;
-  - `subsystems 9, 2 at 0`.
+  - `WEAK PTS 2`;
+  - `MOUNTS 3 located`;
+  - `SUBSYS 9 resolved, 2 at 0`.
 
   Disclosing the mapping would be its own disclosure decision (the extent says how many blocks long the hull is, which
   ADR-0133 D2 withholds on purpose).
@@ -200,6 +206,9 @@ a hologram's look. This amendment does all four, from disclosed fields only.
   - shields: none detected, raised with a band and faces, and the shell's brightness following the band;
   - damage counted;
   - range in metres, by band, closing and opening;
+  - a range never finer than its fix (520 m on the tightest band, 600 m on a loose one);
+  - a steady range rate, in large type and in the read-out alike;
+  - the closing rate unknown, not zero, when the operator's own velocity is unknown;
   - the lock word, detail and bar, never another contact's lock;
   - a decoy with identical fields reads identically;
   - every key has a string, and no key is defined twice.
@@ -209,23 +218,47 @@ a hologram's look. This amendment does all four, from disclosed fields only.
 ### Live check
 
 `verification/tactical-banks/capture.sh` gains a third Target frame, `06d-target-sweep`, taken while the sweep is over
-the model by the page's own clock. The harness also prints the model's values (`TARGETMODEL`). Two runs on this
-container (2026-10-16) both passed the Target beats; the 14 Banks failures are the pre-existing ones the harness's
-README explains. Against the drone, the page drew:
+the model by the page's own clock. The harness also prints the model's values (`TARGETMODEL`), folded from the
+camera's eye as the page folds them. It ran three times on this container (2026-10-16), the last after the review's
+fixes. Every run passed the Target beats; the 14 Banks failures are the pre-existing ones the harness's README
+explains. Against the drone, the last run drew:
 - her shell (230 edges) in a full shield bubble, band 16/16;
-- faces unknown (role), hull integrity unknown (no data);
-- mounts located 1;
-- range 110 m.
+- FACES, SUBSYS unknown (role); HULL, WEAK PTS unknown (no data); MOUNTS 1 located;
+- range 110 m, range rate STEADY.
 
 The frames are in `verification/tactical-banks/target-page/`. Reduced motion and reduced flashing were not run live;
 `TargetHoloMotionTest` covers their arithmetic.
 
 ### Review
 
-**No independent review was made.** The agent that built this amendment could not start a separate review agent from
-its own context, so the review bar of `AGENTS.md` is not met here. It is owed before the owner signs off. The
-builder's own pass, from the live frames and a read against "disclosure honesty and rendering correctness", fixed:
-- with reduced motion, the shield bubble and the emitter bloom were drawn at full strength while the model faded in;
-- the lock bar's fill could run 4 px past its track;
-- `1 mounts located` (now `mounts located 1`, and the other counts alike);
+**An independent review was made**, by a separate agent context of the same model family, with the brief
+"disclosure honesty and rendering correctness", over `1597ea84..1ee32b64`. It found no blocker. All six of its
+should-fix findings are fixed and re-run:
+
+- **S1. Range more precise than the fix.** The range was always told to 10 m, though the believed position's error
+  runs from 8 m to 128 m. It is now rounded by the error (`TargetStatus.roundedRange`), with a loose-fix test.
+- **S2. "CLOSING 0 m/s" over "opening 0 m/s".** A rounded zero rate now reads STEADY in large type and `range steady` in
+  the read-out (`OverlayKeys.TAG_STEADY`), with a test.
+- **S3. The column could run under the command bar.** The bar reaches under the page's right side from panel row 244.
+  The column now stops 2 px above `TacticalConsolePanel.fireSlot()`.
+- **S4. Unknowns hidden although documented as drawn.** The FACES row and unknown analysis rows were dropped, and with
+  nothing known only one reason was shown. Every row is now drawn with its own label, UNKNOWN with its reason where it
+  was not told.
+- **S5. The projector's gauge labels scaled with the window, not the GUI.** They are now in the console's own type.
+- **S6. The harness logged the band but the docs called it a range from the eye.** The harness now folds its
+  `TARGETMODEL` line from the camera's eye, as the page does, and logs `eye=`.
+
+Of its nits, these are taken:
+- large values and the lock detail now carry the text-alternatives cue (`TacticalConsolePanel.valueOf`);
+- the lock detail is fitted to the room beside its label;
+- mounts are labelled MOUNTS, not DAMAGE;
+- tests were added for a zero closing rate, a loose fix's range, and an unknown own velocity.
+
+Not taken: the per-frame allocations it listed (the boot-in key string, the looks, the rim arrays). They are a handful
+of small objects per frame and are bounded.
+
+Before it, the builder's own pass from the live frames had fixed four things:
+- with reduced motion, the bubble and the emitter bloom were at full strength while the model faded in;
+- the lock bar's fill ran 4 px past its track;
+- `1 mounts located`;
 - the projector's frame touched the key row under it.

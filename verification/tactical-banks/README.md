@@ -80,16 +80,24 @@ Component facts come from the `inspect` replies.
 
 ## Last run — 2026-10-16, Target page v2 (ADR-0134 Amendment 1) PASS; the same 14 Banks checks out of date
 
-Run twice on this container (Xvfb, software rendering, 1280x720, GUI scale 2) while the page was tuned; the second run
-is the one kept. Both gave 36 checks ok and the same 14 failures as below.
+Run three times on this container (Xvfb, software rendering, 1280x720, GUI scale 2): twice while the page was tuned,
+and once more after the independent review's fixes. The third run is the one kept. Every run gave 36 checks ok and the
+same 14 failures as below.
 
 - Number key 4 showed `PAGE TARGET` with the drone designated, and its shell was already held:
   `shape=SHAPE 230 edges`.
-- `TARGETMODEL`: shields `RAISED`, band 16/16; faces `NOT_ENTITLED` (a Tactical seat has no `SENSORS`); hull
-  integrity `NO_DATA`; damage: mounts located 1, weak points `NO_DATA`, subsystems `NOT_ENTITLED`; range 110 m from the
-  operator's eye.
-- The frames in [`target-page/`](target-page/) are this run's: `06b-target-page.png` (the model assembling, its
-  printing line near the bottom), `06c-target-shape.png` and `06d-target-sweep.png` (the sweep over the bubble).
+- `TARGETMODEL` is folded from the camera's eye, as the page is (`eye=true`):
+  - shields `RAISED`, band 16/16;
+  - faces `NOT_ENTITLED` (a Tactical seat has no `SENSORS`);
+  - hull integrity `NO_DATA`;
+  - weak points `NO_DATA`, mounts located 1, subsystems `NOT_ENTITLED`;
+  - range 110 m; range rate steady.
+
+  The first two runs folded it with no eye, so their logged range was the band, not metres.
+- The frames in [`target-page/`](target-page/) are the third run's:
+  - `06b-target-page.png`: the model assembling;
+  - `06c-target-shape.png`: the page at rest;
+  - `06d-target-sweep.png`: the sweep over the bubble.
 - What a still cannot show: the turn, the boot-in's timing and the reduced-motion paths. Those are
   `TargetHoloMotionTest`'s; reduced motion and flashing were not run live.
 
