@@ -129,7 +129,7 @@ check(station("SEATED", leased=True),
 sat = pilot_in("SEAT-BEFORE", r"done use")
 check(bool(sat) and "riding=true" in sat[0], f"the pilot's client rides the seat ({sat[0][-40:] if sat else 'none'})")
 
-# --- the twelve axes ---------------------------------------------------------------------------------------------
+# --- the fourteen axes ---------------------------------------------------------------------------------------------
 STICK = re.compile(r"1 helm: status=\S+ token=(\S+) holder=(\S+) stick:t=\(([-0-9.]+),([-0-9.]+),([-0-9.]+)\)"
                    r":r=\(([-0-9.]+),([-0-9.]+),([-0-9.]+)\)")
 POSE = re.compile(r"9 pose: at \(.*?\) heading ([-0-9.]+) pitch .*?\| v \(([-+0-9.]+), ([-+0-9.]+), ([-+0-9.]+)\) m/s"
@@ -139,12 +139,16 @@ ATTITUDE = re.compile(r"9 pose: .*? heading ([-0-9.]+) pitch ([-+0-9.]+) roll ([
 # negative turn about +X, yaw to port positive, roll to port negative), and for a turn the attitude angle that must
 # move and which way: pitch is the bow's elevation (up raises it), heading is the compass bearing of the bow (0 south,
 # 90 west; a turn to port, toward +X, lowers it), roll is how far her port side has risen (a roll to port lowers it).
+# The seat's own keys (ADR-0129 Amendment 1: the keys fly, the mouse looks; no key strafes or thrusts, which is the
+# throttle's), then the Helm's attitude keys, which fly her from the seat too.
 AXES = {
-    "forward": (2, 1, None), "back": (2, -1, None), "port": (0, 1, None), "starboard": (0, -1, None),
     "up": (1, 1, None), "down": (1, -1, None),
     "pitch-up": (3, -1, ("pitch", 1)), "pitch-down": (3, 1, ("pitch", -1)),
     "yaw-port": (4, 1, ("heading", -1)), "yaw-starboard": (4, -1, ("heading", 1)),
     "roll-port": (5, -1, ("roll", -1)), "roll-starboard": (5, 1, ("roll", 1)),
+    "pitch-up-arrow": (3, -1, ("pitch", 1)), "pitch-down-arrow": (3, 1, ("pitch", -1)),
+    "yaw-port-arrow": (4, 1, ("heading", -1)), "yaw-starboard-arrow": (4, -1, ("heading", 1)),
+    "roll-port-z": (5, -1, ("roll", -1)), "roll-starboard-c": (5, 1, ("roll", 1)),
 }
 
 
@@ -231,7 +235,7 @@ def nav(name):
 t0, t1, t2 = nav("THROTTLE-0"), nav("THROTTLE-1"), nav("THROTTLE-2")
 if t0 and t1 and t2:
     l0, l1, l2 = (float(t.group(1)) for t in (t0, t1, t2))
-    check((l1 < l0 or l0 == 0.0) and l2 > l1, f"G twice then R moved her throttle lever down and up "
+    check((l1 < l0 or l0 == 0.0) and l2 > l1, f"F twice then R moved her throttle lever down and up "
                                               f"({l0}% -> {l1}% -> {l2}%)")
 else:
     check(False, "the throttle lever was read three times")

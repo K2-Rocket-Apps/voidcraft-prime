@@ -20,10 +20,11 @@
 # THE BEATS (each a "say SOLO-..." marker in the server log)
 #
 #   seat     she is built, the pilot sits, and her one CONN station has his session and a lease;
-#   axis-*   twelve stick axes from the seat's keys (W S A D Space Ctrl, the arrows, Z C): while each is held, the
+#   axis-*   fourteen stick axes from the seat's keys (the keys fly, ADR-0129 Amendment 1: W/S pitch, A/D yaw,
+#            Q/E roll, Space/Ctrl lift and lower; and the Helm's arrows and Z C beside them): while each is held, the
 #            Helm's stick holds that axis at full deflection under his lease, and the hull's velocity or turn rate
 #            moves the way that axis says;
-#   throttle G twice then R once move the lever down and back up;
+#   throttle F twice then R once move the lever down and back up (F stepped it down in G's place, ADR-0129 Am. 1);
 #   pips     F6 puts 8 pips on her engines, F9 balances them;
 #   shields  keypad 8 focuses her forward shield: the six Engineering allocation requests go out, none is refused;
 #   lock     Y (or U) designates the drone and her lock completes;
@@ -314,28 +315,30 @@ drive() {
     beat TAKEN
     inspect station
 
-    # ------------------------------------------------------------ the twelve stick axes
-    axis forward w
-    axis back s
-    axis port a
-    axis starboard d
+    # ------------------------------------------------------------ the fourteen stick axes
     axis up space
     axis down left.control
-    axis pitch-up up
-    axis pitch-down down
-    axis yaw-port left
-    axis yaw-starboard right
-    axis roll-port z
-    axis roll-starboard map:key.voidcraft.helm.roll_right
+    axis pitch-up s
+    axis pitch-down w
+    axis yaw-port a
+    axis yaw-starboard d
+    axis roll-port q
+    axis roll-starboard e
+    axis pitch-up-arrow up
+    axis pitch-down-arrow down
+    axis yaw-port-arrow left
+    axis yaw-starboard-arrow right
+    axis roll-port-z z
+    axis roll-starboard-c map:key.voidcraft.helm.roll_right
     pilot holdmap key.voidcraft.helm.all_stop 40
     sleep 1
 
     # ------------------------------------------------------------ throttle, pips and shields
     beat THROTTLE-0
     inspect flight
-    pilot click g
+    pilot click f
     sleep 0.6
-    pilot click g
+    pilot click f
     sleep 1
     beat THROTTLE-1
     inspect flight
