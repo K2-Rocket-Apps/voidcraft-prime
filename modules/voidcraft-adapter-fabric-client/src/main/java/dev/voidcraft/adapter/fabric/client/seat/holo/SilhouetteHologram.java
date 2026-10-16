@@ -27,6 +27,17 @@ final class SilhouetteHologram {
      */
     static void draw(HudInk ink, double cx, double cy, double halfLength, double spin, int rgb, double strength,
             SilhouetteOutline outline) {
+        draw(ink, cx, cy, halfLength, spin, rgb, strength, outline, HoloLook.PLAIN);
+    }
+
+    /**
+     * As {@link #draw(HudInk, double, double, double, double, int, double, SilhouetteOutline)}, lit by a look: the
+     * Target page's assembling, swept and glowing projection (ADR-0134 Amendment 1).
+     *
+     * @param look how the edges are lit
+     */
+    static void draw(HudInk ink, double cx, double cy, double halfLength, double spin, int rgb, double strength,
+            SilhouetteOutline outline, HoloLook look) {
         double cos = Math.cos(spin);
         double sin = Math.sin(spin);
         double tiltCos = Math.cos(TILT);
@@ -37,8 +48,27 @@ final class SilhouetteHologram {
             project(outline, edge, 0, cos, sin, tiltCos, tiltSin, cx, cy, halfLength, a);
             project(outline, edge, 1, cos, sin, tiltCos, tiltSin, cx, cy, halfLength, b);
             double depth = 0.55 + 0.45 * (1.0 - (a[2] + b[2] + 2.0) / 4.0);
-            ink.line(a[0], a[1], b[0], b[1], rgb, strength * depth);
+            look.edge(ink, a[0], a[1], b[0], b[1], rgb, strength * depth);
         }
+    }
+
+    /**
+     * How far the outline reaches from its own vertical axis and from its own middle height, in its units (half its
+     * longest side), so a screen can size it, and anything round it, to fit while it turns.
+     *
+     * @param outline the shell's outline
+     * @return {@code {radius about the vertical, half height}}
+     */
+    static double[] reach(SilhouetteOutline outline) {
+        double radius = 0.0;
+        double height = 0.0;
+        for (int edge = 0; edge < outline.edges(); edge++) {
+            for (int end = 0; end < 2; end++) {
+                radius = Math.max(radius, Math.hypot(outline.at(edge, end, 0), outline.at(edge, end, 2)));
+                height = Math.max(height, Math.abs(outline.at(edge, end, 1)));
+            }
+        }
+        return new double[] {radius, height};
     }
 
     private static void project(SilhouetteOutline outline, int edge, int end, double cos, double sin, double tiltCos,

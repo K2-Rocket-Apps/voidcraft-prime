@@ -253,7 +253,11 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
       "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0133) "
       f"({shape[-1] if shape else 'no line'})")
 
-# 5c. The Plot page's radar globe (ADR-0134 Amendment 1), then back to the 2D plot.
+# 5c. What the Target page drew round the model and in large type (ADR-0134 Amendment 1), for the record.
+for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
+    print("info " + l)
+
+# 5d. The Plot page's radar globe (ADR-0134 Amendment 2), then back to the 2D plot.
 pg = beats.get("plot-globe", [])
 check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.globe.show pressed" in l for l in pg),
       "number key 2 showed the Plot page and its 3D globe key was live and pressed")

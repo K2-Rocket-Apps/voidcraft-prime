@@ -375,7 +375,17 @@ public final class BanksTour {
             targetShape();
         });
         add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
-        // 5c. ADR-0134 Amendment 1: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
+        // ADR-0134 Amendment 1: the scan sweep passing over the model, caught by the page's own clock.
+        until("06d-target-sweep", 1, 200, () -> {
+            double sweep = dev.voidcraft.client.tactical.TargetHoloMotion.sweep(net.minecraft.Util.getMillis(),
+                    dev.voidcraft.client.bridge.AccessibilityConfig.defaults());
+            if (Double.isNaN(sweep) || sweep < 0.3 || sweep > 0.6) {
+                return false;
+            }
+            grab(client, "06d-target-sweep");
+            return true;
+        });
+        // 5c. ADR-0134 Amendment 2: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
         // drone is designated and locked, so the globe shows it ringed; then back to the 2D plot.
         add("plot-globe", 10, () -> {
             beat("plot-globe");
@@ -387,7 +397,7 @@ public final class BanksTour {
             beat("plot-globe-drawn");
             globe(client);
         });
-        add("06d-plot-globe", 2, () -> grab(client, "06d-plot-globe"));
+        add("06e-plot-globe", 2, () -> grab(client, "06e-plot-globe"));
         add("plot-flat", 6, () -> {
             beat("plot-flat");
             pressKey(client, "voidcraft.tactical.globe.flat");
@@ -526,6 +536,28 @@ public final class BanksTour {
         LOGGER.info("{} TARGETPAGE designated={} shape={}", TAG, designated.isPresent(), designated
                 .flatMap(dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState::shown)
                 .map(shell -> "SHAPE " + shell.outline().edges() + " edges").orElse("CLASS"));
+        // ADR-0134 Amendment 1: what the page draws round the model and in large type, as the page folds it.
+        List<dev.voidcraft.client.lock.LockIndicatorPresentation.Readout> readouts = new ArrayList<>();
+        dev.voidcraft.client.lock.LockTracker locks = ScienceClientState.locks();
+        for (int index = 0; index < locks.size(); index++) {
+            readouts.add(locks.track(index).readout());
+        }
+        // From the operator's own eye, as the page measures it (TacticalConsoleScreen.drawTarget).
+        Minecraft client = Minecraft.getInstance();
+        Optional<dev.voidcraft.client.tactical.TargetStatus.Viewpoint> eye = dev.voidcraft.adapter.fabric.client.hud
+                .CameraViewPose.of(client, client.getWindow().getGuiScaledWidth(),
+                        client.getWindow().getGuiScaledHeight())
+                .map(pose -> new dev.voidcraft.client.tactical.TargetStatus.Viewpoint(pose.eyeX(), pose.eyeY(),
+                        pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(), pose.observerVelocityY(),
+                        pose.observerVelocityZ()));
+        dev.voidcraft.client.tactical.TargetPageModel.Readings readings = dev.voidcraft.client.tactical.TargetPageModel
+                .of(ScienceClientState.current(), readouts, eye, ScienceClientState.ticksSinceReport())
+                .readings();
+        LOGGER.info("{} TARGETMODEL eye={} shield={} band={}/{} faces={} hull={} damage={} lock={} range={} closing={}",
+                TAG, eye.isPresent(),
+                readings.shield().presence(), readings.shield().litSegments(), readings.shield().bandCount(),
+                readings.shield().faces().map(Object::toString).orElse("-"), readings.hull().reading(),
+                readings.damage(), readings.lock(), readings.range(), readings.closing());
     }
 
     private static List<Button> keys(Minecraft client, String labelKey) {

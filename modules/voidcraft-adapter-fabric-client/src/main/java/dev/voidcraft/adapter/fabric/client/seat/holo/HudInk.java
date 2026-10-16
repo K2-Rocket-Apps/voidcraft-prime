@@ -84,6 +84,19 @@ final class HudInk {
         HoloDraw.line(buffer, pose, ax, ay, bx, by, 0.5 * px, colour(rgb, strength));
     }
 
+    /**
+     * A wide soft glow along a line, with no core: the second pass under an outline that makes it read as lit from
+     * within rather than drawn (ADR-0134 Amendment 1).
+     */
+    void glow(double ax, double ay, double bx, double by, int rgb, double strength) {
+        HoloDraw.line(buffer, pose, ax, ay, bx, by, 6.0 * px, colour(rgb, strength * 0.06));
+    }
+
+    /** A soft round bloom with no core: the projector's emitter light. */
+    void bloom(double x, double y, double r, int rgb, double strength) {
+        HoloDraw.glow(buffer, pose, x, y, r, colour(rgb, strength), colour(rgb, 0.0));
+    }
+
     /** A thin line with no halo: ticks, grid, secondary rules. */
     void hair(double ax, double ay, double bx, double by, int rgb, double strength) {
         HoloDraw.line(buffer, pose, ax, ay, bx, by, 0.5 * px, colour(rgb, strength));

@@ -65,26 +65,44 @@ keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
 ## Target page
 
 Number key 4, or the fourth tab on the alert band, shows the designated target as a turning hologram
-([ADR-0134](decisions/0134-tactical-v3-target-page.md), plan Phase 4b). Everything on the page comes from this
-seat's own sensor report, locks and silhouette store; the page sends nothing.
+([ADR-0134](decisions/0134-tactical-v3-target-page.md) and its Amendment 1, plan Phase 4b). Everything on the page
+comes from this seat's own sensor report, locks, silhouette store and eye, folded once by `TargetPageModel`; the page
+sends nothing.
 
-- **Left:** the projector (`TargetProjector`, the same drawing as the command seat's target glass).
+- **Left, 65% of the page:** the projector (`TargetProjector`, the command seat's pen).
   - Once the server has sent the contact's own exterior shell ([ADR-0133](decisions/0133-hull-silhouette-knowledge-field.md)),
     it shows that shell, captioned **SHAPE RESOLVED**.
   - Until then it shows the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**.
   - Otherwise it is empty, and the caption agrees with the read-out: **TARGET LOST**, **NO TARGET DESIGNATED** or
-    **NO SENSOR PICTURE**.
-  - It is clipped to its frame.
-  - Colour is the disclosed relation, size the disclosed size band. The model turns about its own vertical, because
-    no orientation is disclosed, and it dims while the report is stale.
-- **Right:** the target's read-out (the same lines every Tactical surface shows) and every lock this seat holds; a
-  lock row that would not fit whole is counted as `+N more`.
+    **NO SENSOR PICTURE**. The caption sits at the projector's top left.
+  - Colour is the disclosed relation, size the disclosed size band. The model turns slowly about its own vertical,
+    because no orientation is disclosed, and it dims while the report is stale. Every edge carries a soft glow pass.
+  - **Shields:** while `SHIELD_PRESENCE` is disclosed, an even bubble round the model, as bright as the disclosed
+    strength band, with that band as a segmented arc over it (`SHIELDS`). Raised with no band disclosed, the bubble is
+    at its dimmest and the arc is not drawn. No face is lit apart from another: the per-face charges name no face.
+  - **Hull:** the disclosed hull integrity band as segments along the ground ring (`HULL`); a plain ring when none
+    is disclosed.
+  - **Holo dressing:** faint scanlines; when the target changes or its shape resolves, the frame traces in and the
+    model assembles from the top over 0.6 s; a scan sweep passes over the model every few seconds.
+- **Right:** in large type, the lock (its word, its progress or quality, a bar), the range and the closing rate.
+  - The range is in metres from the operator's eye, rounded no finer than the fix's own error, or the disclosed band.
+  - The closing rate is labelled **OPENING** when it is negative, and **RANGE RATE: STEADY** under half a metre a
+    second.
+  - Under them, one labelled row each: SHIELDS, FACES (`N raised, weakest x%`, while shields are up), HULL, WEAK PTS,
+    MOUNTS and SUBSYS. A value that was not told reads UNKNOWN with its reason.
+  - Under a rule, smaller and dimmer, the full read-out every Tactical surface shows, then this seat's locks while they
+    fit whole (`+N more` beyond). Nothing is drawn under the command bar.
+- **Damage is counted, not placed.** Weak points (`STRUCTURAL_WEAKNESS`), located mounts (`WEAPON_MOUNT_CELLS`) and
+  resolved subsystems with how many read zero points (`SUBSYSTEM_INVENTORY`, `SUBSYSTEM_HEALTH`) are listed as counts.
+  Their cells are in the target's own block frame and the shell's placement over it is not disclosed, so they are not
+  marked on the model (ADR-0134 Amendment 1). On a Tactical seat the subsystem fields are Science's and read UNKNOWN
+  (role).
 
 ## Plot page: 2D plot or radar globe
 
 The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **3D globe** key, in
 the designation row's third place, draws the same report on a radar globe instead
-([ADR-0134 Amendment 1](decisions/0134-tactical-v3-target-page.md#amendment-1-2026-10-14-the-plot-pages-radar-globe)),
+([ADR-0134 Amendment 2](decisions/0134-tactical-v3-target-page.md#amendment-2-2026-10-14-the-plot-pages-radar-globe)),
 and **2D plot** turns back. The choice is local to the screen and sends nothing.
 
 - **Left:** the globe (`GlobeProjector`, the command seat's dash globe drawn in a rectangle). It is north up, like
@@ -553,7 +571,9 @@ firing line answers that seat's presses only (ADR-0096 D3).
   (`!`, `!!`, `~`, `#`, and so on), so no state is carried by colour alone.
 - **`colorSafePalette`**: switches every state colour through `ConsolePalette.stateArgb`.
 - **`flashReduced` and `motionReduced`**: reach the panel border and the embedded lock indicator
-  through their existing paths.
+  through their existing paths. On the Target page, `motionReduced` stills the hologram's turn, the scanlines' drift
+  and the scan sweep, and the boot-in fades the model in instead of assembling it; `flashReduced` removes the sweep and
+  the boot-in's flicker.
 - Every button has a tooltip. The small overcharge buttons (`N`, `B`) name the region and the
   preset in theirs.
 - The shield colour control shows its colour as a word (`BLUE`, `GREEN`, `AMBER`, `VIOLET`), so the

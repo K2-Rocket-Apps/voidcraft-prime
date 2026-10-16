@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
+import dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
@@ -20,8 +21,8 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
-import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.tactical.TargetStatus;
@@ -36,6 +37,9 @@ import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalPage;
+import dev.voidcraft.client.tactical.TargetHoloMotion;
+import dev.voidcraft.client.tactical.TargetPageModel;
+import dev.voidcraft.client.tactical.TargetViewportCaption;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
@@ -119,8 +123,14 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
-    /** One text row on the Target page. */
-    private static final int TARGET_ROW_STEP = 11;
+    /** The Target page's projector's share of the page's width, in percent (ADR-0134 Amendment 1). */
+    private static final int TARGET_VIEWPORT_PERCENT = 65;
+
+    /** The Plot globe's row pitch, GUI pixels. */
+    private static final int PLOT_ROW_STEP = 11;
+
+    /** The Target page's projector boot-in: restarted whenever what it draws changes. */
+    private final TargetHoloMotion targetMotion = new TargetHoloMotion();
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
     /**
@@ -733,9 +743,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     /**
-     * The Target page (plan Phase 4b, Tactical v3): the designated contact as a turning hologram on the left, its
-     * read-out and every lock this seat holds on the right. Everything is this seat's own report and locks, as the
-     * section boxes are; the hologram is its disclosed shell or, until one is disclosed, its class shape, labelled so.
+     * The Target page (plan Phase 4b, Tactical v3; ADR-0134 Amendment 1): the designated contact as a turning hologram
+     * across most of the page, and beside it the lock, range and closing rate in large type over the target's
+     * shields, hull and damage, with the full read-out under them. Everything is this seat's own report, locks and eye,
+     * folded once by {@link TargetPageModel}; the hologram is its disclosed shell or, until one is disclosed, its class
+     * shape, labelled so.
      */
     private void drawTarget(GuiGraphics graphics, LockTracker locks, List<Readout> readouts,
             AccessibilityConfig accessibility) {
@@ -744,48 +756,26 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         int x0 = leftPos + region.x();
         int y0 = topPos + region.y();
         int bottom = y0 + region.height();
-        int split = x0 + region.width() * 11 / 20;
-        TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        int split = x0 + region.width() * TARGET_VIEWPORT_PERCENT / 100;
         Optional<ScienceProjection> report = ScienceClientState.current();
-        int captionY = bottom - TARGET_ROW_STEP;
+        // Range and closing rate are measured from the operator's own eye, as the overlay view's read-out is.
+        Optional<TargetStatus.Viewpoint> eye = minecraft == null ? Optional.empty()
+                : CameraViewPose.of(minecraft, width, height).map(pose -> new TargetStatus.Viewpoint(pose.eyeX(),
+                        pose.eyeY(), pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(),
+                        pose.observerVelocityY(), pose.observerVelocityZ()));
+        TargetPageModel model = TargetPageModel.of(report, readouts, eye, ScienceClientState.ticksSinceReport());
         if (minecraft != null) {
-            dev.voidcraft.client.tactical.TargetViewportCaption caption =
-                    dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector.draw(graphics, font,
-                            minecraft.getWindow(), x0 + 2, y0 + 2, split - 4, captionY - 2, report,
-                            ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
-            Component text = surface.clip(Component.translatable(caption.key()), split - x0 - 8);
-            surface.text(ConsoleTypography.LABEL, text, (x0 + split - surface.width(text)) / 2, captionY,
-                    ConsoleAccent.TACTICAL.headingArgb());
+            TargetViewportCaption caption = TargetProjector.draw(graphics, font, minecraft.getWindow(), x0 + 2, y0 + 2,
+                    split - 4, bottom - 6, report, model, ScienceClientState.ticksSinceReport() > 40, accessibility,
+                    net.minecraft.Util.getMillis(), targetMotion);
+            Component text = ConsoleChrome.fit(font, Component.translatable(caption.key()), split - x0 - 24);
+            graphics.drawString(font, text, x0 + 12, y0 + 7, ConsoleAccent.TACTICAL.headingArgb(), false);
         }
         int x = split + 4;
-        int width = x0 + region.width() - x;
-        int y = y0 + 4;
-        surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.page.target"), x, y,
-                ConsoleAccent.TACTICAL.headingArgb());
-        y += TARGET_ROW_STEP + 2;
-        TargetStatus target = TargetStatus.of(report, readouts, Optional.empty(),
-                ScienceClientState.ticksSinceReport());
-        for (dev.voidcraft.client.bridge.ConsoleText line : target.lines()) {
-            surface.text(ConsoleTypography.VALUE, surface.clip(TacticalConsolePanel.componentOf(line), width), x, y,
-                    ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility));
-            y += TARGET_ROW_STEP;
-        }
-        y += 4;
-        long tick = ScienceClientState.tick();
-        // Every lock row is drawn whole or not at all; the rest are counted, so none runs under the keys below.
-        int index = 0;
-        for (; index < locks.size(); index++) {
-            LockTracker.Track track = locks.track(index);
-            int room = bottom - y - (index + 1 < locks.size() ? TARGET_ROW_STEP : 0);
-            if (dev.voidcraft.client.lock.LockIndicatorLayout.rowHeight(track.readout()) > room) {
-                break;
-            }
-            y += surface.lockRow(x, y, track, tick, accessibility);
-        }
-        if (index < locks.size()) {
-            surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
-                    locks.size() - index), x, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
-        }
+        // The column stops above the command bar, which reaches under the page's right side.
+        int columnBottom = Math.min(bottom, topPos + TacticalConsolePanel.fireSlot().y() - 2);
+        TargetPagePanel.render(graphics, font, x, y0 + 4, x0 + region.width() - x, columnBottom, model, locks,
+                ScienceClientState.tick(), accessibility);
     }
 
     /**
@@ -1011,14 +1001,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 .map(r -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts()).orElse(List.of());
         dev.voidcraft.client.seat.holo.RadarGlobe.Picture picture =
                 dev.voidcraft.client.tactical.PlotGlobe.of(contacts, eye.x, eye.y, eye.z);
-        int captionY = bottom - TARGET_ROW_STEP;
+        int captionY = bottom - PLOT_ROW_STEP;
         double[] north = dev.voidcraft.adapter.fabric.client.seat.holo.GlobeProjector.draw(graphics, font,
                 minecraft.getWindow(), x0 + 2, y0 + 2, split - 4, captionY - 2, picture,
                 ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
         globeDrawn = picture.blips().size();
         Component northMark = Component.translatable("voidcraft.plot.north");
         surface.text(ConsoleTypography.LABEL, northMark, (int) Math.round(north[0] - surface.width(northMark) / 2.0),
-                (int) Math.round(north[1]) - TARGET_ROW_STEP, ConsoleAccent.TACTICAL.headingArgb());
+                (int) Math.round(north[1]) - PLOT_ROW_STEP, ConsoleAccent.TACTICAL.headingArgb());
         // A bearing strobe stands at its band's share of the bands, not on the kilometre scale: the caption says so.
         boolean strobes = picture.blips().stream()
                 .anyMatch(blip -> blip.kind() == dev.voidcraft.client.seat.holo.RadarGlobe.Kind.BEARING);
@@ -1032,14 +1022,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         int y = y0 + 4;
         surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.globe.contacts",
                 contacts.size()), x, y, ConsoleAccent.TACTICAL.headingArgb());
-        y += TARGET_ROW_STEP + 2;
+        y += PLOT_ROW_STEP + 2;
         List<dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow> rows =
                 dev.voidcraft.client.seat.holo.SeatHudModel.contacts(contacts, eye.x, eye.y, eye.z);
         // Every row is drawn whole or not at all, and the rest are counted, as on the Target page.
         int index = 0;
         for (; index < rows.size(); index++) {
-            int room = bottom - y - (index + 1 < contacts.size() ? TARGET_ROW_STEP : 0);
-            if (TARGET_ROW_STEP > room) {
+            int room = bottom - y - (index + 1 < contacts.size() ? PLOT_ROW_STEP : 0);
+            if (PLOT_ROW_STEP > room) {
                 break;
             }
             dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow row = rows.get(index);
@@ -1061,7 +1051,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                             .orElse("voidcraft.overlay.relation.unknown")), range, lock);
             surface.text(ConsoleTypography.VALUE, surface.clip(text, width), x, y,
                     ConsolePalette.stateArgb(state, accessibility));
-            y += TARGET_ROW_STEP;
+            y += PLOT_ROW_STEP;
         }
         if (index < contacts.size()) {
             surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
