@@ -9,7 +9,7 @@ in-game harness logged round each chair (cells.txt: the Halcyon's cockpit, the E
 section with a standing 1.8 m figure, and lays the in-game photographs of the chairs beside it.
 
 The boxes come from scripts/chair_design.py, which scripts/render-command-chairs.py also turns into the game's block
-models, so a sheet and the shipped model draw the same chair. Photographs taken before ADR-0125 Amendment 1 show the
+models, so a sheet and the shipped model draw the same chair. Photographs taken before ADR-0128 Amendment 1 show the
 interim model.
 
 Usage: concept_sheets.py <out-dir>   (reads <out-dir>/cells.txt and <out-dir>/*.png; writes concept-*.png, fit-*.png)

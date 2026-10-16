@@ -20,7 +20,7 @@ final class SeatShapes {
 
     static {
         for (Direction facing : Direction.Plane.HORIZONTAL) {
-            // In model pixels, from the approved design's boxes (scripts/chair_design.py; ADR-0125 Amendment 1).
+            // In model pixels, from the approved design's boxes (scripts/chair_design.py; ADR-0128 Amendment 1).
             LOWER.put(facing, Shapes.or(
                     box(facing, 1.25, 0, 1.25, 14.75, 1, 14.75),
                     box(facing, 6, 1, 6, 10, 5, 10),

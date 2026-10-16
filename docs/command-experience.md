@@ -20,7 +20,7 @@ it shows, how to use it, and what is still to come.
 Both are two blocks tall: the seat, and a backrest placed over it. They face whoever placed them. Breaking either
 half breaks the chair.
 
-Their models are the owner's approved design ([ADR-0125](decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md)
+Their models are the owner's approved design ([ADR-0128](decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md)
 Amendment 1):
 
 - an octagonal plinth with a lit floor ring and a swivel column;
