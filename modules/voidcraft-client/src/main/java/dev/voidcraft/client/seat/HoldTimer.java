@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat;
 
 /**
- * A key that acts only once it has been held long enough (ADR-0125 D6): standing up and releasing control are
+ * A key that acts only once it has been held long enough (ADR-0128 D6): standing up and releasing control are
  * deliberate, so a modifier tap never throws a pilot out of the chair. It fires once per hold.
  */
 public final class HoldTimer {

@@ -97,7 +97,7 @@ public final class StationCommandBus {
     }
 
     /**
-     * Uses the server's console claims at stage 6 (ADR-0128), once, before {@link #start()}. Without it the bus has an
+     * Uses the server's console claims at stage 6 (ADR-0131), once, before {@link #start()}. Without it the bus has an
      * empty set of claims of its own, so every rig that does not compose claims behaves exactly as before.
      *
      * @param composed the claims
@@ -327,7 +327,7 @@ public final class StationCommandBus {
             return reject(envelope, tick, live.fault().orElseThrow().code(), 0L);
         }
         CommandDomain domain = envelope.kind().domain();
-        // ADR-0128: a session may also use a domain its role lacks while it holds the Captain's claim on it, and no
+        // ADR-0131: a session may also use a domain its role lacks while it holds the Captain's claim on it, and no
         // other session on the ship may use a claimed domain until it is handed back.
         if (!protocol.permissions().allows(session.role(), domain)
                 && !claims.holds(envelope.session(), envelope.ship().ship(), domain)) {

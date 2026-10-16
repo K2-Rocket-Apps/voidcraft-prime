@@ -10,12 +10,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Which console's buttons a chair's page answers with, and which pages a chair works (ADR-0126 D3).
+ * Which console's buttons a chair's page answers with, and which pages a chair works (ADR-0129 D3).
  *
  * <p>A page imitates a console's controls; it grants nothing. Every press it carries is still decided by the station
  * pipeline against the chair's own role. A Conn works every page because its role holds every domain. A Captain's
  * chair works every page too, but its role holds only COMMAND and VIEWSCREEN: a press on another console's page is
- * refused at stage 6 unless the Captain has claimed that console's controls (ADR-0128).
+ * refused at stage 6 unless the Captain has claimed that console's controls (ADR-0131).
  */
 public final class SeatPages {
 

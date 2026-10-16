@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat.holo;
 
 /**
- * The chair-anchored projections of a seat's hologram rig (ADR-0127 D2, plan §5.1): Class A displays, fixed in the
+ * The chair-anchored projections of a seat's hologram rig (ADR-0130 D2, plan §5.1): Class A displays, fixed in the
  * seat's own space, so a head turned to look at one leaves the others where they are.
  *
  * <p>Each is a curved glass sheet on a cylinder about the seated eye: {@link #yawDegrees} from straight ahead

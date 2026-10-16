@@ -51,6 +51,7 @@ import dev.voidcraft.domain.station.ReactorShutdownHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ShieldEnabledHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -308,6 +309,7 @@ final class CascadeCombat {
         bus.register(new ShieldFrequencyHandler(harness.shieldPower));
         bus.register(new ShieldReinforcementHandler(harness.shieldPower));
         bus.register(new ShieldColourHandler(harness.shieldPower));
+        bus.register(new ShieldEnabledHandler(harness.shieldPower));
         bus.register(new WeaponFireHandler(harness.registry, harness.weapons));
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));

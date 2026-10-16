@@ -25,6 +25,21 @@ class ThrusterPlumeProjectorTest {
     private final ThrusterPlumeProjector projector = new ThrusterPlumeProjector();
 
     @Test
+    void actualShipyardActuatorIsPublishedRelativeToItsExplicitAnchor() {
+        ModelPoint anchor = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        ModelPoint physicalCell = anchor.plus(new ModelVector(2.25, 1.25, -8.75));
+        Actuator actuator = new Actuator(1, ActuatorClass.MAIN_ENGINE, physicalCell,
+                new ModelVector(0, 0, 1), 1, 1, 1);
+        List<ActuatorPlumeSample> plumes = projector.project(
+                ThrusterPlumeFixtures.solution(List.of(actuator)), List.of(), anchor);
+        assertEquals(1, plumes.size(), "a real shipyard placement must survive the bounded wire");
+        assertEquals(new ModelPoint(2.25, 1.25, -8.75), plumes.get(0).position());
+        assertEquals(physicalCell, anchor.plus(new ModelVector(plumes.get(0).position().x(),
+                plumes.get(0).position().y(), plumes.get(0).position().z())));
+        assertEquals(actuator.thrustDirection(), plumes.get(0).thrustDirection());
+    }
+
+    @Test
     @DisplayName("a firing actuator becomes one plume at its own position and direction")
     void firingActuatorBecomesAPlume() {
         PropulsionSolution solution =

@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat.holo;
 
 /**
- * The named conversion from a chair's seat-local space to its ship's own block space (ADR-0127 D3).
+ * The named conversion from a chair's seat-local space to its ship's own block space (ADR-0130 D3).
  *
  * <p>Seat-local is {@link HoloRigLayout}'s: metres from the middle of the chair's floor cell, {@code +x} to the
  * seated pilot's right, {@code +y} up, {@code +z} the way the chair faces. Ship space is the block space the

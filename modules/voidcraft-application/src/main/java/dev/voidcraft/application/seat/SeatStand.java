@@ -7,7 +7,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
 
 /**
- * Where a player who stands up from a chair is put (ADR-0125 D5).
+ * Where a player who stands up from a chair is put (ADR-0128 D5).
  *
  * @param dimension the level to put them in
  * @param feet where their feet go, in the world, through the ship's live frame

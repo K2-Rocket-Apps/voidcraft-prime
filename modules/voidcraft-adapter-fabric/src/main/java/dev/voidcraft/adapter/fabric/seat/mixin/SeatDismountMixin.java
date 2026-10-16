@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Sneaking does not tip a seated player out of a Voidcraft chair (ADR-0125 D6).
+ * Sneaking does not tip a seated player out of a Voidcraft chair (ADR-0128 D6).
  *
  * <p>A chair's occupant uses the sneak key as a modifier, and standing up has to put them on the deck through the
  * ship's frame, not wherever vanilla's dismount would drop them. So vanilla's sneak-to-dismount is withheld while a

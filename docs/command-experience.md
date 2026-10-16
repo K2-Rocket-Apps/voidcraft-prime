@@ -3,9 +3,9 @@
 A physical chair you sit in, whose holograms come on around you, and from which one player can run a whole small
 ship. The decisions are recorded in:
 
-- [ADR-0125](decisions/0125-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
-- [ADR-0126](decisions/0126-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0127](decisions/0127-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0128](decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
+- [ADR-0129](decisions/0129-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0130](decisions/0130-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 The program they come from is the approved command-experience master plan. This page says what exists today, what
 it shows, how to use it, and what is still to come.
@@ -52,14 +52,14 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 
 | What | Key | Becomes |
 |---|---|---|
-| Strafe forward, back, left, right | Movement keys (W/S/A/D) | `helm.set_intent`, analog, at most once a tick |
-| Up / down | Jump / Sprint | `helm.set_intent` |
-| Pitch, yaw | The mouse while mouse flight is on (a virtual stick, with a dead zone), or the Helm's arrow keys | `helm.set_intent` |
-| Roll | The Helm's roll keys (Z / C) | `helm.set_intent` |
+| Pitch: bow down / bow up | W / S (the movement keys: forward pushes the stick) | `helm.set_intent`, analog, at most once a tick |
+| Yaw: to port / to starboard | A / D | `helm.set_intent` |
+| Roll: to port / to starboard | Q / E (the drop and inventory keys) | `helm.set_intent` |
+| Up / down | Jump / Sprint (Space / Ctrl) | `helm.set_intent` |
+| Pitch, yaw, roll, as well | The Helm's arrow keys and roll keys (Z / C) | `helm.set_intent` |
 | All stop | X | The Helm's all-stop |
-| Mouse flight on/off | Caps Lock | Client only |
-| Free look | Hold Left Alt | Client only: the mouse moves your head, not the stick |
-| Throttle | Mouse wheel (±2%), R / G | `helm.set_throttle` |
+| Look round the cockpit | The mouse, always | Client only: your head turns, within the seat's limits; the ship does not |
+| Throttle | Mouse wheel (±2%), R / F (±10%) | `helm.set_throttle` |
 | Fire the selected group | Left mouse | The Tactical console's bank keys (all bearing, phasers, each bank) |
 | Cycle the fire group | B | Client only |
 | Launch torpedoes | Right mouse | The Tactical console's torpedo salvo |
@@ -70,10 +70,12 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 | Shield focus: fore, aft, port, starboard, dorsal, ventral | Numpad 8 / 2 / 4 / 6 / 9 / 3 | The Engineering console's keys |
 | Focus mode: flight, combat, power, sensors, systems | 1–5 | Client only: the lower displays |
 
-- **Suppressed while seated:** using or dropping items, swapping hands, picking blocks, attacking and hotbar
-  scrolling.
+- **Suppressed while seated:** using or dropping items, opening the inventory, swapping hands, picking blocks,
+  attacking and hotbar scrolling. Their keys fly the ship instead; standing up gives them back.
+- **Forward and sideways thrust** come from the throttle, not from keys. The seat used to strafe on W/S/A/D and fly
+  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0129 Amendment 1).
 - **Never suppressed:** chat, Escape and the F keys.
-- **Seat input pauses** whenever any screen is open, and the stick is centred and the server told, so the ship
+- **Seat input pauses** whenever any screen is open: the stick is centred and the server told, so the ship
   does not go on accelerating or turning while chat or a menu is open. Seat keys pressed while standing are thrown
   away, not kept to fire when you sit.
 
@@ -83,7 +85,7 @@ same refusals as at a console.
 ## Taking a console from the Captain's chair
 
 Seated in `voidcraft:command_chair`, the Captain can **claim** a console's controls for the chair
-([ADR-0128](decisions/0128-captain-console-claims.md)):
+([ADR-0131](decisions/0131-captain-console-claims.md)):
 
 | Key | Takes |
 |---|---|
@@ -102,7 +104,7 @@ Seated in `voidcraft:command_chair`, the Captain can **claim** a console's contr
 
 ## What the holograms show
 
-In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0127 Amendment 1).
+In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0130 Amendment 1).
 
 | Band | What it shows |
 |---|---|

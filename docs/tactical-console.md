@@ -148,6 +148,7 @@ It never reads server state directly, even on an integrated server.
 | Own shields | Pwr | BR `tactical.regions[r].feed`, `feedPermille` |
 | Own shields | OC | BR `tactical.regions[r].overchargeTargetPermille` |
 | (title row) | Shields colour control | BR `tactical.colour` |
+| Own shields heading | Shield ON/OFF key | BR `tactical.regions[r].enabled` |
 | EWAR | Interference | SR `interference` |
 | EWAR | Jammed | SR `locks[*].cause` grouped as `LockIndicatorPresentation.CauseKind.JAMMED`, out of the live locks |
 | Alerts | Condition | BR `alerts.shipLevel` |
@@ -465,6 +466,23 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
   at the point of each hit does not change with the ship's colour.
 - It stays live while the plot view is open, and hides with the rest of the panel in the overlay
   view. Its tooltip names the current colour and the one a press changes it to.
+
+## Shield ON/OFF
+
+The key at the right end of the Own shields heading row stands the ship's whole shield
+down and raises it again. While any face is raised it reads `SHD OFF`; once every face is down it
+reads `SHD ON`. It decides from this seat's own bridge readout (`tactical.regions[r].enabled`) and is
+inert until one arrives.
+
+- **What a press does.** Button id 74 (off) or 75 (on): an explicit desired state, not a toggle, so two
+  quick presses coalesce to the last. The press is `voidcraft:shield.set_enabled` (SHIELDS domain, aimed
+  at the ship), so it needs this console's lease and a seat without SHIELDS is refused.
+- **What it means.** A stood-down face holds nothing up and asks the power network for no recharge
+  power. Anything it holds above nominal (overcharge, its stress and its commanded target) is vented at once,
+  so an OFF shield cannot keep heating or collapse. Base charge, collapse state and the other commanded
+  levels are kept, so `SHD ON` resumes from them at nominal. The server
+  decides; a client origin is refused.
+- Covered by `ShieldStationHandlersTest`, `TacticalShieldPowerButtonTest` and `ShieldPowerControlTest`.
 
 ## ENGAGE ALL
 
