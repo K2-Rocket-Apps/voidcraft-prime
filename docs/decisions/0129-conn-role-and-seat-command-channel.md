@@ -164,4 +164,3 @@ the cockpit, and the keys to fly. So:
   is look-to-lock.
 
 ADR-0099's and #308's non-goal (no mouse-steered flight in the Helm console's flight view) is unaffected.
-
