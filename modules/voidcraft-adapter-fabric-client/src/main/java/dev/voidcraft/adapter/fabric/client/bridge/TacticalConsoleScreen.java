@@ -131,7 +131,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The Plot radar's row pitch, GUI pixels. */
     private static final int PLOT_ROW_STEP = 11;
 
-    /** A report older than this many ticks dims the radar, as the 2D plot dims a stale one. */
+    /**
+     * A report older than this many ticks (two seconds) dims the radar and its corner says so. The 2D plot does not dim
+     * on a report's age; it fades each contact by its own observation's age, as the radar does too.
+     */
     private static final int RADAR_STALE_TICKS = 40;
 
     /** The Target page's projector boot-in: restarted whenever what it draws changes. */
@@ -184,8 +187,18 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      * report (NO FEED); read by the live harness.
      */
     private int radarDrawn = -1;
-    /** What was up the last frame's radar ({@code BOW} or {@code NORTH}), or empty; read by the live harness. */
+    /** What was up the last frame's radar ({@code HEADING} or {@code NORTH}), or empty; read by the live harness. */
     private String radarUp = "";
+    /** The heading up the last frame's radar, degrees; read by the live harness. */
+    private double radarHeading = Double.NaN;
+    /** Whose ship turned the last frame's radar; read by the live harness. */
+    private RadarShip radarShip = RadarShip.NONE;
+    /** What is up the radar from frame to frame: her heading, held over a frame without her transform. */
+    private final PlotRadar.Keeper radarKeeper = new PlotRadar.Keeper();
+    /** The radar's last picture, made again only when the report, the frame or the eye's block changes. */
+    private final PlotRadar.Cache radarCache = new PlotRadar.Cache();
+    /** The console's own ship, from the block it was opened at; null until looked for, empty when not found. */
+    private Optional<Long> consoleShip;
     private final OverlayLineOfSight lineOfSight = new OverlayLineOfSight();
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
@@ -700,6 +713,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
         radarDrawn = -1;
         radarUp = "";
+        radarHeading = Double.NaN;
         if (page == TacticalPage.PLOT && present && plotRadar) {
             pageButton.visible = false;
             drawRadar(graphics, accessibility);
@@ -992,10 +1006,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     /**
      * The Plot page as a radar (ADR-0134 Amendment 2): this seat's own report on a flat disc about the operator, her
-     * bow up, on the left, and its contacts as rows on the right, the designated and the locked first. It is the same
-     * report the 2D plot draws, placed only where its disclosed fields put each contact. Her bow is read off the
-     * transform this client renders her with, as the Helm reads her heading; without one the disc is north up and its
-     * caption says so.
+     * heading up, on the left, and its contacts as rows on the right, the designated and the locked first. It is the
+     * same report the 2D plot draws, placed only where its disclosed fields put each contact. Her heading is read off
+     * the transform this client renders her with, as the Helm reads it ({@link PlotRadar.Keeper}); without one the disc
+     * is north up and its caption says so.
      */
     private void drawRadar(GuiGraphics graphics, AccessibilityConfig accessibility) {
         TacticalPlotView.cover(graphics, leftPos, topPos);
@@ -1010,18 +1024,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
         Optional<ScienceProjection> report = ScienceClientState.current();
         net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
-        List<dev.voidcraft.client.hud.OverlayContact> contacts = report
-                .map(r -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts()).orElse(List.of());
-        PlotRadar.Frame frame = PlotRadar.frameOf(currentShip()
-                .flatMap(ship -> VsClientShipTransforms.renderShipToWorld(minecraft.level, ship)));
+        Optional<Long> ship = radarShip();
+        PlotRadar.Frame frame = radarKeeper.frame(ship,
+                ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(minecraft.level, id)));
         // No report is NO FEED, never an empty sky.
-        Optional<PlotRadar.Picture> picture = report.map(r -> PlotRadar.of(contacts, eye.x, eye.y, eye.z, frame));
+        Optional<PlotRadar.Picture> picture = report.map(r -> radarCache.picture(r,
+                () -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts(), eye.x, eye.y, eye.z, frame));
+        List<dev.voidcraft.client.hud.OverlayContact> contacts = report.isPresent() ? radarCache.contacts()
+                : List.of();
         boolean stale = ScienceClientState.ticksSinceReport() > RADAR_STALE_TICKS;
         int captionY = bottom - PLOT_ROW_STEP;
         RadarProjector.Disc disc = RadarProjector.draw(graphics, font, minecraft.getWindow(), x0 + 2, y0 + 2,
                 split - 4, captionY - 2, picture, stale, accessibility, net.minecraft.Util.getMillis());
         radarDrawn = picture.map(p -> p.marks().size()).orElse(-1);
         radarUp = frame.up().name();
+        radarHeading = frame.headingDegrees();
         radarWords(surface, disc, picture, stale, accessibility, x0, y0, split, captionY);
         int x = split + 4;
         int width = x0 + region.width() - x;
@@ -1065,6 +1082,38 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
     }
 
+    /**
+     * The ship whose heading turns the radar: the console's own, found once from the block the console was opened at
+     * (the block under the crosshair, when it is a bridge station), or the ship carrying the player, which is how every
+     * other value on this screen finds her, when that block could not be read.
+     */
+    private Optional<Long> radarShip() {
+        if (consoleShip == null && minecraft != null && minecraft.level != null) {
+            consoleShip = Optional.empty();
+            if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                    && minecraft.level.getBlockEntity(hit.getBlockPos()) instanceof BridgeStationBlockEntity) {
+                consoleShip = VsClientShipTransforms.shipOwningPlacedBlock(minecraft.level, hit.getBlockPos());
+            }
+        }
+        if (consoleShip != null && consoleShip.isPresent()) {
+            radarShip = RadarShip.CONSOLE;
+            return consoleShip;
+        }
+        Optional<Long> carrying = currentShip();
+        radarShip = carrying.isPresent() ? RadarShip.CARRYING : RadarShip.NONE;
+        return carrying;
+    }
+
+    /** Where the radar's ship came from. */
+    private enum RadarShip {
+        /** The ship owning the console block it was opened at. */
+        CONSOLE,
+        /** The ship carrying the player, as the screen's other values find her. */
+        CARRYING,
+        /** Neither: the disc is north up. */
+        NONE
+    }
+
     /** The radar's words, in the console's own type: north, the two labelled rings, NO FEED, and the caption. */
     private void radarWords(TacticalConsoleSurface surface, RadarProjector.Disc disc,
             Optional<PlotRadar.Picture> picture, boolean stale, AccessibilityConfig accessibility, int x0, int y0,
@@ -1084,14 +1133,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             return;
         }
         PlotRadar.Picture radar = picture.get();
-        radar.north().ifPresent(north -> {
-            Component mark = Component.translatable("voidcraft.plot.north");
-            // Just outside the triangle, clear of the rim, whichever way north lies.
-            double out = disc.radius() * 1.09 + font.lineHeight * 0.7;
-            surface.text(ConsoleTypography.LABEL, mark,
-                    (int) Math.round(disc.cx() + north[0] * out - surface.width(mark) / 2.0),
-                    (int) Math.round(disc.cy() + north[1] * out) - half, heading);
-        });
+        double[] north = radar.north();
+        Component northMark = Component.translatable("voidcraft.plot.north");
+        // Just outside the triangle, clear of the rim, whichever way north lies.
+        double out = disc.radius() * 1.09 + font.lineHeight * 0.7;
+        surface.text(ConsoleTypography.LABEL, northMark,
+                (int) Math.round(disc.cx() + north[0] * out - surface.width(northMark) / 2.0),
+                (int) Math.round(disc.cy() + north[1] * out) - half, heading);
         // The half-range and full-range rings are labelled down and right of her, where ahead is not.
         double diagonal = Math.sqrt(0.5);
         for (int ring : new int[] {2, 4}) {
@@ -1106,6 +1154,17 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (radar.strobes()) {
             surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.strobes"),
                     noteX, noteY, unit);
+            noteY += PLOT_ROW_STEP - 2;
+        }
+        // What the disc leaves off is counted, never silently dropped; the designated one is named.
+        if (radar.targetOffDisc()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.target_off"),
+                    noteX, noteY, ConsolePalette.stateArgb(ConsoleState.SELECTED, accessibility));
+            noteY += PLOT_ROW_STEP - 2;
+        }
+        if (radar.notOnDisc() > 0) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.off_disc",
+                    radar.notOnDisc()), noteX, noteY, unit);
             noteY += PLOT_ROW_STEP - 2;
         }
         if (stale) {

@@ -67,10 +67,11 @@ public final class RadarGlobe {
         }
 
         /**
-         * @return whether the seat holds a lock on it in any state but released: acquiring, locked, degraded or broken
+         * @return whether the seat holds a lock record on it: acquiring, locked, degraded or broken, never unlocked or
+         *     released, which hold none
          */
         public boolean locked() {
-            return lock.map(state -> state != LockState.RELEASED).orElse(false);
+            return lock.map(RadarGlobe::held).orElse(false);
         }
     }
 
@@ -173,7 +174,16 @@ public final class RadarGlobe {
         if (contact.selected()) {
             return 0;
         }
-        return contact.lock().map(state -> state != LockState.RELEASED).orElse(false) ? 1 : 2;
+        return contact.lock().map(RadarGlobe::held).orElse(false) ? 1 : 2;
+    }
+
+    /**
+     * @param state a lock state
+     * @return whether it is a lock record the seat holds: not {@code UNLOCKED} and not {@code RELEASED}, the two
+     *     states that hold none
+     */
+    public static boolean held(LockState state) {
+        return state != LockState.RELEASED && state != LockState.UNLOCKED;
     }
 
     private static void rotate(double[] m, double[] in, double[] out) {

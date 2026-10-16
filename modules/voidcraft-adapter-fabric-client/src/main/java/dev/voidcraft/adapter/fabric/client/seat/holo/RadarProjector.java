@@ -19,8 +19,9 @@ import net.minecraft.client.gui.GuiGraphics;
  * <p>It draws a {@link PlotRadar.Picture} and nothing else: four range rings, rim ticks every 10 degrees (longer every
  * 30), her own mark at the centre, world north on the rim, a sweep, and each contact where the picture put it, in the
  * shape of its disclosed relation (hostile a triangle, friendly a square, neutral a diamond, unknown a circle) and in
- * its colour from the console's palette. A contact past the range stands on the rim with an outward chevron, and a
- * bearing-only one is a strobe on the rim. The designated contact is ringed; a lock the seat holds is marked by its
+ * its colour from the console's palette. A contact past the range stands on the rim with an outward chevron (an up or
+ * down one when it is nearly straight above or below her), and a bearing-only one is a strobe on the rim over a faint
+ * arc of its whole sector. The designated contact is ringed; a lock the seat holds is marked by its
  * state: a full lock ring when LOCKED, the same in the warning colour when DEGRADED, a single arc while ACQUIRING, and
  * nothing when BROKEN (the row names it). An aged contact fades as on the 2D plot, and a degraded or stale track is
  * drawn with broken edges. With no report it draws the empty disc without a sweep; the screen writes NO FEED over it.
@@ -77,8 +78,8 @@ public final class RadarProjector {
         try {
             ink.frame(x0, y0, x1, y1, Math.min(8.0, r * 0.1), 1.0, 0.8, HudInk.INK);
             disc(ink, cx, cy, r, strength);
-            picture.flatMap(PlotRadar.Picture::north).ifPresent(north -> northMark(ink, cx, cy, r, north, strength));
-            own(ink, cx, cy, r, picture.map(p -> p.up() == PlotRadar.Up.BOW).orElse(false), strength);
+            picture.ifPresent(p -> northMark(ink, cx, cy, r, p.north(), strength));
+            own(ink, cx, cy, r, picture.map(p -> p.up() == PlotRadar.Up.HEADING).orElse(false), strength);
             if (feed) {
                 sweep(ink, cx, cy, r, PlotRadar.sweepAngle(nowMs, accessibility), strength);
                 double size = Math.max(2.5, r * 0.05);
@@ -129,9 +130,9 @@ public final class RadarProjector {
         ink.line(bx, by, tipX, tipY, HudInk.AMBER, 0.8 * strength);
     }
 
-    /** Her own mark: a dart pointing up, her bow, when the disc turns with her; a dot when it is north up. */
-    private static void own(HudInk ink, double cx, double cy, double r, boolean bowUp, double strength) {
-        if (!bowUp) {
+    /** Her own mark: a dart pointing up, her heading, when the disc turns with her; a dot when it is north up. */
+    private static void own(HudInk ink, double cx, double cy, double r, boolean headingUp, double strength) {
+        if (!headingUp) {
             ink.dot(cx, cy, Math.max(1.5, r * 0.02), HudInk.TEXT, 0.9 * strength);
             return;
         }
@@ -160,19 +161,36 @@ public final class RadarProjector {
         double x;
         double y;
         if (mark.kind() == PlotRadar.Kind.STROBE) {
-            // A bearing with no distance: a radial strobe on the rim, and a faint line in to her along it.
-            double inner = r * 0.84;
-            ink.line(cx + mark.x() * inner, cy + mark.y() * inner, cx + mark.x() * r, cy + mark.y() * r, rgb,
-                    alpha * (dashed ? 0.55 : 0.95));
-            ink.line(cx + mark.x() * (inner + 1.0), cy + mark.y() * (inner + 1.0), cx + mark.x() * (r - 1.0),
-                    cy + mark.y() * (r - 1.0), rgb, alpha * 0.3);
-            ink.hair(cx, cy, cx + mark.x() * inner, cy + mark.y() * inner, rgb, alpha * 0.14);
+            // A bearing with no distance: its whole sector as a faint arc just inside the rim, so a coarse bearing
+            // never reads as a sharp one, a radial strobe at its middle, and a faint line in to her along it.
+            if (mark.sectorSweep() > 0.0) {
+                ink.arc(cx, cy, r * 0.97, mark.sectorStart(), mark.sectorStart() + mark.sectorSweep(), rgb,
+                        alpha * 0.6);
+                ink.arc(cx, cy, r * 0.94, mark.sectorStart(), mark.sectorStart() + mark.sectorSweep(), rgb,
+                        alpha * 0.3);
+            }
+            double inner = r * 0.8;
+            double outer = r * 1.03;
+            double strobe = alpha * (dashed ? 0.6 : 1.0);
+            // Two lines a pixel apart, so the strobe has the weight of an icon.
+            double px = -mark.y() * 0.6;
+            double py = mark.x() * 0.6;
+            ink.line(cx + mark.x() * inner - px, cy + mark.y() * inner - py, cx + mark.x() * outer - px,
+                    cy + mark.y() * outer - py, rgb, strobe);
+            ink.line(cx + mark.x() * inner + px, cy + mark.y() * inner + py, cx + mark.x() * outer + px,
+                    cy + mark.y() * outer + py, rgb, strobe);
+            ink.hair(cx, cy, cx + mark.x() * inner, cy + mark.y() * inner, rgb, alpha * 0.2);
             x = cx + mark.x() * r * 0.92;
             y = cy + mark.y() * r * 0.92;
         } else {
             x = cx + mark.x() * r;
             y = cy + mark.y() * r;
-            if (mark.kind() == PlotRadar.Kind.CLIPPED) {
+            if (mark.kind() == PlotRadar.Kind.CLIPPED && Math.hypot(mark.x(), mark.y()) < 0.05) {
+                // Past the range and nearly straight above or below her: no bearing to point out along, so the
+                // chevron points up or down by the sign of its height.
+                double dir = mark.height() >= 0.0 ? -1.0 : 1.0;
+                vertical(ink, x, y + dir * s * 1.6, dir, s * 0.8, rgb, alpha);
+            } else if (mark.kind() == PlotRadar.Kind.CLIPPED) {
                 outward(ink, x, y, mark.x(), mark.y(), s * 0.8, rgb, alpha);
             } else if (Math.abs(mark.height()) > 0.02) {
                 // Above her deck a tick rises from it, below one falls: only a disclosed height.
@@ -215,6 +233,13 @@ public final class RadarProjector {
         }
     }
 
+    /** A chevron pointing up the screen ({@code dir} -1) or down it (+1), its tip at {@code (x, y)}'s far side. */
+    private static void vertical(HudInk ink, double x, double y, double dir, double size, int rgb, double alpha) {
+        double tipY = y + dir * size;
+        ink.line(x, tipY, x - size * 0.9, tipY - dir * size, rgb, alpha);
+        ink.line(x, tipY, x + size * 0.9, tipY - dir * size, rgb, alpha);
+    }
+
     /** A small chevron pointing out from the centre: further than the disc reaches. */
     private static void outward(HudInk ink, double x, double y, double dx, double dy, double size, int rgb,
             double alpha) {
@@ -234,42 +259,42 @@ public final class RadarProjector {
     private static void icon(HudInk ink, double x, double y, double s, Optional<IffRelation> relation, int rgb,
             double alpha, boolean dashed) {
         IffRelation known = relation.orElse(null);
-        double[] corners;
         if (known == IffRelation.HOSTILE) {
-            corners = new double[] {x, y - s * 1.1, x + s, y + s * 0.75, x - s, y + s * 0.75};
+            edge(ink, x, y - s * 1.1, x + s, y + s * 0.75, rgb, alpha, dashed);
+            edge(ink, x + s, y + s * 0.75, x - s, y + s * 0.75, rgb, alpha, dashed);
+            edge(ink, x - s, y + s * 0.75, x, y - s * 1.1, rgb, alpha, dashed);
         } else if (known == IffRelation.FRIENDLY) {
             double h = s * 0.85;
-            corners = new double[] {x - h, y - h, x + h, y - h, x + h, y + h, x - h, y + h};
+            edge(ink, x - h, y - h, x + h, y - h, rgb, alpha, dashed);
+            edge(ink, x + h, y - h, x + h, y + h, rgb, alpha, dashed);
+            edge(ink, x + h, y + h, x - h, y + h, rgb, alpha, dashed);
+            edge(ink, x - h, y + h, x - h, y - h, rgb, alpha, dashed);
         } else if (known != null) {
-            corners = new double[] {x, y - s, x + s, y, x, y + s, x - s, y};
+            edge(ink, x, y - s, x + s, y, rgb, alpha, dashed);
+            edge(ink, x + s, y, x, y + s, rgb, alpha, dashed);
+            edge(ink, x, y + s, x - s, y, rgb, alpha, dashed);
+            edge(ink, x - s, y, x, y - s, rgb, alpha, dashed);
+        } else if (dashed) {
+            for (int i = 0; i < 6; i++) {
+                double a0 = i * Math.PI / 3.0;
+                ink.arc(x, y, s * 0.85, a0, a0 + Math.PI / 6.0, rgb, alpha);
+            }
         } else {
-            if (dashed) {
-                for (int i = 0; i < 6; i++) {
-                    double a0 = i * Math.PI / 3.0;
-                    ink.arc(x, y, s * 0.85, a0, a0 + Math.PI / 6.0, rgb, alpha);
-                }
-            } else {
-                ink.arc(x, y, s * 0.85, 0.0, Math.PI * 2.0, rgb, alpha);
-                ink.bloom(x, y, s * 1.6, rgb, alpha * 0.25);
-            }
-            return;
-        }
-        int n = corners.length / 2;
-        for (int i = 0; i < n; i++) {
-            double ax = corners[2 * i];
-            double ay = corners[2 * i + 1];
-            double bx = corners[(2 * i + 2) % corners.length];
-            double by = corners[(2 * i + 3) % corners.length];
-            if (dashed) {
-                // A degraded or stale track: broken edges, as the plot and the overlay dash it.
-                ink.line(ax, ay, ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, rgb, alpha);
-                ink.line(bx, by, bx + (ax - bx) * 0.35, by + (ay - by) * 0.35, rgb, alpha);
-            } else {
-                ink.line(ax, ay, bx, by, rgb, alpha);
-            }
+            ink.arc(x, y, s * 0.85, 0.0, Math.PI * 2.0, rgb, alpha);
         }
         if (!dashed) {
             ink.bloom(x, y, s * 1.6, rgb, alpha * 0.25);
+        }
+    }
+
+    /** One edge of an icon; a degraded or stale track's edges are broken, as the plot and the overlay dash it. */
+    private static void edge(HudInk ink, double ax, double ay, double bx, double by, int rgb, double alpha,
+            boolean dashed) {
+        if (dashed) {
+            ink.line(ax, ay, ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, rgb, alpha);
+            ink.line(bx, by, bx + (ax - bx) * 0.35, by + (ay - by) * 0.35, rgb, alpha);
+        } else {
+            ink.line(ax, ay, bx, by, rgb, alpha);
         }
     }
 
