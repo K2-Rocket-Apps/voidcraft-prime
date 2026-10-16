@@ -187,6 +187,14 @@ forbid * org.valkyrienskies.mod.api_impl    VS_IMPLEMENTATION_PACKAGE
 # Eh fail both architecture gates; test source can name that one class, but its sibling ...shadow.Ef and other modules
 # remain forbidden. Issue #390 tightened the original module-wide permit after the owner confirmed the exception.
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Eh
+# ADR-0127 / Issue #494: one mapper-construction hook stabilizes the existing chunk-set wire representation.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil
+# Executable qualification of that pinned create/delta protocol, confined to adapter tests.
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.ShipActiveChunksSet
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fq
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fs
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.

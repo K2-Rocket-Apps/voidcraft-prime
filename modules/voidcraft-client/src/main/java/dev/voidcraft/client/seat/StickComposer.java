@@ -1,10 +1,10 @@
 package dev.voidcraft.client.seat;
 
 /**
- * Turns a seated pilot's held keys and virtual stick into the six axis bytes the seat channel carries
- * (ADR-0126 D4), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward), with the Helm console's rotation signs
- * ({@code HelmManeuvers}): positive yaw swings the bow to port, the bow rising is a negative pitch, and the port side
- * dropping is a negative roll.
+ * Turns a seated pilot's held keys into the six axis bytes the seat channel carries (ADR-0129 D4; the keys fly and
+ * the mouse looks, Amendment 1), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward), with the Helm console's
+ * rotation signs ({@code HelmManeuvers}): positive yaw swings the bow to port, the bow rising is a negative pitch,
+ * and the port side dropping is a negative roll.
  */
 public final class StickComposer {
 
@@ -37,20 +37,38 @@ public final class StickComposer {
         /** Nothing held. */
         public static final Keys NONE =
                 new Keys(false, false, false, false, false, false, false, false, false, false, false, false);
+
+        /**
+         * The seat's own layout (ADR-0129 Amendment 1): the movement keys fly her like a stick, and the mouse is left
+         * to the pilot's head. Forward pushes the stick, so the bow goes down; back pulls it, so the bow comes up.
+         * Left and right yaw; the drop and inventory keys roll; jump and sprint lift and lower her. The Helm's own
+         * arrows and roll keys still work beside them. Forward and lateral thrust come from the throttle, not keys.
+         *
+         * @param forward the forward key (W): bow down
+         * @param back the back key (S): bow up
+         * @param left the left key (A): yaw to port
+         * @param right the right key (D): yaw to starboard
+         * @param rollLeftKey the drop key (Q): roll to port
+         * @param rollRightKey the inventory key (E): roll to starboard
+         * @param upKey the jump key (Space): up
+         * @param downKey the sprint key (Ctrl): down
+         * @param helm the Helm's attitude keys: yaw left, yaw right, pitch up, pitch down, roll left, roll right
+         * @return the keys of this tick
+         */
+        public static Keys seat(boolean forward, boolean back, boolean left, boolean right, boolean rollLeftKey,
+                boolean rollRightKey, boolean upKey, boolean downKey, boolean[] helm) {
+            return new Keys(false, false, false, false, upKey, downKey, back || helm[2], forward || helm[3],
+                    left || helm[0], right || helm[1], rollLeftKey || helm[4], rollRightKey || helm[5]);
+        }
     }
 
     /**
      * @param keys what is held
-     * @param stick the virtual stick, or null when mouse flight is off
      * @return translate x, y, z, then pitch, yaw, roll, each in [-127, 127]
      */
-    public static int[] compose(Keys keys, VirtualStick stick) {
+    public static int[] compose(Keys keys) {
         double pitch = axis(keys.pitchUp(), keys.pitchDown());
         double yaw = axis(keys.yawLeft(), keys.yawRight());
-        if (stick != null) {
-            pitch = clamp(pitch + stick.pitchDeflection());
-            yaw = clamp(yaw + stick.yawDeflection());
-        }
         return new int[] {
             bytes(axis(keys.left(), keys.right())),
             bytes(axis(keys.up(), keys.down())),

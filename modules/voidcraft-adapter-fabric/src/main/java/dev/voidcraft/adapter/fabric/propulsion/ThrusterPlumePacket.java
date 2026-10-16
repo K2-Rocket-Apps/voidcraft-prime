@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.propulsion;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.propulsion.ThrusterPlumeOrigin;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
@@ -22,8 +23,9 @@ import net.minecraft.resources.ResourceLocation;
  *
  * <p><b>What is deliberately absent.</b> No {@code ShipKey}, no component key, no newtons, no
  * health or power fraction, and no {@code ActuatorExclusionReason}. What rides is the Valkyrien
- * Skies ship id the receiving client already holds for every ship it renders, plus, per firing
- * actuator, a ship-local position, a thrust direction, a family, a normalised magnitude and one
+ * Skies ship id the receiving client already holds for every ship it renders, an explicit bounded
+ * raw model anchor, plus, per firing actuator, an anchor-relative position, a thrust direction,
+ * a family, a normalised magnitude and one
  * impaired bit. An actuator that is not firing is not in the payload at all, so the layout of a
  * hull's idle or dead thrusters is not disclosed by this channel — see
  * {@code ThrusterPlumeProjector}, which is where that rule is applied and tested.
@@ -42,10 +44,12 @@ public final class ThrusterPlumePacket {
 
     /** The server-to-client channel one ship's plume set rides. */
     public static final ResourceLocation CHANNEL =
-            new ResourceLocation("voidcraft", "thruster_plumes");
+            new ResourceLocation("voidcraft", "thruster_v2");
 
-    /** Ship id (8) plus the plume count (1). */
-    public static final int HEADER_BYTES = 9;
+    public static final int VERSION = 2;
+
+    /** Version (1), ship id (8), quarter-grid anchor as int/short/int (10), and plume count (1). */
+    public static final int HEADER_BYTES = 20;
 
     /**
      * Position as three signed shorts (6), direction as three signed bytes (3), the actuator class
@@ -56,13 +60,13 @@ public final class ThrusterPlumePacket {
     /**
      * What Minecraft's own custom-payload framing adds to every packet on this channel, in bytes.
      *
-     * <p>The packet id as a {@code VarInt} (1) plus {@code voidcraft:thruster_plumes} as a
-     * length-prefixed string (1 + 25). It is stated here, and counted by the bandwidth
+     * <p>The packet id as a {@code VarInt} (1) plus {@code voidcraft:thruster_v2} as a
+     * length-prefixed string (1 + 21). It is stated here, and counted by the bandwidth
      * measurement, because a per-observer budget is spent on what the connection carries rather
      * than on what {@link #write} produces — a review found the first measurement counting only
      * the body, which understated every figure by about a sixth.
      */
-    public static final int WIRE_OVERHEAD_BYTES = 27;
+    public static final int WIRE_OVERHEAD_BYTES = 23;
 
     /**
      * The largest body this channel can produce, in bytes.
@@ -113,7 +117,11 @@ public final class ThrusterPlumePacket {
     public static void write(FriendlyByteBuf buf, Payload payload) {
         Objects.requireNonNull(buf, "buf");
         Objects.requireNonNull(payload, "payload");
+        buf.writeByte(VERSION);
         buf.writeLong(payload.shipId());
+        buf.writeInt((int) Math.round(payload.modelAnchor().x() / ActuatorPlumeSample.POSITION_STEP_METRES));
+        buf.writeShort((int) Math.round(payload.modelAnchor().y() / ActuatorPlumeSample.POSITION_STEP_METRES));
+        buf.writeInt((int) Math.round(payload.modelAnchor().z() / ActuatorPlumeSample.POSITION_STEP_METRES));
         buf.writeByte(payload.plumes().size());
         for (ActuatorPlumeSample plume : payload.plumes()) {
             buf.writeShort(quantizePosition(plume.position().x()));
@@ -149,7 +157,19 @@ public final class ThrusterPlumePacket {
             buf.skipBytes(buf.readableBytes());
             return new Payload(0L, List.of());
         }
+        if (buf.readUnsignedByte() != VERSION) {
+            buf.skipBytes(buf.readableBytes());
+            return new Payload(0L, List.of());
+        }
         long shipId = buf.readLong();
+        double anchorX = buf.readInt() * ActuatorPlumeSample.POSITION_STEP_METRES;
+        double anchorY = buf.readShort() * ActuatorPlumeSample.POSITION_STEP_METRES;
+        double anchorZ = buf.readInt() * ActuatorPlumeSample.POSITION_STEP_METRES;
+        ModelPoint modelAnchor = new ModelPoint(anchorX, anchorY, anchorZ);
+        if (!ThrusterPlumeOrigin.validAnchor(modelAnchor)) {
+            buf.skipBytes(buf.readableBytes());
+            return new Payload(0L, List.of());
+        }
         int declared = buf.readUnsignedByte();
         int readable = Math.min(declared, ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
         List<ActuatorPlumeSample> plumes = new ArrayList<>(readable);
@@ -179,7 +199,7 @@ public final class ThrusterPlumePacket {
                     (packed & 1) == 1));
         }
         buf.skipBytes(buf.readableBytes());
-        return new Payload(shipId, plumes);
+        return new Payload(shipId, modelAnchor, plumes);
     }
 
     /**
@@ -222,12 +242,25 @@ public final class ThrusterPlumePacket {
      * One ship's visible exhaust on the wire.
      *
      * @param shipId the Valkyrien Skies id of the burning ship
+     * @param modelAnchor the fixed raw model origin retained with this publication's relative samples
      * @param plumes the firing actuators, never more than
      *     {@link ThrusterPlumeStyle#MAX_PLUMES_PER_SHIP}; empty means the ship has stopped burning
      */
-    public record Payload(long shipId, List<ActuatorPlumeSample> plumes) {
+    public record Payload(long shipId, ModelPoint modelAnchor, List<ActuatorPlumeSample> plumes) {
+
+        /** Zero-origin fixtures retain the same geometry without implying an old wire-version decoder. */
+        public Payload(long shipId, List<ActuatorPlumeSample> plumes) {
+            this(shipId, ThrusterPlumeOrigin.ZERO, plumes);
+        }
 
         public Payload {
+            Objects.requireNonNull(modelAnchor, "modelAnchor");
+            if (!ThrusterPlumeOrigin.validAnchor(modelAnchor)) {
+                throw new IllegalArgumentException("plume model anchor exceeds the shipyard coordinate bound");
+            }
+            if (!ThrusterPlumeOrigin.snapAnchor(modelAnchor).equals(modelAnchor)) {
+                throw new IllegalArgumentException("plume model anchor must use the quarter-metre publication grid");
+            }
             Objects.requireNonNull(plumes, "plumes");
             if (plumes.size() > ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP) {
                 throw new IllegalArgumentException(

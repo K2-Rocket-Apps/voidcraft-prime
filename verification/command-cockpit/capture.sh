@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Live evidence for the Halcyon's cockpit (ADR-0127 Amendment 1), from a real development client with its integrated
+# Live evidence for the Halcyon's cockpit (ADR-0130 Amendment 1), from a real development client with its integrated
 # server, filmed. Out in voidcraft:space the harness builds scenario solo (the Halcyon and a target drone that fires
 # back), photographs her outside, sits in her Conn seat and photographs the boot, open space through her canopy, the
 # screen HUD, a designation and lock on the drone, a salvo, the drone's fire, the rig in third person, a power

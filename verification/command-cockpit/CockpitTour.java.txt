@@ -45,7 +45,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness for the cockpit (ADR-0127 Amendment 1). It must never be committed into the mod source
+ * TEMPORARY evidence harness for the cockpit (ADR-0130 Amendment 1). It must never be committed into the mod source
  * tree; it lives in {@code verification/command-cockpit/} as a {@code .java.txt} and {@code capture.sh} copies it in
  * for one run and takes it out again.
  *

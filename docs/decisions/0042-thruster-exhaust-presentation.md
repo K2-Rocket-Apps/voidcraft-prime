@@ -1,5 +1,12 @@
 # ADR-0042: Authoritative thruster exhaust presentation — what a burn discloses, when it is sent, and what it costs
 
+The coordinate and transport portions below are superseded by
+[ADR-0114](0114-explicit-thruster-plume-publication-origin.md): retained explicit publication
+origins, a 20-byte versioned header and the separately negotiated `voidcraft:thruster_v2`
+channel. [ADR-0119](0119-layered-nozzle-jets-and-deposited-exhaust-wakes.md) replaces the
+attached visual style and adds bounded deposited wakes. Authority, cadence and disclosure
+policy remain as recorded here.
+
 - **Status:** **Proposed** — the presentation channel Issue #157 specified: the committed
   propulsion solution reaches a client as a bounded set of per-actuator plumes, published on a
   change-driven, coalesced, rate-limited cadence to the clients inside the same 192 m interest

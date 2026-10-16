@@ -21,7 +21,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The seated pilot's screen pass (ADR-0127, as Amendment 1 draws it): in first person the cockpit's readouts
+ * The seated pilot's screen pass (ADR-0130, as Amendment 1 draws it): in first person the cockpit's readouts
  * ({@link SeatScreenHud}), and from any camera the camera-conformal targeting marks ({@link CockpitTargeting}), the
  * same frame the Tactical console's overlay ({@link TacticalOverlayView}) computes, drawn with the seat's own pen and
  * fed from the seat's own report. Only this client draws it, from this client's own reports; nobody else sees it.

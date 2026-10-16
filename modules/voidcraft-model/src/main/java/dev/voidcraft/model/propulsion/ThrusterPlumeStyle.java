@@ -87,8 +87,8 @@ public record ThrusterPlumeStyle(
     /** The most glows one ship collapses to past {@link #lodAggregateMetres()}. */
     public static final int AGGREGATE_GLOWS_PER_SHIP = 3;
 
-    /** Quads one plume contributes at {@link ThrusterPlumeDetail#FULL}: glow, core, nozzle. */
-    public static final int QUADS_PER_PLUME = 3;
+    /** Faceted body, hot fragments, frayed tongues, eight flare sectors and two flow flashes. */
+    public static final int QUADS_PER_PLUME = 36;
 
     /** The per-frame quad worst case that follows. Derived, so the two can never drift apart. */
     public static final int MAX_QUADS_PER_FRAME = MAX_PLUMES_TOTAL * QUADS_PER_PLUME;
@@ -167,6 +167,54 @@ public record ThrusterPlumeStyle(
         return impaired ? impairedGlowColorArgb : glowColorArgb;
     }
 
+    /** A low-opacity outer tint: violet for engines, blue for trim thrusters. */
+    public int haloColorArgb() {
+        return actuatorClass == ActuatorClass.MAIN_ENGINE ? 0xFF8C65FF : 0xFF627CFF;
+    }
+
+    /** Original pixel-flame color families, selected locally from a visible nozzle block. */
+    public enum Palette {
+        CYAN(0xFF8CEAFF, 0xFF16B8EF, 0xFF1869C7, 0xFF60D7FF),
+        PURPLE(0xFFD8A0FF, 0xFF8C36E8, 0xFF472389, 0xFFB570FF),
+        MINT(0xFFB5FFE1, 0xFF43D99B, 0xFF187963, 0xFF8CF4C2),
+        ORANGE(0xFFFFD18A, 0xFFFF7C32, 0xFFA43D3B, 0xFFFFAE60);
+
+        private final int coreColorArgb;
+        private final int bodyColorArgb;
+        private final int fringeColorArgb;
+        private final int flareColorArgb;
+
+        Palette(int coreColorArgb, int bodyColorArgb, int fringeColorArgb,
+                int flareColorArgb) {
+            this.coreColorArgb = coreColorArgb;
+            this.bodyColorArgb = bodyColorArgb;
+            this.fringeColorArgb = fringeColorArgb;
+            this.flareColorArgb = flareColorArgb;
+        }
+
+        public int coreColorArgb() {
+            return coreColorArgb;
+        }
+
+        public int bodyColorArgb() {
+            return bodyColorArgb;
+        }
+
+        public int fringeColorArgb() {
+            return fringeColorArgb;
+        }
+
+        public int flareColorArgb() {
+            return flareColorArgb;
+        }
+    }
+
+    /** Fallback when no client-visible block identity is available. */
+    public static Palette defaultPalette(ActuatorClass actuatorClass) {
+        Objects.requireNonNull(actuatorClass, "actuatorClass");
+        return actuatorClass == ActuatorClass.MAIN_ENGINE ? Palette.PURPLE : Palette.CYAN;
+    }
+
     /**
      * The style for one actuator family.
      *
@@ -189,8 +237,8 @@ public record ThrusterPlumeStyle(
      */
     public static ThrusterPlumeStyle maneuveringDefaults() {
         return new ThrusterPlumeStyle(
-                ActuatorClass.MANEUVERING_THRUSTER, 0.06, 0.16, 0.35, 0.4, 1.6,
-                0xFFF2FAFF, 0xFF8ECBFF, 0xFFFF9A3C, 1.0, 0.45, 48.0);
+                ActuatorClass.MANEUVERING_THRUSTER, 0.065, 0.28, 0.20, 0.8, 3.2,
+                0xFFF2FAFF, 0xFF5ACDFF, 0xFFFF9A3C, 1.0, 0.45, 48.0);
     }
 
     /**
@@ -201,8 +249,8 @@ public record ThrusterPlumeStyle(
      */
     public static ThrusterPlumeStyle mainEngineDefaults() {
         return new ThrusterPlumeStyle(
-                ActuatorClass.MAIN_ENGINE, 0.22, 0.60, 0.30, 1.2, 6.0,
-                0xFFFFFFFF, 0xFF6FB8FF, 0xFFFF8A2B, 1.0, 0.50, 96.0);
+                ActuatorClass.MAIN_ENGINE, 0.16, 0.78, 0.15, 2.4, 10.0,
+                0xFFE9FFFF, 0xFF58D8FF, 0xFFFF8A2B, 1.0, 0.50, 96.0);
     }
 
     private static void requirePositive(double value, String name) {

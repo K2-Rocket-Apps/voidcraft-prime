@@ -62,7 +62,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3d;
 
 /**
- * The seat's hologram rig in the world (ADR-0127): its chair-anchored Class A projections, drawn in the world pass
+ * The seat's hologram rig in the world (ADR-0130): its chair-anchored Class A projections, drawn in the world pass
  * after translucent geometry, in the seat's own space carried through the ship's render transform.
  *
  * <p><b>What is drawn.</b> The sheets of {@link RigPanel}, each a curved strip of its painted texture with a frame,
@@ -143,7 +143,7 @@ public final class SeatHoloRenderer {
     }
 
     /**
-     * What the first-person screen HUD draws this frame (ADR-0127 Amendment 1).
+     * What the first-person screen HUD draws this frame (ADR-0130 Amendment 1).
      *
      * @param painter every value the displays show, folded from the seat's own feeds
      * @param globe the radar globe's picture, in seat-local axes

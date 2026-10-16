@@ -4,6 +4,8 @@ import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumePacket;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Receives one ship's authoritative exhaust and hands it to the store the renderer draws from.
@@ -25,6 +27,10 @@ public final class ThrusterPlumeClientNetworking {
 
     /** Registers the plume receiver and the connection-lifetime resets. Called once at start. */
     public static void registerAll() {
+        PreparableModelLoadingPlugin.register((resources, executor) -> {
+            Minecraft.getInstance().execute(ThrusterPlumeClientState::resourceReloaded);
+            return CompletableFuture.completedFuture(Boolean.TRUE);
+        }, (prepared, plugin) -> { });
         ClientPlayNetworking.registerGlobalReceiver(
                 ThrusterPlumePacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
@@ -41,7 +47,12 @@ public final class ThrusterPlumeClientNetworking {
         if (client.level == null) {
             return;
         }
-        ThrusterPlumeClientState.effects().accept(
-                payload.shipId(), payload.plumes(), ThrusterPlumeClientState.tick());
+        ThrusterPlumeClientState.observeLevel(client.level);
+        boolean originChanged = ThrusterPlumeClientState.effects().accept(
+                payload.shipId(), payload.modelAnchor(), payload.plumes(), ThrusterPlumeClientState.tick());
+        if (originChanged) {
+            ThrusterPlumeClientState.trails().forgetShip(payload.shipId());
+            dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient.forget(client, payload.shipId());
+        }
     }
 }

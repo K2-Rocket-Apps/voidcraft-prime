@@ -280,7 +280,8 @@ class SectorLayoutTest {
                             // Issue #415: produced by SlabBand.requireContainedIn (ADR-0113 D3).
                             "BAND_NOT_IN_DIMENSION",
                             // Issue #414: produced by ContentCatalog for a vessel that asks to be built.
-                            "VESSEL_TOO_LARGE", "UNKNOWN_BLOCK", "SITE_OVERLAPS_CONTENT"),
+                            "VESSEL_TOO_LARGE", "UNKNOWN_BLOCK", "SITE_OVERLAPS_CONTENT",
+                            "VISUAL_OVERLAP"),
                     java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 

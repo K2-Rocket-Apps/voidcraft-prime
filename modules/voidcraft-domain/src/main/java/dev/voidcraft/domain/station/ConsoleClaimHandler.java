@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Applies {@code voidcraft:command.claim_console} (ADR-0128): the Captain taking, or handing back, the controls of
+ * Applies {@code voidcraft:command.claim_console} (ADR-0131): the Captain taking, or handing back, the controls of
  * one console's role on their own ship.
  *
  * <p><b>Who may.</b> The command is in the COMMAND domain, so stage 6 has already refused every role but one that

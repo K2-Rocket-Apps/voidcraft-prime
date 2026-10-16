@@ -40,12 +40,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Who is sitting in which chair on this server, and every way they stop (ADR-0125).
+ * Who is sitting in which chair on this server, and every way they stop (ADR-0128).
  *
  * <p>It runs on the server thread only. It holds one entry per seated player, so it costs nothing while nobody
  * sits, and it never scans entities or ships: every check per tick is about a player already in its map.
  *
- * <p><b>Standing up is never refused</b> (ADR-0125 D6). {@link SeatCommand.Stand} and {@link SeatCommand.Release}
+ * <p><b>Standing up is never refused</b> (ADR-0128 D6). {@link SeatCommand.Stand} and {@link SeatCommand.Release}
  * are the seat's own lifecycle, handled here before any rate limit and never sent through the station pipeline,
  * so no ship state — power, a lease, the ship's condition or combat status, air, gravity — can hold a player in a
  * chair. And because a player whose client cannot send them at all must still be able to get up, holding the sneak
@@ -123,7 +123,7 @@ public final class SeatService {
             return false;
         }
         if (occupied(level, chair)) {
-            // One person to a chair: an occupant who released control still sits in it (ADR-0125 D6).
+            // One person to a chair: an occupant who released control still sits in it (ADR-0128 D6).
             player.displayClientMessage(Component.translatable("message.voidcraft.seat.occupied"), true);
             return false;
         }
@@ -192,13 +192,13 @@ public final class SeatService {
         } else if (command instanceof SeatCommand.Button button) {
             chair.handleSeatButton(player, button.page(), button.button());
         } else if (command instanceof SeatCommand.Stick stick) {
-            // Coalesced: only the latest stick of a tick is submitted, as a desired state (ADR-0126 D4).
+            // Coalesced: only the latest stick of a tick is submitted, as a desired state (ADR-0129 D4).
             seated.pendingStick = Optional.of(stick);
         } else if (command instanceof SeatCommand.Throttle throttle) {
             chair.submitFromSeat(player, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(throttle.permille(), false));
         } else if (command instanceof SeatCommand.Claim claim) {
-            // A Captain taking or handing back a console's controls (ADR-0128); the pipeline decides who may.
+            // A Captain taking or handing back a console's controls (ADR-0131); the pipeline decides who may.
             SeatPages.consoleOf(claim.console()).ifPresent(console -> chair.submitFromSeat(player,
                     StationCommandKinds.COMMAND_CLAIM_CONSOLE,
                     new CommandPayload.ConsoleClaimPayload(console, claim.take())));
@@ -303,7 +303,7 @@ public final class SeatService {
 
     /**
      * Stands a player up: their station is released, the seat removed, and they are put beside the chair through
-     * the ship's live frame. Never refused (ADR-0125 D6).
+     * the ship's live frame. Never refused (ADR-0128 D6).
      *
      * @param player the seated player
      * @param why why, for the log
@@ -449,7 +449,7 @@ public final class SeatService {
     /**
      * Ends the seat's session and lease. Through the chair when it is loaded; otherwise through the gateway by the
      * player's own session alone, and only if that session is still at the chair's station, so a ship that unloaded
-     * or was deleted leaves no lease behind (ADR-0125 D4).
+     * or was deleted leaves no lease behind (ADR-0128 D4).
      */
     private static void release(ServerPlayer player, Seated seated, Optional<BridgeStationBlockEntity> chair) {
         if (chair.isPresent()) {

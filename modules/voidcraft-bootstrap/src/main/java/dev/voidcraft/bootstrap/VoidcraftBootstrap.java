@@ -176,6 +176,7 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ShieldEnabledHandler;
 import dev.voidcraft.domain.station.ViewerRequestHandler;
 import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
@@ -504,7 +505,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
-        // ADR-0125/0125: the physical chairs, their seat entity and the seat channel.
+        // ADR-0128/0129: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
@@ -547,7 +548,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            // ADR-0125: a seated player stands up before anything below closes their station, so they come back on
+            // ADR-0128: a seated player stands up before anything below closes their station, so they come back on
             // the deck, and the seat (never saved) cannot outlive them.
             dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
@@ -1290,7 +1291,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, damage, registry, stationProtocol, HullImpactFeedbackTuning.defaults());
         ships.lifecycle().addLifecycleListener(hullImpactReplication);
         HelmCommands helmCommands = new HelmCommands(helm);
-        // ADR-0126: a single-seat ship's Conn holds the stick as a Helm does.
+        // ADR-0129: a single-seat ship's Conn holds the stick as a Helm does.
         HelmLeaseBridge helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
         stationProtocol.addLeaseListener(helmLeases);
         PowerCommands powerCommands =
@@ -1317,6 +1318,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
+        stationBus.register(new ShieldEnabledHandler(shieldPower));
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -1370,7 +1372,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
-        // ADR-0128: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
+        // ADR-0131: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
         dev.voidcraft.domain.station.ConsoleClaims consoleClaims =
                 dev.voidcraft.domain.station.ConsoleClaims.composeOn(stationProtocol, stationBus, helmLeases,
                         matchSides);
@@ -1606,7 +1608,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
-        // ADR-0125 D5: a player stood up from a chair is put on the deck through her live frame, and told the
+        // ADR-0128 D5: a player stood up from a chair is put on the deck through her live frame, and told the
         // ship-frame point exactly as a turbolift arrival is.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.install(
                 new dev.voidcraft.application.seat.SeatGateway(ships.locator(), ships.state(), ships.blocks()),
@@ -2378,7 +2380,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
-        // ADR-0125: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
+        // ADR-0128: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
         // seat's failsafe never wait for a slowed simulation.
         dev.voidcraft.adapter.fabric.seat.SeatService.tick(server);
         // Every server tick, ahead of the slow-motion gate: players move at full speed under
@@ -2524,7 +2526,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.combatStatus().tick(active.ships().tick().tick(), activeKeys);
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
-        active.shieldPersister().saveDirty(active.shields());
+        active.shieldPersister().saveDirty(active.shields(), failure -> LOGGER.error(
+                "Voidcraft shield {} failed for {}; pending state retained, retry in {} ticks",
+                failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
@@ -2641,7 +2645,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         try {
             // Seated players stand first, while the station gateway and the seat gateway are still installed: the
             // player list is saved after SERVER_STOPPING, and a player saved in a seat that is not persisted would
-            // come back wherever the seat entity was rather than on the deck (ADR-0125 D4).
+            // come back wherever the seat entity was rather than on the deck (ADR-0128 D4).
             try {
                 dev.voidcraft.adapter.fabric.seat.SeatService.standAll(server, "the server is stopping");
             } catch (RuntimeException failed) {
@@ -2699,7 +2703,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.flight().beginQuiesce();
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
-            active.shieldPersister().saveDirty(active.shields());
+            active.shieldPersister().flush(active.shields(), failure -> LOGGER.error(
+                    "Voidcraft shield {} did not flush for {} during shutdown; pending state was not saved",
+                    failure.operation(), failure.ship(), failure.cause()));
             active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());

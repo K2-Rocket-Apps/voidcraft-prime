@@ -1,0 +1,230 @@
+[04:35:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS installed ship=cosco reload=false remesh=false
+[04:35:19] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS GPU NVIDIA Corporation / NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+[04:35:31] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doDaylightCycle is now set to: false
+[04:35:31] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doWeatherCycle is now set to: false
+[04:35:31] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doMobSpawning is now set to: false
+[04:35:31] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set the time to 6000
+[04:35:32] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Starting scenario: SANDBOX
+[04:35:32] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and fight her yourself
+[04:35:32] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Your ship: USS Cosco - capital flagship, 523 m, 29 decks, 1.18M blocks: two bridges, eight airlocks, turbolifts; minutes to build, needs 6 GB of server heap
+[04:35:32] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Phase: SETUP. Progress is announced as it happens; /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.
+[04:35:35] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Arena: x=-2 y=-59 z=212 (311 x 686 blocks, pads at y=-60; 880 chunks kept loaded)
+[04:35:43] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco planned in 10.1 s: 1180242 blocks, 266 x 156 x 523, 29 decks, 41250 components
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 245 ticks (12.3 s)
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: AFT 0/4000 (0%) | VENTRAL 0/12000 (0%)
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: uss-cosco-fit - stream USS Cosco's blocks into her shipyard (0/600 ticks)
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+2.3s Arena: x=-2 y=-59 z=212 (311 x 686 blocks, pads at y=-60; 880 chunks kept loaded)
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+10.2s USS Cosco planned in 10.1 s: 1180242 blocks, 266 x 156 x 523, 29 decks, 41250 components
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+10.3s USS Cosco alert: SHIELD_FAULT
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.1s USS Cosco alert: PROPULSION_OFFLINE
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.1s USS Cosco alert: POWER_SUPPLY_LOW
+[04:35:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=245 p50=0.049ms p95=0.276ms p99=215.008ms max=319.000ms; server tick n=245 p50=9.620ms p95=24.503ms p99=171.934ms max=300.734ms
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 304 ticks (15.2 s)
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: AFT 1744/8000 (22%) | STARBOARD 0/24000 (0%) | VENTRAL 4848/24000 (20%)
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: uss-cosco-discovered - discovery to author USS Cosco's components and consoles (0/600 ticks)
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.1s USS Cosco alert: PROPULSION_OFFLINE
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.1s USS Cosco alert: POWER_SUPPLY_LOW
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.5s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+12.7s USS Cosco alert: PROPULSION_OFFLINE
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: POWER_SUPPLY_LOW
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:35:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=304 p50=0.068ms p95=143.961ms p99=214.690ms max=319.000ms; server tick n=304 p50=9.149ms p95=24.503ms p99=182.822ms max=300.734ms
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 496 ticks (24.8 s)
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 19664/32000 (61%) | AFT 17760/24000 (74%) | PORT 15152/32000 (47%) | STARBOARD 23776/32000 (74%) | DORSAL 12224/24000 (51%) | VENTRAL 23280/24000 (97%)
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (0/2400 ticks)
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: POWER_SUPPLY_LOW
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=496 p50=0.199ms p95=111.682ms p99=211.323ms max=319.000ms; server tick n=496 p50=13.490ms p95=170.971ms p99=330.031ms max=445.278ms
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 717 ticks (35.9 s)
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (0/2400 ticks)
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:36:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=717 p50=0.142ms p95=96.069ms p99=166.732ms max=319.000ms; server tick n=717 p50=18.294ms p95=133.356ms p99=264.379ms max=445.278ms
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 917 ticks (45.9 s)
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (0/2400 ticks)
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:36:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=917 p50=0.121ms p95=90.802ms p99=165.133ms max=319.000ms; server tick n=917 p50=20.236ms p95=124.162ms p99=241.627ms max=445.278ms
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 1117 ticks (55.9 s)
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (0/2400 ticks)
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:36:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=1117 p50=0.102ms p95=83.586ms p99=155.712ms max=319.000ms; server tick n=1117 p50=19.717ms p95=115.146ms p99=235.211ms max=445.278ms
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 1317 ticks (65.9 s)
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (19/2400 ticks)
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:36:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=1317 p50=0.076ms p95=50.121ms p99=148.520ms max=319.000ms; server tick n=1317 p50=19.296ms p95=104.155ms p99=216.842ms max=445.278ms
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 1517 ticks (75.9 s)
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (219/2400 ticks)
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:36:57] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=1517 p50=0.068ms p95=4.842ms p99=143.961ms max=319.000ms; server tick n=1517 p50=18.827ms p95=69.618ms p99=197.325ms max=445.278ms
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 1717 ticks (85.9 s)
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (419/2400 ticks)
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+13.5s USS Cosco alert: SYSTEMS_UNPOWERED
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+15.2s USS Cosco built: 1180242 blocks in 344 plans over 64 ticks; commit ms per plan p50 9.9, p95 22.2, max 81.1; 0 residency waits
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:37:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=1717 p50=0.064ms p95=4.263ms p99=141.655ms max=319.000ms; server tick n=1717 p50=17.962ms p95=40.035ms p99=190.379ms max=445.278ms
+[04:37:08] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75289, maxInput=262144]
+[04:37:12] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 1917 ticks (95.9 s)
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   crew USS Cosco engineer (voidcraft:engineering at station#5) seated, lease
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-buses - her engineer to open every cross-tie between her two buses (98/1400 ticks)
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+19.1s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.3s USS Cosco alert: PROPULSION_OFFLINE
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.5s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+86.6s USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75289, maxInput=262144]
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+91.0s USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
+[04:37:17] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=1917 p50=0.067ms p95=3.996ms p99=138.934ms max=319.000ms; server tick n=1917 p50=17.163ms p95=36.749ms p99=182.822ms max=445.278ms
+[04:37:25] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 3 ticks after; /voidcraftdev power breaker 1 <tie> true closes one.
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 2075 ticks (103.8 s)
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-let-go - let her settle on her drydock, whole (40/1400 ticks)
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+86.6s USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75289, maxInput=262144]
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+91.0s USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.7s USS Cosco alert: PROPULSION_OFFLINE
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.8s USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 3 ticks after; /voidcraftdev power breaker 1 <tie> true closes one.
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.9s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:27] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=2075 p50=0.071ms p95=3.819ms p99=137.866ms max=319.000ms; server tick n=2075 p50=16.548ms p95=34.961ms p99=179.866ms max=445.278ms
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 2275 ticks (113.8 s)
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-let-go - let her settle on her drydock, whole (240/1400 ticks)
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+86.6s USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75289, maxInput=262144]
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+91.0s USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.7s USS Cosco alert: PROPULSION_OFFLINE
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.8s USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 3 ticks after; /voidcraftdev power breaker 1 <tie> true closes one.
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.9s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:37] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=2275 p50=0.067ms p95=3.722ms p99=131.911ms max=319.000ms; server tick n=2275 p50=16.768ms p95=36.321ms p99=175.186ms max=445.278ms
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 2475 ticks (123.8 s)
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=-2 y=-59 z=212
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Cosco=ship#1
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Cosco shields: FORWARD 32000/32000 (100%) | AFT 24000/24000 (100%) | PORT 32000/32000 (100%) | STARBOARD 32000/32000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 24000/24000 (100%)
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-let-go - let her settle on her drydock, whole (440/1400 ticks)
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.7s USS Cosco alert cleared: POWER_SUPPLY_LOW
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+23.9s USS Cosco alert cleared: SYSTEMS_UNPOWERED
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+27.1s USS Cosco alert cleared: SHIELD_FAULT
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+86.6s USS Cosco settled: compartments Topology[published=true, dirty=false, size=7320, maxInput=8192], power Topology[published=true, dirty=false, size=75289, maxInput=262144]
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+91.0s USS Cosco: 2749 of 2749 interior doors automatic (4218 presses, 0 ticks waiting for her compartments)
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.7s USS Cosco alert: PROPULSION_OFFLINE
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.8s USS Cosco: bus A and bus B run apart, 146 of 146 cross-ties open (834 throws); her power settled 3 ticks after; /voidcraftdev power breaker 1 <tie> true closes one.
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+101.9s USS Cosco alert cleared: PROPULSION_OFFLINE
+[04:37:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=2475 p50=0.064ms p95=3.570ms p99=111.682ms max=319.000ms; server tick n=2475 p50=16.220ms p95=34.702ms p99=170.971ms max=445.278ms
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Cosco rests tilted by 1.57 deg (pitch -1.36, roll +1.57 deg), over the 1.0 deg a level rest is allowed; the engine has her, as it always did
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Arena: 98 of its 880 chunks kept loaded, under the pads and pylons the ships stand on; the rest loads as you go near it
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] The USS Cosco is yours: 1180242 blocks, 29 decks, ship 1 to /voidcraftdev. Board through any of her 8 airlocks - walk onto a boarding pad and that lock cycles you in: Bow airlock -7 57 560; Port rim airlock 125 64 428; Starboard rim airlock -138 56 427; Aft rim airlock -7 63 297; Secondary hull port airlock 27 -20 247; Secondary hull starboard airlock -36 -22 247; Port nacelle airlock 97 85 127; Starboard nacelle airlock -112 79 127.
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Main bridge: deck 1, atop her saucer (-10 85 440). Battle bridge: deck 18, in her secondary hull (-8 6 178). Each carries all seven consoles: Helm and Tactical facing the main viewscreen, Captain and the viewscreen console behind them, Science, Engineering and Damage Control round the walls.
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Turbolifts ride between her decks (15 banks); stairwells join every deck as well. Her interior blast doors stand open on their automatic policy: they shut themselves on a pressure hazard. Her capital reactor cores run uncapped.
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Tour: bridge at -7.8 84.4 430.1; tactical console -4.8 84.7 440.1 from -4.8 84.2 439.1; battle bridge at -5.6 5.6 168.2; engineering at -4.7 -25.2 204.5; shuttle bay at -5.1 -8.8 144.8; corridor at -132.1 56.0 427.5; turbolift at -10.8 84.5 420.1.
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Make the drone shoot back: /voidcraftdev fire 2 41270   The drone stands 90 m off her bow, level with her bow beams.
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Crews at stations. Phase: RUNNING
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS authoritative target cosco id=4 bounds=(-28670085 128 12289875) < (-28669819 285 12290398)
+[04:37:48] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set own game mode to Spectator Mode
+[04:37:55] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS PASS cosco serverBlocks=1180291 clientBlocks=1180291 serverActive=530 clientActive=530 missing=[]
+[04:37:55] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHA256 server=ce1e26c946785eb61be5d90eb477333ec77f5889f8b2a6fd619b6ce673695926 client=ce1e26c946785eb61be5d90eb477333ec77f5889f8b2a6fd619b6ce673695926
+[04:37:55] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -297.694000, 181.638000, 333.923000
+[04:37:58] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT cosco-starboard-high
+[04:37:58] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 277.382000, 197.422000, 334.083000
+[04:38:01] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT cosco-port-high
+[04:38:01] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -228.582000, 138.861000, 667.720000
+[04:38:04] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT cosco-bow-quarter
+[04:38:04] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -8.082000, 493.703000, 309.957000
+[04:38:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT cosco-dorsal
+[04:38:10] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS DONE cosco

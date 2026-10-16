@@ -166,6 +166,10 @@ def scannedPaths = [
     "verification/issue-424-asset-pipeline/capture.sh",
     "verification/issue-424-asset-pipeline/BeamMountPreview.java.txt",
     "verification/issue-424-asset-pipeline/test_asset_pipeline.py",
+    // Issue #494's authored witness and records; framebuffer PNGs and raw logs remain evidence.
+    "verification/issue-494-large-hulls/README.md",
+    "verification/issue-494-large-hulls/REVIEW.md",
+    "verification/issue-494-large-hulls/LargeHullWitness.java.txt",
     // The block render audit, on the same footing: prose, a capture script, a layout script, and a
     // harness this repository authors. Its output is attached to pull requests, not committed.
     "verification/block-render-audit/README.md",
