@@ -327,6 +327,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_SHIELD_COLOUR_BASE = 70;
     /**
+     * {@code voidcraft:shield.set_enabled} OFF, button id 74: stands every region of the ship's shield
+     * down. One id per state, like the colours, so a press is an explicit desired state.
+     */
+    public static final int BUTTON_TACTICAL_SHIELD_OFF = 74;
+    /** {@code voidcraft:shield.set_enabled} ON, button id 75: raises every region again. */
+    public static final int BUTTON_TACTICAL_SHIELD_ON = 75;
+    /**
      * {@code voidcraft:weapon.request_fire} on one weapon slot: {@code BASE + slot - 1} fires the
      * mount the console labels {@code W<slot>}, button ids 80..95 (ADR-0067). The server resolves the
      * slot through the same numbering the readiness rows use, so the id never carries an identity the
@@ -1539,7 +1546,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (bank.isPresent()) {
             return bank;
         }
-        Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId);
+        Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId)
+                .or(() -> TacticalShieldPowerButtons.pressFor(buttonId));
         if (colour.isPresent()) {
             TacticalFirePresets.Submit press = colour.get();
             return Optional.of(gateway.submit(

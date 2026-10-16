@@ -176,6 +176,7 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ShieldEnabledHandler;
 import dev.voidcraft.domain.station.ViewerRequestHandler;
 import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
@@ -1317,6 +1318,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
+        stationBus.register(new ShieldEnabledHandler(shieldPower));
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -2524,7 +2526,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.combatStatus().tick(active.ships().tick().tick(), activeKeys);
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
-        active.shieldPersister().saveDirty(active.shields());
+        active.shieldPersister().saveDirty(active.shields(), failure -> LOGGER.error(
+                "Voidcraft shield {} failed for {}; pending state retained, retry in {} ticks",
+                failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
@@ -2699,7 +2703,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.flight().beginQuiesce();
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
-            active.shieldPersister().saveDirty(active.shields());
+            active.shieldPersister().flush(active.shields(), failure -> LOGGER.error(
+                    "Voidcraft shield {} did not flush for {} during shutdown; pending state was not saved",
+                    failure.operation(), failure.ship(), failure.cause()));
             active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());

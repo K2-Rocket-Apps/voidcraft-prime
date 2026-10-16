@@ -1,0 +1,31 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "1",
+        "dstrgb": "1-srcalpha"
+    },
+    "vertex": "voidcraft:space_sky",
+    "fragment": "voidcraft:space_body",
+    "attributes": [
+        "Position"
+    ],
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "WorldToBody", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "BodyCentre", "type": "float", "count": 3, "values": [ 0.0, 0.0, -1.0 ] },
+        { "name": "HalfExtent", "type": "float", "count": 1, "values": [ 0.1 ] },
+        { "name": "SunDir", "type": "float", "count": 4, "values": [ 0.0, 1.0, 0.0, 1.0 ] },
+        { "name": "SunColor", "type": "float", "count": 3, "values": [ 1.0, 0.97, 0.9 ] },
+        { "name": "Atmosphere", "type": "float", "count": 4, "values": [ 0.4, 0.7, 1.0, 0.0 ] },
+        { "name": "AtmosphereReach", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Clouds", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "Ring", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+        { "name": "RingColor", "type": "float", "count": 3, "values": [ 0.8, 0.7, 0.6 ] },
+        { "name": "Texel", "type": "float", "count": 4, "values": [ 192.0, 128.0, 0.0, 0.0 ] },
+        { "name": "Opacity", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}

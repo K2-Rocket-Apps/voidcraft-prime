@@ -1,0 +1,83 @@
+[04:33:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS installed ship=tempest reload=false remesh=false
+[04:33:51] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS GPU NVIDIA Corporation / NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+[04:34:03] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doDaylightCycle is now set to: false
+[04:34:03] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doWeatherCycle is now set to: false
+[04:34:03] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doMobSpawning is now set to: false
+[04:34:03] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set the time to 6000
+[04:34:05] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Starting scenario: SANDBOX
+[04:34:05] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and fight her yourself
+[04:34:05] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Your ship: USS Tempest - capital sister ship, 259 m, 15 decks, 244,000 blocks: two bridges, eight airlocks, turbolifts; a fifth of the Cosco's size
+[04:34:05] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Phase: SETUP. Progress is announced as it happens; /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.
+[04:34:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Arena: x=8 y=-59 z=133 (179 x 422 blocks, pads at y=-60; 351 chunks kept loaded)
+[04:34:09] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest planned in 3.1 s: 243707 blocks, 134 x 85 x 259, 15 decks, 16466 components
+[04:34:14] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest built: 243707 blocks in 70 plans over 13 ticks; commit ms per plan p50 15.5, p95 43.2, max 113.0; 0 residency waits
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 241 ticks (12.1 s)
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=8 y=-59 z=133
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Tempest=ship#1
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Tempest shields: FORWARD 23584/48000 (49%) | AFT 21236/40000 (53%) | PORT 14080/28000 (50%) | STARBOARD 10720/20000 (54%) | DORSAL 12296/24000 (51%) | VENTRAL 22064/36000 (61%)
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (0/2400 ticks)
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.5s USS Tempest alert: POWER_SUPPLY_LOW
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.5s USS Tempest alert: SYSTEMS_UNPOWERED
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.7s USS Tempest alert cleared: SYSTEMS_UNPOWERED
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.9s USS Tempest alert: SYSTEMS_UNPOWERED
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+5.0s USS Tempest built: 243707 blocks in 70 plans over 13 ticks; commit ms per plan p50 15.5, p95 43.2, max 113.0; 0 residency waits
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+6.7s USS Tempest alert cleared: PROPULSION_OFFLINE
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.3s USS Tempest alert cleared: POWER_SUPPLY_LOW
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.5s USS Tempest alert cleared: SYSTEMS_UNPOWERED
+[04:34:20] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=241 p50=0.170ms p95=95.410ms p99=221.909ms max=334.516ms; server tick n=241 p50=13.575ms p95=177.804ms p99=358.936ms max=483.945ms
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 440 ticks (22.0 s)
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=8 y=-59 z=133
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Tempest=ship#1
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Tempest shields: FORWARD 48000/48000 (100%) | AFT 40000/40000 (100%) | PORT 28000/28000 (100%) | STARBOARD 20000/20000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 36000/36000 (100%)
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-settle - the atmosphere mirror and compartment topology to catch up with her (70/2400 ticks)
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.5s USS Tempest alert: SYSTEMS_UNPOWERED
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.7s USS Tempest alert cleared: SYSTEMS_UNPOWERED
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.9s USS Tempest alert: SYSTEMS_UNPOWERED
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+5.0s USS Tempest built: 243707 blocks in 70 plans over 13 ticks; commit ms per plan p50 15.5, p95 43.2, max 113.0; 0 residency waits
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+6.7s USS Tempest alert cleared: PROPULSION_OFFLINE
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.3s USS Tempest alert cleared: POWER_SUPPLY_LOW
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.5s USS Tempest alert cleared: SYSTEMS_UNPOWERED
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+14.1s USS Tempest alert cleared: SHIELD_FAULT
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=440 p50=0.129ms p95=3.564ms p99=189.048ms max=334.516ms; server tick n=440 p50=13.798ms p95=53.491ms p99=329.086ms max=483.945ms
+[04:34:30] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest settled: compartments Topology[published=true, dirty=false, size=1538, maxInput=8192], power Topology[published=true, dirty=false, size=29919, maxInput=65536]
+[04:34:33] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest: 1009 of 1009 interior doors automatic (1506 presses, 0 ticks waiting for her compartments)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Scenario SANDBOX (sandbox, run 1): SETUP, 640 ticks (32.0 s)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Arena: x=8 y=-59 z=133
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Ships: USS Tempest=ship#1
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   USS Tempest shields: FORWARD 48000/48000 (100%) | AFT 40000/40000 (100%) | PORT 28000/28000 (100%) | STARBOARD 20000/20000 (100%) | DORSAL 24000/24000 (100%) | VENTRAL 36000/36000 (100%)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   crew USS Tempest engineer (voidcraft:engineering at station#7) seated, lease
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Waiting on: cosco-buses - her engineer to open every cross-tie between her two buses (0/1400 ticks)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Recent beats:
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+4.9s USS Tempest alert: SYSTEMS_UNPOWERED
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+5.0s USS Tempest built: 243707 blocks in 70 plans over 13 ticks; commit ms per plan p50 15.5, p95 43.2, max 113.0; 0 residency waits
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+6.7s USS Tempest alert cleared: PROPULSION_OFFLINE
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.3s USS Tempest alert cleared: POWER_SUPPLY_LOW
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+11.5s USS Tempest alert cleared: SYSTEMS_UNPOWERED
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+14.1s USS Tempest alert cleared: SHIELD_FAULT
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+22.7s USS Tempest settled: compartments Topology[published=true, dirty=false, size=1538, maxInput=8192], power Topology[published=true, dirty=false, size=29919, maxInput=65536]
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat   t+25.6s USS Tempest: 1009 of 1009 interior doors automatic (1506 presses, 0 ticks waiting for her compartments)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Cost: controller n=0; staging n=640 p50=0.154ms p95=2.537ms p99=142.161ms max=334.516ms; server tick n=640 p50=13.238ms p95=40.283ms p99=233.807ms max=483.945ms
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest: bus A and bus B run apart, 91 of 91 cross-ties open (347 throws); her power settled 5 ticks after; /voidcraftdev power breaker 1 <tie> true closes one.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] USS Tempest held level on her drydock clamps (pitch +0.00, roll +0.00 deg) until the first thrust is published for her
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Arena: 66 of its 351 chunks kept loaded, under the pads and pylons the ships stand on; the rest loads as you go near it
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] The USS Tempest is yours: 243707 blocks, 15 decks, ship 1 to /voidcraftdev. Board through any of her 8 airlocks - walk onto a boarding pad and that lock cycles you in: Bow airlock 8 -6 307; Port rim airlock 74 -6 240; Starboard rim airlock -58 -6 240; Aft rim airlock 8 -6 175; Secondary hull port airlock 24 -41 153; Secondary hull starboard airlock -8 -41 153; Port nacelle airlock 63 5 92; Starboard nacelle airlock -47 5 92.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Main bridge: deck 1, atop her saucer (6 15 250). Battle bridge: deck 11, in her secondary hull (6 -36 190). Each carries all seven consoles: Helm and Tactical facing the main viewscreen, Captain and the viewscreen console behind them, Science, Engineering and Damage Control round the walls.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Turbolifts ride between her decks (13 banks); stairwells join every deck as well. Her interior blast doors stand open on their automatic policy: they shut themselves on a pressure hazard. Her capital reactor cores run uncapped.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Tour: bridge at 7.5 14.0 241.5; tactical console 10.5 14.5 249.5 from 10.5 14.0 248.5; battle bridge at 7.5 -36.0 179.5; engineering at 7.5 -51.0 134.5; shuttle bay at 7.5 -41.0 97.5; corridor at -51.5 -6.0 239.5; turbolift at 4.5 14.0 231.5.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Make the drone shoot back: /voidcraftdev fire 2 16486   The drone stands 90 m off her bow, level with her bow beams.
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SANDBOX] Crews at stations. Phase: RUNNING
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS authoritative target tempest id=4 bounds=(-28670019 128 12289963) < (-28669885 214 12290222)
+[04:34:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set own game mode to Spectator Mode
+[04:34:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS PASS tempest serverBlocks=243756 clientBlocks=243756 serverActive=176 clientActive=176 missing=[]
+[04:34:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHA256 server=87144999f51f784d4c3b33113f39eb9477cbb5ef5953459ce7a6b754dc6043f1 client=87144999f51f784d4c3b33113f39eb9477cbb5ef5953459ce7a6b754dc6043f1
+[04:34:47] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -134.450000, 66.880000, 194.040000
+[04:34:50] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT tempest-starboard-high
+[04:34:50] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 150.450000, 66.880000, 194.040000
+[04:34:53] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT tempest-port-high
+[04:34:53] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -100.780000, 48.750000, 359.800000
+[04:34:56] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT tempest-bow-quarter
+[04:34:56] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 13.180000, 217.100000, 178.500000
+[04:34:59] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT tempest-dorsal
+[04:35:01] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS DONE tempest

@@ -33,7 +33,7 @@ class StarfieldTest {
     }
 
     @Test
-    @DisplayName("they cover the sphere evenly: each axis averages near zero and each octant holds 10 to 15 percent")
+    @DisplayName("they cover the whole sphere: each axis averages near zero and each octant holds 8 to 17 percent")
     void uniform() {
         List<SkyDraw.Point> stars = Starfield.generate(2_400);
         double sx = 0;
@@ -47,11 +47,13 @@ class StarfieldTest {
             octants[(star.direction().x() >= 0 ? 1 : 0) + (star.direction().y() >= 0 ? 2 : 0)
                     + (star.direction().z() >= 0 ? 4 : 0)]++;
         }
-        assertTrue(Math.abs(sx / stars.size()) < 0.05);
-        assertTrue(Math.abs(sy / stars.size()) < 0.05);
-        assertTrue(Math.abs(sz / stars.size()) < 0.05);
+        // ADR-0126 D3 made the field denser along the galaxy's band, so the octants are no longer equal; no octant is
+        // emptied or crowded, and the band crosses the sky, so the mean direction stays near zero.
+        assertTrue(Math.abs(sx / stars.size()) < 0.08);
+        assertTrue(Math.abs(sy / stars.size()) < 0.08);
+        assertTrue(Math.abs(sz / stars.size()) < 0.08);
         for (int count : octants) {
-            assertTrue(count >= 2_400 * 0.10 && count <= 2_400 * 0.15, "an octant holds " + count);
+            assertTrue(count >= 2_400 * 0.08 && count <= 2_400 * 0.17, "an octant holds " + count);
         }
     }
 
@@ -76,5 +78,22 @@ class StarfieldTest {
     @DisplayName("the field's seed is fixed, so every client and every world sees the same stars")
     void seedIsFixed() {
         assertEquals(0x5EED0F5BACEL, Starfield.SEED);
+    }
+
+    @Test
+    @DisplayName("ADR-0126 D3: the field is denser along the galaxy's band than across its poles")
+    void denserOnTheBand() {
+        int onBand = 0;
+        int offBand = 0;
+        for (SkyDraw.Point star : Starfield.generate(2_400)) {
+            double b = Math.abs(star.direction().dot(GalaxyBackdrop.BAND_NORMAL));
+            if (b < 0.2) {
+                onBand++;
+            } else if (b > 0.8) {
+                offBand++;
+            }
+        }
+        // Equal-area bands: |b| < 0.2 and |b| > 0.8 each cover a fifth of the sphere.
+        assertTrue(onBand > 1.5 * offBand, onBand + " stars on the band, " + offBand + " near its poles");
     }
 }
