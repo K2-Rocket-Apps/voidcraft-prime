@@ -363,7 +363,7 @@ public final class BanksTour {
         });
 
         // 5b. Plan Phase 4b's Target page: number key 4, as the operator would press it. Photographed at once, and
-        // again once the drone's shell has had time to be disclosed (ADR-0130: settled 60 ticks, then sent).
+        // again once the drone's shell has had time to be disclosed (ADR-0133: settled 60 ticks, then sent).
         add("target-page", 10, () -> {
             beat("target-page");
             pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_4);
@@ -375,7 +375,7 @@ public final class BanksTour {
             targetShape();
         });
         add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
-        // 5c. ADR-0131 Amendment 1: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
+        // 5c. ADR-0134 Amendment 1: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
         // drone is designated and locked, so the globe shows it ringed; then back to the 2D plot.
         add("plot-globe", 10, () -> {
             beat("plot-globe");
@@ -517,7 +517,7 @@ public final class BanksTour {
                 (long) picture.rangeMetres(), selected);
     }
 
-    /** Logs whether the designated contact's own shell has reached this client (ADR-0130), or only its class. */
+    /** Logs whether the designated contact's own shell has reached this client (ADR-0133), or only its class. */
     private static void targetShape() {
         Optional<dev.voidcraft.model.sensor.ContactToken> designated = ScienceClientState.current()
                 .flatMap(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts().stream()

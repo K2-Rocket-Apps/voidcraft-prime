@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * The Tactical console's radar globe (ADR-0131 Amendment 1, plan §5.4's bottom region): the seat HUD's
+ * The Tactical console's radar globe (ADR-0134 Amendment 1, plan §5.4's bottom region): the seat HUD's
  * {@link RadarGlobe}, turned north up like the 2D contact plot beside it, and seen from above and behind at a fixed
  * tilt so a contact above the ship stands above its foot on the equator.
  *

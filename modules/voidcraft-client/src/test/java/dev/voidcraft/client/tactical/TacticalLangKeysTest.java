@@ -58,7 +58,7 @@ class TacticalLangKeysTest {
         for (UnknownReason reason : UnknownReason.values()) {
             keys.add(reason.tagKey());
         }
-        // ADR-0131 Amendment 1: the globe's rows name every lock state but released, which is left off.
+        // ADR-0134 Amendment 1: the globe's rows name every lock state but released, which is left off.
         for (dev.voidcraft.model.lock.LockState state : dev.voidcraft.model.lock.LockState.values()) {
             if (state != dev.voidcraft.model.lock.LockState.RELEASED) {
                 keys.add(key("voidcraft.tactical.globe.lock", state));
@@ -110,7 +110,7 @@ class TacticalLangKeysTest {
             keys.add(page.nameKey());
         }
         keys.add(TacticalPage.TAB_TOOLTIP_KEY);
-        // ADR-0131's target viewport captions.
+        // ADR-0134's target viewport captions.
         for (TargetViewportCaption caption : TargetViewportCaption.values()) {
             keys.add(caption.key());
         }

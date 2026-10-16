@@ -123,7 +123,7 @@ public final class DecoyContactMerge {
     }
 
     /**
-     * The facts a decoy copies from its launcher (ADR-0130): each contributor here describes the launcher, and what it
+     * The facts a decoy copies from its launcher (ADR-0133): each contributor here describes the launcher, and what it
      * says is written into the decoy's truth. Production passes the hull silhouette contributor, so a decoy carries the
      * silhouette field every classified hull carries, and its shape is its launcher's. Empty by default.
      *

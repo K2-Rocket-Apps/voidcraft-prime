@@ -11,7 +11,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * The radar globe in a rectangle of a screen: the Tactical console's Plot page drawn in three dimensions (ADR-0131
+ * The radar globe in a rectangle of a screen: the Tactical console's Plot page drawn in three dimensions (ADR-0134
  * Amendment 1), with the seat HUD's own pen so the console's globe and the cockpit's read alike.
  *
  * <p>It draws a {@link PlotGlobe} picture and nothing else: rings for the equator and two latitudes either side, a

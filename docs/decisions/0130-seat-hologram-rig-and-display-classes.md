@@ -118,7 +118,7 @@ The fold that produces these values is `SeatHudModel`, which is pure and tested.
   - A contact stack of up to five rows from `OverlayContacts`. A decoy reported as a contact is listed exactly as a
     contact with the same fields (ADR-0041).
   - T2, the real 3D target hull from a disclosed `HULL_SILHOUETTE`, is milestone M-E
-    ([ADR-0130](0130-hull-silhouette-knowledge-field.md)): once a contact's shell has been sent, the glass draws its
+    ([ADR-0133](0133-hull-silhouette-knowledge-field.md)): once a contact's shell has been sent, the glass draws its
     outline in the glyph's place.
 - **Status strip.** Mode tabs, shield, power and cooling bars, NO POWER when the plant reports nothing, and the
   ship's alert ticker (`ShipAlertDrawing`).

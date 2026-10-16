@@ -281,7 +281,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/render-hull-shapes.py` generates (ADR-0130 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
-- **Hull silhouettes** ([ADR-0130](docs/decisions/0130-hull-silhouette-knowledge-field.md), milestone M-E): a contact
+- **Hull silhouettes** ([ADR-0133](docs/decisions/0133-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)
   and chosen and rate-limited by `HullSilhouetteReplicator`. A decoy wears its launcher's shell. The seat's target glass
@@ -577,10 +577,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The Tactical console's fourth page, **Target** (number key 4), draws the designated contact as a turning hologram:
-  its disclosed shell (ADR-0130) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
-  ([ADR-0131](docs/decisions/0131-tactical-v3-target-page.md)). `verification/tactical-banks/capture.sh` photographs it.
+  its disclosed shell (ADR-0133) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
+  ([ADR-0134](docs/decisions/0134-tactical-v3-target-page.md)). `verification/tactical-banks/capture.sh` photographs it.
   Its Plot page's **3D globe** key draws the same report on a north-up radar globe (`GlobeProjector`, `PlotGlobe`;
-  ADR-0131 Amendment 1); the 2D plot stays the default.
+  ADR-0134 Amendment 1); the 2D plot stays the default.
 - Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
   bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
   [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its

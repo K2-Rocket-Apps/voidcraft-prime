@@ -6,7 +6,7 @@ import java.util.Objects;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
-/** Bounded wire form of one contact's exterior shell, as one observer is told it (ADR-0130). */
+/** Bounded wire form of one contact's exterior shell, as one observer is told it (ADR-0133). */
 public final class HullSilhouettePacket {
 
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "hull_silhouette");

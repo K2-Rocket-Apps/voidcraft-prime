@@ -55,7 +55,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0130 end to end on the server side: a real hull's blocks, read through the Ship API's section reads, become an
+ * ADR-0133 end to end on the server side: a real hull's blocks, read through the Ship API's section reads, become an
  * exterior shell; the disclosure matrix decides which observers are owed one, at what resolution; the replication sends
  * it once, after it settles, and again only when the hull changes; and a decoy wears its launcher's shell exactly.
  */

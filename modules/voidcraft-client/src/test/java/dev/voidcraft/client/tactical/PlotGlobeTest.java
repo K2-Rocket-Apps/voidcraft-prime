@@ -17,7 +17,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0131 Amendment 1: the Tactical console's globe is north up, as its 2D plot is, and claims no height. */
+/** ADR-0134 Amendment 1: the Tactical console's globe is north up, as its 2D plot is, and claims no height. */
 class PlotGlobeTest {
 
     @Test

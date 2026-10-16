@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The wireframe of a disclosed contact shell (ADR-0130): the edges where its exposed surface turns a corner, so a
+ * The wireframe of a disclosed contact shell (ADR-0133): the edges where its exposed surface turns a corner, so a
  * flat run of plating is one outline and not a grid of cells. Pure and engine-agnostic; built once per shell a client
  * is sent, never per frame.
  *

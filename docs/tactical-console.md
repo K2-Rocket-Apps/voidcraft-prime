@@ -65,11 +65,11 @@ keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
 ## Target page
 
 Number key 4, or the fourth tab on the alert band, shows the designated target as a turning hologram
-([ADR-0131](decisions/0131-tactical-v3-target-page.md), plan Phase 4b). Everything on the page comes from this
+([ADR-0134](decisions/0134-tactical-v3-target-page.md), plan Phase 4b). Everything on the page comes from this
 seat's own sensor report, locks and silhouette store; the page sends nothing.
 
 - **Left:** the projector (`TargetProjector`, the same drawing as the command seat's target glass).
-  - Once the server has sent the contact's own exterior shell ([ADR-0130](decisions/0130-hull-silhouette-knowledge-field.md)),
+  - Once the server has sent the contact's own exterior shell ([ADR-0133](decisions/0133-hull-silhouette-knowledge-field.md)),
     it shows that shell, captioned **SHAPE RESOLVED**.
   - Until then it shows the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**.
   - Otherwise it is empty, and the caption agrees with the read-out: **TARGET LOST**, **NO TARGET DESIGNATED** or
@@ -84,7 +84,7 @@ seat's own sensor report, locks and silhouette store; the page sends nothing.
 
 The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **3D globe** key, in
 the designation row's third place, draws the same report on a radar globe instead
-([ADR-0131 Amendment 1](decisions/0131-tactical-v3-target-page.md#amendment-1-2026-10-14-the-plot-pages-radar-globe)),
+([ADR-0134 Amendment 1](decisions/0134-tactical-v3-target-page.md#amendment-1-2026-10-14-the-plot-pages-radar-globe)),
 and **2D plot** turns back. The choice is local to the screen and sends nothing.
 
 - **Left:** the globe (`GlobeProjector`, the command seat's dash globe drawn in a rectangle). It is north up, like

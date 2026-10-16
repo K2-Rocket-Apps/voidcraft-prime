@@ -158,7 +158,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private int zoom = ViewZoom.minimum();
     private Button zoomButton;
     /**
-     * The Plot page's 2D/3D key (ADR-0131 Amendment 1), in the zoom's place, which only the View shows: the plot
+     * The Plot page's 2D/3D key (ADR-0134 Amendment 1), in the zoom's place, which only the View shows: the plot
      * page is never open under the View, so the two never show together.
      */
     private Button globeButton;
@@ -990,7 +990,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     /**
-     * The Plot page as a radar globe (ADR-0131 Amendment 1): this seat's own report on a north-up globe about the
+     * The Plot page as a radar globe (ADR-0134 Amendment 1): this seat's own report on a north-up globe about the
      * operator, on the left, and its contacts as rows on the right, nearest the designated and the locked first. It
      * is the same report the 2D plot draws, placed only where its disclosed fields put each contact.
      */

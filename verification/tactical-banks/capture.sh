@@ -250,10 +250,10 @@ check(any("PAGE TARGET" in l for l in tp) and any("TARGETPAGE designated=true" i
 shape = [l for l in beats.get("target-shape", []) if "TARGETPAGE" in l]
 check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
       "seven seconds later the drone's own disclosed shell was in the client's store and the report entitled the page "
-      "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0130) "
+      "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0133) "
       f"({shape[-1] if shape else 'no line'})")
 
-# 5c. The Plot page's radar globe (ADR-0131 Amendment 1), then back to the 2D plot.
+# 5c. The Plot page's radar globe (ADR-0134 Amendment 1), then back to the 2D plot.
 pg = beats.get("plot-globe", [])
 check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.globe.show pressed" in l for l in pg),
       "number key 2 showed the Plot page and its 3D globe key was live and pressed")

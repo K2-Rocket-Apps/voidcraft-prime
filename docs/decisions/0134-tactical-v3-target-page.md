@@ -1,4 +1,4 @@
-# ADR-0131: Tactical targeting interface v3, slice 1: the Target page
+# ADR-0134: Tactical targeting interface v3, slice 1: the Target page
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with its pull request. The owner signs off from
   real-client stills of the page.
@@ -10,8 +10,8 @@
   - [ADR-0050](0050-tactical-console-information-design-and-readiness-channel.md) and
     [ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md): the console and its pages;
   - [ADR-0119](0119-operations-console.md): the page tabs and number keys;
-  - [ADR-0127](0127-seat-hologram-rig-and-display-classes.md): the seat HUD's pen and class glyph;
-  - [ADR-0130](0130-hull-silhouette-knowledge-field.md): the disclosed hull shell.
+  - [ADR-0130](0130-seat-hologram-rig-and-display-classes.md): the seat HUD's pen and class glyph;
+  - [ADR-0133](0133-hull-silhouette-knowledge-field.md): the disclosed hull shell.
 
 ## Context
 
@@ -20,7 +20,7 @@ too large for one reviewable change, and most of it is presentation the owner mu
 no counterpart today is the 3D target viewport: the console shows the target only as text.
 
 The seat HUD already draws the designated target as a turning hologram from disclosed data. It uses the class
-glyph, then the contact's own shell once ADR-0130 has sent it. The Tactical console reads the same report from the
+glyph, then the contact's own shell once ADR-0133 has sent it. The Tactical console reads the same report from the
 same kind of seat. The viewport can therefore be the seat HUD's drawing, given a rectangle on the console.
 
 ## Decision
@@ -129,7 +129,7 @@ page, where the 2D plot is today. The plan's full relayout, with the globe in a 
 
 ### A2. The same picture as the command seat's globe, north up
 
-- `PlotGlobe` is ADR-0127's `RadarGlobe` turned north up, because the 2D plot beside it is north up and the console
+- `PlotGlobe` is ADR-0130's `RadarGlobe` turned north up, because the 2D plot beside it is north up and the console
   has no chair facing to turn it by.
 - It is seen from above and behind at a fixed 28-degree tilt.
 - **It places only what `RadarGlobe` places:**

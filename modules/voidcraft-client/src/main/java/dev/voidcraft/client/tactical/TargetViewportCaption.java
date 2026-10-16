@@ -1,7 +1,7 @@
 package dev.voidcraft.client.tactical;
 
 /**
- * What the Tactical console's target viewport says it is showing (ADR-0131), so the caption never claims more than the
+ * What the Tactical console's target viewport says it is showing (ADR-0134), so the caption never claims more than the
  * seat's own report does, and never contradicts the read-out beside it ({@link TargetStatus}).
  */
 public enum TargetViewportCaption {
@@ -14,7 +14,7 @@ public enum TargetViewportCaption {
     NONE("voidcraft.tactical.target.none"),
     /** The class glyph: the contact's own shape has not been disclosed. */
     CLASS("voidcraft.tactical.target.class"),
-    /** The contact's own disclosed exterior shell (ADR-0130). */
+    /** The contact's own disclosed exterior shell (ADR-0133). */
     SHAPE("voidcraft.tactical.target.shape");
 
     private final String key;

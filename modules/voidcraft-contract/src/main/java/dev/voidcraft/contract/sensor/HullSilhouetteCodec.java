@@ -11,7 +11,7 @@ import java.util.BitSet;
 import java.util.Objects;
 
 /**
- * The {@code voidcraft:hull_silhouette} payload (ADR-0130): one contact's shell, strict both ways.
+ * The {@code voidcraft:hull_silhouette} payload (ADR-0133): one contact's shell, strict both ways.
  *
  * <p>Layout: an int version; the contact token (long); the three sizes (unsigned bytes, 1 to 32); a format byte; then
  * the cells. Format {@link #RAW} is the grid's bits, eight to a byte in grid order. Format {@link #RUNS} is the grid in
