@@ -1,0 +1,26 @@
+{
+  "tree": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime",
+  "harness": "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime\\verification\\issue-426-thruster-vfx\\ThrusterVfxCapture.java.txt",
+  "platform": "Windows",
+  "python": "3.14.7",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "display": "host",
+  "expected_renderer": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "command": [
+    "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot\\bin\\java.exe",
+    "-classpath",
+    "C:\\Users\\kihi2024\\.codex\\worktrees\\issue-427-bridge-kit\\voidcraft-prime\\gradle\\wrapper\\gradle-wrapper.jar",
+    "org.gradle.wrapper.GradleWrapperMain",
+    "runClient",
+    "--no-daemon",
+    "--console=plain"
+  ],
+  "marker_tag": "THRUSTERVFX",
+  "world_name": "thruster-vfx-review-20261014T223331Z-fb30a633",
+  "started_utc": "2026-10-14T22:33:31.716486+00:00",
+  "provenance": {
+    "staged_harness_sha256": "fe4df869bfc5382f5a6a2c882259f2ab928f0b25d303509d6c964cfa86584b5a",
+    "asset_pipeline_index_sha256": "b3aa44d2b9b4270f884edc7b8e6f01609a0f794b68a4f5abde50ead069449c05",
+    "git_head": "2f9fa275df8e3eaeeb80cedf073a6cc4fc5ba69b"
+  }
+}

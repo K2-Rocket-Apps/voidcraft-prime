@@ -157,7 +157,7 @@ table:
 | `AFTER_TRANSLUCENT` | 60 | Beams | additive | `WeaponBeamRenderer` |
 | `AFTER_TRANSLUCENT` | 70 | Impacts and explosions | additive | `ImpactRenderer` |
 | `AFTER_TRANSLUCENT` | 80 | Component damage (future, #259) | additive | — |
-| `AFTER_TRANSLUCENT` | 90 | Seat hologram rig, the local player's own seat only ([ADR-0127](0127-seat-hologram-rig-and-display-classes.md)) | additive, depth test, no depth write | `SeatHoloRenderer` |
+| `AFTER_TRANSLUCENT` | 90 | Seat hologram rig, the local player's own seat only ([ADR-0130](0130-seat-hologram-rig-and-display-classes.md)) | additive, depth test, no depth write | `SeatHoloRenderer` |
 | `LAST` | 10 | Post composite (optional, #260) | — | — |
 
 The alpha-blended shield pass runs before the additive passes, which commute. The foundation keeps

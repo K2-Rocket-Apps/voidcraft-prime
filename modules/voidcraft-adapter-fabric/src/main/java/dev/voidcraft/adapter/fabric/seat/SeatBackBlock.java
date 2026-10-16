@@ -22,7 +22,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * A chair's backrest (ADR-0125): the cell above a {@link CommandSeatBlock}. It carries nothing of its own — no
+ * A chair's backrest (ADR-0128): the cell above a {@link CommandSeatBlock}. It carries nothing of its own — no
  * station, no block entity, no item — and goes when its seat goes. It wears its seat's alert level, so the crown and
  * status strips light with the rest of the chair, and using it sits the player down exactly as the seat does.
  */
@@ -58,8 +58,16 @@ public final class SeatBackBlock extends Block {
                 .setValue(FACING, neighbour.getValue(CommandSeatBlock.FACING));
     }
 
+    /** What the crosshair picks: the space over the seat pan too, so looking at the chair's back or pan sits. */
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SeatShapes.backPick(state.getValue(FACING));
+    }
+
+    /** What bodies collide with: the backrest and headrest only. */
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) {
         return SeatShapes.back(state.getValue(FACING));
     }
 

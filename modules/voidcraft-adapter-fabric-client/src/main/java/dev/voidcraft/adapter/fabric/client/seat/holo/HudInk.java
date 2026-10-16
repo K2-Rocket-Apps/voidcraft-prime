@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 
 /**
- * The seated HUD's pen (ADR-0127 Amendment 1): light drawn the way a projection is, additive, a crisp one-pixel core
+ * The seated HUD's pen (ADR-0130 Amendment 1): light drawn the way a projection is, additive, a crisp one-pixel core
  * over a soft halo, and text at a whole multiple of the font's own pixels, so nothing on the HUD is blurred.
  *
  * <p>Coordinates are the GUI's pixels. One real pixel is {@link #px} of them, so a line is one real pixel wide at

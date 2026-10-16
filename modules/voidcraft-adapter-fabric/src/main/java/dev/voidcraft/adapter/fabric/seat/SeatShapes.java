@@ -15,6 +15,8 @@ final class SeatShapes {
 
     private static final Map<Direction, VoxelShape> LOWER = new EnumMap<>(Direction.class);
     private static final Map<Direction, VoxelShape> UPPER = new EnumMap<>(Direction.class);
+    private static final Map<Direction, VoxelShape> LOWER_PICK = new EnumMap<>(Direction.class);
+    private static final Map<Direction, VoxelShape> UPPER_PICK = new EnumMap<>(Direction.class);
 
     static {
         for (Direction facing : Direction.Plane.HORIZONTAL) {
@@ -27,6 +29,8 @@ final class SeatShapes {
                     box(facing, 13, 7.75, 1.25, 15.5, 9.75, 11.25),
                     box(facing, 2.5, 7, 10, 13.5, 16, 14)));
             UPPER.put(facing, box(facing, 2.5, 0, 10, 13.5, 10, 14));
+            LOWER_PICK.put(facing, box(facing, 1, 0, 1, 15, 16, 16));
+            UPPER_PICK.put(facing, box(facing, 1, 0, 4, 15, 16, 16));
         }
     }
 
@@ -39,6 +43,19 @@ final class SeatShapes {
 
     static VoxelShape back(Direction facing) {
         return UPPER.get(facing);
+    }
+
+    /**
+     * What the crosshair picks on the lower half: the cell less a pixel at each side and the front, so a right-click
+     * on the pan, the gap under the armrests or the stem sits the player down. Collision keeps the silhouette.
+     */
+    static VoxelShape seatPick(Direction facing) {
+        return LOWER_PICK.get(facing);
+    }
+
+    /** What the crosshair picks on the upper half: the backrest, the headrest and the space over the seat pan. */
+    static VoxelShape backPick(Direction facing) {
+        return UPPER_PICK.get(facing);
     }
 
     /**

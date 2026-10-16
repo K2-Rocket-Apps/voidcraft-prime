@@ -2,6 +2,7 @@ package dev.voidcraft.model.celestial;
 
 import dev.voidcraft.model.space.WorldVector;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * What a client is told about one celestial object: a direction, an apparent size, and a level of
@@ -30,6 +31,8 @@ import java.util.Objects;
  * @param angularRadiusRadians the object's apparent radius; positive
  * @param lod how much of it to draw
  * @param appearance which look to draw it with; chosen by content data, never by the client
+ * @param presentation how a star, planet or moon is drawn and turned (ADR-0126 D2); empty for everything
+ *     else, and for a body too small to show any of it
  */
 public record CelestialProjection(
         CelestialKey key,
@@ -37,7 +40,8 @@ public record CelestialProjection(
         WorldVector direction,
         double angularRadiusRadians,
         SpaceLod lod,
-        SkyAppearance appearance) {
+        SkyAppearance appearance,
+        Optional<BodyPresentation> presentation) {
 
     /** How far a unit direction may drift from unit length before it is refused. */
     public static final double UNIT_TOLERANCE = 1.0e-9;
@@ -57,10 +61,31 @@ public record CelestialProjection(
             WorldVector direction,
             double angularRadiusRadians,
             SpaceLod lod) {
-        this(key, kind, direction, angularRadiusRadians, lod, SkyAppearance.DEFAULT);
+        this(key, kind, direction, angularRadiusRadians, lod, SkyAppearance.DEFAULT, Optional.empty());
+    }
+
+    /**
+     * A projection with no presentation, for everything but stars, planets and moons.
+     *
+     * @param key which object this is
+     * @param kind what it is
+     * @param direction a unit vector in world axes from the observer towards the object
+     * @param angularRadiusRadians the object's apparent radius; positive
+     * @param lod how much of it to draw
+     * @param appearance which look to draw it with
+     */
+    public CelestialProjection(
+            CelestialKey key,
+            CelestialKind kind,
+            WorldVector direction,
+            double angularRadiusRadians,
+            SpaceLod lod,
+            SkyAppearance appearance) {
+        this(key, kind, direction, angularRadiusRadians, lod, appearance, Optional.empty());
     }
 
     public CelestialProjection {
+        Objects.requireNonNull(presentation, "presentation");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(direction, "direction");
@@ -76,5 +101,13 @@ public record CelestialProjection(
                     "angularRadiusRadians must be positive and finite, got "
                             + angularRadiusRadians);
         }
+    }
+
+    /**
+     * @param newPresentation how the body is drawn
+     * @return this projection with that presentation
+     */
+    public CelestialProjection withPresentation(Optional<BodyPresentation> newPresentation) {
+        return new CelestialProjection(key, kind, direction, angularRadiusRadians, lod, appearance, newPresentation);
     }
 }

@@ -76,6 +76,7 @@ final class StrakePower {
      * @param sources the reactor cores
      */
     void flood(Collection<BlockCell> sources) {
+        powered.clear();
         ArrayDeque<BlockCell> queue = new ArrayDeque<>();
         for (BlockCell source : sources) {
             if (node(source) && powered.add(source)) {

@@ -12,7 +12,7 @@ import java.util.Optional;
  *
  * <p>{@link #standard()} gives every built-in console role its baseline: Damage Control its repair hand, and
  * Captain, Helm, Tactical, Engineering and Science the order-carrying hand, as does a single-seat ship's Conn
- * (ADR-0126), so a crew member can be ordered to her one seat. A role behaviour (Issue #45) or an
+ * (ADR-0129), so a crew member can be ordered to her one seat. A role behaviour (Issue #45) or an
  * enemy command (Issue #46) {@link #with replaces} one; nothing else about the framework changes.
  */
 public final class CrewRolePolicies {

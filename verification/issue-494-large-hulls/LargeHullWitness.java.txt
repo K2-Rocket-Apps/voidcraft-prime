@@ -1,0 +1,323 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.concurrent.atomic.AtomicReference;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBi;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/** Temporary witness installed only in generated development outputs; never shipped. */
+public final class LargeHullWitness implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/large-hull-witness");
+    private static final String HULL = System.getProperty("voidcraft.hullWitnessShip", "strake");
+    private static final AtomicReference<Census> SERVER = new AtomicReference<>();
+    private static final AtomicReference<Target> TARGET = new AtomicReference<>();
+    private static final String[] SHOTS = {"starboard-high", "port-high", "bow-quarter", "dorsal"};
+    private static Phase phase = Phase.TITLE;
+    private static int delay;
+    private static int elapsed;
+    private static int shot;
+    private static int retries;
+    private static boolean ready;
+    private static long id;
+    private static AABBi extent;
+    private static Census clientCensus;
+    private static boolean finding;
+
+    private enum Phase { TITLE, JOIN, BUILD, FIND, VERIFY, AIM, SHOT, EXIT }
+    private record Target(long id, AABBi extent) { }
+    private record Census(int blocks, String digest, Set<String> solid, Set<String> active) {
+        Census { solid = Set.copyOf(solid); active = Set.copyOf(active); }
+    }
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(LargeHullWitness::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                String text = message.getString();
+                LOG.info("HULLWITNESS chat {}", text);
+                if (text.contains("spawned as ship#") || text.contains(" is yours:")
+                        || text.contains("): RUNNING")) {
+                    ready = true;
+                }
+                if (text.contains("FAILED at")) {
+                    fail("build refused: " + text);
+                }
+            }
+        });
+        LOG.info("HULLWITNESS installed ship={} reload=false remesh=false", HULL);
+    }
+
+    private static void tick(Minecraft mc) {
+        GLFW.glfwHideWindow(mc.getWindow().getWindow());
+        if (delay-- > 0) {
+            return;
+        }
+        try {
+            switch (phase) {
+                case TITLE -> {
+                    if (mc.screen instanceof AccessibilityOnboardingScreen) {
+                        mc.options.onboardAccessibility = false;
+                        mc.setScreen(new TitleScreen());
+                    } else if (mc.screen instanceof TitleScreen) {
+                        LOG.info("HULLWITNESS GPU {} / {}", GL11.glGetString(GL11.GL_VENDOR),
+                                GL11.glGetString(GL11.GL_RENDERER));
+                        mc.options.pauseOnLostFocus = false;
+                        GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), 1280, 720);
+                        mc.createWorldOpenFlows().createFreshLevel("hull-" + HULL,
+                                new LevelSettings("Hull witness", GameType.CREATIVE, false, Difficulty.PEACEFUL,
+                                        true, new GameRules(), WorldDataConfiguration.DEFAULT),
+                                new WorldOptions(152L, false, false), registries -> registries
+                                        .registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                                        .createWorldDimensions());
+                        phase = Phase.JOIN;
+                    }
+                }
+                case JOIN -> {
+                    if (mc.player != null && mc.level != null) {
+                        command(mc, "gamerule doDaylightCycle false");
+                        command(mc, "gamerule doWeatherCycle false");
+                        command(mc, "gamerule doMobSpawning false");
+                        command(mc, "time set noon");
+                        phase = Phase.BUILD;
+                        delay = 40;
+                    }
+                }
+                case BUILD -> {
+                    command(mc, capital() ? "voidcraftdev scenario sandbox ship " + HULL
+                            : "voidcraftdev ship spawn " + HULL);
+                    phase = Phase.FIND;
+                    delay = 100;
+                }
+                case FIND -> {
+                    if (++elapsed > 18_000) {
+                        fail("build timed out");
+                        return;
+                    }
+                    if (capital() && elapsed % 200 == 0) {
+                        command(mc, "voidcraftdev scenario status");
+                    }
+                    if (!ready) {
+                        return;
+                    }
+                    if (!finding) {
+                        finding = true;
+                        var dimension = mc.level.dimension();
+                        mc.getSingleplayerServer().execute(() -> {
+                            var level = mc.getSingleplayerServer().getLevel(dimension);
+                            Ship largest = null;
+                            long volume = 0;
+                            for (Ship ship : ValkyrienSkies.getShipsIntersecting(level,
+                                    new AABBd(-2000, -500, -2000, 2000, 1000, 2000))) {
+                                AABBic box = ship.getShipAABB();
+                                if (box != null && box.maxZ() - box.minZ() >= minimumLength()) {
+                                    long candidate = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY())
+                                            * (box.maxZ() - box.minZ());
+                                    if (candidate > volume) {
+                                        largest = ship;
+                                        volume = candidate;
+                                    }
+                                }
+                            }
+                            if (largest != null) {
+                                TARGET.set(new Target(largest.getId(), new AABBi(largest.getShipAABB())));
+                            }
+                        });
+                        return;
+                    }
+                    Target target = TARGET.get();
+                    if (target != null && ValkyrienSkies.getShipById(mc.level, target.id()) != null) {
+                        id = target.id();
+                        extent = new AABBi(target.extent());
+                        LOG.info("HULLWITNESS authoritative target {} id={} bounds={}", HULL, id, extent);
+                        command(mc, "gamemode spectator");
+                        mc.options.hideGui = true;
+                        phase = Phase.VERIFY;
+                        delay = 120;
+                    }
+                }
+                case VERIFY -> {
+                    if (clientCensus == null) {
+                        clientCensus = census(mc.level, id, extent);
+                        var dimension = mc.level.dimension();
+                        mc.getSingleplayerServer().execute(() -> {
+                            var level = mc.getSingleplayerServer().getLevel(dimension);
+                            Ship authoritative = ValkyrienSkies.getShipById(level, id);
+                            SERVER.set(census(level, id, new AABBi(authoritative.getShipAABB())));
+                        });
+                        return;
+                    }
+                    Census authoritative = SERVER.get();
+                    if (authoritative == null) {
+                        return;
+                    }
+                    Set<String> missing = new HashSet<>(clientCensus.solid());
+                    missing.removeAll(clientCensus.active());
+                    boolean pass = authoritative.blocks() == clientCensus.blocks()
+                            && authoritative.digest().equals(clientCensus.digest())
+                            && authoritative.solid().equals(clientCensus.solid())
+                            && authoritative.active().equals(clientCensus.active()) && missing.isEmpty()
+                            && authoritative.blocks() == expectedBlocks();
+                    if (!pass && retries++ < 20) {
+                        extent = new AABBi(ValkyrienSkies.getShipById(mc.level, id).getShipAABB());
+                        clientCensus = census(mc.level, id, extent);
+                        delay = 20;
+                        return;
+                    }
+                    LOG.info("HULLWITNESS {} {} serverBlocks={} clientBlocks={} serverActive={} clientActive={} missing={}",
+                            pass ? "PASS" : "FAIL", HULL, authoritative.blocks(), clientCensus.blocks(),
+                            authoritative.active().size(), clientCensus.active().size(), missing);
+                    LOG.info("HULLWITNESS SHA256 server={} client={}", authoritative.digest(), clientCensus.digest());
+                    if (!pass) {
+                        // Keep photographing the actual failure for the before evidence, then exit with FAIL in the log.
+                        LOG.error("HULLWITNESS MEMBERSHIP server={} client={}", authoritative.active(), clientCensus.active());
+                    }
+                    phase = Phase.AIM;
+                }
+                case AIM -> {
+                    aim(mc, shot);
+                    phase = Phase.SHOT;
+                    delay = 60;
+                }
+                case SHOT -> {
+                    String name = HULL + "-" + SHOTS[shot];
+                    Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), ignored -> { });
+                    LOG.info("HULLWITNESS SHOT {}", name);
+                    if (++shot < SHOTS.length) {
+                        phase = Phase.AIM;
+                    } else {
+                        phase = Phase.EXIT;
+                        delay = 40;
+                    }
+                }
+                case EXIT -> {
+                    LOG.info("HULLWITNESS DONE {}", HULL);
+                    mc.stop();
+                }
+            }
+        } catch (Throwable failure) {
+            LOG.error("HULLWITNESS FAIL exception", failure);
+            mc.stop();
+        }
+    }
+
+    private static boolean capital() {
+        return HULL.equals("tempest") || HULL.equals("cosco");
+    }
+
+    private static int minimumLength() {
+        return switch (HULL) { case "cosco" -> 523; case "tempest" -> 259; case "strake" -> 99; default -> 35; };
+    }
+
+    private static int expectedBlocks() {
+        // Capital plans retain the assembler's 49-block plate; the smaller plans replace it.
+        return switch (HULL) {
+            case "cosco" -> 1_180_242 + 49;
+            case "tempest" -> 243_707 + 49;
+            case "strake" -> 10_782;
+            case "endeavour" -> 2_410;
+            default -> throw new IllegalArgumentException(HULL);
+        };
+    }
+
+    private static Census census(Level level, long shipId, AABBic box) {
+        Ship ship = ValkyrienSkies.getShipById(level, shipId);
+        if (ship == null) {
+            throw new IllegalStateException("ship absent on " + (level.isClientSide ? "client" : "server"));
+        }
+        Set<String> active = new HashSet<>();
+        Set<String> solid = new HashSet<>();
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+        ship.getActiveChunksSet().forEach((x, z) -> active.add(x + "," + z));
+        int blocks = 0;
+        for (int cx = box.minX() >> 4; cx <= (box.maxX() - 1) >> 4; cx++) {
+            for (int cz = box.minZ() >> 4; cz <= (box.maxZ() - 1) >> 4; cz++) {
+                var chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
+                if (chunk == null) {
+                    continue;
+                }
+                for (int sy = box.minY() >> 4; sy <= (box.maxY() - 1) >> 4; sy++) {
+                    var section = chunk.getSection(level.getSectionIndexFromSectionY(sy));
+                    if (section.hasOnlyAir()) {
+                        continue;
+                    }
+                    for (int x = Math.max(box.minX(), cx << 4); x < Math.min(box.maxX(), (cx + 1) << 4); x++) {
+                        for (int y = Math.max(box.minY(), sy << 4); y < Math.min(box.maxY(), (sy + 1) << 4); y++) {
+                            for (int z = Math.max(box.minZ(), cz << 4); z < Math.min(box.maxZ(), (cz + 1) << 4); z++) {
+                                if (!section.getBlockState(x & 15, y & 15, z & 15).isAir()) {
+                                    blocks++;
+                                    solid.add(cx + "," + cz);
+                                    String cell = x + "," + y + "," + z + "="
+                                            + section.getBlockState(x & 15, y & 15, z & 15) + "\n";
+                                    digest.update(cell.getBytes(StandardCharsets.UTF_8));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return new Census(blocks, HexFormat.of().formatHex(digest.digest()), solid, active);
+    }
+
+    private static void aim(Minecraft mc, int view) {
+        ClientShip ship = (ClientShip) ValkyrienSkies.getShipById(mc.level, id);
+        double span = Math.max(extent.maxX() - extent.minX(), extent.maxZ() - extent.minZ());
+        Vector3d look = new Vector3d((extent.minX() + extent.maxX()) / 2.0,
+                (extent.minY() + extent.maxY()) / 2.0, (extent.minZ() + extent.maxZ()) / 2.0);
+        double[][] offsets = {{-0.55, 0.32, 0.06}, {0.55, 0.32, 0.06}, {-0.42, 0.25, 0.7}, {0.02, 0.9, 0.0}};
+        Vector3d from = new Vector3d(look).add(offsets[view][0] * span, offsets[view][1] * span,
+                offsets[view][2] * span);
+        ship.getRenderTransform().getShipToWorld().transformPosition(from);
+        ship.getRenderTransform().getShipToWorld().transformPosition(look);
+        Vector3d direction = new Vector3d(look).sub(from);
+        double yaw = Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        double pitch = -Math.toDegrees(Math.atan2(direction.y, Math.hypot(direction.x, direction.z)));
+        command(mc, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.3f %.3f", from.x, from.y, from.z, yaw, pitch));
+    }
+
+    private static void command(Minecraft mc, String value) {
+        mc.player.connection.sendCommand(value);
+    }
+
+    private static void fail(String reason) {
+        LOG.error("HULLWITNESS FAIL {}", reason);
+        Minecraft.getInstance().stop();
+    }
+}
