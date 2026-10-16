@@ -7,15 +7,15 @@ package dev.voidcraft.client.tactical;
 public enum TargetViewportCaption {
 
     /** No report has reached this seat: the read-out says there is no picture. */
-    NO_PICTURE("voidcraft.tactical.target.no_picture"),
+    NO_PICTURE("voidcraft.tactical.target_view.caption.no_picture"),
     /** The seat has a designation its report no longer holds a contact for: the read-out says the target is lost. */
-    LOST("voidcraft.tactical.target.lost"),
+    LOST("voidcraft.tactical.target_view.caption.lost"),
     /** Nothing is designated. */
-    NONE("voidcraft.tactical.target.none"),
+    NONE("voidcraft.tactical.target_view.caption.none"),
     /** The class glyph: the contact's own shape has not been disclosed. */
-    CLASS("voidcraft.tactical.target.class"),
+    CLASS("voidcraft.tactical.target_view.caption.class"),
     /** The contact's own disclosed exterior shell (ADR-0133). */
-    SHAPE("voidcraft.tactical.target.shape");
+    SHAPE("voidcraft.tactical.target_view.caption.shape");
 
     private final String key;
 
