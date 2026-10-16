@@ -273,9 +273,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
-  hands them back ([ADR-0128](docs/decisions/0128-captain-console-claims.md), `ConsoleClaimsTest`).
+  hands them back ([ADR-0131](docs/decisions/0131-captain-console-claims.md), `ConsoleClaimsTest`).
   V while seated is the chase view behind the ship, over Valkyrien Skies' mounted camera (`SeatChaseView`,
-  `GameRendererSeatChaseMixin`; ADR-0125 Amendment 2).
+  `GameRendererSeatChaseMixin`; ADR-0128 Amendment 2).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
   In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are

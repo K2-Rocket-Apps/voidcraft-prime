@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A seated pilot's chase view (ADR-0125 Amendment 2). Valkyrien Skies mounts the camera of a player riding anything in
+ * A seated pilot's chase view (ADR-0128 Amendment 2). Valkyrien Skies mounts the camera of a player riding anything in
  * a shipyard by wrapping {@code LevelRenderer.prepareCullFrustum} in {@code renderLevel}: it sets the camera up again
  * in the ship's frame and turns the view by the ship's rotation, after the camera's own setup has run, so the chase
  * pose {@link CameraGravityMixin} set is lost.

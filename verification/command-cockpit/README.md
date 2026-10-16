@@ -44,7 +44,7 @@ next one.
 | 19-0 to 19-3 | Under fire |
 | 20–21 | POWER focus, then a sideways burn |
 | 22–23 | Third person, behind and in front (Valkyrien Skies' mounted camera stands well off the hull) |
-| 22c–22d | The seated chase view (V, ADR-0125 Amendment 2): behind her, then holding behind her through a yaw on the Helm's key, then V again back to the seat. Judged PASS/FAIL from the client's own camera; any FAIL fails the run |
+| 22c–22d | The seated chase view (V, ADR-0128 Amendment 2): behind her, then holding behind her through a yaw on the Helm's key, then V again back to the seat. Judged PASS/FAIL from the client's own camera; any FAIL fails the run |
 | 24–25 | The plant cut. The tour waits for the systems report to say no generation and no capacity |
 | 26–28 | Stand up: the fold, then standing |
 
