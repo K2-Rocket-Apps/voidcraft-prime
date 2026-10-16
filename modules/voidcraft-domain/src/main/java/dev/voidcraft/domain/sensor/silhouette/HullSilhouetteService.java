@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Every hull's exterior shell, built only for hulls somebody is asking about (ADR-0130).
+ * Every hull's exterior shell, built only for hulls somebody is asking about (ADR-0133).
  *
  * <p><b>Demand-driven.</b> A hull is scanned only after {@link #demand} names it, which the silhouette replication
  * does for the few contacts it would send one for; a hull nobody looks at costs nothing. A hull nobody has demanded for

@@ -925,7 +925,7 @@ class TacticalConsolePanelTest {
 
     @Test
     void aLongEngageLineStopsShortOfThePageTabs() {
-        // ADR-0131's fourth tab narrowed the band: a long end reason is cut short rather than run under the tabs.
+        // ADR-0134's fourth tab narrowed the band: a long end reason is cut short rather than run under the tabs.
         LockTracker locks = tracker();
         TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
                 Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());

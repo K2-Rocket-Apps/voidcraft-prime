@@ -104,7 +104,7 @@ class TacticalLangKeysTest {
             keys.add(page.nameKey());
         }
         keys.add(TacticalPage.TAB_TOOLTIP_KEY);
-        // ADR-0131's target viewport captions.
+        // ADR-0134's target viewport captions.
         for (TargetViewportCaption caption : TargetViewportCaption.values()) {
             keys.add(caption.key());
         }

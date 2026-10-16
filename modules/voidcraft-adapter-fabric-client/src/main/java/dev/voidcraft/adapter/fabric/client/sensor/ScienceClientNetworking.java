@@ -25,7 +25,7 @@ public final class ScienceClientNetworking {
                     }
                     client.execute(() -> ScienceClientState.accept(report));
                 });
-        // ADR-0130: a contact's exterior shell, sent once per change for the few contacts that warrant one.
+        // ADR-0133: a contact's exterior shell, sent once per change for the few contacts that warrant one.
         ClientPlayNetworking.registerGlobalReceiver(
                 HullSilhouettePacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {

@@ -4,7 +4,7 @@ import java.util.BitSet;
 import java.util.Objects;
 
 /**
- * A hull's exterior shell at one coarse resolution (ADR-0130): which cells of a small grid, laid over the hull's
+ * A hull's exterior shell at one coarse resolution (ADR-0133): which cells of a small grid, laid over the hull's
  * extent, hold structure that can be reached from outside. Never anything inside: a room, a deck or an interior wall
  * that no straight path of empty cells from outside reaches is not in it.
  *

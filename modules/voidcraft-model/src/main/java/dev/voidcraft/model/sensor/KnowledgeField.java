@@ -105,7 +105,7 @@ public enum KnowledgeField {
     COMBAT_STATUS,
 
     /**
-     * Whether the contact's exterior shape may be sent to this observer (ADR-0130, milestone M-E): an existence
+     * Whether the contact's exterior shape may be sent to this observer (ADR-0133, milestone M-E): an existence
      * flag from a classification scan up, the gate on the {@code voidcraft:hull_silhouette} channel. The shape itself
      * is never a contact field: it is an exterior-only voxel shell, sent once per change on that channel, coarse
      * (16 cells along the longest axis) at {@code BETTER} and finer (32) at {@code DEEP}. Appended last, as

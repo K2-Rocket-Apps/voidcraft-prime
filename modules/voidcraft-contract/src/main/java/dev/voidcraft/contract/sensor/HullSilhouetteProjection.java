@@ -5,7 +5,7 @@ import java.util.BitSet;
 import java.util.Objects;
 
 /**
- * One contact's exterior shape, as one observer is told it (ADR-0130): an exterior-only voxel shell on a small grid
+ * One contact's exterior shape, as one observer is told it (ADR-0133): an exterior-only voxel shell on a small grid
  * whose longest axis is the resolution the observer's scan earned, 16 cells at {@code BETTER} and 32 at {@code DEEP}.
  *
  * <p>Named by the observer's own contact token, like every per-observer fact (ADR-0031 D9). It carries no scale, no

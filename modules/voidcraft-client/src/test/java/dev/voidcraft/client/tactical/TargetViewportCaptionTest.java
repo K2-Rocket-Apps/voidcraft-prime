@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * The target viewport's caption says what the seat's own report says, and no more: the review of ADR-0131 found it
+ * The target viewport's caption says what the seat's own report says, and no more: the review of ADR-0134 found it
  * read NO TARGET DESIGNATED beside a read-out saying TARGET LOST or NO PICTURE.
  */
 class TargetViewportCaptionTest {

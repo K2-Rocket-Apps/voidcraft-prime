@@ -24,7 +24,7 @@ public enum TacticalPage {
 
     /**
      * The designated target as a turning hologram (plan Phase 4b, Tactical v3): its disclosed exterior shell once one
-     * was sent (ADR-0130), its class shape until then, beside the target's read-out and lock.
+     * was sent (ADR-0133), its class shape until then, beside the target's read-out and lock.
      */
     TARGET("voidcraft.tactical.page.target");
 

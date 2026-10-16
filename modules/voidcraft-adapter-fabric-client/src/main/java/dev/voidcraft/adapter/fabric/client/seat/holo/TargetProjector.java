@@ -19,7 +19,7 @@ import net.minecraft.client.gui.GuiGraphics;
  * Phase 4b, Tactical v3), drawn with the seat HUD's own pen so the two read alike.
  *
  * <p>Everything drawn is a field of the report it is given. The contact's disclosed exterior shell is drawn once the
- * server has sent one and that report still carries the field (ADR-0130, {@link HullSilhouetteClientState#shown});
+ * server has sent one and that report still carries the field (ADR-0133, {@link HullSilhouetteClientState#shown});
  * until then the class glyph is drawn, and the caption says the shape is not resolved. The colour is the disclosed
  * relation's, the size the disclosed size band's, and no orientation is drawn because none is disclosed: the model
  * turns about its own vertical. With no designated contact the projector is empty.

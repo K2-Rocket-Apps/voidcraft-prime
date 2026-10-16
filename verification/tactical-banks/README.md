@@ -40,7 +40,7 @@ press is a call a real mouse makes:
 | `forged-fire-all-bearing` | the FIRE ALL BEARING id sent although the key is greyed, as a modified client could | |
 | `port-bank-boresight` | the PORT PHASERS bank key, with no target | `05-port-bank-fired` |
 | `designate` | Next target until the drone is designated, then held until its lock is LOCKED | `06-target-locked` |
-| `target-page`, `target-shape` | number key 4 (ADR-0131's Target page), photographed at once and again 7 s later, with what the client's silhouette store holds for the designated contact; then key 3 back to Banks | `06b-target-page`, `06c-target-shape` |
+| `target-page`, `target-shape` | number key 4 (ADR-0134's Target page), photographed at once and again 7 s later, with what the client's silhouette store holds for the designated contact; then key 3 back to Banks | `06b-target-page`, `06c-target-shape` |
 | `fire-all-bearing`, `torpedo-salvo` | the two keys pressed | `07-…`, `08-…` |
 | `mount-key` | the first live FIRE key in the mount list | `09-mount-key` |
 | `pd-off`, `pd-auto` | PD OFF, then PD AUTO, each followed by `inspect component here voidcraft:pointdefense/mount` | `10-pd-off`, `11-pd-auto` |
@@ -63,7 +63,7 @@ Component facts come from the `inspect` replies.
 4. The PORT PHASERS key, with no target, fired all three port arrays along their facings (`FIRED 3`).
 5. The drone was designated and its lock reached `LOCKED`.
 5b. Number key 4 showed the Target page with the drone designated, and 7 s later the client's silhouette store
-   held the drone's own disclosed shell (ADR-0130), so the page draws its shape, not its class glyph.
+   held the drone's own disclosed shell (ADR-0133), so the page draws its shape, not its class glyph.
 6. FIRE ALL BEARING, now live:
    - the nose turret (`BEAM/BOW`) and the bow array (`PHASER/BOW`) each `FIRED 1`;
    - the port and starboard arrays are each `NOT_BEARING 3`;
@@ -78,7 +78,7 @@ Component facts come from the `inspect` replies.
 
 ## Last run — 2026-10-14, Target page PASS; 14 Banks checks out of date
 
-Run twice on this container (Xvfb, software rendering) for ADR-0131, at `04837da` and again at `e74f1dc` after the
+Run twice on this container (Xvfb, software rendering) for ADR-0134, at `04837da` and again at `e74f1dc` after the
 review fixes. Both runs gave the same result: 36 checks ok, 14 failed.
 
 **The Target page passed, both runs:**
@@ -97,7 +97,7 @@ Endeavour her own LIGHT phaser arrays, so:
 The torpedo-salvo key was not live with a target in either run; that was not investigated here.
 
 None of the 14 touches the Target page. Bringing the Banks assertions up to the Endeavour's current fit is a separate
-change, left for a follow-up rather than widening ADR-0131's.
+change, left for a follow-up rather than widening ADR-0134's.
 
 ## Run before — 2026-09-29, PASS (48 of 48)
 
