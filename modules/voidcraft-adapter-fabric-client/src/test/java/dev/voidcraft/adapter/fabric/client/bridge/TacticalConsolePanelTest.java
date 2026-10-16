@@ -21,6 +21,7 @@ import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalPage;
@@ -498,7 +499,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
                 TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
-                TacticalConsolePanel.engageSlot()));
+                TacticalConsolePanel.engageSlot(), TacticalConsolePanel.shieldPowerSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -611,6 +612,9 @@ class TacticalConsolePanelTest {
         }
         fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
                 Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        for (String key : List.of(ShieldPowerControl.OFF_LABEL_KEY, ShieldPowerControl.ON_LABEL_KEY)) {
+            fit(font, TacticalConsolePanel.shieldPowerSlot(), Component.translatable(key), misfits);
+        }
         // ADR-0087: ENGAGE ALL, and DISENGAGE while it runs.
         fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.engage_all"), misfits);
         fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.disengage"), misfits);
@@ -797,7 +801,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
                 TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
-                TacticalConsolePanel.engageSlot()));
+                TacticalConsolePanel.engageSlot(), TacticalConsolePanel.shieldPowerSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -863,7 +867,7 @@ class TacticalConsolePanelTest {
                 continue;
             }
             sawCondition = true;
-            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the ENGAGE ALL key");
+            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the shield ON/OFF key");
         }
         assertTrue(sawCondition, "the condition is still drawn, cut short");
     }

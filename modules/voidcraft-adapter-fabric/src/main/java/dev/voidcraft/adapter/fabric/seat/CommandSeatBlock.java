@@ -35,7 +35,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * A physical chair a player sits in to hold a station (ADR-0125): the Conn of a single-seat ship, or a crewed
+ * A physical chair a player sits in to hold a station (ADR-0128): the Conn of a single-seat ship, or a crewed
  * bridge's Captain's chair.
  *
  * <p>Two cells tall: this block is the seat, and carries the station, its block entity (an ordinary
@@ -116,8 +116,16 @@ public final class CommandSeatBlock extends BaseEntityBlock {
         return RenderShape.MODEL;
     }
 
+    /** What the crosshair picks: most of the cell, so a right-click anywhere on the chair sits the player down. */
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SeatShapes.seatPick(state.getValue(FACING));
+    }
+
+    /** What bodies collide with: the chair's own silhouette, so the step in front and the space round it are free. */
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) {
         return SeatShapes.seat(state.getValue(FACING));
     }
 

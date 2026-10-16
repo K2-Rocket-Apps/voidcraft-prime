@@ -1,0 +1,27 @@
+[04:38:26] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS installed ship=endeavour reload=false remesh=false
+[04:38:29] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS GPU NVIDIA Corporation / NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+[04:38:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doDaylightCycle is now set to: false
+[04:38:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doWeatherCycle is now set to: false
+[04:38:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doMobSpawning is now set to: false
+[04:38:40] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set the time to 6000
+[04:38:41] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Spawning the Endeavour as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[04:38:42] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Arena: x=-3 y=-59 z=49 (33 x 61 blocks, pads at y=-60; 15 chunks kept loaded)
+[04:38:44] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Endeavour built: 2362 blocks, 311 components discovered, 9 consoles bound
+[04:38:44] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Endeavour: crew at engineering
+[04:38:45] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+[04:38:45] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Endeavour: the setup engineer stood down; every console is free
+[04:38:45] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Endeavour spawned as ship#1 at cell(-3, -59, 49): 311 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 1 takes her away.
+[04:38:45] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Crews at stations. Phase: RUNNING
+[04:38:46] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS authoritative target endeavour id=4 bounds=(-28669965 128 12290026) < (-28669938 138 12290074)
+[04:38:46] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set own game mode to Spectator Mode
+[04:38:52] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS PASS endeavour serverBlocks=2410 clientBlocks=2410 serverActive=20 clientActive=20 missing=[]
+[04:38:52] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHA256 server=40846e65ecfaef882ed9a77e31627c4145b3aaff9144ed94ed1d8574f8410de1 client=40846e65ecfaef882ed9a77e31627c4145b3aaff9144ed94ed1d8574f8410de1
+[04:38:52] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -28.900000, -38.640000, 54.880000
+[04:38:55] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT endeavour-starboard-high
+[04:38:56] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 23.900000, -38.640000, 54.880000
+[04:38:59] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT endeavour-port-high
+[04:38:59] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -22.660000, -42.000000, 85.600000
+[04:39:02] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT endeavour-bow-quarter
+[04:39:02] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -1.540000, -10.800000, 52.000000
+[04:39:05] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT endeavour-dorsal
+[04:39:07] [Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS DONE endeavour

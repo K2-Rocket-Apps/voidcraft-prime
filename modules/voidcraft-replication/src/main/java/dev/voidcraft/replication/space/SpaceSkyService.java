@@ -7,6 +7,8 @@ import dev.voidcraft.domain.content.ActivationEvent;
 import dev.voidcraft.domain.content.ActivationManager;
 import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.LookTable;
+import dev.voidcraft.domain.content.VisualClearance;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.DiscoveryLedger;
@@ -31,6 +33,7 @@ import dev.voidcraft.domain.space.SpaceTransitionPipeline;
 import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
+import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
@@ -108,6 +111,8 @@ public final class SpaceSkyService {
     private final RegistryLimits registryLimits;
     private final ContentInterest contentInterest;
     private final AppearanceTable appearances = new AppearanceTable();
+    private final LookTable looks = new LookTable();
+    private List<VisualClearance.KeepClear> keepClear = List.of();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
     /** One cap for every durable record: object state, discoveries and vessel bindings (ADR-0109 D8). */
@@ -188,7 +193,7 @@ public final class SpaceSkyService {
         this.activation = new ActivationManager(contentInterest, stateTable, Blueprints::of);
         this.contentInterest.attach(activation);
         this.contentInterest.attachVessels(vessels);
-        this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
+        this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances, looks);
         this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
                 contentInterest::coalescingRevision);
         this.transitions = new SpaceTransitionPipeline(layout, activity,
@@ -435,6 +440,10 @@ public final class SpaceSkyService {
         vessels.install(newCatalog.vessels());
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
+        VisualClearance.Admission clearance = VisualClearance.admit(contents.looks(), registry, layout,
+                newCatalog.regions(), newCatalog.curated(), keepClear);
+        looks.replace(clearance.looks());
+        refusals.addAll(clearance.refusals());
         this.catalog = Optional.of(newCatalog);
         this.planner = newPlanner;
         this.plannedCells = cells;
@@ -563,6 +572,21 @@ public final class SpaceSkyService {
      */
     public void blockVocabulary(BlockVocabulary vocabulary) {
         this.blockVocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
+    }
+
+    /**
+     * Names places outside content that no drawn body may reach, such as the match arena (ADR-0126 D1). Takes effect
+     * at the next {@link #applyContent} or {@link #reloadContent}.
+     *
+     * @param places the places to keep clear
+     */
+    public void keepClear(List<VisualClearance.KeepClear> places) {
+        this.keepClear = List.copyOf(Objects.requireNonNull(places, "places"));
+    }
+
+    /** @return the looks content declared that stay clear of everything, by body */
+    public Map<CelestialKey, BodyLook> admittedLooks() {
+        return looks.all();
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */

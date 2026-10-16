@@ -47,6 +47,11 @@ public final class ThrusterPlumeCoordinator {
 
     private final Map<ShipKey, Delivered> delivered = new LinkedHashMap<>();
 
+    /** An engine remapping or lifecycle incarnation must not inherit a previous delivery origin/cursor. */
+    public void forget(ShipKey ship) {
+        delivered.remove(ship);
+    }
+
     /** Where one ship's current plume set comes from, asked only when it may be published. */
     @FunctionalInterface
     public interface PlumeSource {

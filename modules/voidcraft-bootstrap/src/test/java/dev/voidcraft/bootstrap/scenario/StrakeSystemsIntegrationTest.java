@@ -10,8 +10,6 @@ import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
-import dev.voidcraft.model.firecontrol.FireOutcome;
-import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.helm.AssistGains;
@@ -23,6 +21,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.StationRoles;
@@ -236,14 +235,52 @@ class StrakeSystemsIntegrationTest {
         assertTrue(read.shieldTally(drone.key()).hits() > hitsBefore,
                 "and the drone's shield takes the strike: " + read.shieldSummary(drone.key()));
 
-        // The torpedo tube: a launched round leaves her bow and is in flight.
-        int resultsBefore = harness.fireResults.resultsOf(gunner.session()).size();
-        ctx.crew().launch(gunner);
+        // Use the same guarded salvo path as Tactical's TORPEDOES and ENGAGE ALL.
+        ComponentKey launcher = read.components(strake.key(),
+                dev.voidcraft.domain.launcher.LauncherTypes.LAUNCHER_MOUNT)
+                .get(0).key();
+        // FIRE ALL can already have launched the tube; respect its real reload time before asking again.
+        harness.runUntil(rig.manager(), 500, () -> read.launcherReady(strake.key(), launcher));
+        assertTrue(read.launcherReady(strake.key(), launcher), "the powered tube finishes reloading");
+        int roundsBefore = read.roundsLoaded(strake.key());
+        int targetHits = read.damage(drone.key()).plans() + read.shieldTally(drone.key()).hits();
+        var launches = new java.util.ArrayList<dev.voidcraft.domain.projectile.ProjectileLaunchEvent>();
+        var impacts = new java.util.ArrayList<dev.voidcraft.domain.projectile.ProjectileImpactEvent>();
+        var duds = new java.util.ArrayList<dev.voidcraft.domain.projectile.ProjectileDudEvent>();
+        var observer = new dev.voidcraft.domain.projectile.ProjectileEffectHook() {
+            @Override
+            public void onLaunch(dev.voidcraft.domain.projectile.ProjectileLaunchEvent event) {
+                launches.add(event);
+            }
+
+            @Override
+            public void onImpact(dev.voidcraft.domain.projectile.ProjectileImpactEvent event) {
+                impacts.add(event);
+            }
+
+            @Override
+            public void onDud(dev.voidcraft.domain.projectile.ProjectileDudEvent event) {
+                duds.add(event);
+            }
+        };
+        harness.launchers.addEffectHook(observer);
+        harness.projectiles.addEffectHook(observer);
+        ctx.crew().bankKey(gunner, TacticalBankButtons.TORPEDO_SALVO);
         rig.run(10);
-        List<FireResult> results = harness.fireResults.resultsOf(gunner.session());
-        List<FireResult> fresh = results.subList(Math.min(resultsBefore, results.size()), results.size());
-        assertTrue(fresh.stream().anyMatch(result -> result.outcome() == FireOutcome.LAUNCHED),
-                "a torpedo launches from her bow tube: " + fresh);
+        SalvoResult torpedoes = harness.fireResults.salvoOf(gunner.session()).orElseThrow();
+        assertEquals(1, torpedoes.total(SalvoCount.FIRED), "the crew salvo launches one round: " + torpedoes);
+        assertEquals(0, torpedoes.total(SalvoCount.OWN_HULL), "the tube clears the real own-hull interlock");
+        assertEquals(roundsBefore - 1, read.roundsLoaded(strake.key()), "one real round is spent");
+        assertTrue(!read.launcherReady(strake.key(), launcher), "a launch starts the real tube cooldown");
+        assertEquals(1, launches.size());
+        var round = launches.get(0).key();
+        harness.runUntil(rig.manager(), 600,
+                () -> impacts.stream().anyMatch(event -> event.key().equals(round)) || !duds.isEmpty());
+        assertTrue(duds.isEmpty(), "the 90 m target is beyond the arming run: " + duds);
+        assertTrue(impacts.stream().anyMatch(event -> event.key().equals(round) && !event.worldBlock()),
+                "this salvo's armed round impacts a ship: " + impacts);
+        assertTrue(read.damage(drone.key()).plans() + read.shieldTally(drone.key()).hits() > targetHits,
+                "the armed impact reaches the target's authoritative shield or hull");
 
         // Her shields: every face of her bank is charged by her own plant and absorbs a real impact, and an
         // overload collapses one face without touching the other five.
@@ -274,6 +311,104 @@ class StrakeSystemsIntegrationTest {
         java.util.Set<ComponentKey> keys = new java.util.HashSet<>();
         rig.ctx().systems().registry().recordsOf(rig.strake().key()).forEach(record -> keys.add(record.key()));
         return keys;
+    }
+
+    /** Move the existing target's hull centre onto a named ship-local line, keeping its real systems. */
+    private static ScenarioShip positionDrone(Rig rig, ModelPoint target, Rotation rotation) {
+        ScenarioShip drone = rig.spawns().ship(1).orElseGet(() -> {
+            rig.spawns().spawn("drone", FakeShipWorld.OVERWORLD,
+                    new WorldPoint(450, FakeScenarioStage.SURFACE_Y + 1, 0), 0f, Optional.of(PLAYER));
+            rig.harness().runUntil(rig.manager(), 6_000, () -> rig.spawns().built(1) || rig.spawns().count() == 0);
+            assertTrue(rig.spawns().built(1), "the production spawn service builds the target");
+            ScenarioShip built = rig.spawns().ship(1).orElseThrow();
+            rig.ctx().systems().damage().watch(built.key());
+            return built;
+        });
+        ModelPoint centre = new ModelPoint(drone.hullOrigin().x(), drone.hullOrigin().y() + 4.5,
+                drone.hullOrigin().z());
+        ShipFrame desired = new ShipFrame(FakeShipWorld.OVERWORLD, centre, frame(rig).toWorld(target), rotation, 1.0);
+        var anchor = rig.harness().world.frameOf(drone.key()).modelAnchor();
+        rig.harness().world.reposition(drone.key(), desired.toWorld(anchor), rotation);
+        rig.harness().world.setVelocities(drone.key(), WorldVector.ZERO, WorldVector.ZERO);
+        return drone;
+    }
+
+    @Test
+    void everyStandardPhaserFiresThroughTheCrewBankAndStrikesARealTarget() {
+        Rig rig = rig();
+        CrewSeat gunner = rig.ctx().crew().seat("Strake phaser gunner", rig.strake(), StationRoles.TACTICAL, true);
+        for (BlockCell mount : List.of(StrakeHull.PORT_PHASER, StrakeHull.STARBOARD_PHASER, StrakeHull.AFT_PHASER)) {
+            int dx = mount.equals(StrakeHull.PORT_PHASER) ? 70 : mount.equals(StrakeHull.STARBOARD_PHASER) ? -70 : 0;
+            int dz = mount.equals(StrakeHull.AFT_PHASER) ? -70 : 0;
+            ModelPoint target = new ModelPoint(rig.strake().hullOrigin().x() + mount.x() + dx + 0.5,
+                    rig.strake().hullOrigin().y() + mount.y() + 0.5,
+                    rig.strake().hullOrigin().z() + mount.z() + dz + 0.5);
+            ScenarioShip drone = positionDrone(rig, target, Rotation.IDENTITY);
+            var record = rig.read().components(rig.strake().key(), WeaponTypes.PHASER_ARRAY).stream()
+                    .filter(candidate -> candidate.placement().cell().equals(rig.strake().local(mount)))
+                    .findFirst().orElseThrow();
+            rig.harness().runUntil(rig.manager(), 600, () -> rig.read().weaponReady(rig.strake().key(), record.key()));
+            assertTrue(rig.read().weaponReady(rig.strake().key(), record.key()), "the strip is charged: " + mount);
+            var before = (dev.voidcraft.model.weapon.WeaponExtension) rig.read()
+                    .component(rig.strake().key(), record.key()).orElseThrow().extension().orElseThrow();
+            assertEquals(dev.voidcraft.model.component.ComponentGrade.STANDARD, record.grade());
+            int chargeBefore = before.state().capacitorCharge();
+            assertEquals(800, chargeBefore, "full STANDARD phaser capacitor: " + mount);
+            int hitsBefore = rig.read().damage(drone.key()).plans() + rig.read().shieldTally(drone.key()).hits();
+            rig.ctx().crew().bankKey(gunner, TacticalBankButtons.PHASERS);
+            rig.run(1);
+            var after = (dev.voidcraft.model.weapon.WeaponExtension) rig.read()
+                    .component(rig.strake().key(), record.key()).orElseThrow().extension().orElseThrow();
+            assertTrue(after.state().capacitorCharge() < chargeBefore, "shot energy spent: " + mount);
+            assertTrue(rig.read().weaponCooling(rig.strake().key(), record.key()), "real cooldown: " + mount);
+            assertTrue(rig.harness().fireResults.salvoOf(gunner.session()).orElseThrow().total(SalvoCount.FIRED) > 0);
+            rig.run(4);
+            assertTrue(rig.read().damage(drone.key()).plans() + rig.read().shieldTally(drone.key()).hits() > hitsBefore,
+                    "a shot from " + mount + " reaches the drone through the production damage path");
+        }
+    }
+
+    @Test
+    void theStandardKeelTractorRefusesShieldsThenPullsAndReleasesThroughCrewCommands() {
+        Rig rig = rig();
+        var origin = rig.strake().hullOrigin();
+        ModelPoint below = new ModelPoint(origin.x() + 0.5, origin.y() - 60, origin.z() + StrakeHull.TRACTOR.z() + 0.5);
+        ScenarioShip drone = positionDrone(rig, below, Rotation.ofAxisAngle(1, 0, 0, Math.PI / 2));
+        rig.run(600);
+        CrewSeat operator = rig.ctx().crew().seat(
+                "Strake tractor operator", rig.strake(), StationRoles.OPERATIONS, true);
+        rig.ctx().crew().tractor(operator, 1, dev.voidcraft.model.tractor.TractorMode.HOLD);
+        rig.run(10);
+        var refused = rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0);
+        assertEquals(Optional.of(dev.voidcraft.model.tractor.TractorFaultCode.TARGET_SHIELDED), refused.lastFault());
+        assertTrue(refused.link().isEmpty(), "a charged face refuses a real tractor acquisition");
+
+        positionDrone(rig, below, Rotation.ofAxisAngle(1, 0, 0, -Math.PI / 2));
+        rig.run(20);
+        rig.ctx().crew().tractor(operator, 1, dev.voidcraft.model.tractor.TractorMode.HOLD);
+        rig.run(10);
+        var held = rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0);
+        assertEquals(drone.key(), held.link().orElseThrow(() -> new AssertionError(held)).target());
+        assertTrue(held.servedWatts() > 0, "the placed emitter draws real delivered power");
+        rig.ctx().crew().tractor(operator, 1, dev.voidcraft.model.tractor.TractorMode.PULL);
+        rig.run(5);
+        var pulled = rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0).link().orElseThrow();
+        assertEquals(dev.voidcraft.model.tractor.TractorMode.PULL, pulled.mode());
+        var source = frame(rig).toWorld(pulled.onSource().forceNewtons());
+        var target = rig.harness().world.frameOf(drone.key()).toWorld(pulled.onTarget().forceNewtons());
+        assertTrue(pulled.force().length() > 0, "PULL publishes force on the captured hull");
+        assertEquals(0, source.x() + target.x(), 1.0);
+        assertEquals(0, source.y() + target.y(), 1.0);
+        assertEquals(0, source.z() + target.z(), 1.0);
+        double separation = pulled.beamLength();
+        rig.run(120);
+        var reeled = rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0);
+        assertTrue(reeled.servedWatts() > 0, "PULL stays powered");
+        assertTrue(reeled.link().orElseThrow().beamLength() < separation - 0.1,
+                "PULL reduces the real attachment separation from " + separation);
+        rig.ctx().crew().tractor(operator, 1, dev.voidcraft.model.tractor.TractorMode.RELEASE);
+        rig.run(5);
+        assertTrue(rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0).link().isEmpty());
     }
 
     /** Generation by power network, as the committed allocation published it. */

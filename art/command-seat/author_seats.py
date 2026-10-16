@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the ADR-0125 chairs: the Conn seat and the Captain's command chair.
+"""Generate the ADR-0128 chairs: the Conn seat and the Captain's command chair.
 
 Both are two-cell chairs built from unrotated cubes (the pipeline's java_block subset): a seat block, which carries
 the station, and a backrest block above it. Each is drawn for a chair whose occupant looks north (-Z) with the back

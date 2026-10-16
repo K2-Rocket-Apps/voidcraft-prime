@@ -107,7 +107,7 @@ class SensorPayloadSecrecyTest {
     void onlySensorSeatsCarryTheFrequency() {
         assertTrue(contains(sweptFor(StationRoles.SCIENCE).payload(), SECRET_FREQUENCY_DECI_GHZ),
                 "Science analysed the target and should hold the frequency");
-        // ADR-0126: a single-seat Conn holds every domain, SENSORS among them, so its own analysis earns what
+        // ADR-0129: a single-seat Conn holds every domain, SENSORS among them, so its own analysis earns what
         // Science's does. It is the domain that decides, not the role's name.
         assertTrue(contains(sweptFor(StationRoles.CONN).payload(), SECRET_FREQUENCY_DECI_GHZ),
                 "a Conn seat analyses with its own sensors and should hold the frequency");
