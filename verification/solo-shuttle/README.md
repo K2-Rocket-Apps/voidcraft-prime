@@ -104,23 +104,28 @@ python3 scripts/solo-shuttle-judge.py build/reports/solo-shuttle/server.log \
 
 The smoke runs the judge itself; the second line re-judges a kept run.
 
-Every axis now reads her attitude before the key and twice while it is held:
+Every axis reads her attitude before the key and twice while it is held. The seat's own keys:
 
-| Axis | Before | While held (two readings) |
-|---|---|---|
-| pitch up | −0.09° | +17.80°, +25.67° |
-| pitch down | −2.07° | −16.03°, −25.92° |
-| yaw to port (heading) | −2.10° | −9.60°, −24.50° |
-| yaw to starboard (heading) | −84.30° | −77.90°, −62.70° |
-| roll to port | −0.35° | −12.49°, −24.98° |
-| roll to starboard | +10.54° | +9.81°, +20.18° |
+| Axis | Key | Before | While held (two readings) |
+|---|---|---|---|
+| pitch up | S | −0.02° | +18.62°, +24.60° |
+| pitch down | W | −1.94° | −17.98°, −24.05° |
+| yaw to port (heading) | A | −0.10° | −7.70°, −23.00° |
+| yaw to starboard (heading) | D | −83.70° | −76.90°, −62.00° |
+| roll to port | Q | −0.00° | −14.87°, −25.48° |
+| roll to starboard | E | +6.11° | +10.88°, +23.07° |
 
-- Down in zero g slowed her climb from +7.92 to +7.51 m/s between the two readings, level.
-- The lock was the pilot's own seat on the drone.
-- Keypad 8 sent exactly buttons 51, 52, 58 and 60: FORWARD high, and AFT, DORSAL and VENTRAL low, which are her
-  faces with an emitter.
+The Helm's arrows and Z/C moved her the same ways (pitch +19.01° and −17.85°, heading −22.30° and −61.60°, roll
+−25.34° and +23.00° at the second reading).
+
+- Space raised her climb from +7.97 to +9.39 m/s, and Ctrl in zero g slowed it from +5.62 to +4.77 m/s.
+- The lock was the pilot's own seat on the drone (ACQUIRING to LOCKED, quality 660, no jamming).
+- Keypad 8 sent exactly buttons 51, 52, 54, 56, 58 and 60: FORWARD high, and every other face low. Since #480 stood
+  her flank emitters where they serve port and starboard, all six faces have one.
 - The hit was her FORWARD face, `causeRef=devcommand`.
 - The server saved every dimension and wrote no crash report.
+
+Run 5's readings (2026-10-14, the old key layout) are in this file's history.
 
 ### What runs 1 to 5 found
 
