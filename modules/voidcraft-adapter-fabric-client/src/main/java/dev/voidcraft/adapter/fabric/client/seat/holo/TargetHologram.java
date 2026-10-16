@@ -37,6 +37,9 @@ final class TargetHologram {
 
     private static final double TILT = Math.toRadians(24.0);
 
+    /** How far the class shape reaches from its vertical axis and from its middle height, in its units. */
+    static final double[] REACH = reach();
+
     private TargetHologram() {
     }
 
@@ -52,6 +55,16 @@ final class TargetHologram {
      * @param strength how bright
      */
     static void draw(HudInk ink, double cx, double cy, double halfLength, double spin, int rgb, double strength) {
+        draw(ink, cx, cy, halfLength, spin, rgb, strength, HoloLook.PLAIN);
+    }
+
+    /**
+     * As {@link #draw(HudInk, double, double, double, double, int, double)}, lit by a look (ADR-0134 Amendment 1).
+     *
+     * @param look how the edges are lit
+     */
+    static void draw(HudInk ink, double cx, double cy, double halfLength, double spin, int rgb, double strength,
+            HoloLook look) {
         double[][] screen = new double[POINTS.length][3];
         double cos = Math.cos(spin);
         double sin = Math.sin(spin);
@@ -72,10 +85,22 @@ final class TargetHologram {
             double[] b = screen[edge[1]];
             // Nearer edges brighter, as a projection's depth reads.
             double depth = 0.65 + 0.35 * (1.0 - (a[2] + b[2] + 2.0) / 4.0);
-            ink.line(a[0], a[1], b[0], b[1], rgb, strength * depth);
+            look.edge(ink, a[0], a[1], b[0], b[1], rgb, strength * depth);
         }
         for (int i = 17; i <= 20; i++) {
-            ink.dot(screen[i][0], screen[i][1], halfLength * 0.025, rgb, strength * 0.8);
+            if (look.revealed(screen[i][1])) {
+                ink.dot(screen[i][0], screen[i][1], halfLength * 0.025, rgb, strength * 0.8);
+            }
         }
+    }
+
+    private static double[] reach() {
+        double radius = 0.0;
+        double height = 0.0;
+        for (double[] point : POINTS) {
+            radius = Math.max(radius, Math.hypot(point[0], point[2]));
+            height = Math.max(height, Math.abs(point[1]));
+        }
+        return new double[] {radius, height};
     }
 }

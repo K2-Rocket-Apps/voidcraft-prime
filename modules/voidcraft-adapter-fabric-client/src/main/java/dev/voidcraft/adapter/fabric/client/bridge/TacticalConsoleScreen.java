@@ -20,11 +20,14 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
-import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector;
+import dev.voidcraft.client.tactical.TargetHoloMotion;
+import dev.voidcraft.client.tactical.TargetPageModel;
 import dev.voidcraft.client.tactical.TargetStatus;
+import dev.voidcraft.client.tactical.TargetViewportCaption;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -119,8 +122,11 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
-    /** One text row on the Target page. */
-    private static final int TARGET_ROW_STEP = 11;
+    /** The Target page's projector's share of the page's width, in percent (ADR-0134 Amendment 1). */
+    private static final int TARGET_VIEWPORT_PERCENT = 65;
+
+    /** The Target page's projector boot-in: restarted whenever what it draws changes. */
+    private final TargetHoloMotion targetMotion = new TargetHoloMotion();
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
     /**
@@ -712,9 +718,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     /**
-     * The Target page (plan Phase 4b, Tactical v3): the designated contact as a turning hologram on the left, its
-     * read-out and every lock this seat holds on the right. Everything is this seat's own report and locks, as the
-     * section boxes are; the hologram is its disclosed shell or, until one is disclosed, its class shape, labelled so.
+     * The Target page (plan Phase 4b, Tactical v3; ADR-0134 Amendment 1): the designated contact as a turning hologram
+     * across most of the page, and beside it the lock, range and closing rate in large type over the target's
+     * shields, hull and damage, with the full read-out under them. Everything is this seat's own report, locks and eye,
+     * folded once by {@link TargetPageModel}; the hologram is its disclosed shell or, until one is disclosed, its class
+     * shape, labelled so.
      */
     private void drawTarget(GuiGraphics graphics, LockTracker locks, List<Readout> readouts,
             AccessibilityConfig accessibility) {
@@ -723,48 +731,24 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         int x0 = leftPos + region.x();
         int y0 = topPos + region.y();
         int bottom = y0 + region.height();
-        int split = x0 + region.width() * 11 / 20;
-        TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        int split = x0 + region.width() * TARGET_VIEWPORT_PERCENT / 100;
         Optional<ScienceProjection> report = ScienceClientState.current();
-        int captionY = bottom - TARGET_ROW_STEP;
+        // Range and closing rate are measured from the operator's own eye, as the overlay view's read-out is.
+        Optional<TargetStatus.Viewpoint> eye = minecraft == null ? Optional.empty()
+                : CameraViewPose.of(minecraft, width, height).map(pose -> new TargetStatus.Viewpoint(pose.eyeX(),
+                        pose.eyeY(), pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(),
+                        pose.observerVelocityY(), pose.observerVelocityZ()));
+        TargetPageModel model = TargetPageModel.of(report, readouts, eye, ScienceClientState.ticksSinceReport());
         if (minecraft != null) {
-            dev.voidcraft.client.tactical.TargetViewportCaption caption =
-                    dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector.draw(graphics, font,
-                            minecraft.getWindow(), x0 + 2, y0 + 2, split - 4, captionY - 2, report,
-                            ScienceClientState.ticksSinceReport() > 40, accessibility, net.minecraft.Util.getMillis());
-            Component text = surface.clip(Component.translatable(caption.key()), split - x0 - 8);
-            surface.text(ConsoleTypography.LABEL, text, (x0 + split - surface.width(text)) / 2, captionY,
-                    ConsoleAccent.TACTICAL.headingArgb());
+            TargetViewportCaption caption = TargetProjector.draw(graphics, font, minecraft.getWindow(), x0 + 2, y0 + 2,
+                    split - 4, bottom - 6, report, model, ScienceClientState.ticksSinceReport() > 40, accessibility,
+                    net.minecraft.Util.getMillis(), targetMotion);
+            Component text = ConsoleChrome.fit(font, Component.translatable(caption.key()), split - x0 - 24);
+            graphics.drawString(font, text, x0 + 12, y0 + 7, ConsoleAccent.TACTICAL.headingArgb(), false);
         }
         int x = split + 4;
-        int width = x0 + region.width() - x;
-        int y = y0 + 4;
-        surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.page.target"), x, y,
-                ConsoleAccent.TACTICAL.headingArgb());
-        y += TARGET_ROW_STEP + 2;
-        TargetStatus target = TargetStatus.of(report, readouts, Optional.empty(),
-                ScienceClientState.ticksSinceReport());
-        for (dev.voidcraft.client.bridge.ConsoleText line : target.lines()) {
-            surface.text(ConsoleTypography.VALUE, surface.clip(TacticalConsolePanel.componentOf(line), width), x, y,
-                    ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility));
-            y += TARGET_ROW_STEP;
-        }
-        y += 4;
-        long tick = ScienceClientState.tick();
-        // Every lock row is drawn whole or not at all; the rest are counted, so none runs under the keys below.
-        int index = 0;
-        for (; index < locks.size(); index++) {
-            LockTracker.Track track = locks.track(index);
-            int room = bottom - y - (index + 1 < locks.size() ? TARGET_ROW_STEP : 0);
-            if (dev.voidcraft.client.lock.LockIndicatorLayout.rowHeight(track.readout()) > room) {
-                break;
-            }
-            y += surface.lockRow(x, y, track, tick, accessibility);
-        }
-        if (index < locks.size()) {
-            surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
-                    locks.size() - index), x, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
-        }
+        TargetPagePanel.render(graphics, font, x, y0 + 4, x0 + region.width() - x, bottom, model, locks,
+                ScienceClientState.tick(), accessibility);
     }
 
     /**
