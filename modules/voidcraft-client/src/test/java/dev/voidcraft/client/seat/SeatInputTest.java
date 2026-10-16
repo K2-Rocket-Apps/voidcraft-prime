@@ -14,41 +14,41 @@ import org.junit.jupiter.api.Test;
 class SeatInputTest {
 
     @Test
-    @DisplayName("the virtual stick stays where the mouse puts it, inside its circle, with a dead zone")
-    void virtualStick() {
-        VirtualStick stick = new VirtualStick();
-        stick.move(0.5, 0.0);
-        assertEquals(0.0, stick.yawDeflection(), "a twitch inside the dead zone centres the ship");
-        stick.move(100.0, 0.0);
-        assertEquals(-1.0, stick.yawDeflection(), 1e-9, "the mouse moved right yaws to starboard, which is negative");
-        assertEquals(1.0, stick.magnitude(), 1e-9);
-        stick.move(-200.0, 0.0);
-        assertEquals(1.0, stick.yawDeflection(), 1e-9, "held at the circle, never past it");
-        stick.centre();
-        stick.move(0.0, -VirtualStick.RADIUS_DEGREES / 2);
-        assertTrue(stick.pitchDeflection() > 0.4 && stick.pitchDeflection() < 0.5,
-                "half the radius up is just under half deflection, past the dead zone");
-        stick.move(Double.NaN, 1.0);
-        assertTrue(Double.isFinite(stick.pitchDeflection()));
-    }
-
-    @Test
     @DisplayName("held keys become ship-local axis bytes: port is +X, up +Y, forward +Z, yaw to port +")
     void composition() {
         StickComposer.Keys keys =
                 new StickComposer.Keys(true, false, true, false, false, true, true, false, false, true, true, false);
         // Pitch up is the bow rising: a negative turn about +X, as the Helm console's PITCH_UP.
-        assertArrayEquals(new int[] {127, -127, 127, -127, -127, -127}, StickComposer.compose(keys, null));
-        assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0}, StickComposer.compose(StickComposer.Keys.NONE, null));
-        VirtualStick stick = new VirtualStick();
-        stick.move(-1000.0, 0.0);
-        assertArrayEquals(new int[] {0, 0, 0, 0, 127, 0}, StickComposer.compose(StickComposer.Keys.NONE, stick));
-        StickComposer.Keys opposed =
-                new StickComposer.Keys(true, true, false, false, false, false, false, false, false, true, false, false);
-        stick.centre();
-        stick.move(-1000.0, 0.0);
-        assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0}, StickComposer.compose(opposed, stick),
-                "a key and the stick against each other cancel");
+        assertArrayEquals(new int[] {127, -127, 127, -127, -127, -127}, StickComposer.compose(keys));
+        assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0}, StickComposer.compose(StickComposer.Keys.NONE));
+    }
+
+    @Test
+    @DisplayName("in the seat the keys fly: W bow down, S bow up, A/D yaw, Q/E roll, Space/Ctrl lift, no thrust")
+    void seatLayout() {
+        boolean[] noHelm = new boolean[7];
+        assertArrayEquals(new int[] {0, 0, 0, 127, 0, 0},
+                StickComposer.compose(StickComposer.Keys.seat(true, false, false, false, false, false, false, false,
+                        noHelm)), "forward pushes the stick: the bow goes down, the opposite of the Helm's PITCH_UP");
+        assertArrayEquals(new int[] {0, 0, 0, -127, 0, 0},
+                StickComposer.compose(StickComposer.Keys.seat(false, true, false, false, false, false, false, false,
+                        noHelm)), "back pulls it: the bow comes up");
+        assertArrayEquals(new int[] {0, 0, 0, 0, 127, 0},
+                StickComposer.compose(StickComposer.Keys.seat(false, false, true, false, false, false, false, false,
+                        noHelm)), "left yaws to port");
+        assertArrayEquals(new int[] {0, 0, 0, 0, 0, -127},
+                StickComposer.compose(StickComposer.Keys.seat(false, false, false, false, true, false, false, false,
+                        noHelm)), "Q rolls to port");
+        assertArrayEquals(new int[] {0, 127, 0, 0, 0, 0},
+                StickComposer.compose(StickComposer.Keys.seat(false, false, false, false, false, false, true, false,
+                        noHelm)), "Space lifts her");
+        assertArrayEquals(new int[] {0, -127, 0, 0, 0, 0},
+                StickComposer.compose(StickComposer.Keys.seat(false, false, false, false, false, false, false, true,
+                        noHelm)), "Ctrl lowers her");
+        boolean[] helmPitchUp = {false, false, true, false, false, false, false};
+        assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0},
+                StickComposer.compose(StickComposer.Keys.seat(true, false, false, false, false, false, false, false,
+                        helmPitchUp)), "W and the Helm's pitch-up arrow cancel");
     }
 
     @Test

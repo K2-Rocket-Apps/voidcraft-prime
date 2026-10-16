@@ -157,9 +157,8 @@ while the ship reports no power, lit or not. A stand-up or release hold shows it
 The standing combat HUD (`ScienceHud`) and the ship alert HUD (`ShipAlertHud`) yield to the rig while it is lit: the
 seat's picture and the ship's alerts are on its glasses, and drawn again over the view they would cover the canopy.
 The canopy draws the console overlay in its compact form, without the console's text column (whose caption speaks of
-dragging to look). Above the hint line it names the fire group the trigger fires and whether mouse flight is on, and
-with mouse flight on it draws the virtual stick's ring and where the stick is held, since the stick does not
-re-centre by itself.
+dragging to look). Above the hint line it names the fire group the trigger fires. (Until ADR-0126 Amendment 1 removed
+mouse flight it also said whether mouse flight was on and drew the virtual stick's ring.)
 
 ## Consequences
 

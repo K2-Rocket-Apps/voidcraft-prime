@@ -139,3 +139,29 @@ without widening `HelmStationProjection`.
 - **Widening the signed-byte button space.** It works only with a menu open, and the ids already overlap.
 - **Calling handlers directly from the seat.** That bypasses stages 0 to 10 and the audit trail. It is rejected by
   the architecture rules.
+
+## Amendment 1 (2026-10-16): the keys fly, the mouse looks
+
+The owner flew the Halcyon in a real client and did not want the mouse to steer her: they want the mouse to look round
+the cockpit, and the keys to fly. So:
+
+- **Removed:** mouse flight (the virtual stick, its Caps Lock toggle, the stick ring on the canopy and the
+  `EntityTurnSeatMixin` that took the mouse from the head) and free look (Left Alt), which only existed to get the head
+  back from mouse flight.
+- **The layout** (`StickComposer.Keys.seat`, pinned by `SeatInputTest.seatLayout`): W pushes the stick, so the bow goes
+  down, and S pulls it; A and D yaw; Q and E roll; Space and Ctrl lift and lower her. The Helm's arrows and roll keys
+  still work beside them. `SeatAttitudeAgreesWithHelmTest` now drives the seat's own keys: S turns her the way the
+  Helm's PITCH_UP does.
+- **No forward or sideways thrust on keys.** The throttle (the wheel, R, and F in place of G) is forward thrust.
+- **Keys borrowed from vanilla.** Q, E and F are vanilla's drop, inventory and swap-hands bindings, which the seat
+  already consumed or now consumes while seated. Minecraft gives one key to one mapping, so a seat mapping of its own
+  on those keys would take them from vanilla everywhere; the seat reads vanilla's bindings instead, as it always has
+  for W/S/A/D, Space and Ctrl. Rebinding them in vanilla's Controls rebinds the seat.
+- **Sitting.** A chair's outline (what the crosshair picks) is now most of each cell, so a right-click anywhere on
+  either half sits the player down; collision keeps the chair's silhouette (`SeatShapesTest`).
+- **Unchanged:** the seat channel, its codec, rate limits and every server-side decision. Y still designates the
+  contact nearest where the pilot looks, and a designation opens a lock (ADR-0040), so looking at a ship and pressing Y
+  is look-to-lock.
+
+ADR-0099's and #308's non-goal (no mouse-steered flight in the Helm console's flight view) is unaffected.
+

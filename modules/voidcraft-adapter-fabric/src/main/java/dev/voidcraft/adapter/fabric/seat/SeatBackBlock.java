@@ -58,8 +58,16 @@ public final class SeatBackBlock extends Block {
                 .setValue(FACING, neighbour.getValue(CommandSeatBlock.FACING));
     }
 
+    /** What the crosshair picks: the space over the seat pan too, so looking at the chair's back or pan sits. */
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SeatShapes.backPick(state.getValue(FACING));
+    }
+
+    /** What bodies collide with: the backrest and headrest only. */
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) {
         return SeatShapes.back(state.getValue(FACING));
     }
 

@@ -32,10 +32,12 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * A seated pilot's controls (ADR-0126 D6): turns held keys, the mouse and the wheel into seat requests, and keeps
- * vanilla's own uses of those inputs out of the way while a Voidcraft seat is ridden.
+ * A seated pilot's controls (ADR-0126 D6): turns held keys and the wheel into seat requests, and keeps vanilla's own
+ * uses of those inputs out of the way while a Voidcraft seat is ridden. The keys fly and the mouse looks round the
+ * cockpit (ADR-0126 Amendment 1); {@link StickComposer.Keys#seat} is the layout.
  *
- * <p>Flight reuses the player's own movement bindings and the Helm's attitude bindings; every seat-only action has a
+ * <p>Flight reuses the player's own movement, drop, inventory, jump and sprint bindings and the Helm's attitude
+ * bindings; the throttle steps down on the swap-hands key; every seat-only action has a
  * mapping of its own on a key vanilla leaves free, because Minecraft gives one key to one mapping and a seat binding
  * laid over a vanilla key would take that key from vanilla everywhere, not only in the seat. Chat, Escape and every
  * screen keep working: any open screen pauses the seat's input.
@@ -53,10 +55,7 @@ public final class SeatInput {
     /** How far one wheel notch moves the throttle lever, in permille. */
     public static final int WHEEL_STEP_PERMILLE = 20;
 
-    private static KeyMapping mouseFlight;
-    private static KeyMapping freeLook;
     private static KeyMapping throttleUp;
-    private static KeyMapping throttleDown;
     private static KeyMapping targetReticle;
     private static KeyMapping targetNext;
     private static KeyMapping targetRelease;
@@ -92,10 +91,7 @@ public final class SeatInput {
     }
 
     static void register() {
-        mouseFlight = key("mouse_flight", GLFW.GLFW_KEY_CAPS_LOCK);
-        freeLook = key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
         throttleUp = key("throttle_up", GLFW.GLFW_KEY_R);
-        throttleDown = key("throttle_down", GLFW.GLFW_KEY_G);
         targetReticle = key("target_reticle", GLFW.GLFW_KEY_Y);
         targetNext = key("target_next", GLFW.GLFW_KEY_U);
         targetRelease = key("target_release", GLFW.GLFW_KEY_J);
@@ -150,10 +146,14 @@ public final class SeatInput {
             }
         }
         while (options.keyDrop.consumeClick()) {
-            // Nothing to drop from a chair.
+            // The drop key rolls her; nothing is dropped from a chair.
+        }
+        while (options.keyInventory.consumeClick()) {
+            // The inventory key rolls her; standing up gives the inventory back.
         }
         while (options.keySwapOffhand.consumeClick()) {
-            // Hands are on the controls.
+            // The swap-hands key steps the throttle down, as R steps it up.
+            pendingThrottle -= 100;
         }
         while (options.keyPickItem.consumeClick()) {
             // Nothing to pick from a chair.
@@ -196,22 +196,6 @@ public final class SeatInput {
         return true;
     }
 
-    /**
-     * The mouse would turn the seated pilot's head: with mouse flight on and free look not held, it moves the
-     * virtual stick instead.
-     *
-     * @param yawDelta the yaw the mouse asked for, in vanilla's turn units (0.15 of a degree)
-     * @param pitchDelta the pitch the mouse asked for, in the same units
-     * @return true when the stick took the movement
-     */
-    public static boolean turned(double yawDelta, double pitchDelta) {
-        if (!SeatClientState.mouseFlight() || SeatClientState.freeLook() || !SeatClientState.seated()) {
-            return false;
-        }
-        SeatClientState.stick().move(yawDelta * 0.15, pitchDelta * 0.15);
-        return true;
-    }
-
     static void tick(Minecraft minecraft) {
         SeatClientState.advanceTick();
         LocalPlayer player = minecraft.player;
@@ -236,18 +220,14 @@ public final class SeatInput {
             return;
         }
         if (screenOpen) {
-            SeatClientState.freeLook(false);
             // A screen takes the keys away (vanilla lifts them), so the stick is centred and the server told: the
-            // ship must not go on accelerating or turning on the last demand while chat or a menu is open. The
-            // mouse stick is centred too; it is the pilot's hand leaving the controls, not a held deflection.
+            // ship must not go on accelerating or turning on the last demand while chat or a menu is open.
             if (!Arrays.equals(lastStick, NEUTRAL)) {
-                SeatClientState.stick().centre();
                 SeatNetworking.send(new SeatCommand.Stick(0, 0, 0, 0, 0, 0));
                 lastStick = new int[6];
             }
             return;
         }
-        SeatClientState.freeLook(freeLook.isDown());
         boolean held = RELEASE.tick(release.isDown());
         if (held) {
             SeatNetworking.send(new SeatCommand.Release());
@@ -255,14 +235,8 @@ public final class SeatInput {
             // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
         }
-        while (mouseFlight.consumeClick()) {
-            SeatClientState.toggleMouseFlight();
-        }
         while (throttleUp.consumeClick()) {
             pendingThrottle += 100;
-        }
-        while (throttleDown.consumeClick()) {
-            pendingThrottle -= 100;
         }
         while (fireGroup.consumeClick()) {
             SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
@@ -359,15 +333,13 @@ public final class SeatInput {
         if (helm[6]) {
             SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM,
                     BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8));
-            SeatClientState.stick().centre();
             lastStick = new int[6];
             return;
         }
-        StickComposer.Keys keys = new StickComposer.Keys(options.keyUp.isDown(), options.keyDown.isDown(),
-                options.keyLeft.isDown(), options.keyRight.isDown(), options.keyJump.isDown(),
-                options.keySprint.isDown(), helm[2], helm[3], helm[0], helm[1], helm[4], helm[5]);
-        int[] axes = StickComposer.compose(keys,
-                SeatClientState.mouseFlight() && !SeatClientState.freeLook() ? SeatClientState.stick() : null);
+        StickComposer.Keys keys = StickComposer.Keys.seat(options.keyUp.isDown(), options.keyDown.isDown(),
+                options.keyLeft.isDown(), options.keyRight.isDown(), options.keyDrop.isDown(),
+                options.keyInventory.isDown(), options.keyJump.isDown(), options.keySprint.isDown(), helm);
+        int[] axes = StickComposer.compose(keys);
         if (!Arrays.equals(axes, lastStick)) {
             SeatNetworking.send(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));
             lastStick = axes;

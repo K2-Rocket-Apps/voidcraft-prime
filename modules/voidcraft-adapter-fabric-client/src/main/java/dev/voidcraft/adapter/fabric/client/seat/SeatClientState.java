@@ -2,7 +2,6 @@ package dev.voidcraft.adapter.fabric.client.seat;
 
 import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
 import dev.voidcraft.client.seat.SeatMode;
-import dev.voidcraft.client.seat.VirtualStick;
 import dev.voidcraft.contract.seat.SeatStatusProjection;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -11,8 +10,8 @@ import net.minecraft.core.BlockPos;
 
 /**
  * What this client knows about its own seat (ADR-0125, ADR-0126): whether the local player sits in a Voidcraft
- * chair, the console words the server sent its occupant, and the pilot's own client-side choices (focus mode, mouse
- * flight, free look, fire group). Nothing here is authority: every choice that changes the ship is a request the
+ * chair, the console words the server sent its occupant, and the pilot's own client-side choices (focus mode and
+ * fire group). Nothing here is authority: every choice that changes the ship is a request the
  * server decides.
  */
 public final class SeatClientState {
@@ -23,10 +22,7 @@ public final class SeatClientState {
     private static long statusSerial;
     private static boolean wasSeated;
     private static SeatMode mode = SeatMode.COMBAT;
-    private static boolean mouseFlight = true;
-    private static boolean freeLook;
     private static int fireGroup;
-    private static final VirtualStick STICK = new VirtualStick();
 
     private SeatClientState() {
     }
@@ -79,8 +75,6 @@ public final class SeatClientState {
             // those words, and on an idle ship they would never be sent again.
             status = Optional.empty();
             statusSerial++;
-            STICK.centre();
-            freeLook = false;
         }
         wasSeated = now;
     }
@@ -92,30 +86,6 @@ public final class SeatClientState {
 
     static void mode(SeatMode next) {
         mode = next;
-    }
-
-    /** @return whether the mouse moves the stick rather than the head */
-    public static boolean mouseFlight() {
-        return mouseFlight;
-    }
-
-    static void toggleMouseFlight() {
-        mouseFlight = !mouseFlight;
-        STICK.centre();
-    }
-
-    /** @return whether the pilot is holding free look */
-    public static boolean freeLook() {
-        return freeLook;
-    }
-
-    static void freeLook(boolean held) {
-        freeLook = held;
-    }
-
-    /** @return the virtual stick */
-    public static VirtualStick stick() {
-        return STICK;
     }
 
     /** @return the index of the fire group the trigger fires, into {@link SeatFireGroups#of} */

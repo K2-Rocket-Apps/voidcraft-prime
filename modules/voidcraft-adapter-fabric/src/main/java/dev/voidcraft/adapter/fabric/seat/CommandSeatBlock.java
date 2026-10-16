@@ -116,8 +116,16 @@ public final class CommandSeatBlock extends BaseEntityBlock {
         return RenderShape.MODEL;
     }
 
+    /** What the crosshair picks: most of the cell, so a right-click anywhere on the chair sits the player down. */
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SeatShapes.seatPick(state.getValue(FACING));
+    }
+
+    /** What bodies collide with: the chair's own silhouette, so the step in front and the space round it are free. */
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) {
         return SeatShapes.seat(state.getValue(FACING));
     }
 

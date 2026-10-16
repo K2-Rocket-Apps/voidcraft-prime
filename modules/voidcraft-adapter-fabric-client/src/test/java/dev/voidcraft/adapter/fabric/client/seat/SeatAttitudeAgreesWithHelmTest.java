@@ -20,8 +20,9 @@ class SeatAttitudeAgreesWithHelmTest {
 
     private static HelmIntent seat(boolean pitchUp, boolean pitchDown, boolean yawLeft, boolean yawRight,
             boolean rollLeft, boolean rollRight) {
-        int[] axes = StickComposer.compose(new StickComposer.Keys(false, false, false, false, false, false,
-                pitchUp, pitchDown, yawLeft, yawRight, rollLeft, rollRight), null);
+        // The seat's own layout: S pulls the bow up, W pushes it down, A/D yaw, Q/E roll (ADR-0126 Amendment 1).
+        int[] axes = StickComposer.compose(StickComposer.Keys.seat(pitchDown, pitchUp, yawLeft, yawRight, rollLeft,
+                rollRight, false, false, new boolean[7]));
         return SeatService.intentOf(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));
     }
 
