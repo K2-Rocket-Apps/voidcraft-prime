@@ -16,6 +16,8 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -81,6 +83,31 @@ class SoloScenarioIntegrationTest {
                 assertEquals(ReactorMode.RUNNING, status.state().mode(), "her light core runs with no cap: " + status));
         assertTrue(rig.transcript().contains("Halcyon built: " + HalcyonHullTest.BLOCKS + " blocks"), rig.transcript());
         rig.manager.stop();
+    }
+
+    /**
+     * Each of her six light emitters serves the face it was placed for. Live, the port and starboard pair stood at
+     * belly level well inboard of her wing tips, so ADR-0048's position-derived association put both on her VENTRAL
+     * face: the flanks reported no emitter and she raised SHIELD FAULT x2.
+     */
+    @Test
+    void everyShieldFaceHasAnEmitterServingIt() {
+        Rig rig = new Rig();
+        ScenarioContext ctx = rig.run.context();
+        ShipKey halcyon = ctx.ship(HalcyonHull.SHIP_NAME).key();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        rig.harness.runUntil(rig.manager, 40, () -> false);
+        var bank = read.shields(halcyon).orElseThrow();
+        List<String> faces = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            ShieldRegionState state = bank.regions().get(region);
+            int emitters = state == null ? 0 : state.emitters().size();
+            if (emitters != 1) {
+                faces.add(region + " has " + emitters + " emitters");
+            }
+        }
+        rig.manager.stop();
+        assertTrue(faces.isEmpty(), "one emitter on each face:\n  " + String.join("\n  ", faces));
     }
 
     @Test

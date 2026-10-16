@@ -143,10 +143,15 @@ public final class HalcyonHull {
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 1, CHIN);
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 1, CHIN);
 
+    /*
+     * An emitter serves the face its cell classifies to against her fitted field box (ADR-0048 D2), by position
+     * alone. Her wings widen that box to 9 m either side of a centre 2.5 m above her belly, so a flank emitter at
+     * belly level 4 m out reads as ventral; the flank pair stand in the cabin walls at the box's mid-height instead.
+     */
     public static final BlockCell FORWARD_EMITTER = new BlockCell(-1, 0, 9);
     public static final BlockCell AFT_EMITTER = new BlockCell(-1, 0, -9);
-    public static final BlockCell PORT_EMITTER = new BlockCell(HALF_WIDTH, 0, 4);
-    public static final BlockCell STARBOARD_EMITTER = new BlockCell(-HALF_WIDTH, 0, 4);
+    public static final BlockCell PORT_EMITTER = new BlockCell(HALF_WIDTH, 2, 4);
+    public static final BlockCell STARBOARD_EMITTER = new BlockCell(-HALF_WIDTH, 2, 4);
     public static final BlockCell DORSAL_EMITTER = new BlockCell(-1, ROOF, 0);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(1, 0, -3);
     public static final List<BlockCell> EMITTERS = List.of(FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER,

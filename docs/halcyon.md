@@ -50,7 +50,11 @@ Everything is light class (ADR-0070).
   forward. A light search array resolves no more than a bearing and a range band, so the survey array is what
   classifies the contact she is pointed at, and a lock needs a classified contact (`SoloScenarioIntegrationTest`
   locks the drone from the Conn).
-- **Shields:** 6 emitters, one toward each face.
+- **Shields:** 6 emitters, one serving each face. A face is decided by where its emitter stands against the
+  field box fitted to her extent (ADR-0048), not by a facing. Her wings widen that box to 9 m either side, so on
+  2026-10-16 the flank pair, which stood in the belly 4 m out, read as ventral: live, port and starboard showed no
+  emitter and she raised SHIELD FAULT x2. They now stand in the cabin walls at the box's mid-height
+  (`(±4, 2, 4)`), and `HalcyonHullTest` and `SoloScenarioIntegrationTest` check every face has its one emitter.
 - **Propulsion:**
   - 2 main engines astern;
   - 10 lift engines;

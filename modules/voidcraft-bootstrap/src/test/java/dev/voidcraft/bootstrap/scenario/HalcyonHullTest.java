@@ -7,8 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.shield.ShieldClassifier;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -108,6 +112,40 @@ class HalcyonHullTest {
         for (BlockCell cell : HalcyonHull.DOWN_THRUSTERS) {
             assertEquals(BlockFacing.UP, HULL.blocks().get(cell).facing().orElseThrow(), "exhausting up at " + cell);
         }
+    }
+
+    @Test
+    void eachEmitterServesTheFaceItIsNamedFor() {
+        // ADR-0048 D2: an emitter's face is where its cell classifies against the field box fitted to her extent.
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : HULL.blocks().keySet()) {
+            minX = Math.min(minX, cell.x());
+            maxX = Math.max(maxX, cell.x());
+            minY = Math.min(minY, cell.y());
+            maxY = Math.max(maxY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        ShieldFieldGeometry field = ShieldFieldGeometry.fittedTo(BlockRegion.between(
+                new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)), ShieldFieldGeometry.standard());
+        Map<BlockCell, ShieldRegion> expected = Map.of(HalcyonHull.FORWARD_EMITTER, ShieldRegion.FORWARD,
+                HalcyonHull.AFT_EMITTER, ShieldRegion.AFT, HalcyonHull.PORT_EMITTER, ShieldRegion.PORT,
+                HalcyonHull.STARBOARD_EMITTER, ShieldRegion.STARBOARD, HalcyonHull.DORSAL_EMITTER, ShieldRegion.DORSAL,
+                HalcyonHull.VENTRAL_EMITTER, ShieldRegion.VENTRAL);
+        assertEquals(HalcyonHull.EMITTERS.size(), expected.size());
+        List<String> wrong = new ArrayList<>();
+        for (BlockCell emitter : HalcyonHull.EMITTERS) {
+            ShieldRegion region = ShieldClassifier.classifyLocalPoint(field, emitter.centreInModel()).orElseThrow();
+            if (region != expected.get(emitter)) {
+                wrong.add(emitter + " serves " + region + ", not " + expected.get(emitter));
+            }
+        }
+        assertTrue(wrong.isEmpty(), "emitters on the wrong face:\n  " + String.join("\n  ", wrong));
     }
 
     @Test
