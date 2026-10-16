@@ -185,6 +185,8 @@ mouse flight it also said whether mouse flight was on and drew the virtual stick
 
 ## Amendment 1 (2026-10-14): in first person the readouts are a screen HUD; the Halcyon's canopy is glass
 
+*Its layout (A1's bands) and its dash globe in first person are superseded by Amendment 2; the rest stands.*
+
 **Why.** The owner judged the first live run against their reference (Star Citizen's canopy HUD). Two problems:
 
 - The flat sheets anchored in the cockpit were blurry. Each is a quad a metre away, so its text is resampled
@@ -292,3 +294,62 @@ occupant's own first-person view only:
 - a blackout and the shutdown.
 
 It films the run as `cockpit.mp4`.
+
+## Amendment 2 (2026-10-16): the cockpit dash, after the owner's second reference
+
+**Why.** The owner flew the Halcyon in a real client and sent two references: a sheet of layered sci-fi reticles, and a
+fighter cockpit whose bottom dash carries a Shield Status fan, a Tactical Map grid and a Sensor Radar disc, under a
+target bar, with planets and ships filling the view. They judged the cockpit "not cool enough" and the radar globe
+poor. The reticles drawn here are original, in that style; nothing of the reference art is copied.
+
+**B1. The bottom of the first-person HUD is a dash of three panels** (`CockpitDash`, arithmetic in the pure
+`DashGeometry`, `DashGeometryTest`):
+
+- **Shield Status:** her hull from above, nose up, with an arc of five segments off each side for the forward,
+  starboard, aft and port faces, lit by charge (`DashGeometry.lit`: any charge lights one, only a full face all five),
+  amber under 30%, red and named DOWN when collapsed, flashing amber when struck. Each face is named beside its arc;
+  dorsal and ventral are named under it. The fan is drawn in the ship's frame (her faces are hers); the map and radar
+  are in the chair's, which is the same for the Halcyon's Conn seat.
+- **Tactical Map:** a square grid, nose up, zoomed to the positioned contacts (`DashGeometry.mapRange`: 150 m to 10 km
+  in steps, never past the globe's own range), one scale on both axes. Each contact is an icon in its relation's
+  shape (hostile triangle, friendly square, neutral or suspect diamond, unknown circle), the designated one
+  bracketed, a locked one ringed.
+- **Sensor Radar:** a disc at the radar globe's own range, with range rings, a rim of ticks and a sweep (still under
+  reduced motion). Contacts are drawn as on the map, with a height tick only for a disclosed height.
+- **What neither invents:** a contact the globe pinned past its range is drawn on the rim with an outward chevron,
+  never at a range it was not told; a bearing-only contact (which the globe places at a fraction of its range band) is
+  a strobe on the rim at its bearing, never at a distance in metres, and does not move the map's zoom. With no sensor
+  report both panels say NO FEED.
+- **The Sun and the planets** stand on a ring just outside the radar's range ring at their true bearing from the
+  chair, sized by their apparent size and named where the names do not collide. The sky projection gives a direction
+  and an apparent size, never a range (ADR-0025 D8), so they are never drawn inside the disc.
+
+**B2. The rest of the screen.**
+
+- **Top:** the focus tabs, then a target bar below the band's rule: the designated contact's relation, token and class,
+  a SHIELD gauge lit by its disclosed `SHIELD_STRENGTH_BAND`, and a HULL gauge for `HULL_INTEGRITY_BAND`, which reads
+  NOT SENSED because no contributor discloses one yet. The first alert sits under it. The old status line is gone (the
+  left glass carries it).
+- **Left glass:** her hull hologram, plant, storage, cores, hull losses and weapons. The six face gauges moved to the
+  fan.
+- **Centre:** the speed and throttle tapes and a layered look reticle: a dashed ring turning slowly, a ring of ticks,
+  and four outer arcs turning the other way with two red accents. Acquiring, two segmented rings close in, turning
+  against each other, with four pinchers; locked, a red ring, red pinchers biting in and a red ring turning outside it,
+  with one pulse. It marks where the pilot looks, which is what the designate key picks.
+- **Over the dash's middle:** two cards for the focus mode. In COMBAT they are WEAPON BANKS (each gun bank's family,
+  sector, ready of its mounts and a gauge; launchers have their own card; the trigger's group beside the title) and
+  TORPEDO LAUNCHER (rounds, tubes, locks).
+- **The nose:** since the mouse looks round the cockpit (ADR-0129 Amendment 1), the middle of the view is where the
+  pilot looks, so `CockpitTargeting` marks where the chair faces (her bow guns) with a bracketed cross of its own,
+  projected from the chair's forward.
+
+**B3. The dash's globe in first person.** The world-space radar globe stood exactly where the Tactical Map now draws,
+and read as clutter through it, so it is not drawn for a first-person camera. It still stands on the dash for every
+camera behind the chair; the emitters, deck ring and boot beams are unchanged.
+
+**Verified:** `verification/command-cockpit/capture.sh` stages the fight 550 km north of where Earth will be (the
+pack's own orbit, read from game time) so Earth fills the canopy behind the drone, asserts Earth is within 20 degrees of
+her bow, and photographs the dash, the lock, salvos landing on the drone and the drone's fire at 1280x720 and
+1920x1080. An independent review of the first cut found three blockers (the map drew one axis 2.5 times the other; the
+radar placed contacts at ranges it was not told; the tour's "drone hit" struck the Halcyon's own shield) and nine
+should-fixes; all were fixed and re-run.

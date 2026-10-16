@@ -129,4 +129,7 @@ grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use|hold)" "${out}/tou
 # A wait that ran out means the beat after it photographed something other than what it names.
 timed_out="$(grep -c "hold ended: timed out" "${out}/tour.txt")"
 [ "${timed_out}" -eq 0 ] || echo "FAIL: ${timed_out} wait(s) timed out"
-[ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ] && [ "${timed_out}" -eq 0 ]
+failed="$(grep -c "ASSERT .* FAIL" "${out}/tour.txt")"
+[ "${failed}" -eq 0 ] || echo "FAIL: ${failed} assertion(s) failed: $(grep "ASSERT .* FAIL" "${out}/tour.txt" | tr '\n' ' ')"
+[ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ] && [ "${timed_out}" -eq 0 ] \
+    && [ "${failed}" -eq 0 ]

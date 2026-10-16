@@ -102,7 +102,7 @@ public final class SeatCanopyHud {
             double content = scene.map(hud -> hud.look().content()).orElse(1.0);
             CockpitTargeting.render(graphics, minecraft, pose.get(), ship, LINE_OF_SIGHT,
                     FireControlMount.roundSpeed(ship.flatMap(TacticalReadinessClientState::report)),
-                    accessibility, content, cockpit);
+                    accessibility, content, cockpit, scene.map(SeatHoloRenderer.HudScene::nose));
         }
         return drawn;
     }
@@ -129,12 +129,17 @@ public final class SeatCanopyHud {
                 : "voidcraft.seat.holo.hold.release");
         int barWidth = 120;
         int left = width / 2 - barWidth / 2;
-        // Over the cockpit's lower displays, which stand from about four fifths of the view down.
-        int top = cockpit ? (int) (height * 0.80) - 2 : height - 58;
+        // Under the reticle, above the dash's cards (ADR-0130 Amendment 2).
+        int top = cockpit ? (int) (height * 0.565) : height - 58;
         int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
         graphics.fill(left, top, left + barWidth, top + 3, 0x60000000);
         graphics.fill(left, top, left + (int) Math.round(barWidth * Math.min(1.0, progress)), top + 3, colour);
-        graphics.drawCenteredString(minecraft.font, label, width / 2, top - 10, colour);
+        if (cockpit) {
+            // Beside the bar, so the label does not cross the reticle's rings above it.
+            graphics.drawString(minecraft.font, label, left + barWidth + 6, top - 3, colour);
+        } else {
+            graphics.drawCenteredString(minecraft.font, label, width / 2, top - 10, colour);
+        }
     }
 
     /** The way out, named at the foot of the view while the rig is dark. */
@@ -143,7 +148,7 @@ public final class SeatCanopyHud {
         Component text = Component.translatable("voidcraft.seat.holo.hint",
                 minecraft.options.keyShift.getTranslatedKeyMessage(),
                 SeatInput.releaseKey().orElse(Component.literal("?")));
-        graphics.drawCenteredString(minecraft.font, text, width / 2, cockpit ? (int) (height * 0.735) : height - 46,
+        graphics.drawCenteredString(minecraft.font, text, width / 2, cockpit ? (int) (height * 0.585) : height - 46,
                 ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility));
     }
 }

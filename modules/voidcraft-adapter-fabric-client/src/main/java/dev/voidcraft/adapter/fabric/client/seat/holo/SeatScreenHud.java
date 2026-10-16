@@ -31,18 +31,21 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The seated pilot's screen HUD (ADR-0130 Amendment 1): the cockpit's projections, drawn at the screen's own pixels
- * so every line is one pixel and every glyph is whole, laid out as the owner's reference lays out a fighter's canopy.
+ * The seated pilot's screen HUD (ADR-0130 Amendments 1 and 2): the cockpit's projections, drawn at the screen's own
+ * pixels so every line is one pixel and every glyph is whole, laid out as the owner's references lay out a fighter's
+ * cockpit.
  *
  * <ul>
- *   <li><b>Top:</b> the focus modes, the ship's status in one line, and a warning when one is owed.
+ *   <li><b>Top:</b> the focus modes, the target bar (the designated contact's disclosed shield and hull bands), and a
+ *       warning when one is owed.
  *   <li><b>Left:</b> her own ship, the Master Systems Display's hologram of her hull with its shield bubble and its
- *       damage; under it her six faces, her plant, her hull and her weapons.
+ *       damage; under it her plant, her hull and her weapons.
  *   <li><b>Right:</b> the designated target: a hologram of its class from what the seat's sensors disclosed, the target
  *       read-out every Tactical surface shows, the lock, and the contacts the seat holds.
- *   <li><b>Centre:</b> speed and throttle tapes either side of the reticle, the lock being made on the reticle, the
+ *   <li><b>Centre:</b> speed and throttle tapes either side of the layered look reticle, the lock being made on it, the
  *       banks' readiness round it, and the last salvo's hits.
- *   <li><b>Bottom:</b> two focus displays either side of the dash's radar globe, which stands in the cockpit.
+ *   <li><b>Over the dash:</b> two cards for the focus mode; in COMBAT, the weapon banks and the torpedo launcher.
+ *   <li><b>Bottom:</b> the dash ({@link CockpitDash}): Shield Status, the Tactical Map and the Sensor Radar.
  * </ul>
  *
  * <p>Every value is a field of a report this seat was sent; one that has not arrived reads NO FEED, never a zero. Every
@@ -53,7 +56,6 @@ final class SeatScreenHud {
 
     private static final SeatShipSchematic SCHEMATIC = new SeatShipSchematic();
     private static final ShieldRegion[] FACES = ShieldRegion.values();
-    private static final String[] FACE_NAMES = {"FWD", "AFT", "PORT", "STBD", "DORS", "VENT"};
     /** How long a struck face stays lit, ms. */
     private static final long HIT_FLASH_MS = 900;
     /** How long a salvo's answer stays on the reticle, ms. */
@@ -160,9 +162,15 @@ final class SeatScreenHud {
             target(ink, layout, in, nowMs, still);
             centre(ink, layout, in, nowMs, still, steady);
             focus(ink, layout, in);
+            CockpitDash.draw(ink, layout.dash, in, scene.globe(), scene.worldToSeat(), faceHitAt, HIT_FLASH_MS, nowMs,
+                    still,
+                    look.frames(), look.brackets() * 0.9);
+            targetBar(ink, layout, in);
             scanLine(ink, look);
             ink.end();
             texts(ink, layout, in, nowMs, noPower, steady);
+            CockpitDash.words(ink, layout.dash, in, scene.globe(), scene.worldToSeat());
+            targetBarWords(ink, layout, in);
         } finally {
             graphics.pose().popPose();
         }
@@ -193,6 +201,7 @@ final class SeatScreenHud {
         final double leftMfdX1;
         final double rightMfdX0;
         final double rightMfdX1;
+        final CockpitDash.Places dash;
 
         Layout(double w, double h) {
             this.w = w;
@@ -204,21 +213,24 @@ final class SeatScreenHud {
             tgtX1 = w - margin;
             tgtX0 = w - margin - column;
             panelY0 = h * 0.115;
-            panelY1 = h * 0.79;
+            // The glasses stop above the dash (ADR-0130 Amendment 2), which takes the bottom of the screen.
+            panelY1 = h * 0.665;
             schematicY0 = panelY0 + h * 0.045;
             schematicY1 = schematicY0 + column * 0.58;
             cx = w / 2.0;
             cy = h / 2.0;
-            tapeY0 = h * 0.35;
-            tapeY1 = h * 0.65;
+            tapeY0 = h * 0.37;
+            tapeY1 = h * 0.63;
             speedX = cx - w * 0.165;
             throttleX = cx + w * 0.165;
-            mfdY0 = h * 0.815;
-            mfdY1 = h * 0.955;
-            leftMfdX0 = w * 0.255;
-            leftMfdX1 = w * 0.395;
-            rightMfdX0 = w * 0.605;
-            rightMfdX1 = w * 0.745;
+            // The focus displays are two cards over the dash's middle, as the reference's weapon cards stand.
+            mfdY0 = h * 0.6;
+            mfdY1 = h * 0.7;
+            leftMfdX0 = w * 0.34;
+            leftMfdX1 = w * 0.495;
+            rightMfdX0 = w * 0.505;
+            rightMfdX1 = w * 0.66;
+            dash = CockpitDash.Places.of(w, h);
         }
     }
 
@@ -333,12 +345,94 @@ final class SeatScreenHud {
         }
         if (noPower) {
             double pulse = steady ? 1.0 : 0.55 + 0.45 * Math.abs(Math.sin(nowMs * 0.006));
-            ink.line(l.cx - l.w * 0.13, l.h * 0.165, l.cx + l.w * 0.13, l.h * 0.165, HudInk.RED, pulse);
+            ink.line(l.cx - l.w * 0.13, l.h * 0.235, l.cx + l.w * 0.13, l.h * 0.235, HudInk.RED, pulse);
         }
     }
 
     private static Component tabLabel(SeatMode mode) {
         return Component.literal((mode.ordinal() + 1) + " " + mode.name());
+    }
+
+    // ------------------------------------------------------------------ the target bar
+
+    /** The top of the canopy names the target and its shield and hull, as the reference's target bar does. */
+    private static final int BAR_SEGMENTS = 12;
+    /** Where the target bar's frame starts, as a share of the screen's height: below the top band's rule. */
+    private static final double BAR_Y = 0.088;
+
+    private static double barX0(Layout l) {
+        return l.cx - l.w * 0.155;
+    }
+
+    private static double barX1(Layout l) {
+        return l.cx + l.w * 0.155;
+    }
+
+    private static void targetBar(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        double x0 = barX0(l);
+        double x1 = barX1(l);
+        double y0 = l.h * BAR_Y;
+        double y1 = y0 + ink.line * 3.6;
+        Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                .findFirst();
+        int rgb = selected.map(row -> relationRgb(row.relation())).orElse(HudInk.DIM);
+        ink.hair(x0, y0, x1, y0, rgb, 0.35);
+        ink.hair(x0, y1, x1, y1, rgb, 0.35);
+        ink.line(x0, y0, x0, y0 + ink.line * 0.6, rgb, 0.7);
+        ink.line(x1, y0, x1, y0 + ink.line * 0.6, rgb, 0.7);
+        if (selected.isEmpty()) {
+            return;
+        }
+        double gaugeX = x0 + (x1 - x0) * 0.26;
+        double gaugeW = (x1 - x0) * 0.56;
+        Optional<SeatHudModel.Band> shield = dev.voidcraft.client.seat.holo.DashGeometry.shieldBand(
+                ScienceClientState.current(), selected.get().token());
+        int lit = shield.map(SeatScreenHud::barLit).orElse(0);
+        ink.segments(gaugeX, y0 + ink.line * 1.5, gaugeW, ink.line * 0.6, BAR_SEGMENTS, lit, HudInk.GLOW);
+        // No contributor discloses a hull band yet (there is no per-ship integrity aggregate): the gauge stays dark
+        // until one does.
+        Optional<SeatHudModel.Band> hull = dev.voidcraft.client.seat.holo.DashGeometry.hullBand(
+                ScienceClientState.current(), selected.get().token());
+        ink.segments(gaugeX, y0 + ink.line * 2.6, gaugeW, ink.line * 0.6, BAR_SEGMENTS, hull.map(SeatScreenHud::barLit)
+                .orElse(0), hull.isPresent() ? HudInk.AMBER : HudInk.DIM);
+    }
+
+    /** How many of the target bar's segments a band lights: the top bucket lights them all. */
+    private static int barLit(SeatHudModel.Band band) {
+        return band.count() <= 1 ? BAR_SEGMENTS
+                : (int) Math.round(BAR_SEGMENTS * (band.bucket() + 1) / (double) band.count());
+    }
+
+    private static void targetBarWords(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        double x0 = barX0(l);
+        double x1 = barX1(l);
+        double y0 = l.h * BAR_Y;
+        Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
+                .findFirst();
+        if (selected.isEmpty()) {
+            String key = dev.voidcraft.adapter.fabric.client.seat.SeatInput.targetKey().map(Component::getString)
+                    .orElse("Y").toUpperCase(Locale.ROOT);
+            ink.textCentred(Component.literal("NO TARGET  -  LOOK AT A SHIP AND PRESS " + key), l.cx,
+                    y0 + ink.line * 0.3, HudInk.DIM, 0.85);
+            return;
+        }
+        SeatHudModel.ContactRow row = selected.get();
+        String relation = row.relation().map(r -> r.name()).orElse("UNKNOWN");
+        String title = "TARGET: " + relation + " #" + row.token() + in.selectedSize().map(band -> "   CLASS "
+                + (band.bucket() + 1) + "/" + band.count()).orElse("");
+        ink.textCentred(Component.literal(title), l.cx, y0 + ink.line * 0.3, relationRgb(row.relation()), 1.0);
+        double gaugeX = x0 + (x1 - x0) * 0.26;
+        double gaugeEnd = x0 + (x1 - x0) * 0.82;
+        Optional<SeatHudModel.Band> shield = dev.voidcraft.client.seat.holo.DashGeometry.shieldBand(
+                ScienceClientState.current(), row.token());
+        ink.textRight(Component.literal("SHIELD"), gaugeX - ink.line * 0.5, y0 + ink.line * 1.4, HudInk.DIM, 0.95);
+        ink.text(Component.literal(shield.map(band -> (band.bucket() + 1) + "/" + band.count()).orElse("--")),
+                gaugeEnd + ink.line * 0.5, y0 + ink.line * 1.4, HudInk.TEXT, 0.95);
+        ink.textRight(Component.literal("HULL"), gaugeX - ink.line * 0.5, y0 + ink.line * 2.5, HudInk.DIM, 0.95);
+        Optional<SeatHudModel.Band> hull = dev.voidcraft.client.seat.holo.DashGeometry.hullBand(
+                ScienceClientState.current(), row.token());
+        ink.text(Component.literal(hull.map(band -> (band.bucket() + 1) + "/" + band.count()).orElse("NOT SENSED")),
+                gaugeEnd + ink.line * 0.5, y0 + ink.line * 2.5, hull.isPresent() ? HudInk.TEXT : HudInk.DIM, 0.8);
     }
 
     // ------------------------------------------------------------------ her own ship
@@ -350,29 +444,7 @@ final class SeatScreenHud {
         ink.hair(x0, l.panelY0 + ink.line * 1.7, x1, l.panelY0 + ink.line * 1.7, HudInk.INK, 0.35);
         impacts(ink, l, nowMs, steady);
         double y = l.schematicY1 + ink.line * 0.6;
-        // Six faces in two columns: a segmented gauge each, lit by its charge, flashing when struck.
-        double colW = (x1 - x0 - ink.line) / 2.0;
-        for (int i = 0; i < FACES.length; i++) {
-            double fx = x0 + (i % 2) * (colW + ink.line);
-            double fy = y + (i / 2) * ink.line * 1.25;
-            Optional<SeatHudModel.Face> face = own.faces().size() > i ? Optional.of(own.faces().get(i))
-                    : Optional.empty();
-            long since = nowMs - faceHitAt[i];
-            boolean struck = faceHitAt[i] != 0 && since < HIT_FLASH_MS;
-            int rgb = face.map(f -> !f.fitted() ? HudInk.DIM : f.collapsed() ? HudInk.RED
-                    : f.chargePermille() < 300 ? HudInk.AMBER : HudInk.INK).orElse(HudInk.DIM);
-            if (struck) {
-                rgb = HudInk.AMBER;
-            }
-            int lit = face.map(f -> f.fitted() && f.enabled() && !f.collapsed() ? (f.chargePermille() + 99) / 100 : 0)
-                    .orElse(0);
-            ink.segments(fx + colW * 0.34, fy + ink.line * 0.2, colW * 0.66, ink.line * 0.5, 10, lit, rgb);
-            if (struck && !steady) {
-                double fade = 1.0 - since / (double) HIT_FLASH_MS;
-                ink.rect(fx + colW * 0.34, fy, fx + colW, fy + ink.line * 0.9, HudInk.AMBER, 0.35 * fade);
-            }
-        }
-        y += ink.line * 4.0;
+        // Her six faces are the dash's Shield Status now (ADR-0130 Amendment 2); the glass keeps her plant.
         ink.hair(x0, y, x1, y, HudInk.INK, 0.25);
         y += ink.line * 0.5;
         // Plant: served against demand, storage, and the hottest core, each bar starting after the widest label.
@@ -570,7 +642,7 @@ final class SeatScreenHud {
                         0.5);
             }
         }
-        // The lock being made, on the reticle: four arcs closing in as the acquisition runs, a ring when it holds.
+        // The lock being made, on the reticle: segmented rings closing in as the acquisition runs, pinchers on lock.
         Optional<SeatHudModel.ContactRow> selected = in.contacts().stream().filter(SeatHudModel.ContactRow::selected)
                 .findFirst();
         Optional<Readout> lock = selectedLock(selected);
@@ -580,20 +652,24 @@ final class SeatScreenHud {
         }
         lastLock = state;
         double base = l.h * 0.035;
+        reticle(ink, l.cx, l.cy, base, nowMs, still);
         if (state == LockState.DEGRADED) {
             // A lock losing its quality: the ring stays, amber, breathing.
             double breathe = still ? 0.7 : 0.45 + 0.35 * Math.abs(Math.sin(nowMs * 0.005));
             ink.arc(l.cx, l.cy, base, 0.0, Math.PI * 2.0, HudInk.AMBER, breathe);
         } else if (state == LockState.ACQUIRING) {
+            // Two segmented rings close on the reticle, turning against each other, as the acquisition runs.
             double progress = lock.get().progressPermille() / 1000.0;
-            double r = base * (2.2 - 1.2 * progress);
-            double spin = still ? 0.0 : nowMs / 400.0;
-            for (int i = 0; i < 4; i++) {
-                double a0 = spin + i * Math.PI / 2.0;
-                ink.arc(l.cx, l.cy, r, a0, a0 + 0.9, HudInk.AMBER, 0.9);
-            }
+            double r = base * (2.6 - 1.6 * progress);
+            double spin = still ? 0.0 : nowMs / 450.0;
+            segmentedRing(ink, l.cx, l.cy, r, 6, 0.55, spin, HudInk.AMBER, 0.9);
+            segmentedRing(ink, l.cx, l.cy, r * 0.82, 10, 0.4, -spin * 0.7, HudInk.AMBER, 0.55);
+            pinchers(ink, l.cx, l.cy, r * 1.08, base * 0.32, HudInk.AMBER, 0.85);
         } else if (state == LockState.LOCKED) {
-            ink.arc(l.cx, l.cy, base, 0.0, Math.PI * 2.0, HudInk.RED, 0.9);
+            // Locked: a solid red ring, four pinchers biting in, and a red ring turning outside it.
+            ink.arc(l.cx, l.cy, base, 0.0, Math.PI * 2.0, HudInk.RED, 0.95);
+            pinchers(ink, l.cx, l.cy, base * 1.25, base * 0.32, HudInk.RED, 0.95);
+            segmentedRing(ink, l.cx, l.cy, base * 1.95, 8, 0.6, still ? 0.0 : -nowMs / 1500.0, HudInk.RED, 0.6);
             long since = nowMs - lockedAt;
             if (since < LOCK_PULSE_MS && !steady) {
                 double t = since / (double) LOCK_PULSE_MS;
@@ -631,9 +707,91 @@ final class SeatScreenHud {
         }
     }
 
+    /**
+     * The look reticle (ADR-0130 Amendment 2), in the layered style of the owner's reference: a dashed ring turning
+     * slowly, a ring of ticks, and an outer ring of four arcs turning the other way with two red accents. It marks
+     * where the pilot looks, which is what Y designates; the bow's own cross is drawn where the nose points.
+     */
+    private static void reticle(HudInk ink, double cx, double cy, double base, long nowMs, boolean still) {
+        double slow = still ? 0.0 : nowMs / 7000.0;
+        segmentedRing(ink, cx, cy, base * 0.78, 16, 0.5, slow, HudInk.INK, 0.35);
+        for (int deg = 0; deg < 360; deg += 10) {
+            double a = Math.toRadians(deg);
+            double inner = base * (deg % 30 == 0 ? 1.12 : 1.18);
+            double outer = base * 1.24;
+            ink.hair(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner, cx + Math.cos(a) * outer,
+                    cy + Math.sin(a) * outer, HudInk.INK, deg % 90 == 0 ? 0.55 : 0.25);
+        }
+        double turn = still ? 0.0 : -nowMs / 11000.0;
+        segmentedRing(ink, cx, cy, base * 1.62, 4, 0.62, turn, HudInk.GLOW, 0.45);
+        for (int i = 0; i < 2; i++) {
+            double a0 = turn + Math.PI / 4.0 + i * Math.PI - 0.16;
+            ink.arc(cx, cy, base * 1.74, a0, a0 + 0.32, HudInk.RED, 0.55);
+        }
+        double gap = base * 0.18;
+        double arm = base * 0.42;
+        ink.hair(cx - arm, cy, cx - gap, cy, HudInk.INK, 0.7);
+        ink.hair(cx + gap, cy, cx + arm, cy, HudInk.INK, 0.7);
+        ink.hair(cx, cy - arm, cx, cy - gap, HudInk.INK, 0.7);
+        ink.hair(cx, cy + gap, cx, cy + arm, HudInk.INK, 0.7);
+    }
+
+    /** A ring of {@code count} arcs, each {@code fill} of its share of the circle, turned by {@code phase}. */
+    private static void segmentedRing(HudInk ink, double cx, double cy, double r, int count, double fill, double phase,
+            int rgb, double strength) {
+        double share = Math.PI * 2.0 / count;
+        for (int i = 0; i < count; i++) {
+            double a0 = phase + i * share;
+            ink.arc(cx, cy, r, a0, a0 + share * fill, rgb, strength);
+        }
+    }
+
+    /** Four small triangles on the diagonals, pointing in. */
+    private static void pinchers(HudInk ink, double cx, double cy, double r, double size, int rgb, double strength) {
+        for (int i = 0; i < 4; i++) {
+            double a = Math.PI / 4.0 + i * Math.PI / 2.0;
+            double tipX = cx + Math.cos(a) * r;
+            double tipY = cy + Math.sin(a) * r;
+            double backX = cx + Math.cos(a) * (r + size);
+            double backY = cy + Math.sin(a) * (r + size);
+            double px = -Math.sin(a) * size * 0.6;
+            double py = Math.cos(a) * size * 0.6;
+            ink.line(tipX, tipY, backX + px, backY + py, rgb, strength);
+            ink.line(backX + px, backY + py, backX - px, backY - py, rgb, strength);
+            ink.line(backX - px, backY - py, tipX, tipY, rgb, strength);
+        }
+    }
+
     // ------------------------------------------------------------------ the focus displays
 
     private static void focus(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
+        if (in.mode() == SeatMode.COMBAT) {
+            // The weapon cards: a readiness gauge per gun bank, its mounts ready of its mounts, and a torpedo.
+            double x0 = l.leftMfdX0 + l.w * 0.008;
+            double x1 = l.leftMfdX1 - l.w * 0.008;
+            List<SeatHudModel.Bank> guns = gunBanks(in);
+            for (int row = 0; row < Math.min(CARD_ROWS, guns.size()); row++) {
+                SeatHudModel.Bank bank = guns.get(row);
+                double y = l.mfdY0 + ink.line * (1.75 + row * 1.25);
+                boolean ready = bank.hold() == BankHold.NONE && bank.ready() > 0;
+                ink.segments(x0 + (x1 - x0) * 0.6, y, (x1 - x0) * 0.4, ink.line * 0.55, Math.max(1, bank.mounts()),
+                        bank.ready(), ready ? HudInk.GLOW : HudInk.AMBER);
+            }
+            boolean tubes = in.readiness().map(report -> !report.launchers().isEmpty()).orElse(false);
+            if (!tubes) {
+                return;
+            }
+            double tx0 = l.rightMfdX0 + l.w * 0.012;
+            double ty = l.mfdY0 + ink.line * 2.4;
+            double len = (l.rightMfdX1 - l.rightMfdX0) * 0.42;
+            ink.line(tx0, ty, tx0 + len, ty, HudInk.GLOW, 0.85);
+            ink.line(tx0 + len, ty, tx0 + len + ink.line * 0.6, ty + ink.line * 0.3, HudInk.GLOW, 0.85);
+            ink.line(tx0 + len + ink.line * 0.6, ty + ink.line * 0.3, tx0 + len, ty + ink.line * 0.6, HudInk.GLOW,
+                    0.85);
+            ink.line(tx0 + len, ty + ink.line * 0.6, tx0, ty + ink.line * 0.6, HudInk.GLOW, 0.85);
+            ink.line(tx0, ty - ink.line * 0.25, tx0, ty + ink.line * 0.85, HudInk.GLOW, 0.85);
+            return;
+        }
         if (in.mode() == SeatMode.POWER && in.own().pips().isPresent()) {
             SeatHudModel.Pips pips = in.own().pips().get();
             double x0 = l.leftMfdX0 + l.w * 0.035;
@@ -643,6 +801,77 @@ final class SeatScreenHud {
                 ink.segments(x0, y, w, ink.line * 0.55, 8, pips.of(family), HudInk.INK);
             }
         }
+    }
+
+    /** The COMBAT cards' words: each bank's name and readiness, and the launcher's rounds. */
+    /** How many gun banks a weapon card lists before it says how many more there are. */
+    private static final int CARD_ROWS = 3;
+
+    /** The ship's banks that fire beams, for the gun card: the launchers have the torpedo card of their own. */
+    private static List<SeatHudModel.Bank> gunBanks(SeatPanelPainter.Inputs in) {
+        List<SeatHudModel.Bank> guns = new java.util.ArrayList<>();
+        for (SeatHudModel.Bank bank : in.own().banks()) {
+            if (bank.bank().family() != dev.voidcraft.model.firecontrol.BankFamily.LAUNCHER) {
+                guns.add(bank);
+            }
+        }
+        return guns;
+    }
+
+    /** The COMBAT cards' words: each gun bank's family, sector and readiness, the trigger, the launcher's rounds. */
+    private static void combatCards(HudInk ink, Layout l, SeatPanelPainter.Inputs in, double x0, double rx0,
+            double y) {
+        double cardRight = l.leftMfdX1 - l.w * 0.008;
+        Component title = Component.literal("WEAPON BANKS");
+        ink.text(title, x0, y, HudInk.TEXT, 1.0);
+        List<dev.voidcraft.adapter.fabric.client.seat.SeatFireGroups.Group> groups =
+                dev.voidcraft.adapter.fabric.client.seat.SeatFireGroups.of(in.readiness());
+        String trigger = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size())).label()
+                .toUpperCase(Locale.ROOT);
+        // The trigger's group beside the title, cut to the room the card has for it.
+        double room = cardRight - (x0 + ink.textWidth(title) + ink.line);
+        String fitted = ink.font.plainSubstrByWidth(trigger, (int) Math.max(0.0, room / ink.textScale));
+        if (!fitted.isEmpty()) {
+            ink.textRight(Component.literal(fitted), cardRight, y, HudInk.AMBER, 0.9);
+        }
+        ink.text(Component.literal("TORPEDO LAUNCHER"), rx0, y, HudInk.TEXT, 1.0);
+        if (in.readiness().isEmpty()) {
+            ink.text(Component.literal("NO FEED"), x0, y + ink.line * 1.4, HudInk.RED, 0.85);
+            ink.text(Component.literal("NO FEED"), rx0, y + ink.line * 1.4, HudInk.RED, 0.85);
+            return;
+        }
+        List<SeatHudModel.Bank> guns = gunBanks(in);
+        int width = (int) ((cardRight - x0) * 0.57 / ink.textScale);
+        for (int row = 0; row < Math.min(CARD_ROWS, guns.size()); row++) {
+            SeatHudModel.Bank bank = guns.get(row);
+            String family = bank.bank().family().name().substring(0, 3);
+            String words = family + " " + bank.bank().sector().name() + " " + (bank.hold() == BankHold.NONE
+                    ? bank.ready() + "/" + bank.mounts() : bank.hold().name().replace('_', ' '));
+            ink.text(Component.literal(ink.font.plainSubstrByWidth(words, width)), x0,
+                    y + ink.line * (1.4 + row * 1.25), bank.hold() == BankHold.NONE ? HudInk.TEXT : HudInk.AMBER,
+                    0.85);
+        }
+        if (guns.isEmpty()) {
+            ink.text(Component.literal("NONE FITTED"), x0, y + ink.line * 1.4, HudInk.DIM, 0.85);
+        } else if (guns.size() > CARD_ROWS) {
+            ink.textRight(Component.literal("+" + (guns.size() - CARD_ROWS)), cardRight,
+                    y + ink.line * (1.4 + (CARD_ROWS - 1) * 1.25), HudInk.DIM, 0.85);
+        }
+        int rounds = 0;
+        boolean counted = true;
+        for (var launcher : in.readiness().get().launchers()) {
+            if (launcher.magazine().isEmpty()) {
+                counted = false;
+            } else {
+                rounds += launcher.magazine().get().rounds();
+            }
+        }
+        int tubes = in.readiness().get().launchers().size();
+        double right = l.rightMfdX1 - l.w * 0.01;
+        ink.textRight(Component.literal(tubes == 0 ? "NONE" : "COUNT " + (counted ? String.format(Locale.ROOT, "%02d",
+                rounds) : "--")), right, y + ink.line * 2.2, tubes == 0 ? HudInk.DIM : HudInk.TEXT, 1.0);
+        ink.text(Component.literal("TUBES " + tubes + "   LOCKS " + in.lockCount()), rx0, y + ink.line * 3.6,
+                HudInk.DIM, 0.85);
     }
 
     // ------------------------------------------------------------------ the words, after the light
@@ -663,19 +892,6 @@ final class SeatScreenHud {
             ink.text(label, x, y, mode == in.mode() ? HudInk.TEXT : HudInk.DIM, mode == in.mode() ? 1.0 : 0.75);
             x += ink.textWidth(label) + gap;
         }
-        // The status line.
-        SeatHudModel.OwnShip own = in.own();
-        StringBuilder status = new StringBuilder();
-        own.shieldsPermille().ifPresent(s -> status.append("SHD ").append(s / 10).append("%   "));
-        own.hull().ifPresent(hull -> status.append(hull.destroyedBlocks() == 0 && hull.breaches() == 0 ? "HULL OK"
-                : "HULL " + hull.destroyedBlocks() + " LOST").append("   "));
-        own.power().ifPresent(p -> status.append("PWR ").append(p.servedWatts()).append("/")
-                .append(p.demandWatts()).append(" W   "));
-        in.helm().apply(SeatWords.THROTTLE).ifPresent(t -> status.append("THR ").append(t / 10).append("%"));
-        if (status.length() == 0) {
-            status.append("NO FEED");
-        }
-        ink.textCentred(Component.literal(status.toString().trim()), l.cx, l.h * 0.088, HudInk.TEXT, 0.85);
         // A warning, centred under the band: the plant failing, else the ship's most pressing alert.
         Optional<String> warning = noPower ? Optional.of("POWER FAILURE  -  HOLOGRAMS UNSTABLE")
                 : in.alerts().flatMap(frame -> frame.rows().stream().findFirst())
@@ -683,7 +899,7 @@ final class SeatScreenHud {
                                 .toUpperCase(Locale.ROOT));
         if (warning.isPresent()) {
             double pulse = steady ? 1.0 : 0.6 + 0.4 * Math.abs(Math.sin(nowMs * 0.006));
-            ink.textCentred(Component.literal(warning.get()), l.cx, l.h * 0.135, noPower ? HudInk.RED : HudInk.AMBER,
+            ink.textCentred(Component.literal(warning.get()), l.cx, l.h * 0.205, noPower ? HudInk.RED : HudInk.AMBER,
                     pulse);
         }
 
@@ -702,17 +918,7 @@ final class SeatScreenHud {
                         + p.weapons()), x1, l.panelY0 + ink.line * 0.5, HudInk.DIM, 1.0),
                 () -> ink.textRight(Component.literal(in.systems().isPresent() ? "LIVE" : "NO FEED"), x1,
                         l.panelY0 + ink.line * 0.5, in.systems().isPresent() ? HudInk.GREEN : HudInk.RED, 0.9));
-        double y = l.schematicY1 + ink.line * 0.6;
-        double colW = (x1 - x0 - ink.line) / 2.0;
-        for (int i = 0; i < FACES.length; i++) {
-            double fx = x0 + (i % 2) * (colW + ink.line);
-            double fy = y + (i / 2) * ink.line * 1.25;
-            ink.text(Component.literal(FACE_NAMES[i]), fx, fy, HudInk.DIM, 1.0);
-        }
-        if (own.faces().isEmpty()) {
-            ink.text(Component.literal("SHIELDS  NO FEED"), x0, y + ink.line * 4.0, HudInk.RED, 0.8);
-        }
-        y += ink.line * 4.5;
+        double y = l.schematicY1 + ink.line * 1.1;
         if (own.power().isPresent()) {
             SeatHudModel.Power p = own.power().get();
             ink.text(Component.literal("PWR " + p.servedWatts() + "/" + p.demandWatts() + " W"), x0, y, HudInk.TEXT,
@@ -863,8 +1069,12 @@ final class SeatScreenHud {
     private static void focusTexts(HudInk ink, Layout l, SeatPanelPainter.Inputs in) {
         double x0 = l.leftMfdX0 + l.w * 0.008;
         double y = l.mfdY0 + ink.line * 0.4;
-        ink.text(Component.literal(in.mode().name()), x0, y, HudInk.TEXT, 1.0);
         double rx0 = l.rightMfdX0 + l.w * 0.008;
+        if (in.mode() == SeatMode.COMBAT) {
+            combatCards(ink, l, in, x0, rx0, y);
+            return;
+        }
+        ink.text(Component.literal(in.mode().name()), x0, y, HudInk.TEXT, 1.0);
         ink.text(Component.literal("DETAIL"), rx0, y, HudInk.TEXT, 1.0);
         List<String> left = new java.util.ArrayList<>();
         List<String> right = new java.util.ArrayList<>();
