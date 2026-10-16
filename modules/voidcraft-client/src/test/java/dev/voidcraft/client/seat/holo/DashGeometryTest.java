@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 class DashGeometryTest {
 
     private static RadarGlobe.Blip blip(double x, double y, double z, boolean beyond) {
-        return new RadarGlobe.Blip(x, y, z, RadarGlobe.Kind.POSITIONED, Optional.empty(), false, false, beyond,
-                1.0, false);
+        return new RadarGlobe.Blip(x, y, z, RadarGlobe.Kind.POSITIONED, Optional.empty(), false, Optional.empty(),
+                beyond, 1.0, false);
     }
 
     @Test
@@ -41,7 +41,7 @@ class DashGeometryTest {
                 "a blip the globe pinned is still marked pinned");
         assertThrows(IllegalArgumentException.class, () -> DashGeometry.place(blip(0, 0, 0, false), 0.0, 1.0));
         RadarGlobe.Blip sector = new RadarGlobe.Blip(0.5, 0.0, 0.5, RadarGlobe.Kind.BEARING, Optional.empty(), false,
-                false, false, 1.0, false);
+                Optional.empty(), false, 1.0, false);
         assertThrows(IllegalArgumentException.class, () -> DashGeometry.place(sector, 1000.0, 1000.0),
                 "a bearing-only contact is never given a place on a metric display");
     }
@@ -50,12 +50,12 @@ class DashGeometryTest {
     @DisplayName("a bearing-only contact is a direction on the rim, with no distance")
     void bearings() {
         RadarGlobe.Blip right = new RadarGlobe.Blip(0.3, 0.0, 0.0, RadarGlobe.Kind.BEARING, Optional.empty(), false,
-                false, false, 1.0, false);
+                Optional.empty(), false, 1.0, false);
         double[] direction = DashGeometry.bearing(right);
         assertEquals(1.0, direction[0], 1e-9);
         assertEquals(0.0, direction[1], 1e-9);
         RadarGlobe.Blip ahead = new RadarGlobe.Blip(0.0, 0.0, 0.9, RadarGlobe.Kind.BEARING, Optional.empty(), false,
-                false, false, 1.0, false);
+                Optional.empty(), false, 1.0, false);
         assertEquals(-1.0, DashGeometry.bearing(ahead)[1], 1e-9);
     }
 
@@ -79,7 +79,8 @@ class DashGeometryTest {
         RadarGlobe.Picture small = new RadarGlobe.Picture(1000.0, java.util.List.of(blip(0.0, 0.0, 0.95, false)));
         assertEquals(1000.0, DashGeometry.mapRange(small), "the map never reaches past the globe");
         RadarGlobe.Picture sectorOnly = new RadarGlobe.Picture(2000.0, java.util.List.of(new RadarGlobe.Blip(0.0, 0.0,
-                0.9, RadarGlobe.Kind.BEARING, Optional.empty(), false, false, false, 1.0, false)));
+                0.9, RadarGlobe.Kind.BEARING, Optional.empty(), false, Optional.empty(), false,
+                1.0, false)));
         assertEquals(150.0, DashGeometry.mapRange(sectorOnly), "a bearing has no distance to zoom to");
     }
 

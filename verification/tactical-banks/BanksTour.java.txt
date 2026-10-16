@@ -385,26 +385,28 @@ public final class BanksTour {
             grab(client, "06d-target-sweep");
             return true;
         });
-        // 5c. ADR-0134 Amendment 2: the Plot page (number key 2) and its 3D globe key, pressed as a mouse would. The
-        // drone is designated and locked, so the globe shows it ringed; then back to the 2D plot.
-        add("plot-globe", 10, () -> {
-            beat("plot-globe");
+        // 5d. ADR-0134 Amendment 2: the Plot page (number key 2) and its Radar key, pressed as a mouse would. The
+        // drone is designated and locked, so the radar shows it ringed with a lock ring; then back to the 2D plot.
+        add("plot-radar", 10, () -> {
+            beat("plot-radar");
             pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
-            pressKey(client, "voidcraft.tactical.globe.show");
+            pressKey(client, "voidcraft.tactical.radar.show");
         });
         // Read a few frames later: the screen records what its last frame drew, not what a press will draw.
-        add("plot-globe-drawn", 6, () -> {
-            beat("plot-globe-drawn");
-            globe(client);
+        add("plot-radar-drawn", 6, () -> {
+            beat("plot-radar-drawn");
+            radar(client);
         });
-        add("06e-plot-globe", 2, () -> grab(client, "06e-plot-globe"));
+        // A step's delay runs after it: the second frame is a second later, the sweep moved on and the lock ring turned.
+        add("06e-plot-radar", 20, () -> grab(client, "06e-plot-radar"));
+        add("06f-plot-radar-sweep", 2, () -> grab(client, "06f-plot-radar-sweep"));
         add("plot-flat", 6, () -> {
             beat("plot-flat");
-            pressKey(client, "voidcraft.tactical.globe.flat");
+            pressKey(client, "voidcraft.tactical.radar.flat");
         });
         add("plot-flat-drawn", 6, () -> {
             beat("plot-flat-drawn");
-            globe(client);
+            radar(client);
         });
         add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));
 
@@ -500,31 +502,48 @@ public final class BanksTour {
     }
 
     /**
-     * Logs what the Plot page's last frame drew (the screen's own {@code globeDrawn}: -1 when no globe was drawn) and
-     * the designated contact's lock state as the report gives it, which the globe's row names.
+     * Logs what the Plot page's last frame drew (the screen's own {@code radarDrawn}: -1 when no radar was drawn, or
+     * it had no report), what was up the disc ({@code radarUp}), the radar's range folded as the screen folds it, where
+     * the designated contact stands on the disc, and its lock state as the report gives it, which the radar marks.
      */
-    private static void globe(Minecraft client) {
+    private static void radar(Minecraft client) {
         String shown;
         String drawn;
+        String up;
         try {
-            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("plotGlobe");
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("plotRadar");
             field.setAccessible(true);
             shown = String.valueOf(field.get(client.screen));
-            java.lang.reflect.Field count = client.screen.getClass().getDeclaredField("globeDrawn");
+            java.lang.reflect.Field count = client.screen.getClass().getDeclaredField("radarDrawn");
             count.setAccessible(true);
             drawn = String.valueOf(count.get(client.screen));
+            java.lang.reflect.Field frame = client.screen.getClass().getDeclaredField("radarUp");
+            frame.setAccessible(true);
+            up = String.valueOf(frame.get(client.screen));
         } catch (ReflectiveOperationException | NullPointerException e) {
             shown = "unreadable " + e;
             drawn = "unreadable";
+            up = "unreadable";
         }
         var eye = client.gameRenderer.getMainCamera().getPosition();
         var contacts = ScienceClientState.current()
                 .map(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts()).orElse(List.of());
-        var picture = dev.voidcraft.client.tactical.PlotGlobe.of(contacts, eye.x, eye.y, eye.z);
+        var ship = client.player == null ? Optional.<Long>empty()
+                : dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(client.player);
+        var pose = ship.flatMap(id -> dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms
+                .renderShipToWorld(client.level, id));
+        var picture = dev.voidcraft.client.tactical.PlotRadar.of(contacts, eye.x, eye.y, eye.z,
+                dev.voidcraft.client.tactical.PlotRadar.frameOf(pose));
         String selected = contacts.stream().filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst()
                 .map(contact -> contact.lock().map(Enum::name).orElse("NONE")).orElse("NOT_DESIGNATED");
-        LOGGER.info("{} GLOBE shown={} drawn={} range={} selected={}", TAG, shown, drawn,
-                (long) picture.rangeMetres(), selected);
+        String at = picture.marks().stream().filter(mark -> mark.blip().selected()).findFirst()
+                .map(mark -> String.format(java.util.Locale.ROOT, "%s(%.2f,%.2f,h%.2f)", mark.kind(), mark.x(),
+                        mark.y(), mark.height()))
+                .orElse("none");
+        String heading = pose.map(m -> String.format(java.util.Locale.ROOT, "%.1f",
+                dev.voidcraft.client.helm.ShipAttitude.fromShipToWorld(m).headingDegrees())).orElse("none");
+        LOGGER.info("{} RADAR shown={} drawn={} up={} range={} selected={} at={} heading={}", TAG, shown, drawn, up,
+                (long) picture.rangeMetres(), selected, at, heading);
     }
 
     /** Logs whether the designated contact's own shell has reached this client (ADR-0133), or only its class. */

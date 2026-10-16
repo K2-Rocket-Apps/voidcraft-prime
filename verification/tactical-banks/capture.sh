@@ -257,19 +257,22 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
 for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
     print("info " + l)
 
-# 5d. The Plot page's radar globe (ADR-0134 Amendment 2), then back to the 2D plot.
-pg = beats.get("plot-globe", [])
-check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.globe.show pressed" in l for l in pg),
-      "number key 2 showed the Plot page and its 3D globe key was live and pressed")
-pd = beats.get("plot-globe-drawn", [])
-check(any(re.search(r"GLOBE shown=true drawn=[1-9]\d* range=\d+ selected=LOCKED", l) for l in pd),
-      "a few frames later the page's last frame had drawn the globe with at least one blip, and the designated "
-      f"drone's lock was LOCKED ({next((l for l in pd if 'GLOBE' in l), 'no line')})")
+# 5d. The Plot page's radar (ADR-0134 Amendment 2), then back to the 2D plot.
+pg = beats.get("plot-radar", [])
+check(any("PAGE PLOT" in l for l in pg) and any("KEY voidcraft.tactical.radar.show pressed" in l for l in pg),
+      "number key 2 showed the Plot page and its Radar key was live and pressed")
+pd = beats.get("plot-radar-drawn", [])
+radar = next((l for l in pd if "RADAR" in l), "no line")
+check(re.search(r"RADAR shown=true drawn=[1-9]\d* up=BOW range=\d+ selected=LOCKED", radar) is not None,
+      "a few frames later the page's last frame had drawn the radar, her bow up, with at least one contact, and "
+      f"the designated drone's lock was LOCKED ({radar})")
+check(re.search(r"at=PLACED\(", radar) is not None,
+      f"the designated drone stands on the disc at its believed place, inside the range ({radar})")
 pf = beats.get("plot-flat", [])
 pfd = beats.get("plot-flat-drawn", [])
-check(any("KEY voidcraft.tactical.globe.flat pressed" in l for l in pf)
-      and any("GLOBE shown=false drawn=-1" in l for l in pfd),
-      "its 2D plot key turned the page back to the 2D plot: a few frames later no globe was drawn")
+check(any("KEY voidcraft.tactical.radar.flat pressed" in l for l in pf)
+      and any("RADAR shown=false drawn=-1" in l for l in pfd),
+      "its 2D plot key turned the page back to the 2D plot: a few frames later no radar was drawn")
 
 # 6. Everything bearing, the salvo, one mount, point defense.
 check(any("KEY voidcraft.tactical.banks.fire_all_bearing pressed" in l for l in beats.get("fire-all-bearing", [])),

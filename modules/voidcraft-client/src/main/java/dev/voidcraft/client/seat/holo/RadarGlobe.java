@@ -53,13 +53,25 @@ public final class RadarGlobe {
      * @param kind how it was placed
      * @param relation its disclosed relation, empty when unknown
      * @param selected whether it is the seat's designated target
-     * @param locked whether the seat holds a lock on it that is not released
+     * @param lock the state of the lock the seat holds on it, empty when it holds none
      * @param beyond whether it is further than the globe's range and pinned to its shell
      * @param fade the 2D plot's fade for the observation's age, {@code ContactPlotPresentation.fadeOf}
      * @param dashed whether the track is degraded or stale, which the plot and the overlay dash
      */
     public record Blip(double x, double y, double z, Kind kind, Optional<IffRelation> relation, boolean selected,
-            boolean locked, boolean beyond, double fade, boolean dashed) {
+            Optional<LockState> lock, boolean beyond, double fade, boolean dashed) {
+
+        public Blip {
+            Objects.requireNonNull(relation, "relation");
+            Objects.requireNonNull(lock, "lock");
+        }
+
+        /**
+         * @return whether the seat holds a lock on it in any state but released: acquiring, locked, degraded or broken
+         */
+        public boolean locked() {
+            return lock.map(state -> state != LockState.RELEASED).orElse(false);
+        }
     }
 
     /**
@@ -121,7 +133,7 @@ public final class RadarGlobe {
             if (blips.size() == MAX_BLIPS) {
                 break;
             }
-            boolean locked = contact.lock().map(state -> state != LockState.RELEASED).orElse(false);
+            Optional<LockState> lock = contact.lock();
             double fade = ContactPlotPresentation.fadeOf(Math.max(0, contact.ageTicks()));
             if (contact.positioned()) {
                 world[0] = (contact.positionX() - eyeX) / range;
@@ -136,7 +148,7 @@ public final class RadarGlobe {
                     seat[2] /= length;
                 }
                 blips.add(new Blip(seat[0], seat[1], seat[2], Kind.POSITIONED, contact.relation(), contact.selected(),
-                        locked, beyond, fade, contact.dashed()));
+                        lock, beyond, fade, contact.dashed()));
             } else if (contact.bearing() && contact.ranged() && contact.rangeBucketCount() > 0) {
                 double bearing = Math.toRadians((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
                 double out = Math.max(0.3, Math.min(1.0, (contact.rangeBucket() + 0.5) / contact.rangeBucketCount()));
@@ -150,7 +162,7 @@ public final class RadarGlobe {
                     continue;
                 }
                 blips.add(new Blip(seat[0] / flat * out, 0.0, seat[2] / flat * out, Kind.BEARING,
-                        contact.relation(), contact.selected(), locked, false, fade, contact.dashed()));
+                        contact.relation(), contact.selected(), lock, false, fade, contact.dashed()));
             }
         }
         return new Picture(range, List.copyOf(blips));
