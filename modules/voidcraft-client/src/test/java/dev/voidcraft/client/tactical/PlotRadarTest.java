@@ -144,6 +144,15 @@ class PlotRadarTest {
         assertEquals(2, picture.marks().size());
         assertTrue(picture.marks().get(0).blip().selected());
         assertEquals(PlotRadar.Kind.STROBE, picture.marks().get(0).kind());
+        // On a full disc too: the designated strobe leads and the last of the rest gives way.
+        List<OverlayContact> crowd = new java.util.ArrayList<>();
+        for (int i = 0; i < dev.voidcraft.client.seat.holo.RadarGlobe.MAX_BLIPS; i++) {
+            crowd.add(positioned(100 + i, 10 + i, 0, 0));
+        }
+        crowd.add(designated);
+        PlotRadar.Picture full = PlotRadar.of(crowd, 0, 0, 0, AT_REST);
+        assertEquals(dev.voidcraft.client.seat.holo.RadarGlobe.MAX_BLIPS, full.marks().size());
+        assertTrue(full.marks().get(0).blip().selected());
     }
 
     @Test

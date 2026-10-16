@@ -220,14 +220,18 @@ public final class PlotRadar {
         // The globe needs a range band to place a bearing at a share of the bands; the rim needs only the bearing, so
         // a bearing told with no band is a strobe here too.
         for (OverlayContact contact : contacts) {
-            if (marks.size() == RadarGlobe.MAX_BLIPS) {
-                break;
+            // A full disc still takes the designated contact; the cap is restored after the sort below.
+            if (marks.size() >= RadarGlobe.MAX_BLIPS && !contact.selected()) {
+                continue;
             }
             if (contact.state().plotted() && !contact.positioned() && contact.bearing() && !contact.ranged()) {
                 strobe(contact, rotation).ifPresent(marks::add);
             }
         }
         marks.sort(Comparator.comparingInt(PlotRadar::rank));
+        while (marks.size() > RadarGlobe.MAX_BLIPS) {
+            marks.remove(marks.size() - 1);
+        }
         return new Picture(range, frame.up(), marks, northOf(rotation));
     }
 
