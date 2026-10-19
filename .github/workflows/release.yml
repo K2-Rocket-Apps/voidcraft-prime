@@ -1,7 +1,9 @@
 name: Release
 
 # Publishes a playable mod jar as a GitHub Release every time a pull request is
-# merged into main, develop, or qa. Each branch is its own release channel:
+# merged into main, develop, or qa. ADR-0128 D3 authorises this as an internal
+# channel for the development team while the repository is private: testers get
+# the jar from the website, and no public channel is published to from here. Each branch is its own release channel:
 # tags encode the channel so run numbers never collide across branches.
 #
 # `push` rather than `pull_request: closed`, deliberately: every merge
@@ -121,6 +123,11 @@ jobs:
             echo "${jar} does not bundle the inward modules" >&2
             exit 1
           }
+          # ADR-0128: a published jar must carry the licence it is distributed under.
+          unzip -l "${jar}" | grep -q 'META-INF/LICENSE' || {
+            echo "${jar} has no META-INF/LICENSE (ADR-0128)" >&2
+            exit 1
+          }
 
           # One release per merge, so the tag carries the run number. The build
           # metadata makes it a SemVer prerelease of mod_version, which is what a
@@ -182,6 +189,10 @@ jobs:
           | Valkyrien Skies 2 | ${VS_VERSION} or newer |
 
           The same jar runs on a client and on a dedicated server.
+
+          ## Licence
+
+          Internal development-team build. Voidcraft Prime is free to play, closed source and all rights reserved under [\`LICENSE\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/LICENSE) ([ADR-0128](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/decisions/0128-licence-distribution-and-release-channels.md)). Do not share this jar outside the team; testers get it from the Voidcraft website.
 
           ## What this build is
 

@@ -316,8 +316,11 @@ limits.
 
 ## Licensing
 
-License selection is deliberately deferred; see
-[`docs/decisions/0004-licensing-and-contribution-terms.md`](docs/decisions/0004-licensing-and-contribution-terms.md).
-Until it is decided, this repository is private, all rights are reserved, and
-`fabric.mod.json` declares `ARR`. Do not add a dependency whose license would
-constrain that choice without raising it in an issue first.
+Voidcraft Prime is free to play, closed source and all rights reserved under the
+root [`LICENSE`](LICENSE); see
+[`docs/decisions/0128-licence-distribution-and-release-channels.md`](docs/decisions/0128-licence-distribution-and-release-channels.md).
+Only the owner and the project's development team and agents may contribute, and
+their contributions are licensed to the owner under those terms. A contribution
+from anyone else must not be merged without a new decision. Do not add a
+dependency whose licence would constrain these terms without raising it in an
+issue first, and never bundle (`include`) Valkyrien Skies.

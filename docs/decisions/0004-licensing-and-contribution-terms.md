@@ -1,6 +1,10 @@
 # ADR-0004: Licensing and contribution terms
 
-- **Status:** **Accepted** — records a deliberate deferral with binding constraints, not a licence selection
+- **Status:** **Partly superseded** by [ADR-0128](0128-licence-distribution-and-release-channels.md)
+  (Issue #321, 2026-10-19). D1, D2 and D3 are replaced: a licence is chosen, `fabric.mod.json`
+  names it, and publication is allowed through the channels ADR-0128 lists. D4 and D5 stay in force.
+  The original status was **Accepted**: it recorded a deliberate deferral with binding constraints,
+  not a licence selection.
 - **Decision date:** 2026-08-12
 - **Owner:** [Issue #4](https://github.com/CrazyMan28/voidcraft-prime/issues/4)
 - **Prerequisites:** [ADR-0001](0001-toolchain-vs-physics-baseline.md)
